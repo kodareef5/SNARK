@@ -11,14 +11,14 @@ import { CreatureTraits } from "../../server/creature-traits.ts";
 import { PART_HAIR } from "../../server/people/look.ts";
 import { freePlace } from "../../server/place.ts";
 import { XP_CRAFT } from "../../server/progression.ts";
-import { REL_ALLY, REL_NONE, REL_OTHER, REL_SAME } from "../../server/trust.ts";
+import { Alliances, REL_ALLY, REL_NONE, REL_OTHER, REL_SAME } from "../../server/trust.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { PLACE_PLAN, makePlaceRequest, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { PLAN_NOT_YOURS, PLAN_OK, makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
-import { CHOOSE_DIED, CMD_BUILD_PREVIEW, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_RESPAWN, CMD_STRUCT, ORDER_ATTACK, ORDER_MATE, ORDER_STAY, RESULT_DENIED, RESULT_ENEMY_NEAR, RESULT_FULL, RESULT_INVALID, RESULT_LOCKED, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, TEXT_TRIBE } from "../../shared/net/protocol.ts";
+import { CHOOSE_DIED, CMD_BUILD_PREVIEW, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_RESPAWN, CMD_STRUCT, ORDER_ATTACK, ORDER_MATE, ORDER_STAY, RESULT_DENIED, RESULT_ENEMY_NEAR, RESULT_FULL, RESULT_INVALID, RESULT_LOCKED, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, TEXT_ALLIANCE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { AIR_ACTION } from "../../shared/sim/air-support.ts";
 import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
 import { frame, frameOf } from "../../shared/world/frame.ts";
@@ -62,18 +62,34 @@ test("alliance limits apply to each new membership and zero lifts them", () => {
   } finally { h.host.shutdown(); }
 });
 
-test("alliances survive a restart and a disbanded tribe leaves them", () => {
-  const { h, me } = camp({ save: true, tribe: "Larks" });
+test("an alliance reload tells old and new allies once when a tribe changes", () => {
+  const alliances = new Alliances();
+  const changes: number[][] = [];
+  alliances.changed.on(teams => changes.push([...teams].sort((a, b) => a - b)));
+  const rows = [1, 2, 3, 4].map(team => ({ alliance: team < 3 ? 1 : 2, team }));
+  alliances.replace(rows);
+  alliances.replace(rows.toReversed());
+  alliances.replace([{ alliance: 1, team: 5 }, ...rows.slice(1)]);
+  expect(changes).toEqual([[1, 2, 3, 4], [1, 2, 5]]);
+  expect(alliances.alliesOf(1).size).toBe(0);
+  expect([...alliances.alliesOf(2)]).toEqual([5]);
+});
+
+test("a world loads its alliances from the tribe store after a restart", () => {
+  const { h, ada, me } = camp({ save: true, tribe: "Larks" });
   const bo = survivor(h, "bo", { tribe: "Herons" });
   const other = record(h, bo).team;
-  h.world.trust.alliances.add(1, me.team);
-  h.world.trust.alliances.add(1, other);
+  h.say(ada, "alliance propose Herons as Flock");
+  expect(h.say(bo, "alliance accept Larks")).toEqual(["Larks and Herons formed the alliance Flock."]);
   const next = restart(h);
   try {
-    const ada = survivor(next, "ada");
+    const owner = survivor(next, "ada");
+    expect(next.host.persistence!.store.meta("alliances")).toBeNull();
+    expect(next.host.tribes.book!.alliances.of(other).map(group => group.name)).toEqual(["Flock"]);
     expect(next.world.trust.mayUse(me.team, other)).toBe(true);
-    expect(next.host.tribes.leave(record(next, ada))).toBe("");
+    expect(next.host.tribes.leave(record(next, owner))).toBe("");
     expect(next.world.trust.mayUse(me.team, other)).toBe(false);
+    expect(next.host.tribes.logOf(other).slice(-2).map(line => line.text)).toEqual(["Larks left Flock.", "Flock ended."]);
   } finally { next.host.shutdown(); }
 });
 
@@ -129,7 +145,7 @@ test("tribe chat, experience, map marks and grooming stay within the tribe", () 
   try {
     const x = at.x, z = at.z;
     const same = survivor(h, "bo", { at: { x: x + 1, z }, tribe: "Herons" });
-    const ally = survivor(h, "cy", { at: { x, z: z + 1 } });
+    const ally = survivor(h, "cy", { at: { x, z: z + 1 }, tribe: "Larks" });
     const stranger = survivor(h, "di", { at: { x: x - 1, z } });
     const viewers = [same, ally, stranger];
     const people = viewers.map(s => record(h, s));
@@ -137,7 +153,9 @@ test("tribe chat, experience, map marks and grooming stay within the tribe", () 
     h.world.trust.alliances.add(1, people[1]!.team);
     const pin = h.host.pins.place(me.team, me.pid, x, z, 0, true, "gate");
     ada.chat(TEXT_TRIBE, "back at the gate");
+    ada.chat(TEXT_ALLIANCE, "the bridge is open");
     h.run(300);
+    expect([ada, ...viewers].map(s => s.log.some(l => l.channel === TEXT_ALLIANCE && l.text === "ada: the bridge is open"))).toEqual([true, true, true, false]);
     expect(viewers.map(s => s.log.some(l => l.channel === TEXT_TRIBE && l.text.includes("back at the gate")))).toEqual([true, false, false]);
     expect(viewers.map(s => s.pins.some(p => p.id === pin.id))).toEqual([true, false, false]);
     const before = people.map(p => p.xp);

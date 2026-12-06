@@ -2,7 +2,7 @@
 
 import { maskSecret } from "../../../shared/console.ts";
 import { runText, type TextRun } from "../../../shared/net/chat.ts";
-import { MAX_CHAT_CHARS, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_MOTD, TEXT_NOTICE, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
+import { MAX_CHAT_CHARS, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_MOTD, TEXT_NOTICE, TEXT_TRIBE } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
 import type { TouchPlan } from "./touch.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -35,7 +35,7 @@ const SHOW_TICKS = 12 * 30;
 const FADE_TICKS = 2 * 30;
 /** What `/help` says, each line held this long, and the ticks after a slash command over which the console's answer shows here. */
 const HELP: readonly string[] = [
-  "Enter opens chat; Tab in the box changes channel (Global, Local, Tribe).",
+  "Enter opens chat. Tab changes the channel (Global, Local, Tribe, Alliance).",
   "A line that begins with / is a command: /who, /pos, /time, /help give. The ` key opens the console.",
   "V changes the view, O opens Settings, I the inventory, M the corner map (Shift+M the whole map), F3 diagnostics.",
   "F2 or , opens the field menus and F4 or ; the actions: arrows browse, Enter chooses, Escape goes back.",
@@ -45,11 +45,11 @@ const HELP: readonly string[] = [
 const HELP_TICKS = 20 * 30;
 const ANSWER_TICKS = 4 * 30;
 
-const CHANNELS: readonly number[] = [TEXT_GLOBAL, TEXT_LOCAL, TEXT_TRIBE];
-const TAG: Record<number, string> = { [TEXT_GLOBAL]: "Global", [TEXT_LOCAL]: "Local", [TEXT_TRIBE]: "Tribe" };
-const ROW_STYLE: Record<number, number> = { [TEXT_NOTICE]: S_CHAT_NOTICE, [TEXT_MOTD]: S_CHAT_NOTICE, [TEXT_GLOBAL]: S_CHAT, [TEXT_LOCAL]: S_CHAT_LOCAL, [TEXT_TRIBE]: S_CHAT_TRIBE };
+const CHANNELS: readonly number[] = [TEXT_GLOBAL, TEXT_LOCAL, TEXT_TRIBE, TEXT_ALLIANCE];
+const TAG: Record<number, string> = { [TEXT_GLOBAL]: "Global", [TEXT_LOCAL]: "Local", [TEXT_TRIBE]: "Tribe", [TEXT_ALLIANCE]: "Alliance" };
+const ROW_STYLE: Record<number, number> = { [TEXT_NOTICE]: S_CHAT_NOTICE, [TEXT_MOTD]: S_CHAT_NOTICE, [TEXT_GLOBAL]: S_CHAT, [TEXT_LOCAL]: S_CHAT_LOCAL, [TEXT_TRIBE]: S_CHAT_TRIBE, [TEXT_ALLIANCE]: S_CHAT_TRIBE };
 /** A line's prefix, so that colour is not the only sign of its channel. */
-const PREFIX: Record<number, string> = { [TEXT_NOTICE]: "", [TEXT_MOTD]: "", [TEXT_GLOBAL]: "", [TEXT_LOCAL]: "[Local] ", [TEXT_TRIBE]: "[Tribe] " };
+const PREFIX: Record<number, string> = { [TEXT_NOTICE]: "", [TEXT_MOTD]: "", [TEXT_GLOBAL]: "", [TEXT_LOCAL]: "[Local] ", [TEXT_TRIBE]: "[Tribe] ", [TEXT_ALLIANCE]: "[Alliance] " };
 
 const canRemember = (line: string): boolean => !line.trimStart().startsWith("/") || maskSecret(line) === null;
 
@@ -88,7 +88,8 @@ export class ChatState {
 
   private usable(channel: number, session: ClientSession | null): boolean {
     if (!session) return true;
-    return channel === TEXT_GLOBAL ? session.globalChat : channel === TEXT_TRIBE ? session.tribe.name !== "" : true;
+    if (channel === TEXT_GLOBAL) return session.globalChat;
+    return (channel !== TEXT_TRIBE && channel !== TEXT_ALLIANCE) || session.tribe.name !== "";
   }
 
   /** On a server with no global chat, the global key opens the local channel. */
@@ -194,7 +195,7 @@ export class ChatState {
       const l = log[i]!;
       // The message of the day stays up for the server's motdSeconds.
       if (l.channel === TEXT_MOTD) this.print(l.channel, l.text, session.serverTick, session.motdSeconds * 30);
-      else if (l.channel >= TEXT_NOTICE && l.channel <= TEXT_TRIBE) this.print(l.channel, l.text, session.serverTick, SHOW_TICKS, l.runs);
+      else if (l.channel === TEXT_NOTICE || CHANNELS.includes(l.channel)) this.print(l.channel, l.text, session.serverTick, SHOW_TICKS, l.runs);
       else if (l.channel === TEXT_CONSOLE && session.serverTick < this.answers) for (const text of l.text.split("\n")) this.print(TEXT_NOTICE, text, session.serverTick);
     }
   }
@@ -304,7 +305,7 @@ export class ChatState {
     input.text = this.input; input.label = "Message"; input.interactive = input.focus = true; input.panelClass = "instrument-input";
     panelButton(f, KEY_CHAT_SEND, x + w - gap - sendW, at, sendW, 44 * u, "Send", !!this.input.trim());
     const rowH = Math.max(lineHeight(S_CHAT), 20 * u);
-    const unavailable = [this.usable(TEXT_GLOBAL, session) ? "" : "Global disabled by world", this.usable(TEXT_TRIBE, session) ? "" : "Tribe requires membership"].filter(Boolean).join(" · ");
+    const unavailable = [this.usable(TEXT_GLOBAL, session) ? "" : "Global disabled by world", this.usable(TEXT_TRIBE, session) ? "" : "Tribe and Alliance require tribe membership"].filter(Boolean).join(" · ");
     const info = ((voice ? 24 : 0) + (unavailable ? 24 : 0)) * u;
     const bodyY = y + headH, height = info + Math.max(1, this.rows.length) * rowH + gap * 2;
     panelField(f, RADIO + 2, x, bodyY, w, height);

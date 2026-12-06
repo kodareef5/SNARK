@@ -125,3 +125,74 @@ test("an old save and a stale invitation cannot bring back a tribe that ended", 
   expect([one.row(TEAM), one.count(TEAM, 0)]).toEqual([null, 0]);
   for (const s of stores) s.close();
 });
+
+test("two worlds cannot accept the same last place in an alliance", () => {
+  const { one, two, stores } = pair();
+  const here = one.alliances, away = two.alliances;
+  for (const [i, name] of ["Herons", "Cats", "Foxes", "Owls"].entries()) {
+    one.seed(TEAM + i, name, idOf(1, i + 1), i + 1);
+  }
+  expect(here.offer(TEAM, TEAM + 1, idOf(1, 1))).toBe("");
+  expect(away.accept(TEAM + 1, TEAM, idOf(1, 2), 1, 2)).toEqual([
+    { teams: [TEAM, TEAM + 1], text: "Herons and Cats formed the alliance Herons." },
+  ]);
+  const group = here.of(TEAM)[0]!.id;
+  expect(here.offer(TEAM, TEAM + 2, idOf(1, 1), group)).toBe("");
+  expect(here.offer(TEAM, TEAM + 3, idOf(1, 1), group)).toBe("");
+  expect(away.accept(TEAM + 2, TEAM, idOf(1, 3), 1, 3)).toEqual([
+    { teams: [TEAM, TEAM + 1, TEAM + 2], text: "Foxes joined Herons." },
+  ]);
+  const before = two.revision();
+  expect(typeof here.accept(TEAM + 3, TEAM, idOf(1, 4), 1, 3)).toBe("string");
+  expect(two.revision()).toEqual(before);
+  expect(away.memberships([TEAM + 2]).map((row) => row.team)).toEqual([TEAM, TEAM + 1, TEAM + 2]);
+  expect(away.memberships([TEAM + 3])).toEqual([]);
+  for (const s of stores) s.close();
+});
+
+test("only current owners can answer, and a tribe takes its offers when it leaves", () => {
+  const { one, two, stores } = pair();
+  const here = one.alliances, away = two.alliances;
+  const a = TEAM, b = TEAM + 1, c = TEAM + 2, d = TEAM + 3;
+  for (const [team, name] of [[a, "Herons"], [b, "Cats"], [c, "Bees"], [d, "Reds"]] as const) {
+    one.seed(team, name, name, team);
+  }
+  here.importSave("start", [[7, [a, b, c]]]);
+  const group = here.of(a)[0]!.id;
+  expect(here.offer(a, d, "Cats", group)).not.toBe("");
+  expect(here.offer(a, d, "Herons", group)).toBe("");
+  two.owner(d, "Heir", 212);
+  expect(away.decline(d, a, "Reds")).not.toBe("");
+  expect(typeof away.accept(d, a, "Reds", 0, 0)).toBe("string");
+  expect(away.offers(d)).toHaveLength(1);
+  expect(here.leave(a, group, "Herons")).toEqual([{ teams: [a, b, c], text: "Herons left Alliance 7." }]);
+  expect(away.offers(d)).toEqual([]);
+  expect(typeof away.accept(d, a, "Heir", 0, 0)).toBe("string");
+  expect(away.offer(d, b, "Heir")).toBe("");
+  expect(here.offer(b, a, "Cats")).toBe("");
+  expect(one.drop(b)).toEqual([
+    { teams: [b, c], text: "Cats left Alliance 7." },
+    { teams: [b, c], text: "Alliance 7 ended." },
+  ]);
+  expect(away.offers(d)).toEqual([]);
+  expect(away.offers(a)).toEqual([]);
+  expect(away.of(c)).toEqual([]);
+  for (const s of stores) s.close();
+});
+
+test("each save imports once and local alliance numbers stay separate", () => {
+  const { one, two, stores } = pair();
+  const old = [[8, [TEAM, TEAM + 1]], [9, [TEAM + 2, TEAM + 3]]] as const;
+  one.drop(TEAM + 3);
+  one.alliances.importSave("first", old);
+  two.alliances.importSave("second", [[8, [TEAM + 1, TEAM + 4]]]);
+  expect(two.alliances.of(TEAM + 1)).toHaveLength(2);
+  expect(two.alliances.of(TEAM + 2)).toEqual([]);
+  expect(two.alliances.memberships([TEAM]).map((row) => row.team)).toEqual([TEAM, TEAM + 1]);
+  two.drop(TEAM);
+  const after = one.revision();
+  one.alliances.importSave("first", old);
+  expect(two.revision()).toEqual(after);
+  expect(two.alliances.of(TEAM + 1)).toHaveLength(1);
+  for (const s of stores) s.close();
+});

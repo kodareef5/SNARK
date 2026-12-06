@@ -27,7 +27,7 @@ import { KEY_OPEN_LEVEL, KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, waitW
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
 import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -868,7 +868,7 @@ test("with hundreds of engrams and things to make, each button of the character 
   ]);
 });
 
-test("the chat box: a key for each channel, Tab to change it, Enter to say the line, and the keyboard while it is open", () => {
+test("the chat box cycles through available channels and sends a line on Enter", () => {
   const ui = newUi();
   const { session, said } = fakeSession(new Inventory(40));
   const hud = new HudModel();
@@ -912,6 +912,8 @@ test("the chat box: a key for each channel, Tab to change it, Enter to say the l
   // A click on the channel's name does what Tab does.
   ui.build(16 / 9, hud, session);
   ui.pointer(0, KEY_CHAT_TAG, 0, 0, 0, session);
+  expect(ui.chat.channel).toBe(TEXT_ALLIANCE);
+  ui.key("Tab", true, false, session);
   expect(ui.chat.channel).toBe(TEXT_GLOBAL);
   // Escape shuts it and sends nothing. An empty line sends nothing either.
   ui.input(KEY_CHAT_INPUT, "never mind");
@@ -936,6 +938,8 @@ test("the chat box: a key for each channel, Tab to change it, Enter to say the l
   expect(ui.chat.channel).toBe(TEXT_LOCAL);
   ui.key("Tab", true, false, session);
   expect(ui.chat.channel).toBe(TEXT_TRIBE);
+  ui.key("Tab", true, false, session);
+  expect(ui.chat.channel).toBe(TEXT_ALLIANCE);
   ui.key("Tab", true, false, session);
   expect(ui.chat.channel).toBe(TEXT_LOCAL);
   ui.key("Escape", true, false, session);
@@ -979,8 +983,9 @@ test("what is said goes to the chat box and what the console printed stays in th
   s.serverTick = 1000 + 11 * 30;
   ui.build(16 / 9, hud, session);
   expect(rows()[0]!.alpha).toBeCloseTo(.825, 5);
-  tell(TEXT_GLOBAL, "ada: anyone?");
+  tell(TEXT_ALLIANCE, "di: anyone?");
   ui.build(16 / 9, hud, session);
+  expect(rows()[2]!.text).toBe("[Alliance] di: anyone?");
   expect(rows().slice(0, 2).every(r => Math.abs(r.alpha - .825) < .001)).toBe(true);
   expect(rows()[2]!.alpha).toBe(1);
   s.serverTick = 1000 + 13 * 30;

@@ -413,7 +413,7 @@ export const CMD_UNLOAD = command();
 export const CMD_REPAIR = command();
 /** Slot varint, count u16 (0 = the whole stack), expected item u16. */
 export const CMD_DROP = command();
-/** Channel 3 bits (TEXT_GLOBAL, TEXT_LOCAL or TEXT_TRIBE), then the text string. */
+/** The player's chat channel takes three bits, followed by the text string. */
 export const CMD_CHAT = command();
 /**
  * Places the building piece in hand (shared/net/place.ts): form index u8, then a mode, 3 bits. 0 joins a base: its frame's
@@ -968,12 +968,13 @@ export const REMOVAL_NEWS_TICKS = 60;
 
 export const TEXT_CONSOLE = 0;
 export const TEXT_NOTICE = 1;
-/** Chat channels: everyone, those nearby, the tribe. A line comes as S_CHAT, the speaker's name its first run, then ": words". */
+/** S_CHAT carries the speaker's name in its first run. */
 export const TEXT_GLOBAL = 2;
 export const TEXT_LOCAL = 3;
 export const TEXT_TRIBE = 4;
 /** The server's name and message of the day, shown as a notice for the seconds the WELCOME gives. */
 export const TEXT_MOTD = 5;
+export const TEXT_ALLIANCE = 6;
 /** Both in characters. */
 export const MAX_CHAT_CHARS = 120;
 export const MAX_TRIBE_NAME = 24;

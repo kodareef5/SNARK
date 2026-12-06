@@ -190,7 +190,7 @@ s.under("PvP and PvE")
   .b("EnableMeshBitingProtection", true, "A guard against biting through the world's mesh.", none("anticheat"));
 
 s.under("Tribes")
-  .b("PreventTribeAlliances", false, "No alliances.", plan("tribes"))
+  .b("PreventTribeAlliances", false, "Tribe owners cannot offer or accept alliances on this world.", live({ live: true }))
   .f("TribeNameChangeCooldown", 15, "Minutes between changes of a tribe's name.", plan("tribes"))
   .b("TribeLogDestroyedEnemyStructures", false, "A tribe's log says what of its enemies' it destroyed.", plan("tribes"))
   .b("AllowHideDamageSourceFromLogs", true, "A log may leave out what did the damage.", plan("tribes"))

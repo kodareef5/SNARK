@@ -6,12 +6,12 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { NULL_HANDLE } from "../shared/ids.ts";
 import type { TextRun } from "../shared/net/chat.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
-import { MAX_CHAT_CHARS, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_OK, SESSION_SPECTATING, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { MAX_CHAT_CHARS, RESULT_BUSY, RESULT_DENIED, RESULT_INVALID, RESULT_OK, SESSION_SPECTATING, TEXT_ALLIANCE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { event, type Bus } from "./events/bus.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
-import type { Tribes } from "./tribes.ts";
+import { REL_ALLY, REL_SAME, type Tribes } from "./tribes.ts";
 
 /** Metres. */
 export const LOCAL_RANGE = 60;
@@ -109,7 +109,8 @@ export class Chat {
   say(c: Client, channel: number, text: string): number {
     const { game, records, rules, tribes, bus } = this.ctx;
     let line = cleanChat(text);
-    if (line === "" || (channel !== TEXT_GLOBAL && channel !== TEXT_LOCAL && channel !== TEXT_TRIBE)) return RESULT_INVALID;
+    const needsTribe = channel === TEXT_TRIBE || channel === TEXT_ALLIANCE;
+    if (line === "" || (channel !== TEXT_GLOBAL && channel !== TEXT_LOCAL && !needsTribe)) return RESULT_INVALID;
     const rec = records.byPid.get(c.pid);
     const refuse = (code: number, why: string): number => {
       game.sendText(c, TEXT_NOTICE, why);
@@ -118,10 +119,9 @@ export class Chat {
     if (channel === TEXT_GLOBAL && rules.on("ProximityChat")) return refuse(RESULT_DENIED, "There is no global channel on this server; Insert speaks to those near you.");
     const shut = channel === TEXT_GLOBAL ? this.globalRefused(c) : "";
     if (shut !== "") return refuse(RESULT_DENIED, shut);
-    // Local chat needs a position and tribe chat needs a tribe, so both need a survivor.
     if (channel !== TEXT_GLOBAL && (!rec || c.state === SESSION_SPECTATING)) return refuse(RESULT_DENIED, "Only a survivor can say that.");
-    const tribe = channel === TEXT_TRIBE ? tribes.of(rec!) : null;
-    if (channel === TEXT_TRIBE && !tribe) return refuse(RESULT_DENIED, "You are not in a tribe.");
+    const tribe = needsTribe ? tribes.of(rec!) : null;
+    if (needsTribe && !tribe) return refuse(RESULT_DENIED, "You are not in a tribe.");
 
     const now = game.world.tick;
     let a = this.allowance.get(c.name);
@@ -155,7 +155,10 @@ export class Chat {
           const dy = to.body.y - y;
           const dz = to.body.z - z;
           if (dx * dx + dy * dy + dz * dz > LOCAL_RANGE * LOCAL_RANGE) continue;
-        } else if (channel === TEXT_TRIBE && !tribes.may(records.byPid.get(to.pid), tribe!.id)) continue;
+        } else if (tribe) {
+          const relation = tribes.relation(tribe.id, records.byPid.get(to.pid)?.team ?? 0);
+          if (relation !== REL_SAME && !(channel === TEXT_ALLIANCE && relation === REL_ALLY)) continue;
+        }
       }
       game.sendChat(to, channel, out, speaker);
       this.delivered++;

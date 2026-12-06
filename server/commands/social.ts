@@ -11,6 +11,7 @@ import { heldTags } from "../permissions/chat-tags.ts";
 import type { EntityRecord } from "../records.ts";
 import { INVITE_RANGE } from "../tribes.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { allianceCommand } from "./alliance.ts";
 
 const needsSurvivor = "this needs a survivor; you have none right now";
 /** Lines of a tribe's log that `tribe log` shows, the newest. */
@@ -127,6 +128,7 @@ export function addSocialCommands(con: Console): void {
         return "usage: tribe [create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log]";
       },
     },
+    allianceCommand,
     {
       name: "mute",
       usage: "[survivor]",

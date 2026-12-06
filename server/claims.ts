@@ -71,6 +71,11 @@ export class Claims {
     return team === this.team0 ? this.total0 : (this.totals.get(team) ?? 0);
   }
 
+  addOwners(teams: Set<number>): void {
+    for (const team of this.totals.keys()) if (team !== this.team0) teams.add(team);
+    if (this.total0 > 0) teams.add(this.team0);
+  }
+
   /** Whether `team` owns a piece in `chunk`. */
   has(team: number, chunk: number): boolean {
     const x0 = (chunk % this.chunksX) * PER_CHUNK;

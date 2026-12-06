@@ -4,19 +4,23 @@ import type { EntityRecord, Records } from "./records.ts";
 import { idText, type SurvivorIds } from "./survivor-ids.ts";
 import type { TribeRevision, TribeStore } from "./tribe-store.ts";
 import type { Tribes } from "./tribes.ts";
+import type { ServerWorld } from "./world.ts";
 
 export class TribeBook {
   private seen: TribeRevision | null = null;
+  private localVersion = -1;
   private readonly store: TribeStore;
   private readonly tribes: Tribes;
   private readonly records: Records;
   private readonly ids: SurvivorIds;
+  private readonly world: ServerWorld;
 
-  constructor(store: TribeStore, tribes: Tribes, records: Records, ids: SurvivorIds) {
+  constructor(store: TribeStore, tribes: Tribes, records: Records, ids: SurvivorIds, world: ServerWorld) {
     this.store = store;
     this.tribes = tribes;
     this.records = records;
     this.ids = ids;
+    this.world = world;
   }
 
   start(): void {
@@ -50,7 +54,7 @@ export class TribeBook {
   poll(): void {
     const stamp = this.store.revision();
     const previous = this.seen?.id === stamp.id ? this.seen.revision : -1;
-    if (previous === stamp.revision) return;
+    if (previous === stamp.revision && this.localVersion === this.tribes.version) return;
     const teams = [...this.tribes.byId.keys()];
     this.kicks(teams);
     for (const team of this.store.endedSince(previous, previous < 0)) this.tribes.ended(team);
@@ -61,7 +65,13 @@ export class TribeBook {
       const known = heir?.team === row.team ? this.store.resolveOwner(row, heir.pid) : row;
       this.tribes.applyRow(tribe, known);
     }
+    // Tames and structures keep their allies even when their last survivor travels away.
+    const owners = new Set(this.tribes.byId.keys());
+    this.world.claims.addOwners(owners);
+    for (const rec of this.records.byPid.values()) if (rec.team) owners.add(rec.team);
+    this.world.trust.alliances.replace(this.store.alliances.memberships([...owners]));
     this.seen = stamp;
+    this.localVersion = this.tribes.version;
   }
 
   private kicks(teams?: readonly number[]): void {

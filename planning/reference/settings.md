@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 869 of them: 528 take effect,
-152 wait for a feature that is not built yet, and 189 have no meaning in this
+is listed here, 869 of them: 529 take effect,
+151 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -98,6 +98,7 @@ the admin's settings page may change a setting without a restart.
 | `AllowThirdPersonPlayer` | True | The body may be looked at from outside: over the shoulder (V) and in the orbit camera (K). | yes; clients are told |
 | `ServerCrosshair` | True | A crosshair is shown. | yes; clients are told |
 | `ShowMapPlayerLocation` | True | The map shows where its reader is. | yes; clients are told |
+| `PreventTribeAlliances` | False | Tribe owners cannot offer or accept alliances on this world. | yes |
 | `PreventUploadSurvivors` | False | No survivor may leave this server for another of its cluster. | yes |
 | `PreventDownloadSurvivors` | False | No survivor may come to this server from another of its cluster. | yes |
 | `PreventUploadItems` | False | Nothing may leave this server: a survivor carrying anything may not travel. *Uploading things on their own waits for terminals; what a survivor carries is refused now, as ARK refuses it.* | yes |
@@ -684,7 +685,6 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `PreventTribeAlliances` | False | No alliances. | GameUserSettings.ini |
 | `TribeNameChangeCooldown` | 15 | Minutes between changes of a tribe's name. | GameUserSettings.ini |
 | `TribeLogDestroyedEnemyStructures` | False | A tribe's log says what of its enemies' it destroyed. | GameUserSettings.ini |
 | `AllowHideDamageSourceFromLogs` | True | A log may leave out what did the damage. | GameUserSettings.ini |
