@@ -6,13 +6,13 @@ import type { CreatureHarvestFacet, ItemDef, NodeDef } from "../shared/content/d
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { S_NODES } from "../shared/net/protocol.ts";
+import { EVENT_STRIKE, S_EVENT, S_NODES } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { GAME_HOUR_TICKS } from "../shared/sim/lazy.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, TICK_RATE } from "../shared/coords.ts";
-import type { NodeField, NodeSpot, NodeSource } from "../shared/world/nodes.ts";
+import { handPickable, type NodeField, type NodeSpot, type NodeSource } from "../shared/world/nodes.ts";
 import { HIT_NODE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR } from "../shared/world/snap.ts";
 import { Found } from "../shared/world/structures.ts";
@@ -144,21 +144,48 @@ export class Harvest {
     return Math.floor(rayHit.ref / 65536) * 256 + (rayHit.ref & 0xffff);
   }
 
-  /** A swing landed on this node (server/combat.ts found it). Returns true if that did anything. */
-  struck(c: Client, chunk: number, index: number): boolean {
+  /** A swing can gather, rustle a plant, or miss a usable node. */
+  struck(c: Client, chunk: number, index: number): boolean | "pick" {
     return this.hit(this.records.byPid.get(c.pid), chunk, index, false);
   }
 
-  /** The use key picks the bush the body looks at. Returns true if one was picked. */
-  pick(c: Client): boolean {
+  /** The use key picks its target or reports an exhausted plant that still has a visible form. */
+  pick(c: Client): boolean | "empty" {
     const at = this.target(c);
-    return at >= 0 && this.hit(this.records.byPid.get(c.pid), at >> 8, at & 255, true);
+    if (at < 0) return false;
+    const chunk = at >> 8, index = at & 255, node = this.field.standing(chunk, index);
+    if (!node) {
+      const def = this.world.reg.defs[this.field.kindAt(chunk, index)];
+      return def?.type === "node" && def.material === "plant" ? "empty" : false;
+    }
+    const t = rayHit.t, ents = this.world.ents, e = c.ent;
+    const x = ents.x[e]! + this.dir[0]! * t, z = ents.z[e]! + this.dir[2]! * t;
+    const y = ents.y[e]! + stanceEye(this.world.reg.move[ents.kind[e]!]!, ents.stance[e]!) + this.dir[1]! * t;
+    if (this.hit(this.records.byPid.get(c.pid), chunk, index, true) !== true) return false;
+    this.tellStrike(c, chunk, index, node, x, y, z, false, true);
+    return true;
+  }
+
+  tellStrike(c: Client, chunk: number, index: number, node: number, x: number, y: number, z: number, refused: boolean, picked: boolean): void {
+    const hp = this.field.store.chunks[chunk]?.hp[index] ?? 0;
+    const health = this.field.standing(chunk, index) ? Math.max(1, Math.min(255, Math.round(255 * hp / this.world.reg.nodeHits[node]!))) : 0;
+    const w = this.game.begin(S_EVENT);
+    w.u8(EVENT_STRIKE);
+    w.u32(this.world.tick);
+    w.varint(node);
+    w.f32(x);
+    w.f32(y);
+    w.f32(z);
+    w.u8(health);
+    w.bool(refused);
+    w.bool(picked);
+    this.game.endOwn(c);
   }
 
   /** For load tests. Strikes or picks the node, whichever it takes. Play goes through a swing and `pick`. */
   strike(c: Client, chunk: number, index: number): boolean {
     const kind = this.field.standing(chunk, index);
-    return kind !== 0 && this.hit(this.records.byPid.get(c.pid), chunk, index, (this.world.reg.defs[kind] as NodeDef).material === undefined);
+    return kind !== 0 && this.hit(this.records.byPid.get(c.pid), chunk, index, handPickable((this.world.reg.defs[kind] as NodeDef).material)) === true;
   }
 
   /** Physical destruction uses the same depletion/save/regrowth feed, without items, XP or harvesting callbacks.
@@ -179,7 +206,7 @@ export class Harvest {
 
   /**
    * An authoritative creature attack met this node. Combat owns reach, obstruction and once-per-action node dedup;
-   * this method owns eligibility, yields and depletion. "plant" is a node with no material (picked by humans).
+   * this method owns eligibility, yields and depletion.
    * Damage is depletion units at 100% melee, not combat health points; power multiplies non-flat resource rolls.
    */
   creature(rec: EntityRecord, chunk: number, index: number, profile: CreatureHarvestFacet): boolean {
@@ -191,20 +218,20 @@ export class Harvest {
     const kind = this.field.standing(chunk, index);
     if (kind === 0 || !this.field.store.chunks[chunk]) return false;
     const node = reg.defs[kind] as NodeDef;
-    if (!profile.materials.includes(node.material ?? "plant") || !(profile.damage > 0) || !Number.isFinite(profile.damage) || !(profile.power >= 0) || !Number.isFinite(profile.power)) return false;
+    if (!node.material || !profile.materials.includes(node.material) || !(profile.damage > 0) || !Number.isFinite(profile.damage) || !(profile.power >= 0) || !Number.isFinite(profile.power)) return false;
     const force = profile.damage * statOf(def, rec.genome, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
     return this.gather(rec, chunk, index, profile.power, force, -1, profile);
   }
 
   /** A mounted browser shares the same node, loot and regrowth state as a survivor picking the bush. */
   browse(mount: EntityRecord, chunk: number, index: number): boolean {
-    return this.hit(mount, chunk, index, true);
+    return this.hit(mount, chunk, index, true) === true;
   }
 
   /** A body no client runs (one of Cast's people) works a node: picks it if it is a bush, else strikes it with what it holds. */
   strikeAs(rec: EntityRecord, chunk: number, index: number): boolean {
     const kind = this.field.standing(chunk, index);
-    return kind !== 0 && this.hit(rec, chunk, index, (this.world.reg.defs[kind] as NodeDef).material === undefined);
+    return kind !== 0 && this.hit(rec, chunk, index, handPickable((this.world.reg.defs[kind] as NodeDef).material)) === true;
   }
 
   /** Per content index, what a node of it gives: GIVES_ bits. */
@@ -222,7 +249,7 @@ export class Harvest {
         const def = reg.defs[k];
         if (def?.type !== "node") continue;
         const ore = def.yields.some((y) => y.item === "core:ore" && y.min >= 1);
-        this.gives[k] = def.material === "wood" ? GIVES.wood : def.material === "stone" ? GIVES.stone | (ore ? GIVES.metal : 0) : def.material === undefined ? GIVES.fiber : 0;
+        this.gives[k] = def.material === "wood" ? GIVES.wood : def.material === "stone" ? GIVES.stone | (ore ? GIVES.metal : 0) : def.material === "plant" && def.yields.some((y) => y.item === "core:fiber" && y.max > 0) ? GIVES.fiber : 0;
       }
     }
     let best = -1, bestD = r * r;
@@ -242,7 +269,7 @@ export class Harvest {
     return best;
   }
 
-  private hit(rec: EntityRecord | undefined, chunk: number, index: number, byHand: boolean): boolean {
+  private hit(rec: EntityRecord | undefined, chunk: number, index: number, byHand: boolean): boolean | "pick" {
     const world = this.world;
     const reg = world.reg;
     const table = this.field.store.chunks[chunk];
@@ -250,14 +277,13 @@ export class Harvest {
     const kind = this.field.standing(chunk, index);
     if (!table || kind === 0 || !rec) return false;
     const def = reg.defs[kind] as NodeDef;
-    // A node with no material is a bush, picked by hand. Trees and rocks are struck.
-    if (byHand !== (def.material === undefined)) return false;
+    if (byHand && !handPickable(def.material) || !byHand && def.material === undefined) return false;
 
     let power = 1;
     let toolSlot = -1;
     const inv = this.items.inv(rec);
     const held = inv.hotbar >= 0 && rec.held >= 0 ? inv.hotbar + rec.held : -1;
-    if (def.material !== undefined && held >= 0 && inv.item[held] !== 0 && inv.dur[held]! > 0) {
+    if (!byHand && held >= 0 && inv.item[held] !== 0 && inv.dur[held]! > 0) {
       const tool = (reg.defs[inv.item[held]!] as ItemDef).tool;
       if (tool && tool.on === def.material) {
         power = tool.power;
@@ -265,6 +291,7 @@ export class Harvest {
       }
     }
     const rules = this.rules;
+    if (!byHand && def.material === "plant" && toolSlot < 0) return "pick";
     const force = byHand || !rules ? 1 : rules.num("PlayerHarvestingDamageMultiplier");
     return this.gather(rec, chunk, index, power, force, toolSlot);
   }
@@ -288,8 +315,9 @@ export class Harvest {
       let n = 0;
       for (let b = 0; b < blows; b++) n += (y.min + this.rng.int(y.max - y.min + 1)) * (y.flat ? 1 : power);
       n = Math.round(n * amount * (each?.get(item) ?? 1) * (profile?.yields?.find((entry) => entry.item === y.item)?.mult ?? 1));
-      const got = n > 0 ? this.items.mint(rec, item, n, 0, 0, -1, "harvest") : 0;
-      if (got > 0) this.items.bus.after(HARVEST, { pid: rec.pid, node: def.id, item: y.item, n: got });
+      if (n <= 0) continue;
+      const { got, bagged } = this.items.harvest(rec, item, n);
+      if (got + bagged > 0) this.items.bus.after(HARVEST, { pid: rec.pid, node: def.id, item: y.item, n: got + bagged });
     }
     this.progression.addXp(rec, def.xp * blows, XP_HARVEST);
     this.hits++;

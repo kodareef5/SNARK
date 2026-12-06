@@ -3,6 +3,7 @@
 // the trees, rocks and plants they gather from, the statuses that act on a body, and the landmarks maps place.
 // Everything is derived, so a definition added to the content has its entry, and its links both ways, with no edit here.
 
+import { handPickable } from "../../shared/world/nodes.ts";
 import type { ManifestMesh } from "../../shared/pack/manifest.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { LANDMARKS } from "../../content/landmarks/index.ts";
@@ -164,8 +165,8 @@ function dropTable(d: SpeciesDef, tools: readonly ItemDef[]): Table | null {
 
 /** What one hit on a node gives of each item, by hand and with each tool that works it. */
 function yieldTable(d: NodeDef, tools: readonly ItemDef[]): Table {
-  const working = d.material === undefined ? [] : tools.filter((t) => t.tool!.on === d.material);
-  const ways: [Cell, number][] = [[d.material === undefined ? "A pick" : "By hand", 0], ...working.map((t): [Cell, number] => [{ id: t.id }, t.tool!.power])];
+  const working = tools.filter((t) => t.tool!.on === d.material);
+  const ways: [Cell, number][] = [[handPickable(d.material) ? "A pick" : "By hand", 0], ...working.map((t): [Cell, number] => [{ id: t.id }, t.tool!.power])];
   const items = [...new Set(d.yields.map((y) => y.item))];
   const rows = items.map((item): Cell[] => [
     { id: item },
@@ -175,8 +176,8 @@ function yieldTable(d: NodeDef, tools: readonly ItemDef[]): Table {
       return got.length ? rate("node", got.map((y) => `${y.min * by(y)} ${y.max * by(y)}`).join(",")) : "";
     }),
   ]);
-  const note = d.material === undefined ? "What one pick gives." : "What one hit gives. A tool that works it multiplies all but what only it gets.";
-  return { title: d.material === undefined ? "Picking" : "Gathering", head: ["Gives", ...ways.map(([h]) => h)], rows, note: [note] };
+  const note = d.material === undefined ? "What one pick gives." : "What one hit gives. The columns show each tool’s yield.";
+  return { title: handPickable(d.material) ? "Picking" : "Gathering", head: ["Gives", ...ways.map(([h]) => h)], rows, note: [note] };
 }
 
 /** The console line that makes one of `id` with the command `name`, which must be registered. */
@@ -393,8 +394,8 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
     const e = entry(d.id, "resources", labelOf(d), d.material === undefined ? "Picked by hand" : (NODE_GROUPS[d.material] ?? sentence(d.material)), has(mesh) ? { meshes: [mesh], colors: [d.color], body: true, sides: 1 } : null);
     const fact = facts(e);
     const working = tools.filter((t) => t.tool!.on === d.material);
-    if (d.material === undefined) fact("Gathered", "By hand, with the use key");
-    else fact("Worked with", ...(working.length ? working.flatMap((t, k): Cell[] => [...(k ? [", "] : []), { id: t.id }]) : ["Bare hands"]));
+    if (handPickable(d.material)) fact("Gathered", "By hand, with the use key");
+    if (d.material !== undefined) fact("Worked with", ...(working.length ? working.flatMap((t, k): Cell[] => [...(k ? [", "] : []), { id: t.id }]) : ["Bare hands"]));
     fact("Used up after", rate("hits", d.hits), d.material === undefined ? " picks" : " hits");
     fact("Grows back", rate("respawn", d.respawnHours * GAME_HOUR), " after it is used up");
     fact("Experience", rate("harvestxp", d.xp), d.material === undefined ? " a pick" : " a hit");

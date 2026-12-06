@@ -411,7 +411,9 @@ export function addOwnCommands(ctx: OwnContext): void {
     }
     // A module is asked about a stack that changes hands, not one moved about in one inventory.
     if (a !== b && !asked(ctx, c, ITEM_MOVE, { byPid: c.pid, from: a.pid, to: b.pid, item: ctx.world.reg.ids[expect]!, n: count === 0 ? src.count[fromSlot]! : count })) return RESULT_DENIED;
-    if (ctx.items.move(a, fromSlot, b, toSlot, count) === 0) return RESULT_INVALID;
+    const moved = ctx.items.move(a, fromSlot, b, toSlot, count);
+    if (!moved) return RESULT_INVALID;
+    if (fromBox === BOX_OPEN && toBox === BOX_SELF && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
     // A loaded weapon swapped into the hands for a spent one of its kind must not fire at once.
     const me = ctx.records.byPid.get(c.pid);
     if (me && me.held >= 0) {

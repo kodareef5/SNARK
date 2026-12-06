@@ -225,7 +225,7 @@ export interface SpeciesDef extends Named {
   readonly boss?: boolean;
 }
 
-/** What a tamed creature's contact gathers. "plant" names nodes without a material. */
+/** The node materials that a tamed creature's contact can gather. */
 export interface CreatureHarvestFacet {
   readonly materials: readonly string[];
   readonly power: number;

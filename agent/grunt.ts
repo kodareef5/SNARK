@@ -7,6 +7,7 @@
 // SNARK's frame has x growing west and z north, and a yaw that falls turning east; the protocol's has x east, z south
 // and a yaw that rises turning east. Positions and yaws are turned here, both ways.
 
+import { handPickable } from "../shared/world/nodes.ts";
 import type { GameWorld, WorldEvent } from "../grunt/endpoint.ts";
 import type {
   Action, Building, Capabilities, ChatLine, Craftable, EmoteSpec, FormSpec, Plan, EntitiesChannel, Entity, FocusChannel, Interruption, InventoryChannel, MapChannel,
@@ -351,7 +352,7 @@ export class SnarkWorld implements GameWorld {
         if (a.kind === "harvest") {
           // The right tool for what it is, if carried: a pick for stone (flint comes only so), a hatchet for wood.
           const kind = this.material(a.target);
-          const want = kind === "rock" ? ["metal_pick", "pick", "metal_hatchet", "hatchet"] : ["metal_hatchet", "hatchet", "metal_pick", "pick"];
+          const want = kind === "bush" ? ["sickle", "sickle_stone"] : kind === "rock" ? ["pick_metal", "pick", "hatchet_metal", "hatchet"] : ["hatchet_metal", "hatchet", "pick_metal", "pick"];
           const tool = want.find((t) => (this.s.inventory?.total(this.s.registry.index.get(`core:${t}`) ?? -1) ?? 0) > 0);
           const item = a.until?.item ?? (kind === "rock" ? "stone" : kind === "tree" ? "wood" : "fiber");
           const until = a.until?.count ? { item, count: Math.min(a.until.count, 10000) } : undefined;
@@ -992,7 +993,7 @@ export class SnarkWorld implements GameWorld {
     const s = this.s;
     if (!m || !s.nodeField) return "bush";
     const def = s.registry.defs[s.nodeField.standing(Number(m[1]), Number(m[2]))] as { material?: string } | null;
-    return def?.material === undefined ? "bush" : def.material === "wood" ? "tree" : "rock";
+    return handPickable(def?.material) ? "bush" : def?.material === "wood" ? "tree" : "rock";
   }
 
   /** The floor about the survivor, from the agent's picture of it, north up: turned into the protocol's frame. */

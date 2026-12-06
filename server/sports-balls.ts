@@ -169,6 +169,7 @@ export class SportsBalls {
     if (d > 3.5 + r || (d > r && castWorld(world, x, y, z, dx / d, dy / d, dz / d, d - r, true) !== HIT_NONE)
       || reachBarredTo(world, c.ent, x, y, z, x + dx, y + dy, z + dz)) return RESULT_FAR;
     if (!items.give(rec, me, item, 1)) return RESULT_FULL;
+    c.gain(item, 1);
     this.flying.delete(rec.pid);
     death.remove(rec);
     return RESULT_OK;
