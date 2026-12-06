@@ -264,8 +264,7 @@ export class Death {
         this.show(last);
       }
     }
-    // A bag of ten stacks holds a 50x server's blow: four new ones are more than enough.
-    for (let k = 0; k < 4 && given < n; k++) {
+    while (given < n) {
       const bag = records.create(this.bag, "bag");
       bag.x = x;
       bag.z = z;

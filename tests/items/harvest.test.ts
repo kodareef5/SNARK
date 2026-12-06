@@ -243,6 +243,8 @@ test("a full bag drops the harvest at the owner's feet and reports it once", () 
   expect(bag.inv!.total(berry)).toBeGreaterThanOrEqual(3);
   expect(items.minted[fiber]! - start).toBe(bag.inv!.total(fiber) + 1);
   expect(marks).toEqual([GATHER_FULL]);
+  const large = items.table.stack[fiber]! * bag.inv!.bag * 5;
+  expect(items.harvest(rec, fiber, large)).toEqual({ got: 0, bagged: large });
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

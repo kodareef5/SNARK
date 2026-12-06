@@ -160,7 +160,7 @@ export class HarvestContact {
       const c = field.store.chunks[ref >>> 16]!, slot = ref & 65535;
       if (pick) y = c.y[slot]! + field.forms.halfY[c.kind[slot]!]!;
       if (def.material === "wood" || def.material === "plant") {
-        f.scene.shakeNode(ref, -nx, -nz, f.sceneMs);
+        f.scene.shakeNode(ref, nx, nz, f.sceneMs);
         const recent = this.recent[this.next++ % this.recent.length]!;
         recent.ref = ref; recent.tick = f.session.serverTick; recent.dx = -nx; recent.dz = -nz;
       }
