@@ -50,7 +50,7 @@ test("the wooden club and the slingshot: their engrams, what they cost and how t
   expect(item("slingshot").weapon!.ammo).toEqual(["core:stone"]);
   const slots = slotsOf(CORE_CONTENT);
   expect(slots.filter((u) => u.slot === "shot" && u.owner === "core:stone").map((u) => u.id)).toEqual(["core:stone_shot"]);
-  expect(slots.filter((u) => u.slot === "shot" && reg.defs[reg.index.get(u.owner)!]?.type === "item" && (reg.defs[reg.index.get(u.owner)!] as ItemDef).class === "resource").map((u) => u.owner)).toEqual(["core:stone"]);
+  expect(slots.filter((u) => u.slot === "shot" && reg.defs[reg.index.get(u.owner)!]?.type === "item" && (reg.defs[reg.index.get(u.owner)!] as ItemDef).class === "resource").map((u) => u.owner)).toEqual(["core:ion_charge", "core:stone"]);
   expect(slots.find((u) => u.slot === "held" && u.owner === "core:club")!.id).toBe("core:club");
   // A narcotic is five narcoberries and a piece of spoiled meat, at the mortar and pestle (ark.wiki.gg Narcotic,
   // 2026-11-15; it was raw meat in the hand until S6 moved it).

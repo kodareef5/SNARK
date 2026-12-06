@@ -198,7 +198,7 @@ test("a rocket told as it leaves flashes at the drawn launcher's muzzle and vent
   c.shots.draw(bodies, {} as FramePacket, { x: 0, y: 0, z: 0, boxVisible: () => true } as unknown as Camera, 1000);
   c.send(rocket(3, 1));
   c.shots.absorb(c.session, c.world, 100);
-  expect(asked[0]).toEqual({ kind: SOURCE_BODY, id: -1, own: false, ammo: ROCKET, x: 100, y: 20, z: 100 });
+  expect(asked[0]).toEqual({ kind: SOURCE_BODY, id: -1, own: false, ammo: ROCKET, barrel: 0, x: 100, y: 20, z: 100 });
   const [mx, my, mz, vx, vy, vz] = c.fire.of("launch")[0]!;
   expect([mx, my, mz]).toEqual(muzzle);
   expect([vx, vy, vz]).toEqual(vent);
@@ -573,7 +573,7 @@ test("a mounted round seen to leave tells its emitter once, which turns its head
   c.send(lensBolt(7, 0, c.ref));
   c.frame(40);
   expect(c.calls.slice(0, 2)).toEqual(["fired 0 -1 0 at 40, 0 drawn", "firedFrom"]);
-  expect(c.sources[0]).toEqual({ kind: SOURCE_MOUNT, id: c.ref, own: false, ammo: TEK_BOLT, x: 100, y: 12, z: 100 });
+  expect(c.sources[0]).toEqual({ kind: SOURCE_MOUNT, id: c.ref, own: false, ammo: TEK_BOLT, barrel: 0, x: 100, y: 12, z: 100 });
   // Its bolt and its flash leave the lens where the head turned it to, not where it rested.
   const bolt = c.shots.flying[0]!;
   expect([bolt.bore!.posed, bolt.bore!.mz]).toEqual([true, 99.7]);

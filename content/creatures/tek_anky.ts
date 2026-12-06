@@ -20,6 +20,7 @@ export const TEK_ANKY: readonly Def[] = [
     playable: true,
     temper: "defends", stamina: { sprint: 12, regen: 9, jump: 0 }, slots: 140,
     fists: 48, bite: { reach: 4.4, ticks: 43, lands: 23, stamina: 12 },
+    takes: { bullet: .7 },
     combat: {
       ai: { primary: { bearing: 145, distance: 3.55, arc: 25 } },
       primary: { name: "Club swing", clip: "club", socket: "club_contact", radius: .55,

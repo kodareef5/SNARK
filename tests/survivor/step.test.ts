@@ -215,14 +215,21 @@ test("every piece content means to be walked onto still is, and every piece mean
       // Its top is its highest box's, which is its half's but where its boxes are not about its origin: a crosswalk's one
       // box lies wholly under it.
       let peak = -Infinity;
-      for (let b = reg.parts.start[k]! * 6; b < reg.parts.start[k + 1]! * 6; b += 6) peak = Math.max(peak, reg.parts.box[b + 1]! + reg.parts.box[b + 4]!);
+      const base = topOf(w, ref, k) - w.structs.halfYOf(k), steps: number[] = [];
+      for (let b = reg.parts.start[k]! * 6; b < reg.parts.start[k + 1]! * 6; b += 6) {
+        const boxTop = reg.parts.box[b + 1]! + reg.parts.box[b + 4]!;
+        peak = Math.max(peak, boxTop);
+        // A plinth no higher than a step is stood on, as the uplink dish's base is, under a mast that stops a survivor. The
+        // piece stands on open ground at 0, and a box's top is from its middle.
+        if (base + boxTop <= STEP + SKIN) steps.push(base + boxTop);
+      }
       // A bed is stood on at its mattress, its rest (content/building.ts), not on its headboard.
       const rest = (d as { rest?: readonly number[] }).rest;
-      const top = topOf(w, ref, k) - w.structs.halfYOf(k) + (rest ? rest[1]! : peak);
+      const top = base + (rest ? rest[1]! : peak);
       const onto = role === ROLE_FOUNDATION || top <= STEP + SKIN;
       for (let side = 0; side < 8; side++) {
         const { high, upon } = walk(w, survivor, 64, 64, side * 45, { from: Math.hypot(reg.halfX[k]!, reg.halfZ[k]!) + 0.5 });
-        if (onto ? high < top - 0.01 : upon) wrong.push(`${d.id}, ${top.toFixed(3)} m up, from side ${side}: stood ${high.toFixed(3)} m up`);
+        if (onto ? high < top - 0.01 : upon && !(steps.length > 0 && high <= Math.max(...steps) + 0.01)) wrong.push(`${d.id}, ${top.toFixed(3)} m up, from side ${side}: stood ${high.toFixed(3)} m up`);
       }
       continue;
     }

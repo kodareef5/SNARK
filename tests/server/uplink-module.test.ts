@@ -3,6 +3,7 @@
 // allies, a reconnect, a restart, a pickup and the module switched off.
 
 import { expect, test } from "bun:test";
+import { OPERATOR } from "../../server/acts.ts";
 import uplink from "../../modules/uplink.ts";
 import { uplinkOf } from "../../client/core/uplink.ts";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -272,4 +273,23 @@ test("the HUD's signal mark shows bars in range, dims and crosses out of it, and
   put(h, ada, { x: at.x + 100, z: at.z });
   h.run(1200);
   expect([node(view, KEY_SIGNAL)?.alpha, node(view, KEY_SIGNAL + 4)?.text]).toEqual([0.3, "×"]);
+});
+
+test("UplinkNeedsSky, UplinkWatchedNotice, UplinkSearchEnabled and UplinkIonCannonRadius are live", () => {
+  const { h, ada, me } = dishCamp({ rules: { UplinkIonCannonEnabled: true } });
+  const ref = litDish(h, ada), d = h.host.devices.at(ref)!;
+  // A roof over a lit dish takes its signal, unless the server asks for no sky.
+  roof(h, d.x, 3, d.z);
+  h.run(100);
+  expect(h.host.coverage.linked(d.id)).toBe(false);
+  h.say(ada, "setting UplinkNeedsSky false");
+  h.run(100);
+  expect(h.host.coverage.linked(d.id)).toBe(true);
+  expect(h.host.changePermissions(OPERATOR, { op: "grant", group: "Default", permission: "Uplink.ion" })).toBe("");
+  // The view's answer says whether a tribe under the eye is told; a search may be turned off; a strike reaches as set.
+  expect([ask(h, "view", me.pid, ref)[1].notice, ask(h, "search", me.pid, ref)[0], ask(h, "ion", me.pid, ref)[1].radius]).toEqual([true, "", 10]);
+  h.say(ada, "setting UplinkWatchedNotice false");
+  h.say(ada, "setting UplinkSearchEnabled false");
+  h.say(ada, "setting UplinkIonCannonRadius 25");
+  expect([ask(h, "view", me.pid, ref)[1].notice, ask(h, "search", me.pid, ref)[0], ask(h, "ion", me.pid, ref)[1].radius]).toEqual([false, "Searches are off on this server.", 25]);
 });

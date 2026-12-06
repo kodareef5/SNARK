@@ -58,7 +58,7 @@ function fakeSession(): { session: ClientSession; sent: number[] } {
   const session = {
     state: "active", airSupport: emptyAirSupport(), inventory: new Inventory(40 + GEAR_SLOTS, 40), held: 0, tamed: [],
     serverTick: 1000, logVersion: 0, log: [], globalChat: true, tribe: { name: "", team: 0 }, world: { hf }, markers: [], tactical: null, mapLocation: true, own: { x: 100, y: 0, z: 100 }, ownKind: reg.index.get("core:survivor")!,
-    progress: { level: 1, xp: 0, statPoints: 0, engramPoints: 0, jobs: [], engrams: [], version: 1 },
+    progress: { level: 1, xp: 0, statPoints: 0, engramPoints: 0, jobs: [], engrams: [], version: 1 }, play: { on: false, armed: false },
     command: (op: number) => (sent.push(op), 1), emote: () => (sent.push(-1), 1), airCommand: () => (sent.push(-2), 1),
   } as unknown as ClientSession;
   return { session, sent };

@@ -122,3 +122,14 @@ test("an unarmed throw looses as ever", () => {
   expect(c.drive).toBe(-1);
   expect(entOf(h, rec)).toBeGreaterThanOrEqual(0);
 });
+
+test("with SoulBallPlay off the play throw is refused and the ball looses as ever", () => {
+  const { h, ada, rec, pilot, c } = kept({ arm: false });
+  h.say(ada, "setting SoulBallPlay false");
+  h.run(100);
+  expect(send(h, ada, CMD_PLAY, (w) => w.u8(PLAY_PLAY))).toBe(RESULT_DENIED);
+  click(h, pilot);
+  h.run((PLAY_PASS_TICKS / 30) * 1000 + 300);
+  expect(c.drive).toBe(-1);
+  expect(entOf(h, rec)).toBeGreaterThanOrEqual(0);
+});

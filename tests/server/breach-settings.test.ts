@@ -29,3 +29,22 @@ test("breach rows tune tamed sharks on both ends of a live connection", () => {
     expect(rider.registry.tuning).not.toContain("breach");
   } finally { h.host.shutdown(); }
 });
+
+test("every breach row, set by its name in the ini, reaches the tamed shark's breach", () => {
+  // Each row by its name, as an admin writes it.
+  const names = [
+    "BreachSurgeSpeed", "BreachSurgeAccel", "BreachSurgeGrip", "BreachSurgeStamina", "BreachLaunchSpeed", "BreachLaunchStamina",
+    "BreachRegenWait", "BreachGravity", "BreachAirTurn", "BreachCleanAngle", "BreachCleanKeep", "BreachFlopKeep",
+    "BreachCleanWait", "BreachFlopWait", "BreachHitSpeed", "BreachHitKeep", "BreachTumbleSeconds", "BreachHitSafe",
+    "BreachHitDamage", "BreachHopSpeed", "BreachHopUp", "BreachHopStamina", "BreachHopSeconds", "BreachBeachStop",
+    "BreachSurgeViewWiden", "BreachSurgeViewBack", "BreachViewBack", "BreachViewUp", "BreachViewShake",
+  ];
+  expect(names).toEqual(BREACH_ROWS.map((r) => r.name));
+  const off = (r: (typeof BREACH_ROWS)[number]): number => (r.min !== r.def ? r.min : r.max);
+  const gus = `[SnarkSettings]\n${BREACH_ROWS.map((r) => `${r.name}=${off(r)}`).join("\n")}\n`;
+  const h = new Harness({}, 7, 60, { dev: true, clips: NO_CLIPS, rigs: [], config: loadConfig({ gus }).rules });
+  try {
+    const raw = h.world.reg.tamedMove[h.world.reg.index.get("core:great_white_shark")!]!.breach!.raw;
+    expect(BREACH_ROWS.map((r) => [r.name, raw[r.key]])).toEqual(BREACH_ROWS.map((r) => [r.name, off(r)]));
+  } finally { h.host.shutdown(); }
+});

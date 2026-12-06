@@ -43,7 +43,10 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
     else rig.a.rest();
     solve(rig, rig.a, rig.solved);
     for (const foot of spec.feet) {
-      expect([foot, Math.abs(rig.solved.pos[rig.names.indexOf(foot) * 3 + 1]!) < rig.mid * 0.2]).toEqual([foot, true]);
+      // Where the asset names a foot's contact as a socket below its bone (an ankle, as the Tek Anky's), that point.
+      const named = spec.sockets?.find((s) => s.name === foot && s.bone === foot), contact = named && "offset" in named ? named.offset : [0, 0, 0], sole = [0, 0, 0];
+      boneToModel(rig.solved, rig.names.indexOf(foot), contact[0]!, contact[1]!, contact[2]!, sole);
+      expect([foot, Math.abs(sole[1]!) < rig.mid * 0.2]).toEqual([foot, true]);
       if (/[._]L$/i.test(foot)) expect(at(foot)[0]!).toBeGreaterThan(0);
       if (/[._]R$/i.test(foot)) expect(at(foot)[0]!).toBeLessThan(0);
     }
