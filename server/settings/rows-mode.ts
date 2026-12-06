@@ -112,7 +112,7 @@ m.under("Creatures")
   .s("TamedDinoClassSpeedMultipliers", "Speed of one tamed species.", plan("polish"))
   .s("TamedDinoClassStaminaMultipliers", "Stamina of one tamed species.", plan("polish"))
   .s("DinoClassSpeedMultipliers", "Speed of one species, in one of ARK's other modes.", none("expansion"))
-  .n("PreventTransferForClassNames", "Species that cannot be carried between servers.", plan("transfers", { game: "E" }))
+  .n("PreventTransferForClassNames", "Species that may not leave this server or come to it: a survivor carrying one in a soul ball is refused.", live({ live: true, game: "E" }))
   .f("AdjustableMutagenSpawnDelayMultiplier", 1, "Mutagen.", none("expansion"));
 
 m.under("Stats")

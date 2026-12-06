@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 869 of them: 528 take effect,
-152 wait for a feature that is not built yet, and 189 have no meaning in this
+is listed here, 872 of them: 534 take effect,
+149 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -103,6 +103,8 @@ the admin's settings page may change a setting without a restart.
 | `PreventUploadItems` | False | Nothing may leave this server: a survivor carrying anything may not travel. *Uploading things on their own waits for terminals; what a survivor carries is refused now, as ARK refuses it.* | yes |
 | `PreventDownloadItems` | False | Nothing may come to this server: a survivor carrying anything may not come. *Downloading things on their own waits for terminals; a survivor carrying anything is refused now, as ARK refuses it.* | yes |
 | `noTributeDownloads` | False | Nothing may come to this server from another: no survivor, creature or thing. | yes |
+| `PreventUploadDinos` | False | No creature may leave this server: a survivor carrying a full soul ball may not travel. *Uploading creatures on their own waits for terminals; a full soul ball is refused now, tame or vehicle.* | yes |
+| `PreventDownloadDinos` | False | No creature may come to this server: a survivor carrying a full soul ball may not come. *Downloading creatures on their own waits for terminals; a full soul ball is refused now, tame or vehicle.* | yes |
 | `globalVoiceChat` | False | A voice is heard by everyone, wherever they are. | yes |
 | `ProximityChat` | False | What is written reaches only those near. | yes; clients are told |
 | `ClusterChat` | False | Global chat is shown on every map of the cluster. | yes |
@@ -162,6 +164,9 @@ the admin's settings page may change a setting without a restart.
 | `BackupKeepHours` | 0 | Keep the newest backup in each of this many hours with backups. 0 turns off hourly retention. *Takes effect at the next backup.* | yes |
 | `BackupMaxGigabytes` | 0 | Disk limit for one world's backups in GiB. 0 leaves retention to the copy counts. When backups exceed this limit the oldest hourly copies go first, then daily and recent copies. The newest stays. *Each backup removes at most 24 old copies.* | yes |
 | `CreativeForAll` | True | While bShowCreativeMode is on, every survivor who joins has the admin role without the password, as enablecheats gives it, and so has cheats from the moment it is in the world. A server open to strangers sets this False, or bShowCreativeMode False. Switched on while the server runs, those already in get it too; switched off, those with no other reason for it lose it at once, with whatever a cheat left running. *Ours. ARK has no key; off is its behaviour, and was ours until D956 made it on unless set. It gives the role in the game only: the admin pages still ask for the password. Each grant is told to modules as session.admin, and who shows it.* | yes |
+| `PreventTransferForItemClassNames` | none | Things that may not leave this server or come to it, besides those that never travel: a survivor carrying one is refused. *Ours. ARK has no key; its things that never travel are Element, tributes and trophies.* | yes |
+| `AllowTransferForItemClassNames` | none | Things that travel although the game keeps them on their server, such as Element. *Ours. ARK has no key.* | yes |
+| `TravelTicketSeconds` | 600 | Seconds a survivor that left has to arrive. Past them it goes back to the server it left. *Ours. ARK has no ticket: an upload waits in the cluster.* | yes |
 | `MaxStructuresPerChunk` | 12000 | Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map. *Ours.* | yes |
 | `HeadMultipliers` | True | Where a hit lands matters: a head counts for more. Off, every part counts once. *Ours. ARK has no key; this is its behaviour.* | yes |
 | `SelfDamageMultiplier` | 1 | What a survivor's own blast does to them. *Ours. ARK has no key; 1 is its behaviour.* | yes |
@@ -438,6 +443,7 @@ the admin's settings page may change a setting without a restart.
 | `ConfigAddNPCSpawnEntriesContainer` | none | Groups added to a spawns table: `(NPCSpawnEntriesContainerClassString="core:spawns_beach",NPCSpawnEntries=((AnEntryName="Raptors",EntryWeight=0.1,NPCsToSpawnStrings=("core:raptor","core:raptor"))),NPCSpawnLimits=((NPCClassString="core:raptor",MaxPercentageOfDesiredNumToAllow=0.1)))`. NPCsToSpawnPercentageChance and NPCsSpawnOffsets are read too. | yes |
 | `ConfigSubtractNPCSpawnEntriesContainer` | none | Species taken out of every group of a spawns table, and their limits: `(NPCSpawnEntriesContainerClassString="core:spawns_beach",NPCSpawnEntries=((NPCsToSpawnStrings=("core:parasaur"))),NPCSpawnLimits=((NPCClassString="core:parasaur")))`. | yes |
 | `ConfigOverrideNPCSpawnEntriesContainer` | none | A spawns table's groups and limits, whole, in the form ConfigAddNPCSpawnEntriesContainer takes. *Applied first, then what is added, then what is taken out.* | yes |
+| `PreventTransferForClassNames` | none | Species that may not leave this server or come to it: a survivor carrying one in a soul ball is refused. | yes |
 | `PerLevelStatsMultiplier_Player[n]` | 1 each | What a survivor gains from each level put in a stat. ARK's index: 0 health, 1 stamina, 2 torpidity, 3 oxygen, 4 food, 5 water, 6 temperature, 7 weight, 8 melee, 9 speed, 10 fortitude, 11 crafting. A 0 is read as 1. | yes |
 | `PerLevelStatsMultiplier_DinoWild[n]` | 1 each | What a creature gains from each level it was born or found with. | yes |
 | `PerLevelStatsMultiplier_DinoTamed[n]` | 1 each; [0] 0.2, [8] 0.17 | What a tamed creature gains from each level its owner gives it. | yes |
@@ -764,9 +770,7 @@ what is built next.
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
-| `PreventDownloadDinos` | False | What creatures may be carried between servers. | GameUserSettings.ini |
-| `PreventUploadDinos` | False | What creatures may be carried between servers. | GameUserSettings.ini |
-| `CrossARKAllowForeignDinoDownloads` | False | What creatures may be carried between servers. | GameUserSettings.ini |
+| `CrossARKAllowForeignDinoDownloads` | False | Creatures native to another of ARK's maps may come. | GameUserSettings.ini |
 | `MinimumDinoReuploadInterval` | 0 | Seconds before a creature may be carried off again. | GameUserSettings.ini |
 | `TributeCharacterExpirationSeconds` | 0 | Seconds an uploaded survivor is kept. 0 is for ever. | GameUserSettings.ini |
 | `TributeDinoExpirationSeconds` | 86400 | Seconds an uploaded creature is kept. | GameUserSettings.ini |
@@ -776,7 +780,6 @@ what is built next.
 | `MaxTributeCharacters` | 10 | Survivors that may be uploaded. | GameUserSettings.ini |
 | `-NoTransferFromFiltering` | not given | ARK data between single player and servers, and its folders. | Command line |
 | `-DisableCustomFoldersInTributeInventories` | not given | ARK data between single player and servers, and its folders. | Command line |
-| `PreventTransferForClassNames` | none | Species that cannot be carried between servers. | Game.ini |
 
 ### Operations: RCON, ban and admin lists, exclusive join, logs, filters, the live file by URL
 

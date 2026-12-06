@@ -14,6 +14,7 @@ import { ClusterFolder } from "../../server/cluster/folder.ts";
 import { PARCEL_FORMAT, hex, openParcel, parcelRecords, sealParcel, type ParcelHead } from "../../server/cluster/parcel.ts";
 import { createHost } from "../../server/host.ts";
 import { hashKey } from "../../server/records.ts";
+import { rowOf } from "../../server/settings/catalog.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -91,6 +92,34 @@ test("a save restored from before a transfer gives up again what left and takes 
   writeFileSync(join(folder.root, "parcels", came.file), bytes);
   a = t.restore(a, t.backup(a, "restore-a-damaged.db"), clock);
   expect(places(pid, folder, a, b)).toEqual(["world 1"]);
+  expect(t.audit(a, b)).toEqual([]);
+  a.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
+test("a save restored from before a tame went into its ball gives the tame up too when the survivor's transfer carried it", () => {
+  const clock = { ms: Date.now() };
+  let a = t.server("Island", "kept", clock);
+  const b = t.server("Miami", "kept", clock);
+  const folder = a.h.host.cluster!.folder;
+  const ada = t.survivor(a, "ada");
+  const { items, balls, records, taming } = a.h.host;
+  const ents = a.h.world.ents;
+  const me = a.h.ent(ada.session);
+  const raptor = records.byPid.get(ents.pid[a.h.host.spawnCreature("core:raptor", ents.x[me]! + 4, ents.z[me]!, 12)]!)!;
+  expect(taming.give(raptor, ada.me, 0.75)).toBe(true);
+  a.h.run(100);
+  commit(a, b);
+  const before = t.backup(a, "kept-a-before.db");
+  items.mint(ada.me, id("soul_ball"), 1);
+  expect(balls.keepIn(ada.me, items.inv(ada.me).item.indexOf(id("soul_ball")), records.entOf.get(raptor.pid)!)).toBe("");
+  beat(a, b);
+  const ticket = travel(a, ada.session, b.world) as Uint8Array;
+  const there = b.h.join("ada", {}, { key: keyAt("ada", 2), ticket });
+  b.h.run(400);
+  expect(there.state).toBe("active");
+  a = t.restore(a, before, clock);
+  expect(places(raptor.pid, folder, a, b)).toEqual(["world 2"]);
   expect(t.audit(a, b)).toEqual([]);
   a.h.host.shutdown();
   b.h.host.shutdown();
@@ -256,6 +285,67 @@ test("each server's switches say what may leave it and what may come: survivors,
   expect(leave(a, ada, b.world)).toBe("");
   expect(t.audit(a, b, c, d)).toEqual([]);
   for (const s of [a, b, c, d]) s.h.host.shutdown();
+});
+
+test("full soul balls travel unless a switch or a list keeps them, lists say which things stay, and a short ticket runs out", () => {
+  const clock = { ms: Date.now() };
+  const keepsake = { type: "item", class: "resource", id: "core:keepsake", stack: 100, weight: 0.01, color: 1, label: "Keepsake", travels: false } as const;
+  const own = compileContent([...CORE_CONTENT, keepsake]).registry!;
+  const k = (name: string): number => own.index.get(`core:${name}`)!;
+  const a = t.server("Island", "creatures", clock, { reg: own, argv: ["?TravelTicketSeconds=30"] });
+  const b = t.server("Miami", "creatures", clock, { reg: own, argv: ["?PreventDownloadDinos=True"] });
+  const c = t.server("Tampa", "creatures", clock, { reg: own });
+  const folder = a.h.host.cluster!.folder;
+  const ada = t.survivor(a, "ada");
+  const { items, balls, records, taming } = a.h.host;
+  const ents = a.h.world.ents;
+  const me = a.h.ent(ada.session);
+  const raptor = records.byPid.get(ents.pid[a.h.host.spawnCreature("core:raptor", ents.x[me]! + 4, ents.z[me]!, 12)]!)!;
+  expect(taming.give(raptor, ada.me, 0.75)).toBe(true);
+  a.h.run(100);
+  items.mint(ada.me, k("soul_ball"), 1);
+  expect(balls.keepIn(ada.me, items.inv(ada.me).item.indexOf(k("soul_ball")), records.entOf.get(raptor.pid)!)).toBe("");
+  const list = (s: typeof a, name: string, words: string): void => expect(s.h.host.rules.set(rowOf(name)!, words, "console")).toBe("");
+  const leave = (to: number): string => a.h.host.cluster!.leave(a.h.client(ada.session)!, to);
+  beat(a, b, c);
+  expect(leave(b.world)).toBe("Miami takes no creatures from other servers: put down your full soul balls and try again");
+  expect(a.h.host.setSetting("PreventUploadDinos", "True")).toBe("");
+  expect(leave(c.world)).toBe("this server does not let creatures leave it: put down your full soul balls and try again");
+  expect(a.h.host.setSetting("PreventUploadDinos", "False")).toBe("");
+  list(a, "PreventTransferForClassNames", "core:raptor");
+  expect(leave(c.world)).toBe("the raptor in your soul ball may not leave this server: put the ball down and try again");
+  list(a, "PreventTransferForClassNames", "");
+  // A thing content keeps on its server travels once the allow list names it, and a list keeps any other.
+  items.mint(ada.me, k("keepsake"), 2);
+  expect(leave(c.world)).toBe("you are carrying Keepsake, which cannot be transferred: drop such items and try again");
+  list(a, "AllowTransferForItemClassNames", "core:keepsake");
+  list(a, "PreventTransferForItemClassNames", "core:stone");
+  expect(leave(c.world)).toBe("you are carrying stone, which cannot be transferred: drop such items and try again");
+  list(a, "PreventTransferForItemClassNames", "");
+
+  // Tampa asks its own content and lists as the survivor arrives, and turns it away whole.
+  const ticket = travel(a, ada.session, c.world) as Uint8Array;
+  const turned = (): [string, number, string] => {
+    const s = c.h.join("ada", {}, { key: keyAt("ada", 3), ticket });
+    c.h.run(300);
+    return [s.state, s.closeReason, s.closeText];
+  };
+  expect(turned()).toEqual(["closed", REJECT_TRAVEL, "this server takes no Keepsake from other servers, so ada must come without it"]);
+  list(c, "AllowTransferForItemClassNames", "core:keepsake");
+  list(c, "PreventTransferForClassNames", "core:raptor");
+  expect(turned()).toEqual(["closed", REJECT_TRAVEL, "this server takes no raptor from other servers, so ada must come without its soul ball"]);
+  list(c, "PreventTransferForClassNames", "");
+  expect(c.h.host.setSetting("PreventDownloadDinos", "True")).toBe("");
+  expect(turned()).toEqual(["closed", REJECT_TRAVEL, "this server takes no creatures from other servers, so ada must come without full soul balls"]);
+  expect([places(ada.me.pid, folder, a, b, c), places(raptor.pid, folder, a, b, c)]).toEqual([["sealed"], ["sealed"]]);
+  // Its thirty seconds past, the island takes it back with the ball and the tame in it.
+  clock.ms += 30_000;
+  beat(a);
+  expect([places(ada.me.pid, folder, a, b, c), places(raptor.pid, folder, a, b, c)]).toEqual([["world 1"], ["world 1"]]);
+  expect(items.inv(rec(a, "ada")!).ref!.includes(raptor.pid)).toBe(true);
+  commit(a, b, c);
+  expect(auditCluster(folder, own).ok).toBe(true);
+  for (const s of [a, b, c]) s.h.host.shutdown();
 });
 
 test("an operator asks a running server whether the cluster balances, and is told what does not", () => {

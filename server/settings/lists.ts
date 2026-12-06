@@ -8,7 +8,13 @@ import { field, isList, toNumber, unquote } from "./ini.ts";
 import type { Rules } from "./rules.ts";
 
 /** Settings that are lists of names, then settings that are lists of a name and a multiplier, and the family each names. */
-const NAMES: Readonly<Record<string, Def["type"]>> = { PreventDinoTameClassNames: "species", PreventBreedingForClassNames: "species" };
+const NAMES: Readonly<Record<string, Def["type"]>> = {
+  PreventDinoTameClassNames: "species",
+  PreventBreedingForClassNames: "species",
+  PreventTransferForClassNames: "species",
+  PreventTransferForItemClassNames: "item",
+  AllowTransferForItemClassNames: "item",
+};
 const MULTIPLIERS: Readonly<Record<string, Def["type"]>> = {
   HarvestResourceItemAmountClassMultipliers: "item",
   DinoClassDamageMultipliers: "species",

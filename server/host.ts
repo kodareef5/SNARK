@@ -898,6 +898,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       items,
       persistence: persistence!,
       rules,
+      lists,
       tribes,
       game,
       bus,

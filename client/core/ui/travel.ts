@@ -31,7 +31,7 @@ export class TravelScreen extends TravelBase {
     panelWords(f,KEY_TRAVEL_TITLE,x+pad,y+21*u,inner,away ? "Choose a cluster server" : "Travel to another server","title");
     const body = panelField(f,KEY_TRAVEL_PANEL+3,x,y+76*u,w,0);
     const note = this.note || (!this.list ? "Asking the server…" : !this.list.world ? "This server is not part of a cluster" :
-      !servers.length ? "No other server of the cluster is running" : away ? "" : "Your inventory travels with you. Your base and tames stay.");
+      !servers.length ? "No other server of the cluster is running" : away ? "" : "Your inventory travels with you, soul balls and all. Your base and other tames stay.");
     let top=body.y+pad;
     panelWords(f,KEY_TRAVEL_NOTE,x+pad,top,inner,note,"muted");
     top+=32*u;

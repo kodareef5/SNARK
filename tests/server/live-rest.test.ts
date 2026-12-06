@@ -156,8 +156,8 @@ test("the spawn regions take their count and their tables again, and a -NoDinos 
   for (const flag of ["-NoDinosExceptForcedSpawn", "-NoDinosExceptStreamingSpawn", "-NoDinosExceptManualSpawn", "-NoDinosExceptWaterSpawn", "-EnableIdlePlayerKick", "-AutoDestroyStructures", "-UseDynamicConfig"]) expect([flag, host.pageSetting(flag, "True").why]).toEqual([flag, ""]);
   ticks(host, 5);
   expect(spawner.quiet).toBe(true);
-  for (const list of ["DinoSpawnWeightMultipliers", "ConfigAddNPCSpawnEntriesContainer", "ConfigSubtractNPCSpawnEntriesContainer", "ConfigOverrideNPCSpawnEntriesContainer", "ConfigOverrideSupplyCrateItems", "PreventDinoTameClassNames", "PreventBreedingForClassNames"]) expect([list, host.pageSetting(list, "").why]).toEqual([list, ""]);
-  for (const name of ["PreventUploadSurvivors", "PreventDownloadSurvivors", "PreventUploadItems", "PreventDownloadItems", "noTributeDownloads"]) expect([name, host.setSetting(name, "True")]).toEqual([name, ""]);
+  for (const list of ["DinoSpawnWeightMultipliers", "ConfigAddNPCSpawnEntriesContainer", "ConfigSubtractNPCSpawnEntriesContainer", "ConfigOverrideNPCSpawnEntriesContainer", "ConfigOverrideSupplyCrateItems", "PreventDinoTameClassNames", "PreventBreedingForClassNames", "PreventTransferForClassNames", "PreventTransferForItemClassNames", "AllowTransferForItemClassNames"]) expect([list, host.pageSetting(list, "").why]).toEqual([list, ""]);
+  for (const name of ["PreventUploadSurvivors", "PreventDownloadSurvivors", "PreventUploadItems", "PreventDownloadItems", "noTributeDownloads", "PreventUploadDinos", "PreventDownloadDinos"]) expect([name, host.setSetting(name, "True")]).toEqual([name, ""]);
   ticks(host, 5);
   host.shutdown();
 });

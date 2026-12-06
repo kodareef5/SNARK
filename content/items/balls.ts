@@ -36,9 +36,8 @@ export const BALLS: readonly Def[] = [
   { type: "engram", id: "core:engram-soul_ball", label: "Soul ball", level: 51, cost: 20, item: "core:soul_ball" },
   // The same ball with a tame in it: never made, an empty one becomes it. Its spoil clock is its charge: "Inventory, tamed
   // creature, or Preserving Bin: 30 days"; "when charge hits zero ... the creature inside dies". It becomes an empty ball
-  // again then, where ARK's dead pod must first be recharged. It does not leave its server until creatures can
-  // (planning/architecture/transfers.md).
-  { type: "item", class: "ball", id: "core:soul_ball_full", stack: 1, weight: 0.5, label: "soul ball, full", color: 13, ball: { empty: "core:soul_ball" }, charge: true, spoilHours: days(30), spoilsInto: "core:soul_ball", travels: false, weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball_full", hold: "tool", wet: true, ...act } },
+  // again then, where ARK's dead pod must first be recharged. It travels with its survivor, its tame inside.
+  { type: "item", class: "ball", id: "core:soul_ball_full", stack: 1, weight: 0.5, label: "soul ball, full", color: 13, ball: { empty: "core:soul_ball" }, charge: true, spoilHours: days(30), spoilsInto: "core:soul_ball", weapon: { kind: "thrown", uses: 1, mesh: "core:soul_ball_full", hold: "tool", wet: true, ...act } },
 
   // The vault. Level 88, 60 engram points; 25 crystal, 60 polymer, 240 metal ingot and 45 silica pearls in 5 s, crafting
   // xp 292 (our 1,168); the item weighs 4. ARK's needs a fabricator and a refining forge to make: ours is made at the

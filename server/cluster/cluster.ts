@@ -18,13 +18,14 @@ import type { SaveLock } from "../persist/lock.ts";
 import type { Persistence } from "../persist/persistence.ts";
 import { TRANSFER_IN, TRANSFER_OUT, type TransferRow, type WorldStore } from "../persist/store.ts";
 import { MAX_TEAM_WORLD, hashKey, type EntityRecord, type Records } from "../records.ts";
+import type { Lists } from "../settings/lists.ts";
 import type { Rules } from "../settings/rules.ts";
 import type { Tribes } from "../tribes.ts";
 import type { ServerWorld } from "../world.ts";
 import { ClusterFolder, LIVE_MS, type Announcement, type ParcelPlace } from "./folder.ts";
 import { PARCEL_FORMAT, hex, openParcel, parcelRecords, sealParcel, sha256, unhex, type Parcel, type ParcelHead } from "./parcel.ts";
 
-/** Seconds a travel ticket may be used for. Past it the survivor goes back to the server it left. */
+/** Seconds a travel ticket may be used for by default (TravelTicketSeconds). Past it the survivor goes back to the server it left. */
 export const TICKET_SECONDS = 600;
 /** Ticks between a server's news of itself in the folder, and its looks at what it sent that has not been taken. */
 const ANNOUNCE_TICKS = 5 * TICK_RATE;
@@ -62,6 +63,7 @@ export interface ClusterContext {
   readonly items: Items;
   readonly persistence: Persistence;
   readonly rules: Rules;
+  readonly lists: Lists;
   readonly tribes: Tribes;
   readonly game: GameServer;
   readonly bus: Bus;
@@ -146,7 +148,7 @@ export class Cluster {
    */
   static open(root: string, id: string, store: WorldStore): Cluster {
     const folder = new ClusterFolder(root);
-    const blank = (world: number): Announcement => ({ world, saveId: store.saveId, save: resolve(store.path), name: "", map: "", mapId: "", port: 0, url: "", players: 0, max: 0, content: 0, survivors: false, items: false, at: 0 });
+    const blank = (world: number): Announcement => ({ world, saveId: store.saveId, save: resolve(store.path), name: "", map: "", mapId: "", port: 0, url: "", players: 0, max: 0, content: 0, survivors: false, items: false, creatures: false, at: 0 });
     const was = store.meta("cluster");
     if (was !== null && String(was) !== id) throw new Error(`this save is in the cluster ${was}, not ${id}: start it with -clusterid=${was}`);
     const own = folder.announcements().find((a) => a.saveId === store.saveId);
@@ -258,6 +260,7 @@ export class Cluster {
       content: reg.coreHash,
       survivors: !rules.on("PreventDownloadSurvivors") && !rules.on("noTributeDownloads"),
       items: !rules.on("PreventDownloadItems") && !rules.on("noTributeDownloads"),
+      creatures: !rules.on("PreventDownloadDinos") && !rules.on("noTributeDownloads"),
       at: this.now(),
       ...(this.files ? { files: this.files } : {}),
     };
@@ -324,10 +327,11 @@ export class Cluster {
     const recs = this.carried(rec);
     const held = new Map<number, number>();
     for (const r of recs) items.held(r, held);
-    for (const item of held.keys()) {
-      const def = reg.defs[item] as ItemDef | undefined;
-      if (def?.travels === false) return `you are carrying ${def.label ?? reg.ids[item]}, which cannot be transferred: drop such items and try again`;
-    }
+    for (const item of held.keys()) if (this.stays(item)) return `you are carrying ${this.label(item)}, which cannot be transferred: drop such items and try again`;
+    const kept = recs.filter((r) => r.stored !== 0);
+    if (kept.length > 0 && rules.on("PreventUploadDinos")) return "this server does not let creatures leave it: put down your full soul balls and try again";
+    const barred = kept.find((r) => this.barred(r));
+    if (barred) return `the ${this.label(barred.kind)} in your soul ball may not leave this server: put the ball down and try again`;
     // A map's own definitions are on no other server.
     const stays = recs.map((r) => r.kind).concat([...held.keys()]).find((k) => reg.own.has(k));
     if (stays !== undefined) return `${reg.ids[stays]} is of this map and cannot leave it`;
@@ -337,6 +341,7 @@ export class Cluster {
     const why = this.whyNot(dest);
     if (why !== "") return why;
     if (held.size > 0 && !dest.items) return `${dest.name} takes no things from other servers: drop what you carry and try again`;
+    if (kept.length > 0 && !dest.creatures) return `${dest.name} takes no creatures from other servers: put down your full soul balls and try again`;
     const there = this.folder.names(to)?.get(rec.name);
     if (there !== undefined && there !== rec.pid) return `the name ${rec.name} belongs to another survivor on ${dest.name}`;
     return "";
@@ -374,7 +379,7 @@ export class Cluster {
       hop: this.lastHop(rec.pid) + 1,
       tick: ctx.world.tick,
       made: this.now(),
-      expires: this.now() + TICKET_SECONDS * 1000,
+      expires: this.now() + ctx.rules.num("TravelTicketSeconds") * 1000,
       ticket: sha256(ticket.subarray(16)),
       key: rec.keyHash ? hex(rec.keyHash) : "",
       ...(subject && subject === ownerOf(rec) ? { signedAs: subject } : {}),
@@ -448,6 +453,8 @@ export class Cluster {
     } catch (err) {
       return `${head.name} cannot come here: ${err instanceof Error ? err.message : String(err)}`;
     }
+    const kept = this.refusesRecords(head, recs);
+    if (kept !== "") return kept;
     const owner = ownerOf(recs[0]!);
     if (owner && this.accountsRequired() && (head.signedAs || this.signedAs(key)) !== owner) return "this survivor belongs to another account";
     const refused = ctx.bus.before(TRANSFER_IN_EVENT, { op: "survivor", what: head.name });
@@ -465,10 +472,43 @@ export class Cluster {
     const { rules, persistence, records } = this.ctx!;
     if (rules.on("PreventDownloadSurvivors") || rules.on("noTributeDownloads")) return "this server takes no survivors from other servers";
     if (Object.keys(head.items).length > 0 && rules.on("PreventDownloadItems")) return `this server takes no things from other servers, so ${head.name} must come carrying nothing`;
+    for (const id of Object.keys(head.items)) {
+      const item = this.ctx!.reg.index.get(id);
+      if (item !== undefined && this.stays(item)) return `this server takes no ${this.label(item)} from other servers, so ${head.name} must come without it`;
+    }
     const bound = persistence.survivors.get(head.name);
     if (bound !== undefined && bound !== head.pid) return `the name ${head.name} belongs to another survivor here`;
     if (records.byPid.has(head.pid)) return `${head.name} is here already`;
     return "";
+  }
+
+  /** Why this server cannot take the creatures kept in the balls `recs` carry, or "". */
+  private refusesRecords(head: ParcelHead, recs: readonly EntityRecord[]): string {
+    const kept = recs.filter((r) => r.stored !== 0);
+    if (kept.length === 0) return "";
+    const { rules } = this.ctx!;
+    if (rules.on("PreventDownloadDinos") || rules.on("noTributeDownloads")) return `this server takes no creatures from other servers, so ${head.name} must come without full soul balls`;
+    const barred = kept.find((r) => this.barred(r));
+    return barred ? `this server takes no ${this.label(barred.kind)} from other servers, so ${head.name} must come without its soul ball` : "";
+  }
+
+  /** Whether a thing stays on its server: content keeps it there and AllowTransferForItemClassNames does not lift that, or PreventTransferForItemClassNames names it. */
+  private stays(item: number): boolean {
+    const { reg, lists } = this.ctx!;
+    const def = reg.defs[item] as ItemDef | undefined;
+    if (lists.kinds("PreventTransferForItemClassNames").has(item)) return true;
+    return def?.travels === false && !lists.kinds("AllowTransferForItemClassNames").has(item);
+  }
+
+  /** Whether a kept creature's species is one PreventTransferForClassNames names. */
+  private barred(rec: EntityRecord): boolean {
+    return this.ctx!.lists.kinds("PreventTransferForClassNames").has(rec.kind);
+  }
+
+  /** What a person calls a kind of thing. */
+  private label(kind: number): string {
+    const { reg } = this.ctx!;
+    return (reg.defs[kind] as { label?: string } | undefined)?.label ?? reg.ids[kind]?.split(":").pop()?.replaceAll("_", " ") ?? "it";
   }
 
   /**
@@ -582,6 +622,8 @@ export class Cluster {
       this.arrivals.dirty = true;
     }
     for (const r of recs) {
+      // A tame that followed someone left behind would look for them here.
+      if (head.from !== this.world && r !== rec && r.follow !== rec.pid) r.follow = 0;
       records.put(r);
       items.receive(r);
       if (pidWorld(r.pid) === this.world && pidSeq(r.pid) >= records.nextSeq) records.nextSeq = pidSeq(r.pid) + 1;
@@ -604,6 +646,18 @@ export class Cluster {
       if (r && !out.includes(r)) out.push(r);
     }
     return out;
+  }
+
+  /**
+   * `recs` and every other record the save holds that the parcel carried: a save from before a tame went into its ball, or
+   * an egg was taken up, still has it apart from the survivor.
+   */
+  private withParcel(recs: EntityRecord[], head: ParcelHead): EntityRecord[] {
+    for (const pid of head.pids) {
+      const r = this.ctx!.records.byPid.get(pid);
+      if (r && !recs.includes(r)) recs.push(r);
+    }
+    return recs;
   }
 
   /** The highest hop a transfer of this record has had in this world's save. */
@@ -666,7 +720,7 @@ export class Cluster {
   private giveUpAgain(head: ParcelHead): void {
     const { records, items, tribes, reg } = this.ctx!;
     const rec = records.byPid.get(head.pid);
-    const recs = rec ? this.carried(rec) : [];
+    const recs = this.withParcel(rec ? this.carried(rec) : [], head);
     const had = new Map<number, number>();
     for (const r of recs) items.held(r, had);
     const carried = new Map<number, number>();
@@ -706,9 +760,10 @@ export class Cluster {
       return;
     }
     const old = records.byPid.get(head.pid);
-    if (old) {
-      // The save has it although the folder says it came after it left: the transfer's is the later.
-      for (const r of this.carried(old)) {
+    const stale = this.withParcel(old ? this.carried(old) : [], head);
+    if (stale.length > 0) {
+      // The save has them although the folder says they came after they left: the transfer's are the later.
+      for (const r of stale) {
         for (const [item, n] of items.held(r)) items.adjust(item, -n);
         records.delete(r.pid);
       }
