@@ -5,7 +5,8 @@ import { RoadObstacles } from "../../shared/driving/road-obstacles.ts";
 import type { DrivingWorld, Mover } from "../../shared/driving/world.ts";
 import { layoutHash } from "../../shared/learn/net.ts";
 import { flatWorld } from "../fixtures/world.ts";
-import { route as findRoute, type Route } from "../../shared/driving/drive.ts";
+import { aim, Driver, route as findRoute, type Route } from "../../shared/driving/drive.ts";
+import { TrainedRoadDriver, trainedDrivers } from "../../shared/driving/trained-driver.ts";
 import { advanceRoadWaypoint, ROAD_ACTOR_LAYOUT, RoadSkillSense } from "../../shared/driving/road-skill-sense.ts";
 import { StreetSectors } from "../../shared/world/streets.ts";
 import { ASPHALT, GRAVEL, GROUND_CLASS } from "../../shared/world/vehicle-surface.ts";
@@ -273,4 +274,47 @@ test("the surrounding map reaches the network", () => {
   const nearWall = actor.keys(view, 6, ego, road, 1, style, grid);
   expect(nearWall.moveX).toBeLessThan(0);
   expect(nearWall.moveZ).toBe(76);
+});
+
+test("the actor gives the arc decider its next route point, not another car's aim", () => {
+  const actor = new RoadActor(actorNet(new Array<number>(4 * WIDTH).fill(0), [0, 0, 0, 0]), ground);
+  [aim.x, aim.z] = [500, 500];
+  const k = actor.keys(still, 3, { x: 10, z: 10, yaw: 0, speed: 3 }, { x: [10, 10, 30], z: [10, 40, 60] }, 1, style, open);
+  expect([aim.x, aim.z]).toEqual([10, 40]);
+  expect(k.next).toBe(1);
+});
+
+test("weights that cannot be read give the hand driver, read and told once", () => {
+  let reads = 0;
+  const said: string[] = [], tell = (why: string) => void said.push(why);
+  const gone = trainedDrivers(ground, () => (reads++, JSON.parse("{")), tell);
+  const refused = trainedDrivers(ground, () => ({ layout: "car-road-skill-v1" }), tell);
+  const drivers = [gone(), gone(), refused()];
+  expect(drivers.map((d) => d instanceof Driver && !(d instanceof TrainedRoadDriver))).toEqual([true, true, true]);
+  expect([reads, said.length]).toEqual([1, 2]);
+});
+
+test("a stalled network hands over after six seconds of asking, counted again after a gap or a reset", () => {
+  const net = actorNet(new Array<number>(4 * WIDTH).fill(0), [0, 0, 0, 0]);
+  const w: DrivingWorld = { ...still, movers: () => [] };
+  const fresh = (): TrainedRoadDriver => {
+    const d = new TrainedRoadDriver(net, new RoadObstacles(ground), ground);
+    d.style = { ...d.style, intent: "cruise" };
+    return d;
+  };
+  const at = { x: 40, z: 40, yaw: 0, speed: 0, along: 0 };
+  const ask = (d: TrainedRoadDriver, from: number, to: number): boolean => {
+    for (let tick = from; tick <= to; tick += 3) d.turn(w, tick, at, 40, 90, () => false);
+    return d.policy === null;
+  };
+  // Asked without a break, a network that never pedals gives the wheel to the hand driver.
+  expect(ask(fresh(), 3, 240)).toBe(true);
+  // Two seconds unasked start the clock again: 150 ticks either side is short of six seconds.
+  const gap = fresh();
+  expect([ask(gap, 3, 150), ask(gap, 211, 360)]).toEqual([false, false]);
+  // A new trip after a hand-over starts with the network at the wheel.
+  const handed = fresh();
+  ask(handed, 3, 240);
+  handed.reset();
+  expect(ask(handed, 243, 246)).toBe(false);
 });

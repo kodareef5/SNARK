@@ -424,7 +424,8 @@ export class CastHost {
 
   /** The CastDriver row: the trained road driver unless it says hand. */
   private driverNow(): (() => Driver) | undefined {
-    return this.ctx.rules?.text("CastDriver") === "hand" ? undefined : this.network;
+    const who = (this.ctx.rules?.text("CastDriver") ?? "").trim().toLowerCase();
+    return who === "hand" || who === "off" ? undefined : this.network;
   }
 
   /** The settings now: the server's Cast rows, then what the host was given over them. */

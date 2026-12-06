@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 868 of them: 527 take effect,
+is listed here, 869 of them: 528 take effect,
 152 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -175,6 +175,7 @@ the admin's settings page may change a setting without a restart.
 | `CastLevelHeads` | `0,8,25,70,200` | People of Cast's in a survivor's view (150 m about it) at each level a place may have: none, rare, slow, medium and busy, five whole numbers, rising. CastActivity scales them. *Ours. Guessed for the look; busy is held up by CastWalkersMost. Anything else reads as the default.* | yes |
 | `CastWalkersMost` | 100 | People of Cast's walking in one survivor's view at most: past it, a new walk waits and the person stands, or goes on with what it is doing. Running from trouble never waits. *Ours. Measured: 100 walking left no update late, 200 left 8.7% late (planning/quality/performance.md).* | yes |
 | `CastVehiclesMost` | 6 | Cars, boats and helicopters of Cast's in one survivor's view at most: past it, a new one waits out of sight. Each also counts as one of CastMaxBodies. *Ours. Guessed: a vehicle costs about what a few walkers do on the wire and the tick (planning/quality/performance.md, the vessels rows).* | yes |
+| `CastDriver` | `network` | Who drives Cast's cars: network, the default, is the trained road driver (server/drive-weights/ordinary.json) on cruise and hurry errands, with its car and pedestrian brakes, and the hand driver parks and makes getaways. hand (or off) is the hand driver alone. A change takes the cars that come in after it. *Ours (planning/workstreams/road-policy.md).* | yes |
 | `CastTickBudgetMs` | 1.5 | Cast's milliseconds a tick (median, with its share of the creature systems) above which it asks fewer people everywhere, a tenth at a time every 10 s. *Ours. Guessed: 200 walkers measured 0.26 ms on flat ground.* | yes |
 | `CastLateBudget` | 0.05 | The share of a survivor's updates sent late for want of bytes above which Cast asks fewer people everywhere; under 70% of both budgets for 30 s, it asks more again. *Ours. Smoothed over about a second; an entry burst passes 70% for under a second.* | yes |
 | `CastCrowdMax` | 200 | People in one crowd scene (a beach, a flash mob) at most. *Ours.* | yes |

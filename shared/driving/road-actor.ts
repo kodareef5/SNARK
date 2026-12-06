@@ -1,6 +1,6 @@
 import { forwardFast, readNet, type Net } from "../learn/net.ts";
 import { advanceRoadWaypoint, ROAD_ACTOR_LAYOUT, RoadSkillSense } from "./road-skill-sense.ts";
-import type { CarState, Keys, Route } from "./drive.ts";
+import { aim, type CarState, type Keys, type Route } from "./drive.ts";
 import type { CarSight, ObstacleView } from "./road-fleet-sense.ts";
 import { carHeightVisible } from "./road-sight.ts";
 import { correctFootMovement, correctRoadMovement } from "./road-recovery.ts";
@@ -50,6 +50,9 @@ export class RoadActor {
     obstacles: ObstacleView): Keys {
     const k = this.result, last = route.x.length - 1;
     k.next = advanceRoadWaypoint(car, route, next);
+    // The arc decider scores its arcs toward this point; the hand driver sets it in its own keys.
+    aim.x = route.x[k.next]!;
+    aim.z = route.z[k.next]!;
     k.done = k.next >= last && Math.hypot(route.x[last]! - car.x, route.z[last]! - car.z) < 3 && car.speed < 0.8;
     if (k.done) {
       k.moveX = k.moveZ = k.want = 0;
