@@ -1,4 +1,4 @@
-"""Keep each optical texel's complete sampling footprint inside its aperture."""
+"""Keep glass inside its aperture and preserve the coverage of narrow light strips."""
 
 import subprocess
 from pathlib import Path
@@ -8,6 +8,7 @@ import numpy as np
 from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
 from PIL import Image
+from scipy.ndimage import distance_transform_edt
 
 
 class Apertures:
@@ -70,7 +71,7 @@ def painted_support(support, colour, weights):
     cyan = np.minimum(g, b)
     chroma = cyan - r
     glass = (chroma > .12 * cyan) & (weights[:, :, 0] > .015)
-    line = (chroma > .30 * cyan) & (cyan > .24) & (weights[:, :, 1] > .012)
+    line = (chroma > .38 * cyan) & (cyan > .27) & (weights[:, :, 1] > .02)
     return support & (glass.astype('u1') | (line.astype('u1') << 1))
 
 
@@ -87,19 +88,27 @@ def permitted(support, side):
     return allowed
 
 
-def guard(rgb, allowed):
-    for channel in (0, 1):
-        rgb[:, :, channel] *= (allowed & (1 << channel)) != 0
-
-
 def mask_steps(tex, top, support):
     folder = tex / 'mask2'
     folder.mkdir(parents=True, exist_ok=True)
     side = len(top)
     while side:
         mip = cv2.resize(top, (side, side), interpolation=cv2.INTER_AREA)
-        guard(mip, permitted(support, side))
+        mip[:, :, 0] *= (permitted(support, side) & 1) != 0
+        if side < len(top):
+            # Once a distant filter loses the strip, its average must not light a whole casting.
+            mip[:, :, 1] *= mip[:, :, 1] >= 32
         Image.fromarray(mip).save(folder / f'{side}.png', compress_level=5)
         side //= 2
     subprocess.run(['bun', str(Path(__file__).with_name('mask_blocks.ts')), str(folder)], check=True)
+    ink = (support & 2) != 0
+    distance = distance_transform_edt(~ink).astype('f4')
+    side = len(top)
+    while side:
+        image = np.array(Image.open(folder / f'{side}.png'))
+        taps = cv2.resize(image[:, :, 1], support.shape[::-1], interpolation=cv2.INTER_LINEAR)
+        rim = distance[taps >= 26] * (side / len(support))
+        print(f'Strip {side}: {100*(image[:, :, 1] > 0).mean():.3f}% lit texels, '
+              f'10% glow reaches {rim.max(initial=0):.2f} mip texels outside the ink.', flush=True)
+        side //= 2
     return np.array(Image.open(folder / f'{len(top)}.png'))

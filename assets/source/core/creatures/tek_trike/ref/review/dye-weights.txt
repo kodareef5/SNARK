@@ -1,0 +1,45 @@
+The desktop cook supplies both BC7 masks. Each sample uses the packed mip and bilinear taps at the same UV. Painted counts every texel with a nonzero sum. The median uses nonzero channel weights rounded to the nearest byte. Present is a share of the whole atlas. Wins and strong ownership are shares of painted texels.
+
+The old classifier assigned at most 0.58 to a plain armour face and 0.45 to trim. On 164,372 scan samples, the median total was 0.58 before rasterization. The mixed-resolution bake limited another 2.78% of neutral texels.
+
+Anatomical labels now supply the six votes. The crystal aperture is identical at all 4,194,304 source texels. Decoded BC7 and ASTC have zero glass leaks at every mip. At 512 and 256, glow above 10% reaches at most 1.125 mip texels beyond the strip ink. At the faintest nonzero value it reaches 1.777. No texel in either BC7 step has two channels at 0.70. Independent BC7 blocks sum past 1.1 on 12 texels at 512 and 52 at 256.
+
+Before · 083257192
+
+256px, 59069 painted. Sum >= .75: 4.144%. Sum >= .75 and winner >= .70: 4.068%. Sum > 256/255: 0.000%. Max sum: 0.992.
+region | present (% of atlas) | median where present | wins (% of painted) | weight >= .70 (% of painted)
+0 | 66.077 | 0.220 | 36.342 | 0.000
+1 | 29.060 | 0.063 | 5.448 | 0.000
+2 | 62.781 | 0.204 | 32.902 | 0.000
+3 | 3.835 | 0.780 | 4.254 | 4.073
+4 | 0.011 | 0.961 | 0.012 | 0.008
+5 | 68.723 | 0.137 | 21.041 | 0.000
+
+512px, 244090 painted. Sum >= .75: 7.159%. Sum >= .75 and winner >= .70: 5.181%. Sum > 256/255: 0.005%. Max sum: 1.023.
+region | present (% of atlas) | median where present | wins (% of painted) | weight >= .70 (% of painted)
+0 | 77.261 | 0.173 | 36.178 | 0.000
+1 | 41.521 | 0.039 | 4.850 | 0.000
+2 | 76.223 | 0.153 | 32.268 | 0.000
+3 | 4.997 | 0.780 | 5.357 | 5.112
+4 | 0.103 | 0.961 | 0.109 | 0.096
+5 | 55.719 | 0.169 | 21.238 | 0.000
+
+After · part masks
+
+256px, 59697 painted. Sum >= .75: 93.335%. Sum >= .75 and winner >= .70: 86.118%. Sum > 256/255: 0.427%. Max sum: 1.733.
+region | present (% of atlas) | median where present | wins (% of painted) | weight >= .70 (% of painted)
+0 | 36.191 | 0.937 | 32.501 | 27.955
+1 | 15.454 | 0.898 | 12.081 | 10.114
+2 | 47.058 | 0.820 | 45.741 | 39.957
+3 | 3.835 | 1.000 | 4.210 | 4.210
+4 | 2.155 | 0.522 | 1.479 | 0.873
+5 | 4.089 | 0.929 | 3.988 | 3.628
+
+512px, 236213 painted. Sum >= .75: 97.464%. Sum >= .75 and winner >= .70: 95.591%. Sum > 256/255: 0.072%. Max sum: 1.616.
+region | present (% of atlas) | median where present | wins (% of painted) | weight >= .70 (% of painted)
+0 | 29.711 | 0.941 | 31.856 | 30.467
+1 | 11.357 | 0.941 | 11.901 | 11.260
+2 | 41.780 | 0.820 | 45.221 | 43.418
+3 | 4.998 | 1.000 | 5.547 | 5.547
+4 | 1.655 | 0.992 | 1.494 | 1.252
+5 | 3.693 | 0.929 | 3.980 | 3.839

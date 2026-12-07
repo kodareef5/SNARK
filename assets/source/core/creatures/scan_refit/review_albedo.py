@@ -12,7 +12,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from bake import High, dot, interp, sample, unit
-from bake_paint import linear, reference_colours, regions, srgb
+from bake_paint import linear, reference_colours, srgb
 from source import read_glb
 
 
@@ -56,7 +56,8 @@ def main():
     ids, bary = high.project(points, normals)
     source_uv = interp(high.uv[ids], bary)
     source_colour = sample(high.images['base'], source_uv)
-    part = regions(source_colour, sample(high.images['packed'], source_uv), dot(high.crystal[ids], bary) > .5).argmax(1)
+    votes, _ = high.paint(ids, bary, source_colour, dot(high.crystal[ids], bary) > .5)
+    part = votes.argmax(1)
     def texture(path, uv, role, top):
         im = Image.open(path / 'tex' / f'body_{role}.png').convert('RGB')
         if im.width != top:
@@ -77,7 +78,7 @@ def main():
     print(f'{len(pick):,} area-weighted points on both exterior flanks. Seed 401. Grey {grey:.4f}.')
     print('Values are mean R/G/B ± population standard deviation, in sRGB bytes.')
     print('The scan column samples its 4096 JPEG at the ray hit. The game column samples the baked base and masks with the default dyes and no lighting.')
-    print('The scan pigment sets the region. Paired body panels share an average of the two flanks.\n')
+    print('The scan surface and its pigment set the region. Paired body panels share an average of the two flanks.\n')
     print('Region | samples | scan | game | stored base')
     for i, name in enumerate(names):
         mask = part == i

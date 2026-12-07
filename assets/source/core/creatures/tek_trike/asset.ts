@@ -4,7 +4,7 @@ import native from "../trike/asset.ts";
 import bind from "./bind.json";
 import { REGIONS, TEK_TRIKE } from "../../../../../content/creatures/tek_trike.ts";
 
-const tops = { normal: 1024, mask: 256, mask2: 512, mro: 256 };
+const tops = { normal: 1024, mask: 512, mask2: 512, mro: 256 };
 
 function steps(role: string, top: number) {
   return Object.fromEntries(Array.from({ length: Math.log2(top) + 1 }, (_, level) => {

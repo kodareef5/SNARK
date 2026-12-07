@@ -83,22 +83,17 @@ class Crystal:
         return seeds
 
 
-def regions(rgb, orm, panel):
+def regions(rgb, panel, opaque):
     r, g, b = rgb.T
-    chroma = np.minimum(g, b) - r
-    cyan = ramp(.026, .12, chroma) * ramp(.13, .41, chroma / np.maximum(.03, np.minimum(g, b)))
-    glass = cyan * panel
-    lamp = ramp(.22, .44, chroma) * ramp(.50, .73, chroma / np.maximum(.03, np.minimum(g, b)))
-    glow = lamp * (~panel) * ramp(.39, .69, np.minimum(g, b))
-    metal = orm[:, 2]
-    grey = (r + 2 * g + b) * .25
-    silver = ramp(.22, .40, grey + .07 * metal)
-    trim = ramp(.50, .73, grey + .06 * metal)
-    engine = ramp(.075, .255, grey + .085 * metal)
-    neutral = 1 - glass - glow
-    return np.column_stack([silver * (1 - trim) * neutral, silver * trim * neutral,
-                            (1 - silver) * (1 - engine) * neutral, glass, glow, (1 - silver) * engine * neutral]
-                           ) * np.array([.58, .45, .58, .78, .96, .58], 'f4')
+    cyan = np.minimum(g, b)
+    chroma = cyan - r
+    saturation = chroma / np.maximum(.03, cyan)
+    permission = .78 * ramp(.026, .12, chroma) * ramp(.13, .41, saturation) * panel
+    lamp = (~panel) & (cyan > .31) & (chroma > .13) & (saturation > .39)
+    kinds = opaque.copy()
+    kinds[panel] = 3
+    kinds[lamp] = 4
+    return np.eye(6, dtype='f4')[kinds], permission
 
 
 def reference_colours(folder):
@@ -115,26 +110,26 @@ def reference_colours(folder):
     return linear(np.array(json.loads(out), 'f4') / 255)
 
 
-def neutral_base(colour, masks, palette, neutral_top=None):
+def neutral_base(colour, masks, palette):
     # The pack measures grey from the mean masked luminance at the 256 mip.
-    size = colour.shape[0]
-    neutral = masks[:, :, :3]
-    if neutral_top and neutral_top < len(masks):
-        neutral = cv2.resize(neutral, (neutral_top, neutral_top), interpolation=cv2.INTER_AREA)
-        neutral = np.floor(neutral * 255 + .5) / 255
-    parts = (neutral, masks[:, :, 3:])
-    share = sum(cv2.resize(group.sum(2), (size, size), interpolation=cv2.INTER_LINEAR) for group in parts)
-    cast = sum(cv2.resize(group @ palette[i * 3:i * 3 + 3], (size, size), interpolation=cv2.INTER_LINEAR)
-               for i, group in enumerate(parts))
-    sample = cv2.resize(masks.sum(2), (256, 256), interpolation=cv2.INTER_AREA)
-    if not sample.any():
+    side = colour.shape[0]
+    coverage = cv2.resize(masks.sum(2), (side, side), interpolation=cv2.INTER_LINEAR)
+    cast = cv2.resize(masks @ palette, (side, side), interpolation=cv2.INTER_LINEAR)
+    weight = cv2.resize(masks.sum(2), (256, 256), interpolation=cv2.INTER_AREA)
+    if not weight.any():
         return pixels(srgb(colour))
+    luma = np.array([.2126, .7152, .0722], 'f4')
+    light = colour @ luma
     low, high = .001, 1.
     for _ in range(16):
         grey = (low + high) * .5
-        corrected = np.clip(colour / (1 - share[:, :, None] + cast / grey), 0, 1)
-        small = cv2.resize(corrected, (256, 256), interpolation=cv2.INTER_AREA)
-        measured = (sample * (small @ [.2126, .7152, .0722])).sum() / sample.sum()
+        dye = 1 - coverage[:, :, None] + cast / grey
+        neutral = (light / np.maximum(.001, dye @ luma))[:, :, None]
+        # Bright cyan can lack a red channel entirely. A dyeable lens keeps neutral detail under every hue.
+        residual = colour / np.maximum(.001, dye) - neutral
+        corrected = np.clip(neutral + .70 * np.clip(residual, -.37 * neutral, .37 * neutral), 0, 1)
+        small = cv2.resize(corrected @ luma, (256, 256), interpolation=cv2.INTER_AREA)
+        measured = (weight * small).sum() / weight.sum()
         if measured > grey:
             low = grey
         else:
@@ -142,9 +137,9 @@ def neutral_base(colour, masks, palette, neutral_top=None):
     if grey < .005:
         raise ValueError("Default dyes are too bright for the scan. Use its measured palette.")
     base = pixels(srgb(corrected))
-    back = linear(base.astype('f4') / 255) * (1 - share[:, :, None] + cast / round(grey, 4))
+    back = linear(base.astype('f4') / 255) * dye
     error = np.abs(pixels(srgb(back)).astype('i2') - pixels(srgb(colour)))
-    print(f'Dye-neutral grey {grey:.4f}, default pigment error {error.mean():.2f}/255 per channel', flush=True)
+    print(f'Dye-neutral grey {grey:.4f}, default pigment error {error[coverage > .66].mean():.2f}/255 per channel', flush=True)
     return base
 
 

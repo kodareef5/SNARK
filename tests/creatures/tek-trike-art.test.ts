@@ -358,7 +358,7 @@ artTest("the frill's metal rims stay outside the glass at every mip", async () =
   const dir = fileURLToPath(new URL("../../assets/source/core/creatures/tek_trike/", import.meta.url));
   const [asset] = await findAssets(dir);
   const material = materialsOf(asset!).find(m => m.name === "body")!;
-  const mips = mipsOf(material, "mask2", 512);
+  const mips = mipsOf(material, "mask2", body.mesh.textures![body.mesh.materials![0]!.mask2]!.top);
   // Source rays mark the upper centre notch, the diagonal rim and the silver tab.
   const metal = [[.418819, .330309], [.857765, .873198], [.050716, .925603]] as const;
   for (const [level, rgba] of mips.entries()) {
@@ -368,11 +368,34 @@ artTest("the frill's metal rims stay outside the glass at every mip", async () =
       for (const row of [y, y + 1]) for (const col of [x, x + 1]) {
         const i = 4 * (((row + side) % side) * side + (col + side) % side);
         expect(rgba[i]).toBe(0);
-        expect(rgba[i + 1]).toBe(0);
       }
     }
   }
   const at = (u: number, v: number) => 4 * (Math.floor(v * 512) * 512 + Math.floor(u * 512));
-  expect(mips.at(-1)![at(.821498, .857222)]).toBeGreaterThan(128);
-  expect(mips.at(-1)![at(.854250, .922717) + 1]).toBeGreaterThan(128);
+  expect(mips[9]![at(.821498, .857222)]).toBeGreaterThan(128);
+  expect(mips[9]![at(.854250, .922717) + 1]).toBeGreaterThan(128);
+});
+
+artTest("a single dye owns most painted texels and the lamps hold their colour", async () => {
+  const dir = fileURLToPath(new URL("../../assets/source/core/creatures/tek_trike/", import.meta.url));
+  const [asset] = await findAssets(dir);
+  const material = materialsOf(asset!).find(m => m.name === "body")!;
+  const mask = mipsOf(material, "mask", material.spec.tops!.mask!);
+  const optics = mipsOf(material, "mask2", material.spec.tops!.mask2!);
+  const a = mask[8]!, b = optics[8]!;
+  let painted = 0, owned = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const dyes = [a[i]!, a[i + 1]!, a[i + 2]!, b[i]!, b[i + 1]!, b[i + 2]!];
+    const sum = dyes.reduce((n, weight) => n + weight, 0);
+    if (sum > 0) painted++;
+    if (sum >= .75 * 255 && Math.max(...dyes) >= .70 * 255) owned++;
+  }
+  expect(owned / painted).toBeGreaterThanOrEqual(.85);
+  // The scan shows a flank strip, two hind-leg rings and the foreleg ring at these UVs.
+  const lights = [[.5860205, .0529882], [.2646707, .1014553], [.8765105, .5874008], [.0786253, .3327634]] as const;
+  for (const [u, v] of lights) {
+    const green = (side: number) => 4 * (Math.floor(v * side) * side + Math.floor(u * side)) + 1;
+    expect(optics[9]![green(512)]).toBeGreaterThan(179);
+    expect(optics[8]![green(256)]).toBeGreaterThan(102);
+  }
 });
