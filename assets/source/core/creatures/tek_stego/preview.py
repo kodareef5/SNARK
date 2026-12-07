@@ -20,7 +20,7 @@ def preview(corrected, scratch):
     subprocess.run(['blender', '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
                     '--python', str(TOOLKIT / 'bake_frames.py'), '--', str(exterior), str(frames)], check=True)
     scan = read_glb(corrected / 'tek_stego_plates.glb')
-    high = High(np.load(corrected / 'corrected.npz'), scan, {}, source_apertures=True)
+    high = High(np.load(corrected / 'corrected.npz'), scan, json.loads((HERE / 'paint.json').read_text()), source_apertures=True)
     low = dict(np.load(exterior))
     # A shared plate chart is painted once, on the donor with the largest visible casting.
     recipes = json.loads((HERE / 'plates.json').read_text())['plates']

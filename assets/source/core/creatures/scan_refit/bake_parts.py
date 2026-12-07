@@ -19,7 +19,8 @@ def part_field(scan, pigment, plan):
     xyz, inverse, graph = surface_mean(scan)
     count = np.bincount(inverse)
     grey = pigment @ np.array([.25, .5, .25], 'f4')
-    values = np.column_stack([grey, scan['normals']])
+    warmth = pigment[:, 0] - pigment[:, 2]
+    values = np.column_stack([grey, scan['normals'], warmth])
     fine = np.column_stack([np.bincount(inverse, weights=column) / count for column in values.T]).astype('f4')
     for _ in range(3):
         fine = .4 * fine + .6 * (graph @ fine)
@@ -29,10 +30,15 @@ def part_field(scan, pigment, plan):
 
     # Neighbourhoods follow the welded surface through thousands of source UV seams.
     grain = fine[:, 0] - wide[:, 0]
-    bend = 1 - np.linalg.norm(wide[:, 1:], axis=1)
+    bend = 1 - np.linalg.norm(wide[:, 1:4], axis=1)
     panel = (.55 * fine[:, 0] + .45 * wide[:, 0]) > plan['plateFloor']
     bevel = (fine[:, 0] > plan['rimFloor']) & (grain > plan['rimContrast']) & (bend > plan['rimBend'])
     out = np.where(panel, 0, 2)
+    if 'skinWarmth' in plan:
+        # Scaled skin is warm; cool metal too dark for a plate is mechanism.
+        skin = fine[:, 4] > plan['skinWarmth']
+        out = np.where(skin, 2, np.where(panel, 0, 5))
+        bevel &= ~skin
     for bearing in plan['bearings']:
         d = (xyz - bearing[:3]) / bearing[3:]
         inside = (d * d).sum(1) <= 1
