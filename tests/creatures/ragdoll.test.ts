@@ -10,10 +10,11 @@ import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { Ragdoll } from "../../shared/anim/ragdoll.ts";
 import { buildRig, buildRigs, type Rig } from "../../shared/anim/rigs.ts";
 import { boneToModel, Solved, solve } from "../../shared/anim/skeleton.ts";
-import { AnimState, CUE_DEAD, CUE_OUT } from "../../shared/anim/pose.ts";
-import { FALLING, Fall, SETTLE_TICKS, layCorpse, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
+import { AnimState, CUE_DEAD, CUE_OUT, bodySeed } from "../../shared/anim/pose.ts";
+import { FALLING, Fall, SETTLE_TICKS, corpseSize, layCorpse, wireX, wireY, wireYaw } from "../../shared/anim/corpse.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { creatureAnims } from "../../shared/anim/creature.ts";
+import { creatureAnims, poseCreatureOn } from "../../shared/anim/creature.ts";
+import { SHELL_ACTION } from "../../shared/anim/shell.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
@@ -239,18 +240,20 @@ artTest("the parasaur's hide keeps ground contact as it rolls up and rears", () 
   }
 });
 
-artTest("the parasaur's visible skin rests on the ground after its death roll", () => {
-  const id = "core:parasaur";
-  const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
-  const rig = buildRig(pack.header.rigs.find(r => r.id === id)!, pack.clips)!;
-  const skin = unpackMeshes(pack).find(m => m.id === id)!.lods[0]!;
-  const doll = drop(rig, 64, 0, 64, 0);
-  expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
-  doll.pose(rig.solved);
-  const lowest = lowestSkin(rig, skin);
-  expect(lowest).toBeGreaterThan(-.045);
-  expect(lowest).toBeLessThan(.05);
-});
+for (const [species, behaviour] of [["parasaur", "death roll"], ["carbonemys", "shell retraction"]]) {
+  artTest(`the ${species}'s visible skin rests on the ground after its ${behaviour}`, () => {
+    const asset = CREATURE_ASSETS.find(a => a.id === `core:${species}`)!;
+    const pack = parsePack(readFileSync(asset.file));
+    const rig = buildRig(pack.header.rigs.find(r => r.id === asset.id)!, pack.clips)!;
+    const skin = unpackMeshes(pack).find(m => m.id === asset.id)!.lods[0]!;
+    const doll = drop(rig, 64, 0, 64, 0);
+    expect(rest(doll, world(0), settles(rig))).toBeGreaterThan(0);
+    doll.pose(rig.solved);
+    const lowest = lowestSkin(rig, skin);
+    expect(lowest).toBeGreaterThan(-.045);
+    expect(lowest).toBeLessThan(.05);
+  });
+}
 
 artTest("the ragdolls tested are small, middling and large, and on two legs, on four and with wings", () => {
   const seen = dolls().filter(([id]) => id !== "strider");
@@ -509,6 +512,41 @@ artTest("a body lies the same, to the bit, for a client that saw it fall, one th
     fall.ragdoll.pose(pose);
     expect([id, Array.from(pose.pos), Array.from(pose.rot)]).toEqual([id, Array.from(b.solved.pos), Array.from(b.solved.rot)]);
   }
+});
+
+artTest("a Carbonemys killed tucked in its shell is first drawn still tucked", () => {
+  const w = world(0), anims = creatureAnims(reg, (d) => rigs.get(d.mesh));
+  const kind = reg.index.get("core:carbonemys")!, x = 40, z = 40, yaw = 1.1, tick = 300;
+  const tucked = new AnimState();
+  tucked.action = SHELL_ACTION;
+  tucked.grounded = true;
+  const sample = (alive: boolean): RemoteSample => {
+    const r = new RemoteSample();
+    r.count = 1;
+    [r.id[0], r.kind[0], r.x[0], r.y[0], r.z[0], r.yaw[0], r.flags[0]] = [alive ? 20 : 21, kind, x, 0, z, yaw, 1];
+    r.cue[0] = alive ? 0 : CUE_DEAD;
+    r.anim[0] = alive ? tucked.pack() : new AnimState().pack();
+    r.tick = tick;
+    if (!alive) r.died = new Map([[20, tick]]);
+    return r;
+  };
+  const saw = new Corpses(anims);
+  saw.update(sample(true), w, x, z, new Map());
+  saw.update(sample(false), w, x, z, new Map());
+  const c = saw.list[0]!;
+  expect(c.watched).toBe(true);
+  // Its last pose alive, posed as the client posed it.
+  const m = anims[kind]!.atSize(corpseSize(0)), st = new AnimState();
+  st.unpack(tucked.pack(), 0);
+  st.seed = bodySeed(20);
+  poseCreatureOn(m, st, tick, w, wireX(x), wireY(0), wireX(z), wireYaw(yaw), corpseSize(0));
+  const alive = m.rig.solved;
+  expect(Math.min(...alive.stretch!)).toBeLessThan(0.6);
+  let off = 0;
+  for (let b = 1; b < m.rig.bones; b++) for (let k = 0; k < 3; k++) {
+    off = Math.max(off, Math.abs((c.solved.pos[b * 3 + k]! - c.solved.pos[k]!) - (alive.pos[b * 3 + k]! - alive.pos[k]!)));
+  }
+  expect(off).toBeLessThan(1e-5);
 });
 
 artTest("a body sent falling is drawn where each sample has it, is not landed by a sample blended between two snapshots, and lies where it is sent lying still, as one come upon later lies", () => {

@@ -78,6 +78,7 @@ export interface SourceMesh {
 export class PackBlob {
   readonly parts: Uint8Array[] = [];
   size = 0;
+  private readonly clipData = new Map<string, { rotOffset: number; rootOffset: number }>();
 
   /** Returns where the bytes start in the blob. */
   append(bytes: Uint8Array): number {
@@ -90,6 +91,16 @@ export class PackBlob {
       this.size += pad;
     }
     return at;
+  }
+
+  /** Identical encoded samples share storage while every clip retains its own header and name. */
+  appendClip(rot: Uint8Array, root: Uint8Array): { rotOffset: number; rootOffset: number } {
+    const key = rot.length + ":" + createHash("sha256").update(rot).update(root).digest("hex");
+    const prior = this.clipData.get(key);
+    if (prior) return prior;
+    const offsets = { rotOffset: this.append(rot), rootOffset: this.append(root) };
+    this.clipData.set(key, offsets);
+    return offsets;
   }
 
   /** The pack file: the header as JSON, then the blob. */
@@ -331,7 +342,9 @@ export function buildPack(meshes: SourceMesh[], palette: Uint8Array, clips: read
 
   for (const clip of [...clips].sort(byId)) {
     const { rot, root } = encodeClip(clip);
-    header.clips.push({ id: clip.id, bones: clip.bones, frames: clip.frames, loop: clip.loop, rotOffset: append(rot), rootOffset: append(root) });
+    const jointBytes = root.length - clip.frames * CLIP_ROOT_BYTES;
+    header.clips.push({ id: clip.id, bones: clip.bones, frames: clip.frames, loop: clip.loop, ...blob.appendClip(rot, root),
+      ...(jointBytes ? { jointBytes } : {}) });
   }
 
   return blob.file(header);
@@ -359,7 +372,9 @@ export function encodeClip(clip: Clip): { rot: Uint8Array; root: Uint8Array } {
     }
   }
   const m = frames * 3;
-  const root = new Uint8Array(frames * CLIP_ROOT_BYTES);
+  const joints = clip.joints ?? [];
+  const extra = joints.reduce((bytes, j) => bytes + 2 + 4 * ((j.offsets?.length ?? 0) + (j.scales?.length ?? 0)), 0);
+  const root = new Uint8Array(frames * CLIP_ROOT_BYTES + extra);
   for (let a = 0, at = 0; a < 3; a++) {
     for (let f = 0, last = 0, before = 0; f < frames; f++, at++) {
       const x = Math.round(clip.root[f * 3 + a]! * CLIP_ROOT_STEPS);
@@ -367,6 +382,21 @@ export function encodeClip(clip: Clip): { rot: Uint8Array; root: Uint8Array } {
       for (let k = 0; k < 4; k++) root[at + k * m] = (d >>> (8 * k)) & 255;
       before = f === 0 ? x : last;
       last = x;
+    }
+  }
+  const view = new DataView(root.buffer);
+  const used = new Set<number>();
+  let at = frames * CLIP_ROOT_BYTES;
+  for (const { bone, offsets, scales } of joints) {
+    if (!Number.isInteger(bone) || bone < 0 || bone >= bones || bone > 255 || used.has(bone) || (!offsets && !scales)
+      || (offsets && offsets.length !== frames * 3) || (scales && scales.length !== frames)) throw new Error(`${clip.id}: invalid joint track`);
+    used.add(bone);
+    root[at++] = bone;
+    root[at++] = (offsets ? 1 : 0) | (scales ? 2 : 0);
+    for (const channel of [offsets, scales]) if (channel) for (const value of channel) {
+      if (!Number.isFinite(value) || (channel === scales && value <= 0)) throw new Error(`${clip.id}: invalid joint sample`);
+      view.setFloat32(at, value, true);
+      at += 4;
     }
   }
   return { rot, root };

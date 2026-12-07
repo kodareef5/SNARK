@@ -259,7 +259,7 @@ export function addOwnState(ctx: OwnContext): void {
         told.sum = -1;
       }
     } else if (ctx.world.tick - told.at >= 6) {
-      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait];
+      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait, subject.shell];
       const sum = q.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 7) >>> 0;
       if (sum !== told.sum) {
         const w = game.beginOwn(OWN_SUBJECT);
@@ -284,6 +284,7 @@ export function addOwnState(ctx: OwnContext): void {
         w.bits(q[13]!, 10);
         w.bits(q[14]!, 10);
         w.varint(subject.wait);
+        w.bits(subject.shell, 2);
         game.endOwn(c);
         told.sum = sum;
         told.at = ctx.world.tick;

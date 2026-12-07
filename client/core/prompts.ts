@@ -2,6 +2,8 @@
 // server casts it: at what was built, at the bodies near, at a node. What it is on is kept here for the keys' rows
 // (keys.ts) to act on; the server's answer is the one that counts.
 
+import { SHELL_SPECIES, shellChanging, SHELL_ACTION } from "../../shared/anim/shell.ts";
+import { ANIM_ACTION_SHIFT } from "../../shared/anim/pose.ts";
 import { handPickable } from "../../shared/world/nodes.ts";
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
@@ -495,6 +497,12 @@ export class Prompts implements FramePart {
       // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
       const seats = reg.saddleSeats[r.gear[hit * GEAR_COUNT + GEAR_WORN]!];
       if (seats) this.ridden = "creature";
+      if (reg.ids[r.kind[hit]!] === SHELL_SPECIES && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && !(r.cue[hit]! & (CUE_OUT | CUE_DEAD))) {
+        if ((r.anim[hit]! >>> ANIM_ACTION_SHIFT) & SHELL_ACTION) return "Retracted    F  shell orders";
+        if (shellChanging(r.cue[hit]!)) return "Emerging    F  shell orders";
+        if (!seats || r.grown[hit] !== 0) return "F  shell orders / inventory";
+        if (!taken(r, hit, 0)) return "E  ride Carbonemys    F  shell orders";
+      }
       if (seats && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && r.grown[hit] === 0 && (r.cue[hit]! & CUE_OUT) === 0) return this.ridePrompt(r, hit, seats, r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`);
       if ((r.flags[hit]! & VIEW_FLAG_PROP) !== 0) {
         // A bag of one stack, as a thing thrown or let fall lies, is taken up whole (server/loose.ts); F still opens it.

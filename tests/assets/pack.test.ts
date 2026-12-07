@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Binding } from "../../client/core/assets/bind.ts";
 import { AssetTable } from "../../client/core/assets/table.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -6,7 +9,7 @@ import { describePack, parseManifest, type Manifest } from "../../shared/pack/ma
 import { CLIP_ROOT_STEPS, PACK_VERSION, VERTEX_BYTES, lodIndices, lodVertices, parsePack, readIndices } from "../../shared/pack/pack.ts";
 import { HUMAN, SLOT_NAMES } from "../../shared/anim/human.ts";
 import { REGION_BASE, defaultPalette } from "../../shared/pack/palette.ts";
-import { MISSING_MESH, coreClips } from "../../tools/pack/build.ts";
+import { MISSING_MESH, coreClips, importedMeshes } from "../../tools/pack/build.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { surfaceError } from "../../tools/pack/error.ts";
 import { importGlb } from "../../tools/pack/glb.ts";
@@ -15,6 +18,21 @@ import { bindHash, boxMesh, buildPack, unpackMeshes, type SourceLod } from "../.
 import { sampleGlb } from "../fixtures/glb.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
+
+test("the loose model importer skips source meshes inside an authored asset", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-loose-"));
+  try {
+    mkdirSync(join(root, "core/turtle/lods"), { recursive: true });
+    const glb = sampleGlb(defaultPalette(), 3);
+    writeFileSync(join(root, "core/turtle/asset.ts"), "");
+    writeFileSync(join(root, "core/turtle/lods/03.glb"), glb);
+    writeFileSync(join(root, "core/turtle/body.glb"), glb);
+    writeFileSync(join(root, "core/pyramid.glb"), glb);
+    expect(importedMeshes(root).map(mesh => mesh.id)).toEqual(["core:pyramid"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("a glTF export becomes a pack mesh with levels of detail, colour regions and a collider", () => {
   const palette = defaultPalette();

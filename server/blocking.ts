@@ -3,13 +3,11 @@
 // stepping then meets the nearest of them, each rounded as the snapshot rounds it (Replication.viewAround), so that a
 // client predicting its own walk meets them in the same places (client/core/session.ts).
 //
-// What blocks: a grown body of a species, standing in the world, not held, sitting, knocked out or dead, and not of the
-// walker's own tribe (tribemates and their tames pass through one another). A body that moves pushes softly.
+// Adult Carbonemys also block survivors of their tribe and keep a solid shell when knocked out.
 // A young body neither blocks nor is blocked: the stadium is a grown body's, far past where a hatchling stands.
 
-import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../shared/anim/pose.ts";
 import { dequantX, dequantY, quantX, quantY, type SentView } from "../shared/net/view.ts";
-import { BLOCK_LIGHT, BLOCK_MOST, Blockers, pairing } from "../shared/sim/blockers.ts";
+import { BLOCK_LIGHT, BLOCK_MOST, Blockers, blockingReach, bodyBlocks, mostBlockingReach, pairing } from "../shared/sim/blockers.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { BodyGrid } from "./bodies.ts";
@@ -29,12 +27,12 @@ export function travel(ents: { vx: Float32Array; vy: Float32Array; vz: Float32Ar
 }
 
 /** Whether body `j` blocks a walker of team `team`, as the snapshot shows it: the client's rule too. */
-export function blocks(world: ServerWorld, j: number, team: number): boolean {
+export function blocks(world: ServerWorld, j: number, team: number, walker = 0): boolean {
   const ents = world.ents, reg = world.reg;
   if ((ents.flags[j]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) return false;
   if (!(reg.footRadius[ents.kind[j]!]! > 0) || reg.vehicle[ents.kind[j]!]) return false;
-  if (ents.seat[j] !== 0 || ents.grown[j] !== 0 || (ents.cue[j]! & (CUE_OUT | CUE_HELD | CUE_DEAD)) !== 0) return false;
-  return !world.trust.sameTribe(team, ents.team[j]!);
+  if (ents.seat[j] !== 0 || ents.grown[j] !== 0) return false;
+  return bodyBlocks(reg, ents.kind[j]!, ents.cue[j]!, world.trust.sameTribe(team, ents.team[j]!), walker);
 }
 
 export class BodyBlocking {
@@ -59,19 +57,10 @@ export class BodyBlocking {
     // Cells a metre across: in a pack, a walker reads little more than the cells its own stadium and its neighbours' reach.
     this.grid = new BodyGrid(world.dims, BLOCK_CELL);
     const reg = world.reg;
-    let reach = 0;
     this.reachOf = new Float64Array(reg.footRadius.length);
     this.strideOf = Float64Array.from(reg.move, (m) => (m ? 2 * m.walkSpeed * m.sprintMul * TICK_DT + 0.05 : 1));
-    for (let k = 0; k < reg.footRadius.length; k++) {
-      const r = reg.footRadius[k]!;
-      if (!(r > 0)) continue;
-      reach = Math.max(reach, Math.abs(reg.footBack[k]!), Math.abs(reg.footFront[k]!), r);
-      // The segment's ends as stadium() makes them, and the radius about them.
-      let s0 = reg.footBack[k]! + r, s1 = reg.footFront[k]! - r;
-      if (s0 > s1) s0 = s1 = (s0 + s1) / 2;
-      if (!reg.vehicle[k]) this.reachOf[k] = Math.max(Math.abs(s0), Math.abs(s1)) + r;
-    }
-    this.reach = reach;
+    for (let k = 0; k < reg.footRadius.length; k++) if (reg.footRadius[k]! > 0 && !reg.vehicle[k]) this.reachOf[k] = blockingReach(reg, k);
+    this.reach = mostBlockingReach(reg);
     this.survivor = Uint8Array.from(reg.defs, (d) => (d?.type === "species" && d.class === "survivor" ? 1 : 0));
   }
 
@@ -159,7 +148,7 @@ export class BodyBlocking {
       const dx = ents.x[j]! - x, dz = ents.z[j]! - z, reach = own + reachOf[ents.kind[j]!]!;
       const far = dx * dx + dz * dz;
       if (far > reach * reach) continue;
-      if (j === e || j === skip || !blocks(world, j, team) || pairing(ents.emote[e]!, ents.emote[j]!)) continue;
+      if (j === e || j === skip || !blocks(world, j, team, ents.kind[e]!) || pairing(ents.emote[e]!, ents.emote[j]!)) continue;
       if (!creature && this.survivorsPass && this.survivor[ents.kind[j]!] === 1 && this.survivor[ents.kind[e]!] === 1) continue;
       const always = creature && (ents.driven[j] !== 0 || this.survivor[ents.kind[j]!] === 1);
       if (!always && bodyMass(world.reg, ents.kind[j]!) < light) continue;
@@ -177,7 +166,7 @@ export class BodyBlocking {
       nearFar[best] = nearFar[k]!;
       const always = creature && (ents.driven[j] !== 0 || this.survivor[ents.kind[j]!] === 1);
       // What a client predicts is solid to a creature even as it moves: the creature gives way to it at once.
-      list.add(world.reg, j, ents.kind[j]!, dequantX(quantX(ents.x[j]!)), dequantY(quantY(ents.y[j]!)), dequantX(quantX(ents.z[j]!)), ((ents.yaw[j]! >>> 6) * TAU) / 1024, !always && (ents.anim[j]! & 15) !== 0, ents.kind[e]!, x, y, z, ents.yaw[e]!, always, creature);
+      list.add(world.reg, j, ents.kind[j]!, dequantX(quantX(ents.x[j]!)), dequantY(quantY(ents.y[j]!)), dequantX(quantX(ents.z[j]!)), ((ents.yaw[j]! >>> 6) * TAU) / 1024, !always && (ents.anim[j]! & 15) !== 0, ents.kind[e]!, x, y, z, ents.yaw[e]!, always, creature, ents.anim[j]!, ents.cue[j]!, world.tick);
     }
     return this.done();
   }
@@ -194,15 +183,15 @@ export class BodyBlocking {
     for (let j = 0; j < view.count; j++) {
       const id = view.id[j]!, kind = view.kind[j]!;
       if (id === e || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (view.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
-      if ((view.cue[j]! & (CUE_OUT | CUE_HELD | CUE_DEAD)) !== 0 || ents.gen[id] !== view.gen[j]) continue;
+      if (ents.gen[id] !== view.gen[j]) continue;
       // Its seat, growth and tribe as that snapshot showed them, which its client judges by too.
       this.shownAt(id, view.rev[j]!);
       const shown = this.shown;
-      if (shown[1] !== 0 || shown[2] !== 0 || world.trust.sameTribe(team, shown[0]!)) continue;
+      if (shown[1] !== 0 || shown[2] !== 0 || !bodyBlocks(reg, kind, view.cue[j]!, world.trust.sameTribe(team, shown[0]!), ents.kind[e]!)) continue;
       if (this.survivorsPass && this.survivor[kind] === 1 && this.survivor[ents.kind[e]!] === 1) continue;
       const bx = dequantX(view.qx[j]!), bz = dequantX(view.qz[j]!);
       if (Math.abs(bx - x) > far || Math.abs(bz - z) > far) continue;
-      list.add(reg, id, kind, bx, dequantY(view.qy[j]!), bz, (view.yaw[j]! * TAU) / 1024, (view.anim[j]! & 15) !== 0, ents.kind[e]!, x, y, z, ents.yaw[e]!);
+      list.add(reg, id, kind, bx, dequantY(view.qy[j]!), bz, (view.yaw[j]! * TAU) / 1024, (view.anim[j]! & 15) !== 0, ents.kind[e]!, x, y, z, ents.yaw[e]!, false, false, view.anim[j]!, view.cue[j]!, view.tick);
     }
     return this.done();
   }

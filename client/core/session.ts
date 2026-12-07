@@ -3,11 +3,11 @@ import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
-import { Blockers, survivorKind } from "../../shared/sim/blockers.ts";
+import { Blockers, bodyBlocks, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
-import { CUE_DEAD, CUE_DOWN, CUE_HELD, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_DOWN, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -828,7 +828,7 @@ export class ClientSession {
   /** Creatures just tamed, waiting for the naming prompt. te is in percent. */
   readonly tamed: { handle: number; kind: number; level: number; te: number }[] = [];
   /** The creature whose inventory is open, or null when the open container is not a creature. Shares are 0 to 1. */
-  subject: { taming: boolean; owned: boolean; level: number; progress: number; te: number; torpor: number; food: number; id: number; points: number; stance: number; following: boolean; wandering: boolean; saddled: boolean; breeds: boolean; mating: boolean; female: boolean; stage: number; maturity: number; mate: number; wait: number } | null = null;
+  subject: { taming: boolean; owned: boolean; level: number; progress: number; te: number; torpor: number; food: number; id: number; points: number; stance: number; following: boolean; wandering: boolean; shell?: number; saddled: boolean; breeds: boolean; mating: boolean; female: boolean; stage: number; maturity: number; mate: number; wait: number } | null = null;
   /** What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it tells nothing. */
   looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string } | null = null;
   inventory: Inventory | null = null;
@@ -1892,11 +1892,7 @@ export class ClientSession {
     if (!v) return null;
     const reg = this.registry, list = this.blockers;
     list.clear();
-    if (this.blockReach < 0) {
-      let reach = 0;
-      for (let j = 0; j < reg.footRadius.length; j++) if (reg.footRadius[j]! > 0) reach = Math.max(reach, Math.abs(reg.footBack[j]!), Math.abs(reg.footFront[j]!), reg.footRadius[j]!);
-      this.blockReach = reach;
-    }
+    if (this.blockReach < 0) this.blockReach = mostBlockingReach(reg);
     // The own body is not in its view: its team is the survivor's, which the server meets bodies by too.
     const own = this.driving >= 0 ? this.driving : handleIndex(this.ownHandle), team = this.tribe.team;
     // As the server gathers them (server/blocking.ts inView), with the own body's travel this tick.
@@ -1904,12 +1900,11 @@ export class ClientSession {
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
-      if ((v.cue[j]! & (CUE_OUT | CUE_HELD | CUE_DEAD)) !== 0 || v.seat[j] !== 0 || v.grown[j] !== 0) continue;
-      if (team !== 0 && v.team[j] === team) continue;
+      if (v.seat[j] !== 0 || v.grown[j] !== 0 || !bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
       if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
       const bx = dequantX(v.qx[j]!), bz = dequantX(v.qz[j]!);
       if (Math.abs(bx - x) > far || Math.abs(bz - z) > far) continue;
-      list.add(reg, id, kind, bx, dequantY(v.qy[j]!), bz, (v.yaw[j]! * TAU) / 1024, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw);
+      list.add(reg, id, kind, bx, dequantY(v.qy[j]!), bz, (v.yaw[j]! * TAU) / 1024, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
     }
     return list.count > 0 ? list : null;
   }
@@ -2358,7 +2353,7 @@ export class ClientSession {
       read(s, r) {
         if (!r.bool()) s.subject = null;
         else {
-          const next = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint() };
+          const next = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint(), shell: r.bits(2) };
           if (!r.overflow) s.subject = next;
         }
       },

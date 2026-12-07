@@ -1,3 +1,4 @@
+import { LAYER_SHELL, SHELL_MODE, SHELL_SPECIES, SHELL_TICKS, shellBusy, shellChanging, shellClosure } from "../shared/anim/shell.ts";
 import type { ServerFootContacts } from "./foot-contacts.ts";
 import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
@@ -154,6 +155,7 @@ export class Creatures {
     this.mind.alert(ents.team[e]!, e, by);
     this.mind.assist(by, e);
     const anim = this.world.anims[ents.kind[e]!];
+    if (shellBusy(this.world.reg.ids[ents.kind[e]!], ents.creatureMode[e]!, ents.cue[e]!)) return;
     const conscious = anim && (ents.mflags[e]! & MF_OUT) === 0 ? anim : null;
     // It flinches, unless it is still flinching from the last blow.
     if (conscious?.flinch && !this.cueing(e, LAYER_FLINCH, conscious.flinch.frames - 1)) this.cue(e, LAYER_FLINCH, true);
@@ -163,12 +165,28 @@ export class Creatures {
     if (ents.team[e] === 0) this.mind.alarm(e, x, z, by);
   }
 
+  setShell(e: number, closed: boolean): void {
+    const { ents, tick } = this.world;
+    const closure = shellClosure(ents.anim[e]!, ents.cue[e]!, tick);
+    const mode = closed ? SHELL_MODE : 0;
+    ents.creatureMode[e] = mode;
+    ents.hold[e] = mode << 1;
+    ents.act[e] = ACT_NONE;
+    ents.actTicks[e] = 0;
+    ents.vx[e] = ents.vz[e] = 0;
+    ents.pose(e, tick);
+    this.cue(e, LAYER_SHELL, true, Math.round((closed ? closure : 1 - closure) * SHELL_TICKS));
+  }
+
   /** `e` went out cold, or came round: it goes down, or gets up. */
   knocked(e: number, out: boolean): void {
     const ents = this.world.ents;
     if (!this.world.anims[ents.kind[e]!]) return;
+    const shell = this.world.reg.ids[ents.kind[e]!] === SHELL_SPECIES;
+    const folded = shell && out ? shellClosure(ents.anim[e]!, ents.cue[e]!, this.world.tick) : 0;
+    if (shell && shellChanging(ents.cue[e]!)) this.cue(e, LAYER_NONE, true);
     ents.cue[e] = out ? ents.cue[e]! | CUE_OUT : ents.cue[e]! & ~CUE_OUT;
-    this.cue(e, CUE_TORPOR, false);
+    this.cue(e, CUE_TORPOR, false, Math.round(folded * SHELL_TICKS));
   }
 
   /** The pose cue follows the same movement contact for ridden and wild creatures. */
@@ -235,7 +253,7 @@ export class Creatures {
     for (const e of this.cued) {
       st.unpack(0, ents.cue[e]!);
       if (st.cue !== CUE_NONE && ((tick - st.cueStart) & 255) >= CUE_TICKS) st.cue = CUE_NONE;
-      if (st.layer !== LAYER_NONE && ((tick - st.layerStart) & 255) >= CUE_TICKS) st.layer = LAYER_NONE;
+      if (st.layer !== LAYER_NONE && ((tick - st.layerStart) & 255) >= (st.layer === LAYER_SHELL ? SHELL_TICKS : CUE_TICKS)) st.layer = LAYER_NONE;
       const word = st.packCue();
       if (word !== ents.cue[e]) {
         ents.cue[e] = word;
@@ -296,8 +314,10 @@ export class Creatures {
     if (submerged) ents.mode[e] = MODE_SWIM;
     ents.yaw[e] = rec.yaw;
     ents.pid[e] = rec.pid;
-    ents.creatureMode[e] = rec.creatureMode % (this.world.reg.combat[rec.kind]?.modes?.length ?? 1);
-    if (this.world.reg.combat[rec.kind]) ents.hold[e] = ents.creatureMode[e]! << 1;
+    const shell = this.world.reg.ids[rec.kind] === SHELL_SPECIES;
+    ents.creatureMode[e] = rec.creatureMode % (shell ? 2 : this.world.reg.combat[rec.kind]?.modes?.length ?? 1);
+    if (shell || this.world.reg.combat[rec.kind]) ents.hold[e] = ents.creatureMode[e]! << 1;
+    if (shell && rec.creatureMode) ents.pose(e, this.world.tick);
     this.wet[e] = 0;
     refreshMods(this.world.reg, ents, e, rec.genome, 0, 1, false, false, this.swimGain);
     ents.setLook(e, rec.genome ? rec.genome.level : 1, rec.genome ? rec.genome.colors : null, rec.name);
@@ -407,10 +427,11 @@ export class Creatures {
       const combat = flown ? undefined : world.reg.groundActions[kind];
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.
       if (ents.team[e] !== 0 && mind.goalPace[e] === GOAL_NONE && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
+      const guarded = shellBusy(world.reg.ids[kind], ents.creatureMode[e]!, ents.cue[e]!);
       if (this.still[kind]) {
         // A still kind only falls, if it was put down in the air.
         if ((ents.flags[e]! & F_GROUNDED) !== 0) continue;
-      } else if (!flown) mind.steer(e, tick, ents.act[e]!);
+      } else if (!flown && !guarded) mind.steer(e, tick, ents.act[e]!);
       const flags = ents.flags[e]!;
       // A tame runs at its tamed speed. A flyer nobody rides spends no stamina in the air.
       const p = this.movesOf(e);
@@ -419,6 +440,11 @@ export class Creatures {
       input.yaw = this.still[kind] ? ents.yaw[e]! : mind.look[e]!; input.pitch = mind.pitch[e]!; input.side = -1;
       if (flown) { input.move = flown.moveZ; input.buttons = flown.buttons; input.pressed = flown.pressed; input.yaw = flown.yaw; input.pitch = flown.pitch; }
       if (combat?.ai && !this.still[kind]) this.tactical(e, tick, p, combat);
+      if (guarded) {
+        input.move = input.buttons = input.pressed = 0;
+        input.yaw = ents.yaw[e]!;
+        input.pitch = 0;
+      }
       const move = input.move, pressed = input.pressed;
       const swims = ents.mode[e] === MODE_SWIM;
       const cold = (ents.mflags[e]! & MF_OUT) !== 0;

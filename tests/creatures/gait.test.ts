@@ -14,6 +14,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 import { provingView } from "../../tools/snap.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 import { RIG_OWNERS } from "../fixtures/assets.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim, corePack } from "../fixtures/pack.ts";
@@ -335,4 +336,60 @@ test("a teleport discards a pilot's previous joint velocities", () => {
   gait.flightJoints.step(1,-1,1/30);
   gait.track(50,0,0,11,6,0.12,1);
   expect(gait.flightJoints).toBeUndefined();
+});
+
+artTest("Carbonemys covers its walk and sprint stride with grounded toes", () => {
+  const rig = rigs.get("core:carbonemys")!, anim = species(rig, 1.6);
+  const reg = coreRegistry(), move = reg.move[reg.index.get("core:carbonemys")!]!;
+  for (const [velocity, seconds] of [[move.walkSpeed, 1.26 / 1.05], [move.walkSpeed * move.sprintMul, 1.8 / 2.1]] as const) {
+    const speed = Math.fround(velocity), state = new AnimState(), gait = new Gait(), track: Track = [];
+    state.setMotion(0, speed, 0, 0);
+    state.grounded = true;
+    let turns = 0;
+    const ticks = Math.ceil(30 * seconds);
+    for (let tick = 0; tick <= ticks; tick++) {
+      const z = speed * tick / 30, last = gait.phase;
+      advanceCreature(anim, gait, state, tick, 0, z, 0, 1);
+      if (tick) turns += (gait.phase - last + 1) % 1;
+      creaturePose(anim, state, tick, rig.a, gait);
+      solve(rig, rig.a, rig.solved);
+      const p = rig.solved.pos;
+      track.push(Array.from(rig.feet, b => [p[3 * b]!, p[3 * b + 1]!, p[3 * b + 2]! + z, p[3 * b + 2]!]));
+    }
+    expect(ticks / (turns * 30)).toBeCloseTo(seconds, 3);
+    const contact = slip(track, false, 2);
+    expect(contact.down).toBeLessThan(.015);
+  }
+});
+
+artTest("Carbonemys backs up on its reverse stride and pivots on the authored feet", () => {
+  const rig = rigs.get("core:carbonemys")!, anim = species(rig, 1.6);
+  const state = new AnimState(), gait = new Gait();
+  state.grounded = true;
+  state.speed = 4;
+  state.dir = 8;
+  gait.speed = 1;
+  gait.phase = .28;
+  expect(anim.walkGait!.speed).toBe(1.05);
+  expect(anim.runGait!.speed).toBe(2.1);
+  const back = anim.backupGaits![0]!;
+  expect(creatureStride(anim, state, gait.speed)).toBe(back.stride);
+  creaturePose(anim, state, 100, rig.a, gait);
+  sampleClip(back.clip, (back.start + gait.phase) * back.clip.frames, rig.b);
+  const toe = rig.names.indexOf("fore_toes_l");
+  solve(rig, rig.a, rig.solved);
+  const position = rig.solved.pos.slice(toe * 3, toe * 3 + 3);
+  solve(rig, rig.b, rig.solved);
+  expect(position).toEqual(rig.solved.pos.slice(toe * 3, toe * 3 + 3));
+
+  state.speed = gait.speed = 0;
+  state.dir = 0;
+  gait.turned = Math.PI / 4;
+  gait.spin = anim.spinAt;
+  creaturePose(anim, state, 100, rig.a, gait);
+  sampleClip(anim.turn!, (anim.turn!.frames - 1) / 2, rig.b);
+  solve(rig, rig.a, rig.solved);
+  const pivot = rig.solved.pos.slice(toe * 3, toe * 3 + 3);
+  solve(rig, rig.b, rig.solved);
+  for (let k = 0; k < 3; k++) expect(pivot[k]!).toBeCloseTo(rig.solved.pos[toe * 3 + k]!, 4);
 });

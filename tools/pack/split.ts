@@ -7,7 +7,7 @@ import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { ACT_CLIPS, ACT_GROUP } from "../../shared/anim/pose.ts";
 import type { StoredGrip } from "../../shared/pack/grips.ts";
 import { MANIFEST_VERSION, type Manifest, type ManifestClips, type ManifestFaces, type ManifestGrips, type ManifestFile, type ManifestLevel, type ManifestMesh, type MeshStub, type PageRows } from "../../shared/pack/manifest.ts";
-import { CLIP_ROOT_BYTES, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackRig, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
+import { clipMotionBytes, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackRig, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
 import { farMeshId } from "../../shared/pack/far.ts";
 import { PARTS_HEADER_BYTES, PARTS_MAGIC, PARTS_VERSION } from "../../shared/pack/stored.ts";
 import { TEXTURE_ROLES } from "../../shared/pack/texture.ts";
@@ -163,7 +163,7 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     }
   });
   const rot = (c: PackClip): Uint8Array => pack.blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones));
-  const root = (c: PackClip): Uint8Array => pack.blob.subarray(c.rootOffset, c.rootOffset + c.frames * CLIP_ROOT_BYTES);
+  const root = (c: PackClip): Uint8Array => pack.blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c));
   const rigOf = (c: PackClip): string => (ACT_CLIPS.has(c.id) ? ACT_GROUP : c.id.slice(0, c.id.lastIndexOf("/")));
   const skeletons = new Map<string, PackClip[]>();
   for (const r of pack.header.rigs) if (r.names) skeletons.set(r.id, []);
@@ -176,17 +176,27 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const streamed: ManifestClips[] = [];
   let end = PARTS_HEADER_BYTES;
   for (const [rig, list] of skeletons) {
-    const bytes = list.reduce((sum, c) => sum + c.frames * (clipRotBytes(c.bones) + CLIP_ROOT_BYTES), 0);
+    const seen = new Map<string, number>();
+    const clips: ManifestClips["clips"] = [];
+    const samples: Uint8Array[] = [];
+    let bytes = 0;
+    for (const source of list) {
+      const { rotOffset, rootOffset, ...c } = source;
+      const key = [rotOffset, rootOffset, c.frames, c.bones, c.jointBytes ?? 0].join("/");
+      const prior = seen.get(key);
+      if (prior === undefined) {
+        seen.set(key, clips.length);
+        const r = rot(source), m = root(source);
+        samples.push(r, m);
+        bytes += r.length + m.length;
+        clips.push(c);
+      } else clips.push({ ...c, sameAs: prior });
+    }
     if (!bytes || (bytes <= HELD_LEVEL_BYTES && rig !== "human/skate")) continue;
     const part = new Uint8Array(bytes);
     let at = 0;
-    for (const c of list) {
-      for (const run of [rot(c), root(c)]) {
-        part.set(run, at);
-        at += run.length;
-      }
-    }
-    streamed.push({ rig, file: 2, at: end, part: { bytes, hash: "" }, clips: list.map(({ id, bones, frames, loop }) => ({ id, bones, frames, loop })) });
+    for (const run of samples) { part.set(run, at); at += run.length; }
+    streamed.push({ rig, file: 2, at: end, part: { bytes, hash: "" }, clips });
     parts.push(part);
     end += bytes;
   }
@@ -205,7 +215,7 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
     end += grips.length;
   }
   const away = new Set(streamed.map((e) => e.rig));
-  for (const c of pack.header.clips) if (!away.has(rigOf(c))) headers[0]!.clips.push({ ...c, rotOffset: blobs[0]!.append(rot(c)), rootOffset: blobs[0]!.append(root(c)) });
+  for (const c of pack.header.clips) if (!away.has(rigOf(c))) headers[0]!.clips.push({ ...c, ...blobs[0]!.appendClip(rot(c), root(c)) });
 
   // Skin-fitted hulls use four decimal places. Other authored precision stays in the header.
   const boot = headers[0]!, blob = blobs[0]!;

@@ -308,3 +308,31 @@ test.skipIf(!can)("an archive pinned to a private repository asks for GitHub CLI
     server.stop(true);
   }
 });
+
+test.skipIf(!can)("a public art pack lists a staged archive for upload with the same digest", () => {
+  const root = checkout([]);
+  const inputs = ["assets/source/core/toy/a/data.png", "assets/source/core/toy/b/data.png"];
+  for (const path of inputs) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), path);
+  }
+  writeFileSync(join(root, "distribution/source-files.txt"), inputs.join("\n") + "\n");
+  const script = join(root, "tools/release/pack.py");
+  cpSync(join(import.meta.dir, "../../tools/release/pack.py"), script);
+  const pack = (...args: string[]) => {
+    const r = Bun.spawnSync(["python3", script, "art", join(root, "out"), ...args]);
+    expect(r.exitCode).toBe(0);
+    return r.stdout.toString();
+  };
+  const manifest = () => JSON.parse(readFileSync(join(root, "distribution/release.json"), "utf8")).art;
+  pack("--private", "snark/staging");
+  const before = manifest(), [a, b] = before.files;
+  expect(a.repository).toBe("snark/staging");
+  expect(pack("--only", a.name)).toContain(a.file);
+  const publicA = { ...a };
+  delete publicA.repository;
+  expect(manifest()).toEqual({ ...before, files: [publicA, b] });
+  expect(pack("--only", a.name)).not.toContain(a.file);
+  pack("--private", "snark/staging");
+  expect(manifest().files).toEqual([publicA, b]);
+});

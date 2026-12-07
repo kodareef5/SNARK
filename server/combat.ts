@@ -1404,7 +1404,8 @@ export class Combat {
     hit.pierce = src.pierce ?? 0;
     hit.takes = reg.takes[vkind]?.[hit.type] ?? 1;
     const rules = this.ctx.rules;
-    hit.zone = rules.on("HeadMultipliers") ? (reg.zoneMul[vkind]?.[zone] ?? 1) : 1;
+    const zoneFactors = src.ranged ? reg.shotZoneMul[vkind] ?? reg.zoneMul[vkind] : reg.zoneMul[vkind];
+    hit.zone = rules.on("HeadMultipliers") ? (zoneFactors?.[zone] ?? 1) : 1;
     const self = by === victim;
     const spared = this.spared(by, victim.team, hit.type, self);
     hit.rule = spared ? 0 : this.dealt(by) * this.taken(victim) * (self ? rules.num("SelfDamageMultiplier") : 1);

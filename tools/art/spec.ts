@@ -220,6 +220,8 @@ export interface GaitSpec {
    * hold best at.
    */
   readonly stride: number;
+  /** Travel speed that selects this gait at full weight, in metres per second. */
+  readonly speed?: number;
   /** Authored clip fractions where each sole plants and lifts; reversing the clip plants at lift. */
   readonly footfalls?: readonly { readonly foot: string; readonly plant: number; readonly lift: number }[];
   /**
@@ -295,9 +297,13 @@ export interface CreatureAsset {
   readonly clips: readonly CreatureClip[];
   /** Build the tracks and their measured gait strides on this rig's ordered bind joints. */
   readonly makeClips?: (id: string, names: readonly string[]) => { clips: Clip[]; strides: Record<string, number> };
+  /** Keep joint travel and uniform scale for sliding and compressible parts. */
+  readonly jointMotion?: boolean;
 
   /** The bones that stand on the ground. `--check` watches them in each gait. */
   readonly feet: readonly string[];
+  /** The turn clip plants its feet at their authored contacts throughout a pivot. */
+  readonly authoredTurn?: boolean;
   /** Paired actual airway points; either exposed witness permits breath during KO and recovery. */
   readonly breath?: readonly [string, string];
   /** By clip name. A clip with a stride is a gait. */

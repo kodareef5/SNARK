@@ -11,7 +11,7 @@ import {
   KEY_INV_HALF,
   KEY_INV_USE,
   KEY_OPEN_LEVEL,
-  KEY_OPEN_MATE,
+  KEY_OPEN_MATE, KEY_OPEN_SHELL, shellOrderLabel,
   KEY_OPEN_ORDER,
   KEY_OPEN_TAKE_ALL,
   KEY_OPEN_UNSADDLE,
@@ -214,6 +214,10 @@ export class InventoryPages {
           line("Effectiveness", percent(subject.te));
         }
         line("Torpor / food", percent(subject.torpor) + " / " + percent(subject.food));
+        if (subject.owned && subject.shell) {
+          panelButton(f, KEY_OPEN_SHELL, left, cy, inner, 44 * u, shellOrderLabel(subject.shell));
+          cy += 49 * u;
+        }
         if (subject.breeds && this.details) {
           line("Sex", subject.female ? "Female" : "Male");
           line("Maturity", (["Baby", "Juvenile", "Adolescent", "Adult"][subject.stage] || "Adult") + " · " + percent(subject.maturity));

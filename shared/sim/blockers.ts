@@ -13,7 +13,9 @@
 
 import { detCos, detSin } from "../math/scalar.ts";
 import { emoteOf } from "../anim/emotes.ts";
-import { EMOTE_ID_BITS, EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
+import { SHELL_SPECIES, shellClosure } from "../anim/shell.ts";
+import { ShellContact, SHELL_REACH } from "./shell-contact.ts";
+import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_ID_BITS, EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
 import type { Registry } from "../content/registry.ts";
 import { bodyMass } from "./body-mass.ts";
 
@@ -45,6 +47,27 @@ export function survivorKind(reg: Registry, kind: number): boolean {
   return d?.type === "species" && d.class === "survivor";
 }
 
+/** A survivor on foot meets a grown turtle's shell even when it is friendly or unconscious. */
+export function bodyBlocks(reg: Registry, kind: number, cue: number, teammate: boolean, walker: number): boolean {
+  if (cue & (CUE_DEAD | CUE_HELD)) return false;
+  return (!teammate && !(cue & CUE_OUT)) || (reg.ids[kind] === SHELL_SPECIES && survivorKind(reg, walker));
+}
+
+/** The furthest horizontal reach of the blocking body at any heading or pose. */
+export function blockingReach(reg: Registry, kind: number): number {
+  const r = reg.footRadius[kind]!, a = reg.footBack[kind]! + r, b = reg.footFront[kind]! - r;
+  const torso = (a > b ? Math.abs((a + b) / 2) : Math.max(Math.abs(a), Math.abs(b))) + r;
+  return reg.ids[kind] === SHELL_SPECIES ? Math.max(torso, SHELL_REACH) : torso;
+}
+
+/** The widest reach of any kind that can block. The server and the predicting client gather bodies within it. */
+export function mostBlockingReach(reg: Registry): number {
+  let most = 0;
+  // A vehicle never blocks a walker here, so its reach does not widen the search.
+  for (let k = 0; k < reg.footRadius.length; k++) if (reg.footRadius[k]! > 0 && !reg.vehicle[k]) most = Math.max(most, blockingReach(reg, k));
+  return most;
+}
+
 /** The two ends in plan of the segment of a body of `kind` at (x, z) facing `yaw` radians, into `out` as ax, az, bx, bz. */
 export function stadium(reg: Registry, kind: number, x: number, z: number, yaw: number, out: Float64Array): void {
   const r = reg.footRadius[kind]!;
@@ -62,8 +85,8 @@ export function stadium(reg: Registry, kind: number, x: number, z: number, yaw: 
   out[3] = z + fz * s1;
 }
 
-/** The closest points of segments AB and CD in plan, as `near` p (on AB) and q (on CD); the square of their distance. */
-const near = { px: 0, pz: 0, qx: 0, qz: 0 };
+/** Closest separation of segments AB and CD in plan, from CD to AB. */
+const near = { dx: 0, dz: 0 };
 function closest(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): number {
   const ux = bx - ax, uz = bz - az, vx = dx - cx, vz = dz - cz, wx = ax - cx, wz = az - cz;
   const a = ux * ux + uz * uz, e = vx * vx + vz * vz, f = vx * wx + vz * wz;
@@ -94,12 +117,9 @@ function closest(ax: number, az: number, bx: number, bz: number, cx: number, cz:
       }
     }
   }
-  near.px = ax + ux * s;
-  near.pz = az + uz * s;
-  near.qx = cx + vx * t;
-  near.qz = cz + vz * t;
-  const ddx = near.px - near.qx, ddz = near.pz - near.qz;
-  return ddx * ddx + ddz * ddz;
+  near.dx = (ax + ux * s) - (cx + vx * t);
+  near.dz = (az + uz * s) - (cz + vz * t);
+  return near.dx * near.dx + near.dz * near.dz;
 }
 
 const seg = new Float64Array(4);
@@ -119,6 +139,7 @@ export class Blockers {
   readonly y1 = new Float64Array(BLOCK_MOST);
   /** 0 for a body standing, solid; SOFT_PUSH for one that pushes softly; SOFT_HOLD for a moving creature, which stops the walker's own step but never shoves it. */
   readonly soft = new Uint8Array(BLOCK_MOST);
+  readonly shells: (ShellContact | undefined)[] = [];
   /** How far each is from the walker it is gathered for, to keep the nearest. */
   private readonly far = new Float64Array(BLOCK_MOST);
 
@@ -134,7 +155,7 @@ export class Blockers {
    * with `untangle` (a creature, which no client predicts), pushes it out softly, so bodies inside one another come
    * apart. Past BLOCK_MOST the farthest goes. Entries are kept in ascending id, so that both ends push in one order.
    */
-  add(reg: Registry, id: number, kind: number, x: number, y: number, z: number, yaw: number, moving: boolean, walker: number, wx: number, wy: number, wz: number, wyaw: number, always = false, untangle = false): void {
+  add(reg: Registry, id: number, kind: number, x: number, y: number, z: number, yaw: number, moving: boolean, walker: number, wx: number, wy: number, wz: number, wyaw: number, always = false, untangle = false, anim = 0, cue = 0, tick = 0): void {
     this.reg = reg;
     const r = reg.footRadius[kind]!;
     if (!(r > 0) || (!always && bodyMass(reg, kind) < bodyMass(reg, walker) * BLOCK_LIGHT)) return;
@@ -162,18 +183,31 @@ export class Blockers {
     this.r[at] = r;
     this.y0[at] = y;
     this.y1[at] = y + reg.bodyHeight[kind]!;
+    const turtle = reg.ids[kind] === SHELL_SPECIES;
+    if (turtle) {
+      const shell = this.shells[at] ??= new ShellContact();
+      shell.place(x, y, z, yaw, shellClosure(anim, cue, tick));
+      this.y1[at] = shell.top;
+    } else if (this.shells[at]) this.shells[at]!.active = false;
     this.far[at] = far;
     this.count = n + 1;
     const inside = depth(this, at, reg, walker, wx, wy, wz, (wyaw * TAU) / 65536, reg.bodyHeight[walker]!) > INSIDE_SKIN;
     // A body that moves keeps pushing even so: met in a snapshot a little behind it, it is often found a little inside.
     if (inside && !untangle && !moving) {
-      this.remove(at);
+      // A neck can reach over or into the walker while its shell still bars the walker's next step.
+      if (turtle) this.soft[at] = SOFT_HOLD;
+      else this.remove(at);
       return;
     }
     this.soft[at] = untangle && inside ? SOFT_PUSH : !moving ? 0 : survivorKind(reg, kind) ? SOFT_PUSH : SOFT_HOLD;
   }
 
   private move(from: number, to: number): void {
+    if (this.shells.length) {
+      const spare = this.shells[to];
+      this.shells[to] = this.shells[from];
+      this.shells[from] = spare;
+    }
     this.id[to] = this.id[from]!;
     this.ax[to] = this.ax[from]!;
     this.az[to] = this.az[from]!;
@@ -198,7 +232,17 @@ function depth(bl: Blockers, k: number, reg: Registry, kind: number, x: number, 
   stadium(reg, kind, x, z, yaw, seg);
   const d2 = closest(seg[0]!, seg[1]!, seg[2]!, seg[3]!, bl.ax[k]!, bl.az[k]!, bl.bx[k]!, bl.bz[k]!);
   const reach = reg.footRadius[kind]! + bl.r[k]!;
-  return d2 < reach * reach ? reach - Math.sqrt(d2) : 0;
+  const body = d2 < reach * reach ? reach - Math.sqrt(d2) : 0;
+  const shell = bl.shells[k];
+  if (shell?.active) {
+    const neck = shell.depth(seg, reg.footRadius[kind]!, y, y + h);
+    if (neck > body) {
+      near.dx = shell.dx;
+      near.dz = shell.dz;
+      return neck;
+    }
+  }
+  return body;
 }
 
 /** Where `pushOut` left the walker. */
@@ -219,7 +263,7 @@ export function pushOut(bl: Blockers, kind: number, x: number, y: number, z: num
     let d = depth(bl, k, reg, kind, x, y, z, turn, h);
     if (d <= 0) continue;
     // Out along the line between the nearest points, from the body's to the walker's.
-    let dx = near.px - near.qx, dz = near.pz - near.qz;
+    let dx = near.dx, dz = near.dz;
     const l = Math.sqrt(dx * dx + dz * dz);
     if (l < 1e-6) {
       // On the body's own line: out to its side, the one square to its facing (or +X for a round one).

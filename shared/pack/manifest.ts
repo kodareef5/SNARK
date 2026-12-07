@@ -15,7 +15,7 @@ import type { ClipSet } from "../anim/clip.ts";
 import type { LandmarkFarRow } from "./far.ts";
 import { joinedRows, type JoinedAt } from "./join.ts";
 import { checkIcons, type ManifestIcons } from "./icons.ts";
-import { CLIP_ROOT_BYTES, MOST_SECTIONS, checkZones, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, decodeClips, decodeUtf8, lodVertices, meshReach, type Pack, type PackClip, type PackMaterial } from "./pack.ts";
+import { clipMotionBytes, MOST_SECTIONS, checkZones, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, decodeClips, decodeUtf8, lodVertices, meshReach, type Pack, type PackClip, type PackMaterial } from "./pack.ts";
 import { soundFault, type ManifestSound } from "./sound.ts";
 import { unfilterPart } from "./stored.ts";
 import { ASTC_BLOCKS, STEP0_SIZE, TEXTURE_FORMATS, TEXTURE_HEADER_BYTES, TEXTURE_ROLES, blockOf, stepBytes, stepOf, topIn, type TextureFormat, type TextureRole } from "./texture.ts";
@@ -162,7 +162,7 @@ export interface ManifestClips {
   file: number;
   at: number;
   part: ManifestPart;
-  clips: { id: string; bones: number; frames: number; loop: boolean }[];
+  clips: (Omit<PackClip, "rotOffset" | "rootOffset"> & { sameAs?: number })[];
 }
 
 /** A mesh's face table (shared/pack/pack.ts): a part of the clip file, asked for after the first frame and kept as bytes, never on the card. */
@@ -233,13 +233,18 @@ export const meshKnown = (m: ManifestMesh): boolean => m.levels[0]!.parts.length
 
 /** Where in a skeleton's part each of its clips is. */
 export function partClips(e: ManifestClips): PackClip[] {
+  const clips: PackClip[] = [];
   let at = 0;
-  return e.clips.map((c) => {
-    const rotOffset = at;
-    const rootOffset = rotOffset + c.frames * clipRotBytes(c.bones);
-    at = rootOffset + c.frames * CLIP_ROOT_BYTES;
-    return { ...c, rotOffset, rootOffset };
-  });
+  for (const { sameAs, ...c } of e.clips) {
+    if (!(c.frames > 0 && c.bones > 0)) throw new Error(`manifest: invalid clip dimensions for ${c.id}`);
+    const prior = sameAs === undefined ? null : clips[sameAs];
+    if (sameAs !== undefined && (!Number.isInteger(sameAs) || !prior || prior.bones !== c.bones || prior.frames !== c.frames || prior.jointBytes !== c.jointBytes)) throw new Error(`manifest: invalid clip alias for ${c.id}`);
+    const rotOffset = prior?.rotOffset ?? at;
+    const rootOffset = prior?.rootOffset ?? rotOffset + c.frames * clipRotBytes(c.bones);
+    if (!prior) at = rootOffset + clipMotionBytes(c);
+    clips.push({ ...c, rotOffset, rootOffset });
+  }
+  return clips;
 }
 
 /** A skeleton's clips from its part's bytes. */
@@ -365,7 +370,7 @@ export function parseManifest(text: string): Manifest {
   if (sounds !== "") throw new Error(`manifest: ${sounds}`);
   for (const e of m.clips ?? []) {
     const file = m.files[e.file];
-    const bytes = Array.isArray(e.clips) ? e.clips.reduce((sum, c) => sum + (c.frames > 0 && c.bones > 0 ? c.frames * (clipRotBytes(c.bones) + CLIP_ROOT_BYTES) : NaN), 0) : NaN;
+    const bytes = Array.isArray(e.clips) ? partClips(e).reduce((end, c) => Math.max(end, c.rootOffset + clipMotionBytes(c)), 0) : NaN;
     if (typeof e.rig !== "string" || file?.role !== "clip" || e.part?.bytes !== bytes || !partFits(e.at, e.part, file.bytes)) throw new Error(`manifest: the clips of ${String(e.rig)} are not described`);
   }
   const g = m.grips;

@@ -14,7 +14,7 @@ import { REWIND_TICKS } from "../../server/combat.ts";
 import { dress } from "../../server/commands/combat.ts";
 import { STUCK_TICKS } from "../../server/projectiles.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { ZONE_HEAD, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { ZONE_ARM_L, ZONE_HAND_L, ZONE_HEAD, ZONE_NONE, ZONE_TAIL, ZONE_TORSO } from "../../shared/anim/human.ts";
 import { boneToModel, rayCapsule, solve } from "../../shared/anim/skeleton.ts";
 import { CreatureAnim, creaturePose } from "../../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
@@ -22,6 +22,7 @@ import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
+import { DMG_EXPLOSIVE, DMG_MELEE } from "../../shared/sim/damage.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def, ItemDef } from "../../shared/content/defs.ts";
@@ -836,6 +837,54 @@ test("the client shows shots: its own arrow at once, another's when told, the li
   run(600);
   expect(app.cam.fovY).toBeCloseTo(wide, 2);
   expect(s.stats.undecodable).toBe(0);
+});
+
+artTest("a rifle and a drawn arrow meet the Carbonemys armor at the point they strike", () => {
+  const { registry, errors } = compileContent(CORE_CONTENT.map(d =>
+    d.type === "species" && d.id === "core:carbonemys" ? { ...d, still: true } : d));
+  expect(errors).toEqual([]);
+  const { h, pilot, at, arm } = range(32, {}, registry!);
+  try {
+    const e = h.host.spawnCreature("core:carbonemys", at.x, at.z + 12, 1);
+    const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+    rec.yaw = h.world.ents.yaw[e] = 16384;
+    const last = h.host.combat.last;
+    arm("rifle", "rifle");
+    const fireAt = (height: number, side: number, zone: number, damage: number) => {
+      aim(pilot, 12, height, side);
+      h.run(100);
+      pull(h, pilot, 4800);
+      expect([last.victim, last.zone]).toEqual([rec.pid, zone]);
+      expect(last.damage).toBeCloseTo(damage, 3);
+    };
+    fireAt(1.45, 0, ZONE_TORSO, 280 * .7 * .05);
+    fireAt(1.75, 1.92, ZONE_HEAD, 280 * .7);
+    fireAt(.015, 1.17, ZONE_HAND_L, 280 * .7);
+    fireAt(.90, -2.02, ZONE_TAIL, 280 * .7 * .5);
+
+    arm("bow", "bow", 2000);
+    aim(pilot, 12, 1.45 + drop(12, 1));
+    h.run(100); loose(h, pilot, 45);
+    expect(last.zone).toBe(ZONE_TORSO);
+    expect(last.damage).toBeCloseTo(55 * .05, 3);
+  } finally { h.host.shutdown(); }
+});
+
+artTest("the Carbonemys keeps its ordinary shell and limb damage for blows and blasts", () => {
+  const { h, at, rec } = range(32);
+  try {
+    const e = h.host.spawnCreature("core:carbonemys", at.x, at.z + 12, 1);
+    const x = h.world.ents.x[e]!, y = h.world.ents.y[e]! + 1, z = h.world.ents.z[e]!;
+    const { combat } = h.host;
+    const blow = { by: rec, item: 0, x: at.x, z: at.z, base: 100, type: DMG_MELEE, quality: 1,
+      attack: 1, draw: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 };
+    combat.land(blow, e, ZONE_TORSO, x, y, z, 0);
+    expect(combat.last.damage).toBeCloseTo(20, 3);
+    combat.land(blow, e, ZONE_ARM_L, x, y, z, 0);
+    expect(combat.last.damage).toBe(100);
+    combat.blast({ ...blow, type: DMG_EXPLOSIVE, ranged: true }, x, y, z, 2);
+    expect([combat.last.victim, combat.last.zone, combat.last.damage]).toEqual([h.world.ents.pid[e]!, ZONE_NONE, 100]);
+  } finally { h.host.shutdown(); }
 });
 
 artTest("a creature that came as a model is hit where its capsules are, in the pose it is in: its head for half as much again, its body for the 70% of a round a creature takes", () => {

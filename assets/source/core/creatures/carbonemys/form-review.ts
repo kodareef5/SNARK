@@ -10,9 +10,10 @@ import { materialsOf } from "../../../../../tools/art/materials.ts";
 import { ModelView } from "../../../../../tools/snap.ts";
 import { encodePng } from "../../../../../tools/snap/png.ts";
 import { rgbaOf } from "../../../../../tools/snap/files.ts";
-import spec from "./asset.ts";
+import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
 
 const directory = resolve(process.argv[2] ?? "assets/source/core/creatures/carbonemys");
+const spec: CreatureAsset = (await import(join(directory, "asset.ts"))).default;
 const out = resolve(process.argv[3] ?? "var/carbonemys/form");
 mkdirSync(out, {recursive:true});
 const file = join(directory,"carbonemys.snpk");

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { shellClosure } from "../../shared/anim/shell.ts";
+import { Harness } from "../fixtures/net.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 // A feature declares what it saves as its file loads (server/saved.ts): the soul balls' mark, a tame's saddle.
 import "../../server/balls.ts";
@@ -69,4 +71,19 @@ test("a tame kept in a soul ball is saved as kept, and the ball that names it wi
   // A charge held full names no tick, and a change of clock leaves it held.
   rebaseTicks(held, 5000);
   expect([held.inv!.spoilAt[1], held.inv!.spoilAt[4]]).toEqual([0xffffffff, 77765500]);
+});
+
+test("a Carbonemys saved in shell mode returns fully retracted and awake", () => {
+  const h = new Harness();
+  try {
+    const rec = new EntityRecord(77, id("carbonemys"));
+    rec.creatureMode = 1;
+    rec.team = 8;
+    const back = codec.decode({ pid: rec.pid, kind: rec.kind, x: 40, y: 2, z: 40, yaw: 0, data: codec.encode(rec).slice() })!;
+    h.host.records.put(back);
+    const e = h.host.creatures.adopt(back), ents = h.world.ents;
+    expect(e).toBeGreaterThanOrEqual(0);
+    expect([back.out, back.creatureMode, ents.creatureMode[e]]).toEqual([false, 1, 1]);
+    expect(shellClosure(ents.anim[e]!, ents.cue[e]!, h.world.tick)).toBe(1);
+  } finally { h.host.shutdown(); }
 });

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseManifest } from "../../shared/pack/manifest.ts";
 import { MATERIAL_CUTOUT, MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { RAMP_BASE, REGION_BASE, SKIN_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
+import { readAccessor, readGltf } from "../../tools/pack/gltf.ts";
 import { findAssets, type Asset } from "../../tools/art/assets.ts";
 import { convertModel, convertPieces, packOf, repack, type Built } from "../../tools/art/build.ts";
 import { bothWays, checkAsset } from "../../tools/art/check.ts";
@@ -21,7 +22,8 @@ import { tangentsOf } from "../../tools/pack/surface.ts";
 import { buildPack, unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { importGlb } from "../../tools/pack/glb.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { tubeGlb, tubeMesh, tubePictures } from "../fixtures/textured.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { tubeGlb, tubeMesh, tubePictures, writeGlb } from "../fixtures/textured.ts";
 
 const palette = defaultPalette();
 const EXAMPLES = await findAssets(join(import.meta.dir, "../../tools/blender/example"));
@@ -355,4 +357,75 @@ test("a repack takes the flare and the glow and glass regions from the asset as 
   const plain = glowAsSaid(lit, { emissive: 2 });
   expect([plain.flags, plain.glowRegion, plain.glassRegion]).toEqual([MATERIAL_INDICATOR, undefined, undefined]);
   expect(glowAsSaid(packed, undefined)).toBe(packed);
+});
+
+test("a distant atlas takes its span and plain colour from the mesh that uses it", async () => {
+  await scratch(dir => {
+    const file = join(dir, "plates.glb");
+    const attributes = { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 };
+    writeFileSync(file, writeGlb({
+      scene: 0, scenes: [{ nodes: [0, 1] }],
+      nodes: [{ mesh: 0, name: "plate" }, { mesh: 1, name: "plate_LOD1" }],
+      materials: [{ name: "near" }, { name: "far" }],
+      meshes: [0, 1].map(material => ({ primitives: [{ attributes, material }] })),
+    }, [
+      [new Float32Array([0,0,0, 4,0,0, 0,3,0]), "VEC3"],
+      [new Float32Array([0,0,1, 0,0,1, 0,0,1]), "VEC3"],
+      [new Float32Array([0,0, 1,0, 0,1]), "VEC2"],
+    ]));
+    const spec: PiecesAsset = {
+      kind: "pieces", source: { scripts: [] }, pieces: [{ id: "t:plate", object: "plate" }],
+      materials: { near: { tint: [1,0,0] }, far: { tint: [0,0,1] } },
+      budgets: { triangles: [1,1] },
+    };
+    const out = built();
+    convertPieces({ id: "t:plates", name: "plates", dir, file, spec }, { plate: file }, out);
+    const mesh = out.meshes[0]!;
+    expect(out.faults).toEqual([]);
+    expect(mesh.materials!.find(m => m.id.endsWith("/far"))!.span).toBeCloseTo(Math.sqrt(12), 4);
+    const far = mesh.lods[1]!;
+    expect(far.colors[far.indices[2]!]).toBe(nearestColour(palette, 0, 0, 255));
+  });
+});
+
+artTest("the Carbonemys carries six separate dye regions and a bare beak", () => {
+  const folder = join(import.meta.dir, "../../assets/source/core/creatures/carbonemys/tex");
+  const first = readPicture(join(folder, "razorback_mask.png"));
+  const second = readPicture(join(folder, "razorback_mask2.png"));
+  const source = readGltf(join(folder, "../source.glb"));
+  const body = source.json.meshes![0]!.primitives[0]!;
+  const indices = readAccessor(source, body.indices!).data;
+  const pos = readAccessor(source, body.attributes.POSITION!).data;
+  const uv = readAccessor(source, body.attributes.TEXCOORD_0!).data;
+  const probes = [
+    { patch: "foreleg", point: [.17689, .12447, .24667], region: 0 },
+    { patch: "cheek marking", point: [.06167, .41340, .45240], region: 1 },
+    { patch: "dorsal plate", point: [.08441, .46026, -.07268], region: 2 },
+    { patch: "scute ridge", point: [.12232, .45585, -.15819], region: 3 },
+    { patch: "outer rim", point: [.25764, .25161, -.18781], region: 4 },
+    { patch: "lower shell", point: [-.00371, .12461, -.03675], region: 5 },
+    { patch: "beak tip", point: [-.00509, .38306, .53638], region: -1 },
+  ];
+  for (const { patch, point, region } of probes) {
+    let nearest = Infinity, face = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i]! * 3, b = indices[i+1]! * 3, c = indices[i+2]! * 3;
+      const x = (pos[a]! + pos[b]! + pos[c]!) / 3 - point[0]!;
+      const y = (pos[a+1]! + pos[b+1]! + pos[c+1]!) / 3 - point[1]!;
+      const z = (pos[a+2]! + pos[b+2]! + pos[c+2]!) / 3 - point[2]!;
+      const d = x*x + y*y + z*z;
+      if (d < nearest) { nearest = d; face = i; }
+    }
+    expect(nearest, patch).toBeLessThan(.0005 ** 2);
+    const a = indices[face]! * 2, b = indices[face+1]! * 2, c = indices[face+2]! * 2;
+    const u = (uv[a]! + uv[b]! + uv[c]!) / 3, v = (uv[a+1]! + uv[b+1]! + uv[c+1]!) / 3;
+    const weights = [first, second].flatMap(map => {
+      const at = (Math.floor(v * map.height) * map.width + Math.floor(u * map.width)) * map.channels;
+      return [...map.data.slice(at, at + 3)];
+    });
+    const sum = weights.reduce((a, b) => a + b, 0);
+    expect(sum, patch).toBeLessThanOrEqual(255);
+    if (region < 0) expect(sum, patch).toBe(0);
+    else expect(weights[region], patch).toBeGreaterThan(sum * .60);
+  }
 });

@@ -448,6 +448,7 @@ export class Falls {
     const past = d.poses[k] ??= new Solved(d.pose.pos.length / 3);
     past.rot.set(d.pose.rot);
     past.pos.set(d.pose.pos);
+    past.copyStretch(d.pose.stretch);
     d.poseTick[k] = this.world.tick;
   }
 

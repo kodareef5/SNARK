@@ -141,7 +141,10 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
     return b;
   };
   const out: PackRig = { ...rig, feet: spec.feet.map((f) => bone(f, "foot")).filter((b) => b >= 0) };
+  if (spec.authoredTurn) out.authoredTurn = true;
+  else delete out.authoredTurn;
   delete out.strides;
+  delete out.gaitSpeeds;
   delete out.footfalls;
   delete out.ragdoll;
   delete out.ground;
@@ -169,6 +172,10 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
       while (b > leg.end) b = rig.parent?.[b] ?? -1;
       if (leg.upper < 0 || leg.lower < 0 || leg.end < 0 || rig.parent?.[leg.lower] !== leg.upper || rig.parent?.[leg.end] !== leg.lower || b !== leg.end) faults.push(`ground chain for "${leg.socket}" is not upper/lower/end with a descendant sole socket`);
     }
+  }
+  for (const [name, gait] of Object.entries(spec.gaits)) if (gait.speed !== undefined) {
+    if (!(gait.speed > 0 && Number.isFinite(gait.speed))) faults.push(`gait "${name}" needs a positive speed`);
+    else (out.gaitSpeeds ??= {})[name] = gait.speed;
   }
   if (Object.keys(spec.gaits).length > 0) out.strides = Object.fromEntries(Object.entries(spec.gaits).map(([clip, g]) => [clip, strides?.[clip] ?? g.stride]));
   for (const [name, gait] of Object.entries(spec.gaits)) if (gait.footfalls) {
@@ -456,7 +463,7 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
 
   const specs: ClipSpec[] = spec.clips.map((c) => ({ source: c.source, id: `${id}/${c.name}`, loop: c.loop, from: c.from, to: c.to }));
   const authored = spec.makeClips?.(id, names);
-  const made = authored ?? convertClips(g, names, parent, specs, scale);
+  const made = authored ?? convertClips(g, names, parent, specs, scale, spec.jointMotion);
   if ("warnings" in made) warnings.push(...made.warnings);
   for (const c of spec.clips) if (!made.clips.some(m => m.id === `${id}/${c.name}` && m.bones === names.length)) faults.push(`clip "${c.name}" was not made on this skeleton`);
   faults.push(...zoneFaults(spec));

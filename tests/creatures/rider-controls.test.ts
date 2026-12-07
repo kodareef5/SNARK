@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Pose } from "../../shared/anim/clip.ts";
+import { writeBones } from "../../client/core/render/characters.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HIPS, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { defaultLook, REGION_COUNT, lookScales, setRegion } from "../../shared/anim/look.ts";
 import { createMountMotion, mountPose } from "../../shared/anim/mount.ts";
@@ -12,6 +13,10 @@ import { riderTargets } from "../../shared/anim/seat.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { quatAxis } from "../../shared/math/quat.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { skin } from "../../tools/art/measure.ts";
+import { TriangleGrid } from "../../tools/pack/error.ts";
+import { meshDistance } from "../../tools/pack/mesh-ray.ts";
+import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -134,12 +139,12 @@ test("default poles bend outward, authored poles redirect knees, and absent grou
   expect(fitRiderControls(f.pose, f.solved, rest, f.scale, t)).toBe(0); expect([...f.pose.rot]).toEqual([...saved]);
 });
 
-test("mounted parasaur riders reach both grips and plant both soles on the irons", () => {
+test.each(["parasaur", "carbonemys"])("%s riders reach both grips and plant both soles on the irons", name => {
   const reg = coreRegistry();
-  const seat = reg.saddleSeats[reg.index.get("core:saddle_parasaur")!]![0]!;
-  const animal = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));
-  const rig = buildRig(animal.header.rigs.find(r => r.id === "core:parasaur")!, animal.clips);
-  if (!rig) throw new Error("The Parasaur pack needs a working rig");
+  const seat = reg.saddleSeats[reg.index.get("core:saddle_" + name)!]![0]!;
+  const animal = parsePack(readFileSync(new URL(`../../assets/source/core/creatures/${name}/${name}.snpk`, import.meta.url)));
+  const rig = buildRig(animal.header.rigs.find(r => r.id === "core:" + name)!, animal.clips);
+  if (!rig) throw new Error(`The ${name} pack needs a working rig`);
   const targets = new Float64Array(RIDER_TARGET_FLOATS);
   solve(rig, rig.a, rig.solved);
   expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
@@ -165,6 +170,58 @@ test("mounted parasaur riders reach both grips and plant both soles on the irons
       mountPose(profile, { role: "ride", tick: 0, startTick: 0, durationTicks: 1 }, pose);
       solve(HUMAN, pose, solved, rest, scale);
       expect(fitRiderControls(pose, solved, rest, scale, targets, true, undefined, soles, grip)).toBeLessThan(.001);
+    }
+  }
+});
+
+test("both Carbonemys girths follow the flanks and belly through retraction", () => {
+  const animal = parsePack(readFileSync(new URL("../../assets/source/core/creatures/carbonemys/carbonemys.snpk", import.meta.url)));
+  const meshes = unpackMeshes(animal);
+  const body = meshes.find(m => m.id === "core:carbonemys")!.lods[0]!;
+  const worn = meshes.find(m => m.id === "core:saddle_carbonemys/worn")!.lods[0]!;
+  const rig = buildRig(animal.header.rigs[0]!, animal.clips)!;
+  const matrices = new Float32Array(rig.bones * 12);
+  const posed = (mesh: SourceLod): Float32Array => {
+    const points = new Float64Array(mesh.positions.length);
+    skin(mesh, matrices, points);
+    return Float32Array.from(points);
+  };
+  for (const [name, last] of [["idle", false], ["retract", true]] as const) {
+    const clip = rig.clips.get(name)!;
+    sampleClip(clip, last ? clip.frames - 1 : 0, rig.a);
+    solve(rig, rig.a, rig.solved);
+    writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+    const positions = posed(body), surface = new TriangleGrid({ ...body, positions });
+    const linerBone = rig.names.indexOf("socket_liners");
+    const liner = { ...body, positions, indices: body.indices.filter(v => body.bones![v] === linerBone) };
+    const pivot = Array.from(rig.solved.pos.subarray(linerBone * 3, linerBone * 3 + 3));
+    let linerClearance = Infinity;
+    const points = posed(worn), rest = worn.positions;
+    const gaps: number[][] = [[], [], [], []];
+    for (let t = 0; t < worn.indices.length; t += 3) {
+      const a = worn.indices[t]! * 3, b = worn.indices[t + 1]! * 3, c = worn.indices[t + 2]! * 3;
+      const centre = (p: Float32Array, k: number) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3;
+      const x = centre(rest, 0), y = centre(rest, 1), z = centre(rest, 2);
+      if (y > 1.75 || z > .52) continue;
+      // The two belly passes and both flanks must each stay close to the skin.
+      const region = y < .85 ? (z < -.1 ? 0 : 1) : (x < 0 ? 2 : 3);
+      const point = [centre(points, 0), centre(points, 1), centre(points, 2)] as const;
+      gaps[region]!.push(surface.nearest(...point));
+      if (last) {
+        const direction = point.map((v, axis) => v - pivot[axis]!);
+        const hit = meshDistance(liner, pivot, direction, 1);
+        if (Number.isFinite(hit)) linerClearance = Math.min(linerClearance, (1 - hit) * Math.hypot(...direction));
+      }
+    }
+    if (last) {
+      expect(Number.isFinite(linerClearance)).toBe(true);
+      expect(linerClearance).toBeGreaterThan(-.002);
+    }
+    for (const [region, distances] of gaps.entries()) {
+      expect(distances.length).toBeGreaterThan(0);
+      distances.sort((a, b) => a - b);
+      expect(distances[Math.floor(.90 * distances.length)]!).toBeLessThan(region < 2 ? .035 : .05);
+      expect(distances.at(-1)!).toBeLessThan(region < 2 ? .06 : .10);
     }
   }
 });

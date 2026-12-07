@@ -2,7 +2,7 @@
 // in the order the triangles first use them. Every score is made of square roots and the four operations, which IEEE 754
 // rounds exactly, so the order is the same on any machine.
 
-import { CLIP_ROOT_BYTES, MATERIAL_CUTOUT, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodSkin, lodSurface, lodVertices, meshFaces, parsePack, readIndices, type Pack, type PackLod } from "../../shared/pack/pack.ts";
+import { clipMotionBytes, MATERIAL_CUTOUT, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodSkin, lodSurface, lodVertices, meshFaces, parsePack, readIndices, type Pack, type PackLod } from "../../shared/pack/pack.ts";
 import { farMeshId } from "../../shared/pack/far.ts";
 import { PackBlob } from "./write.ts";
 
@@ -270,8 +270,8 @@ export function orderPack(file: Uint8Array): Uint8Array {
     if (mesh.faces) mesh.faces.offset = out.append(meshFaces(pack, mesh)!);
   }
   for (const c of header.clips) {
-    c.rotOffset = out.append(blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones)));
-    c.rootOffset = out.append(blob.subarray(c.rootOffset, c.rootOffset + c.frames * CLIP_ROOT_BYTES));
+    Object.assign(c, out.appendClip(blob.subarray(c.rotOffset, c.rotOffset + c.frames * clipRotBytes(c.bones)),
+      blob.subarray(c.rootOffset, c.rootOffset + clipMotionBytes(c))));
   }
   return out.file(header);
 }

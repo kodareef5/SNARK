@@ -186,12 +186,12 @@ function settle(lod: SourceLod, colours: Uint8Array): void {
 }
 
 /**
- * Reads a mesh's pictures onto its levels. `fine` settles which colours the mesh has: the regions that dye a triangle
+ * Reads a mesh's pictures onto its levels. Each material's first textured level supplies its colours: the regions that dye a triangle
  * of it, and for each material a few palette colours for the triangles that no region dyes. What comes back gives a
  * level of the mesh the colour of each of its triangles, from among those, so every level is the same creature.
  * `maps` has the pictures of each of `materials`, of which the base colour and the regions are read.
  */
-export function baker(fine: SourceLod, materials: readonly PackMaterial[], maps: readonly MaterialMaps[], palette: Uint8Array): (lod: SourceLod) => Uint8Array {
+export function baker(fine: SourceLod, materials: readonly PackMaterial[], maps: readonly MaterialMaps[], palette: Uint8Array, authored: readonly SourceLod[] = []): (lod: SourceLod) => Uint8Array {
   const from = materials.map((_, k) => pictures(maps[k]));
   /** Dominant allowed region where total dye coverage reaches `least`; -1 for an undyed majority. */
   const dye = (m: Measured, t: number, allowed: (k: number) => boolean, least: number): number => {
@@ -207,18 +207,28 @@ export function baker(fine: SourceLod, materials: readonly PackMaterial[], maps:
     // region transition plain and bakes its neutral albedo as a white band.
     return dyed >= least ? best : -1;
   };
-  const first = measure(fine, materials, from);
+  const measured = new Map<SourceLod, Measured>();
+  const basis: (Measured | undefined)[] = [];
   const used = new Set<number>();
   const plain: number[][] = materials.map(() => []);
-  for (let t = 0; t < first.size.length; t++) {
-    const k = dye(first, t, () => true, DYED);
-    if (k >= 0) used.add(k);
-    else plain[fine.sections?.[t] ?? 0]!.push(t);
+  for (const lod of [fine, ...authored]) {
+    const sections = [...new Set(lod.sections ?? [0])].filter(section => !basis[section]);
+    if (!sections.length) continue;
+    const m = measure(lod, materials, from);
+    measured.set(lod, m);
+    for (const section of sections) basis[section] = m;
+    for (let t = 0; t < m.size.length; t++) {
+      const section = lod.sections?.[t] ?? 0;
+      if (basis[section] !== m) continue;
+      const k = dye(m, t, () => true, DYED);
+      if (k >= 0) used.add(k);
+      else plain[section]!.push(t);
+    }
   }
   const most = Math.max(1, Math.min(HANDFUL, Math.floor((MOST_COLOURS - used.size) / Math.max(1, plain.filter((of) => of.length > 0).length))));
-  const sets = plain.map((of) => choose(of, first, most, palette));
+  const sets = plain.map((of, section) => of.length ? choose(of, basis[section]!, most, palette) : []);
   return (lod) => {
-    const m = lod === fine ? first : measure(lod, materials, from);
+    const m = measured.get(lod) ?? measure(lod, materials, from);
     const colours = new Uint8Array(m.size.length);
     for (let t = 0; t < colours.length; t++) {
       const set = sets[lod.sections?.[t] ?? 0]!;

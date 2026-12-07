@@ -85,6 +85,7 @@ export function limpPose(anim: CreatureAnim, out: boolean, air: boolean, now: So
     solve(rig, rig.a, now);
     was.rot.set(now.rot);
     was.pos.set(now.pos);
+    was.copyStretch(now.stretch);
     return;
   }
   const limp = rig.ragdoll?.limp ?? 0;

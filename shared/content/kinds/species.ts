@@ -17,6 +17,8 @@ import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
 
+type ZoneDamage = Readonly<Partial<Record<"head" | "torso" | "arms" | "hands" | "legs" | "feet" | "tail", number>>>;
+
 /** Stamina per second of sprinting, per second of rest, and per jump, where a species does not say. */
 export const STAMINA_DEFAULT = { sprint: 5, regen: 8, jump: 6 };
 /** Palette colours every region of a wild creature draws from evenly, where its species has no colour set. */
@@ -103,7 +105,9 @@ export interface SpeciesDef extends Named {
   /** Multiplier on each type of damage it takes. 1 where not given. */
   readonly takes?: { readonly [T in DamageType]?: number };
   /** Multiplier on a hit to each part of its body. 1 where not given. Arms, hands, legs and feet each cover both sides. */
-  readonly zones?: { readonly head?: number; readonly torso?: number; readonly arms?: number; readonly hands?: number; readonly legs?: number; readonly feet?: number; readonly tail?: number };
+  readonly zones?: ZoneDamage;
+  /** Direct projectiles override the listed zone factors. */
+  readonly shotZones?: ZoneDamage;
   /** Experience for killing one at level 1. Each level above that adds a tenth. Defaults to none. */
   readonly killXp?: number;
   /** It stands where it is put and does nothing, as a practice target. */
@@ -387,6 +391,7 @@ const FIELDS = {
   stats: f("facet", "MaxStatusValues and the per-level gains"),
   takes: f("facet", "DamageTypeAdjusters"),
   zones: f("facet"),
+  shotZones: f("facet"),
   killXp: f("number"),
   still: f("switch"),
   temper: f("text"),
@@ -601,6 +606,7 @@ const columns = (n: number) => ({
   /** Per species: the multiplier on each DMG_ type it takes, and on a hit to each zone. Null for everything else. */
   takes: list<Float32Array>(n),
   zoneMul: list<Float32Array>(n),
+  shotZoneMul: list<Float32Array>(n),
   /** Per species: the speed from which it is drawn running, in metres per second. */
   runAt: f32(n),
   /** Per species: its taming numbers, or null if it cannot be tamed, and what it eats, best first, as triples of item, food and affinity. */
@@ -671,7 +677,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -744,8 +750,10 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     for (const [type, v] of Object.entries(d.takes ?? {})) {
       if (!(DAMAGE_TYPES as readonly string[]).includes(type) || !(v >= 0)) errors.push(`${d.id}: takes.${type} must name a kind of damage and not be negative`);
     }
-    for (const [zone, v] of Object.entries(d.zones ?? {})) {
-      if (!(zone in ZONE_GROUPS) || !(v >= 0)) errors.push(`${d.id}: zones.${zone} must name a part of the body and not be negative`);
+    for (const field of ["zones", "shotZones"] as const) {
+      for (const [zone, v] of Object.entries(d[field] ?? {})) {
+        if (!Object.hasOwn(ZONE_GROUPS, zone) || !Number.isFinite(v) || v < 0) errors.push(`${d.id}: ${field}.${zone} must name a part of the body and not be negative`);
+      }
     }
     for (const [stat, curve] of Object.entries(d.stats ?? {})) {
       if (!(STAT_NAMES as readonly string[]).includes(stat)) errors.push(`${d.id}: unknown stat "${stat}"`);
@@ -826,6 +834,11 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     const zones = new Float32Array(ZONE_COUNT).fill(1);
     for (const [group, v] of Object.entries(d.zones ?? {})) for (const z of ZONE_GROUPS[group]!) zones[z] = v;
     reg.zoneMul[i] = zones;
+    if (d.shotZones) {
+      const shots = zones.slice();
+      for (const [group, v] of Object.entries(d.shotZones)) for (const z of ZONE_GROUPS[group]!) shots[z] = v;
+      reg.shotZoneMul[i] = shots;
+    }
     reg.bodyRadius[i] = d.radius;
     reg.bodyHeight[i] = d.height;
   },
