@@ -1,7 +1,8 @@
-"""Build the Tek Stego's low saddle on its fitted armour, in bind space: seat.py OUT [--sockets JSON].
+"""Build the Tek Stego's throne between its plate rows, in bind space: seat.py OUT [--surface DIR].
 
-The blanket follows the armour's outer envelope, the seat sits on it between the plate rows, and the girth runs under
-the barrel. Every part rides the seat bone. OUT receives one set of raw arrays per level and meta.json.
+A leather pad follows the armour's outer envelope. The seat, its reclined back, the armrests with their grips and the
+foot treads stand on it. Leather bands round the plates beside and behind the seat are strapped to the throne, and the
+girth runs under the barrel. Every part rides the seat bone. OUT receives one set of raw arrays per level and meta.json.
 """
 import argparse
 import json
@@ -67,6 +68,14 @@ class Build:
         self.colour.append(np.full(len(uv), COLOURS[region]))
         self.count += len(uv)
 
+    def solid(self, mark):
+        """Turn the triangles added since `mark`, one closed piece, to face outwards."""
+        points = np.vstack(self.points)
+        tri = np.vstack(self.tri[mark:])
+        a, b, c = (points[tri[:, k]] for k in range(3))
+        if np.einsum('ij,ij->', a, np.cross(b, c)) < 0:
+            self.tri[mark:] = [t[:, ::-1] for t in self.tri[mark:]]
+
     def grid(self, points, uv, region, wrap=False):
         """Quads between consecutive rows and columns; uv runs 0 to 1 inside the atlas region."""
         n, m = points.shape[:2]
@@ -84,7 +93,26 @@ class Build:
         uv = np.vstack([[.5, .5], np.column_stack([u, np.full(len(k), .5)])])
         self.add(np.vstack([centre, ring]), uv, region, tri[:, ::-1] if flip else tri)
 
+    def rod(self, path, radius, region, sides):
+        """A round rod along a path, capped at both ends; its frame is carried along the path so it never twists."""
+        mark = len(self.tri)
+        path = np.asarray(path, 'f8')
+        tangent = unit(np.gradient(path, axis=0))
+        side = np.zeros_like(path)
+        side[0] = unit(np.cross(tangent[0], [0, 1., 0] if abs(tangent[0][1]) < .9 else [1., 0, 0]))
+        for k in range(1, len(path)):
+            side[k] = unit(side[k - 1] - (side[k - 1] @ tangent[k]) * tangent[k])
+        up = np.cross(tangent, side)
+        a = np.linspace(0, 2 * np.pi, sides, endpoint=False)
+        ring = path[:, None] + radius * (np.cos(a)[None, :, None] * side[:, None] + np.sin(a)[None, :, None] * up[:, None])
+        uv = np.stack(np.meshgrid(np.linspace(0, 1, len(path)), np.linspace(0, 1, sides), indexing='ij'), -1)
+        self.grid(ring, uv, region, wrap=True)
+        self.fan(path[0], ring[0], region, flip=True)
+        self.fan(path[-1], ring[-1], region, flip=False)
+        self.solid(mark)
+
     def tube(self, path, radius, region, sides):
+        mark = len(self.tri)
         path = np.asarray(path, 'f8')
         tangent = unit(np.gradient(path, axis=0))
         side = unit(np.cross(tangent, [0, 0, 1.]) + [1e-6, 0, 0])
@@ -95,9 +123,11 @@ class Build:
         self.grid(ring, uv, region, wrap=True)
         self.fan(path[0], ring[0], region, flip=False)
         self.fan(path[-1], ring[-1], region, flip=True)
+        self.solid(mark)
 
     def welt(self, loop, radius, region, sides, outward):
         """A closed tube along a loop, a rolled edge; `outward` is a direction away from what it edges, per point."""
+        mark = len(self.tri)
         loop = np.asarray(loop, 'f8')
         tangent = unit(np.roll(loop, -1, axis=0) - np.roll(loop, 1, axis=0))
         side = unit(outward - (outward * tangent).sum(-1, keepdims=True) * tangent)
@@ -107,9 +137,11 @@ class Build:
         ring = np.concatenate([ring, ring[:1]])
         uv = np.stack(np.meshgrid(np.linspace(0, 1, len(ring)), np.linspace(0, 1, sides), indexing='ij'), -1)
         self.grid(ring, uv, region, wrap=True)
+        self.solid(mark)
 
     def slab(self, top, bottom, uv, region):
         """A closed sheet: the top grid, the bottom grid and the strip around their edge."""
+        mark = len(self.tri)
         n, m = top.shape[:2]
         self.grid(top, uv, region)
         self.grid(bottom[:, ::-1], uv[:, ::-1], region)
@@ -119,6 +151,7 @@ class Build:
         loop = np.stack([top[ring[:, 0], ring[:, 1]], bottom[ring[:, 0], ring[:, 1]]], 1)
         s = np.stack(np.meshgrid(np.linspace(0, 1, len(loop)), [0, .06], indexing='ij'), -1)
         self.grid(loop, s, region)
+        self.solid(mark)
 
     def block(self, centre, half, region):
         """An axis-aligned box with its own vertices on each face."""
@@ -184,24 +217,6 @@ class Seat:
             centre = grid.reshape(-1, 3).mean(0)
             build.welt(loop, radius, region, sides, loop - centre)
 
-    def fenders(self, build, n, m):
-        """A leather flap down each side under the seat, over the blanket."""
-        p = self.plan['fenders']
-        b = np.linspace(-1, 1, m)
-        corner = p['corner']
-        for sign in (1, -1):
-            a = np.linspace(0, 1, n)
-            # Rounded at the lower corners only.
-            over = np.maximum(0, a - (1 - corner))
-            inset = corner - np.sqrt(np.maximum(0, corner * corner - over * over))
-            reach = (1 - inset[:, None]) * b[None, :]
-            theta = sign * np.radians(p['fromAngle'] + a[:, None] * (p['toAngle'] - p['fromAngle'])) * np.ones_like(reach)
-            z = self.hip[2] + p['centre'] + reach * p['length'] / 2
-            lift = self.plan['blanket']['lift'] + self.plan['blanket']['thickness'] + .004
-            top, bottom = self.lay(theta, z, lift + p['thickness']), self.lay(theta, z, lift)
-            uv = np.stack(np.broadcast_arrays(a[:, None], (b[None, :] + 1) / 2), -1) * .6 + .2
-            build.slab(top, bottom, uv, LEATHER)
-
     def blanket(self, build, n, m):
         p = self.plan['blanket']
         b = np.linspace(-1, 1, m)
@@ -225,10 +240,14 @@ class Seat:
         self.cover = scene_of(fine.reshape(-1, 3), np.concatenate([quads[:, :3], quads[:, [0, 2, 3]]]))
 
     def floor(self, x, z):
-        """The blanket's top below a plan position."""
-        origin = np.column_stack([np.ravel(x), np.full(np.size(x), 6.), np.ravel(z)])
-        down = np.tile([0, -1., 0], (np.size(x), 1))
-        return (6 - cast(self.cover, origin, down)).reshape(np.shape(x))
+        """The blanket's top below a plan position, or the armour's beyond the blanket."""
+        origin = np.column_stack([np.ravel(x), np.full(np.size(x), 6.), np.ravel(z)]).astype('f4')
+        down = np.tile([0, -1., 0], (np.size(x), 1)).astype('f4')
+        hit = self.cover.run(origin, down, output=1)
+        depth, miss = hit['tfar'].astype('f8'), hit['primID'] < 0
+        if miss.any():
+            depth[miss] = cast(self.armour, origin[miss], down[miss])
+        return (6 - depth).reshape(np.shape(x))
 
     def seat(self, build, n, m):
         p = self.plan['seat']
@@ -283,63 +302,172 @@ class Seat:
         out, inn = loop + outward * (p['lift'] + p['thickness']), loop + outward * p['lift']
         corners = np.stack([out - half, out + half, inn + half, inn - half], 1)
         uv = np.stack(np.meshgrid(np.linspace(0, 1, len(loop)), np.linspace(0, 1, 4), indexing='ij'), -1)
+        mark = len(build.tri)
         build.grid(corners, uv, LEATHER, wrap=True)
         build.fan(corners[0].mean(0), corners[0], LEATHER, flip=False)
         build.fan(corners[-1].mean(0), corners[-1], LEATHER, flip=True)
+        build.solid(mark)
         for end in (0, -1) if rings else ():
             # A closed iron ring holds each end of the band.
             hub = loop[end] + outward[end] * (p['lift'] + p['thickness'] + .012)
             a = np.linspace(0, 2 * np.pi, 13)
             build.tube(hub + .05 * (np.cos(a)[:, None] * tangent[end] + np.sin(a)[:, None] * [0, 0, 1.]), .009, METAL, 6)
 
-    def grips(self, build, sides):
-        p = self.plan['grips']
+    def plate(self, side, z):
+        """The plate on one side whose base lies nearest z: its points, triangles, base and blade axis, in bind space."""
+        j = min((k for k, p in enumerate(self.layout) if p['side'] == side), key=lambda k: abs(self.layout[k]['z'] - z))
+        faces = self.plate_tri[self.plate_of == j]
+        used, local = np.unique(faces, return_inverse=True)
+        points = self.points[used].astype('f8')
+        base = np.asarray(self.heads[self.layout[j]['bone']], 'f8')
+        reach = np.linalg.norm(points - base, axis=1)
+        axis = unit(points[reach > np.quantile(reach, .85)].mean(0) - base)
+        return points, local.reshape(-1, 3), base, axis
+
+    def section(self, plate, height, n):
+        """A loop round a plate's crystal at `height` along its blade: n points in order and their outward directions."""
+        points, tri, base, axis = plate
+        d = (points - base) @ axis - height
+        edge = tri[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
+        edge = edge[d[edge[:, 0]] * d[edge[:, 1]] < 0]
+        da, db = d[edge[:, 0]], d[edge[:, 1]]
+        hits = points[edge[:, 0]] + (points[edge[:, 1]] - points[edge[:, 0]]) * (da / (da - db))[:, None]
+        origin = base + axis * height
+        forward = unit(np.array([0, 0, 1.]) - axis[2] * axis)
+        across = np.cross(axis, forward)
+        flat = np.column_stack([(hits - origin) @ forward, (hits - origin) @ across])
+        ring = flat[ConvexHull(flat).vertices]
+        closed = np.vstack([ring, ring[:1]])
+        length = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(closed, axis=0), axis=1))])
+        s = np.linspace(0, length[-1], n, endpoint=False)
+        loop = np.column_stack([np.interp(s, length, closed[:, k]) for k in range(2)])
+        tangent = np.roll(loop, -1, axis=0) - np.roll(loop, 1, axis=0)
+        # The hull runs anticlockwise, so its outward side is the tangent turned clockwise.
+        out = unit(np.column_stack([tangent[:, 1], -tangent[:, 0]]))
+        to3 = lambda q: q[:, :1] * forward + q[:, 1:] * across
+        return origin + to3(loop), to3(out), axis
+
+    def band(self, build, loop, out, axis, p):
+        """A closed leather band round a plate, lying on its faces."""
+        half = axis * p['width'] / 2
+        outer, inner = loop + out * (p['lift'] + p['thickness']), loop + out * p['lift']
+        corners = np.stack([outer - half, outer + half, inner + half, inner - half], 1)
+        corners = np.concatenate([corners, corners[:1]])
+        uv = np.stack(np.meshgrid(np.linspace(0, 1, len(corners)), np.linspace(0, 1, 4), indexing='ij'), -1)
+        mark = len(build.tri)
+        build.grid(corners, uv, LEATHER, wrap=True)
+        build.solid(mark)
+
+    def strap(self, build, path, wide, p, segments):
+        """A flat leather strap along a path, its width across `wide`."""
+        path = np.linspace(path[0], path[-1], segments + 1) if len(path) == 2 else np.asarray(path, 'f8')
+        tangent = unit(np.gradient(path, axis=0))
+        wide = unit(wide - (wide * tangent).sum(-1, keepdims=True) * tangent)
+        normal = np.cross(tangent, wide)
+        w, t = p['width'] / 2, p['thickness'] / 2
+        corners = np.stack([path + wide * w + normal * t, path - wide * w + normal * t,
+                            path - wide * w - normal * t, path + wide * w - normal * t], 1)
+        uv = np.stack(np.meshgrid(np.linspace(0, 1, len(path)), np.linspace(0, 1, 4), indexing='ij'), -1)
+        mark = len(build.tri)
+        build.grid(corners, uv, LEATHER, wrap=True)
+        build.fan(path[0], corners[0], LEATHER, flip=False)
+        build.fan(path[-1], corners[-1], LEATHER, flip=True)
+        build.solid(mark)
+
+    def ring(self, build, centre, normal, radius, segments, sides):
+        """An iron ring in the plane across `normal`."""
+        normal = unit(np.asarray(normal, 'f8'))
+        a = unit(np.cross(normal, [0, 1., 0] if abs(normal[1]) < .9 else [1., 0, 0]))
+        b = np.cross(normal, a)
+        t = np.linspace(0, 2 * np.pi, segments + 1)
+        build.rod(centre + radius * (np.cos(t)[:, None] * a + np.sin(t)[:, None] * b), radius * .2, METAL, sides)
+
+    def back(self, build, d):
+        """Two posts leaning back from the seat's rear corners, a padded panel between them and a bar across their tops."""
+        p = self.plan['back']
+        lean = np.radians(p['lean'])
+        rise = np.array([0, np.cos(lean), -np.sin(lean)])
+        posts = {}
+        for side, sign in (('l', 1), ('r', -1)):
+            foot = np.array([self.mid + sign * p['across'], 0, self.hip[2] + p['behind']])
+            foot[1] = self.floor(foot[:1], foot[2:]).item()
+            top = foot + rise * (self.hip[1] + p['height'] - foot[1]) / rise[1]
+            build.rod(np.linspace(foot, top, 3), p['post'], WOOD, d['sides'])
+            posts[side] = foot, top
+        crest = np.array([(1 - t) * posts['l'][1] + t * posts['r'][1] for t in np.linspace(0, 1, d['bar'])])
+        crest[:, 1] += p['arch'] * np.sin(np.linspace(0, np.pi, d['bar']))
+        build.rod(crest, p['post'] * 1.15, WOOD, d['sides'])
+        # The panel hangs between the posts, hollowed towards the rider.
+        n, m = d['panel']
+        a, b = np.linspace(-1, 1, n), np.linspace(0, 1, m)
+        foot = (posts['l'][0] + posts['r'][0]) / 2
+        height = self.hip[1] + p['panel'][1] + b * (p['panel'][2] - p['panel'][1])
+        centre = foot[None, :] + rise[None, :] * ((height - foot[1]) / rise[1])[:, None]
+        x = self.mid + a[:, None] * p['panel'][0]
+        dish = p['curve'] * (1 - a[:, None] ** 2)
+        front = np.stack(np.broadcast_arrays(x, centre[None, :, 1], centre[None, :, 2] - dish), -1)
+        backside = front - [0, 0, p['thickness']]
+        uv = np.stack(np.meshgrid((a + 1) / 2, b, indexing='ij'), -1) * .8 + .1
+        build.slab(front[:, ::-1], backside[:, ::-1], uv, LEATHER)
+        return posts
+
+    def arms(self, build, posts, d):
+        """A rail from each back post to an upright grip, and a post under the grip down to the seat."""
+        p, g = self.plan['arms'], self.plan['grips']
         out = {}
         for side, sign in (('l', 1), ('r', -1)):
-            grasp = self.hip + np.array([sign * p['across'], p['above'], p['ahead']])
-            root = np.array([self.mid + sign * p['root'], self.pommel - .015, grasp[2] - .04])
-            path = [root, root + [0, .06, 0], grasp - [0, p['span'] + .04, .015], grasp - [0, p['span'], 0], grasp,
-                    grasp + [0, p['span'], 0], grasp + [0, p['span'] + .02, 0]]
-            build.tube(path, p['radius'], METAL, sides)
-            out[side] = grasp
+            grasp = self.hip + np.array([sign * g['across'], g['above'], g['ahead']])
+            foot, top = posts[side]
+            low = grasp[1] - g['span'] - .02
+            at = foot + (top - foot) * (low - foot[1]) / (top[1] - foot[1])
+            front = np.array([grasp[0], low, grasp[2]])
+            build.rod([at, (at + front) / 2 + [0, .01, 0], front], p['rail'], WOOD, d['sides'])
+            floor = self.floor(front[:1], front[2:]).item()
+            build.rod(np.linspace(front, [front[0], floor, front[2] - .02], 3), p['rail'] * .9, WOOD, d['sides'])
+            build.rod([front, grasp - [0, g['span'], 0], grasp, grasp + [0, g['span'], 0], grasp + [0, g['span'] + .02, 0]],
+                      g['radius'], METAL, d['sides'])
+            out[side] = grasp, front
         return out
 
-    def stirrups(self, build, sides):
+    def feet(self, build, d):
+        """A wooden tread under each foot, hung from the seat's front on an iron strut."""
         p = self.plan['stirrups']
         out = {}
         for side, sign in (('l', 1), ('r', -1)):
             sole = self.hip + np.array([sign * p['across'], -p['below'], p['ahead']])
             hx, hz = p['tread']
-            build.block(sole - [0, .011, 0], np.array([hx, .011, hz]), METAL)
-            arch = [sole + [k * (hx + .005), dy, 0] for k, dy in ((-1, 0), (-1, .13), (-.65, .2), (0, .215), (.65, .2), (1, .13), (1, 0))]
-            build.tube(arch, .011, METAL, sides)
-            top = sole + [0, .225, 0]
-            start = np.array([self.mid + sign * p['hangFrom'], 0, sole[2] - .03])
-            start[1] = self.floor(start[:1], start[2:]).item() + .004
-            strap = np.linspace(start, top, 10)
-            for k in range(1, len(strap) - 1):
-                # The leather lies on the blanket until it falls free of it.
-                try:
-                    strap[k, 1] = max(strap[k, 1], self.floor(strap[k, :1], strap[k, 2:]).item() + .006)
-                except ValueError:
-                    pass
-            tangent = unit(np.gradient(strap, axis=0))
-            across = np.array([0, 0, 1.])
-            normal = unit(np.cross(tangent, across))
-            w, t = p['strap']
-            corners = np.stack([strap + across * w / 2 + normal * t / 2, strap - across * w / 2 + normal * t / 2,
-                                strap - across * w / 2 - normal * t / 2, strap + across * w / 2 - normal * t / 2], 1)
-            uv = np.stack(np.meshgrid(np.linspace(0, 1, len(strap)), np.linspace(0, 1, 4), indexing='ij'), -1)
-            build.grid(corners, uv, LEATHER, wrap=True)
-            build.fan(strap[0], corners[0], LEATHER, flip=False)
-            build.fan(strap[-1], corners[-1], LEATHER, flip=True)
+            build.block(sole - [0, .015, 0], np.array([hx, .015, hz]), WOOD)
+            top = np.array([self.mid + sign * p['hangFrom'], 0, self.hip[2] + self.plan['seat']['centre'] + self.plan['seat']['length'] / 2 - .04])
+            top[1] = self.floor(top[:1], top[2:]).item() + .02
+            build.rod([top, (top + sole) / 2 + [0, .02, 0], sole + [0, -.005, -hz + .02]], p['strut'], METAL, d['sides'])
             out[side] = sole
         return out
 
+    def lashings(self, build, posts, arms, d):
+        """Leather bands round the plates beside and behind the seat, each strapped to the throne with an iron ring."""
+        p = self.plan['lashings']
+        for side, sign in (('l', 1), ('r', -1)):
+            for tie in p['ties']:
+                plate = self.plate('left' if sign > 0 else 'right', self.hip[2] + tie['z'])
+                loop, out, axis = self.section(plate, tie['height'], d['loop'])
+                self.band(build, loop, out, axis, p['band'])
+                foot, top = posts[side]
+                anchor = arms[side][1] if tie['to'] == 'arm' else top
+                k = np.argmin(np.linalg.norm(loop - anchor, axis=1))
+                end = loop[k] + out[k] * (p['band']['lift'] + p['band']['thickness'] / 2)
+                start = anchor
+                if 'ring' in d:
+                    self.ring(build, anchor + unit(end - anchor) * p['ring'], end - anchor, p['ring'], *d['ring'])
+                    start = anchor + unit(end - anchor) * 2 * p['ring']
+                self.strap(build, [start, end], axis, p['strap'], d['strap'])
 
-def build_levels(plan, low):
+
+def build_levels(plan, low, layout, bind):
     seat = Seat(plan, low)
-    levels, grips, soles = [], None, None
+    count = int(low['exterior_count'])
+    seat.points, seat.plate_tri, seat.plate_of = low['points'], low['tri'][:count], low['face_plate'][:count]
+    seat.layout, seat.heads = layout['plates'], dict(zip(bind['names'], bind['heads']))
+    levels = []
     for detail in plan['levels']:
         b = Build()
         seat.blanket(b, *detail['blanket'])
@@ -348,37 +476,28 @@ def build_levels(plan, low):
             seat.girth(b, detail['girth'], detail.get('rings', False))
         if 'edges' in detail:
             seat.edges(b, *detail['edges'])
-        if 'fenders' in detail:
-            seat.fenders(b, *detail['fenders'])
-        if 'grips' in detail:
-            grips = seat.grips(b, detail['grips'])
-        if 'stirrups' in detail:
-            soles = seat.stirrups(b, detail['stirrups'])
+        posts = seat.back(b, detail['back'])
+        # The farthest level keeps the seat, its back and the girth.
+        if 'arms' in detail:
+            arms = seat.arms(b, posts, detail['arms'])
+        if 'feet' in detail:
+            seat.feet(b, detail['feet'])
+        if 'lashings' in detail:
+            seat.lashings(b, posts, arms, detail['lashings'])
         levels.append(b.mesh())
-    return levels, grips, soles
-
-
-def sockets(plan, bind, grips, soles):
-    head = np.asarray(bind['heads'][bind['names'].index(plan['bone'])])
-    rest = np.asarray(plan['stirrups']['rest'])
-    out = {'seat': np.asarray(plan['hip']) - head}
-    for side, sign in (('l', 1), ('r', -1)):
-        out['grip_' + side] = grips[side] - head
-        out['sole_' + side] = soles[side] - head
-        out['rest_' + side] = soles[side] + rest * [sign, 1, 1] - head
-    return {k: [round(float(v), 6) for v in value] for k, value in out.items()}
+    return levels
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path)
-    parser.add_argument('--sockets', type=Path)
-    parser.add_argument('--surface', type=Path, default=HERE, help='folder with the bind.json and low0.npz to fit')
+    parser.add_argument('--surface', type=Path, default=HERE, help='folder with the bind.json, low0.npz and layout.json to fit')
     args = parser.parse_args()
     plan = json.loads((HERE / 'seat.json').read_text())
     bind = json.loads((args.surface / 'bind.json').read_text())
+    layout = json.loads((args.surface / 'layout.json').read_text())
     with np.load(args.surface / 'low0.npz') as low:
-        levels, grips, soles = build_levels(plan, dict(low))
+        levels = build_levels(plan, dict(low), layout, bind)
     args.out.mkdir(parents=True, exist_ok=True)
     meta = dict(bone=bind['names'].index(plan['bone']), levels=[])
     for k, level in enumerate(levels):
@@ -389,8 +508,6 @@ def main():
         level['colour'].astype('<u4').tofile(args.out / f'{k}.colour')
         meta['levels'].append(dict(vertices=len(level['points']), triangles=len(level['tri']), textured=textured))
     (args.out / 'meta.json').write_text(json.dumps(meta))
-    if args.sockets:
-        args.sockets.write_text(json.dumps(dict(bone=plan['bone'], sockets=sockets(plan, bind, grips, soles)), indent=1) + '\n')
     print(json.dumps(meta))
 
 

@@ -17,8 +17,31 @@ import { tekBody } from "../fixtures/tek-body.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const body = fromArt(() => tekBody("stego"));
-const layout: { plates: { bone: string; parent: string; donor: number }[] } =
-  JSON.parse(readFileSync(new URL("../../assets/source/core/creatures/tek_stego/layout.json", import.meta.url), "utf8"));
+type Plate = { bone: string; parent: string; donor: number; side: "left" | "right"; z: number; mirror: boolean; template?: string };
+const source = (name: string) => readFileSync(new URL(`../../assets/source/core/creatures/tek_stego/${name}`, import.meta.url), "utf8");
+const layout: { plates: Plate[] } = JSON.parse(source("layout.json"));
+const seat: { bone: string; hip: number[]; lashings: { ties: { z: number }[] } } = JSON.parse(source("seat.json"));
+
+test("the two plate rows mirror each other from the neck to the tail", () => {
+  const row = (side: string) => layout.plates.filter(p => p.side === side).sort((a, b) => b.z - a.z);
+  const left = row("left"), right = row("right");
+  expect(left.length).toBe(right.length);
+  for (const [i, plate] of left.entries()) {
+    const { bone: _l, side: _s, mirror, template: _t, ...shape } = plate;
+    const { bone: _r, side: _o, mirror: mirrored, template: _u, ...twin } = right[i]!;
+    expect([mirror, mirrored]).toEqual([false, true]);
+    expect(twin).toEqual(shape);
+  }
+});
+
+test("the plates the throne is lashed to ride the seat's bone", () => {
+  for (const tie of seat.lashings.ties) {
+    for (const side of ["left", "right"]) {
+      const near = layout.plates.filter(p => p.side === side).sort((a, b) => Math.abs(a.z - seat.hip[2]! - tie.z) - Math.abs(b.z - seat.hip[2]! - tie.z))[0]!;
+      expect(near.parent).toBe(seat.bone);
+    }
+  }
+});
 
 test("a Tek Stego inherits its Stego saddle and lays its own fertile egg", () => {
   const registry = coreRegistry(), id = registry.index.get("core:tek_stego")!;

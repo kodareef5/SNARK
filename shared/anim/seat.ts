@@ -99,7 +99,9 @@ export function riderTargets(rig: Rig, solved: Solved, seat: Seat, out: Float64A
   const controls = seat.rider, socket = seat.socket ? rig.sockets.get(seat.socket) : undefined;
   if (!controls || !socket) return false;
   seatFrame(solved, socket, 0, 0, 0, 0, fitFrame);
-  const count = controls.knees ? 6 : 4;
+  // A family saddle may name knee poles that only some of its bodies carry; the others bend their knees as before.
+  const knees = !!controls.knees && controls.knees.every(name => rig.sockets.has(name));
+  const count = knees ? 6 : 4;
   for (let i = 0; i < count; i++) {
     const name = i < 2 ? controls.hands[i] : i < 4 ? controls.feet[i - 2] : controls.knees![i - 4];
     const contact = rig.sockets.get(name!);
@@ -111,7 +113,7 @@ export function riderTargets(rig: Rig, solved: Solved, seat: Seat, out: Float64A
     out[at + 1] = fitFrame[4]! * x + fitFrame[7]! * y + fitFrame[10]! * z;
     out[at + 2] = fitFrame[5]! * x + fitFrame[8]! * y + fitFrame[11]! * z;
   }
-  out[0] = RIDER_HANDS | RIDER_FEET | (controls.knees ? RIDER_KNEES : 0);
+  out[0] = RIDER_HANDS | RIDER_FEET | (knees ? RIDER_KNEES : 0);
   if (controls.grips) {
     out[0] |= RIDER_GRIPS;
     out[RIDER_GRIP_RADIUS] = controls.grips.radius;

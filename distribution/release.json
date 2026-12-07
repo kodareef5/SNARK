@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "f9994eaa0eed0953",
+    "id": "b431b655ef8a6921",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -46,7 +46,7 @@
       {"name": "core-creatures-stego", "file": "core-creatures-stego.3578baad5515.tar.zst", "bytes": 57745774, "sha256": "3578baad5515227557959c42ef83a7606fc0da29e7fd25121fda80c3a374847a"},
       {"name": "core-creatures-tek_anky", "file": "core-creatures-tek_anky.41578fe44282.tar.zst", "bytes": 4739006, "sha256": "41578fe442827e72dcfc45a52a16be6ef629599ed0410a5f9ab39c4263ff6c5a"},
       {"name": "core-creatures-tek_parasaur", "file": "core-creatures-tek_parasaur.9e937ff1dc78.tar.zst", "bytes": 4501409, "sha256": "9e937ff1dc78d7c39488d725812e24a514ca9cae17508a44dddea9e011cc4b40"},
-      {"name": "core-creatures-tek_stego", "file": "core-creatures-tek_stego.7d2436e2922c.tar.zst", "bytes": 16835195, "sha256": "7d2436e2922c36c3bb44bf6e8ac55e23579cc145f1f396f700e2a550fb74181c"},
+      {"name": "core-creatures-tek_stego", "file": "core-creatures-tek_stego.d3052f7dcf64.tar.zst", "bytes": 16934985, "sha256": "d3052f7dcf6445de8a08aabd65a0f355de3850b36557339beb17f335b758b67b"},
       {"name": "core-creatures-tek_trike", "file": "core-creatures-tek_trike.82b62a7658df.tar.zst", "bytes": 4338110, "sha256": "82b62a7658dfa68e7842f83d81b44bb8185c6dd8c2e2b59923b6b7c53a22723e"},
       {"name": "core-creatures-therizino", "file": "core-creatures-therizino.1a1c703e2c98.tar.zst", "bytes": 2508274, "sha256": "1a1c703e2c9834d03cbb0911167585dd39ca165aa11210d61a253eb811031627"},
       {"name": "core-creatures-thylacoleo", "file": "core-creatures-thylacoleo.dfb18794311c.tar.zst", "bytes": 2900018, "sha256": "dfb18794311cb203066f6d43b2732be26efdeb3bdf10d3d82f19e960dfc9ea34"},

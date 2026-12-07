@@ -78,7 +78,7 @@ export const STEGO: readonly Def[] = [
     eat: { food: 55, health: 55 }, spoilHours: 8 * 24 * 3600 / 140 },
   { type: "item", class: "saddle", id: "core:saddle_stego", stack: 1, weight: 20, label: "stego saddle", color: 3,
     saddle: { fits: "core:stego", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 2.59, 1.17], entry: [1.7, 0, 1.17],
-      rider: { grips: { radius: .018, span: [-.11, .11], forearmAlignment: 75 }, hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], soles: { sockets: ["sole_l", "sole_r"], half: [.115, .10] } } }] } },
+      rider: { grips: { radius: .018, span: [-.11, .11], forearmAlignment: 75 }, hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"], soles: { sockets: ["sole_l", "sole_r"], half: [.115, .10] } } }] } },
   ...crafting("core:saddle_stego", { needs: [{ item: "core:hide", count: 200 }, { item: "core:fiber", count: 110 }, { item: "core:wood", count: 35 }], seconds: 10, xp: 125.6 }),
   { type: "engram", id: "core:engram-saddle_stego", label: "Stego saddle", level: 26, cost: 15, item: "core:saddle_stego" },
 ];

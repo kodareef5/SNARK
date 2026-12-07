@@ -44,9 +44,10 @@ const [hipX, hipY, hipZ] = seat.hip;
 const riderSockets = [
   { name: "seat", bone: seat.bone, offset: onSeat(seat.hip) },
   ...(["l", "r"] as const).flatMap((side, i) => {
-    const sign = i === 0 ? 1 : -1, { grips, stirrups } = seat;
+    const sign = i === 0 ? 1 : -1, { grips, stirrups, knees } = seat;
     const sole = [hipX! + sign * stirrups.across, hipY! - stirrups.below, hipZ! + stirrups.ahead];
     return [
+      { name: `knee_${side}`, bone: seat.bone, offset: onSeat([hipX! + sign * knees.across, hipY! + knees.above, hipZ! + knees.ahead]) },
       { name: `grip_${side}`, bone: seat.bone, offset: onSeat([hipX! + sign * grips.across, hipY! + grips.above, hipZ! + grips.ahead]) },
       { name: `sole_${side}`, bone: seat.bone, offset: onSeat(sole) },
       { name: `rest_${side}`, bone: seat.bone, offset: onSeat(sole.map((v, k) => v + stirrups.rest[k]! * (k === 0 ? sign : 1))) },
@@ -114,6 +115,6 @@ export default {
   preserveBones: [...native.preserveBones!.filter(b => !rigid.test(b)), ...plates],
   holdParts: true,
   flat: 1,
-  // Twenty-one whole plate castings cost 702 triangles more than the Stego's sixteen, on the closest level only.
-  budgets: { triangles: [33000, 7200, 3000, 1250, 640, 360], texture: { top: 2048, megabytes: 24, layer: 256 } },
+  // Twenty-eight whole plate castings bring the closest level to 36,412 triangles; the farther levels keep their budgets.
+  budgets: { triangles: [36500, 7200, 3000, 1250, 640, 360], texture: { top: 2048, megabytes: 24, layer: 256 } },
 } satisfies CreatureAsset;

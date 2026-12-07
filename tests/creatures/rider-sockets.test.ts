@@ -30,6 +30,15 @@ test("named saddle contacts retain the rider origin drop and move with the compl
   expect(out[0]).toBe(0);
 });
 
+test("knee poles a body lacks leave its hands and feet placed and its knees free", () => {
+  const spec = structuredClone(source);
+  spec.sockets = spec.sockets!.filter(s => !s.name.startsWith("knee_"));
+  const rig = buildRigs([spec], NO_CLIPS).get(spec.id)!, out = new Float64Array(RIDER_TARGET_FLOATS);
+  solve(rig, rig.a, rig.solved);
+  expect(riderTargets(rig, rig.solved, seat, out)).toBe(true);
+  expect(out[0]).toBe(RIDER_HANDS | RIDER_FEET);
+});
+
 test("rider contacts are opt-in saddle geometry and require paired named points and a seat socket", () => {
   expect(() => validateSeats([seat], 0, "saddle")).not.toThrow();
   expect(() => validateSeats([seat], 0, "vehicle")).toThrow("rider sockets");

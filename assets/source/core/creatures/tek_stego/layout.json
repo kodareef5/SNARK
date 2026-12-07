@@ -3,18 +3,38 @@
  "seatDepth": 0.035,
  "plates": [
   {
-   "bone": "plate_01",
+   "bone": "plate_00",
    "parent": "neck_3",
-   "donor": 1,
-   "side": "right",
-   "z": 2.7042,
-   "offset": 0.0544,
-   "lean": 6,
+   "donor": 0,
+   "side": "left",
+   "z": 2.7305,
+   "offset": 0.0412,
+   "lean": 8,
    "upright": 0.5,
    "scale": [
-    1.1,
-    1.25,
-    1.05
+    1.5,
+    1.8,
+    1.4
+   ],
+   "mirror": false,
+   "radius": [
+    0.04,
+    0.06
+   ]
+  },
+  {
+   "bone": "plate_01",
+   "parent": "neck_3",
+   "donor": 0,
+   "side": "right",
+   "z": 2.7305,
+   "offset": 0.0412,
+   "lean": 8,
+   "upright": 0.5,
+   "scale": [
+    1.5,
+    1.8,
+    1.4
    ],
    "mirror": true,
    "radius": [
@@ -23,43 +43,65 @@
    ]
   },
   {
-   "bone": "plate_00",
-   "parent": "neck_3",
-   "donor": 0,
+   "bone": "plate_16",
+   "parent": "neck_2",
+   "donor": 1,
    "side": "left",
-   "z": 2.6479,
-   "offset": 0.0323,
-   "lean": 6,
+   "z": 2.5264,
+   "offset": 0.0767,
+   "lean": 8,
    "upright": 0.5,
    "scale": [
-    1.4,
-    1.6,
-    1.3
+    1.1,
+    1.35,
+    1.1
    ],
    "mirror": false,
    "radius": [
     0.04,
     0.06
-   ]
+   ],
+   "template": "plate_00"
+  },
+  {
+   "bone": "plate_17",
+   "parent": "neck_2",
+   "donor": 1,
+   "side": "right",
+   "z": 2.5264,
+   "offset": 0.0767,
+   "lean": 8,
+   "upright": 0.5,
+   "scale": [
+    1.1,
+    1.35,
+    1.1
+   ],
+   "mirror": true,
+   "radius": [
+    0.04,
+    0.06
+   ],
+   "template": "plate_01"
   },
   {
    "bone": "plate_03",
    "parent": "neck_2",
-   "donor": 1,
+   "donor": 2,
    "side": "left",
-   "z": 2.3934,
-   "offset": 0.0544,
-   "lean": 6,
+   "z": 2.2174,
+   "offset": 0.1456,
+   "lean": 8,
    "upright": 0.5,
    "scale": [
-    1.1,
-    1.25,
+    0.95,
+    1.2,
     1.05
    ],
    "mirror": false,
    "radius": [
     0.04,
-    0.06
+    0.087
    ]
   },
   {
@@ -67,60 +109,60 @@
    "parent": "neck_2",
    "donor": 2,
    "side": "right",
-   "z": 2.3483,
-   "offset": 0.0614,
-   "lean": 6,
+   "z": 2.2174,
+   "offset": 0.1456,
+   "lean": 8,
    "upright": 0.5,
    "scale": [
-    1.0,
-    1.1,
-    1.0
+    0.95,
+    1.2,
+    1.05
    ],
    "mirror": true,
    "radius": [
     0.04,
-    0.083
+    0.087
    ]
   },
   {
-   "bone": "plate_16",
-   "parent": "neck_1",
-   "donor": 2,
+   "bone": "plate_18",
+   "parent": "chest",
+   "donor": 3,
    "side": "left",
-   "z": 2.0376,
-   "offset": 0.0614,
-   "lean": 6,
-   "upright": 0.5,
+   "z": 1.7606,
+   "offset": 0.3012,
+   "lean": 8,
+   "upright": 0.428,
    "scale": [
-    1.0,
+    0.85,
     1.1,
-    1.0
+    0.95
    ],
    "mirror": false,
    "radius": [
-    0.04,
-    0.083
+    0.053,
+    0.126
    ],
    "template": "plate_03"
   },
   {
    "bone": "plate_19",
-   "parent": "neck_1",
+   "parent": "chest",
    "donor": 3,
    "side": "right",
-   "z": 1.8266,
-   "offset": 0.0964,
-   "lean": 6,
-   "upright": 0.5,
+   "z": 1.7606,
+   "offset": 0.3012,
+   "lean": 8,
+   "upright": 0.428,
    "scale": [
-    1.0,
-    1.05,
-    1.0
+    0.85,
+    1.1,
+    0.95
    ],
    "mirror": true,
    "radius": [
-    0.062,
-    0.133
+    0.053,
+    0.126
    ],
    "template": "plate_02"
   },
@@ -129,160 +171,223 @@
    "parent": "chest",
    "donor": 3,
    "side": "left",
-   "z": 1.5158,
-   "offset": 0.0964,
-   "lean": 6,
-   "upright": 0.5,
+   "z": 1.1991,
+   "offset": 0.3707,
+   "lean": 8,
+   "upright": 0.26,
    "scale": [
-    1.0,
-    1.05,
-    1.0
+    0.8,
+    1.15,
+    1.05
    ],
    "mirror": false,
    "radius": [
-    0.062,
-    0.133
-   ]
-  },
-  {
-   "bone": "plate_07",
-   "parent": "pelvis",
-   "donor": 4,
-   "side": "left",
-   "z": -0.0534,
-   "offset": 0.1357,
-   "lean": 6,
-   "upright": 0.2,
-   "scale": [
-    0.9,
-    1.0,
-    0.8
-   ],
-   "mirror": false,
-   "radius": [
-    0.077,
-    0.152
+    0.05,
+    0.14
    ]
   },
   {
    "bone": "plate_04",
-   "parent": "pelvis",
-   "donor": 4,
+   "parent": "chest",
+   "donor": 3,
    "side": "right",
-   "z": -0.4068,
-   "offset": 0.1357,
-   "lean": 6,
+   "z": 1.1991,
+   "offset": 0.3707,
+   "lean": 8,
+   "upright": 0.26,
+   "scale": [
+    0.8,
+    1.15,
+    1.05
+   ],
+   "mirror": true,
+   "radius": [
+    0.05,
+    0.14
+   ]
+  },
+  {
+   "bone": "plate_20",
+   "parent": "spine",
+   "donor": 4,
+   "side": "left",
+   "z": 0.5866,
+   "offset": 0.3861,
+   "lean": 8,
    "upright": 0.2,
    "scale": [
-    0.9,
-    1.0,
+    0.7,
+    0.88,
+    0.8
+   ],
+   "mirror": false,
+   "radius": [
+    0.06,
+    0.152
+   ],
+   "template": "plate_05"
+  },
+  {
+   "bone": "plate_21",
+   "parent": "spine",
+   "donor": 4,
+   "side": "right",
+   "z": 0.5866,
+   "offset": 0.3861,
+   "lean": 8,
+   "upright": 0.2,
+   "scale": [
+    0.7,
+    0.88,
     0.8
    ],
    "mirror": true,
    "radius": [
-    0.077,
+    0.06,
     0.152
-   ]
+   ],
+   "template": "plate_04"
   },
   {
-   "bone": "plate_17",
-   "parent": "pelvis",
+   "bone": "plate_07",
+   "parent": "spine",
    "donor": 5,
    "side": "left",
-   "z": -0.816,
-   "offset": 0.1432,
-   "lean": 6,
+   "z": -0.1382,
+   "offset": 0.392,
+   "lean": 8,
    "upright": 0.2,
    "scale": [
-    0.9,
-    1.0,
-    0.78
+    0.7,
+    1.12,
+    0.85
    ],
    "mirror": false,
    "radius": [
-    0.083,
-    0.18
-   ],
-   "template": "plate_07"
+    0.064,
+    0.196
+   ]
   },
   {
    "bone": "plate_06",
-   "parent": "tail_1",
+   "parent": "spine",
    "donor": 5,
    "side": "right",
-   "z": -1.1694,
-   "offset": 0.1432,
-   "lean": 6,
+   "z": -0.1382,
+   "offset": 0.392,
+   "lean": 8,
    "upright": 0.2,
    "scale": [
-    0.9,
-    1.0,
-    0.78
+    0.7,
+    1.12,
+    0.85
    ],
    "mirror": true,
    "radius": [
-    0.083,
-    0.18
+    0.064,
+    0.196
    ]
   },
   {
    "bone": "plate_09",
    "parent": "tail_1",
-   "donor": 6,
+   "donor": 5,
    "side": "left",
-   "z": -1.5619,
-   "offset": 0.1198,
-   "lean": 6,
+   "z": -0.951,
+   "offset": 0.3885,
+   "lean": 8,
    "upright": 0.2,
    "scale": [
-    0.9,
-    1.0,
-    0.8
+    0.7,
+    1.28,
+    0.85
    ],
    "mirror": false,
    "radius": [
-    0.066,
-    0.143
+    0.064,
+    0.196
    ]
   },
   {
    "bone": "plate_08",
-   "parent": "tail_2",
-   "donor": 6,
+   "parent": "tail_1",
+   "donor": 5,
    "side": "right",
-   "z": -1.9153,
-   "offset": 0.1198,
-   "lean": 6,
+   "z": -0.951,
+   "offset": 0.3885,
+   "lean": 8,
    "upright": 0.2,
    "scale": [
-    0.9,
-    1.0,
-    0.8
+    0.7,
+    1.28,
+    0.85
    ],
    "mirror": true,
    "radius": [
-    0.066,
-    0.143
+    0.064,
+    0.196
    ]
+  },
+  {
+   "bone": "plate_22",
+   "parent": "tail_2",
+   "donor": 6,
+   "side": "left",
+   "z": -1.6951,
+   "offset": 0.3084,
+   "lean": 8,
+   "upright": 0.214,
+   "scale": [
+    0.75,
+    1.3,
+    0.9
+   ],
+   "mirror": false,
+   "radius": [
+    0.055,
+    0.161
+   ],
+   "template": "plate_09"
+  },
+  {
+   "bone": "plate_23",
+   "parent": "tail_2",
+   "donor": 6,
+   "side": "right",
+   "z": -1.6951,
+   "offset": 0.3084,
+   "lean": 8,
+   "upright": 0.214,
+   "scale": [
+    0.75,
+    1.3,
+    0.9
+   ],
+   "mirror": true,
+   "radius": [
+    0.055,
+    0.161
+   ],
+   "template": "plate_08"
   },
   {
    "bone": "plate_11",
    "parent": "tail_3",
    "donor": 7,
    "side": "left",
-   "z": -2.2221,
-   "offset": 0.1084,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -2.3355,
+   "offset": 0.2033,
+   "lean": 8,
+   "upright": 0.31,
    "scale": [
-    1.0,
-    1.0,
-    0.95
+    0.85,
+    1.3,
+    1.0
    ],
    "mirror": false,
    "radius": [
-    0.058,
-    0.137
+    0.05,
+    0.144
    ]
   },
   {
@@ -290,59 +395,59 @@
    "parent": "tail_3",
    "donor": 7,
    "side": "right",
-   "z": -2.5755,
-   "offset": 0.1084,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -2.3355,
+   "offset": 0.2033,
+   "lean": 8,
+   "upright": 0.31,
    "scale": [
-    1.0,
-    1.0,
-    0.95
+    0.85,
+    1.3,
+    1.0
    ],
    "mirror": true,
    "radius": [
-    0.058,
-    0.137
+    0.05,
+    0.144
    ]
   },
   {
-   "bone": "plate_18",
+   "bone": "plate_24",
    "parent": "tail_4",
    "donor": 8,
    "side": "left",
-   "z": -2.8439,
-   "offset": 0.0905,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -2.9016,
+   "offset": 0.1142,
+   "lean": 8,
+   "upright": 0.35,
    "scale": [
-    1.0,
-    1.0,
+    0.9,
+    1.25,
     1.0
    ],
    "mirror": false,
    "radius": [
-    0.046,
+    0.041,
     0.124
    ],
    "template": "plate_11"
   },
   {
-   "bone": "plate_20",
+   "bone": "plate_25",
    "parent": "tail_4",
    "donor": 8,
    "side": "right",
-   "z": -3.1973,
-   "offset": 0.0905,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -2.9016,
+   "offset": 0.1142,
+   "lean": 8,
+   "upright": 0.35,
    "scale": [
-    1.0,
-    1.0,
+    0.9,
+    1.25,
     1.0
    ],
    "mirror": true,
    "radius": [
-    0.046,
+    0.041,
     0.124
    ],
    "template": "plate_10"
@@ -350,58 +455,100 @@
   {
    "bone": "plate_13",
    "parent": "tail_4",
-   "donor": 9,
+   "donor": 8,
    "side": "left",
-   "z": -3.3314,
-   "offset": 0.06,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -3.4035,
+   "offset": 0.074,
+   "lean": 8,
+   "upright": 0.35,
    "scale": [
-    1.0,
-    1.2,
-    1.0
+    0.85,
+    1.05,
+    0.9
    ],
    "mirror": false,
    "radius": [
     0.04,
-    0.07
-   ]
-  },
-  {
-   "bone": "plate_15",
-   "parent": "tail_5",
-   "donor": 10,
-   "side": "left",
-   "z": -3.673,
-   "offset": 0.0591,
-   "lean": 6,
-   "upright": 0.2,
-   "scale": [
-    1.1,
-    1.3,
-    1.0
-   ],
-   "mirror": false,
-   "radius": [
-    0.04,
-    0.06
+    0.112
    ]
   },
   {
    "bone": "plate_12",
+   "parent": "tail_4",
+   "donor": 8,
+   "side": "right",
+   "z": -3.4035,
+   "offset": 0.074,
+   "lean": 8,
+   "upright": 0.35,
+   "scale": [
+    0.85,
+    1.05,
+    0.9
+   ],
+   "mirror": true,
+   "radius": [
+    0.04,
+    0.112
+   ]
+  },
+  {
+   "bone": "plate_26",
+   "parent": "tail_5",
+   "donor": 9,
+   "side": "left",
+   "z": -3.8101,
+   "offset": 0.05,
+   "lean": 8,
+   "upright": 0.35,
+   "scale": [
+    1.0,
+    1.5,
+    1.1
+   ],
+   "mirror": false,
+   "radius": [
+    0.04,
+    0.077
+   ],
+   "template": "plate_13"
+  },
+  {
+   "bone": "plate_27",
    "parent": "tail_5",
    "donor": 9,
    "side": "right",
-   "z": -3.6848,
-   "offset": 0.06,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -3.8101,
+   "offset": 0.05,
+   "lean": 8,
+   "upright": 0.35,
    "scale": [
     1.0,
-    1.2,
-    1.0
+    1.5,
+    1.1
    ],
    "mirror": true,
+   "radius": [
+    0.04,
+    0.077
+   ],
+   "template": "plate_12"
+  },
+  {
+   "bone": "plate_15",
+   "parent": "tail_6",
+   "donor": 9,
+   "side": "left",
+   "z": -4.1324,
+   "offset": 0.0465,
+   "lean": 8,
+   "upright": 0.35,
+   "scale": [
+    0.9,
+    1.3,
+    1.0
+   ],
+   "mirror": false,
    "radius": [
     0.04,
     0.07
@@ -409,22 +556,22 @@
   },
   {
    "bone": "plate_14",
-   "parent": "tail_5",
-   "donor": 10,
+   "parent": "tail_6",
+   "donor": 9,
    "side": "right",
-   "z": -4.0264,
-   "offset": 0.0591,
-   "lean": 6,
-   "upright": 0.2,
+   "z": -4.1324,
+   "offset": 0.0465,
+   "lean": 8,
+   "upright": 0.35,
    "scale": [
-    1.1,
+    0.9,
     1.3,
     1.0
    ],
    "mirror": true,
    "radius": [
     0.04,
-    0.06
+    0.07
    ]
   }
  ]

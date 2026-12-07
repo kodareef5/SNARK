@@ -5,110 +5,187 @@
  "bridge": 0.07,
  "hip": [
   0.0497,
-  3.1,
-  0.72
+  3.12,
+  0.3
  ],
  "blanket": {
-  "centre": 0.04,
-  "length": 0.78,
-  "halfAngle": 40,
-  "corner": 0.35,
+  "centre": 0.02,
+  "length": 0.8,
+  "halfAngle": 23,
+  "corner": 0.3,
   "lift": 0.006,
-  "thickness": 0.014
+  "thickness": 0.016
  },
  "seat": {
-  "centre": 0.02,
-  "length": 0.6,
+  "centre": 0.06,
+  "length": 0.5,
   "halfWidth": [
    0.22,
    0.23,
-   0.18,
-   0.11
+   0.21,
+   0.17
   ],
-  "dish": 0.025,
-  "cantle": 0.09,
-  "pommel": 0.06,
+  "dish": 0.02,
+  "cantle": 0.02,
+  "pommel": 0.03,
   "edge": 0.012,
-  "below": 0.065,
-  "follow": 0.7
+  "below": 0.06,
+  "follow": 0.5
  },
- "girth": {
-  "offset": 0.1,
-  "fromAngle": 44,
-  "width": 0.1,
-  "thickness": 0.012,
-  "lift": 0.012
+ "back": {
+  "behind": -0.15,
+  "lean": 12,
+  "height": 0.66,
+  "across": 0.23,
+  "post": 0.026,
+  "arch": 0.04,
+  "panel": [
+   0.2,
+   0.04,
+   0.58
+  ],
+  "curve": 0.035,
+  "thickness": 0.035
+ },
+ "arms": {
+  "rail": 0.022
  },
  "grips": {
-  "across": 0.17,
-  "above": 0.31,
-  "ahead": 0.27,
-  "root": 0.07,
-  "span": 0.11,
+  "across": 0.27,
+  "above": 0.25,
+  "ahead": 0.26,
+  "span": 0.1,
   "radius": 0.018
  },
  "stirrups": {
-  "across": 0.62,
-  "below": 0.56,
-  "ahead": 0.36,
+  "across": 0.2,
+  "below": 0.29,
+  "ahead": 0.5,
   "tread": [
-   0.115,
-   0.1
+   0.11,
+   0.13
   ],
-  "hangFrom": 0.3,
-  "strap": [
-   0.045,
-   0.01
-  ],
+  "hangFrom": 0.17,
+  "strut": 0.014,
   "rest": [
    0,
    0.075,
    -0.13
   ]
  },
+ "knees": {
+  "across": 0.15,
+  "above": 0.0,
+  "ahead": 0.6
+ },
+ "girth": {
+  "offset": 0.12,
+  "fromAngle": 21,
+  "width": 0.1,
+  "thickness": 0.012,
+  "lift": 0.012
+ },
+ "lashings": {
+  "ties": [
+   {
+    "z": 0.28,
+    "height": 0.36,
+    "to": "arm"
+   },
+   {
+    "z": -0.42,
+    "height": 0.62,
+    "to": "back"
+   }
+  ],
+  "band": {
+   "width": 0.07,
+   "thickness": 0.014,
+   "lift": 0.004
+  },
+  "strap": {
+   "width": 0.05,
+   "thickness": 0.012
+  },
+  "ring": 0.035
+ },
  "levels": [
   {
    "blanket": [
-    21,
-    15
+    15,
+    11
    ],
    "seat": [
-    15,
-    15
+    13,
+    13
    ],
-   "girth": 64,
+   "girth": 48,
    "rings": true,
    "edges": [
     6,
     2
    ],
-   "fenders": [
+   "back": {
+    "sides": 8,
+    "bar": 9,
+    "panel": [
+     9,
+     9
+    ]
+   },
+   "arms": {
+    "sides": 8
+   },
+   "feet": {
+    "sides": 6
+   },
+   "lashings": {
+    "loop": 18,
+    "sides": 6,
+    "strap": 1,
+    "ring": [
+     10,
+     5
+    ]
+   }
+  },
+  {
+   "blanket": [
+    9,
+    7
+   ],
+   "seat": [
     7,
     7
    ],
-   "grips": 8,
-   "stirrups": 8
-  },
-  {
-   "blanket": [
-    13,
-    9
-   ],
-   "seat": [
-    9,
-    9
-   ],
-   "girth": 32,
+   "girth": 28,
    "edges": [
     4,
-    4
+    3
    ],
-   "fenders": [
-    5,
-    5
-   ],
-   "grips": 6,
-   "stirrups": 5
+   "back": {
+    "sides": 5,
+    "bar": 4,
+    "panel": [
+     4,
+     4
+    ]
+   },
+   "arms": {
+    "sides": 4
+   },
+   "feet": {
+    "sides": 4
+   },
+   "lashings": {
+    "loop": 12,
+    "sides": 4,
+    "strap": 1,
+    "ring": [
+     7,
+     4
+    ]
+   }
   },
   {
    "blanket": [
@@ -119,9 +196,26 @@
     5,
     5
    ],
-   "girth": 16,
-   "grips": 4,
-   "stirrups": 4
+   "girth": 14,
+   "back": {
+    "sides": 4,
+    "bar": 3,
+    "panel": [
+     3,
+     3
+    ]
+   },
+   "arms": {
+    "sides": 3
+   },
+   "feet": {
+    "sides": 3
+   },
+   "lashings": {
+    "loop": 6,
+    "sides": 3,
+    "strap": 1
+   }
   },
   {
    "blanket": [
@@ -133,15 +227,15 @@
     4
    ],
    "girth": 10,
+   "back": {
+    "sides": 3,
+    "bar": 2,
+    "panel": [
+     2,
+     2
+    ]
+   },
    "textured": false
   }
- ],
- "fenders": {
-  "fromAngle": 17,
-  "toAngle": 39,
-  "centre": -0.02,
-  "length": 0.42,
-  "corner": 0.35,
-  "thickness": 0.01
- }
+ ]
 }
