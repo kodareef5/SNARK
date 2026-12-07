@@ -254,7 +254,8 @@ test("up and down a ramp along the wall beside it, pressed into the wall and acr
   const wrong: string[] = [];
   for (const id of WALKERS) {
     const p = move(id);
-    const x = 66 - p.radius - 0.01;
+    // Against the wall by its widest part: footprint ends wider than the capsule (a Carbonemys's shell) hold it off.
+    const x = 66 - Math.max(p.radius, p.endRadius ?? 0) - 0.01;
     for (const speed of SPEEDS) {
       if (p.walkSpeed * (speed.move / 127) < 0.3) continue;
       // Straight up beside the wall from just past the ramp's foot, and into it at 20 degrees, and back down. The step at the

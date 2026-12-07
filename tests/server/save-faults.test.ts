@@ -215,13 +215,20 @@ test("SQLite's longer codes for a file that is gone or broken bring the rescue t
 
 test("nothing writes to the save outside a commit", () => {
   const root = join(import.meta.dir, "../../server");
+  // These stores' database is the cluster's permissions register, a file apart from the save.
+  const register = new Set(["tribe-store.ts", "alliance-store.ts"]);
   const outside: string[] = [];
   const walk = (folder: string): void => {
     for (const name of readdirSync(folder)) {
       const path = join(folder, name);
       if (statSync(path).isDirectory()) {
         if (name !== "persist") walk(path);
-      } else if (name.endsWith(".ts") && /\.setMeta\(|\.saveChunk\(|\.saveEntity\(|\.saveBlob\(|\.appendJournal\(|\.db\.(exec|query|prepare|run)\(/.test(readFileSync(path, "utf8"))) outside.push(path.slice(root.length + 1));
+      } else if (name.endsWith(".ts")) {
+        const text = readFileSync(path, "utf8");
+        const save = /\.setMeta\(|\.saveChunk\(|\.saveEntity\(|\.saveBlob\(|\.appendJournal\(/.test(text);
+        const db = !register.has(name) && /\.db\.(exec|query|prepare|run)\(/.test(text);
+        if (save || db) outside.push(path.slice(root.length + 1));
+      }
     }
   };
   walk(root);
