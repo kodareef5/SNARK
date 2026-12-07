@@ -1,3 +1,37 @@
+v0.1.1 — 2026-12-07
+
+Tek creatures
+- The Tek Stego carries two full rows of crystal plates, with a throne strapped between them.
+- The Tek Trike is rebuilt on a skeleton of its own, with its model's longer legs and a whole frill.
+- Tek armour is satin metal. Its crystal glows from inside and catches the sky.
+
+Lights
+- Glowing parts no longer glare on High and Ultra. Flashes, bolts and flames keep their full light.
+
+Carbonemys
+- Rebuilt, with a new body, rig and moves. It walks at its old 1.05 m/s.
+- F orders it into its shell and out again. Tucked, its weak spots are covered.
+- Its saddle straps fit the shell.
+
+Gathering
+- Sickles gather fiber: three times as much with stone, five times with metal.
+- E picks plants. A tool hits where you aim: trees fall, rock chips, plants bend.
+- What you gather shows by the crosshair. A full bag drops the rest at your feet.
+
+Tribes
+- One tribe across a cluster: its name, owner, size cap and alliances hold on every world.
+- A tribe panel on \ or the field menu: members, alliances and the log.
+- Tribe owners can form alliances. An ally's door opens on every world.
+- Send the tribe log to a Discord channel with tribe discord <url>.
+
+Survival
+- Carried weight shows in the HUD and the pack. Meridian greaves carry half as much again.
+- A refused craft says what is missing: the engram, the level or the parts.
+
+Hosting
+- Tames and vehicles in a full soul ball travel with you between servers of a cluster. Transfer limits are in the ini.
+- FLAGS=-UseDynamicConfig changes rates on every city without a restart.
+
 v0.1.0 — 2026-12-06
 
 Alpha
