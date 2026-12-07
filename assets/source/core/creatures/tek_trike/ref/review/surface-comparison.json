@@ -7,9 +7,32 @@
   "holes": "4-connected enclosed low background over high skin, excluding shared openings",
   "distances": "signed point-to-triangle distance in millimetres, positive outside by three ray parities",
   "slivers": "edge at least 50 mm and at least ten times the shortest altitude",
+  "visibleSlivers": "face maxima cover a whole visible face; pixel distances use only the visible fragment",
+  "revisions": {
+    "before": "historical pack in the body crop",
+    "after": "final pack",
+    "approved": "accepted geometry before the final material revision"
+  },
+  "approved": {
+    "packSha256": "603225a2eee7a8d2e86a8a98c1dbfef78fc472ddede26ac3396b8bcdf954d00c",
+    "poses": {
+      "idle": {
+        "eligibleFaceChanges": 0,
+        "over10mmFaceChanges": 0,
+        "maxDistanceChangeMM": 0.0
+      },
+      "walk": {
+        "eligibleFaceChanges": 0,
+        "over10mmFaceChanges": 0,
+        "maxDistanceChangeMM": 0.0
+      }
+    }
+  },
   "before": {
     "views": {
       "profile": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 89804,
         "missingPixels": 1531,
         "addedPixels": 1504,
@@ -55,9 +78,19 @@
         "modelViewMaskDisagreementPixels": 0,
         "cropDarkCapPixels": 2201,
         "cropMedianCapLuma": 55.51,
-        "cropMedianSkinLuma": 78.36
+        "cropMedianSkinLuma": 78.36,
+        "visibleSlivers": {
+          "faces": 515,
+          "facesOver10mm": 238,
+          "maxFaceOutsideMM": 258.62,
+          "pixelsOver10mm": 1440,
+          "maxSampleOver10MM": 236.141,
+          "outsideHighOutlinePixels": 99
+        }
       },
       "quarter": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 90481,
         "missingPixels": 2375,
         "addedPixels": 2041,
@@ -94,9 +127,19 @@
           "pelvis": 442.52,
           "chest": 386.32
         },
-        "modelViewMaskDisagreementPixels": 0
+        "modelViewMaskDisagreementPixels": 0,
+        "visibleSlivers": {
+          "faces": 498,
+          "facesOver10mm": 217,
+          "maxFaceOutsideMM": 258.62,
+          "pixelsOver10mm": 878,
+          "maxSampleOver10MM": 232.071,
+          "outsideHighOutlinePixels": 98
+        }
       },
       "below": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 87416,
         "missingPixels": 1402,
         "addedPixels": 1763,
@@ -131,6 +174,14 @@
           "frill_l": 483.72,
           "back_upper_l": 425.62,
           "chest": 422.97
+        },
+        "visibleSlivers": {
+          "faces": 437,
+          "facesOver10mm": 223,
+          "maxFaceOutsideMM": 241.791,
+          "pixelsOver10mm": 719,
+          "maxSampleOver10MM": 234.237,
+          "outsideHighOutlinePixels": 30
         }
       },
       "walk": {
@@ -169,6 +220,14 @@
           "chest": 330.44,
           "tail_1": 327.23,
           "front_upper_l": 321.53
+        },
+        "visibleSlivers": {
+          "faces": 546,
+          "facesOver10mm": 271,
+          "maxFaceOutsideMM": 199.945,
+          "pixelsOver10mm": 1451,
+          "maxSampleOver10MM": 187.925,
+          "outsideHighOutlinePixels": 110
         }
       },
       "walk-profile": {
@@ -215,21 +274,44 @@
         "cropJointLinerPixels": 0,
         "cropHolePixels": 223,
         "cropRecessOver20mm": 12873,
-        "cropRecessOver100mm": 6937
+        "cropRecessOver100mm": 6937,
+        "visibleSlivers": {
+          "faces": 533,
+          "facesOver10mm": 261,
+          "maxFaceOutsideMM": 197.661,
+          "pixelsOver10mm": 1378,
+          "maxSampleOver10MM": 196.345,
+          "outsideHighOutlinePixels": 95
+        }
       }
     },
-    "slivers": {
-      "tested": 4212,
-      "over10mm": 1948,
-      "unresolved": 0,
-      "worstOutsideMM": 258.62,
-      "upperMM": 259.154
-    },
+    "sliverPoses": [
+      {
+        "clip": "idle",
+        "frame": 0,
+        "tested": 4212,
+        "over10mm": 1948,
+        "unresolved": 0,
+        "worstOutsideMM": 258.62,
+        "upperMM": 259.154
+      },
+      {
+        "clip": "walk",
+        "frame": 9,
+        "tested": 4212,
+        "over10mm": 1987,
+        "unresolved": 0,
+        "worstOutsideMM": 365.564,
+        "upperMM": 366.522
+      }
+    ],
     "packSha256": "ad89c67a8bf24f495a1858a312a8067a0e9162cfa7965e5e3ad7887c1386322f"
   },
   "after": {
     "views": {
       "profile": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 88441,
         "missingPixels": 426,
         "addedPixels": 139,
@@ -267,11 +349,21 @@
         "cropRecessOver20mm": 1221,
         "cropRecessOver100mm": 214,
         "modelViewMaskDisagreementPixels": 0,
-        "cropDarkCapPixels": 13,
-        "cropMedianCapLuma": 64.61,
-        "cropMedianSkinLuma": 79.2
+        "cropDarkCapPixels": 12,
+        "cropMedianCapLuma": 65.0,
+        "cropMedianSkinLuma": 79.22,
+        "visibleSlivers": {
+          "faces": 321,
+          "facesOver10mm": 0,
+          "maxFaceOutsideMM": 7.744,
+          "pixelsOver10mm": 0,
+          "maxSampleOver10MM": null,
+          "outsideHighOutlinePixels": 0
+        }
       },
       "quarter": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 90076,
         "missingPixels": 457,
         "addedPixels": 107,
@@ -303,9 +395,19 @@
           "tail_2": 33.06,
           "horn_l": 30.97
         },
-        "modelViewMaskDisagreementPixels": 0
+        "modelViewMaskDisagreementPixels": 0,
+        "visibleSlivers": {
+          "faces": 365,
+          "facesOver10mm": 0,
+          "maxFaceOutsideMM": 7.744,
+          "pixelsOver10mm": 0,
+          "maxSampleOver10MM": null,
+          "outsideHighOutlinePixels": 0
+        }
       },
       "below": {
+        "clip": "idle",
+        "frame": 0,
         "highPixels": 88027,
         "missingPixels": 443,
         "addedPixels": 108,
@@ -336,6 +438,14 @@
           "back_upper_l": 17.11,
           "front_lower_r": 16.88,
           "tail_3": 16.71
+        },
+        "visibleSlivers": {
+          "faces": 218,
+          "facesOver10mm": 0,
+          "maxFaceOutsideMM": 8.437,
+          "pixelsOver10mm": 0,
+          "maxSampleOver10MM": null,
+          "outsideHighOutlinePixels": 0
         }
       },
       "walk": {
@@ -371,6 +481,14 @@
           "front_upper_l": 143.12,
           "tail_2": 75.4,
           "horn_r": 54.41
+        },
+        "visibleSlivers": {
+          "faces": 339,
+          "facesOver10mm": 41,
+          "maxFaceOutsideMM": 95.351,
+          "pixelsOver10mm": 208,
+          "maxSampleOver10MM": 85.905,
+          "outsideHighOutlinePixels": 2
         }
       },
       "walk-profile": {
@@ -411,16 +529,67 @@
         "cropJointLinerPixels": 3063,
         "cropHolePixels": 0,
         "cropRecessOver20mm": 5660,
-        "cropRecessOver100mm": 1750
+        "cropRecessOver100mm": 1750,
+        "visibleSlivers": {
+          "faces": 317,
+          "facesOver10mm": 44,
+          "maxFaceOutsideMM": 95.904,
+          "pixelsOver10mm": 172,
+          "maxSampleOver10MM": 90.231,
+          "outsideHighOutlinePixels": 0
+        }
       }
     },
-    "slivers": {
-      "tested": 1856,
-      "over10mm": 0,
-      "unresolved": 0,
-      "worstOutsideMM": 8.713,
-      "upperMM": 9.63
-    },
-    "packSha256": "603225a2eee7a8d2e86a8a98c1dbfef78fc472ddede26ac3396b8bcdf954d00c"
+    "sliverPoses": [
+      {
+        "clip": "idle",
+        "frame": 0,
+        "tested": 1856,
+        "over10mm": 0,
+        "unresolved": 0,
+        "worstOutsideMM": 8.713,
+        "upperMM": 9.63
+      },
+      {
+        "clip": "walk",
+        "frame": 9,
+        "tested": 1856,
+        "over10mm": 184,
+        "unresolved": 0,
+        "worstOutsideMM": 187.292,
+        "upperMM": 188.089
+      }
+    ],
+    "packSha256": "cc851d62ecbc0bd7508955cb8368037997c00c3663a04895840cbb44bd55a245",
+    "texturePngSha256": {
+      "tex/body_base.png": "f789c10ddf98389530ed605f75bbd72e087f8c011919c082e44fc7da71e24dba",
+      "tex/body_decay.png": "d6a120035db37fbf7598607fdeed93274c1de633631dd71d3065abd3076cd061",
+      "tex/body_hurt.png": "23d746f5d6e8a0da4f636323299b0ed6b5ae90ccd4016fe3a33bb80d2b883228",
+      "tex/body_mask.png": "d5d4d0ec1751fac30a556940181d3123ed3d1ec714c7712d261d34f5b3b6b062",
+      "tex/body_mask2.png": "4e018b520f082a5b10c0be6da48466a6e5d80ac27a0898d93ebaef7bf9c86a07",
+      "tex/body_normal.png": "aba374b2abd8ae2435c9e11f3e1bd28624160b7944517d4e4185fbccec6450d0",
+      "tex/body_packed.png": "d5b555d63ff75aca0859a13e42def9160b2fdc71fcaf0e2f4bf35acfc1d5b2d1",
+      "tex/mask2/1.png": "ddbcecb5ef1febbb494a788d8efc7f64620a5feb6b415eaba105cf0f39bdea7f",
+      "tex/mask2/128.png": "627bbd951408daee71fee562cb0ef6157bbd1ddf2f6309f0451b9de5285f40c8",
+      "tex/mask2/16.png": "f0e29c3e37ee311b9fc003776133e73e486fec86a8a9237b3af08d91fa1dd9f9",
+      "tex/mask2/2.png": "1d0eb752f6204558c48e06483978c497ed6914ca13fbee4f72702b42987165de",
+      "tex/mask2/256.png": "f1e56b0ec84508e31b810c34c731fd98ec8223eb0ec0e17d6659f624e8f8f8f8",
+      "tex/mask2/32.png": "fab8dbeff171c0e6743f056fcc366ef6d69b4259b83fa8797e0402893a9c8a65",
+      "tex/mask2/4.png": "806f6c891e7b9b3c6c441a446d93bb2a7269e3445427d9b416009eab053e6251",
+      "tex/mask2/512.png": "95f268215137ef725710e9634afbd0c250e6381c34e655a2e3ab2cbbcb6974cc",
+      "tex/mask2/64.png": "45253e3a3c982eda3e94a04143e8fc337925bf6bc40a7090d042dca18d239104",
+      "tex/mask2/8.png": "5b6794cb8276a4a4aa24e1d977144c2abd00ea975b7733fa1480d7aa9c7f2e48",
+      "tex/normal/1.png": "469607c411b91bde98c290094cda0cfa906bd9dd644c223d71566de40974e781",
+      "tex/normal/1024.png": "568e623761bcfdd1528bddb4c66286028da9e4484240f2c2ad7306bc3d056b67",
+      "tex/normal/128.png": "297b9f30ec491b90e1253b5f1f2c4622eb537e7caf2eeaca1fe0f090524c8f92",
+      "tex/normal/16.png": "20067dfed02523b0298495c5cc4654a2d2e3a4c921fa229e49e58ef9180b8efe",
+      "tex/normal/2.png": "b64638296306da0364b35fea894e3d82bf9b1168e493fbdb4c27b12db2f6af93",
+      "tex/normal/256.png": "9beee331603762a3ee8593363e1e3f49d08f10fa5f656028b7b7c668fc0194d5",
+      "tex/normal/32.png": "2df8b4933c04b503e605e6aa89ec7ec061838ac68f848bde92cdeb8bd2e7e22b",
+      "tex/normal/4.png": "7ea107d5bae70cd589f56240cdde07b41a95f2180163ffcdfd108eb0d0d5e260",
+      "tex/normal/512.png": "964d2d3f7b91b5b063af25ae7a3d937b05089735417ce5a7248cf2def6d58fe2",
+      "tex/normal/64.png": "4f837bc81d583b379e38b3763d913d7ecda9b352260a93814a0bde63dc32a99f",
+      "tex/normal/8.png": "e3901d6a994323998653b0ac7299ac29e2d94501db257451df93babf9be990f8"
+    }
   }
 }

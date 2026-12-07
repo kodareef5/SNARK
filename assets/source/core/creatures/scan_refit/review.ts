@@ -328,8 +328,10 @@ const levels = manifest.meshes[0]!.levels.map(l => ({
 }));
 const pagePart = manifest.pages![0]!.part;
 const storedBytes = levels.reduce((sum, l) => sum + l.meshBytes, pagePart.stored ?? pagePart.bytes);
+const texturePngSha256 = Object.fromEntries([...new Bun.Glob("tex/**/*.png").scanSync(directory)].sort().map(path =>
+  [path, createHash("sha256").update(readFileSync(join(directory, path))).digest("hex")]));
 const report = { levels, storedBytes, nativeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"),
-  rig: rig.id, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
+  texturePngSha256, rig: rig.id, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
   soles: soles(lod.positions, lod.bones!), names: rig.names, clips };
 writeFileSync(join(output, "pack.json"), JSON.stringify(report, null, 2));
 console.log(JSON.stringify(report));

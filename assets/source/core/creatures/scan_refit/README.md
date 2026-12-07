@@ -27,7 +27,7 @@ Hip, shoulder and toe pairs establish one global scale. The fitter measures each
 
 The art build reads the family's packed rotations and root offsets. It measures sagittal pitch after removing the scan's head turn. Every posture correction rotates about the lateral axis. The leg solve places the upper and lower links on each foot path, using the original knee bend and foot orientation. The solver preserves the measured ground travel for each land gait as it fits the soles. The pack stores additive actions as turns over the carrier pose, so the carrier supplies the standing posture once.
 
-The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. Rays sample the original pane pigment at the fitted surface. The source aperture and pigment bound each optical mask. Both flanks must admit the whole filter footprint for a shared texel to carry glass or light. The bake checks this at each stored mip and conditions each shipped normal mip for BC5.
+The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. The centre pane has a planar chart at the side panes' density. Its pigment comes from the original front face along the survey direction. The source aperture and pigment bound each optical mask. Both flanks must admit the whole filter footprint for a shared texel to carry glass or light. The bake checks this at each stored mip and conditions each shipped normal mip for BC5.
 
 ```sh
 nice -n 20 "$py" -I -B "$kit/bake.py" tek_trike --quality preview
@@ -50,7 +50,7 @@ nice -n 20 "$py" -I -B "$kit/review_surface.py" --high "$work/high.npz" \
   --out "$work/surface-audit" --slivers --walk
 ```
 
-`review.py` writes its pack and Blender comparisons under `$work/review`. The selected pictures live in `$body/ref/review`. The leg and deformation commands write the contact table and shape sheets there. The surface audit compares both meshes in the same light and pose. It lists thin faces and measures their outward distance. Pass `--before` and `--before-poses` with a previous surface audit and pack review to draw the two-times body crop.
+`review.py` writes its pack and Blender comparisons under `$work/review`. The selected pictures live in `$body/ref/review`. The leg and deformation commands write the contact table and shape sheets there. The surface audit compares both meshes in the same light and pose. It measures thin faces in idle and mid-stride and counts protruding pixels visible from each camera. Pass `--before` and `--before-poses` with a previous surface audit and pack review to draw the two-times body crop.
 
 Compare the engine and chart-preserving reducers at the same triangle budgets and camera angles with the following command.
 

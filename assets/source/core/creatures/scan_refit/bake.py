@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE))
 from bake_blocks import normal_steps
 from bake_optics import Apertures, guard, mask_steps, painted_support, permitted
 from bake_paint import Crystal, linear, neutral_base, pixels, reference_colours, regions, wear
-from bake_panes import PanePrint
+from bake_panes import PanePrint, ScanPane
 from fit import apply, matrices
 from source import read_glb
 
@@ -113,6 +113,8 @@ class High:
         self.images = {role: np.array(Image.open(io.BytesIO(jpeg)).convert('RGB')) for role, jpeg in scan['images'].items()}
         pigment = sample(self.images['base'], scan['uv'])
         self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
+        self.registered = (ScanPane(paint['registeredPane'], paint['crystal'], scan, self.points, self.crystal)
+                           if source_apertures and 'registeredPane' in paint else None)
         self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint and not source_apertures else None
         self.optics = Apertures(paint['optics'], paint['panes']) if 'optics' in paint and not source_apertures else None
         self.source_apertures = source_apertures
@@ -185,6 +187,8 @@ class High:
         texel = interp(uv, bary)
         base = sample(self.images['base'], texel)
         panel = dot(self.crystal[ids], bary) > .5
+        if self.registered:
+            self.registered.apply(base, panel, points, self.images['base'], sample)
         support = self.optics.sample(optical_guide) if self.optics else None
         if self.panes:
             self.panes.apply(base, panel, guide)

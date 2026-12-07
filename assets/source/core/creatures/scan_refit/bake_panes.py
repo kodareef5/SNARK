@@ -7,6 +7,69 @@ from embreex.rtcore_scene import EmbreeScene
 from scipy.interpolate import RBFInterpolator
 
 
+class ScanPane:
+    """Sample a rigid pane along the direction of its surveyed front face."""
+
+    def __init__(self, config, survey, scan, fitted, crystal):
+        self.screen = np.asarray([survey['screenX'], survey['screenY']])
+        polygon = np.asarray(survey['polygons'][config['polygon']], 'i4')
+        self.lo, self.hi = polygon.min(0), polygon.max(0)
+        self.stencil = np.zeros(tuple((self.hi - self.lo + 1)[::-1]), 'u1')
+        cv2.fillPoly(self.stencil, [polygon - self.lo], 1)
+        axes = self.screen[:, :3]
+        direction = np.cross(*axes)
+        self.direction = (direction / np.linalg.norm(direction)).astype('f4')
+        xyz, tri = scan['points'], scan['tri']
+        depth = np.asarray(survey['depth'])
+        xy = xyz @ axes.T + self.screen[:, 3]
+        nearby = ((xy >= self.lo - 4) & (xy <= self.hi + 4)).all(1)
+        front = xyz @ depth[:3] + depth[3] < .003
+        self.faces = tri[nearby[tri].any(1) & front[tri].all(1)]
+        vertices, local = np.unique(self.faces, return_inverse=True)
+        self.scene = EmbreeScene()
+        self.mesh = TriangleMesh(self.scene, xyz[vertices], local.reshape(-1, 3).astype('i4'))
+        self.depth = (xyz[vertices] @ self.direction).min() - .01
+        self.tolerance = config['depthTolerance']
+        self.crystal = crystal
+        self.uv = scan['uv']
+
+        # Only the first visible sheet supplies the scan-to-fit correspondences.
+        y, x = np.nonzero(self.stencil[::4, ::4])
+        plane = np.column_stack((4*x + self.lo[0], 4*y + self.lo[1])) - self.screen[:, 3]
+        xyz_on_plane = plane @ np.linalg.pinv(axes).T
+        hit = self.front(xyz_on_plane)
+        vertices = np.unique(self.faces[hit['primID'][hit['primID'] >= 0]])
+        assembled, source = fitted[vertices].astype(float), xyz[vertices].astype(float)
+        fit_centre, scan_centre = assembled.mean(0), source.mean(0)
+        assembled -= fit_centre
+        u, singular, vt = np.linalg.svd(assembled.T @ (source - scan_centre))
+        self.to_scan = (u @ vt) * (singular.sum() / (assembled*assembled).sum())
+        self.shift = scan_centre - fit_centre @ self.to_scan
+
+    def front(self, points):
+        start = points + (self.depth - points @ self.direction)[:, None] * self.direction
+        directions = np.broadcast_to(self.direction, start.shape)
+        return self.scene.run(np.ascontiguousarray(start, 'f4'), directions.copy(), output=1)
+
+    def apply(self, colour, panel, points, base, sample):
+        choose = np.flatnonzero(panel)
+        raw = points[choose] @ self.to_scan + self.shift
+        xy = np.rint(raw @ self.screen[:, :3].T + self.screen[:, 3]).astype(int) - self.lo
+        in_box = ((xy >= 0) & (xy <= self.hi - self.lo)).all(1)
+        local = np.flatnonzero(in_box)
+        local = local[self.stencil[xy[local, 1], xy[local, 0]].astype(bool)]
+        if not len(local):
+            return
+        hit = self.front(raw[local])
+        same = (hit['primID'] >= 0) & (abs(hit['tfar'] + self.depth - raw[local] @ self.direction) < self.tolerance)
+        ids = self.faces[hit['primID'][same]]
+        u, v = hit['u'][same], hit['v'][same]
+        bary = np.column_stack((1-u-v, u, v))
+        glass = np.einsum('ij,ij->i', self.crystal[ids], bary) > .5
+        uv = np.einsum('ijk,ij->ik', self.uv[ids[glass]], bary[glass])
+        colour[choose[local[same][glass]]] = sample(base, uv)
+
+
 class PanePrint:
     def __init__(self, plan, scan, base, crystal, sample):
         self.view = np.asarray(plan['view'])

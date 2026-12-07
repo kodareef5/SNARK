@@ -1,4 +1,4 @@
-"""Compare the fitted high surface with its low mesh in the packed idle frame."""
+"""Compare the fitted high surface with its low mesh in the packed review poses."""
 import argparse
 import csv
 import itertools
@@ -173,7 +173,17 @@ def inspect(high, low, shot, plan, names, out, width, height, body_box):
         cap_map[cap] = [227, 94, 34]
         cap_map[core] = [34, 145, 185]
         Image.fromarray(cap_map).crop(body_box).save(out / (name + '-body-caps.png'))
-    return metrics, low_mask, cap
+    pixels = np.flatnonzero(low_mask)
+    samples = (li[low_mask], eye + rays[pixels]*ld[low_mask, None], pixels, added[low_mask])
+    return metrics, low_mask, cap, samples
+
+
+def pose_slivers(high, low, names, out, visible, results):
+    from review_slivers import check
+    check(high, low, names, out, visible)
+    views = json.loads((out / 'visible-slivers.json').read_text())
+    for name, measurements in views.items():
+        results[name]['visibleSlivers'] = measurements
 
 
 def body_crop(out, poses, before, before_poses, shape, box, walk):
@@ -195,25 +205,57 @@ def body_crop(out, poses, before, before_poses, shape, box, walk):
     sheet.save(out / 'body-crop.jpg', quality=95, subsampling=0)
 
 
-def comparison(before, after, before_pack, after_pack, width, height):
+def approved_distances(approved, after):
+    reference = dict(packSha256=json.loads((approved / 'review' / 'pack.json').read_text())['sha256'], poses={})
+    for clip in ('idle', 'walk'):
+        file = Path('walk/slivers.csv' if clip == 'walk' else 'slivers.csv')
+        if not (after / file).exists():
+            continue
+        measurements = []
+        for path in (approved / 'surface' / file, after / file):
+            with path.open() as rows:
+                measurements.append({int(r['source_face']): float(r['outside_mm']) for r in csv.DictReader(rows)})
+        a, b = measurements
+        common = a.keys() & b.keys()
+        reference['poses'][clip] = dict(eligibleFaceChanges=len(a.keys() ^ b.keys()),
+            over10mmFaceChanges=len({f for f in a if a[f] > 10} ^ {f for f in b if b[f] > 10}),
+            maxDistanceChangeMM=max((abs(a[f]-b[f]) for f in common), default=0.))
+    return reference
+
+
+def comparison(before, after, before_pack, after_pack, width, height, approved=None):
     report = dict(resolution=[width, height],
                   silhouette='symmetric difference divided by high foreground area',
                   holes='4-connected enclosed low background over high skin, excluding shared openings',
                   distances='signed point-to-triangle distance in millimetres, positive outside by three ray parities',
-                  slivers='edge at least 50 mm and at least ten times the shortest altitude')
+                  slivers='edge at least 50 mm and at least ten times the shortest altitude',
+                  visibleSlivers='face maxima cover a whole visible face; pixel distances use only the visible fragment')
+    if approved:
+        report['revisions'] = dict(before='historical pack in the body crop', after='final pack',
+                                   approved='accepted geometry before the final material revision')
+        report['approved'] = approved_distances(approved, after)
     with (after / 'sliver-distances.csv').open('w') as listing:
-        writer = csv.writer(listing)
+        writer = csv.writer(listing, lineterminator='\n')
         for label, path, pack in [('before', before, before_pack), ('after', after, after_pack)]:
-            report[label] = dict(views=json.loads((path / 'surface.json').read_text()),
-                                 slivers=json.loads((path / 'slivers.json').read_text()))
+            views = json.loads((path / 'surface.json').read_text())
+            report[label] = dict(views=views, sliverPoses=[])
             if pack and (pack / 'pack.json').is_file():
-                report[label]['packSha256'] = json.loads((pack / 'pack.json').read_text())['sha256']
-            with (path / 'slivers.csv').open() as file:
-                rows = csv.reader(file)
-                header = next(rows)
-                if label == 'before':
-                    writer.writerow(['revision'] + header)
-                writer.writerows([label] + row for row in rows)
+                metadata = json.loads((pack / 'pack.json').read_text())
+                report[label]['packSha256'] = metadata['sha256']
+                if 'texturePngSha256' in metadata:
+                    report[label]['texturePngSha256'] = metadata['texturePngSha256']
+            for key, directory in [('profile', path), ('walk', path / 'walk')]:
+                if key not in views or not (directory / 'slivers.csv').is_file():
+                    continue
+                clip, frame = views[key].get('clip', 'idle'), views[key].get('frame', 0)
+                report[label]['sliverPoses'].append(dict(clip=clip, frame=frame,
+                    **json.loads((directory / 'slivers.json').read_text())))
+                with (directory / 'slivers.csv').open() as file:
+                    rows = csv.reader(file)
+                    header = next(rows)
+                    if label == 'before' and key == 'profile':
+                        writer.writerow(['revision', 'clip', 'frame'] + header)
+                    writer.writerows([label, clip, frame] + row for row in rows)
     (after / 'surface-comparison.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
@@ -229,6 +271,7 @@ def main():
     parser.add_argument('--walk', action='store_true', help='also compare mid-stride skin and casting ends')
     parser.add_argument('--before', type=Path, help='baseline surface audit for the two-times profile crop')
     parser.add_argument('--before-poses', type=Path, help='baseline review directory containing the ModelView render')
+    parser.add_argument('--approved', type=Path, help='approved run with review/pack.json and surface sliver tables')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     plan = json.loads((args.poses / 'shots.json').read_text())
@@ -239,9 +282,10 @@ def main():
     below = dict(side, above=spec['belowAngle'], name='below')
     pose = np.array(side['matrices'], 'f4').reshape(-1, 3, 4)
     high, low = Surface(args.high, pose), Surface(args.low, pose, args.source_low)
-    results = {}
+    results, visible = {}, {}
     for shot in (side, quarter, below):
-        result, low_mask, cap = inspect(high, low, shot, plan, names, args.out, plan['width'], plan['height'], body_box)
+        result, low_mask, cap, visible[shot['name']] = inspect(high, low, shot, plan, names, args.out,
+                                                              plan['width'], plan['height'], body_box)
         rgba = args.low / (shot['name'] + '.rgba')
         if rgba.is_file():
             rgb = np.fromfile(rgba, 'u1').reshape(*low_mask.shape, 4)[:, :, :3]
@@ -255,25 +299,29 @@ def main():
                 result['cropDarkCapPixels'] = int((cap & (luma < 35)).sum())
                 result['cropMedianCapLuma'] = round(float(np.median(luma[cap])), 2) if cap.any() else None
                 result['cropMedianSkinLuma'] = round(float(np.median(luma[skin])), 2)
-        results[shot['name']] = result
+        results[shot['name']] = dict(clip=shot['clip'], frame=shot['frame'], **result)
         print(shot['name'], json.dumps(result), flush=True)
+    if args.slivers:
+        pose_slivers(high, low, names, args.out, visible, results)
     if args.walk:
         walk = next(s for s in plan['shots'] if s['name'] == 'walk')
         pose = np.array(walk['matrices'], 'f4').reshape(-1,3,4)
         moving_high, moving_low = Surface(args.high, pose), Surface(args.low, pose, args.source_low)
+        visible = {}
         for shot in (walk, dict(side, name='walk-profile', clip=walk['clip'], frame=walk['frame'])):
-            result, _, _ = inspect(moving_high, moving_low, shot, plan, names, args.out,
-                                   plan['width'], plan['height'], body_box)
+            result, _, _, visible[shot['name']] = inspect(moving_high, moving_low, shot, plan, names, args.out,
+                                                         plan['width'], plan['height'], body_box)
             results[shot['name']] = dict(clip=shot['clip'], frame=shot['frame'], **result)
             print(shot['name'], json.dumps(results[shot['name']]), flush=True)
+        if args.slivers:
+            walk_out = args.out / 'walk'
+            walk_out.mkdir(exist_ok=True)
+            pose_slivers(moving_high, moving_low, names, walk_out, visible, results)
     (args.out / 'surface.json').write_text(json.dumps(results, indent=2) + '\n')
     if args.before and args.before_poses:
         body_crop(args.out, args.poses, args.before, args.before_poses, (plan['width'], plan['height']), body_box, args.walk)
-    if args.slivers:
-        from review_slivers import check
-        check(high, low, names, args.out)
-        if args.before:
-            comparison(args.before, args.out, args.before_poses, args.low, plan['width'], plan['height'])
+    if args.slivers and args.before:
+        comparison(args.before, args.out, args.before_poses, args.low, plan['width'], plan['height'], args.approved)
 
 
 if __name__ == '__main__':

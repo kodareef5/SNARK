@@ -3,6 +3,7 @@
 import argparse
 import io
 from pathlib import Path
+import subprocess
 
 import cv2
 import numpy as np
@@ -42,6 +43,30 @@ def marked(missed):
     padded = np.pad(missed, ((0, -side % 4), (0, -side % 4)))
     blocks = padded.reshape(len(padded) // 4, 4, len(padded) // 4, 4).any(axis=(1, 3))
     return blocks.repeat(4, 0).repeat(4, 1)[:side, :side]
+
+
+def condition_stored(out, eligible):
+    # Small mips use the packer's endpoint search. AVIF mips use the player's fast encoder.
+    codec = """
+      import { encodeBc5, decodeBc5 } from "./tools/pack/bc.ts";
+      const rgba = new Uint8Array(await Bun.stdin.arrayBuffer()), side = Math.sqrt(rgba.length / 4);
+      await Bun.write(Bun.stdout, decodeBc5(encodeBc5(rgba, side, side), side, side));
+    """
+    rgba = np.full((*out.shape[:2], 4), 255, 'u1')
+    for _ in range(4):
+        rgba[:, :, :3] = out
+        pixels = subprocess.check_output(['bun', '-e', codec], input=rgba.tobytes(), cwd=Path(__file__).resolve().parents[5])
+        decoded = np.frombuffer(pixels, 'u1').reshape(rgba.shape)
+        normals = vectors(decoded[:, :, :2])
+        error = angles(vectors(out[:, :, :2]), normals)
+        if error.mean() <= 1.499 and (error > 5).mean() <= .00996:
+            return
+        change = marked(error > 5)
+        if not change.any():
+            break
+        eligible |= change
+        out[change] = np.rint((normals[change] + 1) * 127.5)
+    raise ValueError(f'{len(out)}-pixel normal misses its stored BC5 gate')
 
 
 def picture_xy(rgb, quality):
@@ -91,10 +116,19 @@ def condition(raw):
 
     if len(raw) >= 256:
         reference = vectors(out[:, :, :2])
-        trials = [(75, 10, .55), (85, 10, .55), (85, 36, .76)] if len(raw) >= 2048 else [(85, 10, .55), (85, 56, .80), (95, 5, .55)]
+        if len(raw) >= 2048:
+            trials = [(75, 10, .55), (85, 10, .55), (85, 36, .76)]
+        else:
+            trials = [(85, 10, .55), (85, 56, .80)]
+            if len(raw) == 1024:
+                # The top normal can cross the AVIF gate by following its decoded blocks more closely.
+                trials.append((85, 16, .93))
+            trials.append((95, 5, .55))
         for quality, passes, blend in trials:
             if condition_picture(out, reference, eligible, quality, passes, blend):
                 break
+    else:
+        condition_stored(out, eligible)
     changed = marked(np.any(raw != out, axis=2))
     if (changed & ~eligible).any():
         raise ValueError('A passing BC5 block changed')

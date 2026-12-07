@@ -8,7 +8,7 @@ import sys
 import numpy as np
 
 
-def check(high, low, names, out):
+def check(high, low, names, out, visible=None):
     corners = low.points[low.tri]
     lengths = np.linalg.norm(corners - np.roll(corners, -1, axis=1), axis=2).max(1)
     double_area = np.linalg.norm(np.cross(corners[:, 1]-corners[:, 0], corners[:, 2]-corners[:, 0]), axis=1)
@@ -19,8 +19,15 @@ def check(high, low, names, out):
              kind=np.where(low.core[subset], 'liner', np.where(low.cap[subset], 'cap', 'skin')),
              bone=np.asarray(names)[low.bones[subset]],
              length=lengths[subset], altitude=altitude[subset])
+    if visible:
+        samples = dict(views=list(visible))
+        for name, (face, point, pixel, outside) in visible.items():
+            take = subset[face]
+            for key, data in [('face', face), ('point', point), ('pixel', pixel), ('outline', outside)]:
+                samples[name+'-'+key] = data[take]
+        np.savez(out / 'visible-distances.npz', **samples)
     subprocess.run(['blender', '-b', '-t', '3', '--factory-startup', '--python-exit-code', '1',
-                    '--python', __file__, '--', str(out)], check=True)
+                    '--python', __file__, '--', str(out), *(['--visible'] if visible else [])], check=True)
 
 
 def surface_tree(points, tri):
@@ -87,18 +94,20 @@ def maximum(tree, face):
     return best, max(upper, best)
 
 
-def measure(out):
+def measure(out, visible):
     with np.load(out / 'distance-input.npz') as d:
         tree = surface_tree(d['points'], d['tri'])
         corners, face, source, kind, bone, length, altitude = (d[k] for k in
               ('corners','face','source','kind','bone','length','altitude'))
     worst, bound, failed, unresolved = 0., 0., 0, 0
     path = out / 'slivers.csv'
+    distances = np.zeros(len(face))
     with path.open('w') as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator='\n')
         writer.writerow(('packed_face','source_face','surface','bone','length_mm','altitude_mm','outside_mm','upper_mm'))
         for i, triangle in enumerate(corners):
             measured, upper = maximum(tree, triangle)
+            distances[i] = measured
             worst, bound = max(measured, worst), max(upper, bound)
             failed += measured > .0100
             unresolved += measured <= .0100 < upper
@@ -110,7 +119,26 @@ def measure(out):
                   upperMM=round(1000*bound, 3))
     (out / 'slivers.json').write_text(json.dumps(report, indent=2) + '\n')
     print(report, flush=True)
+    if visible:
+        from mathutils import Vector
+        views = {}
+        with np.load(out / 'visible-distances.npz') as data:
+            for name in data['views']:
+                indices = np.searchsorted(face, data[name+'-face'])
+                exposed = distances[indices] > .010
+                visible_faces = distances[np.unique(indices)]
+                xyz = data[name+'-point'][exposed]
+                measured = np.array([signed_distance(tree, Vector(point)) for point in xyz])
+                far = measured > .010
+                pixels = data[name+'-pixel'][exposed][far]
+                np.save(out / (name+'-outside.npy'), pixels)
+                views[str(name)] = dict(faces=len(visible_faces), facesOver10mm=int((visible_faces > .010).sum()),
+                    maxFaceOutsideMM=round(1000*float(visible_faces.max(initial=0)), 3),
+                    pixelsOver10mm=len(pixels), maxSampleOver10MM=round(1000*float(measured.max()), 3) if far.any() else None,
+                    outsideHighOutlinePixels=int(data[name+'-outline'][exposed][far].sum()))
+        (out / 'visible-slivers.json').write_text(json.dumps(views, indent=2) + '\n')
 
 
 if __name__ == '__main__':
-    measure(Path(sys.argv[-1]))
+    args = sys.argv[sys.argv.index('--') + 1:]
+    measure(Path(args[0]), '--visible' in args)

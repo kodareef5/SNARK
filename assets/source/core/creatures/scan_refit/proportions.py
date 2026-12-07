@@ -183,6 +183,7 @@ def trial_surface(plan, pose, scratch, out):
 def surfaces(folder, plan, rig, bind, pose, scratch, source, out):
     from frill_fit import hold_outline
     from joint_skin import append_joint_skin
+    from panel_chart import planar_panel
     from plate_ownership import finish_dorsal
     from reduce_surface import reduce_surface
     from standing_surface import close_castings, fit_standing, settle_assembly, standing_frame
@@ -212,6 +213,8 @@ def surfaces(folder, plan, rig, bind, pose, scratch, source, out):
     low = append_joint_skin(low, high, assembly, plan, bind)
     separate_components(low)
     separate_packed_edges(low)
+    for panel in plan.get('panelCharts', []):
+        planar_panel(low, panel)
     if len(low['tri']) > plan['castings']['assembly']['closeBudget']:
         raise ValueError('The assembled castings exceed the close triangle budget')
     error = round_trip(high)

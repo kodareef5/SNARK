@@ -308,6 +308,31 @@ artTest("the centre pane and its two crests follow the scan in the packed bind",
   }
 });
 
+artTest("the centre pane has the scan's cell walls at three heights", () => {
+  const lod = body.mesh.lods[0]!, p = lod.positions, uv = lod.uvs!;
+  const image = readPicture(fileURLToPath(new URL(
+    "../../assets/source/core/creatures/tek_trike/tex/body_base.png", import.meta.url)));
+  function greenAt([x, y, z]: readonly [number, number, number]): number {
+    const face = nearestTriangle(p, lod.indices, x, y, z + .015, 0, 0, -1, new Float64Array(1));
+    expect(face).toBeGreaterThanOrEqual(0);
+    const a = lod.indices[face]!, b = lod.indices[face + 1]!, c = lod.indices[face + 2]!;
+    const abx = p[3 * b]! - p[3 * a]!, aby = p[3 * b + 1]! - p[3 * a + 1]!;
+    const acx = p[3 * c]! - p[3 * a]!, acy = p[3 * c + 1]! - p[3 * a + 1]!;
+    const dx = x - p[3 * a]!, dy = y - p[3 * a + 1]!, det = abx * acy - aby * acx;
+    const wb = (dx * acy - dy * acx) / det, wc = (abx * dy - aby * dx) / det;
+    const at = (k: number) => (1 - wb - wc) * uv[2 * a + k]! + wb * uv[2 * b + k]! + wc * uv[2 * c + k]!;
+    const col = Math.floor(at(0) * image.width), row = Math.floor(at(1) * image.height);
+    return image.data[(row * image.width + col) * image.channels + 1]!;
+  }
+  // The source JPEG's cyan walls exceed their neighbouring cell interiors by 104–171 green levels.
+  const pairs = [
+    [[.101079, 3.131827, 1.166955], [.098526, 3.143417, 1.160590]],
+    [[.033529, 2.981099, 1.245588], [.020034, 2.988643, 1.240336]],
+    [[.068227, 2.771729, 1.369239], [.059317, 2.762303, 1.374153]],
+  ] as const;
+  for (const [wall, cell] of pairs) expect(greenAt(wall) - greenAt(cell)).toBeGreaterThan(30);
+});
+
 artTest("the hip overlap and wrist close against the scan at mid-stride", () => {
   const { rig, mesh } = body, fine = mesh.lods[0]!;
   sampleClip(rig.clips.get("walk")!, 9, rig.a);

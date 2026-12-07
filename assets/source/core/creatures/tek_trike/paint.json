@@ -18,6 +18,7 @@
       [[558, 477], [672, 451], [651, 501], [626, 515], [567, 506]]
     ]
   },
+  "registeredPane": {"polygon": 4, "depthTolerance": 0.0045},
   "panes": {
     "description": "The view maps a bind-space point to a pixel in the fitted head survey. Each panel pairs its rim pixels with those in the original front survey. Source Y and Z convert those original pixels to scan coordinates.",
     "view": [

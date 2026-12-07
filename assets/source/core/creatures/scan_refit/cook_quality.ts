@@ -53,7 +53,8 @@ export async function ladder(material: Material, tops: { base: number; normal: n
           console.log(`${prefix} PSNR=${score.toFixed(3)}dB ${score >= 40 ? "pass" : "miss"}`);
         }
       }
-      if (normal && !passes) process.exitCode = 1;
+      // Coarser steps can ship as blocks. The cook checks the actual stored normal at every size.
+      if (normal && side === tops.normal && !passes) process.exitCode = 1;
     }
   }
 }
