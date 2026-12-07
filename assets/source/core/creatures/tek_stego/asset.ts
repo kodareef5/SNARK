@@ -6,7 +6,7 @@ import mount from "./saddle.json";
 import { fitSaddle } from "./saddle.ts";
 import { REGIONS, TEK_STEGO } from "../../../../../content/creatures/tek_stego.ts";
 
-const tops = { normal: 1024, mask: 256, mask2: 512, mro: 128 };
+const tops = { normal: 1024, mask: 512, mask2: 512, mro: 128 };
 
 function steps(role: string, top: number) {
   return Object.fromEntries(Array.from({ length: Math.log2(top) + 1 }, (_, level) => {
@@ -43,7 +43,7 @@ export default {
   fitSaddle: {
     mesh: fitSaddle,
     materials: { stego_saddle: { ...native.worn[0]!.materials.stego_saddle,
-      id: "core:stego/stego_saddle", dir: import.meta.dir + "/../stego" } },
+      id: "core:stego/stego_saddle", dir: import.meta.dir + "/../stego", tiles: 0.84 } },
   },
   sockets: native.sockets.map(s => {
     if (s.bone === "chest") {
