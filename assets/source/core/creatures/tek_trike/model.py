@@ -1,4 +1,4 @@
-"""Build the fitted Trike on the native armature."""
+"""Build the fitted Trike on the measured armature."""
 from pathlib import Path
 import runpy
 

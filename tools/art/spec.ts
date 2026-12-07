@@ -1,3 +1,4 @@
+import type { Clip } from "../../shared/anim/clip.ts";
 import type { SourceLod } from "../pack/write.ts";
 // What an asset says of itself. One folder is one asset: assets/source/<pack>/<group>/<name>/ is "<pack>:<name>", and its
 // asset.ts exports one of these as its default. `bun run art -- <pack>:<name>` builds the folder's <name>.snpk from it.
@@ -105,6 +106,8 @@ export interface MaterialSpec {
   readonly normal?: string;
   /** Optional normal mips keyed by their side, filtered for the block encoder after downsampling. */
   readonly normalSteps?: Readonly<Record<number, string>>;
+  /** Authored mips for regions 3 to 5, keyed by side. Thin panes can end before their filter reaches metal. */
+  readonly mask2Steps?: Readonly<Record<number, string>>;
   /** Occlusion in red, roughness in green and metalness in blue, as one picture or as grey layers of one size. */
   readonly packed?: string | { readonly occlusion: string; readonly roughness: string; readonly metal?: string };
   /**
@@ -288,6 +291,8 @@ export interface CreatureAsset {
    */
   readonly materials?: Readonly<Record<string, MaterialSpec>>;
   readonly clips: readonly CreatureClip[];
+  /** Build the tracks and their measured gait strides on this rig's ordered bind joints. */
+  readonly makeClips?: (id: string, names: readonly string[]) => { clips: Clip[]; strides: Record<string, number> };
 
   /** The bones that stand on the ground. `--check` watches them in each gait. */
   readonly feet: readonly string[];

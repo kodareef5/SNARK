@@ -133,7 +133,7 @@ export function withStatedZones(rig: PackRig, spec: CreatureAsset, faults: strin
  * `rig` with what its asset says of how it moves and dies, by bone index: its feet, the stride of each gait, and the
  * bodies of its ragdoll with their limits. What names a bone the rig lacks is a fault. `clips` are its own.
  */
-export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Clip[], faults: string[]): PackRig {
+export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Clip[], faults: string[], strides?: Readonly<Record<string, number>>): PackRig {
   const names = rig.names ?? [];
   const bone = (name: string, what: string): number => {
     const b = names.indexOf(name);
@@ -170,7 +170,7 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
       if (leg.upper < 0 || leg.lower < 0 || leg.end < 0 || rig.parent?.[leg.lower] !== leg.upper || rig.parent?.[leg.end] !== leg.lower || b !== leg.end) faults.push(`ground chain for "${leg.socket}" is not upper/lower/end with a descendant sole socket`);
     }
   }
-  if (Object.keys(spec.gaits).length > 0) out.strides = Object.fromEntries(Object.entries(spec.gaits).map(([clip, g]) => [clip, g.stride]));
+  if (Object.keys(spec.gaits).length > 0) out.strides = Object.fromEntries(Object.entries(spec.gaits).map(([clip, g]) => [clip, strides?.[clip] ?? g.stride]));
   for (const [name, gait] of Object.entries(spec.gaits)) if (gait.footfalls) {
     const rows = gait.footfalls.map(f => ({ bone: bone(f.foot, "footfall"), plant: f.plant, lift: f.lift }));
     const clip = clips.find(c => c.id === `${rig.id}/${name}`);
@@ -455,11 +455,12 @@ export function convertCreature(g: Gltf, id: string, spec: CreatureAsset, palett
   });
 
   const specs: ClipSpec[] = spec.clips.map((c) => ({ source: c.source, id: `${id}/${c.name}`, loop: c.loop, from: c.from, to: c.to }));
-  const made = convertClips(g, names, parent, specs, scale);
-  warnings.push(...made.warnings);
-  for (const c of spec.clips) if (!made.clips.some((m) => m.id === `${id}/${c.name}`)) faults.push(`clip "${c.name}" was not made`);
+  const authored = spec.makeClips?.(id, names);
+  const made = authored ?? convertClips(g, names, parent, specs, scale);
+  if ("warnings" in made) warnings.push(...made.warnings);
+  for (const c of spec.clips) if (!made.clips.some(m => m.id === `${id}/${c.name}` && m.bones === names.length)) faults.push(`clip "${c.name}" was not made on this skeleton`);
   faults.push(...zoneFaults(spec));
-  const rig = withMotion({ id, skeleton: skeleton.id, rest: rest.map((v) => +v.toFixed(5)), names, parent, caps, sockets }, spec, made.clips, faults);
+  const rig = withMotion({ id, skeleton: skeleton.id, rest: rest.map((v) => +v.toFixed(5)), names, parent, caps, sockets }, spec, made.clips, faults, authored?.strides);
   if (spec.hitSurfaces) rig.hitSurfaces = spec.hitSurfaces.map(s => fitHitSurface(s, fine, names, parent, rest, caps));
   const meshes = parts.filter((p) => p.levels.length > 0).map((p): SourceMesh => {
     const lods = p.levels.map((l): SourceLod => {

@@ -115,29 +115,6 @@ def reference_colours(folder):
     return linear(np.array(json.loads(out), 'f4') / 255)
 
 
-def optical_apertures(masks, pigment, low, uv, plan):
-    side = masks.shape[0]
-    rgb = srgb(cv2.resize(pigment, (side, side), interpolation=cv2.INTER_AREA))
-    g = np.minimum(rgb[:, :, 1], rgb[:, :, 2])
-    saturation = (g - rgb[:, :, 0]) / np.maximum(.02, g)
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    for index, sat, minimum in [(3, .38, .08), (4, .55, .39)]:
-        strength = masks[:, :, index]
-        core = (saturation >= sat) & (g >= minimum) & (strength > .10)
-        # The bilinear footprint of a lit texel must stay within the coloured aperture.
-        inner = cv2.erode(core.astype('u1'), kernel) != 0
-        strength *= inner
-    forbidden = np.zeros((side, side), 'u1')
-    owners = np.isin(low['joints'][:, 0], [list(low['bones']).index(key) for key in plan['unlitBones']])
-    face = low['tri'][:int(low['exterior_count'])]
-    inert = owners[face].sum(1) >= 2
-    inert |= low['points'][face, 1].max(1) < plan['unlitBelow']
-    for coordinates in uv[:len(face)][inert]:
-        cv2.fillConvexPoly(forbidden, np.rint(coordinates * side - .5).astype('i4'), 1)
-    # These castings have no apertures. Their UV gutters must stay dark too.
-    masks[:, :, 3:5] *= (cv2.dilate(forbidden, np.ones((5, 5), 'u1')) == 0)[:, :, None]
-
-
 def neutral_base(colour, masks, palette, neutral_top=None):
     # The pack measures grey from the mean masked luminance at the 256 mip.
     size = colour.shape[0]

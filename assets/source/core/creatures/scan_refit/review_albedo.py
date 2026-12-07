@@ -34,16 +34,17 @@ def main():
     parser.add_argument('species')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
     parser.add_argument('--scan-dir', type=Path, default=(Path(__file__).resolve().parents[5] / 'var/tek-scans'))
-    parser.add_argument('--previous', type=Path, help='previous species folder with its pack, low mesh and maps')
+    parser.add_argument('--previous', type=Path, help='previous maps and pack on the same low triangles')
     args = parser.parse_args()
     folder = HERE.parent / args.species
     grey, names, tops = material_info(folder)
     low = np.load(folder / 'low0.npz')
     plan = json.loads((folder / 'landmarks.json').read_text())
     source = read_glb(args.scan_dir / plan['source'])
-    high = High(np.load(args.scratch / 'high.npz'), source, json.loads((folder / 'paint.json').read_text()))
+    high = High(np.load(args.scratch / 'high.npz'), source, json.loads((folder / 'paint.json').read_text()), 'flank' in low)
     faces = low['tri'][:int(low['exterior_count'])]
-    coords = low['points'][faces]
+    target, corners, _ = high.target(low, np.load(args.scratch / 'frames.npz'))
+    coords = target[faces]
     area = np.linalg.norm(np.cross(coords[:, 1] - coords[:, 0], coords[:, 2] - coords[:, 0]), axis=1).astype(float)
     rng = np.random.default_rng(401)
     pick = rng.choice(len(faces), 196608, p=area / area.sum())
@@ -51,7 +52,7 @@ def main():
     root = np.sqrt(a)
     weights = np.column_stack([1 - root, root * (1 - b), root * b]).astype('f4')
     points = interp(coords[pick], weights)
-    normals = unit(interp(np.load(args.scratch / 'frames.npz')['normals'][pick], weights))
+    normals = unit(interp(corners[pick], weights))
     ids, bary = high.project(points, normals)
     source_uv = interp(high.uv[ids], bary)
     source_colour = sample(high.images['base'], source_uv)
@@ -76,7 +77,7 @@ def main():
     print(f'{len(pick):,} area-weighted points on both exterior flanks. Seed 401. Grey {grey:.4f}.')
     print('Values are mean R/G/B ± population standard deviation, in sRGB bytes.')
     print('The scan column samples its 4096 JPEG at the ray hit. The game column samples the baked base and masks with the default dyes and no lighting.')
-    print('The region comes from the scan pigment. Mirrored engravings and the registered panes can differ point by point.\n')
+    print('The scan pigment sets the region. Paired body panels share an average of the two flanks.\n')
     print('Region | samples | scan | game | stored base')
     for i, name in enumerate(names):
         mask = part == i
@@ -90,7 +91,10 @@ def main():
         """
         old_grey, sides = json.loads(subprocess.check_output(['bun', '-e', script, str(args.previous / (folder.name + '.snpk'))],
                                                             cwd=folder.parents[4], text=True))
-        _, old = colours(args.previous, np.load(args.previous / 'low0.npz'), old_grey, sides)
+        previous_low = np.load(args.previous / 'low0.npz')
+        if not np.array_equal(previous_low['tri'][:len(faces)], faces):
+            raise ValueError('A point-by-point map comparison needs both versions on the same exterior triangles')
+        _, old = colours(args.previous, previous_low, old_grey, sides)
         print('\nMean absolute matched RGB error, sRGB bytes per channel. Before and revised use the same surface samples.')
         for label, choose in [('Body', (points[:, 2] < 1) & (points[:, 1] > 1)),
                               ('Jaw', (points[:, 2] > 2.9) & (points[:, 1] < 1.7)),

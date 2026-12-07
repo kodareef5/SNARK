@@ -16,6 +16,16 @@ def build(folder):
     native = folder.parent / family
     sys.path.insert(0, str(native))
     rig = runpy.run_path(str(native / 'rig.py'))['build']()
+    if (folder / 'bind.json').is_file():
+        bind = json.loads((folder / 'bind.json').read_text())
+        bpy.ops.object.mode_set(mode='EDIT')
+        for name, head, length in zip(bind['names'], bind['heads'], bind['lengths'], strict=True):
+            bone = rig.data.edit_bones[name]
+            direction, roll = bone.tail - bone.head, bone.roll
+            bone.head = blender(np.asarray(head))
+            bone.tail = bone.head + (direction if length is None else direction.normalized() * length)
+            bone.roll = roll
+        bpy.ops.object.mode_set(mode='OBJECT')
     material = bpy.data.materials.new('body')
     for level, path in enumerate(sorted(folder.glob('low[0-9].npz'))):
         if path.stem != f'low{level}':
@@ -35,7 +45,8 @@ def build(folder):
             if 'normals' in low:
                 normals = blender(low['normals'])
                 if normals.ndim == 2:
-                    mesh.normals_split_custom_set_from_vertices(normals.tolist())
+                    attribute = mesh.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT')
+                    attribute.data.foreach_set('vector', normals.astype('f4').ravel())
                 else:
                     mesh.normals_split_custom_set(normals.reshape(-1, 3).tolist())
             groups = [obj.vertex_groups.new(name=str(bone)) for bone in low['bones']]

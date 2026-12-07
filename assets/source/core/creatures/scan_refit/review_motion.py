@@ -97,10 +97,17 @@ def measure(path, species, pack, frames_path, textured):
     (path / 'motion.json').write_text(json.dumps(report, indent=2))
     (path / 'flipped.u32').write_bytes(face_ids[flipped].astype('u4').tobytes())
     print(json.dumps({k: v for k, v in report.items() if k != 'clips'}), flush=True)
+    return report
 
 
 def audit(path, species):
     pack = json.loads((path / 'pack.json').read_text())
+    failed = []
     for level, row in enumerate(pack['levels']):
         folder = path if level == 0 else path / f'level-{level}'
-        measure(folder, species, pack, path, row['textured'])
+        result = measure(folder, species, pack, path, row['textured'])
+        if result['distinctFlippedFaces'] or result['degenerateAtRest']:
+            failed.append(f'Level {level} has reversed or collapsed faces')
+        if row['textured'] and result['worstArmourEdge']['share'] >= .02:
+            failed.append(f'Level {level} armour strain reaches 2%')
+    return failed

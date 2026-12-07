@@ -1,4 +1,4 @@
-"""Draw the pack and scan side by side, and audit every native animation frame."""
+"""Draw the pack beside the scan and audit every packed animation frame."""
 import argparse
 import json
 from pathlib import Path
@@ -28,21 +28,46 @@ def pair(path, first, second, labels):
     image.save(path, quality=95, subsampling=0)
 
 
+def gait_sheet(path, shot, size):
+    width, height = size
+    frames = shot['frames']
+    rows = (len(frames) + 1) // 2
+    image = Image.new('RGB', (2 * width + 2, rows * (height + 34)), (24, 31, 33))
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=17)
+    for i, frame in enumerate(frames):
+        x, y = i % 2 * (width + 2), i // 2 * (height + 34)
+        name = shot['name']
+        image.paste(raster(path, f'{name}-{frame}', size), (x, y + 34))
+        draw.text((x + 14, y + 6), f"{shot['clip'].capitalize()}   /   frame {frame}", fill='white', font=font)
+    image.save(path / (shot['name'] + '-frames.jpg'), quality=95, subsampling=0)
+
+
 def together(path, config):
     plan = json.loads((path / 'shots.json').read_text())
     size = plan['width'], plan['height']
     background = tuple(int(round(c * 255)) for c in plan['background'])
+    placed = json.loads((path / 'placement.json').read_text())
+    scan_label = 'Scan with head turn removed' if placed.get('headTurnRemoved') else 'Original scan pose'
     for shot in plan['shots']:
         name = shot['name']
         high = Image.open(path / (name + '-high.png')).convert('RGBA')
         reference = Image.new('RGB', size, background)
         reference.paste(high, mask=high.getchannel('A'))
-        origin = 'Original scan pose' if name in ('profile', 'quarter', 'head') else 'Fitted high mesh'
+        origin = scan_label if name in ('profile', 'quarter', 'head', 'frill-side', 'frill-above') else 'Fitted high mesh'
         pair(path / (name + '.jpg'), reference, raster(path, name, size),
              (origin + '   /   Blender', f"Desktop BC   /   {name.capitalize()}   /   {shot['clip']} frame {shot['frame']}"))
+        if shot.get('frames'):
+            gait_sheet(path, shot, size)
     for name in config['glassShots']:
         pair(path / ('glass-' + name + '.jpg'), raster(path, 'day-' + name, size), raster(path, 'night-' + name, size),
              ('Day   /   12:00', 'Night   /   00:00'))
+    if all((path / (name + '.jpg')).exists() for name in ('frill-side', 'frill-above')):
+        with Image.open(path / 'frill-side.jpg') as side, Image.open(path / 'frill-above.jpg') as above:
+            sheet = Image.new('RGB', (side.width, side.height + above.height))
+            sheet.paste(side, (0, 0))
+            sheet.paste(above, (0, side.height))
+            sheet.save(path / 'frill-views.jpg', quality=95, subsampling=0)
 
 
 def differences(reference, candidate):
@@ -109,17 +134,16 @@ def main():
         shots = json.loads((review / 'shots.json').read_text())
         size = shots['width'], shots['height']
         for name in config['glassShots']:
-            full = raster(review, 'normal-2048-' + name, size)
-            small = raster(review, 'normal-1024-' + name, size)
+            full = raster(review, 'normal-full-' + name, size)
+            small = raster(review, 'normal-half-' + name, size)
             pair(review / ('normal-cap-' + name + '.jpg'), full, small,
-                 ('Desktop BC   /   Normal 2048', 'Desktop BC   /   Normal 1024'))
+                 ('Desktop BC   /   Stored normal', 'Desktop BC   /   Half-size normal'))
             print(name, json.dumps(differences(full, small)))
     if args.only in (None, 'high'):
-        from fit import solve
         plan = json.loads((directory / 'landmarks.json').read_text())
-        native = json.loads((scratch / plan['family'] / 'rig.json').read_text())
-        scale, offset, _ = solve(plan, native)
-        (review / 'placement.json').write_text(json.dumps(dict(scale=float(scale), offset=np.asarray(offset).tolist())))
+        with np.load(scratch / 'high.npz') as high:
+            placement = dict(scale=float(high['scale']), offset=high['offset'].tolist(), headTurnRemoved=bool(plan.get('posture')))
+        (review / 'placement.json').write_text(json.dumps(placement))
         subprocess.run(['blender', '-b', '-t', '4', '--factory-startup', '--python-exit-code', '1',
                         '--python', str(HERE / 'review_blender.py'), '--', str(scratch),
                         str(args.scan_dir / plan['source']), str(directory)], check=True)
@@ -128,8 +152,9 @@ def main():
     if args.only in (None, 'audit'):
         from review_motion import audit
         from review_rider import check_rider
-        audit(review, directory)
-        check_rider(review, directory)
+        failures = audit(review, directory) + check_rider(review, directory)
+        if failures:
+            sys.exit('\n'.join(failures))
 
 
 if __name__ == '__main__':

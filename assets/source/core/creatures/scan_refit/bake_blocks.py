@@ -3,6 +3,7 @@
 import argparse
 import io
 from pathlib import Path
+import subprocess
 
 import cv2
 import numpy as np
@@ -42,6 +43,30 @@ def marked(missed):
     padded = np.pad(missed, ((0, -side % 4), (0, -side % 4)))
     blocks = padded.reshape(len(padded) // 4, 4, len(padded) // 4, 4).any(axis=(1, 3))
     return blocks.repeat(4, 0).repeat(4, 1)[:side, :side]
+
+
+def condition_stored(out, eligible):
+    # Small mips use the packer's endpoint search. AVIF mips use the player's fast encoder.
+    codec = """
+      import { encodeBc5, decodeBc5 } from "./tools/pack/bc.ts";
+      const rgba = new Uint8Array(await Bun.stdin.arrayBuffer()), side = Math.sqrt(rgba.length / 4);
+      await Bun.write(Bun.stdout, decodeBc5(encodeBc5(rgba, side, side), side, side));
+    """
+    rgba = np.full((*out.shape[:2], 4), 255, 'u1')
+    for _ in range(4):
+        rgba[:, :, :3] = out
+        pixels = subprocess.check_output(['bun', '-e', codec], input=rgba.tobytes(), cwd=Path(__file__).resolve().parents[5])
+        decoded = np.frombuffer(pixels, 'u1').reshape(rgba.shape)
+        normals = vectors(decoded[:, :, :2])
+        error = angles(vectors(out[:, :, :2]), normals)
+        if error.mean() <= 1.499 and (error > 5).mean() <= .00996:
+            return
+        change = marked(error > 5)
+        if not change.any():
+            break
+        eligible |= change
+        out[change] = np.rint((normals[change] + 1) * 127.5)
+    raise ValueError(f'{len(out)}-pixel normal misses its stored BC5 gate')
 
 
 def picture_xy(rgb, quality):
@@ -89,37 +114,50 @@ def condition(raw):
         out[mark] = np.rint((filtered[mark] + 1) * 127.5)
         eligible |= mark
 
-    if len(raw) >= 1024:
+    if len(raw) >= 256:
         reference = vectors(out[:, :, :2])
-        trials = [(75, 10, .55), (85, 10, .55), (85, 36, .76)] if len(raw) >= 2048 else [(85, 10, .55), (85, 56, .80), (95, 5, .55)]
+        if len(raw) >= 2048:
+            trials = [(75, 10, .55), (85, 10, .55), (85, 36, .76)]
+        else:
+            trials = [(85, 10, .55), (85, 56, .80)]
+            if len(raw) == 1024:
+                # The top normal can cross the AVIF gate by following its decoded blocks more closely.
+                trials.append((85, 16, .93))
+            trials.append((95, 5, .55))
         for quality, passes, blend in trials:
             if condition_picture(out, reference, eligible, quality, passes, blend):
                 break
+    else:
+        condition_stored(out, eligible)
     changed = marked(np.any(raw != out, axis=2))
     if (changed & ~eligible).any():
         raise ValueError('A passing BC5 block changed')
     return out, changed
 
 
-def normal_steps(tex):
+def normal_steps(tex, top=None):
     original = np.asarray(Image.open(tex / 'body_normal.png').convert('RGB'))
     if original.shape[0] != original.shape[1] or len(original) & (len(original) - 1):
         raise ValueError('Normal mips need a square power-of-two source')
     curve = (np.arange(256, dtype='f8') / 255 * 2 - 1).astype('f4')
     mean = unit(curve[original].astype('f8')).astype('f4')
+    top = len(mean) if top is None else top
+    if not 1 <= top <= len(mean) or top & (top - 1):
+        raise ValueError('The stored normal cap must be a power of two within the source')
     output = tex / 'normal'
     output.mkdir(exist_ok=True)
     while True:
         side = len(mean)
         source = mean.astype('f8')
-        raw = np.clip(unit(source) * 127.5 + 128, 0, 255).astype('u1')
-        rgb, touched = condition(raw)
-        shift = angles(vectors(raw[:, :, :2]), vectors(rgb[:, :, :2]))
-        print(f'Normal {side}: {100*touched.mean():.1f}% of blocks conditioned, '
-              f'mean change {shift.mean():.3f}°, 95th percentile {np.percentile(shift, 95):.3f}°', flush=True)
-        temp = output / f'{side}.tmp.png'
-        Image.fromarray(rgb).save(temp, compress_level=5)
-        temp.replace(output / f'{side}.png')
+        if side <= top:
+            raw = np.clip(unit(source) * 127.5 + 128, 0, 255).astype('u1')
+            rgb, touched = condition(raw)
+            shift = angles(vectors(raw[:, :, :2]), vectors(rgb[:, :, :2]))
+            print(f'Normal {side}: {100*touched.mean():.1f}% of blocks conditioned, '
+                  f'mean change {shift.mean():.3f}°, 95th percentile {np.percentile(shift, 95):.3f}°', flush=True)
+            temp = output / f'{side}.tmp.png'
+            Image.fromarray(rgb).save(temp, compress_level=5)
+            temp.replace(output / f'{side}.png')
         if side == 1:
             break
         # Match the engine: average the original unit normals before renormalizing each mip.
@@ -129,4 +167,6 @@ def normal_steps(tex):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('texture_directory', type=Path)
-    normal_steps(parser.parse_args().texture_directory)
+    parser.add_argument('--top', type=int)
+    args = parser.parse_args()
+    normal_steps(args.texture_directory, args.top)

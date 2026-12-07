@@ -1270,7 +1270,7 @@ export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
 export function creatureAnims(reg: Registry, rigOf: (d: SpeciesDef) => Rig | null | undefined, puppy?: Rig): (CreatureAnim | null)[] {
   return reg.defs.map((d, i) => {
     if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
-    const rig = rigOf(reg.defs[reg.family[i]!] as SpeciesDef);
+    const rig = rigOf(d) ?? (d.family ? rigOf(reg.defs[reg.family[i]!] as SpeciesDef) : null);
     const adult = rig ? speciesAnim(reg, i, rig) : null;
     if (adult && d.id === PITBULL_BODY && puppy) adult.puppy = speciesAnim(reg, i, puppy);
     return adult;

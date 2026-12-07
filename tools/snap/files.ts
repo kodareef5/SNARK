@@ -73,8 +73,8 @@ export function rgbaOf(m: ReviewMaterial, role: TextureRole, top: number, cache:
   else {
     const files = pictureFiles(m);
     for (const what of MADE_FROM[role]) if (files[what] !== undefined && existsSync(files[what])) hash.update(what).update(readFileSync(files[what]));
-    if (role === "normal") for (const [what, file] of Object.entries(files)) {
-      if (what.startsWith("normal ") && existsSync(file)) hash.update(what).update(readFileSync(file));
+    if (role === "normal" || role === "mask2") for (const [what, file] of Object.entries(files)) {
+      if (what.startsWith(`${role} `) && existsSync(file)) hash.update(what).update(readFileSync(file));
     }
   }
   const key = hash.digest("hex");

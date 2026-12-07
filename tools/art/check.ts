@@ -541,7 +541,7 @@ function checkCreature(asset: Asset, spec: CreatureAsset, pack: Pack, meshes: So
     if (clip.loop && facts.still > STILL_SHARE * clip.frames) notes.push(`clip "${c.name}" stands still for ${facts.still} of its ${clip.frames} frames`);
     const feet = spec.feet.filter((bone) => rig.names.includes(bone));
     if (!clip.loop || feet.length === 0) continue;
-    const given = spec.gaits[c.name]?.stride ?? null;
+    const given = (spec.makeClips ? rig.strides.get(c.name) : spec.gaits[c.name]?.stride) ?? null;
     const gait = measureGait(poser, clip, c.name, feet, given);
     if (given === null) {
       if (gait.measured > GAIT_SHARE * tall) notes.push(`clip "${c.name}" walks about ${gait.measured.toFixed(2)} m a turn and has no stride in asset.ts`);

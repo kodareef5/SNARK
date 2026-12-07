@@ -11,7 +11,7 @@ import { RAMP_BASE, REGION_BASE, SKIN_BASE, defaultPalette, nearestColour } from
 import { findAssets, type Asset } from "../../tools/art/assets.ts";
 import { convertModel, convertPieces, packOf, repack, type Built } from "../../tools/art/build.ts";
 import { bothWays, checkAsset } from "../../tools/art/check.ts";
-import { describe, gameTextures, glowAsSaid, materialsOf } from "../../tools/art/materials.ts";
+import { describe, gameTextures, glowAsSaid, materialsOf, mipsOf } from "../../tools/art/materials.ts";
 import { shared, type CreatureAsset, type MaterialSpec, type PiecesAsset } from "../../tools/art/spec.ts";
 import * as image from "../../tools/pack/image.ts";
 import * as surfaces from "../../tools/surfaces/build.ts";
@@ -111,6 +111,22 @@ test("a creature whose materials name pictures converts to a mesh drawn with the
     expect([...flatMeshes]).toEqual([mesh.id]);
     expect((await gameTextures(join(root, "source"))).length).toBe(6);
     expect(() => sources[3]!.mips()).toThrow();
+  });
+});
+
+test("authored crystal mask mips reach the pack and leave the lower regions alone", async () => {
+  await scratch(root => {
+    const { asset } = tube(root);
+    const source = materialsOf(asset).find(m => m.name === "hide")!;
+    const mip: Picture = { width: 2, height: 2, channels: 3, depth: 8, data: Uint8Array.of(0,0,0, 73,0,0, 0,19,0, 0,0,0) };
+    writeFileSync(join(asset.dir, "tex/panes.png"), encodePng(mip));
+    const guarded = { ...source, spec: { ...source.spec, mask2Steps: { 2: "tex/panes.png" } } };
+    const before = mipsOf(source, "mask2", 64), after = mipsOf(guarded, "mask2", 64);
+    expect([...after[1]!]).toEqual([0,0,0,255, 73,0,0,255, 0,19,0,255, 0,0,0,255]);
+    expect([after[0], ...after.slice(2)]).toEqual([before[0], ...before.slice(2)]);
+    expect(mipsOf(guarded, "mask", 64)).toEqual(mipsOf(source, "mask", 64));
+    const wrong = { ...source, spec: { ...source.spec, mask2Steps: { 4: "tex/panes.png" } } };
+    expect(() => mipsOf(wrong, "mask2", 64)).toThrow("4-pixel mask2 mip");
   });
 });
 

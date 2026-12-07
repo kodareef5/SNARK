@@ -435,7 +435,7 @@ export function repack(file: Uint8Array, levels: boolean, asset?: Asset): Uint8A
   });
   // A creature's rig takes what its asset now says of where it is hit, how it moves and how it dies.
   const spec = asset?.spec;
-  const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(withStatedZones(r, spec, faults), spec, pack.clips.clips, faults) : r));
+  const rigs = pack.header.rigs.map((r) => (spec?.kind === "creature" && r.id === asset!.id ? withMotion(withStatedZones(r, spec, faults), spec, pack.clips.clips, faults, spec.makeClips ? r.strides : undefined) : r));
   if (spec?.kind === "creature" && spec.materials) withLayers(meshes, asset as Asset & { spec: CreatureAsset }, palette, faults);
   if (asset) {
     const said = new Map(materialsOf(asset).map((d) => [d.id, d.spec]));

@@ -25,6 +25,35 @@ def crossings(edges, points, target, low, high):
     return int(((hit['primID'] >= 0) & (hit['tfar'] > 1e-6) & (hit['tfar'] < distance - 1e-6)).sum())
 
 
+class FixedSurface:
+    def __init__(self, points, triangles):
+        self.points = points
+        self.edges = edge_indices(triangles)
+        used = points[np.unique(triangles)]
+        self.low, self.high = used.min(0), used.max(0)
+        self.rays = EmbreeScene()
+        self.geometry = TriangleMesh(self.rays, points, triangles)
+
+    def contacts(self, edges, triangles, points, low, high):
+        count = crossings(edges, points, self.rays, self.low, self.high)
+        nearby = (high >= self.low).all(1) & (low <= self.high).all(1)
+        if nearby.any():
+            rays = EmbreeScene()
+            geometry = TriangleMesh(rays, points, triangles[nearby])
+            count += crossings(self.edges, self.points, rays, low[nearby].min(0), high[nearby].max(0))
+        return count
+
+
+def blanket_surface(path, spec):
+    points = np.fromfile(path / 'saddle.f32', 'f4').reshape(-1, 3)
+    triangles = np.fromfile(path / 'saddle.u32', 'u4').reshape(-1, 3).astype('i4')
+    on_grid = np.ones(len(points), bool)
+    for axis, key in ((0, 'x'), (2, 'z')):
+        samples = np.linspace(*spec[key])
+        on_grid &= np.abs(points[:, axis, None] - samples).min(1) < .0005
+    return FixedSurface(points, triangles[on_grid[triangles].all(1)])
+
+
 def check_rider(path, species):
     seat = json.loads((path / 'seat.json').read_text())
     if not seat['fixed']:
@@ -36,34 +65,35 @@ def check_rider(path, species):
     survivor = np.fromfile(path / 'rider.f32', 'f4').reshape(-1, 3)
     survivor = ((survivor - initial[:, 3]) @ np.linalg.inv(initial[:, :3]).T).astype('f4')
     survivor_tri = np.fromfile(path / 'rider.u32', 'u4').reshape(-1, 3).astype('i4')
-    rider_rays = EmbreeScene()
-    rider_geometry = TriangleMesh(rider_rays, survivor, survivor_tri)
-    low, high = survivor.min(0), survivor.max(0)
+    surfaces = {'rider': FixedSurface(survivor, survivor_tri)}
+    blanket = json.loads((species / 'landmarks.json').read_text()).get('blanket')
+    if blanket and seat.get('fixedSaddle'):
+        surfaces['blanket'] = blanket_surface(path, blanket)
     rest = np.fromfile(path / 'rest.f32', 'f4').reshape(-1, 3)
     tri = np.fromfile(path / 'tri.u32', 'u4').reshape(-1, 3).astype('i4')
     joints = np.fromfile(path / 'joints.u8', 'u1').reshape(-1, 4)
     weights = np.fromfile(path / 'weights.f32', 'f4').reshape(-1, 4)
-    animal_edges, rider_edges = edge_indices(tri), edge_indices(survivor_tri)
+    animal_edges = edge_indices(tri)
     clips = json.loads((species / 'review.json').read_text())['riddenClips']
     bones = len(json.loads((path / 'pack.json').read_text())['names'])
-    result = {}
+    result = {part: {} for part in surfaces}
     for name in clips:
         matrices = np.fromfile(path / (name + '.f32'), 'f4').reshape(-1, bones, 3, 4)
-        hits = {}
+        hits = {part: {} for part in surfaces}
         for frame, m in enumerate(matrices):
             blend = np.einsum('nk,nkij->nij', weights, m[joints])
             p = np.einsum('nij,nj->ni', blend[:, :, :3], rest) + blend[:, :, 3]
             p = ((p - m[bone, :, 3]) @ np.linalg.inv(m[bone, :, :3]).T).astype('f4')
-            count = crossings(animal_edges, p, rider_rays, low, high)
             corners = p[tri]
-            nearby = (corners.max(1) >= low).all(1) & (corners.min(1) <= high).all(1)
-            if nearby.any():
-                rays = EmbreeScene()
-                geometry = TriangleMesh(rays, p, tri[nearby])
-                points = corners[nearby].reshape(-1, 3)
-                count += crossings(rider_edges, survivor, rays, points.min(0), points.max(0))
-            if count:
-                hits[frame] = count
-        result[name] = dict(frames=len(matrices), crossings=hits)
-    (path / 'rider.json').write_text(json.dumps(result, indent=2))
-    print('Rider contacts:', json.dumps(result), flush=True)
+            low, high = corners.min(1), corners.max(1)
+            for part, surface in surfaces.items():
+                count = surface.contacts(animal_edges, tri, p, low, high)
+                if count:
+                    hits[part][frame] = count
+        for part, found in hits.items():
+            result[part][name] = dict(frames=len(matrices), crossings=found)
+    for part, clips in result.items():
+        (path / (part + '.json')).write_text(json.dumps(clips, indent=2))
+        print(part.capitalize(), 'contacts', json.dumps(clips), flush=True)
+    return [f'The body crosses the {part} during {name}' for part, clips in result.items()
+            for name, entry in clips.items() if entry['crossings']]

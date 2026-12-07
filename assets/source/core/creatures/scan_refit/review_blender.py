@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from source import read_glb
+from frill_fit import straightened_reference
 
 
 def blender_points(values):
@@ -102,7 +103,8 @@ def main():
     out = scratch / 'review'
     plan = json.loads((out / 'shots.json').read_text())
     placement = json.loads((out / 'placement.json').read_text())
-    axes = np.array(json.loads((species / 'landmarks.json').read_text())['axes'], dtype='f4')
+    landmarks = json.loads((species / 'landmarks.json').read_text())
+    axes = np.array(landmarks['axes'], dtype='f4')
     source = read_glb(glb)
     raw = (source['points'] @ axes.T * placement['scale'] + np.array(placement['offset'], 'f4')).astype('f4')
     raw_normals = source['normals'] @ axes.T
@@ -112,6 +114,9 @@ def main():
     del source
     with np.load(scratch / 'high.npz') as d:
         points, normals, joints, weights = (d[k] for k in ('points', 'normals', 'joints', 'weights'))
+    if landmarks.get('posture'):
+        raw, raw_normals = straightened_reference(landmarks, plan['rig'], raw, raw_normals,
+                                                  joints, weights, placement['scale'], placement['offset'])
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     scene.cycles.device = 'CPU'
@@ -139,7 +144,7 @@ def main():
     for shot in plan['shots']:
         if len(args) > 3 and shot['name'] not in args[3:]:
             continue
-        original = shot['name'] in ('profile', 'quarter', 'head')
+        original = shot['name'] in ('profile', 'quarter', 'head', 'frill-side', 'frill-above')
         state = 'raw' if original else (shot['clip'], shot['frame'])
         if state != previous:
             xyz, n = (raw, raw_normals) if original else pose(points, normals, joints, weights, np.array(shot['matrices'], 'f4').reshape(-1, 3, 4))

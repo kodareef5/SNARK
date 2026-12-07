@@ -1,10 +1,13 @@
 // Weigh the desktop BC ranges, including the coarser mips each tier downloads.
 import { resolve } from "node:path";
-import { ladder } from "./cook_quality.ts";
+import { spillCount } from "./mask_blocks.ts";
+import { ladder, normalGate } from "./cook_quality.ts";
 import { defaultPalette } from "../../../../../shared/pack/palette.ts";
 import type { TextureRole } from "../../../../../shared/pack/texture.ts";
 import { describe, mipsOf, type Material } from "../../../../../tools/art/materials.ts";
 import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
+import { decodeBc5 } from "../../../../../tools/pack/bc.ts";
+import { pictureBlocks } from "../../../../../tools/pack/pictures.ts";
 import { eachTexture } from "../../../../../tools/pack/encode.ts";
 import { PartStore, textureFilters } from "../../../../../tools/pack/store.ts";
 import { laidOut } from "../../../../../tools/pack/texture.ts";
@@ -23,11 +26,31 @@ const python = process.argv.slice(3).find(arg => !arg.startsWith("--")) ?? `${pr
 const store = new PartStore({ workers: 3 });
 type Range = { role: TextureRole; side: number; picture: boolean; bytes: number };
 
-async function cook(m: Material, only?: TextureRole): Promise<Range[]> {
+async function cook(m: Material): Promise<Range[]> {
   const { textures } = describe(m, budget.top, defaultPalette(), budget.layer);
-  const sources = textures.filter(t => !only || t.role === only).map(t => ({ ...t, mips: () => mipsOf(m, t.role, t.top) }));
+  const sources = textures.map(t => ({ ...t, mips: () => mipsOf(m, t.role, t.top) }));
   const ranges: Range[] = [];
-  await eachTexture(sources, { workers: 3, pictures: true, python }, async ({ bc }) => {
+  await eachTexture(sources, { workers: 3, pictures: true, python }, async ({ bc, astc }) => {
+    if (bc.role === "mask2" && m.spec.mask2Steps) {
+      const masks = mipsOf(m, "mask2", 2 ** (bc.pictures.length - 1));
+      for (const [level, paint] of masks.entries()) {
+        const side = 2 ** level;
+        const leaks = spillCount(paint, side, bc.pictures[level]!, astc.pictures[level]!);
+        console.log(`stored mask2 ${side} optical samples outside the paint: BC7 ${leaks.bc}, ASTC ${leaks.mobile}`);
+        if (leaks.bc || leaks.mobile) process.exitCode = 1;
+      }
+    }
+    if (bc.role === "normal") {
+      const mips = mipsOf(m, "normal", 2 ** (bc.pictures.length - 1));
+      for (const [level, stored] of bc.pictures.entries()) {
+        const side = 2 ** level;
+        const avif = level >= 8 && Boolean((bc.pictureSteps ?? 0) & (1 << (level - 6)));
+        const blocks = avif ? pictureBlocks(stored, side, "normal", python) : stored;
+        const { pass, summary } = normalGate(mips[level]!, decodeBc5(blocks, side, side));
+        console.log(`stored normal ${side} ${avif ? "AVIF+BC5" : "BC5"} ${summary}`);
+        if (!pass) process.exitCode = 1;
+      }
+    }
     for (const [step, bytes] of laidOut("bc", bc, 0).steps.entries()) {
       const picture = Boolean((bc.pictureSteps ?? 0) & (1 << step));
       const stored = picture ? bytes : await store.part(bytes, textureFilters("bc", bc.role, step), m.id);
@@ -43,22 +66,15 @@ function totals(label: string, ranges: readonly Range[]): void {
 }
 
 try {
-  const full = trials ? { ...material, spec: { ...surface, tops: { ...surface.tops, mro: 512, mask: 512, mask2: 512 } } } : material;
-  const ranges = await cook(full);
+  const ranges = await cook(material);
   for (const r of ranges) console.log(`${r.role} ${r.side} ${r.picture ? "AVIF" : "blocks"} ${r.bytes} bytes`);
-  if (trials) {
-    await ladder(full, python);
-    const raw = await cook({ ...full, spec: { ...full.spec, normalSteps: undefined } }, "normal");
-    totals("Rebake before normal conditioning, three maps at 512", [...ranges.filter(r => r.role !== "normal"), ...raw]);
-    totals("Conditioned normals, three maps at 512", ranges);
-    for (const role of ["mro", "mask", "mask2"]) {
-      totals(`${role} at 256 alone`, ranges.filter(r => r.role !== role || r.side <= 256));
-    }
-  }
-  totals("BC downloads", ranges.filter(r => r.side <= (surface.tops?.[r.role] ?? Infinity)));
-  for (const [role, side] of [["base", 2048], ["normal", 2048], ["normal", 1024]] as const) {
+  totals("BC downloads", ranges);
+  const top = (role: TextureRole) => Math.max(...ranges.filter(r => r.role === role).map(r => r.side));
+  const tops = { base: top("base"), normal: top("normal") };
+  for (const [role, side] of Object.entries(tops)) {
     if (!ranges.some(r => r.role === role && r.side === side && r.picture)) process.exitCode = 1;
   }
+  if (trials) await ladder(material, tops, python);
 } finally {
   await store.close();
 }

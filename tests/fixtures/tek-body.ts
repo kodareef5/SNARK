@@ -8,7 +8,8 @@ export function tekBody(family: string) {
     return parsePack(readFileSync(new URL(`../../assets/source/core/creatures/${name}/${name}.snpk`, import.meta.url)));
   }
   const owner = native(family), pack = native("tek_" + family);
-  const rig = buildRig(owner.header.rigs[0]!, owner.clips)!;
+  const own = pack.header.rigs.find(r => r.id === "core:tek_" + family);
+  const rig = own ? buildRig(own, pack.clips)! : buildRig(owner.header.rigs[0]!, owner.clips)!;
   const mesh = unpackMeshes(pack).find(m => m.id === "core:tek_" + family)!;
   return { owner, pack, mesh, rig };
 }

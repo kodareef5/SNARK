@@ -919,15 +919,15 @@ export class Characters {
       if (d?.type !== "species" || d.skeleton === undefined || d.skeleton === HUMAN.id) return null;
       const id = bind.id(d.id, "rig");
       const rig = rigs.get(id);
+      const on = (m: number, owner = id): number => (m >= 0 && pack.header.rigs[table.rig[m]!]?.id === owner ? m : -1);
       let mesh = bind.own(d.id, "body");
-      if (d.family && (mesh < 0 || pack.header.rigs[table.rig[mesh]!]?.id !== id)) mesh = bind.own(d.family.base, "body");
+      if (d.family && on(mesh) < 0) mesh = on(bind.own(d.family.base, "body"));
       if (!rig || mesh < 0) return null;
-      // A worn saddle must share the body’s specific rig and its rest pose.
-      const on = (m: number): number => (m >= 0 && pack.header.rigs[table.rig[m]!]?.id === id ? m : -1);
       const saddled = on(bind.own(d.id, "saddled"));
       const worn = new Map<number, number>();
+      const saddleRig = d.family ? bind.id(d.family.base, "rig") : id;
       reg.saddleFits.forEach((fits, item) => {
-        const m = fits === reg.family[i] ? on(bind.own(reg.ids[item]!, "worn")) : -1;
+        const m = fits === reg.family[i] ? on(bind.own(reg.ids[item]!, "worn"), saddleRig) : -1;
         if (m >= 0) worn.set(item, m);
       });
       const wreck = bind.own(d.id, "wreck");

@@ -1,5 +1,24 @@
 {
   "family": "trike",
+  "legLengths": "scan",
+  "posture": {
+    "back": ["tail_1", "neck"],
+    "rear": "pelvis",
+    "neck": "neck",
+    "skull": "skull",
+    "tail": ["tail_1", "tail_2", "tail_3", "tail_tip"],
+    "strides": {"walk": 1.59979, "run": 3.40843, "charge": 3.41948},
+    "rootLift": 0.10
+  },
+  "frillProbes": {
+    "direction": [-0.27018, -0.13120, -0.95383],
+    "scanDistance": 0.1,
+    "origins": [
+      [0.02044, 3.12128, 1.26529], [0.08859, 2.91893, 1.38543], [0.03961, 2.79234, 1.45592],
+      [-0.14715, 3.16511, 1.31369], [0.35917, 3.17147, 1.29987],
+      [-0.29509, 2.95281, 1.39159], [0.57474, 2.97430, 1.30758], [0.04915, 3.37605, 1.19594]
+    ]
+  },
   "source": "tek_trike.glb",
   "axes": [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
   "landmarks": {
@@ -80,6 +99,25 @@
     "horn_r": ["horn_r", "horn_tip_r", [-0.42, 2.665, 3.49]],
     "frill_r": ["frill_r", "frill_tip_r", [-0.96, 3.24, 1.14]]
   },
+  "witnesses": {
+    "back_support_l": [[0.077979, 0.274784, -0.063934], [0.101488, 0.253755, 0.050153], [0.55, 2.105, 0.4]],
+    "back_support_r": [[-0.075744, 0.280739, -0.065984], [-0.099585, 0.261348, 0.038358], [-0.55, 2.105, 0.4]],
+    "front_pad_l": [[0.125, 0.0125, 0.177], [0.131364, 0.0125, 0.216091], [0.86, 0.095, 1.22]],
+    "front_pad_r": [[-0.125, 0.0125, 0.121], [-0.131364, 0.0125, 0.160091], [-0.86, 0.095, 1.22]],
+    "eye_l": [[0.042, 0.232, 0.306], [0.037294, 0.224899, 0.306495], [0.64, 1.96, 2.09]],
+    "eye_r": [[-0.085, 0.232, 0.295], [-0.081938, 0.225114, 0.298676], [-0.64, 1.96, 2.09]],
+    "frill_keel": [[-0.00714, 0.278505, 0.204604], [0.002161, 0.416644, 0.175107], [0.0, 3.065, 0.95]],
+    "frill_rib_l": [[0.086467, 0.251435, 0.234727], [0.080533, 0.385776, 0.185751], [0.62, 2.865, 1.01]],
+    "frill_rim_l": [[0.122778, 0.260355, 0.208803], [0.077905, 0.400284, 0.181724], [0.59, 2.965, 0.96]],
+    "frill_rib_r": [[-0.102505, 0.254336, 0.194985], [-0.086269, 0.373014, 0.10981], [-0.62, 2.865, 1.01]],
+    "frill_rim_r": [[-0.137358, 0.257973, 0.160813], [-0.082503, 0.38609, 0.102309], [-0.59, 2.965, 0.96]],
+    "lid_l": [[0.042, 0.232, 0.306], [0.039405, 0.230555, 0.315997], [0.67, 2.015, 2.15]],
+    "lid_r": [[-0.085, 0.232, 0.295], [-0.087005, 0.232413, 0.305704], [-0.67, 2.015, 2.15]],
+    "flank_support_l": [[0.067741, 0.203232, -0.06547], [0.075016, 0.220482, 0.081981], [0.45, 1.685, 0.45]],
+    "flank_support_r": [[-0.063567, 0.219146, -0.063657], [-0.074852, 0.221119, 0.063064], [-0.45, 1.685, 0.45]],
+    "back_pad_l": [[0.119, 0.0125, -0.24], [0.123545, 0.0125, -0.2], [0.85, 0.095, -1.1]],
+    "back_pad_r": [[-0.119, 0.0125, -0.24], [-0.123545, 0.0125, -0.2], [-0.85, 0.095, -1.1]]
+  },
   "sizePairs": [["back_upper_l", "front_upper_l"], ["back_upper_r", "front_upper_r"], ["back_upper_l", "back_toes_l"], ["back_upper_r", "back_toes_r"], ["front_upper_l", "front_toes_l"], ["front_upper_r", "front_toes_r"]],
   "origin": "body",
   "soleBones": ["front_toes_l", "front_toes_r", "back_toes_l", "back_toes_r"],
@@ -110,9 +148,42 @@
     {"bone": "jaw", "planes": [[-0.32, 0, 1, -0.24], [0.32, 0, -1, 0.362], [0, 1, 0, -0.126], [0.14, -1, -0.43, 0.307]], "fade": 0.009, "amount": 1},
     {"bone": "horn_nose", "planes": [[-0.32, 0, 1, -0.416], [0, 1, 0, -0.17], [0, -1, 0, 0.248]], "fade": 0.019, "amount": 1}
   ],
+  "outlineWitnesses": [
+    {"bone": "horn_r", "source": [1896684, 0.30568, 0.14574], "radius": 0.032},
+    {"bone": "back_toes_r", "source": [226728, 0.6577602, 0.2612053], "radius": 0.026},
+    {"bone": "chest", "source": [1087375, 0.7632771, 0.0350248], "radius": 0.026},
+    {"bone": "front_lower_r", "source": [1239242, 0.0254, 0.6823], "radius": 0.035}
+  ],
+  "panelCharts": [{
+    "name": "central frill pane", "centre": [0.05719832, 2.9411974, 1.27707362],
+    "axisU": [0.190508495, -0.838540419, 0.510447289], "axisV": [0.972307506, 0.232875474, 0.019674225],
+    "depth": 0.025, "minFacing": 0.96, "texelsPerMetre2048": 282, "padding2048": 14
+  }],
   "saddle": {"z": [-1.06, -0.83, 0.25, 0.45], "x": [0.31, 0.59], "top": [2.89, 2.73]},
   "riderRelief": {"centre": [0.376, 3.363, 0.809], "radii": [0.21, 0.32, 0.24], "shift": [0, 0, 0.075]},
+  "bindRiderRelief": {"centre": [0.40, 3.49, 0.735], "radii": [0.32, 0.53, 0.46], "shift": [0, 0, 0.14]},
   "blanket": {"x": [-0.83, 0.83, 11], "z": [-0.96, 0.38, 9], "clearance": 0.035},
   "sha256": "db2db852a157920fa2c2a4ed2c89d790e6aa68806a468c3096a7408cb8c20793",
-  "castings": {"inserts": [{"at": [-0.809, 1.507, 1.324], "on": "skull"}], "charts": [28, 6], "detail": {"z": [0.8, 1.9], "above": 2.05, "gain": 0.7, "under": 1.1, "legHeight": 1.7, "legWidth": 0.5, "release": 0.27, "panes": {"minimum": 105, "bounds": [[0.15, 2.18, 0.85], [1.36, 3.6, 1.68]], "area": 0.007}}, "shared": {"frill_l": "skull", "frill_r": "skull", "horn_l": "skull", "horn_r": "skull", "horn_nose": "skull", "eye_l": "skull", "eye_r": "skull", "lid_l": "skull", "lid_r": "skull", "pelvis": "chest"}, "keepOnShared": ["frill_l", "frill_r", "horn_l", "horn_r", "horn_nose"], "pad": {"width": 0.9, "above": 1.77, "z": [-0.96, 0.38], "on": "chest"}}
+  "jointLiners": {
+    "inset": 0.065,
+    "overlaps": [
+      {"centre": [0.422, 1.861, -2.644], "normal": [0.75, 0.32, 0.58], "radii": [0.057, 0.094]},
+      {"centre": [0.505, 1.69, -2.657], "normal": [0.89, 0.2, 0.39], "radii": [0.068, 0.088]}
+    ],
+    "sections": [
+      {"bones": ["front_upper_l", "front_upper_r", "back_upper_l", "back_upper_r"], "radii": [0.68, 0.61, 0.87], "above": 0.20, "triangles": 102},
+      {"bones": ["front_lower_l", "front_lower_r", "back_lower_l", "back_lower_r"], "radii": [0.67, 0.62, 0.72], "triangles": 116},
+      {"bones": ["tail_1"], "offset": [0, -0.16, -0.38], "radii": [0.80, 0.61, 1.02], "triangles": 140},
+      {"bones": ["front_foot_l", "front_foot_r"], "radii": [0.37, 0.36, 0.40], "triangles": 72}
+    ]
+  },
+  "castings": {
+    "assembly": {
+      "trunk": "chest",
+      "supports": ["body", "pelvis", "back_support_l", "back_support_r", "flank_support_l", "flank_support_r"],
+      "links": ["front_upper_l", "front_upper_r", "back_upper_l", "back_upper_r", "front_lower_l", "front_lower_r", "back_lower_l", "back_lower_r"],
+      "exteriorBudget": 26800,
+      "closeBudget": 32000
+    },
+    "dorsal": {"bone": "chest", "halfWidth": 0.078, "above": 0.272, "rear": 0.032, "front": 0.141, "slope": 0.26, "margin": 0.012}, "inserts": [{"at": [-0.809, 1.507, 1.324], "on": "skull"}], "charts": [28, 6], "detail": {"uniqueHead": {"forward": 0.65, "above": 1.95}, "z": [0.8, 1.9], "above": 2.05, "gain": 0.7, "under": 1.1, "legHeight": 1.7, "legWidth": 0.5, "release": 0.27, "panes": {"minimum": 105, "bounds": [[0.15, 2.18, 0.85], [1.36, 3.6, 1.68]], "area": 0.007}}, "shared": {"frill_l": "skull", "frill_r": "skull", "horn_l": "skull", "horn_r": "skull", "horn_nose": "skull", "eye_l": "skull", "eye_r": "skull", "lid_l": "skull", "lid_r": "skull", "pelvis": "chest"}, "keepOnShared": ["frill_l", "frill_r", "horn_l", "horn_r", "horn_nose"], "pad": {"width": 0.9, "above": 1.77, "z": [-0.96, 0.38], "on": "chest"}}
 }
