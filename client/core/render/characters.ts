@@ -55,7 +55,7 @@ import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
 import { fallenPose, blendFromFall } from "../../../shared/anim/fall-pose.ts";
 import { BODY_REACH } from "../../../shared/anim/zones.ts";
-import type { Pack, PackRig, PackGrip } from "../../../shared/pack/pack.ts";
+import { fittedSaddleId, type Pack, type PackRig, type PackGrip } from "../../../shared/pack/pack.ts";
 import { withGrips } from "../../../shared/pack/grips.ts";
 import type { CollisionWorld } from "../../../shared/world/collide.ts";
 import { groundSpeedScale } from "../../../shared/anim/ground-conform.ts";
@@ -927,7 +927,10 @@ export class Characters {
       const worn = new Map<number, number>();
       const saddleRig = d.family ? bind.id(d.family.base, "rig") : id;
       reg.saddleFits.forEach((fits, item) => {
-        const m = fits === reg.family[i] ? on(bind.own(reg.ids[item]!, "worn"), saddleRig) : -1;
+        if (fits !== reg.family[i]) return;
+        const itemId = reg.ids[item]!, wornId = bind.id(itemId, "worn");
+        const fitted = d.family && wornId ? on(table.find(fittedSaddleId(wornId, d.mesh))) : -1;
+        const m = fitted >= 0 ? fitted : on(bind.own(itemId, "worn"), saddleRig);
         if (m >= 0) worn.set(item, m);
       });
       const wreck = bind.own(d.id, "wreck");

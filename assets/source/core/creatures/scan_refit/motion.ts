@@ -1,6 +1,6 @@
 // The pack receives ordinary clips. The foot solve and posture changes run only while building it.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SpeciesDef } from "../../../../../shared/content/kinds/species.ts";
 import type { Clip } from "../../../../../shared/anim/clip.ts";
@@ -31,12 +31,18 @@ export function retarget(id: string, bones: readonly string[], combat?: SpeciesD
       layers.set(action.clip, action.bones);
       if (action.alternateClip) layers.set(action.alternateClip, action.bones);
     }
+    if (combat?.secondary?.impale && combat.secondary.bones) {
+      layers.set("impale_hold", combat.secondary.bones);
+      layers.set("impale_out", combat.secondary.bones);
+    }
+    for (const mode of combat?.modes ?? []) layers.set(mode.clip, bones);
     const clips = result.clips.map(({ name, frames, loop }) => {
       const count = frames * bones.length * 4, rot = channel(name + ".rot.f32", count);
       const mask = layers.get(name);
       if (mask) {
         // Gameplay multiplies these local turns onto a carrier that already has the standing posture.
-        const donor = channel(join("donor", name + ".rot.f32"), count);
+        const corrected = join("layers", name + ".rot.f32");
+        const donor = channel(existsSync(join(dir, corrected)) ? corrected : join("donor", name + ".rot.f32"), count);
         for (const bone of mask) {
           const index = bones.indexOf(bone);
           if (index < 0) throw new Error(`${id}: ${name} names unknown layer bone ${bone}`);

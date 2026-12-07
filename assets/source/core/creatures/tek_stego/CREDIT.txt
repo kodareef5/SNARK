@@ -1,5 +1,2 @@
-Tek Stego
-
-SNARK authored the chassis, armor, mechanisms, optics and procedural surface maps.
-The body uses the SNARK Stego skeleton and its native gameplay animations.
-Paint with python3 assets/source/core/creatures/tek_surfaces.py tek_stego.
+Tencent HY 3D generated the scan from the owner’s Tek Stego concept.
+SNARK reconstructed the staggered plates, fitted the scan and adapted the playable Stego animations.

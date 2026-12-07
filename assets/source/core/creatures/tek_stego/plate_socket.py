@@ -10,7 +10,7 @@ from scipy.ndimage import distance_transform_edt, minimum_filter1d
 from scipy.spatial import cKDTree
 
 from plate_cuts import cap_triangles
-from motion_check import Back, IDENTITY, Mesh, distance_library, intervals, proxy_rest
+from motion_check import Back, IDENTITY, Mesh, MotionQueries, intervals, proxy_rest
 
 HERE = Path(__file__).resolve().parent
 
@@ -76,7 +76,7 @@ def finish_lift(bottom, faces, skin, movers, relative, which, posed, required):
     edges = np.sort(np.column_stack([faces.ravel(), np.roll(faces,-1,axis=1).ravel()]),axis=1)
     edges, count = np.unique(edges,axis=0,return_counts=True)
     coarse = cap_triangles(bottom[:,[0,2]].astype('f8'),edges[count==1])
-    pad = Mesh(skin.mesh.lib,bottom,coarse)
+    pad = Mesh(skin.mesh.queries,bottom,coarse)
     tri = bottom[coarse].astype('f8')
     area = np.linalg.norm(np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0]),axis=1)
     witness = np.array([.217,.389,.394]) @ tri[area.argmax()]
@@ -94,7 +94,7 @@ def finish_lift(bottom, faces, skin, movers, relative, which, posed, required):
             def check(h, limit):
                 move[1,3] = h
                 pad.pose(move)
-                if not pad.lib.inside_witness(skin.mesh.ptr,witness+h*vertical,vertical):
+                if not skin.mesh.inside(witness+h*vertical,vertical):
                     return 0.
                 return pad.distance(skin.mesh,limit)
             clearance = check(lift,least)
@@ -124,7 +124,7 @@ class MotionFeet:
         scratch = Path(scratch)
         subprocess.run(['bun', str(HERE/'motion_clips.ts'), str(pack), str(scratch/'clips.json')], check=True)
         native = json.loads((scratch/'clips.json').read_text())
-        self.lib = distance_library(scratch)
+        self.queries = MotionQueries()
         self.points = body['points']
         self.faces = body['tri']
         self.low = self.points[self.faces].min(axis=1)
@@ -144,7 +144,7 @@ class MotionFeet:
     def floor(self, index, points, faces):
         margin = np.array([.22, np.inf, .22])
         near = ((self.high >= points.min(0)-margin) & (self.low <= points.max(0)+margin)).all(axis=1)
-        skin = Back(Mesh(self.lib, self.points, self.faces[near]), self.bases, self.parents)
+        skin = Back(Mesh(self.queries, self.points, self.faces[near]), self.bases, self.parents)
         movers = [p[0] for p in skin.parts]
         # Relative coordinates cancel the long common pelvis and tail chains before casting rays.
         plate = self.samples[:,self.bones[index]]
@@ -159,16 +159,13 @@ class MotionFeet:
         low = points.min(0).astype('f8') - [.11,.46,.15]
         high = points.max(0).astype('f8') + [.11,.15,.15]
         dims = np.ceil((high-low)/step).astype('i4')
-        occupied = np.zeros(dims, dtype='u1')
-        nx,ny,nz = dims
-        roof = np.full((nz,nx), np.inf)
-        interior = np.zeros(dims,'u1')
-        self.lib.rest_interior(skin.mesh.ptr,low,step,dims,interior)
+        nx, ny, nz = dims
+        skin.mesh.start_grid(low, step, dims)
         for k in np.sort(which):
             posed[movers] = relative[k]
             skin.pose(posed)
-            self.lib.height_raster(skin.mesh.ptr,low[0]+step/2,low[2]+step/2,step,nx,nz,roof)
-            self.lib.armour_voxels(skin.mesh.ptr,low,step,dims,occupied)
+            skin.mesh.include_pose()
+        interior, occupied, roof = skin.mesh.finish_grid(dims)
         # Every touched voxel contains the whole triangle portion that contributed to it.
         clearance = distance_transform_edt(occupied == 0)
         levels = low[1]+(np.arange(ny)+.5)*step

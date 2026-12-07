@@ -3,12 +3,12 @@ import { naturalRegion } from "../colours.ts";
 import { STEGO } from "./stego.ts";
 
 export const REGIONS = [
-  naturalRegion("Painted armor", 0x3e6070, 0x51545a, 0x655d51),
-  naturalRegion("Ceramic guards", 0xa5a6a1, 0x8f9797, 0xafa293),
-  naturalRegion("Underbody", 0x535f64, 0x66605c, 0x384653),
-  naturalRegion("Inlay", 0x4c7b88, 0x7a6e50, 0x4a657a),
-  naturalRegion("Optical circuit", 0x62c4d0, 0xe4b16c, 0xa68fcd),
-  naturalRegion("Bearing collars", 0xa87a59, 0x93928b, 0xab946e),
+  naturalRegion("Painted armor", 0x63636f, 0x51545a, 0x655d51),
+  naturalRegion("Ceramic guards", 0xb5b4be, 0x8f9797, 0xafa293),
+  naturalRegion("Underbody", 0x1a191f, 0x66605c, 0x384653),
+  naturalRegion("Crystal panes", 0x0f84a6, 0x7a6e50, 0x4a657a),
+  naturalRegion("Luminous lines", 0x0cb0c2, 0xe4b16c, 0xa68fcd),
+  naturalRegion("Bearing collars", 0x383841, 0x93928b, 0xab946e),
 ];
 
 const base = STEGO.find(d => d.type === "species")!;

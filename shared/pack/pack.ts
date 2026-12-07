@@ -46,6 +46,11 @@ import { ATLAS_MOST, CELL, atlasBytes, type PackDetails } from "./details.ts";
 import type { LandmarkFarRow } from "./far.ts";
 import { stepOf, type TextureRole } from "./texture.ts";
 
+/** A family saddle fitted to the bind and shape of one mount. */
+export function fittedSaddleId(worn: string, species: string): string {
+  return worn + "/" + species.replace(":", "/");
+}
+
 export const PACK_MAGIC = 0x4b504e53; // "SNPK" little-endian
 export const PACK_VERSION = 5;
 export const VERTEX_BYTES = 8;

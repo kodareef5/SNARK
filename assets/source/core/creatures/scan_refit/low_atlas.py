@@ -54,6 +54,23 @@ def rim(faces):
     return None
 
 
+def fill_disk(uv, interior, w):
+    laplace = diags(np.asarray(w.sum(axis=1)).ravel()) - w
+    indices = laplace[interior][:, interior]
+    fixed = w[interior][:, ~interior] @ uv[~interior]
+    import warnings
+    from scipy.sparse.linalg import MatrixRankWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', MatrixRankWarning)
+        uv[interior] = spsolve(indices, fixed)
+    if not np.isfinite(uv[interior]).all():
+        # Uniform positive edge weights also parameterize a disk with a coincident spatial corner.
+        graph = w.copy()
+        graph.data[:] = 1.
+        laplace = diags(np.asarray(graph.sum(axis=1)).ravel()) - graph
+        uv[interior] = spsolve(laplace[interior][:, interior], graph[interior][:, ~interior] @ uv[~interior])
+
+
 def flatten(p, faces, loop):
     xyz = p[faces]
     area = np.linalg.norm(np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0]), axis=1).sum() / 2
@@ -81,8 +98,7 @@ def flatten(p, faces, loop):
             cols.extend((b, c))
             coeff.extend((tan_half / np.maximum(lab, 1e-15), tan_half / np.maximum(lac, 1e-15)))
         w = coo_matrix((np.concatenate(coeff), (np.concatenate(rows), np.concatenate(cols))), shape=(len(p), len(p))).tocsr()
-        laplace = diags(np.asarray(w.sum(axis=1)).ravel()) - w
-        uv[~fixed] = spsolve(laplace[~fixed][:, ~fixed], w[~fixed][:, fixed] @ uv[fixed])
+        fill_disk(uv, ~fixed, w)
     return size, uv[faces]
 
 
@@ -115,6 +131,8 @@ def cross_uv(a, b):
 
 def snap(uv):
     # A closed fan needs positive area at the pack's 16-bit UV precision.
+    if not np.isfinite(uv).all():
+        return None
     points, inv = np.unique(uv.reshape(-1, 2), axis=0, return_inverse=True)
     tri = inv.reshape(-1, 3)
     grid = np.rint(points * 65535).astype(np.int64)

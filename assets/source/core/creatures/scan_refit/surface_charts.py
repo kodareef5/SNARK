@@ -6,7 +6,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import spsolve
 from trimesh.triangles import closest_point, points_to_barycentric
 
-from low_atlas import disks, place_tiles, rim
+from low_atlas import disks, fill_disk, place_tiles, rim
 from low_detail import conform
 from shells import neighbors
 
@@ -74,8 +74,7 @@ def guided(p, faces, loop, hint):
             cols.extend([b, c])
             values.extend([weight/np.maximum(lb, 1.e-12), weight/np.maximum(lc, 1.e-12)])
         w = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(cols))), shape=(len(p),)*2).tocsr()
-        laplace = diags(np.asarray(w.sum(1)).ravel()) - w
-        uv[interior] = spsolve(laplace[interior][:, interior], w[interior][:, ~interior] @ uv[~interior])
+        fill_disk(uv, interior, w)
     return uv[faces]
 
 
@@ -195,7 +194,10 @@ def charts(points, faces, survey, registered, unique_head):
                 subset = ids[flank[ids] == side]
                 for group, size, local in disks(points, faces, subset, 2):
                     share = area[group].sum()/max(1.e-16, area[subset].sum())
-                    size *= np.sqrt(np.prod(extent)*share/np.prod(size))
+                    if np.prod(size) < 1.e-16:
+                        size = np.maximum(.002, extent * np.sqrt(max(share, .001)))
+                    else:
+                        size *= np.sqrt(np.prod(extent)*share/np.prod(size))
                     tiles.append((group, size, local))
 
     def texture_area(atlas):

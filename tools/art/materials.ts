@@ -37,7 +37,7 @@ export function materialsOf(asset: Asset): Material[] {
   if (spec.kind === "water") return [{ name: "waves", id: `${asset.id}/waves`, spec: { regions: { mask: spec.long, mask2: spec.short }, data: true }, dir: asset.dir }];
   if (spec.kind !== "creature" && spec.kind !== "pieces" && spec.kind !== "human-bodies") return [];
   // A creature's worn saddles and its saddled model name their materials as its body does, in the one list.
-  const named: Readonly<Record<string, MaterialSpec>> = spec.kind === "creature" ? Object.assign({}, spec.materials, ...(spec.worn ?? []).map((w) => w.materials ?? {}), spec.saddled?.materials) : (spec.materials ?? {});
+  const named: Readonly<Record<string, MaterialSpec>> = spec.kind === "creature" ? Object.assign({}, spec.materials, ...(spec.worn ?? []).map((w) => w.materials ?? {}), spec.saddled?.materials, spec.fitSaddle?.materials) : (spec.materials ?? {});
   return Object.entries(named).map(([name, m]) => ({ name, id: m.id ?? `${asset.id}/${name}`, spec: m, dir: m.dir ?? asset.dir }));
 }
 

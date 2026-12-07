@@ -167,6 +167,11 @@ def main():
     if args.measure_pack:
         measure_pack(folder, out, donor, plan, rig, base)
         return
+    if plan.get('motionAdapter') == 'threeJointFeet':
+        sys.path.insert(0, str(folder))
+        from fitted_motion import build_motion
+        build_motion(bind, rig, donor, out, low=surface/'low0.npz')
+        return
     rest = np.asarray(bind['heads'])
     legs = LegSolver(names, parents, base, rest, donor_surface(donor), low_surface(surface / 'low0.npz'), source['footfalls'])
     requested = plan['posture']['rootLift']

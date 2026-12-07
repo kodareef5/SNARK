@@ -351,6 +351,8 @@ export interface CreatureAsset {
    * colour, as nothing in ARK dyes a saddle.
    */
   readonly worn?: readonly WornSpec[];
+  /** Refit a family saddle with its existing material and levels to this creature. */
+  readonly fitSaddle?: { mesh(): SourceMesh; materials: Readonly<Record<string, MaterialSpec>> };
   readonly saddled?: SaddledSpec;
 }
 

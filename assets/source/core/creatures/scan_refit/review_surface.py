@@ -279,11 +279,17 @@ def main():
     body_box = tuple(spec['bodyCrop'])
     names = json.loads((args.poses / 'pack.json').read_text())['names']
     side, quarter = [next(s for s in plan['shots'] if s['name'] == name) for name in ('profile','quarter')]
-    below = dict(side, above=spec['belowAngle'], name='below')
+    if 'auditViews' in spec:
+        by_name = {shot['name']: shot for shot in plan['shots']}
+        views = [by_name[name] for name in spec['auditViews']]
+        if any(shot['matrices'] != side['matrices'] for shot in views):
+            raise ValueError('Rest views must use one packed pose')
+    else:
+        views = [side, quarter, dict(side, above=spec['belowAngle'], name='below')]
     pose = np.array(side['matrices'], 'f4').reshape(-1, 3, 4)
     high, low = Surface(args.high, pose), Surface(args.low, pose, args.source_low)
     results, visible = {}, {}
-    for shot in (side, quarter, below):
+    for shot in views:
         result, low_mask, cap, visible[shot['name']] = inspect(high, low, shot, plan, names, args.out,
                                                               plan['width'], plan['height'], body_box)
         rgba = args.low / (shot['name'] + '.rgba')

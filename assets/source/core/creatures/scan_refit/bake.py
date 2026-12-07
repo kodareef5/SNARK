@@ -111,8 +111,11 @@ class High:
         self.tri = archive['tri']
         self.uv = archive['uv']
         self.images = {role: np.array(Image.open(io.BytesIO(jpeg)).convert('RGB')) for role, jpeg in scan['images'].items()}
-        pigment = sample(self.images['base'], scan['uv'])
-        self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
+        self.face_region = archive['face_region'] if 'face_region' in archive else None
+        self.crystal = None
+        if self.face_region is None:
+            pigment = sample(self.images['base'], scan['uv'])
+            self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
         self.registered = (ScanPane(paint['registeredPane'], paint['crystal'], scan, self.points, self.crystal)
                            if source_apertures and 'registeredPane' in paint else None)
         self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint and not source_apertures else None
@@ -135,7 +138,7 @@ class High:
             tangents = unit((linear @ tangents[..., None])[..., 0]).astype('f4')
         return points, normals, tangents
 
-    def project(self, points, normal):
+    def project(self, points, normal, return_face=False):
         best = np.full(len(normal), np.inf, 'f4')
         idx = np.zeros(len(normal), 'i4')
         uv = np.zeros((len(normal), 2), 'f4')
@@ -155,7 +158,7 @@ class High:
             candidates = self.tree.query(pts, k=12)[1]
             choose, b = closest(pts, normal[missing], self.points[self.tri[candidates]])
             idx[missing], uv[missing] = candidates[np.arange(len(pts)), choose], b
-        return self.tri[idx], np.column_stack([1 - uv.sum(1), uv])
+        return (idx if return_face else self.tri[idx]), np.column_stack([1 - uv.sum(1), uv])
 
     def occlusion(self, points, normals, rays):
         # A fixed cosine-weighted Fibonacci disk keeps flat surfaces quiet in the preview.
@@ -179,14 +182,16 @@ class High:
         return seen / rays
 
     def read(self, points, normal, rays, guide, optical_guide):
-        ids, bary = self.project(points, normal)
+        face, bary = self.project(points, normal, return_face=True)
+        ids = self.tri[face]
         tri = self.points[ids]
         p = interp(tri, bary)
         high_normal = unit(interp(self.normals[ids], bary))
         uv = self.uv[ids]
         texel = interp(uv, bary)
         base = sample(self.images['base'], texel)
-        panel = dot(self.crystal[ids], bary) > .5
+        panel = (self.face_region[face] == 3 if self.face_region is not None
+                 else dot(self.crystal[ids], bary) > .5)
         if self.registered:
             self.registered.apply(base, panel, points, self.images['base'], sample)
         support = self.optics.sample(optical_guide) if self.optics else None
@@ -204,6 +209,11 @@ class High:
         bitangent = np.cross(high_normal, tangent) * -np.sign(det[:, None])
         detail = unit(tangent * bump[:, :1] + bitangent * bump[:, 1:2] + high_normal * bump[:, 2:3])
         mask = regions(base, packed, panel)
+        if self.face_region is not None:
+            region = self.face_region[face]
+            mask[(region != 255) & (region != 4), 4] = 0
+            mask[region == 4] = [0, 0, 0, 0, .96, 0]
+            mask[panel] = [0, 0, 0, .78, 0, 0]
         if self.source_apertures:
             # Every shared texel must lie inside the scanned opening on both physical flanks.
             support = panel.astype('u1') | (((~panel) & (mask[:, 4] > .012)).astype('u1') << 1)

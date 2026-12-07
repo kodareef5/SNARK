@@ -1,85 +1,23 @@
 """Replay packed Stego rotations on rigid high-surface plates and temporary back weights."""
 import argparse
-import ctypes
 import hashlib
 import json
 import subprocess
 import tempfile
+import sys
 from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-from numpy.ctypeslib import ndpointer
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial.transform import Rotation
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from motion_mesh import Mesh, MotionQueries
+
 IDENTITY = np.column_stack((np.eye(3), np.zeros(3)))
-
-
-def distance_library(scratch):
-    module = scratch / 'distance.so'
-    subprocess.run(['c++', '-std=c++17', '-O3', '-shared', '-fPIC',
-                    str(HERE / 'motion_distance.cpp'), '-o', str(module)], check=True)
-    lib = ctypes.CDLL(str(module))
-    doubles = ndpointer(dtype='f8', flags='C_CONTIGUOUS')
-    ints = ndpointer(dtype='i4', flags='C_CONTIGUOUS')
-    ptr = ctypes.c_void_p
-    lib.mesh_new.argtypes = [doubles, ints, ctypes.c_int]
-    lib.mesh_new.restype = ptr
-    lib.armour_depth.argtypes = [ptr, doubles, ctypes.c_int, doubles, ctypes.c_double, doubles]
-    lib.armour_depth.restype = None
-    lib.height_raster.argtypes = [ptr, ctypes.c_double, ctypes.c_double, ctypes.c_double,
-                                  ctypes.c_int, ctypes.c_int, doubles]
-    lib.height_raster.restype = None
-    lib.armour_voxels.argtypes = [ptr, doubles, ctypes.c_double, ints, ndpointer(dtype='u1',flags='C_CONTIGUOUS')]
-    lib.armour_voxels.restype = None
-    lib.rest_interior.argtypes = lib.armour_voxels.argtypes
-    lib.rest_interior.restype = None
-    lib.inside_witness.argtypes = [ptr, doubles, doubles]
-    lib.inside_witness.restype = ctypes.c_int
-    lib.mesh_free.argtypes = [ptr]
-    lib.mesh_free.restype = None
-    lib.mesh_move.argtypes = [ptr, doubles]
-    lib.mesh_move.restype = None
-    lib.mesh_pose.argtypes = [ptr, doubles]
-    lib.mesh_pose.restype = None
-    lib.mesh_distance.argtypes = [ptr, ptr, ctypes.c_double]
-    lib.mesh_distance.restype = ctypes.c_double
-    return lib
-
-
-class Mesh:
-    def __init__(self, lib, points, faces):
-        if not len(faces):
-            raise ValueError('Clearance checks need a nonempty mesh')
-        ids, local = np.unique(faces, return_inverse=True)
-        self.points = np.ascontiguousarray(points[ids], dtype='f8')
-        self.lib = lib
-        self.ptr = lib.mesh_new(self.points, np.ascontiguousarray(local, dtype='i4'), len(faces))
-        self.posed = None
-
-    def __del__(self):
-        if getattr(self, 'ptr', None):
-            self.lib.mesh_free(self.ptr)
-
-    def pose(self, matrix):
-        self.lib.mesh_pose(self.ptr, np.ascontiguousarray(matrix, dtype='f8'))
-
-    def deform(self, points):
-        self.posed = np.ascontiguousarray(points, dtype='f8')
-        self.lib.mesh_move(self.ptr, self.posed)
-
-    def depth(self, points, up, reach=1.):
-        result = np.empty(len(points))
-        self.lib.armour_depth(self.ptr, np.ascontiguousarray(points), len(points), np.ascontiguousarray(up), reach, result)
-        if not np.isfinite(result).all():
-            raise ValueError('A rim ray missed the surrounding armour')
-        return result
-
-    def distance(self, other, limit=100.):
-        return self.lib.mesh_distance(self.ptr, other.ptr, limit)
 
 
 def proxy_rest(native, bases, bones, left):
@@ -356,7 +294,7 @@ def inspect_clip(clip, meshes, crest, sockets, rims, cap_points, cap_meshes, bon
                 actual_depth[i], actual_frames[i] = distance, frame
             witness = np.ascontiguousarray(floors[-1], dtype='f8')
             up = np.ascontiguousarray(matrix[:,1])
-            inside[i] &= bool(socket.mesh.lib.inside_witness(socket.mesh.ptr, witness, up))
+            inside[i] &= socket.mesh.inside(witness, up)
             shallowest = covered.argmin()
             if covered[shallowest] < shallow_cap[i]:
                 shallow_cap[i], cap_frames[i], cap_index[i] = covered[shallowest], frame, shallowest
@@ -456,10 +394,10 @@ def measure(surface, plan, native, scratch, output, steps, provenance):
     bones = np.array([native['names'].index(p['bone']) for p in plates])
     left = np.array([p['side'] == plates[0]['side'] for p in plates])
     rest = proxy_rest(np.array(native['rest']).reshape(-1,3), bases, bones, left)
-    lib = distance_library(scratch)
+    queries = MotionQueries()
     points, faces = surface['points'], surface['tri']
     mask = surface['face_plate']
-    meshes = [Mesh(lib, points, faces[mask == i]) for i in range(len(plates))]
+    meshes = [Mesh(queries, points, faces[mask == i]) for i in range(len(plates))]
     radii = [np.max(np.linalg.norm(mesh.points - base, axis=1)) for mesh,base in zip(meshes,bases)]
     pairs = list(combinations(range(len(plates)), 2))
     sides = [p['side'] for p in plates]
@@ -472,14 +410,14 @@ def measure(surface, plan, native, scratch, output, steps, provenance):
     neighbours = np.array([pair in (adjacent+in_row) for pair in pairs])
     levers = motion_levers(bones, parents, rest, radii, pairs)
     crest_faces = faces[surface['face_crest'].astype(bool) & (mask < 0)]
-    crest = Back(Mesh(lib, points, crest_faces), bases, parents[bones]) if len(crest_faces) else None
+    crest = Back(Mesh(queries, points, crest_faces), bases, parents[bones]) if len(crest_faces) else None
     body = faces[mask < 0]
     low, high = points[body].min(axis=1), points[body].max(axis=1)
     underside = surface['face_underside'] if 'face_underside' in surface else surface['face_source'] == -1
     caps = [faces[(mask==i) & underside] for i in range(len(plates))]
     rims = [rim_samples(points, cap) for cap in caps]
     cap_points = [np.vstack([r, cap_samples(points, cap),interior_witness(points,cap)]) for r,cap in zip(rims,caps)]
-    cap_meshes = [Mesh(lib, points, cap) for cap in caps]
+    cap_meshes = [Mesh(queries, points, cap) for cap in caps]
     all_poses = np.concatenate([np.tile(IDENTITY,(1,len(parents),1,1))] +
                                [intervals(c,rest,parents,steps)[1] for c in native['clips']])
     reach = .20
@@ -489,7 +427,7 @@ def measure(surface, plan, native, scratch, output, steps, provenance):
         # The surrounding armour extends beyond every rim edge as it bends.
         margin = np.array([.22,np.inf,.22])
         close = ((high >= rim.min(axis=0)-margin) & (low <= rim.max(axis=0)+margin)).all(axis=1)
-        sockets.append(Back(Mesh(lib, points, body[close | swept]), bases, parents[bones]))
+        sockets.append(Back(Mesh(queries, points, body[close | swept]), bases, parents[bones]))
     report = dict(**provenance, requiredFootDepthM=plan['footDepth'], packSha256=native['pack'], proxyPivotsM=axes(native, rest, parents, bones),
                   distance='Triangle surfaces, including roots. Exact minima for longitudinal and same-row neighbours. Each other pair records its exact minimum when near, or a proven lower bound.',
                   betweenFrames='Sample minimum minus half a sample interval times the maximum sum of joint angular speeds times lever arms below the common ancestor, less 10 micrometres for roundoff. Includes looping wrap.',

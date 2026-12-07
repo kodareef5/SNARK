@@ -134,7 +134,7 @@ def close_castings(high, low, registered, survey, plan, assembly):
     guide = np.einsum('ni,nij->nj', low['source_bary'], survey['points'][scan_faces])
     faces = low['tri']
     uv, flank = charts(low['points'], faces, guide, registered, plan['castings']['detail'].get('uniqueHead'))
-    centre, radius = swatch(uv)
+    swatch_bounds = swatch(uv)
     labels, carrier = sections(low, plan)
     if 'dorsal' in high:
         dorsal = np.einsum('ni,ni->n', low['source_bary'], high['dorsal'][scan_faces])
@@ -145,6 +145,15 @@ def close_castings(high, low, registered, survey, plan, assembly):
         labels[distance <= max(.055, distance[nearest]+.025)] = list(low['bones']).index(spec['on'])
     keep = keep_shells(points, faces)
     faces, labels, uv, flank = faces[keep], labels[keep], uv[keep], flank[keep]
+    shared = [(list(low['bones']).index(name), carrier[list(low['bones']).index(name)])
+              for name in plan['castings']['keepOnShared']]
+    return close_sections(points, normals, faces, labels, uv, flank, guide, low['bones'], assembly,
+                          interior, enclosure, shared, low['joints'][:, 0], swatch_bounds)
+
+
+def close_sections(points, normals, faces, labels, uv, flank, guide, bones, assembly, interior,
+                   enclosure, shared=(), primary=None, swatch_bounds=None, oriented_rims=False):
+    centre, radius = swatch_bounds or swatch(uv)
     all_points, all_normals, owners, source = [], [], [], []
     outside = np.empty_like(faces)
     caps, cap_uv = [], []
@@ -158,14 +167,18 @@ def close_castings(high, low, registered, survey, plan, assembly):
         all_normals.extend(normals[verts])
         source.extend(verts)
         group = np.full(len(verts), bone)
-        primary = low['joints'][verts, 0]
-        for name in plan['castings']['keepOnShared']:
-            k = list(low['bones']).index(name)
-            group[(carrier[k] == bone) & (primary == k)] = k
+        for k, carrier in shared:
+            group[(carrier == bone) & (primary[verts] == k)] = k
         owners.extend(group)
         directed = np.concatenate([local[:, [i, (i+1) % 3]] for i in range(3)])
         _, index, counts = np.unique(np.sort(directed, axis=1), axis=0, return_index=True, return_counts=True)
-        for ring in loops(directed[index[counts == 1]]):
+        boundary = directed[index[counts == 1]]
+        if oriented_rims and np.any(counts > 2):
+            edges, inverse = np.unique(np.sort(directed,axis=1),axis=0,return_inverse=True)
+            winding = np.bincount(inverse,weights=np.where(directed[:,0]<directed[:,1],1,-1))
+            boundary = np.vstack([np.repeat(edges[winding>0],winding[winding>0].astype(int),axis=0),
+                                  np.repeat(edges[winding<0, ::-1], -winding[winding<0].astype(int),axis=0)])
+        for ring in loops(boundary):
             rim = points[verts[ring]]
             covered = set()
             if len(ring) < 9:
@@ -199,5 +212,5 @@ def close_castings(high, low, registered, survey, plan, assembly):
     p = np.einsum('nji,nj->ni', m[:, :, :3], positions-m[:, :, 3])
     n = unit(np.einsum('nji,nj->ni', m[:, :, :3], np.asarray(all_normals)))
     return dict(points=p.astype('f4'), normals=n.astype('f4'), tri=np.vstack([outside, caps]).astype('i4'),
-                uv=np.concatenate([uv, cap_uv]).astype('f4'), bones=low['bones'], joints=joints, weights=w,
+                uv=np.concatenate([uv, cap_uv]).astype('f4'), bones=bones, joints=joints, weights=w,
                 survey_points=guide[np.asarray(source)], flank=flank, exterior_count=len(faces))

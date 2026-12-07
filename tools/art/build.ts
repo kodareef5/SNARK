@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Clip } from "../../shared/anim/clip.ts";
 import { B_PROP_L, B_PROP_R, HUMAN } from "../../shared/anim/human.ts";
-import { MOST_SECTIONS, detailsAtlas, parsePack, setTexture, textureOf, type PackMaterial, type PackRig, type PackTexture } from "../../shared/pack/pack.ts";
+import { MOST_SECTIONS, detailsAtlas, fittedSaddleId, parsePack, setTexture, textureOf, type PackMaterial, type PackRig, type PackTexture } from "../../shared/pack/pack.ts";
 import { RAMP_BASE, SKIN_BASE, defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { LAST_STEP, TEXTURE_ROLES, stepSize } from "../../shared/pack/texture.ts";
 import { convertCreature, planOf, withMotion, withStatedZones } from "../pack/creature.ts";
@@ -152,6 +152,10 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
   } else {
     out.rigs.push(made.rig);
     out.clips.push(...made.clips);
+  }
+  if (spec.fitSaddle) {
+    const saddle = spec.fitSaddle.mesh();
+    meshes.push({ ...saddle, id: fittedSaddleId(saddle.id, asset.id), rig: made.rig.id });
   }
   out.meshes.push(...meshes);
   out.warnings.push(...made.warnings);

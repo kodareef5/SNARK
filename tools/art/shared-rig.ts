@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Def } from "../../shared/content/defs.ts";
 import type { SourceMesh } from "../pack/write.ts";
-import { parsePack, type PackRig } from "../../shared/pack/pack.ts";
+import { fittedSaddleId, parsePack, type PackRig } from "../../shared/pack/pack.ts";
 import type { Asset } from "./assets.ts";
 
 export function rigOwner(asset: Asset, id: string) {
@@ -27,6 +27,7 @@ export function checkFamilySaddles(defs: readonly Def[], meshes: readonly Source
       if (item.type !== "item" || item.saddle?.fits !== d.family.base) continue;
       const saddle = byId.get(item.id + "/worn"), donor = saddle?.rig && byRig.get(saddle.rig);
       if (!saddle || !donor || donor === rig) continue;
+      if (byId.get(fittedSaddleId(saddle.id, d.mesh))?.rig === rig.id) continue;
       const used = new Set<number>();
       for (const lod of saddle.lods) {
         for (const b of lod.bones ?? []) used.add(b);

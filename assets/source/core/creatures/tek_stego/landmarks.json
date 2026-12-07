@@ -1,0 +1,26 @@
+{
+  "family": "stego",
+  "motionAdapter": "threeJointFeet",
+  "coordinates": "Standing corrected surface, in metres. X is left, Y is up and Z is forward. Limb landmarks are lateral distances from the midline, mirrored for left and right. Each axial point is the centre of a joint. The last point in each chain is its terminal tip.",
+  "midlineX": 0.049704,
+  "axial": {
+    "pelvis": [2.05, -0.54], "spine": [2.09, 0.15], "chest": [1.94, 0.94],
+    "neck_1": [1.74, 1.77], "neck_2": [1.61, 2.19], "neck_3": [1.55, 2.55],
+    "skull": [1.51, 2.91], "snout": [1.36, 3.545],
+    "tail_1": [1.99, -0.95], "tail_2": [1.77, -1.61], "tail_3": [1.57, -2.21],
+    "tail_4": [1.46, -2.82], "tail_5": [1.43, -3.44], "tail_6": [1.445, -4.04],
+    "tail_7": [1.46, -4.42], "tail_tip": [1.535, -5.429]
+  },
+  "hind": [[0.78, 1.79, -0.49], [0.84, 1.03, -0.235], [0.96, 0.245, -0.695], [0.97, 0.082, -0.395]],
+  "fore": [[0.69, 1.465, 1.55], [0.805, 0.865, 1.395], [0.885, 0.245, 1.71], [0.905, 0.078, 2.045]],
+  "spike_front": [[0.132, 1.535, -4.235], [0.324, 2.56, -4.334]],
+  "spike_rear": [[0.146, 1.52, -4.44], [0.464, 2.146, -4.858]],
+  "spikeTips": {
+    "spike_front_l": [0.37230527, 2.570752, -4.336712],
+    "spike_front_r": [-0.27051848, 2.5719192, -4.3348136],
+    "spike_rear_l": [0.5128466, 2.1546364, -4.8704634],
+    "spike_rear_r": [-0.4222446, 2.1542275, -4.8646436]
+  },
+  "jaw": [[0, 1.41, 2.995], [0, 1.289, 3.515]],
+  "lid": [[0.16, 1.586, 3.085], [0.156, 1.574, 3.192]]
+}
