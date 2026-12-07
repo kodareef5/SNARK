@@ -23,11 +23,11 @@ nice -n 20 "$py" -I -B "$kit/proportions.py" tek_trike
 
 The first five commands recreate the registered surface used to lay out the atlas. Keep that survey in scratch. The last command installs the bind and mesh chosen in the landmark plan. An explicit `--legs scan` or `--legs native` writes an experiment under `$work/proportions`.
 
-Hip, shoulder and toe pairs establish one global scale. The fitter measures each segment between its scan landmarks and places each joint on the native bind direction. The Trike keeps the scan's lengths throughout. Each bone rotates into the scan pose. The low mesh keeps its casting boundaries, joint weights, UVs and pane survey coordinates. The round trip includes the blanket and boot tucks.
+Hip, shoulder and toe pairs establish one global scale. The fitter measures each segment between its scan landmarks and places each joint on the native bind direction. The Trike keeps the scan's lengths throughout. The skull, crests and frill use one rigid transform. The fitter unposes the torso and legs from their assembled standing frame. The reducer follows both sides of this surface independently, then fits shared charts to corresponding body panels. The frill has its own charts. Recessed ends close the castings and fitted mechanisms cover the moving leg joints. The blanket and boot tucks stay local.
 
-The art build reads the family's packed rotations and root offsets. It measures fixed posture corrections against the scan's idle landmarks. The leg solve places the upper and lower links on each foot path, using the original knee bend and foot orientation. Measured stance travel sets the land strides. The pack stores additive actions as turns over the carrier pose, so the carrier supplies the standing posture once.
+The art build reads the family's packed rotations and root offsets. It measures sagittal pitch after removing the scan's head turn. Every posture correction rotates about the lateral axis. The leg solve places the upper and lower links on each foot path, using the original knee bend and foot orientation. The solver preserves the measured ground travel for each land gait as it fits the soles. The pack stores additive actions as turns over the carrier pose, so the carrier supplies the standing posture once.
 
-The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. The bake registers the frill pigment to its measured pane rims. Both flanks must admit the whole filter footprint for a shared texel to carry glass or light. The bake checks this at each stored mip and conditions each shipped normal mip for BC5.
+The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. Rays sample the original pane pigment at the fitted surface. The source aperture and pigment bound each optical mask. Both flanks must admit the whole filter footprint for a shared texel to carry glass or light. The bake checks this at each stored mip and conditions each shipped normal mip for BC5.
 
 ```sh
 nice -n 20 "$py" -I -B "$kit/bake.py" tek_trike --quality preview
@@ -45,9 +45,12 @@ nice -n 20 "$py" -I -B "$kit/review_legs.py" tek_trike
 nice -n 20 "$py" -I -B "$kit/retarget.py" tek_trike --measure-pack --output "$work/stance/measure"
 nice -n 20 "$py" -I -B "$kit/review_deform.py" tek_trike
 nice -n 20 "$py" -I -B "$kit/review_albedo.py" tek_trike
+nice -n 20 "$py" -I -B "$kit/review_surface.py" --high "$work/high.npz" \
+  --low "$work/review" --source-low "$body/low0.npz" --poses "$work/review" \
+  --out "$work/surface-audit" --slivers --walk
 ```
 
-`review.py` writes its pack and Blender comparisons under `$work/review`. The selected pictures live in `$body/ref/review`. The leg and deformation commands write the contact table and the two shape sheets there directly.
+`review.py` writes its pack and Blender comparisons under `$work/review`. The selected pictures live in `$body/ref/review`. The leg and deformation commands write the contact table and shape sheets there. The surface audit compares both meshes in the same light and pose. It lists thin faces and measures their outward distance. Pass `--before` and `--before-poses` with a previous surface audit and pack review to draw the two-times body crop.
 
 Compare the engine and chart-preserving reducers at the same triangle budgets and camera angles with the following command.
 

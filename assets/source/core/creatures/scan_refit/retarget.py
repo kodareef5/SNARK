@@ -51,17 +51,12 @@ def write_tracks(path, name, frames, rest, parents):
 
 
 def pitch(vector):
-    return np.arctan2(vector[1], vector[2])
+    # Remove heading about Y before measuring the sagittal angle, including rearward bones.
+    return np.arctan2(vector[1], np.copysign(np.hypot(vector[0], vector[2]), vector[2]))
 
 
 def difference(a, b):
     return np.arctan2(np.sin(a-b), np.cos(a-b))
-
-
-def bearing(vector):
-    yaw = np.arctan2(vector[0], vector[2])
-    elevation = np.arctan2(vector[1], np.hypot(vector[0], vector[2]))
-    return Rotation.from_rotvec([0, yaw, 0]) * Rotation.from_rotvec([-elevation, 0, 0])
 
 
 def measure_pack(folder, out, donor, plan, rig, rest):
@@ -92,7 +87,8 @@ def measure_pack(folder, out, donor, plan, rig, rest):
         rows.writerow(['segment', 'scan_pitch_deg', 'native_idle_pitch_deg', 'tek_idle_pitch_deg',
                        'scan_yaw_deg', 'native_idle_yaw_deg', 'tek_idle_yaw_deg'])
         for name, *vectors in samples:
-            angles = [np.arctan2(v[axis], abs(v[2])) for axis in (1, 0) for v in vectors]
+            angles = [np.arctan2(v[1], np.hypot(v[0], v[2])) for v in vectors]
+            angles += [np.arctan2(v[0], abs(v[2])) for v in vectors]
             rows.writerow([name, *[f'{np.degrees(angle):.3f}' for angle in angles]])
 
 
@@ -138,17 +134,6 @@ def standing_offsets(plan, native, rest, local, roots, lift):
 
     for bone in [spec['neck'], spec['skull'], *spec['tail']]:
         _, scan = direction(bone, start)
-        if bone == spec['skull']:
-            # The scan turns its head to one side while keeping both brow horns on the same casting.
-            state = posed()
-            current, _ = direction(bone, state)
-            turn = (bearing(scan) * bearing(current).inv()).as_matrix()
-            j = idx(bone)
-            parent = state[1][parents[j]]
-            offsets[j] = parent.T @ turn @ parent
-            rows.append((bone, np.degrees(pitch(direction(bone, start)[0])), np.degrees(pitch(scan)),
-                         np.degrees(Rotation.from_matrix(offsets[j]).as_euler('xyz')[0])))
-            continue
         if bone == spec['neck']:
             # The front hinge stays on the unaltered chest. Aim its end at the measured skull height.
             target = pitch(marks[spec['skull']] - posed()[0][idx(bone)])
@@ -195,11 +180,15 @@ def main():
     legs.solve('idle', original, posed_idle, root_lift=requested)
     offsets, angles = standing_offsets(plan, rig, rest, idle, roots, float(legs.root_shift['idle'][0]))
     legs.set_footprint(marks, original, forward(offsets @ idle, roots, rest, parents))
+    strides = plan['posture'].get('strides', {})
+    if args.surface and bind['heads'] != json.loads((folder / 'bind.json').read_text())['heads']:
+        strides = {}
     for spec in source['clips']:
         name = spec['name']
         local, roots = read_tracks(donor, name, len(names))
         solved = legs.solve(name, forward(local, roots, base, parents),
-                            forward(offsets @ local, roots, rest, parents), root_lift=requested)
+                            forward(offsets @ local, roots, rest, parents), root_lift=requested,
+                            stride=strides.get(name))
         write_tracks(out, name, solved, rest, parents)
     (out / 'clips.json').write_text(json.dumps(dict(clips=source['clips'], strides={**source['strides'], **legs.strides})))
     heights = {name: [float(v.min()), float(v.max())] for name, v in legs.root_shift.items()}

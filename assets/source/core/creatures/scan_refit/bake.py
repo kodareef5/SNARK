@@ -22,6 +22,7 @@ from bake_blocks import normal_steps
 from bake_optics import Apertures, guard, mask_steps, painted_support, permitted
 from bake_paint import Crystal, linear, neutral_base, pixels, reference_colours, regions, wear
 from bake_panes import PanePrint
+from fit import apply, matrices
 from source import read_glb
 
 
@@ -96,22 +97,41 @@ def closest(points, normal, triangles):
 
 
 class High:
-    def __init__(self, archive, scan, paint):
+    def __init__(self, archive, scan, paint, source_apertures=False):
         self.points = archive['points']
         self.normals = archive['normals']
+        self.pose = archive['assembly_pose'] if 'assembly_pose' in archive else None
+        if self.pose is not None:
+            joints, weights = archive['joints'], archive['weights']
+            for i in range(0, len(self.points), 32768):
+                sl = slice(i, i + 32768)
+                m = matrices(self.pose, joints[sl], weights[sl])
+                self.points[sl] = apply(m, self.points[sl])
+                self.normals[sl] = unit(np.linalg.solve(m[:, :, :3].transpose(0, 2, 1), self.normals[sl, :, None])[:, :, 0])
         self.tri = archive['tri']
         self.uv = archive['uv']
         self.images = {role: np.array(Image.open(io.BytesIO(jpeg)).convert('RGB')) for role, jpeg in scan['images'].items()}
         pigment = sample(self.images['base'], scan['uv'])
         self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
-        self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint else None
-        self.optics = Apertures(paint['optics'], paint['panes']) if 'optics' in paint else None
+        self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint and not source_apertures else None
+        self.optics = Apertures(paint['optics'], paint['panes']) if 'optics' in paint and not source_apertures else None
+        self.source_apertures = source_apertures
         self.scene = EmbreeScene()
         self.mesh = TriangleMesh(self.scene, self.points, self.tri)
         self.tree = cKDTree(self.points[self.tri].mean(axis=1))
         self.extent = np.ptp(self.points, axis=0).max()
         self.missed = 0
         self.sampled = 0
+
+    def target(self, low, frames):
+        points, normals, tangents = low['points'], frames['normals'], frames['tangents']
+        if self.pose is not None:
+            m = matrices(self.pose, low['joints'], low['weights'])
+            points = apply(m, points).astype('f4')
+            linear = m[:, :, :3][low['tri']]
+            normals = unit(np.linalg.solve(linear.swapaxes(-1, -2), normals[..., None])[..., 0]).astype('f4')
+            tangents = unit((linear @ tangents[..., None])[..., 0]).astype('f4')
+        return points, normals, tangents
 
     def project(self, points, normal):
         best = np.full(len(normal), np.inf, 'f4')
@@ -180,6 +200,9 @@ class High:
         bitangent = np.cross(high_normal, tangent) * -np.sign(det[:, None])
         detail = unit(tangent * bump[:, :1] + bitangent * bump[:, 1:2] + high_normal * bump[:, 2:3])
         mask = regions(base, packed, panel)
+        if self.source_apertures:
+            # Every shared texel must lie inside the scanned opening on both physical flanks.
+            support = panel.astype('u1') | (((~panel) & (mask[:, 4] > .012)).astype('u1') << 1)
         return linear(base), packed, detail, mask, support
 
 
@@ -216,12 +239,13 @@ def register_flanks(left, right, counts, size):
 
 def bake(folder, high, low, frames, quality, scratch, size=2048):
     ss, rays = (2, 4) if quality == 'preview' else (3, 48)
-    points, tri, uv = low['points'], low['tri'], low['uv'].copy()
+    points, normal, tangent = high.target(low, frames)
+    tri, uv = low['tri'], low['uv'].copy()
     survey = low['survey_points'] if 'survey_points' in low else points
     uv[:, :, 1] = 1 - uv[:, :, 1]
     u, v = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
     sense = u[:, 0] * v[:, 1] > u[:, 1] * v[:, 0]
-    normal, tangent, sign = (frames[key] for key in ('normals', 'tangents', 'sign'))
+    sign = frames['sign']
     # Each UV winding has one surface per texel. Midline charts have one contribution.
     halves = np.zeros((2, size * size, 18), 'f4')
     counts = np.zeros((2, size * size), 'u1')
@@ -230,15 +254,18 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
     paint = json.loads((folder / 'paint.json').read_text())
     if high.optics:
         high.optics.trace_survey(survey, tri)
+    optical = high.optics is not None or high.source_apertures
+    if optical:
         support = np.full(size * size, 3, 'u1')
-        plan = paint['optics']
-        bones = [list(low['bones']).index(key) for key in plan['unlitBones']]
+        plan = paint.get('optics', {})
+        bones = [list(low['bones']).index(key) for key in plan.get('unlitBones', [])]
         inert = np.isin(low['joints'][:, 0], bones)[tri].sum(1) >= 2
-        inert |= points[tri, 1].max(1) < plan['unlitBelow']
+        inert |= low['points'][tri, 1].max(1) < plan.get('unlitBelow', -np.inf)
+    sides = low['flank'][:exterior] if high.source_apertures else 1 - sense[:exterior].astype('u1')
     for y in range(ss):
         for x in range(ss):
-            for side in (True, False):
-                face, bary = raster(uv, np.flatnonzero(sense[:exterior] == side), size, ((x + .5) / ss, (y + .5) / ss))
+            for side in (0, 1):
+                face, bary = raster(uv, np.flatnonzero(sides == side), size, ((x + .5) / ss, (y + .5) / ss))
                 valid = np.flatnonzero(face >= 0)
                 for first in range(0, len(valid), 32768):
                     pix = valid[first:first + 32768]
@@ -249,19 +276,22 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
                     t = interp(tangent[f], w)
                     t = unit(t - n * dot(n, t)[:, None])
                     bitan = np.cross(n, t) * np.sign(interp(sign[f], w))
-                    flank = (f >= exterior // 2).astype('i4')
-                    original_guide = interp(survey[tri[f]], w)
-                    guide = original_guide.copy()
-                    opposite = flank.astype(bool)
-                    paired = f[opposite] - exterior // 2
-                    mapped = interp(survey[tri[paired]], w[opposite, ::-1])
-                    optical_guide = guide.copy()
-                    optical_guide[opposite] = mapped
-                    mirror = np.max(abs(uv[paired, ::-1] - uv[f[opposite]]), axis=(1, 2)) < 1.e-5
-                    guide[np.flatnonzero(opposite)[mirror]] = mapped[mirror]
+                    flank = side if high.source_apertures else (f >= exterior // 2).astype('i4')
+                    guide = optical_guide = None
+                    if high.optics or high.panes:
+                        original_guide = interp(survey[tri[f]], w)
+                        guide = original_guide.copy()
+                        opposite = flank.astype(bool)
+                        paired = f[opposite] - exterior // 2
+                        mapped = interp(survey[tri[paired]], w[opposite, ::-1])
+                        optical_guide = guide.copy()
+                        optical_guide[opposite] = mapped
+                        mirror = np.max(abs(uv[paired, ::-1] - uv[f[opposite]]), axis=(1, 2)) < 1.e-5
+                        guide[np.flatnonzero(opposite)[mirror]] = mapped[mirror]
                     base, packed, direction, masks, allowed = high.read(p, n, rays, guide, optical_guide)
                     if high.optics:
                         allowed[opposite] &= high.optics.sample(original_guide[opposite], visible=True)
+                    if optical:
                         allowed[inert[f]] = 0
                         support[pix] &= allowed
                     bump = unit(np.column_stack([dot(direction, t), dot(direction, bitan), np.maximum(.03, dot(direction, n))]))
@@ -287,7 +317,7 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
     def shrink(field, side):
         return cv2.resize(field, (side, side), interpolation=cv2.INTER_AREA)
     masks = pixels(shrink(canvas[:, :, 9:15], small)).astype('f4') / 255
-    if high.optics:
+    if optical:
         support = support.reshape(size, size)
         support[empty] = 0
         support[border] = support[src[0, border], src[1, border]]
@@ -304,7 +334,7 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
         masks = mixed_masks(masks)
     tex = folder / 'tex'
     tex.mkdir(exist_ok=True)
-    if high.optics:
+    if optical:
         masks[:, :, 3:] = mask_steps(tex, pixels(masks[:, :, 3:]), support).astype('f4') / 255
     palette = reference_colours(folder)
     base = neutral_base(canvas[:, :, :3], masks, palette, paint.get('neutralTop'))
@@ -341,12 +371,13 @@ def main():
     folder = HERE.parent / args.species
     plan = json.loads((folder / 'landmarks.json').read_text())
     source = read_glb(args.scan_dir / plan['source'])
-    high = High(np.load(args.scratch / 'high.npz'), source, json.loads((folder / 'paint.json').read_text()))
     low = folder / 'low0.npz'
+    parsed = np.load(low)
+    high = High(np.load(args.scratch / 'high.npz'), source, json.loads((folder / 'paint.json').read_text()), 'flank' in parsed)
     frames = args.scratch / 'frames.npz'
     subprocess.run(['blender', '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
                     '--python', str(HERE / 'bake_frames.py'), '--', str(low), str(frames)], check=True)
-    bake(folder, high, np.load(low), np.load(frames), args.quality, args.scratch)
+    bake(folder, high, parsed, np.load(frames), args.quality, args.scratch)
     print(f'{args.quality} bake: {time.monotonic() - start:.1f} s', flush=True)
 
 

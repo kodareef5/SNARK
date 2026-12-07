@@ -45,7 +45,8 @@ def build(folder):
             if 'normals' in low:
                 normals = blender(low['normals'])
                 if normals.ndim == 2:
-                    mesh.normals_split_custom_set_from_vertices(normals.tolist())
+                    attribute = mesh.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT')
+                    attribute.data.foreach_set('vector', normals.astype('f4').ravel())
                 else:
                     mesh.normals_split_custom_set(normals.reshape(-1, 3).tolist())
             groups = [obj.vertex_groups.new(name=str(bone)) for bone in low['bones']]

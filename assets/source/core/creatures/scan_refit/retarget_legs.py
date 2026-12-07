@@ -58,16 +58,18 @@ def stance(rows, frame_count, toe):
     return (phase - row['plant']) % 1 < (row['lift'] - row['plant']) % 1
 
 
+def planted_travel(paths, footfalls):
+    speeds = []
+    for toe, z in paths.items():
+        planted = stance(footfalls, len(z), toe)
+        steps = planted & np.roll(planted, -1)
+        speeds.extend((z - np.roll(z, -1))[steps] * len(z))
+    return float(np.mean(speeds))
+
+
 def stride_from_plants(frames, rest, rows):
     at = heads(frames, rest)
-    speeds = []
-    for row in rows:
-        toe = row['bone']
-        planted = stance(rows, len(at), toe)
-        steps = planted & np.roll(planted, -1)
-        z = at[:, toe, 2]
-        speeds.extend((z - np.roll(z, -1))[steps] * len(at))
-    return float(np.mean(speeds))
+    return planted_travel({row['bone']: at[:, row['bone'], 2] for row in rows}, rows)
 
 
 def travel_fraction(start, delta, reach, root_floor):
@@ -115,7 +117,7 @@ class LegSolver:
             offset[1] = 0
             self.footprint[toe] = offset
 
-    def solve(self, clip, native_frames, tek_frames, root_lift=.10):
+    def solve(self, clip, native_frames, tek_frames, root_lift=.10, stride=None):
         donor = np.asarray(native_frames, dtype='f8')
         frames = np.array(tek_frames, dtype='f8', copy=True)
         native, at = heads(donor, self.native), heads(frames, self.tek)
@@ -174,6 +176,15 @@ class LegSolver:
                 root_floor = min(root_floor, float(bound.min()))
             share = min(travel_fraction(target-at[:,chain[0]], offset+travel, reach, root_floor)
                         for chain,target,offset,travel,reach in zip(self.chains, targets, offsets, sweeps, spans))
+            if stride is not None:
+                # A new sole bevel can change vertical reach. Preserve the measured ground travel in Z.
+                base_paths, sweep_paths = {}, {}
+                for chain, target, travel in zip(self.chains, targets, sweeps):
+                    _, _, ankle, toe, _ = chain
+                    base_paths[toe] = target[:, 2] + at[:, toe, 2] - at[:, ankle, 2]
+                    sweep_paths[toe] = travel[:, 2]
+                rows = self.footfalls[clip]
+                share = (stride - planted_travel(base_paths, rows)) / planted_travel(sweep_paths, rows)
         retained = []
         for chain, target, reach, travel, offset in zip(self.chains, targets, spans, sweeps, offsets):
             upper = chain[0]

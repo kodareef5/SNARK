@@ -1,37 +1,3 @@
-Tek Trike preview cook
-
-The scan-length bind uses a 2048 base and a 1024 normal. The preview took 128.8 seconds with four subpixel samples and four occlusion rays per sample. Its mirrored atlas covers 73.11%.
-
-The desktop downloads are 2,702,175 bytes on High and 1,928,106 bytes on Medium, including the coarser mips. The budgets are 3,500,000 and 2,000,000 bytes. The 64 range includes steps 1 through 64. Each higher range is one step.
-
-The final desktop pack kept both optical channels at zero on 7,471 near and 7,706 far metal samples across all ten mips. The cook also checked every protected zero in BC7 and ASTC. Every stored normal passed the gate after desktop BC5 decoding. The 512 and 256 normal candidates passed at q95. Their BC blocks cost fewer bytes.
-
-Bake measurements
-Mask 64: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 8: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 128: 4 blocks conditioned, 0.001% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 512: 53 blocks conditioned, 0.013% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 16: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 256: 13 blocks conditioned, 0.018% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 32: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 4: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 2: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Mask 1: 0 blocks conditioned, 0.000% glass and line weight removed; BC7 and ASTC stay inside the painted support.
-Dye-neutral grey 0.0581, default pigment error 0.25/255 per channel
-Normal 1024: 19.9% of blocks conditioned, mean change 2.825°, 95th percentile 19.078°
-Normal 512: 31.3% of blocks conditioned, mean change 4.652°, 95th percentile 26.847°
-Normal 256: 39.0% of blocks conditioned, mean change 6.179°, 95th percentile 31.477°
-Normal 128: 31.7% of blocks conditioned, mean change 5.674°, 95th percentile 30.277°
-Normal 64: 28.1% of blocks conditioned, mean change 4.890°, 95th percentile 29.341°
-Normal 32: 18.8% of blocks conditioned, mean change 2.859°, 95th percentile 19.159°
-Normal 16: 12.5% of blocks conditioned, mean change 2.003°, 95th percentile 12.252°
-Normal 8: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
-Normal 4: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
-Normal 2: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
-Normal 1: 0.0% of blocks conditioned, mean change 0.000°, 95th percentile 0.000°
-Atlas coverage 73.11%. Nearest fallback 5.32%.
-
-Cook ladder and stored ranges
 stored mask2 1 optical samples outside the paint: BC7 0, ASTC 0
 stored mask2 2 optical samples outside the paint: BC7 0, ASTC 0
 stored mask2 4 optical samples outside the paint: BC7 0, ASTC 0
@@ -43,70 +9,66 @@ stored mask2 128 optical samples outside the paint: BC7 0, ASTC 0
 stored mask2 256 optical samples outside the paint: BC7 0, ASTC 0
 stored mask2 512 optical samples outside the paint: BC7 0, ASTC 0
 stored normal 1 BC5 mean=0.0000deg over5=0.0000% pass
-stored normal 2 BC5 mean=0.1124deg over5=0.0000% pass
-stored normal 4 BC5 mean=0.4702deg over5=0.0000% pass
-stored normal 8 BC5 mean=1.1070deg over5=0.0000% pass
-stored normal 16 BC5 mean=1.1902deg over5=0.0000% pass
-stored normal 32 BC5 mean=1.4909deg over5=0.0977% pass
-stored normal 64 BC5 mean=1.4455deg over5=0.1221% pass
-stored normal 128 BC5 mean=1.4515deg over5=0.0977% pass
-stored normal 256 BC5 mean=1.0961deg over5=0.0534% pass
-stored normal 512 BC5 mean=0.9341deg over5=0.0481% pass
-stored normal 1024 AVIF+BC5 mean=1.4201deg over5=0.9886% pass
-base 64 blocks 5379 bytes
-base 128 blocks 15260 bytes
-base 256 blocks 57454 bytes
-base 512 blocks 222653 bytes
-base 1024 AVIF 488437 bytes
-base 2048 AVIF 774069 bytes
-mask 64 blocks 5031 bytes
-mask 128 blocks 13871 bytes
-mask 256 blocks 51157 bytes
-mask2 64 blocks 3940 bytes
-mask2 128 blocks 10772 bytes
-mask2 256 blocks 38700 bytes
-mask2 512 blocks 120016 bytes
-mro 64 blocks 5462 bytes
-mro 128 blocks 15807 bytes
-mro 256 blocks 60365 bytes
-normal 64 blocks 5475 bytes
-normal 128 blocks 15879 bytes
-normal 256 blocks 59773 bytes
-normal 512 blocks 225903 bytes
-normal 1024 AVIF 466536 bytes
-layer 64 blocks 4659 bytes
-layer 128 blocks 12748 bytes
-layer 256 AVIF 22829 bytes
-BC downloads: High 2702175 bytes, Medium 1928106 bytes
-base 2048 q60 388480 bytes PSNR=36.753dB miss
-base 2048 q75 596683 bytes PSNR=39.068dB miss
-base 2048 q85 774069 bytes PSNR=40.274dB pass
-base 2048 q95 1432852 bytes PSNR=42.510dB pass
-base 1024 q60 140528 bytes PSNR=34.562dB miss
-base 1024 q75 216639 bytes PSNR=37.006dB miss
-base 1024 q85 276920 bytes PSNR=38.306dB miss
-base 1024 q95 488437 bytes PSNR=40.538dB pass
-base 512 q60 48078 bytes PSNR=32.608dB miss
-base 512 q75 74710 bytes PSNR=35.383dB miss
-base 512 q85 94398 bytes PSNR=36.706dB miss
-base 512 q95 159739 bytes PSNR=38.723dB miss
-base 256 q60 14057 bytes PSNR=31.382dB miss
-base 256 q75 21853 bytes PSNR=33.981dB miss
-base 256 q85 27780 bytes PSNR=35.293dB miss
-base 256 q95 47582 bytes PSNR=37.606dB miss
-normal 1024 q60 231741 bytes mean=2.5635deg over5=12.5498% miss
-normal 1024 q75 367538 bytes mean=1.8496deg over5=3.9159% miss
-normal 1024 q85 466536 bytes mean=1.4201deg over5=0.9886% pass
-normal 1024 q95 749692 bytes mean=1.0755deg over5=0.4124% pass
-normal 512 q60 73589 bytes mean=3.1455deg over5=18.9842% miss
-normal 512 q75 117588 bytes mean=2.1235deg over5=4.9854% miss
-normal 512 q85 146785 bytes mean=1.6108deg over5=1.0468% miss
-normal 512 q95 227219 bytes mean=1.2507deg over5=0.2842% pass
-normal 256 q60 22676 bytes mean=3.6407deg over5=25.1938% miss
-normal 256 q75 35718 bytes mean=2.3921deg over5=6.5552% miss
-normal 256 q85 44173 bytes mean=1.8028deg over5=1.3351% miss
-normal 256 q95 66557 bytes mean=1.4197deg over5=0.2304% pass
-
-Commands from the repository root
-nice -n 20 ~/.venvs/snark-art/bin/python -I -B assets/source/core/creatures/scan_refit/bake.py tek_trike --quality preview
-nice -n 20 bun assets/source/core/creatures/scan_refit/cook.ts tek_trike --trials
+stored normal 2 BC5 mean=0.0000deg over5=0.0000% pass
+stored normal 4 BC5 mean=0.1966deg over5=0.0000% pass
+stored normal 8 BC5 mean=0.3173deg over5=0.0000% pass
+stored normal 16 BC5 mean=0.6443deg over5=0.0000% pass
+stored normal 32 BC5 mean=1.1429deg over5=0.0000% pass
+stored normal 64 BC5 mean=1.4018deg over5=0.0977% pass
+stored normal 128 BC5 mean=1.4972deg over5=0.0977% pass
+stored normal 256 BC5 mean=1.2189deg over5=0.0183% pass
+stored normal 512 BC5 mean=1.0444deg over5=0.0172% pass
+stored normal 1024 AVIF+BC5 mean=1.4988deg over5=0.7487% pass
+base 64 blocks 5314 bytes
+base 128 blocks 15201 bytes
+base 256 blocks 57611 bytes
+base 512 blocks 224343 bytes
+base 1024 AVIF 496679 bytes
+base 2048 AVIF 795583 bytes
+mask 64 blocks 5089 bytes
+mask 128 blocks 13956 bytes
+mask 256 blocks 51763 bytes
+mask2 64 blocks 3978 bytes
+mask2 128 blocks 10931 bytes
+mask2 256 blocks 39116 bytes
+mask2 512 blocks 123117 bytes
+mro 64 blocks 5404 bytes
+mro 128 blocks 15858 bytes
+mro 256 blocks 60913 bytes
+normal 64 blocks 5484 bytes
+normal 128 blocks 15873 bytes
+normal 256 blocks 60010 bytes
+normal 512 blocks 228154 bytes
+normal 1024 AVIF 495428 bytes
+layer 64 blocks 4618 bytes
+layer 128 blocks 12890 bytes
+layer 256 AVIF 23894 bytes
+BC downloads: High 2771207 bytes, Medium 1975624 bytes
+base 2048 q60 399857 bytes PSNR=36.892dB miss
+base 2048 q75 615153 bytes PSNR=39.242dB miss
+base 2048 q85 795583 bytes PSNR=40.502dB pass
+base 2048 q95 1449852 bytes PSNR=42.731dB pass
+base 1024 q60 144152 bytes PSNR=34.555dB miss
+base 1024 q75 224099 bytes PSNR=37.183dB miss
+base 1024 q85 285132 bytes PSNR=38.535dB miss
+base 1024 q95 496679 bytes PSNR=40.847dB pass
+base 512 q60 48985 bytes PSNR=32.641dB miss
+base 512 q75 76684 bytes PSNR=35.625dB miss
+base 512 q85 96724 bytes PSNR=37.040dB miss
+base 512 q95 160908 bytes PSNR=39.074dB miss
+base 256 q60 14104 bytes PSNR=31.489dB miss
+base 256 q75 22074 bytes PSNR=34.196dB miss
+base 256 q85 28049 bytes PSNR=35.641dB miss
+base 256 q95 47149 bytes PSNR=38.005dB miss
+normal 1024 q60 245271 bytes mean=2.6540deg over5=12.7007% miss
+normal 1024 q75 390682 bytes mean=1.9028deg over5=3.4578% miss
+normal 1024 q85 495428 bytes mean=1.4988deg over5=0.7487% pass
+normal 1024 q95 793235 bytes mean=1.1365deg over5=0.0958% pass
+normal 512 q60 80305 bytes mean=3.2868deg over5=20.3613% miss
+normal 512 q75 127311 bytes mean=2.1787deg over5=4.7138% miss
+normal 512 q85 158342 bytes mean=1.6961deg over5=0.8820% miss
+normal 512 q95 243120 bytes mean=1.3389deg over5=0.0954% pass
+normal 256 q60 24806 bytes mean=3.8014deg over5=27.0920% miss
+normal 256 q75 38696 bytes mean=2.4621deg over5=6.5933% miss
+normal 256 q85 47668 bytes mean=1.9261deg over5=1.4999% miss
+normal 256 q95 70655 bytes mean=1.5333deg over5=0.0885% miss

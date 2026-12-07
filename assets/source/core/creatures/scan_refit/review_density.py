@@ -13,9 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from bake import High, dot, interp, sample, unit
-from bake_paint import regions
-from source import read_glb
+from bake import dot, interp, sample, unit
+from fit import apply, matrices
 
 
 def density(body):
@@ -40,8 +39,8 @@ def visible(body, camera, fov, w, h):
     direction = unit(-back + np.tan(fov / 2) * (right * ((x - w / 2 + .5) * 2 / h)[:, :, None]
                                                  - up * ((y - h / 2 + .5) * 2 / h)[:, :, None]))
     mesh = body['points']
-    m = np.asarray(camera['matrices']).reshape(-1, 3, 4)[body['joints'][:, 0]]
-    drawn = np.einsum('nij,nj->ni', m[:, :, :3], mesh) + m[:, :, 3]
+    pose = np.asarray(camera['matrices']).reshape(-1, 3, 4)
+    drawn = apply(matrices(pose, body['joints'], body['weights']), mesh)
     scene = EmbreeScene()
     geometry = TriangleMesh(scene, drawn.astype('f4'), body['tri'])
     hits = scene.run(np.broadcast_to(eye, (w * h, 3)).astype('f4'), direction.reshape(-1, 3).astype('f4'), output=1)
@@ -53,31 +52,27 @@ def visible(body, camera, fov, w, h):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('species')
-    parser.add_argument('previous', type=Path)
+    parser.add_argument('previous', type=Path, help='previous species folder with its atlas and low0.npz')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
-    parser.add_argument('--scan-dir', type=Path, default=(Path(__file__).resolve().parents[5] / 'var/tek-scans'))
+    parser.add_argument('--previous-shots', type=Path)
     args = parser.parse_args()
     folder = HERE.parent / args.species
-    bones = np.load(folder / 'low0.npz')
-    plan = json.loads((folder / 'landmarks.json').read_text())
-    review = json.loads((args.scratch / 'review' / 'shots.json').read_text())
-    camera = next(s for s in review['shots'] if s['name'] == 'head')
-    high = High(np.load(args.scratch / 'high.npz'), read_glb(args.scan_dir / plan['source']),
-                json.loads((folder / 'paint.json').read_text()))
+    shots = args.scratch / 'review' / 'shots.json'
     w, h = 660, 435
-    valid, ids, bary = visible(bones, camera, review['fovY'], w, h)
-    p = interp(bones['points'][bones['tri'][ids]], bary)
-    n = unit(interp(np.load(args.scratch / 'frames.npz')['normals'][ids], bary))
-    hit, b = high.project(p, n)
-    uv = interp(high.uv[hit], b)
-    mask = regions(sample(high.images['base'], uv), sample(high.images['packed'], uv), dot(high.crystal[hit], b) > .5)
-    glass = mask[:, 3] > .4
-    body = (p[:, 2] < 1) & (p[:, 1] > 1)
     figure = Image.new('RGB', (w * 2, h + 120), '#122025')
     draw = ImageDraw.Draw(figure)
     font = ImageFont.load_default(size=19)
     caption = ImageFont.load_default(size=16)
-    for i, (label, archive) in enumerate([('Previous', np.load(args.previous)), ('Revised', bones)]):
+    for i, (label, path, view) in enumerate([('Previous', args.previous, args.previous_shots or shots), ('Revised', folder, shots)]):
+        archive = np.load(path / 'low0.npz')
+        review = json.loads(view.read_text())
+        camera = next(s for s in review['shots'] if s['name'] == 'head')
+        valid, ids, bary = visible(archive, camera, review['fovY'], w, h)
+        uv = interp(archive['uv'][ids], bary)
+        uv[:, 1] = 1 - uv[:, 1]
+        glass = sample(np.asarray(Image.open(path / 'tex' / 'body_mask2.png')), uv)[:, 0] > .25
+        p = interp(archive['points'][archive['tri'][ids]], bary)
+        body = (p[:, 2] < 1) & (p[:, 1] > 1)
         values = density(archive)[ids]
         gradient = np.clip(values / 400 * 255, 0, 255).astype('u1')
         colours = cv2.applyColorMap(gradient[:, None], cv2.COLORMAP_VIRIDIS)[:, 0, ::-1]

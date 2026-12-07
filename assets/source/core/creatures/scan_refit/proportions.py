@@ -121,7 +121,34 @@ def separate_packed_edges(low):
             raise ValueError('A casting edge needs more room on the packed position grid')
 
 
-def surfaces(plan, pose, scratch, out):
+def separate_components(low):
+    from scipy.sparse.csgraph import connected_components
+    from low import adjacency
+    p = low['points']
+    _, group = connected_components(adjacency(len(p), low['tri']), directed=False)
+    for _ in range(3):
+        step = np.ptp(p, axis=0).astype(float)/65534
+        centre = (p.max(0).astype(float)+p.min(0))*.5
+
+        def cells(x):
+            return np.floor((x-centre)/step+.5).astype('i4')
+        _, keys, count = np.unique(cells(p), axis=0, return_inverse=True, return_counts=True)
+        pairs = np.flatnonzero(count > 1)
+        changed = False
+        for key in pairs:
+            ids = np.flatnonzero(keys == key)
+            groups = np.unique(group[ids])
+            if len(groups) < 2 or not (cells(p[ids]) == cells(p[ids[0]])).all():
+                continue
+            # Identical bind locations on a hinge must decode to separate points for its two closed castings.
+            selected = groups[np.argmin(np.bincount(group)[groups])]
+            p[group == selected, 0] += 2.25*step[0]
+            changed = True
+        if not changed:
+            break
+
+
+def trial_surface(plan, pose, scratch, out):
     reference = scratch / 'proportions' / 'reference'
     with np.load(reference / 'high.npz') as file:
         old = dict(file)
@@ -153,10 +180,51 @@ def surfaces(plan, pose, scratch, out):
     print(f'Blanket depth {before:.4f} to {after:.4f} m. Round trip {error * 1000:.6f} mm.')
 
 
+def surfaces(folder, plan, rig, bind, pose, scratch, source, out):
+    from frill_fit import hold_outline
+    from joint_skin import append_joint_skin
+    from plate_ownership import finish_dorsal
+    from reduce_surface import reduce_surface
+    from standing_surface import close_castings, fit_standing, settle_assembly, standing_frame
+    reference = scratch/'proportions'/'reference'
+    with np.load(reference/'high.npz') as data:
+        survey = dict(data)
+    with np.load(reference/'low0.npz') as data:
+        registered = dict(data)
+    old_points, *_ = fit_high(survey['scan'], survey['scan_normals'], pose, survey['joints'], survey['weights'], {})
+    seed = move_low(registered, survey, old_points, pose)
+    assembly = standing_frame(plan, rig, bind, seed, reference)
+    high = fit_standing(plan, rig, bind, pose, survey, source, assembly, reference, seed)
+    config = json.loads((folder/'review.json').read_text())
+    views = dict(config, width=880, height=580, fovY=.56)
+    target = plan['castings']['assembly']['exteriorBudget']
+    low = reduce_surface(high, target, assembly, views)
+    previous = assembly
+    assembly = settle_assembly(plan, rig, bind, low, assembly, reference)
+    if np.abs(assembly-previous).max() > .0001:
+        low = reduce_surface(high, target, assembly, views)
+        assembly = settle_assembly(plan, rig, bind, low, assembly, reference)
+    if 'dorsal' in plan['castings']:
+        finish_dorsal(high, assembly, plan, source)
+    high['assembly_pose'] = assembly
+    low = close_castings(high, low, registered, survey, plan, assembly)
+    hold_outline(high, low, plan.get('outlineWitnesses', []))
+    low = append_joint_skin(low, high, assembly, plan, bind)
+    separate_components(low)
+    separate_packed_edges(low)
+    if len(low['tri']) > plan['castings']['assembly']['closeBudget']:
+        raise ValueError('The assembled castings exceed the close triangle budget')
+    error = round_trip(high)
+    np.savez(out/'high.npz', **high)
+    np.savez_compressed(out/'low0.npz', **low)
+    print(f"{len(low['tri'])} triangles. Round trip {1000*error:.6f} mm.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('species')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
+    parser.add_argument('--scan-dir', type=Path, default=(Path(__file__).resolve().parents[5] / 'var/tek-scans'))
     parser.add_argument('--legs', choices=['scan', 'native'], help='build a trial in scratch')
     parser.add_argument('--bind-only', action='store_true')
     args = parser.parse_args()
@@ -174,7 +242,10 @@ def main():
         ',\n  "legScale": ' + str(bind['legScale']) + '\n}\n')
     (out / 'lengths.json').write_text(json.dumps(rows, indent=2) + '\n')
     if not args.bind_only:
-        surfaces(plan, pose, args.scratch, out)
+        if legs == 'native':
+            trial_surface(plan, pose, args.scratch, out)
+        else:
+            surfaces(folder, plan, rig, bind, pose, args.scratch, args.scan_dir/plan['source'], out)
         if not args.legs:
             for name in ('bind.json', 'low0.npz'):
                 shutil.copyfile(out / name, folder / name)

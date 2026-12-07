@@ -84,7 +84,8 @@ const poses = plan.shots.map(shot => {
   writeBones(turns, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
   return { ...shot, matrices: Array.from(turns) };
 });
-writeFileSync(join(output, "shots.json"), JSON.stringify({ width, height, background, fovY, shots: poses }));
+writeFileSync(join(output, "shots.json"), JSON.stringify({ width, height, background, fovY,
+  rig: { names: rig.names, parent: Array.from(rig.parent) }, shots: poses }));
 if (process.argv.includes("--cameras")) process.exit(0);
 
 function makeView(pack: Pack, owner: Asset, parts: number[], maps?: Map<TextureRole, Uint8Array[]>, backdrop: readonly [number, number, number] = background): ModelView {

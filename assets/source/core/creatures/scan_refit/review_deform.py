@@ -11,6 +11,8 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from fit import apply, matrices
+from frill_fit import straightened_reference
+from proportions import leg, skeleton
 from source import read_glb
 
 
@@ -42,6 +44,30 @@ def sheet(path, rows, bounds):
     frame.save(path, quality=94, subsampling=0)
 
 
+def leg_alternative(plan, native, chosen, other, points, joints, weights):
+    old = np.asarray(chosen['heads'])
+    target = np.asarray(other['heads'])
+    donor = np.asarray(native['rest']).reshape(-1, 3)
+    names = native['names']
+    segments = plan['segments'] | plan['witnesses']
+    change = np.broadcast_to(np.eye(4)[:3], (len(names), 3, 4)).copy()
+    for i, name in enumerate(names):
+        if not leg(name):
+            continue
+        _, _, end = segments[name]
+        tip = donor[names.index(end)] if isinstance(end, str) else np.array(end)
+        direction = tip - donor[i]
+        axis = direction / np.linalg.norm(direction)
+        scale = other['ratios'][i] / chosen['ratios'][i]
+        change[i, :, :3] += (scale-1)*np.outer(axis, axis)
+        change[i, :, 3] = target[i] - change[i, :, :3] @ old[i]
+    surface = np.empty_like(points)
+    for start in range(0, len(points), 32768):
+        sl = slice(start, start + 32768)
+        surface[sl] = apply(matrices(change, joints[sl], weights[sl]), points[sl])
+    return surface
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('species')
@@ -51,15 +77,20 @@ def main():
     folder = HERE.parent / args.species
     plan = json.loads((folder / 'landmarks.json').read_text())
     work = args.scratch / 'proportions'
-    chosen = work / plan['legLengths']
+    native = json.loads((work / 'reference' / plan['family'] / 'rig.json').read_text())
+    chosen, lengths, _ = skeleton(plan, native, plan['legLengths'])
     with np.load(args.scratch / 'high.npz') as high:
         fit = high['points']
         joints, weights = high['joints'], high['weights']
         bones = high['bones']
-        scan = read_glb(args.scan_dir / plan['source'])['points'] @ np.asarray(plan['axes']).T
-        scan = scan * high['scale'] + high['offset']
-    shots = json.loads((args.scratch / 'review' / 'shots.json').read_text())['shots']
-    idle = next(shot for shot in shots if shot['name'] == 'profile')
+        source = read_glb(args.scan_dir / plan['source'])
+        axes = np.asarray(plan['axes'], 'f4')
+        scan = (source['points'] @ axes.T * high['scale'] + high['offset']).astype('f4')
+        original_size = np.ptp(scan, axis=0)[[2, 1]]
+        packed = json.loads((args.scratch / 'review' / 'shots.json').read_text())
+        scan, _ = straightened_reference(plan, packed['rig'], scan, source['normals'] @ axes.T,
+                                         joints, weights, high['scale'], high['offset'])
+    idle = next(shot for shot in packed['shots'] if shot['name'] == 'profile')
     pose = np.asarray(idle['matrices']).reshape(-1, 3, 4)
     standing = np.empty_like(fit)
     for start in range(0, len(fit), 32768):
@@ -67,11 +98,8 @@ def main():
         standing[sl] = apply(matrices(pose, joints[sl], weights[sl]), fit[sl])
     alternatives = {plan['legLengths']: fit}
     for name in {'native', 'scan'} - alternatives.keys():
-        trial = work / name / 'high.npz'
-        if trial.is_file():
-            with np.load(trial) as high:
-                alternatives[name] = high['points']
-    lengths = json.loads((chosen / 'lengths.json').read_text())
+        trial, _, _ = skeleton(plan, native, name)
+        alternatives[name] = leg_alternative(plan, native, chosen, trial, fit, joints, weights)
     ratios = {row['bone']: row['ratio'] for row in lengths}
     ratio = np.array([ratios[str(name)] for name in bones])
     dominant = joints[np.arange(len(fit)), weights.argmax(1)]
@@ -82,8 +110,8 @@ def main():
     frame = bounds[:, 0].min(axis=0) - .3, bounds[:, 1].max(axis=0) + .3
     out = folder / 'ref/review'
     sheet(out / 'deform.jpg', [
-        ('Generated scan     ·     1 m grid', scan, 90),
-        (f"Tek idle     ·     frame {idle['frame']}", standing, 90),
+        ('Scan with head turn removed     ·     1 m grid', scan, 90),
+        (f"Fitted high     ·     packed idle frame {idle['frame']}", standing, 90),
         ('Bone length against scan     ·     red longer, blue shorter     ·     full colour at 40%', standing, heat),
     ], frame)
     if len(alternatives) == 2:
@@ -91,7 +119,15 @@ def main():
             ('Scan leg lengths     ·     bind pose     ·     1 m grid', alternatives['scan'], 90),
             ('Native leg lengths     ·     bind pose     ·     same height and scale', alternatives['native'], 90),
         ], frame)
-    for name, points in [('Generated scan', scan), ('Packed idle', standing), *alternatives.items()]:
+    print(f'Original scan {original_size[0]:.3f} m long, {original_size[1]:.3f} m high')
+    rendered = [('Scan with head turn removed', scan), ('Fitted high at packed idle', standing)]
+    pack = args.scratch / 'review'
+    if (pack / 'rest.f32').exists():
+        p = np.fromfile(pack / 'rest.f32', 'f4').reshape(-1, 3)
+        j = np.fromfile(pack / 'joints.u8', 'u1').reshape(-1, 4)
+        w = np.fromfile(pack / 'weights.f32', 'f4').reshape(-1, 4)
+        rendered.append(('Packed level 0 at idle', apply(matrices(pose, j, w), p)))
+    for name, points in [*rendered, *alternatives.items()]:
         length, height = np.ptp(points, axis=0)[[2, 1]]
         print(f'{name} {length:.3f} m long, {height:.3f} m high')
 

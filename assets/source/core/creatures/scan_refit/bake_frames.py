@@ -14,7 +14,8 @@ def frames(path, destination):
     mesh.from_pydata(points.tolist(), [], tri.tolist(), shade_flat=False)
     layer = mesh.uv_layers.new(name='Surface')
     layer.data.foreach_set('uv', uv.astype('f4').ravel())
-    mesh.normals_split_custom_set_from_vertices(source['normals'].tolist())
+    normals = mesh.attributes.new('custom_normal', 'FLOAT_VECTOR', 'POINT')
+    normals.data.foreach_set('vector', source['normals'].astype('f4').ravel())
     mesh.update()
     mesh.calc_tangents(uvmap='Surface')
 

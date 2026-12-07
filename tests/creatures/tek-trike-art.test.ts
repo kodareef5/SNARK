@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { nearestTriangle } from "../../client/core/assets/look.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { Characters, writeBones } from "../../client/core/render/characters.ts";
 import { BONE_FLOATS, FramePacket, InstanceWriter } from "../../client/core/render/packet.ts";
@@ -118,10 +119,13 @@ artTest("the client streams separate tracks and draws the base saddle on the Tek
   expect(drawn.sort()).toEqual(["core:saddle_trike/worn", "core:tek_trike"]);
 });
 
-artTest("the idle tail matches the scan and the skull keeps its offset while walking", async () => {
+artTest("the idle matches the straightened scan and the skull adds only pitch", async () => {
   const { rig, owner } = body;
   const file = new URL("../../assets/source/core/creatures/tek_trike/landmarks.json", import.meta.url);
   const plan = await Bun.file(file).json();
+  for (const [gait, stride] of Object.entries<number>(plan.posture.strides)) {
+    expect(rig.strides.get(gait)).toBeCloseTo(stride, 4);
+  }
   const { tail_2: a, tail_3: b, skull, bill } = plan.landmarks;
   const pitch = (dy: number, dz: number) => Math.atan2(dy, Math.abs(dz)) * 180 / Math.PI;
   sampleClip(rig.clips.get("idle")!, 0, rig.a);
@@ -132,9 +136,8 @@ artTest("the idle tail matches the scan and the skull keeps its offset while wal
   const axis = (plan.segments.skull[2] as number[]).map((v, i) => v - native[3 * joint + i]!);
   const head = new Float64Array(3);
   quatRotate(rig.solved.rot, joint * 4, axis[0]!, axis[1]!, axis[2]!, head, 0);
-  for (const i of [0, 1]) {
-    expect(Math.abs(pitch(head[i]!, head[2]!) - pitch(bill[i] - skull[i], bill[2] - skull[2]))).toBeLessThan(.5);
-  }
+  const horizontal = Math.hypot(bill[0] - skull[0], bill[2] - skull[2]);
+  expect(Math.abs(pitch(head[1]!, Math.hypot(head[0]!, head[2]!)) - pitch(bill[1] - skull[1], horizontal))).toBeLessThan(.5);
   const localBias = (clip: string, frame: number) => {
     const i = (frame * rig.bones + rig.names.indexOf("skull")) * 4;
     const original = owner.clips.clips[owner.clips.index.get("core:trike/" + clip)!]!.rot.slice(i, i + 4);
@@ -145,6 +148,7 @@ artTest("the idle tail matches the scan and the skull keeps its offset while wal
   };
   const idle = localBias("idle", 0), walk = localBias("walk", 10);
   expect(Math.abs(idle[0]!)).toBeGreaterThan(.01);
+  expect(Math.hypot(idle[1]!, idle[2]!)).toBeLessThan(.0002);
   expect(Math.hypot(...walk.map((v, i) => v - idle[i]!))).toBeLessThan(.001);
 });
 
@@ -265,7 +269,7 @@ artTest("the far body carries the two brows, the nose horn, the frill and tail t
 
 artTest("the cheek insert stays with the skull when the foreleg folds", () => {
   const { mesh, rig } = body, fine = mesh.lods[0]!;
-  const cheek = [-.78991, 1.50256, 1.25433];
+  const cheek = [-.78639, 1.65109, 1.25451];
   let nearest = Infinity, face = 0;
   for (let i = 0; i < fine.indices.length; i += 3) {
     const distance = Math.hypot(...cheek.map((at, axis) => {
@@ -294,15 +298,47 @@ artTest("the normal cook reads its independently softened mips", async () => {
   }
 });
 
+artTest("the centre pane and its two crests follow the scan in the packed bind", async () => {
+  const file = new URL("../../assets/source/core/creatures/tek_trike/landmarks.json", import.meta.url);
+  const { frillProbes } = await Bun.file(file).json();
+  for (const origin of frillProbes.origins) {
+    const lod = body.mesh.lods[0]!, d = frillProbes.direction, distance = new Float64Array(1);
+    nearestTriangle(lod.positions, lod.indices, origin[0], origin[1], origin[2], d[0], d[1], d[2], distance);
+    expect(Math.abs(distance[0]! - frillProbes.scanDistance)).toBeLessThan(.01);
+  }
+});
+
+artTest("the hip overlap and wrist close against the scan at mid-stride", () => {
+  const { rig, mesh } = body, fine = mesh.lods[0]!;
+  sampleClip(rig.clips.get("walk")!, 9, rig.a);
+  solve(rig, rig.a, rig.solved);
+  const matrices = new Float32Array(rig.bones * BONE_FLOATS);
+  writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
+  const points = new Float64Array(fine.positions.length);
+  skin(fine, matrices, points);
+  // Each ray starts 25 cm from the scanned joint surface.
+  const rays = [
+    [.554525, 1.303002, -2.398531, -.790082, -.156000, -.592819],
+    [.725628, 1.268875, -2.488030, -.969778, -.119209, -.212886],
+    [-.746641, .657321, .907863, -.918993, -.213987, -.331151],
+  ] as const;
+  for (const [x, y, z, dx, dy, dz] of rays) {
+    const hit = new Float64Array(1);
+    nearestTriangle(points, fine.indices, x, y, z, dx, dy, dz, hit);
+    expect(Math.abs(hit[0]! - .25)).toBeLessThan(.03);
+  }
+});
+
 artTest("the frill's metal rims stay outside the glass at every mip", async () => {
   const dir = fileURLToPath(new URL("../../assets/source/core/creatures/tek_trike/", import.meta.url));
   const [asset] = await findAssets(dir);
   const material = materialsOf(asset!).find(m => m.name === "body")!;
   const mips = mipsOf(material, "mask2", 512);
-  // These points mark the upper notch, the lower rim and the silver tab on the far casting.
+  // Source rays mark the upper centre notch, the diagonal rim and the silver tab.
+  const metal = [[.418819, .330309], [.857765, .873198], [.050716, .925603]] as const;
   for (const [level, rgba] of mips.entries()) {
     const side = 2 ** level;
-    for (const [u, v] of [[.337867, .678060], [.336202, .746146], [.29627126, .62526990]] as const) {
+    for (const [u, v] of metal) {
       const x = Math.floor(u * side - .5), y = Math.floor(v * side - .5);
       for (const row of [y, y + 1]) for (const col of [x, x + 1]) {
         const i = 4 * (((row + side) % side) * side + (col + side) % side);
@@ -312,6 +348,6 @@ artTest("the frill's metal rims stay outside the glass at every mip", async () =
     }
   }
   const at = (u: number, v: number) => 4 * (Math.floor(v * 512) * 512 + Math.floor(u * 512));
-  expect(mips.at(-1)![at(.952828, .106094)]).toBeGreaterThan(128);
-  expect(mips.at(-1)![at(.248903, .788077) + 1]).toBeGreaterThan(128);
+  expect(mips.at(-1)![at(.821498, .857222)]).toBeGreaterThan(128);
+  expect(mips.at(-1)![at(.854250, .922717) + 1]).toBeGreaterThan(128);
 });

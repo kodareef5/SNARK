@@ -1,0 +1,426 @@
+{
+  "resolution": [
+    880,
+    580
+  ],
+  "silhouette": "symmetric difference divided by high foreground area",
+  "holes": "4-connected enclosed low background over high skin, excluding shared openings",
+  "distances": "signed point-to-triangle distance in millimetres, positive outside by three ray parities",
+  "slivers": "edge at least 50 mm and at least ten times the shortest altitude",
+  "before": {
+    "views": {
+      "profile": {
+        "highPixels": 89804,
+        "missingPixels": 1531,
+        "addedPixels": 1504,
+        "symmetricPercent": 3.3796,
+        "highEnclosedBackground": 708,
+        "lowEnclosedBackground": 694,
+        "holePixels": 10,
+        "sharedOpeningContourPixels": 30,
+        "holesByHighBone": {
+          "chest": 1,
+          "front_upper_l": 5,
+          "skull": 1,
+          "horn_l": 1,
+          "jaw": 2
+        },
+        "holeDepthIntoOutlinePixels": 20.62,
+        "visibleCapPixels": 10364,
+        "visibleJointLinerPixels": 0,
+        "depthMedianMM": 7.83,
+        "depthP95MM": 318.23,
+        "depthOver20mm": 28822,
+        "worstBonesOver20mm": {
+          "front_upper_l": 5537,
+          "pelvis": 5130,
+          "back_upper_l": 4391,
+          "chest": 3742,
+          "frill_r": 1387,
+          "tail_1": 1352
+        },
+        "worstBoneP95MM": {
+          "frill_r": 783.96,
+          "jaw": 727.42,
+          "skull": 518.2,
+          "front_upper_l": 435.54,
+          "chest": 373.19,
+          "neck": 348.52
+        },
+        "cropCapPixels": 9244,
+        "cropJointLinerPixels": 0,
+        "cropHolePixels": 6,
+        "cropRecessOver20mm": 11662,
+        "cropRecessOver100mm": 6734,
+        "modelViewMaskDisagreementPixels": 0,
+        "cropDarkCapPixels": 2201,
+        "cropMedianCapLuma": 55.51,
+        "cropMedianSkinLuma": 78.36
+      },
+      "quarter": {
+        "highPixels": 90481,
+        "missingPixels": 2375,
+        "addedPixels": 2041,
+        "symmetricPercent": 4.8806,
+        "highEnclosedBackground": 3,
+        "lowEnclosedBackground": 4,
+        "holePixels": 4,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {
+          "horn_l": 1,
+          "back_upper_l": 1,
+          "back_lower_l": 1,
+          "back_toes_l": 1
+        },
+        "holeDepthIntoOutlinePixels": 4.12,
+        "visibleCapPixels": 6138,
+        "visibleJointLinerPixels": 0,
+        "depthMedianMM": 6.06,
+        "depthP95MM": 269.46,
+        "depthOver20mm": 22852,
+        "worstBonesOver20mm": {
+          "front_upper_l": 4090,
+          "pelvis": 3811,
+          "back_upper_l": 2974,
+          "chest": 2860,
+          "front_lower_r": 1382,
+          "front_toes_r": 968
+        },
+        "worstBoneP95MM": {
+          "back_foot_r": 2993.84,
+          "neck": 937.24,
+          "front_upper_l": 919.25,
+          "tail_1": 457.06,
+          "pelvis": 442.52,
+          "chest": 386.32
+        },
+        "modelViewMaskDisagreementPixels": 0
+      },
+      "below": {
+        "highPixels": 87416,
+        "missingPixels": 1402,
+        "addedPixels": 1763,
+        "symmetricPercent": 3.6206,
+        "highEnclosedBackground": 3,
+        "lowEnclosedBackground": 6,
+        "holePixels": 4,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {
+          "skull": 2,
+          "back_upper_r": 1,
+          "back_lower_r": 1
+        },
+        "holeDepthIntoOutlinePixels": 3.16,
+        "visibleCapPixels": 9589,
+        "visibleJointLinerPixels": 0,
+        "depthMedianMM": 9.32,
+        "depthP95MM": 272.72,
+        "depthOver20mm": 28955,
+        "worstBonesOver20mm": {
+          "pelvis": 5785,
+          "chest": 2503,
+          "front_upper_l": 1998,
+          "back_upper_r": 1859,
+          "front_upper_r": 1830,
+          "tail_1": 1813
+        },
+        "worstBoneP95MM": {
+          "pelvis": 649.0,
+          "front_upper_l": 641.16,
+          "front_upper_r": 629.11,
+          "frill_l": 483.72,
+          "back_upper_l": 425.62,
+          "chest": 422.97
+        }
+      },
+      "walk": {
+        "clip": "walk",
+        "frame": 9,
+        "highPixels": 102285,
+        "missingPixels": 3184,
+        "addedPixels": 1680,
+        "symmetricPercent": 4.7553,
+        "highEnclosedBackground": 2,
+        "lowEnclosedBackground": 4,
+        "holePixels": 4,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {
+          "horn_l": 1,
+          "horn_r": 3
+        },
+        "holeDepthIntoOutlinePixels": 7.62,
+        "visibleCapPixels": 10504,
+        "visibleJointLinerPixels": 0,
+        "depthMedianMM": 7.23,
+        "depthP95MM": 256.34,
+        "depthOver20mm": 30212,
+        "worstBonesOver20mm": {
+          "front_upper_l": 5870,
+          "pelvis": 5306,
+          "back_upper_l": 4102,
+          "chest": 3782,
+          "tail_1": 2167,
+          "back_lower_l": 1116
+        },
+        "worstBoneP95MM": {
+          "front_lower_r": 1365.61,
+          "neck": 740.37,
+          "pelvis": 449.02,
+          "chest": 330.44,
+          "tail_1": 327.23,
+          "front_upper_l": 321.53
+        }
+      },
+      "walk-profile": {
+        "clip": "walk",
+        "frame": 9,
+        "highPixels": 90092,
+        "missingPixels": 1830,
+        "addedPixels": 1536,
+        "symmetricPercent": 3.7362,
+        "highEnclosedBackground": 759,
+        "lowEnclosedBackground": 966,
+        "holePixels": 224,
+        "sharedOpeningContourPixels": 35,
+        "holesByHighBone": {
+          "chest": 2,
+          "front_upper_l": 1,
+          "back_upper_l": 70,
+          "back_toes_l": 1,
+          "tail_1": 150
+        },
+        "holeDepthIntoOutlinePixels": 51.86,
+        "visibleCapPixels": 10846,
+        "visibleJointLinerPixels": 0,
+        "depthMedianMM": 8.24,
+        "depthP95MM": 307.3,
+        "depthOver20mm": 29324,
+        "worstBonesOver20mm": {
+          "front_upper_l": 5412,
+          "pelvis": 4580,
+          "back_upper_l": 4151,
+          "chest": 3353,
+          "tail_1": 2604,
+          "frill_r": 1348
+        },
+        "worstBoneP95MM": {
+          "frill_r": 775.79,
+          "jaw": 716.94,
+          "skull": 533.08,
+          "tail_1": 461.5,
+          "front_upper_l": 357.41,
+          "chest": 349.9
+        },
+        "cropCapPixels": 9685,
+        "cropJointLinerPixels": 0,
+        "cropHolePixels": 223,
+        "cropRecessOver20mm": 12873,
+        "cropRecessOver100mm": 6937
+      }
+    },
+    "slivers": {
+      "tested": 4212,
+      "over10mm": 1948,
+      "unresolved": 0,
+      "worstOutsideMM": 258.62,
+      "upperMM": 259.154
+    },
+    "packSha256": "ad89c67a8bf24f495a1858a312a8067a0e9162cfa7965e5e3ad7887c1386322f"
+  },
+  "after": {
+    "views": {
+      "profile": {
+        "highPixels": 88441,
+        "missingPixels": 426,
+        "addedPixels": 139,
+        "symmetricPercent": 0.6388,
+        "highEnclosedBackground": 3,
+        "lowEnclosedBackground": 3,
+        "holePixels": 0,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {},
+        "holeDepthIntoOutlinePixels": 0.0,
+        "visibleCapPixels": 297,
+        "visibleJointLinerPixels": 250,
+        "depthMedianMM": 3.32,
+        "depthP95MM": 15.6,
+        "depthOver20mm": 2921,
+        "worstBonesOver20mm": {
+          "chest": 540,
+          "back_upper_l": 309,
+          "frill_l": 264,
+          "front_upper_l": 242,
+          "tail_2": 225,
+          "front_lower_l": 172
+        },
+        "worstBoneP95MM": {
+          "front_lower_r": 39.26,
+          "horn_r": 25.31,
+          "front_toes_r": 24.27,
+          "front_toes_l": 23.78,
+          "tail_tip": 23.52,
+          "tail_3": 22.41
+        },
+        "cropCapPixels": 188,
+        "cropJointLinerPixels": 250,
+        "cropHolePixels": 0,
+        "cropRecessOver20mm": 1221,
+        "cropRecessOver100mm": 214,
+        "modelViewMaskDisagreementPixels": 0,
+        "cropDarkCapPixels": 13,
+        "cropMedianCapLuma": 64.61,
+        "cropMedianSkinLuma": 79.2
+      },
+      "quarter": {
+        "highPixels": 90076,
+        "missingPixels": 457,
+        "addedPixels": 107,
+        "symmetricPercent": 0.6261,
+        "highEnclosedBackground": 0,
+        "lowEnclosedBackground": 0,
+        "holePixels": 0,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {},
+        "holeDepthIntoOutlinePixels": 0.0,
+        "visibleCapPixels": 300,
+        "visibleJointLinerPixels": 67,
+        "depthMedianMM": 2.9,
+        "depthP95MM": 17.04,
+        "depthOver20mm": 3551,
+        "worstBonesOver20mm": {
+          "chest": 509,
+          "horn_l": 332,
+          "back_upper_l": 292,
+          "frill_l": 274,
+          "skull": 269,
+          "tail_2": 244
+        },
+        "worstBoneP95MM": {
+          "tail_3": 57.45,
+          "tail_1": 34.94,
+          "neck": 34.76,
+          "tail_tip": 33.55,
+          "tail_2": 33.06,
+          "horn_l": 30.97
+        },
+        "modelViewMaskDisagreementPixels": 0
+      },
+      "below": {
+        "highPixels": 88027,
+        "missingPixels": 443,
+        "addedPixels": 108,
+        "symmetricPercent": 0.6259,
+        "highEnclosedBackground": 8,
+        "lowEnclosedBackground": 0,
+        "holePixels": 0,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {},
+        "holeDepthIntoOutlinePixels": 0.0,
+        "visibleCapPixels": 244,
+        "visibleJointLinerPixels": 101,
+        "depthMedianMM": 3.66,
+        "depthP95MM": 14.21,
+        "depthOver20mm": 2146,
+        "worstBonesOver20mm": {
+          "back_upper_r": 199,
+          "front_toes_l": 178,
+          "chest": 175,
+          "skull": 138,
+          "back_toes_l": 121,
+          "back_upper_l": 118
+        },
+        "worstBoneP95MM": {
+          "back_upper_r": 22.61,
+          "frill_l": 19.3,
+          "front_upper_r": 17.98,
+          "back_upper_l": 17.11,
+          "front_lower_r": 16.88,
+          "tail_3": 16.71
+        }
+      },
+      "walk": {
+        "clip": "walk",
+        "frame": 9,
+        "highPixels": 101674,
+        "missingPixels": 561,
+        "addedPixels": 307,
+        "symmetricPercent": 0.8537,
+        "highEnclosedBackground": 1,
+        "lowEnclosedBackground": 0,
+        "holePixels": 0,
+        "sharedOpeningContourPixels": 0,
+        "holesByHighBone": {},
+        "holeDepthIntoOutlinePixels": 0.0,
+        "visibleCapPixels": 3380,
+        "visibleJointLinerPixels": 1998,
+        "depthMedianMM": 3.64,
+        "depthP95MM": 77.58,
+        "depthOver20mm": 12280,
+        "worstBonesOver20mm": {
+          "back_upper_l": 3304,
+          "front_upper_l": 2871,
+          "chest": 1661,
+          "tail_1": 1034,
+          "tail_2": 582,
+          "front_lower_l": 441
+        },
+        "worstBoneP95MM": {
+          "neck": 250.55,
+          "back_upper_l": 191.25,
+          "tail_1": 145.36,
+          "front_upper_l": 143.12,
+          "tail_2": 75.4,
+          "horn_r": 54.41
+        }
+      },
+      "walk-profile": {
+        "clip": "walk",
+        "frame": 9,
+        "highPixels": 89315,
+        "missingPixels": 465,
+        "addedPixels": 374,
+        "symmetricPercent": 0.9394,
+        "highEnclosedBackground": 67,
+        "lowEnclosedBackground": 72,
+        "holePixels": 0,
+        "sharedOpeningContourPixels": 10,
+        "holesByHighBone": {},
+        "holeDepthIntoOutlinePixels": 0.0,
+        "visibleCapPixels": 2844,
+        "visibleJointLinerPixels": 3294,
+        "depthMedianMM": 4.1,
+        "depthP95MM": 86.97,
+        "depthOver20mm": 12433,
+        "worstBonesOver20mm": {
+          "back_upper_l": 3127,
+          "front_upper_l": 2916,
+          "chest": 1519,
+          "tail_1": 1355,
+          "tail_2": 702,
+          "frill_l": 438
+        },
+        "worstBoneP95MM": {
+          "back_upper_r": 1032.31,
+          "neck": 238.24,
+          "back_upper_l": 154.22,
+          "front_upper_l": 128.17,
+          "tail_1": 121.35,
+          "back_lower_r": 90.1
+        },
+        "cropCapPixels": 2474,
+        "cropJointLinerPixels": 3063,
+        "cropHolePixels": 0,
+        "cropRecessOver20mm": 5660,
+        "cropRecessOver100mm": 1750
+      }
+    },
+    "slivers": {
+      "tested": 1856,
+      "over10mm": 0,
+      "unresolved": 0,
+      "worstOutsideMM": 8.713,
+      "upperMM": 9.63
+    },
+    "packSha256": "603225a2eee7a8d2e86a8a98c1dbfef78fc472ddede26ac3396b8bcdf954d00c"
+  }
+}

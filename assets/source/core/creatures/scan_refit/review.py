@@ -47,12 +47,14 @@ def together(path, config):
     plan = json.loads((path / 'shots.json').read_text())
     size = plan['width'], plan['height']
     background = tuple(int(round(c * 255)) for c in plan['background'])
+    placed = json.loads((path / 'placement.json').read_text())
+    scan_label = 'Scan with head turn removed' if placed.get('headTurnRemoved') else 'Original scan pose'
     for shot in plan['shots']:
         name = shot['name']
         high = Image.open(path / (name + '-high.png')).convert('RGBA')
         reference = Image.new('RGB', size, background)
         reference.paste(high, mask=high.getchannel('A'))
-        origin = 'Original scan pose' if name in ('profile', 'quarter', 'head') else 'Fitted high mesh'
+        origin = scan_label if name in ('profile', 'quarter', 'head', 'frill-side', 'frill-above') else 'Fitted high mesh'
         pair(path / (name + '.jpg'), reference, raster(path, name, size),
              (origin + '   /   Blender', f"Desktop BC   /   {name.capitalize()}   /   {shot['clip']} frame {shot['frame']}"))
         if shot.get('frames'):
@@ -60,6 +62,12 @@ def together(path, config):
     for name in config['glassShots']:
         pair(path / ('glass-' + name + '.jpg'), raster(path, 'day-' + name, size), raster(path, 'night-' + name, size),
              ('Day   /   12:00', 'Night   /   00:00'))
+    if all((path / (name + '.jpg')).exists() for name in ('frill-side', 'frill-above')):
+        with Image.open(path / 'frill-side.jpg') as side, Image.open(path / 'frill-above.jpg') as above:
+            sheet = Image.new('RGB', (side.width, side.height + above.height))
+            sheet.paste(side, (0, 0))
+            sheet.paste(above, (0, side.height))
+            sheet.save(path / 'frill-views.jpg', quality=95, subsampling=0)
 
 
 def differences(reference, candidate):
@@ -134,7 +142,7 @@ def main():
     if args.only in (None, 'high'):
         plan = json.loads((directory / 'landmarks.json').read_text())
         with np.load(scratch / 'high.npz') as high:
-            placement = dict(scale=float(high['scale']), offset=high['offset'].tolist())
+            placement = dict(scale=float(high['scale']), offset=high['offset'].tolist(), headTurnRemoved=bool(plan.get('posture')))
         (review / 'placement.json').write_text(json.dumps(placement))
         subprocess.run(['blender', '-b', '-t', '4', '--factory-startup', '--python-exit-code', '1',
                         '--python', str(HERE / 'review_blender.py'), '--', str(scratch),
