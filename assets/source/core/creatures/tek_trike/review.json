@@ -8,6 +8,25 @@
   "densityPanes": {"Centre pane (scan survey)": 4, "Upper side pane (scan survey)": 6, "Lower side pane (scan survey)": 7},
   "bodyCrop": [290, 150, 650, 365],
   "belowAngle": -86,
+  "dyes": {
+    "sets": {
+      "Crimson": ["7a1418", "d4a84a", "161414", "b01020", "ff4a20", "302a2a"],
+      "Royal": ["c9a43a", "f0f0f0", "2a1440", "7a2ab0", "d040ff", "3a2a4a"],
+      "Toxic": ["1c1c1c", "4a5a3a", "0c0c0c", "2a9a2a", "7aff3a", "2a2a2a"],
+      "Arctic": ["e8eef2", "7a9ab8", "3a4a5a", "2a5ad0", "a0e0ff", "5a6a7a"]
+    },
+    "nightSet": "Toxic",
+    "cameras": {
+      "front": {"around":40,"above":12,"centre":[0,1.62,-0.30],"distance":11.2},
+      "above": {"around":120,"above":48,"centre":[0,1.58,-0.55],"distance":13.2},
+      "rear": {"around":145,"above":13,"centre":[0,1.70,-0.15],"distance":12.2},
+      "leg": {"around":73,"above":3,"centre":[0.54,1.24,0.70],"distance":5.5}
+    },
+    "nightProbes": {
+      "front": { "lower legs": [0, 298, 720, 480] },
+      "leg": { "near leg lens": [378, 265, 439, 317], "shin strip": [257, 336, 302, 384], "flank strips": [485, 120, 550, 232] }
+    }
+  },
   "shots": [
     {"name":"profile","clip":"idle","frame":0,"around":88,"above":5,"centre":[0,1.62,-0.35],"distance":12.5},
     {"name":"quarter","clip":"idle","frame":0,"around":42,"above":12,"centre":[0,1.63,-0.30],"distance":12.0},

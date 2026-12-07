@@ -19,19 +19,20 @@ stored normal 128 BC5 mean=1.4592deg over5=0.0000% pass
 stored normal 256 BC5 mean=1.2091deg over5=0.0153% pass
 stored normal 512 BC5 mean=1.0520deg over5=0.0183% pass
 stored normal 1024 AVIF+BC5 mean=1.4986deg over5=0.7539% pass
-base 64 blocks 5366 bytes
-base 128 blocks 15261 bytes
-base 256 blocks 57887 bytes
-base 512 blocks 226135 bytes
-base 1024 AVIF 501508 bytes
-base 2048 AVIF 794778 bytes
-mask 64 blocks 5095 bytes
-mask 128 blocks 13961 bytes
-mask 256 blocks 51837 bytes
-mask2 64 blocks 3986 bytes
-mask2 128 blocks 10960 bytes
-mask2 256 blocks 39219 bytes
-mask2 512 blocks 123512 bytes
+base 64 blocks 5311 bytes
+base 128 blocks 15505 bytes
+base 256 blocks 58901 bytes
+base 512 AVIF 162202 bytes
+base 1024 AVIF 516199 bytes
+base 2048 AVIF 884669 bytes
+mask 64 blocks 5139 bytes
+mask 128 blocks 12997 bytes
+mask 256 blocks 34683 bytes
+mask 512 blocks 65750 bytes
+mask2 64 blocks 1558 bytes
+mask2 128 blocks 2604 bytes
+mask2 256 blocks 5664 bytes
+mask2 512 blocks 11891 bytes
 mro 64 blocks 5405 bytes
 mro 128 blocks 15885 bytes
 mro 256 blocks 61437 bytes
@@ -43,23 +44,23 @@ normal 1024 AVIF 496773 bytes
 layer 64 blocks 4640 bytes
 layer 128 blocks 12901 bytes
 layer 256 AVIF 24036 bytes
-BC downloads: High 2781519 bytes, Medium 1986741 bytes
-base 2048 q60 400174 bytes PSNR=36.849dB miss
-base 2048 q75 614557 bytes PSNR=39.188dB miss
-base 2048 q85 794778 bytes PSNR=40.430dB pass
-base 2048 q95 1451585 bytes PSNR=42.646dB pass
-base 1024 q60 145676 bytes PSNR=34.391dB miss
-base 1024 q75 226783 bytes PSNR=37.014dB miss
-base 1024 q85 288312 bytes PSNR=38.359dB miss
-base 1024 q95 501508 bytes PSNR=40.632dB pass
-base 512 q60 49767 bytes PSNR=32.428dB miss
-base 512 q75 77851 bytes PSNR=35.391dB miss
-base 512 q85 98127 bytes PSNR=36.765dB miss
-base 512 q95 163363 bytes PSNR=38.748dB miss
-base 256 q60 14305 bytes PSNR=31.209dB miss
-base 256 q75 22522 bytes PSNR=33.968dB miss
-base 256 q85 28551 bytes PSNR=35.364dB miss
-base 256 q95 48031 bytes PSNR=37.649dB miss
+BC downloads: High 2715087 bytes, Medium 1830418 bytes
+base 2048 q60 445630 bytes PSNR=35.866dB miss
+base 2048 q75 690293 bytes PSNR=38.807dB miss
+base 2048 q85 884669 bytes PSNR=40.326dB pass
+base 2048 q95 1550570 bytes PSNR=42.848dB pass
+base 1024 q60 159077 bytes PSNR=33.501dB miss
+base 1024 q75 246716 bytes PSNR=36.961dB miss
+base 1024 q85 311051 bytes PSNR=38.701dB miss
+base 1024 q95 516199 bytes PSNR=41.395dB pass
+base 512 q60 53339 bytes PSNR=31.730dB miss
+base 512 q75 82456 bytes PSNR=35.845dB miss
+base 512 q85 102397 bytes PSNR=37.742dB miss
+base 512 q95 162202 bytes PSNR=40.303dB pass
+base 256 q60 15500 bytes PSNR=30.431dB miss
+base 256 q75 23981 bytes PSNR=34.861dB miss
+base 256 q85 29605 bytes PSNR=36.930dB miss
+base 256 q95 46805 bytes PSNR=39.659dB miss
 normal 1024 q60 245876 bytes mean=2.6654deg over5=12.7284% miss
 normal 1024 q75 391949 bytes mean=1.9079deg over5=3.4320% miss
 normal 1024 q85 496773 bytes mean=1.4986deg over5=0.7539% pass

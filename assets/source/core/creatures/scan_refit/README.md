@@ -27,11 +27,17 @@ Hip, shoulder and toe pairs establish one global scale. The fitter measures each
 
 The art build reads the family's packed rotations and root offsets. It measures sagittal pitch after removing the scan's head turn. Every posture correction rotates about the lateral axis. The leg solve places the upper and lower links on each foot path, using the original knee bend and foot orientation. The solver preserves the measured ground travel for each land gait as it fits the soles. The pack stores additive actions as turns over the carrier pose, so the carrier supplies the standing posture once.
 
-The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. The centre pane has a planar chart at the side panes' density. Its pigment comes from the original front face along the survey direction. The source aperture and pigment bound each optical mask. Both flanks must admit the whole filter footprint for a shared texel to carry glass or light. The bake checks this at each stored mip and conditions each shipped normal mip for BC5.
+The preview uses four subpixel samples and four occlusion rays per sample. The long bake uses nine samples and 48 rays. The centre pane samples its original front face at the side panes' density. Both flanks must admit the full filter footprint for a texel to carry glass. Strips and lens rings keep their coverage as the atlas shrinks. The bake measures their filtered rim at each mip and conditions each shipped normal mip for BC5.
 
 ```sh
 nice -n 20 "$py" -I -B "$kit/bake.py" tek_trike --quality preview
 nice -n 20 "$py" -I -B "$kit/bake.py" tek_trike --quality final
+```
+
+The paint pass follows connected surfaces, bevels and the bearings in the species plan. To change the six dyes on an existing final bake, sample the same nine points per texel with `--paint-only`. This writes the masks and the base that reproduces the natural palette.
+
+```sh
+nice -n 20 "$py" -I -B "$kit/bake.py" tek_trike --quality final --paint-only
 ```
 
 Build after a bake so the distant levels carry its colours. The cook weighs the compressed desktop ranges, checks the normal angles and audits the optical masks on desktop and mobile. The review plays the packed clips and measures winding, armour strain, blanket and rider clearance.
@@ -40,6 +46,8 @@ Build after a bake so the distant levels carry its colours. The cook weighs the 
 TMPDIR="$work" nice -n 20 bun run art -- core:tek_trike --no-sheet --relayout
 nice -n 20 bun run art -- core:tek_trike --check
 nice -n 20 bun "$kit/cook.ts" tek_trike --trials
+nice -n 20 bun "$kit/review_weights.ts" tek_trike
+nice -n 20 bun "$kit/review_dyes.ts" tek_trike "$body/ref/review/dyes"
 nice -n 20 "$py" -I -B "$kit/review.py" tek_trike
 nice -n 20 "$py" -I -B "$kit/review_legs.py" tek_trike
 nice -n 20 "$py" -I -B "$kit/retarget.py" tek_trike --measure-pack --output "$work/stance/measure"

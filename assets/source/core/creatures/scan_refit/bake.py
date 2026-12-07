@@ -19,7 +19,9 @@ from scipy.spatial import cKDTree
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from bake_blocks import normal_steps
-from bake_optics import Apertures, guard, mask_steps, painted_support, permitted
+from bake_masks import part_masks
+from bake_optics import Apertures, painted_support
+from bake_parts import part_field
 from bake_paint import Crystal, linear, neutral_base, pixels, reference_colours, regions, wear
 from bake_panes import PanePrint, ScanPane
 from fit import apply, matrices
@@ -111,11 +113,11 @@ class High:
         self.tri = archive['tri']
         self.uv = archive['uv']
         self.images = {role: np.array(Image.open(io.BytesIO(jpeg)).convert('RGB')) for role, jpeg in scan['images'].items()}
+        # A corrected scan carries its own traced crystal and light lines, one region per face.
         self.face_region = archive['face_region'] if 'face_region' in archive else None
-        self.crystal = None
-        if self.face_region is None:
-            pigment = sample(self.images['base'], scan['uv'])
-            self.crystal = Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
+        pigment = sample(self.images['base'], scan['uv'])
+        self.parts = part_field(scan, pigment, paint['parts'])
+        self.crystal = None if self.face_region is not None else Crystal(paint['crystal']).panels(scan['points'], scan['tri'], pigment)
         self.registered = (ScanPane(paint['registeredPane'], paint['crystal'], scan, self.points, self.crystal)
                            if source_apertures and 'registeredPane' in paint else None)
         self.panes = PanePrint(paint['panes'], scan, self.images['base'], self.crystal, sample) if 'panes' in paint and not source_apertures else None
@@ -181,6 +183,20 @@ class High:
             seen += np.minimum(1, shade / radius)
         return seen / rays
 
+    def paint(self, ids, bary, base, panel, face):
+        # Vote on the physical surface before the ray samples from different flanks meet.
+        corners = self.parts[ids]
+        opaque = np.stack([np.einsum('ij,ij->i', corners == k, bary) for k in (0, 1, 2, 5)], axis=1)
+        part = np.array([0, 1, 2, 5], 'u1')[opaque.argmax(1)]
+        masks, permission = regions(base, panel, part)
+        if self.face_region is not None:
+            # Traced light lines are the only lamps; cyan found elsewhere keeps its part.
+            region = self.face_region[face]
+            stray = (region != 255) & (region != 4) & (masks[:, 4] > 0)
+            masks[stray] = np.eye(6, dtype='f4')[part[stray]]
+            masks[region == 4] = np.eye(6, dtype='f4')[4]
+        return masks, permission
+
     def read(self, points, normal, rays, guide, optical_guide):
         face, bary = self.project(points, normal, return_face=True)
         ids = self.tri[face]
@@ -197,6 +213,11 @@ class High:
         support = self.optics.sample(optical_guide) if self.optics else None
         if self.panes:
             self.panes.apply(base, panel, guide)
+        masks, glass_permission = self.paint(ids, bary, base, panel, face)
+        if self.source_apertures:
+            support = panel.astype('u1') | ((~panel).astype('u1') << 1)
+        if not rays:
+            return linear(base), np.zeros_like(base), high_normal, masks, support, glass_permission
         packed = sample(self.images['packed'], texel)
         packed[:, 0] = self.occlusion(p, high_normal, rays)
         bump = unit(sample(self.images['normal'], texel) * 2 - 1)
@@ -208,16 +229,7 @@ class High:
         # The source UV starts at the top. Green points toward smaller image y.
         bitangent = np.cross(high_normal, tangent) * -np.sign(det[:, None])
         detail = unit(tangent * bump[:, :1] + bitangent * bump[:, 1:2] + high_normal * bump[:, 2:3])
-        mask = regions(base, packed, panel)
-        if self.face_region is not None:
-            region = self.face_region[face]
-            mask[(region != 255) & (region != 4), 4] = 0
-            mask[region == 4] = [0, 0, 0, 0, .96, 0]
-            mask[panel] = [0, 0, 0, .78, 0, 0]
-        if self.source_apertures:
-            # Every shared texel must lie inside the scanned opening on both physical flanks.
-            support = panel.astype('u1') | (((~panel) & (mask[:, 4] > .012)).astype('u1') << 1)
-        return linear(base), packed, detail, mask, support
+        return linear(base), packed, detail, masks, support, glass_permission
 
 
 def register_flanks(left, right, counts, size):
@@ -238,7 +250,7 @@ def register_flanks(left, right, counts, size):
         return cv2.remap(field, uv, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     aligned = warp(right)
     # A flow across a UV cut cannot sample the neighbouring chart.
-    allowed = (warp(shared.astype('f4')) > .995) & (np.linalg.norm(aligned[:, :, 15:] - left[:, :, 15:], axis=2) < .23)
+    allowed = (warp(shared.astype('f4')) > .995) & (np.linalg.norm(aligned[:, :, 15:18] - left[:, :, 15:18], axis=2) < .23)
     aligned[~allowed] = right[~allowed]
     merged = .5 * (left + aligned)
     # A casting can have vents on one side only. Average the finish while keeping the source flank's engraving.
@@ -251,8 +263,10 @@ def register_flanks(left, right, counts, size):
     return mixed
 
 
-def bake(folder, high, low, frames, quality, scratch, size=2048):
+def bake(folder, high, low, frames, quality, scratch, size=2048, paint_only=False):
     ss, rays = (2, 4) if quality == 'preview' else (3, 48)
+    if paint_only:
+        rays = 0
     points, normal, tangent = high.target(low, frames)
     tri, uv = low['tri'], low['uv'].copy()
     survey = low['survey_points'] if 'survey_points' in low else points
@@ -261,7 +275,7 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
     sense = u[:, 0] * v[:, 1] > u[:, 1] * v[:, 0]
     sign = frames['sign']
     # Each UV winding has one surface per texel. Midline charts have one contribution.
-    halves = np.zeros((2, size * size, 18), 'f4')
+    halves = np.zeros((2, size * size, 19), 'f4')
     counts = np.zeros((2, size * size), 'u1')
     start = time.monotonic()
     exterior = int(low['exterior_count']) if 'exterior_count' in low else len(tri)
@@ -269,6 +283,7 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
     if high.optics:
         high.optics.trace_survey(survey, tri)
     optical = high.optics is not None or high.source_apertures
+    support = np.zeros((size, size), 'u1')
     if optical:
         support = np.full(size * size, 3, 'u1')
         plan = paint.get('optics', {})
@@ -302,16 +317,16 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
                         optical_guide[opposite] = mapped
                         mirror = np.max(abs(uv[paired, ::-1] - uv[f[opposite]]), axis=(1, 2)) < 1.e-5
                         guide[np.flatnonzero(opposite)[mirror]] = mapped[mirror]
-                    base, packed, direction, masks, allowed = high.read(p, n, rays, guide, optical_guide)
+                    base, packed, direction, masks, allowed, glass_permission = high.read(p, n, rays, guide, optical_guide)
                     if high.optics:
                         allowed[opposite] &= high.optics.sample(original_guide[opposite], visible=True)
                     if optical:
-                        allowed[inert[f]] = 0
+                        allowed[inert[f]] &= 2
                         support[pix] &= allowed
                     bump = unit(np.column_stack([dot(direction, t), dot(direction, bitan), np.maximum(.03, dot(direction, n))]))
                     # Mirrored positions meet on the same texel; wear uses distance from the midline.
                     p[:, 0] = np.abs(p[:, 0])
-                    halves[flank, pix] += np.column_stack([base, packed, bump, masks, p])
+                    halves[flank, pix] += np.column_stack([base, packed, bump, masks, p, glass_permission])
                     counts[flank, pix] += 1
                 print(f'{high.sampled:,} surface samples in {time.monotonic() - start:.1f} s', flush=True)
 
@@ -330,28 +345,32 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
     small = min(512, size // 2)
     def shrink(field, side):
         return cv2.resize(field, (side, side), interpolation=cv2.INTER_AREA)
-    masks = pixels(shrink(canvas[:, :, 9:15], small)).astype('f4') / 255
+    votes = canvas[:, :, 9:15]
+    if exterior < len(tri):
+        # The recessed casting ends and their joint liners share a reserved swatch.
+        swatch = np.zeros((size, size), 'u1')
+        for face in np.rint(uv[exterior:] * size).astype('i4'):
+            cv2.fillConvexPoly(swatch, face, 1)
+        inside = cv2.dilate(swatch, np.ones((9, 9), 'u1')).astype(bool) & empty
+        votes[inside, 5] = 1
     if optical:
         support = support.reshape(size, size)
         support[empty] = 0
         support[border] = support[src[0, border], src[1, border]]
-        support = painted_support(support, canvas[:, :, :3], canvas[:, :, 12:14])
+        confidence = np.dstack((canvas[:, :, 18], votes[:, :, 4]))
+        support = painted_support(support, canvas[:, :, :3], confidence)
         np.save(scratch / 'optical-support.npy', support)
-        guard(masks[:, :, 3:5], permitted(support, small))
-    # The four neutral pigments use steps; the crystal and narrow lights retain their full weights.
-    neutral = [0, 1, 2, 5]
-    masks[:, :, neutral] = np.rint(masks[:, :, neutral] * 24) / 24
-    masks /= np.maximum(1, masks.sum(2))[:, :, None]
-    masks = pixels(masks).astype('f4') / 255
-    if 'neutralTop' in paint:
-        from bake_masks import mixed_masks
-        masks = mixed_masks(masks)
     tex = folder / 'tex'
     tex.mkdir(exist_ok=True)
-    if optical:
-        masks[:, :, 3:] = mask_steps(tex, pixels(masks[:, :, 3:]), support).astype('f4') / 255
-    palette = reference_colours(folder)
-    base = neutral_base(canvas[:, :, :3], masks, palette, paint.get('neutralTop'))
+    if paint_only:
+        cache = scratch / 'paint'
+        cache.mkdir(exist_ok=True)
+        for name, field in [('colour', canvas[:, :, :3]), ('votes', votes), ('support', support)]:
+            np.save(cache / (name + '.npy'), field)
+    output = dye_textures(folder, canvas[:, :, :3], votes, support, paint)
+    if paint_only:
+        save_textures(tex, output)
+        return
     norm = pixels(unit(canvas[:, :, 6:9]) * .5 + .5)
     damage, rust = wear(canvas[:, :, 15:18].reshape(-1, 3), canvas[:, :, :3].reshape(-1, 3), high.extent)
     layers = []
@@ -361,23 +380,34 @@ def bake(folder, high, low, frames, quality, scratch, size=2048):
         layers.append(pixels(shrink(layer, min(256, size))))
     hurt, decay = layers
     decay[hurt[:, :, 3] > 0, 3] = 0
-    output = dict(base=base, packed=pixels(shrink(canvas[:, :, 3:6], small)), normal=norm,
-                  mask=pixels(masks[:, :, :3]), mask2=pixels(masks[:, :, 3:]), hurt=hurt, decay=decay)
-    for role, rgb in output.items():
-        path = tex / f'body_{role}.png'
-        temp = path.with_suffix('.tmp.png')
-        Image.fromarray(rgb).save(temp, compress_level=5)
-        temp.replace(path)
+    output.update(packed=pixels(shrink(canvas[:, :, 3:6], small)), normal=norm, hurt=hurt, decay=decay)
+    save_textures(tex, output)
     read_top = 'console.log((await import(process.argv[1])).default.materials.body.tops?.normal ?? 0)'
     top = subprocess.check_output(['bun', '-e', read_top, str(folder / 'asset.ts')], text=True)
     normal_steps(tex, int(top) or None)
     print(f'Atlas coverage {valid.mean():.2%}. Nearest fallback {high.missed / high.sampled:.2%}.', flush=True)
 
 
+def dye_textures(folder, colour, votes, support, paint):
+    neutral, optical = part_masks(folder / 'tex', votes, support, paint['neutralTop'], paint['opticalTop'], paint['dyeStrengths'])
+    masks = np.dstack([neutral, optical]).astype('f4') / 255
+    base = neutral_base(colour, masks, reference_colours(folder))
+    return dict(base=base, mask=neutral, mask2=optical)
+
+
+def save_textures(tex, maps):
+    for role, rgb in maps.items():
+        path = tex / f'body_{role}.png'
+        temp = path.with_suffix('.tmp.png')
+        Image.fromarray(rgb).save(temp, compress_level=5)
+        temp.replace(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('species')
     parser.add_argument('--quality', choices=['preview', 'final'], default='preview')
+    parser.add_argument('--paint-only', action='store_true', help='Rebake part masks and their neutral base from the scan')
     parser.add_argument('--scratch', type=Path, default=Path('/private/tmp/snark-tek'))
     parser.add_argument('--scan-dir', type=Path, default=(Path(__file__).resolve().parents[5] / 'var/tek-scans'))
     args = parser.parse_args()
@@ -391,7 +421,7 @@ def main():
     frames = args.scratch / 'frames.npz'
     subprocess.run(['blender', '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1',
                     '--python', str(HERE / 'bake_frames.py'), '--', str(low), str(frames)], check=True)
-    bake(folder, high, parsed, np.load(frames), args.quality, args.scratch)
+    bake(folder, high, parsed, np.load(frames), args.quality, args.scratch, paint_only=args.paint_only)
     print(f'{args.quality} bake: {time.monotonic() - start:.1f} s', flush=True)
 
 
