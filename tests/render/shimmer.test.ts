@@ -67,7 +67,7 @@ test("the shimmer is in the textured and the mesh's flat programs, sent a draw, 
   expect(MESH_ROWS.some((r) => r.name === "uGlow")).toBe(true);
   expect([FLAT_BODY_FRAGMENT.includes("uniform vec4 uGlow;"), FLAT_BODY_FRAGMENT.includes("shimmer(vColor * light * shade, n, -normalize(vRel), vRel, 1.0)"), FLAT_FRAGMENT.includes("uGlow")]).toEqual([true, true, false]);
   const text = surfaceFragment("rgba", "");
-  expect([text.includes("uniform vec4 uGlow;"), text.includes("shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + albedo * glow, n, v, vRel, max(fSunColor.w, 1e-6)), vRel)")]).toEqual([true, true]);
+  expect([text.includes("uniform vec4 uGlow;"), text.includes("shown(shimmer(radiance + through(albedo, mro, n, uSheet, shade) + glowLight, n, v, vRel, max(fSunColor.w, 1e-6)), vRel)")]).toEqual([true, true]);
 });
 
 test("a shimmer is a hint: it eases in and out, never steps, and brightens a body without washing it out", () => {

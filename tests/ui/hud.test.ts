@@ -30,7 +30,7 @@ test("HUD coordinates, compass and minimap markers follow the map convention", (
   expect(hud.nearby).toBe(1);
   // The survivor beside it is of another tribe, and by the server's rule is not marked.
   expect(hud.markers.map((m) => m.kind)).toEqual(["self"]);
-  expect(hud.vitals.map((v) => v.id)).toEqual(["health", "stamina", "food", "water", "oxygen", "torpor"]);
+  expect(hud.vitals.map((v) => v.id)).toEqual(["health", "stamina", "food", "water", "oxygen", "torpor", "weight"]);
 
   // Walking north lowers latitude, and north is up on the minimap.
   const v0 = hud.markers[0]!.v;
