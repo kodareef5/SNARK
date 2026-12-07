@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "9ca02bd2fcbb5466",
+    "id": "57125d22466d0ffc",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -45,7 +45,7 @@
       {"name": "core-creatures-spino", "file": "core-creatures-spino.20d1e03979f4.tar.zst", "bytes": 10150012, "sha256": "20d1e03979f40d6d5c5d77aa71c6a80dfa7f01170fed60fd0c6305e8a7cac211"},
       {"name": "core-creatures-stego", "file": "core-creatures-stego.3578baad5515.tar.zst", "bytes": 57745774, "sha256": "3578baad5515227557959c42ef83a7606fc0da29e7fd25121fda80c3a374847a"},
       {"name": "core-creatures-tek_anky", "file": "core-creatures-tek_anky.41578fe44282.tar.zst", "bytes": 4739006, "sha256": "41578fe442827e72dcfc45a52a16be6ef629599ed0410a5f9ab39c4263ff6c5a"},
-      {"name": "core-creatures-tek_parasaur", "file": "core-creatures-tek_parasaur.9e937ff1dc78.tar.zst", "bytes": 4501409, "sha256": "9e937ff1dc78d7c39488d725812e24a514ca9cae17508a44dddea9e011cc4b40"},
+      {"name": "core-creatures-tek_parasaur", "file": "core-creatures-tek_parasaur.aca343db2676.tar.zst", "bytes": 14663616, "sha256": "aca343db26765aa3aac9cf74058f1ee4fbb9fe9f5447baccd7bbc26ed7639a18"},
       {"name": "core-creatures-tek_stego", "file": "core-creatures-tek_stego.d3052f7dcf64.tar.zst", "bytes": 16934985, "sha256": "d3052f7dcf6445de8a08aabd65a0f355de3850b36557339beb17f335b758b67b"},
       {"name": "core-creatures-tek_trike", "file": "core-creatures-tek_trike.57e5dd241829.tar.zst", "bytes": 16335583, "sha256": "57e5dd24182918a8310fe5cac7886b2fb05896fec453fac8418b5a548bdd3504"},
       {"name": "core-creatures-therizino", "file": "core-creatures-therizino.1a1c703e2c98.tar.zst", "bytes": 2508274, "sha256": "1a1c703e2c9834d03cbb0911167585dd39ca165aa11210d61a253eb811031627"},
