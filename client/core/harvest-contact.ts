@@ -153,7 +153,8 @@ export class HarvestContact {
     }
     if (f.session.serverTick - hit.tick >= SWING_TICKS) return;
     if (!hit.node) {
-      if (Math.abs(f.session.tickClock - hit.tick) < 3) this.react(f, "flesh", hit.tick, .65);
+      // After this swing's recovery an old hit would kick the next swing.
+      if (f.session.tickClock - hit.tick < SWING_TICKS - FISTS.strikeTick) this.react(f, "flesh", hit.tick, .65);
       return;
     }
     const field = f.session.nodeField;

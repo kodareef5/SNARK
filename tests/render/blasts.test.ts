@@ -374,10 +374,12 @@ test("nothing of a blast's fire is drawn past its life, and the eye inside a lob
   // The fire's fill is in the ledger the details thin by, while it burns.
   clock += 60000;
   frame("medium", 12, clock);
-  const before = frame("medium", 12, clock + 16).detailFill;
+  frame("medium", 12, clock + 16);
   scene.blasts.burst(ROCKET, X, hf.heightAt(X, Z), Z, 0, 1, 0, 7.5, SURFACE_AIR, 0, 3, clock + 16);
   const p = frame("medium", 12, clock + 300);
-  expect([scene.blasts.fill > 0.05, p.detailFill > before + scene.blasts.fill * 0.99, scene.details.fill >= scene.blasts.fill]).toEqual([true, true, true]);
+  // Particles from earlier tests still fade here, so the fire is weighed against the details' own fill of this frame.
+  const own = (scene.details as unknown as { own: number }).own;
+  expect([scene.blasts.fill > 0.05, p.detailFill > own + scene.blasts.fill * 0.99, scene.details.fill >= scene.blasts.fill]).toEqual([true, true, true]);
   // More blasts than there are rows take the oldest's.
   for (let k = 0; k < MAX_BURSTS + 5; k++) scene.blasts.burst(ROCKET, X, hf.heightAt(X, Z), Z, 0, 1, 0, 7.5, SURFACE_AIR, 0, k, clock + 300);
   expect(scene.blasts.alight).toBe(MAX_BURSTS);

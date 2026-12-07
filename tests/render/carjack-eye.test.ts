@@ -296,7 +296,7 @@ test("the cockpit keeps its driver in every frame as control changes hands", () 
     const remote = new RemoteSample(), cockpit = new Director(), chase = new Director();
     cockpit.view.thirdPerson = false; chase.view.thirdPerson = true;
     const frame = { session: second, reg: h.reg, remote, dt: 1000 / 60, settings: { thirdPerson: false },
-      controls: { yaw: 0, pitch: 0 }, scene: {}, holding: -1 } as unknown as AppFrame;
+      controls: { yaw: 0, pitch: 0 }, scene: { characters: { eye: { verticalSpeed: 0 } } }, holding: -1 } as unknown as AppFrame;
     let take = -1, bridged = false, ordinary = false, paired = false;
     h.run(1270, () => {
       second.sampleRemote(remote);
