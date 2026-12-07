@@ -81,6 +81,7 @@ import { MapEventPart } from "./mapevent/part.ts";
 import { IonPart } from "./ion-load.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
+import { HeavyPart } from "./heavy-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
 import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base.ts";
@@ -197,6 +198,8 @@ export class GameApp {
   readonly teleports = new TeleportPart(() => this.sounds);
   /** The turrets told, their heads, shots and sounds once their code has come (mounts-load.ts). */
   readonly mounts = new MountsPart(this);
+  /** Things too heavy to carry: their code fetched when one is in view (heavy-load.ts). */
+  readonly heavy = new HeavyPart();
   get visor(): Visor { return this.sight.visor; }
   get glass(): Glass { return this.sight.glass; }
   get visorOptic(): OpticFacet | null { return this.sight.visorOptic; }
@@ -744,7 +747,8 @@ export class GameApp {
     const r = this.remote;
     const seat = handleIndex(this.session.ownHandle) + 1;
     if (this.session.ownHandle === 0) return -1;
-    for (let i = 0; i < r.count; i++) if (r.seat[i] === seat && (r.cue[i]! & CUE_HELD) !== 0) return r.id[i]!;
+    // A thing too heavy to carry is dragged, not held in the arms.
+    for (let i = 0; i < r.count; i++) if (r.seat[i] === seat && (r.cue[i]! & CUE_HELD) !== 0 && this.reg.heavyItem[r.kind[i]!] === 0) return r.id[i]!;
     return -1;
   }
 
@@ -970,6 +974,7 @@ export class GameApp {
       // The ion strikes told, handed to the scene at the render clock.
       ["ion", this.ion],
       ["mounts", this.mounts],
+      ["heavy", this.heavy],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],
       ["shine", this.shine],

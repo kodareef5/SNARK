@@ -5,7 +5,7 @@
 
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { CMD_STRUCT, RESULT_BUSY, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
+import { CMD_STRUCT, RESULT_BUSY, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_HEAVY, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, type Support } from "../../../shared/world/support.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_SIT, STRUCT_USE } from "../../../shared/world/upkeep.ts";
@@ -32,6 +32,7 @@ export const STRUCT_REASONS: Readonly<Record<number, string>> = {
   [RESULT_OBSTRUCTED]: "Something is in the way",
   [RESULT_BUSY]: "Someone is using it",
   [RESULT_SEARCHED]: "Already searched",
+  [RESULT_HEAVY]: "Too heavy to carry: drag it by the hilt",
 };
 
 /** The item's label. For another form of the piece, the form's name replaces the label's last word. */

@@ -35,7 +35,7 @@ interface SaddlePulse<Id, Trigger = "secondary" | "special"> {
 
 export interface ItemDef extends Named, WeaponFields {
   readonly type: "item";
-  readonly class: "resource" | "consumable" | "weapon" | "ammo" | "attachment" | "armor" | "saddle" | "structure" | "vehicle" | "egg" | "feces" | "shield" | "costume" | "skin" | "dye" | "artifact" | "glider" | "ball" | "instrument" | "garment" | "scissors";
+  readonly class: "resource" | "consumable" | "weapon" | "ammo" | "attachment" | "armor" | "saddle" | "structure" | "vehicle" | "egg" | "feces" | "shield" | "costume" | "skin" | "dye" | "artifact" | "glider" | "ball" | "instrument" | "garment" | "scissors" | "heavy";
   readonly id: string;
   /** Largest stack. 1 for things that carry their own quality and durability. */
   readonly stack: number;
@@ -124,6 +124,28 @@ export interface ItemDef extends Named, WeaponFields {
    * one is refused travel until it puts it down (ark.wiki.gg CrossARK Transfers, 2026-11-15). Omitted, it travels.
    */
   readonly travels?: boolean;
+  /** Too heavy to carry: it lies in the world as its prop, and is dragged (server/heavy.ts). It never enters an inventory. */
+  readonly heavy?: HeavyFacet;
+}
+
+/**
+ * A thing too heavy to carry, as the greatsword is. It lies in the world as its prop and is never in an inventory, a box,
+ * a body or a trade. A survivor drags it by a drag point with the use key, and so does a ridden creature with its mouth.
+ * Lengths are in its own frame, its grip's centre at the origin and its length along +Z.
+ */
+export interface HeavyFacet {
+  /** Kilograms, as its body falls and settles. A game value. */
+  readonly mass: number;
+  /** The capsule it collides as: from `from` to `to` along +Z, of `radius`, which is also how high it lies. */
+  readonly capsule: { readonly from: number; readonly to: number; readonly radius: number };
+  /** Where a survivor's hand takes it to drag it, as [x, y, z]: the hilt's end, so the length trails behind the hand. */
+  readonly hand: readonly (readonly [number, number, number])[];
+  /** Where a ridden creature's mouth takes it to drag it, as [x, y, z]. */
+  readonly mouth: readonly (readonly [number, number, number])[];
+  /** Species that may lift it in their jaws. None yet. */
+  readonly lifts: readonly string[];
+  /** The prop it lies in the world as (prop/heavy). */
+  readonly prop: string;
 }
 
 /**
@@ -283,6 +305,7 @@ const FIELDS = {
   ball: f("facet", "PrimalItem_WeaponEmptyCryopod and the creature it holds", { refs: { full: "item", empty: "item" } }),
   charge: f("switch", "a cryopod's charge, which only a powered cryofridge holds"),
   travels: f("switch", "bPreventUpload, inverted"),
+  heavy: f("facet", "none: ARK has nothing too heavy to carry", { refs: { prop: "prop/heavy", "lifts[]": "species/creature" } }),
 } satisfies Fields<ItemDef>;
 
 const ITEM_SLOTS = { icon, dropped: mesh("may", "{id}/dropped", "core:bag") };
@@ -299,6 +322,7 @@ const defsById = (input: readonly Content[]): Map<string, Content> => new Map(in
 /** The item given in place of each, of those met so far (ItemDef.youngFor). */
 const youngItems = (): Map<string, string> => new Map();
 const sportProps = (): Map<string, string> => new Map();
+const heavyProps = (): Map<string, string> => new Map();
 
 const columns = (n: number) => ({
   /** Item columns, zero for content that is not an item. See shared/sim/items.ts. */
@@ -314,6 +338,10 @@ const columns = (n: number) => ({
   sportBall: list<SportBallProfile>(n),
   sportProp: u16(n),
   sportItem: u16(n),
+  /** Per heavy item (ItemDef.heavy): its facet and the prop it lies as; per such prop, its item. 0 or null for anything else. */
+  heavy: list<HeavyFacet>(n),
+  heavyProp: u16(n),
+  heavyItem: u16(n),
   ballFull: u16(n),
   ballEmpty: u16(n),
   /** The armor slot an item is worn in (0 head, 1 torso, 2 hands, 3 legs, 4 feet), or -1. */
@@ -403,6 +431,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     row("item/dye", "item", FIELDS, { parent: "item", ark: "PrimalItemDye_", status: "partial", waits: "cosmetics", shelf: "items/dyes", must: ["stack"], may: [...ANY_ITEM, "groom"], slots: ITEM_SLOTS, doc: "Colours a region of what it is used on. A hair dye (groom.hair) colours a survivor's hair and is used up; dyeing what is built or worn waits." }),
     row("item/scissors", "item", FIELDS, { parent: "item", ark: "PrimalItem_WeaponScissors", shelf: "items/scissors", must: ["stack", "groom"], may: ANY_ITEM, slots: ITEM_SLOTS, doc: "Cuts a survivor's hair or beard to a shorter stage, its own or a tribe mate's near it. It is kept." }),
     row("item/instrument", "item", FIELDS, { parent: "item", ark: "PrimalItem_WeaponSpyglass, _WeaponCompass, _WeaponGPS, _WeaponMagnifyingGlass, PrimalItemRadio", status: "partial", waits: "instruments", shelf: "items/instruments", must: ["stack"], may: [...ANY_ITEM, "optic"], slots: { held: HELD, ...ITEM_SLOTS }, doc: "Held to look through or to read. Blocked out: it is made, carried and dropped, and does nothing in the hand yet." }),
+    row("item/heavy", "item", FIELDS, { parent: "item", ark: "none: ARK has nothing too heavy to carry", shelf: "items/heavy", must: ["stack", "heavy"], may: ["label", "color", "description", "folder"], slots: { world: mesh("may", "{id}", "none"), icon }, doc: "Too heavy to carry: it lies in the world as its prop, and a survivor or a ridden creature drags it. It is never in an inventory." }),
     row("item/artifact", "item", FIELDS, { parent: "item", ark: "PrimalItemArtifact_", status: "stub", waits: "bosses", shelf: "items/artifacts", must: ["stack"], may: ANY_ITEM, slots: ITEM_SLOTS, doc: "Found once in its place and spent to call a boss." }),
   ],
   check(d, cx) {
@@ -419,6 +448,18 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       for (const key of ["drag", "rolling", "balance", "damage", "rebound"] as const) {
         if (!Number.isFinite(ball[key]) || ball[key] < 0 || (key === "rebound" && ball[key] > 1)) errors.push(`${d.id}: invalid sportBall.${key}`);
       }
+    }
+    if (d.heavy) {
+      const h = d.heavy, c = h.capsule;
+      if (d.stack !== 1 || d.craft || d.blueprint === true) errors.push(`${d.id}: a heavy thing stacks to 1 and is never made`);
+      positive(d, "heavy.mass", h.mass, 100000);
+      positive(d, "heavy.capsule.radius", c?.radius, 2);
+      if (!(Number.isFinite(c?.from) && Number.isFinite(c?.to) && c.to - c.from > 0 && c.to - c.from <= 64)) errors.push(`${d.id}: heavy.capsule runs from \`from\` up to \`to\`, at most 64 m`);
+      for (const key of ["hand", "mouth"] as const) {
+        const points = h[key];
+        if (!Array.isArray(points) || points.length === 0 || !points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) errors.push(`${d.id}: heavy.${key} needs at least one point [x, y, z]`);
+      }
+      if (!Array.isArray(h.lifts)) errors.push(`${d.id}: heavy.lifts is a list of species`);
     }
     if (d.deploys !== undefined && (d.stack !== 1 || d.places !== undefined || d.weapon !== undefined || d.eat !== undefined)) errors.push(`${d.id}: a vehicle assembly stacks to 1 and has no other use`);
     if (d.craft) {
@@ -521,6 +562,14 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       if (used.has(ball.prop)) errors.push(`${d.id}: ${used.get(ball.prop)} already uses this loose ball`);
       used.set(ball.prop, d.id);
     }
+    if (d.heavy) {
+      const h = d.heavy;
+      const prop = once(defsById).get(h.prop);
+      if (prop?.type !== "prop" || prop.class !== "heavy") errors.push(`${d.id}: heavy.prop must be a prop/heavy`);
+      const used = once(heavyProps);
+      if (used.has(h.prop)) errors.push(`${d.id}: ${used.get(h.prop)} already lies as ${h.prop}`);
+      used.set(h.prop, d.id);
+    }
     if (d.youngFor !== undefined) {
       const young = once(youngItems);
       const other = young.get(d.youngFor);
@@ -590,6 +639,12 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       reg.sportBall[i] = d.sportBall;
       reg.sportProp[i] = prop;
       reg.sportItem[prop] = i;
+    }
+    if (d.heavy) {
+      const prop = reg.index.get(d.heavy.prop)!;
+      reg.heavy[i] = d.heavy;
+      reg.heavyProp[i] = prop;
+      reg.heavyItem[prop] = i;
     }
     if (d.ball?.full !== undefined) reg.ballFull[i] = reg.index.get(d.ball.full)!;
     if (d.ball?.empty !== undefined) reg.ballEmpty[i] = reg.index.get(d.ball.empty)!;

@@ -89,6 +89,8 @@ export interface ItemTable {
    * taken out of one it runs down from full. Absent, no item is one.
    */
   readonly charge?: Uint8Array;
+  /** Per item: the prop a thing too heavy to carry lies as (ItemDef.heavy), which no inventory takes. Absent, none is. */
+  readonly heavyProp?: Uint16Array;
 }
 
 /** The clock of a charge held full: the last tick a clock can name, which never comes. */
@@ -309,7 +311,7 @@ export class Inventory {
    * its own and never spoils.
    */
   add(item: number, n: number, quality: number, dur: number, now: number, t: ItemTable, spoilAt = 0, flags = 0, edition = 0, dye = 0): number {
-    if (t.stack[item] === 0) return n;
+    if (t.stack[item] === 0 || (t.heavyProp?.[item] ?? 0) !== 0) return n;
     const stack = stackOf(item, flags, t);
     const spoil = flags !== 0 ? 0 : t.spoilTicks[item]!;
     const clock = spoil === 0 ? 0 : t.charge?.[item] === 1 ? this.chargeFrom(spoilAt, now, spoil) : spoilAt > 0 ? spoilAt : clock32(now + Math.round(spoil * this.keep));
@@ -483,6 +485,7 @@ export function moveSlot(a: Inventory, sa: number, b: Inventory, sb: number, n: 
  * use but crafting from it.
  */
 export function fitsSlot(inv: Inventory, slot: number, item: number, t: ItemTable, flags = 0): boolean {
+  if ((t.heavyProp?.[item] ?? 0) !== 0) return false;
   if ((flags & FLAG_BLUEPRINT) !== 0 && slot >= inv.bag) return false;
   const armor = inv.armor;
   if (armor < 0 || slot < armor) return true;

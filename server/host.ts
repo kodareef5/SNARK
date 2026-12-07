@@ -17,7 +17,7 @@ import { CreatureContacts } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -64,6 +64,7 @@ import { Emotes } from "./emote.ts";
 import { CHAINS, EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { Experience } from "./experience.ts";
 import { Carry } from "./carry.ts";
+import { Heavy } from "./heavy.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
 import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
@@ -387,6 +388,8 @@ export interface Host {
   readonly loot: Loot;
   readonly holders: Holders;
   readonly carry: Carry;
+  /** Things too heavy to carry, lying and dragged (server/heavy.ts). */
+  readonly heavy: Heavy;
   /** Who walks to a bed or a desk's chair and lies or sits there (server/rest.ts). */
   readonly rest: BedRest;
   readonly emotes: Emotes;
@@ -1077,8 +1080,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const usingVehicleSeat = (c: Client) => urban.riding(c) || urban.jacking(c.pid);
   // A creature driven with no seat (possessed, or played from its ball) is let go of where it stands.
   const seatless = (c: Client) => c.drive >= 0 && c.ent >= 0 && world.ents.seat[c.ent] === 0 && !usingVehicleSeat(c);
-  containers.riding = (c) => impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0 || seatless(c);
-  containers.offMount = (c) => (impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c)
+  containers.riding = (c) => heavy.holding(c) || impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0 || seatless(c);
+  // A drag is let go of first, and a rider looking at something heavy has its mount take it in its mouth.
+  containers.offMount = (c) => (heavy.letGo(c) || (!usingVehicleSeat(c) && heavy.useMounted(c) === RESULT_OK) || impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c)
     : seatless(c) ? void (play.letGo(c) || game.release(c)) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
     full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
@@ -1099,6 +1103,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   death.corpses = containers.corpses = combat.corpses = corpses;
   const carry = new Carry({ world, game, records, items, survival, creatures, tribes, refresh: (rec) => refreshBody(rec) });
+  const heavy = new Heavy({ world, game, records, place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), arms: (c) => carry.holding(c) >= 0 });
+  carry.heavy = (c, action, e) => heavy.command(c, action, e);
+  containers.onHeavy = (c, e) => heavy.use(c, e);
+  containers.meets = (e, ox, oy, oz, dx, dy, dz) => heavy.meets(e, ox, oy, oz, dx, dy, dz);
   const emotes = new Emotes({ world, game, rootChanged: e => {
     const rec = records.byPid.get(world.ents.pid[e]!);
     if (rec) refreshBody(rec);
@@ -1116,6 +1124,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function releaseCreature(rec: EntityRecord): void {
     impale.release(rec.pid);
     carry.release(rec.pid);
+    heavy.release(rec.pid);
     creatureTraits.remove(rec);
   }
 
@@ -1641,6 +1650,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // What a carrier held is set down while its body is still there to set it down by, and what dies held is let go.
     impale.release(rec.pid);
     carry.release(rec.pid);
+    heavy.release(rec.pid);
     if (rec.kind === pitbull.kind && rescue.defeat(rec)) {
       buffs.died(rec);
       return;
@@ -2003,6 +2013,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Their records stay in the save, and get bodies at a start that allows more.
     if (bodiless > 0) say(`no body for ${bodiless} of the creatures and things in the save, which stay in it without one: the world holds ${world.ents.count} of the ${world.ents.max} that MaxEntities allows, with ${world.ents.reserve} kept for survivors`);
     refusedTold = world.ents.refused;
+    // Each thing too heavy to carry lies as it was saved.
+    heavy.restore();
     // Before the rest resume: a kept tame that no ball names is set back in the world here, and is theirs to resume as
     // any other with a body is.
     balls.resume();
@@ -2253,6 +2265,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.sessions.onBodyGone.on((c) => {
     impale.release(c.pid);
     carry.release(c.pid);
+    heavy.release(c.pid);
     // Seats are not saved: a survivor in a car or on a creature is saved standing beside it.
     urban.standDown(c.pid);
     riding.standDown(c.pid);
@@ -2962,7 +2975,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // A young creature carries a share of a grown one's capacity, so its load is scaled up.
     const strength = youngShare(growthStep(rec.span, rec.grown, world.tick));
     const worn = rec.kind === survivor && rec.inv ? wornCarry(reg, items.inv(rec), wornScratch) : undefined;
-    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain, worn) * strength;
+    const capacity = refreshMods(reg, world.ents, e, rec.genome, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec) * heavy.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain, worn) * strength;
+    world.ents.mflags[e] = world.ents.mflags[e]! | heavy.flagsOf(rec);
     if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);
@@ -2971,7 +2985,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (inv && inv.hotbar >= 0) {
       const ents = world.ents;
       // Arms round a creature hold nothing else: what is chosen stays put away until it is set down.
-      if (arms >= 0 && rec.held >= 0) {
+      if ((arms >= 0 || heavy.handFull(rec)) && rec.held >= 0) {
         rec.held = -1;
         records.dirty.add(rec.pid);
       }
@@ -3240,6 +3254,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     riding,
     { beforeStep: () => void (game.players.blocking.survivorsPass = !rules.on("SurvivorsBlock")) },
     carry,
+    heavy,
     rest,
     emotes,
     experience,
@@ -3256,6 +3271,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // An ion strike lands with the tick's other blasts, before building, so what it breaks falls from this tick.
     { step: () => ion.step() },
     physics(loose, LANE_ROW.loose),
+    physics({ step: () => heavy.settle() }, LANE_ROW.loose),
     physics(sportsBalls, LANE_ROW.sports),
     clouds,
     mark(PART.combat),
@@ -3400,6 +3416,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     loot,
     holders,
     carry,
+    heavy,
     rest,
     emotes,
     feces,
@@ -3548,6 +3565,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       // A creature in someone's arms is saved standing where it is set down, not where the arms had it, and so is whoever
       // sits in a car or on a creature.
       carry.releaseAll();
+      heavy.releaseAll();
       urban.standDownAll();
       riding.standDownAll();
       // Every body that can have moved is saved where it stands.
@@ -3581,6 +3599,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.handle(CMD_TAKE, (c, r) => {
     const which = r.u32();
     if (r.overflow) return RESULT_INVALID;
+    if (heavy.is(which)) return RESULT_HEAVY;
     const ball = sportsBalls.take(c, which);
     if (ball !== null) return ball;
     const took = loose.take(c, which);

@@ -58,6 +58,8 @@ export class LooseEntities implements Pass {
   readonly colorOfKind: Uint8Array;
   readonly regionsOfKind: Uint8Array;
   private readonly pitched: Uint8Array;
+  /** Per kind, the item of a thing too heavy to carry that it is the body of, which its own pass draws (passes/heavy.ts). */
+  private readonly heavy: Uint16Array;
   /** The kind of the supply capsule's prop where the pack has its model, which the supply drops' pass draws, or -1. The scene sets it once that pass has come. */
   capsuleKind = -1;
   private readonly characters: Characters;
@@ -83,6 +85,7 @@ export class LooseEntities implements Pass {
     this.colorOfKind = looks.colorOfKind;
     this.regionsOfKind = looks.regionsOfKind;
     this.pitched = looks.pitched;
+    this.heavy = reg.heavyItem;
     this.characters = looks.characters;
     this.clouds = looks.clouds;
     this.dropped = looks.dropped;
@@ -107,7 +110,7 @@ export class LooseEntities implements Pass {
     for (let i = 0; i < remote.count; i++) {
       if (p.lit && this.speciesKind[remote.kind[i]!] !== Number(plain)) continue;
       // A cloud has no mesh of its own: it is puffs among the details (clouds.ts).
-      if (bodies.has(remote.kind[i]!) || this.pitched[remote.kind[i]!] !== 0 || this.clouds.kinds[remote.kind[i]!] !== 0 || remote.kind[i] === this.capsuleKind || this.dropped.flying(remote.kind[i]!, remote.anim[i]!)) continue;
+      if (bodies.has(remote.kind[i]!) || this.pitched[remote.kind[i]!] !== 0 || this.heavy[remote.kind[i]!] !== 0 || this.clouds.kinds[remote.kind[i]!] !== 0 || remote.kind[i] === this.capsuleKind || this.dropped.flying(remote.kind[i]!, remote.anim[i]!)) continue;
       // A bag of one stack is drawn as its item, where the item has a lying mesh.
       const lies = this.dropped.item(remote.kind[i]!, remote.gear, i * GEAR_COUNT);
       const mesh = lies !== 0 ? this.dropped.mesh(lies) : this.meshOfKind[remote.kind[i]!]!;
@@ -128,7 +131,7 @@ export class LooseEntities implements Pass {
       const kind = remote.kind[i]!;
       if (p.lit && this.speciesKind[kind] !== Number(plain)) continue;
       // A supply capsule is drawn from its drop, in pieces (supply-drops.ts), where the pack has its model.
-      if (bodies.has(kind) || this.pitched[kind] !== 0 || this.clouds.kinds[kind] !== 0 || kind === this.capsuleKind || this.dropped.flying(kind, remote.anim[i]!)) continue;
+      if (bodies.has(kind) || this.pitched[kind] !== 0 || this.heavy[kind] !== 0 || this.clouds.kinds[kind] !== 0 || kind === this.capsuleKind || this.dropped.flying(kind, remote.anim[i]!)) continue;
       const lies = this.dropped.item(kind, remote.gear, i * GEAR_COUNT);
       const mesh = lies !== 0 ? this.dropped.mesh(lies) : this.meshOfKind[kind]!;
       const r = this.radiusOfMesh[mesh]!;

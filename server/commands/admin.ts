@@ -23,6 +23,16 @@ import type { Host } from "../host.ts";
 
 const needsBody = "this needs a body; you have none right now";
 
+/** Metres ahead of an admin that a heavy thing's grip lies. */
+const LAID_AHEAD = 2.5;
+
+/** Lays one of heavy item `item` on the ground ahead of `c`, pointing the way it looks, its hilt toward it. */
+function layAhead(host: Host, c: Client, item: number): string {
+  const a = (c.heldYaw / 65536) * 2 * Math.PI;
+  const e = host.heavy.spawn(item, c.body.x + Math.sin(a) * LAID_AHEAD, c.body.z + Math.cos(a) * LAID_AHEAD, c.body.y, c.heldYaw & 0xffff);
+  return e < 0 ? "no room for it there" : `laid ${host.world.reg.ids[item]} in front of you`;
+}
+
 /**
  * A vehicle parked ahead of `c`, nose away, four metres past its own reach (a rotor's sweep, a tail), where it fits: a
  * boat only on water. `said` is what was parked and where, or why not.
@@ -189,6 +199,7 @@ export function addAdminCommands(con: Console): void {
         const reg = ctx.host.world.reg;
         const item = named(reg, args[0], "item");
         if (typeof item === "string") return item;
+        if (reg.heavyProp[item] !== 0) return `${reg.ids[item]} is too heavy to carry: spawn ${reg.ids[item]} lays one on the ground`;
         const count = args[1] === undefined ? 1 : parseNumber(args[1]);
         if (!Number.isInteger(count) || count < 1 || count > 10000) return "count must be a whole number from 1 to 10000";
         // What follows the count is a quality, "bp", or both.
@@ -209,9 +220,9 @@ export function addAdminCommands(con: Console): void {
     },
     {
       name: "spawn",
-      usage: "<species> [level] [count]",
-      examples: ["spawn core:raptor 30 3"],
-      help: "Put a wild creature four metres in front of you, or up to 64 of them in a flock from there. It may be named without its pack: raptor for core:raptor.",
+      usage: "<species|heavy item> [level] [count]",
+      examples: ["spawn core:raptor 30 3", "spawn core:greatsword"],
+      help: "Put a wild creature four metres in front of you, or up to 64 of them in a flock from there. It may be named without its pack: raptor for core:raptor. A thing too heavy to carry, as core:greatsword, is laid on the ground ahead of you, its hilt toward you.",
       admin: true,
       run(ctx, args) {
         const c = ctx.client;
@@ -219,7 +230,10 @@ export function addAdminCommands(con: Console): void {
         const world = ctx.host.world;
         const reg = world.reg;
         const kind = named(reg, args[0], "species");
-        if (typeof kind === "string") return kind;
+        if (typeof kind === "string") {
+          const item = named(reg, args[0], "item");
+          return typeof item === "number" && reg.heavyProp[item] !== 0 ? layAhead(ctx.host, c, item) : kind;
+        }
         const id = reg.ids[kind]!;
         const level = args[1] === undefined ? 1 : parseNumber(args[1]);
         if (!Number.isInteger(level) || level < 1 || level > 1000) return "level must be a whole number from 1 to 1000";

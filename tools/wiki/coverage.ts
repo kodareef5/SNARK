@@ -64,6 +64,7 @@ export const RULINGS: Readonly<Record<string, Rule>> = {
   "item/resource": entry, "item/consumable": entry, "item/weapon": arm, "item/ammo": arm, "item/attachment": entry, "item/instrument": entry,
   "item/armor": entry, "item/saddle": entry, "item/structure": entry, "item/vehicle": entry, "item/egg": entry,
   "item/feces": entry, "item/glider": entry, "item/shield": entry, "item/costume": entry, "item/skin": entry, "item/dye": entry, "item/scissors": entry, "item/garment": entry, "item/artifact": entry,
+  "item/heavy": entry,
   // A full soul ball is the same ball with a tame in it, on the ball's page.
   "item/ball": (d) => {
     const empty = (d as Extract<Def, { type: "item" }>).ball?.empty;
@@ -84,6 +85,11 @@ export const RULINGS: Readonly<Record<string, Rule>> = {
   "prop/egg": (d) => ({ within: (d as Extract<Def, { type: "prop" }>).item ?? "items/" }),
   // A loose sports ball is its ball lying where it stopped (content/items/sports.ts), on the ball's page.
   "prop/sport": (d) => ({ within: d.id.replace(":loose_", ":") }),
+  // A thing too heavy to carry, lying, is its item on the item's page.
+  "prop/heavy": (d, c) => {
+    const item = c.defs.find((i) => i.type === "item" && i.heavy?.prop === d.id);
+    return item ? { within: item.id } : { out: "remains" };
+  },
   "prop/container": out("remains"),
   "prop/projectile": out("flight"),
   "prop/cloud": out("flight"),
