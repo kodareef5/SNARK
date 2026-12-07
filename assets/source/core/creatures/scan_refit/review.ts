@@ -148,14 +148,17 @@ function overlay(front: ModelView, target: ModelView): void {
   }
 }
 
-async function ridden(target: ModelView | null, shot: ModelShot): Promise<void> {
+/** Draws the saddle and its rider over `target`. The audited pose writes them out for the rider check. */
+async function ridden(target: ModelView | null, shot: ModelShot, audited = true): Promise<void> {
   const wornId = plan.saddle + "/worn";
   const fitted = body.meshIndex.get(fittedSaddleId(wornId, bodyAsset.id));
   const saddlePack = fitted === undefined ? base : body;
   const saddle = fitted ?? base.meshIndex.get(wornId)!;
   const worn = unpackMeshes(saddlePack)[saddle]!.lods[0]!;
-  floats("saddle.f32", worn.positions);
-  floats("saddle.u32", worn.indices);
+  if (audited) {
+    floats("saddle.f32", worn.positions);
+    floats("saddle.u32", worn.indices);
+  }
   if (target) {
     const saddleView = makeView(saddlePack, baseAsset, [saddle]);
     saddleView.draw({ ...shot, mesh: saddle, colors: [] });
@@ -200,15 +203,17 @@ async function ridden(target: ModelView | null, shot: ModelShot): Promise<void> 
     for (const p of positions) vertices.push(p);
     for (const vertex of piece.indices) indices.push(offset + vertex);
   }
-  floats("rider.f32", Float32Array.from(vertices));
-  floats("rider.u32", Uint32Array.from(indices));
+  if (audited) {
+    floats("rider.f32", Float32Array.from(vertices));
+    floats("rider.u32", Uint32Array.from(indices));
+  }
   const controls = seat.rider;
   const contactsOn = controls ? [...controls.hands, ...controls.feet, ...(controls.knees ?? []), ...(controls.soles?.sockets ?? [])] : [];
   const fixed = contactsOn.every(name => rig.sockets.get(name)?.bone === socket.bone);
   const fixedSaddle = worn.weights && worn.joints
     ? worn.weights.every((weight, i) => !weight || worn.joints![i] === socket.bone)
     : worn.bones?.every(bone => bone === socket.bone) ?? false;
-  writeFileSync(join(output, "seat.json"), JSON.stringify({ bone: socket.bone, fixed, fixedSaddle }));
+  if (audited) writeFileSync(join(output, "seat.json"), JSON.stringify({ bone: socket.bone, fixed, fixedSaddle }));
   if (!target) return;
   const view = makeView(human, humanAsset, pieces);
   const colors = new Uint8Array(6);
@@ -245,7 +250,8 @@ function shoot(view: ModelView, pose: Shot, hour?: number): ModelShot {
   sampleReviewPose(anim, pose.clip, pose.frame, rig.a);
   solve(rig, rig.a, rig.solved);
   const shot: ModelShot = { ...pose, perspective: { distance: pose.distance, fovY }, radius: 6, level: 0,
-    mesh: index, rig, colors, textured: true, ...(hour === undefined ? { studio: {} } : { hour }) };
+    mesh: index, rig, colors, textured: true, ...(hour === undefined ? { studio: {} } : { hour }),
+    ...(pose.name.startsWith("ridden") ? { hides: rig.saddleHides } : {}) };
   view.draw(shot);
   return shot;
 }
@@ -308,7 +314,7 @@ if (process.argv.includes("--optics")) process.exit(0);
 const view = makeView(body, bodyAsset, [index], maps);
 for (const pose of poses) {
   const shot = shoot(view, pose);
-  if (pose.name.startsWith("ridden")) await ridden(view, shot);
+  if (pose.name.startsWith("ridden")) await ridden(view, shot, pose.name === "ridden");
   writeFileSync(join(output, pose.name + ".rgba"), view.raster.color);
   for (const frame of pose.frames ?? []) {
     shoot(view, { ...pose, frame });
@@ -366,7 +372,7 @@ async function exportGeometry(): Promise<void> {
     [path, createHash("sha256").update(readFileSync(join(directory, path))).digest("hex")]));
   const report = { levels, allLevels, pageBytes: pages, storedBytes, nativeBytes: file.length, sha256: createHash("sha256").update(file).digest("hex"),
     texturePngSha256, rig: rig.id, nativeBind: meta.sharedRig, baseSoles: soles(baseMesh.positions, baseMesh.bones!),
-    soles: soles(lod.positions, lod.bones!), names: rig.names, clips };
+    soles: soles(lod.positions, lod.bones!), names: rig.names, saddleHides: rig.saddleHides, rest: Array.from(rig.rest), clips };
   writeFileSync(join(output, "pack.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
   if (process.argv.includes("--subframes")) {

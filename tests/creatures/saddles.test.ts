@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { DRAW_ONE_BONE, DRAW_SKINNED, DRAW_TEXTURED, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
+import { BONE_FLOATS, DRAW_ONE_BONE, DRAW_SKINNED, DRAW_TEXTURED, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import { Scene, bodySeed } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -328,6 +328,29 @@ test("a raptor that has a saddled model is drawn as it in place of its body whil
       expect(drawn(w.frame(), w.pack).get(w.remote.id[n]!)!.map((m) => m.mesh)).toEqual([RAPTOR]);
     }
   }
+});
+
+test("a saddle shrinks the bones its rig hides to their joints until it comes off", () => {
+  const base = saddledFrozenPack("worn");
+  const rig = base.header.rigs.find((r) => r.id === RAPTOR)!, head = rig.names!.indexOf("Head");
+  const rigs = base.header.rigs.map((r) => (r === rig ? { ...r, saddleHides: [head] } : r));
+  const w = stage(parsePack(buildPack(unpackMeshes(base), base.palette, base.clips.clips, rigs)));
+  const n = w.place(RAPTOR, 32, 26, SADDLE);
+  const rows = (): number[] => {
+    const p = w.frame(), first = drawn(p, w.pack).get(w.remote.id[n]!)![0]!.bone;
+    return Array.from(p.bones.subarray(first * BONE_FLOATS, (first + rig.names!.length) * BONE_FLOATS));
+  };
+  // Where a bone's matrices put a point of the bind: the head's joint rides its parent's.
+  const place = (m: number[], bone: number) => [0, 4, 8].map((r) => [0, 1, 2].reduce((sum, k) => sum + m[bone * BONE_FLOATS + r + k]! * rig.rest[head * 3 + k]!, m[bone * BONE_FLOATS + r + 3]!));
+  const linear = (m: number[], bone: number) => [0, 4, 8].flatMap((r) => m.slice(bone * BONE_FLOATS + r, bone * BONE_FLOATS + r + 3));
+  const hidden = rows(), neck = rig.parent![head]!;
+  expect(linear(hidden, head)).toEqual(Array(9).fill(0));
+  place(hidden, head).forEach((v, k) => expect(v).toBeCloseTo(place(hidden, neck)[k]!, 4));
+  expect(linear(hidden, neck).some((v) => v !== 0)).toBe(true);
+  w.remote.gear[n * GEAR_COUNT + GEAR_WORN] = 0;
+  const whole = rows();
+  expect(linear(whole, head).some((v) => Math.abs(v) > 0.5)).toBe(true);
+  place(whole, head).forEach((v, k) => expect(v).toBeCloseTo(place(whole, neck)[k]!, 4));
 });
 
 test("a rider is drawn in its seat's whole frame: it leans as the raptor's back does through a bite, and sits where the seat is", () => {

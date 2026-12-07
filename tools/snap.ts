@@ -28,7 +28,7 @@ import type { CreatorScreen } from "../client/core/ui/creator.ts";
 import { Camera } from "../client/core/render/camera.ts";
 import { FakeNet, type NetOptions } from "../tests/fixtures/assetnet.ts";
 import { Harness } from "../tests/fixtures/net.ts";
-import { writeBones } from "../client/core/render/characters.ts";
+import { shrinkToJoints, writeBones } from "../client/core/render/characters.ts";
 import { DRAW_CUTOUT, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, InstanceWriter, TRANSIENT_BUFFER, type TextureUpload } from "../client/core/render/packet.ts";
 import { Scene, bodySeed } from "../client/core/render/scene.ts";
 import "../client/core/render/city-late.ts";
@@ -1010,6 +1010,8 @@ export interface ModelShot {
   layer?: number;
   /** The wear story the layer is drawn with (client/core/render/wear.ts), 0 for none. */
   wear?: number;
+  /** Bones of `rig` drawn shrunk to their joints, as a saddle hides them. */
+  hides?: readonly number[];
 }
 
 /**
@@ -1094,6 +1096,7 @@ export class ModelView {
     }
     if (shot.rig) {
       writeBones(p.bones, 0, shot.rig.solved, shot.rig.rest, null, -cam.x, -cam.y, -cam.z, 0);
+      if (shot.hides) shrinkToJoints(p.bones, 0, shot.hides, shot.rig.rest);
       p.boneCount = shot.rig.bones;
       this.writer.setSkinned(0, 0, shot.colors[0] ?? 0);
     }

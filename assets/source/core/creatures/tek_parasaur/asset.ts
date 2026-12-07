@@ -43,7 +43,9 @@ export default {
   makeClips: (id, bones) => retarget(id, bones, tek.combat),
   source: { scripts: ["model.py"] },
   scale: 1,
-  skeleton: native.skeleton,
+  // The fin under the saddle rides a joint after the Parasaur's, which a saddle hides.
+  skeleton: { ...native.skeleton, bones: bind.names.length, order: bind.names },
+  saddleHides: ["fin_seat"],
   zones: native.zones.map(z => "radius" in z ? {
     ...z, a: offset(z.a, scale(z.on)), b: offset(z.b, scale(z.on)), radius: z.radius * girth(z.on),
   } : z),

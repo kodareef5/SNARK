@@ -184,17 +184,14 @@ def region_per_face(source, plan, crest, blade_id):
     return region
 
 
-def tuck_seat_fin(spec, points, normals, blade_id):
-    """Lower the fin under the saddle into the seat, so the rider sits on leather rather than glass."""
-    part = np.flatnonzero(blade_id == spec['blade'])
-    y = points[part, 1]
-    # The back is level under the seat, so the fin folds down onto one height.
-    foot = np.percentile(y, 5)
-    squeeze = (spec['top'] - foot) / (y.max() - foot)
-    points[part, 1] = np.where(y > foot, foot + (y - foot) * squeeze, y)
-    normals[part, 1] /= np.where(y > foot, squeeze, 1)
-    normals[part] /= np.linalg.norm(normals[part], axis=1, keepdims=True)
-    print(f'Seat fin {spec["blade"]} keeps {squeeze:.0%} of its height above {foot:.2f} m', flush=True)
+def seat_fin(spec, names, points, joints, weights, blade_id):
+    """Put the fin under the saddle on a joint of its own inside the seat, where a saddle shrinks it. Returns its head and length."""
+    part = blade_id == spec['blade']
+    joints[part], weights[part] = [len(names), 0, 0, 0], [1, 0, 0, 0]
+    fin = points[part]
+    head = np.array([0, fin[:, 1].min() - spec['depth'], (fin[:, 2].min() + fin[:, 2].max()) / 2])
+    print(f'Seat fin {spec["blade"]} rides {spec["bone"]} from {np.round(head, 3).tolist()}', flush=True)
+    return head, float(fin[:, 1].max() - head[1])
 
 
 def main():
@@ -260,20 +257,27 @@ def main():
     rest, placed, normals, error, _ = fit_high(scan, normal, pose, joints, w, {})
     if error > .001:
         raise ValueError('The fitted scan missed its one-millimetre round trip')
-    tuck_seat_fin(plan['seatFin'], rest, normals, blade_id)
+    # The blade counts toward its armour's girth as the other blades do.
+    girth = girths(plan, rig, native, heads, lengths, rest, joints, w)
+    fin = plan['seatFin']
+    head, length = seat_fin(fin, names, rest, joints, w, blade_id)
+    names = [*names, fin['bone']]
+    parent = [*rig['parent'], names.index(fin['parent'])]
+    heads, lengths = np.vstack([heads, head]), np.r_[lengths, length]
+    ratios, girth = np.r_[ratios, 1.], np.r_[girth, 1.]
     region = region_per_face(source, plan, crest, blade_id)
     print(f'{(region == 3).sum()} glass faces, {(region == 4).sum()} light faces', flush=True)
     np.savez(scratch / 'high.npz', points=rest, normals=normals, tri=source['tri'], uv=source['uv'], scan=placed,
              scan_normals=normal, pose=pose, scale=scale, offset=offset, bones=names, joints=joints, weights=w,
              face_region=region, crest=crest, blade=blade_id.astype('i1'))
-    girth = girths(plan, rig, native, heads, lengths, rest, joints, w)
     bind = dict(names=names, heads=heads.round(8).tolist(), ratios=ratios.round(8).tolist(),
                 lengths=lengths.round(8).tolist(), legScale=round(float(leg_scale), 8))
     rows = ',\n    '.join(json.dumps(row) for row in bind['heads'])
     (HERE / 'bind.json').write_text(
         '{\n  "names": ' + json.dumps(names) + ',\n  "heads": [\n    ' + rows + '\n  ],\n  "ratios": ' +
         json.dumps(bind['ratios']) + ',\n  "lengths": ' + json.dumps(bind['lengths']) +
-        ',\n  "legScale": ' + str(bind['legScale']) + ',\n  "girths": ' + json.dumps(girth.round(4).tolist()) + '\n}\n')
+        ',\n  "legScale": ' + str(bind['legScale']) + ',\n  "girths": ' + json.dumps(girth.round(4).tolist()) +
+        ',\n  "parent": ' + json.dumps(parent) + ',\n  "templates": ' + json.dumps({fin['bone']: fin['parent']}) + '\n}\n')
     print(f'{len(rest)} points; round trip {error * 1000:.4f} mm; legs {leg_scale:.3f} of the Parasaur\'s')
 
 

@@ -47,10 +47,12 @@ test("the Tek Parasaur is a rare Parasaur with its saddle, its own egg and six d
     "Fin and crest glass", "Light strips and lenses", "Joint mechanisms"]);
 });
 
-artTest("the client streams the Tek's own tracks and draws the refitted saddle on it", () => {
+artTest("the client streams the Tek's own tracks and its saddle hides the seat fin", () => {
   const { owner, pack, rig } = body;
   const tekRig = pack.header.rigs[0]!, donor = owner.header.rigs[0]!;
-  expect([tekRig.names, tekRig.parent]).toEqual([donor.names, donor.parent]);
+  // The Parasaur's joints come first, then the seat fin's.
+  expect([tekRig.names!.slice(0, -1), tekRig.parent!.slice(0, -1)]).toEqual([donor.names!, donor.parent!]);
+  expect([tekRig.names!.at(-1), tekRig.parent!.at(-1)]).toEqual(["fin_seat", 0]);
   expect(tekRig.rest).not.toEqual(donor.rest);
   expect([...rig.sockets.keys()]).toEqual(donor.sockets!.map(s => s.name));
   const all = [...unpackMeshes(owner), ...unpackMeshes(pack)];
@@ -75,6 +77,8 @@ artTest("the client streams the Tek's own tracks and draws the refitted saddle o
   const drawn: string[] = [];
   draw.flush(packet, new InstanceWriter(packet.transient), false, mesh => drawn.push(manifest.meshes[mesh]!.id));
   expect(drawn.sort()).toEqual([fittedSaddleId("core:saddle_parasaur/worn", "core:tek_parasaur"), "core:tek_parasaur"].sort());
+  const fin = own.names.indexOf("fin_seat") * BONE_FLOATS;
+  expect([0, 4, 8].flatMap(r => Array.from(packet.bones.subarray(fin + r, fin + r + 3)))).toEqual(Array(9).fill(0));
 });
 
 artTest("the bind keeps the scan's proportions on the Parasaur's joint directions", async () => {
@@ -123,6 +127,31 @@ artTest("the crest rides whole on its root bone down to the farthest body", () =
   }
   expect(rigid).toBeGreaterThan(300);
   expect(new Set(mesh.lods.at(-1)!.bones!).has(root)).toBe(true);
+});
+
+artTest("the seat fin stands full height on a still bone of its own that a saddle hides", () => {
+  const { pack, mesh, rig } = body, fin = rig.names.indexOf("fin_seat");
+  expect(pack.header.rigs[0]!.saddleHides).toEqual([fin]);
+  const fine = mesh.lods[0]!;
+  let riders = 0, top = -Infinity;
+  for (let v = 0; v < fine.bones!.length; v++) {
+    let share = 0;
+    for (let k = 4 * v; k < 4 * v + 4; k++) if (fine.joints![k] === fin) share += fine.weights![k]!;
+    if (share === 0) continue;
+    expect(share).toBeCloseTo(1, 2);
+    riders++;
+    top = Math.max(top, fine.positions[3 * v + 1]!);
+  }
+  expect(riders).toBeGreaterThan(150);
+  // The scanned fin tops out at 3.53 m in the bind.
+  expect(top).toBeGreaterThan(3.45);
+  // It holds its rest on the pelvis through every clip.
+  let turn = 0;
+  for (const clip of rig.clips.values()) for (let frame = 0; frame < clip.frames; frame += 4) {
+    sampleClip(clip, frame, rig.a);
+    turn = Math.max(turn, 1 - Math.abs(rig.a.rot[4 * fin + 3]!));
+  }
+  expect(turn).toBeLessThan(1e-4);
 });
 
 artTest("the Tek's soles stand where the Parasaur's do and the planted foot holds", () => {

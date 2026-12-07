@@ -87,5 +87,5 @@
   },
   "crest": {"above": [[0.08, 0.400], [0.235, 0.372], [0.262, 0.372], [0.300, 0.398], [0.330, 0.404]]},
   "fins": {"from": -0.36, "to": 0.16, "halfWidth": 0.0065, "rise": 0.004, "glassWidth": 0.0045},
-  "seatFin": {"blade": 2, "top": 3.0}
+  "seatFin": {"blade": 2, "bone": "fin_seat", "parent": "pelvis", "depth": 0.15}
 }

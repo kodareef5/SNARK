@@ -12,21 +12,10 @@ from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scan_refit'))
-from low import compact, exterior, half_surface, matching, mirror_surface, simplify, vertex_normals, weld
+from low import exterior, half_surface, matching, mirror_surface, simplify, vertex_normals, weld
 from low_atlas import disks, place_tiles
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-
-
-def drop_crumbs(p, f, smallest=50):
-    """Remove loose specks the reducer leaves where the seat fin folds flat."""
-    edges = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
-    _, label = connected_components(coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(p),) * 2),
-                                     directed=False)
-    faces = np.bincount(label[f[:, 0]], minlength=label.max() + 1)
-    keep = faces[label[f[:, 0]]] >= smallest
-    print(f'Dropped {np.count_nonzero(~keep)} faces in {np.count_nonzero((faces > 0) & (faces < smallest))} specks', flush=True)
-    return compact(p, f[keep])
 
 
 def blades(p, f, high, tree, smallest=12):
@@ -80,7 +69,7 @@ def main():
     p, f = weld(high['points'], high['tri'])
     p, f = simplify(p, f, limit * 3)
     p, f = exterior(p, f)
-    p, f = drop_crumbs(*half_surface(p, f, limit))
+    p, f = half_surface(p, f, limit)
     left = len(f)
     tree = cKDTree(high['points'])
     p, f = mirror_surface(p, f, high['points'], high['normals'], tree)

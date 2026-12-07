@@ -262,6 +262,8 @@ export interface PackRig {
   ground?: { maxTilt: number; maxStep: number; probe: number; legs: { upper: number; lower: number; end: number; socket: string }[] };
   /** The bones that are bodies of its ragdoll, with their limits in degrees, and the frame of the death clip at which it goes limp. */
   ragdoll?: { limp: number; bodies: { bone: number; mass: number; swing: number; twist: number; massCentre?: readonly [number, number, number] }[]; contacts?: number[] };
+  /** The bones drawn shrunk to a point at their joint while the creature wears a saddle. */
+  saddleHides?: number[];
 }
 
 export interface PackClip {

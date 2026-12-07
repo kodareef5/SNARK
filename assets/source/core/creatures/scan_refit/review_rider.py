@@ -75,10 +75,17 @@ def check_rider(path, species):
     weights = np.fromfile(path / 'weights.f32', 'f4').reshape(-1, 4)
     animal_edges = edge_indices(tri)
     clips = json.loads((species / 'review.json').read_text())['riddenClips']
-    bones = len(json.loads((path / 'pack.json').read_text())['names'])
+    pack = json.loads((path / 'pack.json').read_text())
+    bones, hides = len(pack['names']), pack.get('saddleHides', [])
+    joints_at = np.asarray(pack.get('rest', []), 'f4').reshape(-1, 3)[hides]
     result = {part: {} for part in surfaces}
     for name in clips:
         matrices = np.fromfile(path / (name + '.f32'), 'f4').reshape(-1, bones, 3, 4)
+        # The saddle hides these bones: each shrinks to its posed joint.
+        hidden = matrices[:, hides]
+        hidden[..., 3] += np.einsum('fbij,bj->fbi', hidden[..., :3], joints_at)
+        hidden[..., :3] = 0
+        matrices[:, hides] = hidden
         hits = {part: {} for part in surfaces}
         for frame, m in enumerate(matrices):
             blend = np.einsum('nk,nkij->nij', weights, m[joints])

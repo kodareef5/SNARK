@@ -70,6 +70,8 @@ export interface Rig extends Skeleton {
   readonly sections: RigSections;
   /** The ragdoll of its living body, for reactions; a corpse lies as `ragdoll`. */
   readonly live: RagdollDef | null;
+  /** The bones drawn shrunk to their joints while it wears a saddle. */
+  readonly saddleHides: readonly number[];
   /** Scratch for posing it. */
   readonly a: Pose;
   readonly b: Pose;
@@ -145,6 +147,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     planted: r.authoredTurn ? [] : plantLegs(skeleton, feet, ground, sections),
     sections,
     live: liveRagdoll(skeleton, sections),
+    saddleHides: (r.saddleHides ?? []).filter((b) => b >= 0 && b < bones),
     a: new Pose(bones),
     b: new Pose(bones),
     c: new Pose(bones),

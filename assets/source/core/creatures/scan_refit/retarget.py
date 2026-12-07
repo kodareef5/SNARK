@@ -55,22 +55,26 @@ def native_view(bind, names):
     at = [bind['names'].index(n) for n in names]
     view = dict(bind, names=list(names))
     for key in ('heads', 'lengths', 'ratios', 'standingHeads'):
-        view[key] = [bind[key][k] for k in at]
+        if key in bind:
+            view[key] = [bind[key][k] for k in at]
     view['parent'] = [names.index(bind['names'][bind['parent'][k]]) if bind['parent'][k] >= 0 else -1 for k in at]
     view.pop('templates')
     return view
 
 
 def widen(out, names, bind):
-    """Rewrite every track in the species' own joint order. A plate takes its template's turns on its own parent."""
+    """Rewrite every track in the species' own joint order. A plate takes its template's turns on its own parent; any
+    other joint the family lacks holds its rest on its parent."""
     source = [names.index(bind['templates'].get(n, n)) for n in bind['names']]
     rigid = [n.startswith(('plate_', 'edge_plate_')) for n in bind['names']]
+    still = [n not in names and not r for n, r in zip(bind['names'], rigid)]
     count = len(names)
     paths = sorted(out.rglob('*.rot.f32'))
     read = {path: np.fromfile(path, '<f4').reshape(-1, count, 4) for path in paths}
     for path, tracks in read.items():
         turns = read.get(out / 'donor' / path.name, tracks)
-        wide = np.stack([turns[:, s] if r else tracks[:, s] for s, r in zip(source, rigid)], axis=1)
+        rest = np.tile(np.array([0, 0, 0, 1], '<f4'), (len(tracks), 1))
+        wide = np.stack([rest if h else turns[:, s] if r else tracks[:, s] for s, r, h in zip(source, rigid, still)], axis=1)
         wide.astype('<f4').tofile(path)
 
 
@@ -220,7 +224,7 @@ def main():
     offsets, angles = standing_offsets(plan, rig, rest, idle, roots, float(legs.root_shift['idle'][0]))
     legs.set_footprint(marks, original, forward(offsets @ idle, roots, rest, parents))
     strides = plan['posture'].get('strides', {})
-    if args.surface and bind['heads'] != json.loads((folder / 'bind.json').read_text())['heads']:
+    if args.surface and (own or bind)['heads'] != json.loads((folder / 'bind.json').read_text())['heads']:
         strides = {}
     for spec in source['clips']:
         name = spec['name']
@@ -229,6 +233,8 @@ def main():
                             forward(offsets @ local, roots, rest, parents), root_lift=requested,
                             stride=strides.get(name))
         write_tracks(out, name, solved, rest, parents)
+    if own:
+        widen(out, names, own)
     (out / 'clips.json').write_text(json.dumps(dict(clips=source['clips'], strides={**source['strides'], **legs.strides})))
     heights = {name: [float(v.min()), float(v.max())] for name, v in legs.root_shift.items()}
     (out / 'posture.json').write_text(json.dumps(dict(angles=angles, rootOffsets=heights), indent=2) + '\n')

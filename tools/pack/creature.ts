@@ -130,8 +130,9 @@ export function withStatedZones(rig: PackRig, spec: CreatureAsset, faults: strin
 }
 
 /**
- * `rig` with what its asset says of how it moves and dies, by bone index: its feet, the stride of each gait, and the
- * bodies of its ragdoll with their limits. What names a bone the rig lacks is a fault. `clips` are its own.
+ * `rig` with what its asset says of how it moves and dies, by bone index: its feet, the stride of each gait, the
+ * bodies of its ragdoll with their limits, and the bones a saddle hides. What names a bone the rig lacks is a fault.
+ * `clips` are its own.
  */
 export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Clip[], faults: string[], strides?: Readonly<Record<string, number>>): PackRig {
   const names = rig.names ?? [];
@@ -149,6 +150,8 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
   delete out.ragdoll;
   delete out.ground;
   delete out.breath;
+  delete out.saddleHides;
+  if (spec.saddleHides?.length) out.saddleHides = spec.saddleHides.map((name) => bone(name, "saddle hide")).filter((b) => b >= 0);
   if (spec.breath !== undefined) {
     const pair = spec.breath;
     if (!Array.isArray(pair) || pair.length !== 2 || pair[0] === pair[1]) faults.push("breathing requires two distinct named airway sockets");

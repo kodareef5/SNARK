@@ -363,6 +363,7 @@ class Ghost {
   size = 1;
   saddled = false;
   worn = -1;
+  saddle = 0;
   missingPanels = 0;
   layer = 0;
   readonly colors = new Uint8Array(6);
@@ -1291,7 +1292,7 @@ export class Characters {
   }
 
   /** The shared pose a body takes when the frame has room for one instance bone. */
-  private standIn(kind: number, set: number, st: AnimState, seated: boolean, tick = 0, impaled = false, rider?: RiderFit, foot = -1, hand = -1, missingPanels = 0): StandIn {
+  private standIn(kind: number, set: number, st: AnimState, seated: boolean, tick = 0, impaled = false, rider?: RiderFit, foot = -1, hand = -1, missingPanels = 0, saddled = false): StandIn {
     const c = kind === this.dogKind && set === 1 ? this.puppy : this.creatures[kind];
     // A survivor in a whole-body emote (sitting, lying, dancing) stands in at the middle of it.
     const emote = !c && !seated && !impaled ? emoteOf(st.emote) : null;
@@ -1319,7 +1320,8 @@ export class Characters {
     const sitting = kind === this.dogKind && st.rivalry && st.speed === 0;
     const guarding = c?.anim.retract && !st.out && !st.dead && !st.held && (!!(st.action & SHELL_ACTION) || st.layer === LAYER_SHELL);
     const shellStep = guarding ? Math.round(shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick) * 8 / SHELL_TICKS) : 0;
-    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | ((guarding ? shellStep : rising) << 10) | (sitting || guarding ? 1 << 14 : 0);
+    const hides = !!c && !c.vehicle && saddled && c.anim.rig.saddleHides.length > 0;
+    const doing = c?.vehicle ? missingPanels : this.standState(st, seated, impaled, !c) | ((guarding ? shellStep : rising) << 10) | (sitting || guarding ? 1 << 14 : 0) | (hides ? 1 << 15 : 0);
     const of = (this.standIns[kind * 2 + set] ??= []);
     // Content indices are 16-bit and seats at most 16: this numeric key stays exactly representable and bounded by content.
     const fitKey = this.standKey(kind, set, rider?.profile ?? 0, doing);
@@ -1360,6 +1362,7 @@ export class Characters {
     const rows = new Float32Array((solved.pos.length / 3) * BONE_FLOATS);
     writeBones(rows, 0, solved, rest, null, 0, 0, 0, 0);
     if (c?.vehicle && missingPanels) hidePanels(rows, 0, c.vehicle.panels, missingPanels);
+    if (hides) shrinkToJoints(rows, 0, c.anim.rig.saddleHides, rest);
     s = { rows, solved, counted: -1, written: -1, first: 0 };
     if (rider?.profile) {
       if (!feet) this.riderStandIns.set(foot, feet = new Map());
@@ -1491,7 +1494,7 @@ export class Characters {
       counted.add(key);
       return HUMAN_BONES;
     }
-    const s = this.standIn(kind, set, st, seated && k !== null, tick, impaled, undefined, -1, -1, missingPanels);
+    const s = this.standIn(kind, set, st, seated && k !== null, tick, impaled, undefined, -1, -1, missingPanels, !k && !!gear && gear[gearAt + GEAR_WORN] !== 0);
     if (s.counted === this.frame || s.written === this.frame) return 0;
     s.counted = this.frame;
     return s.rows.length / BONE_FLOATS;
@@ -1596,7 +1599,7 @@ export class Characters {
     const saddled = saddle !== 0 && this.saddle[saddle] === 1 && c.saddled >= 0;
     const worn = saddle === 0 || saddled ? -1 : (c.worn.get(saddle) ?? -1);
     this.packet = p;
-    const standing = rigid ? this.standIn(kind, set, st, false, tick, false, undefined, -1, -1, vehicle?.missingPanels) : null;
+    const standing = rigid ? this.standIn(kind, set, st, false, tick, false, undefined, -1, -1, vehicle?.missingPanels, saddle !== 0) : null;
     const stand = standing ? this.standInAt(p, standing) : -1;
     const first = rigid && stand < 0 ? -1 : this.room(p, rigid ? 1 : rig.bones, worn >= 0 ? 2 : 1, !unseen);
     if (first < 0) {
@@ -1720,7 +1723,10 @@ export class Characters {
             if (b >= 0) this.cards?.rotorBlur.add(p, first + b, id * 4 + r, v.def.rotors[r]!, vehicle?.rotorRpm ?? 0, this.rotation, x, y, z, size);
           }
         }
-      } else writeBones(p.bones, first * BONE_FLOATS, solved, rig.rest, null, x, y, z, yaw, size);
+      } else {
+        writeBones(p.bones, first * BONE_FLOATS, solved, rig.rest, null, x, y, z, yaw, size);
+        if (saddle !== 0) shrinkToJoints(p.bones, first, rig.saddleHides, rig.rest);
+      }
       this.posed++;
       if (!unseen) this.keepHead(c, solved, id, p.camX + x, p.camY + y, p.camZ + z, yaw, size);
     }
@@ -2050,6 +2056,7 @@ export class Characters {
     h.x = g.shownX; h.y = g.shownY; h.z = g.shownZ; h.yaw = g.shownYaw; h.size = g.shownSize;
     h.saddled = g.shownSaddled;
     h.worn = g.shownWorn;
+    h.saddle = g.shownSaddle;
     h.colors.set(g.shownColors);
     h.jointed = false;
     return slot;
@@ -2081,6 +2088,7 @@ export class Characters {
     const x = h.x - p.camX, y = h.y - p.camY, z = h.z - p.camZ;
     writeBones(p.bones, first * BONE_FLOATS, h.solved, c.anim.rig.rest, null, x, y, z, c.vehicle ? 0 : h.yaw, h.size);
     if (c.vehicle && h.missingPanels) hidePanels(p.bones, first, c.vehicle.panels, h.missingPanels);
+    if (h.saddle !== 0) shrinkToJoints(p.bones, first, c.anim.rig.saddleHides, c.anim.rig.rest);
     this.digitNext = digit;
     this.ghostNow = h;
     const lod = h.saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, h.colors, 0, 0, h.size, -1, false, h.layer, h.yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, h.colors, 0, 0, h.size, -1, false, h.layer, h.yaw);
@@ -3578,6 +3586,17 @@ function turned(b: Float32Array, from: number, to: number, pivots: Float32Array,
     b[to + row * 4 + 1] = a0 * r01 + a1 * r11 + a2 * r21;
     b[to + row * 4 + 2] = a0 * r02 + a1 * r12 + a2 * r22;
     b[to + row * 4 + 3] = a0 * ox + a1 * oy + a2 * oz + t;
+  }
+}
+
+/** Shrinks each of `bones` of the body whose first bone is `first` to a point at its posed joint, as a saddle hides them. */
+export function shrinkToJoints(out: Float32Array, first: number, bones: readonly number[], rest: Float32Array): void {
+  for (const b of bones) {
+    const o = (first + b) * BONE_FLOATS, x = rest[b * 3]!, y = rest[b * 3 + 1]!, z = rest[b * 3 + 2]!;
+    for (let r = o; r < o + BONE_FLOATS; r += 4) {
+      out[r + 3]! += out[r]! * x + out[r + 1]! * y + out[r + 2]! * z;
+      out[r] = out[r + 1] = out[r + 2] = 0;
+    }
   }
 }
 

@@ -25,7 +25,7 @@ export function nativeHead(bone: string): Vec3 {
 
 /** The Parasaur saddle at every level, raised onto the scan's back and widened below. Its trunk joints keep their turns, so it rides them. */
 export function fitSaddle(names: readonly string[]): SourceMesh {
-  if (JSON.stringify(names) !== JSON.stringify(rig.names)) throw new Error("The Tek Parasaur rig must keep the Parasaur's joints");
+  if (JSON.stringify(names.slice(0, rig.names!.length)) !== JSON.stringify(rig.names)) throw new Error("The Tek Parasaur rig must keep the Parasaur's joints first");
   const worn = unpackMeshes(donor).find(m => m.id === "core:saddle_parasaur/worn")!;
   const lods = worn.lods.map(lod => {
     const positions = Float32Array.from(lod.positions);

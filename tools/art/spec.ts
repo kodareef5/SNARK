@@ -362,6 +362,8 @@ export interface CreatureAsset {
   /** Refit a family saddle with its existing material and levels to this creature. `mesh` takes the rig's bone names in order. */
   readonly fitSaddle?: { mesh(bones: readonly string[]): SourceMesh; materials: Readonly<Record<string, MaterialSpec>> };
   readonly saddled?: SaddledSpec;
+  /** Bones the body's mesh drops while it wears a saddle: each shrinks to a point at its joint. */
+  readonly saddleHides?: readonly string[];
 }
 
 /** One saddle drawn on a creature (CreatureAsset.worn). */
