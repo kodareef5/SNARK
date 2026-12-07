@@ -148,7 +148,8 @@ test("a world's settings change the figures they rule, worked out on the page as
   const banyan = byId("core:banyan");
   const cells = banyan.tables[0]!.rows.flat().filter((c): c is { rate: string; v: string; text: string } => typeof c === "object" && "rate" in c);
   for (const c of cells) expect(rated(c.rate, c.v)).toBe(c.text);
-  expect(cells.map((c) => rated(c.rate, c.v, fifty))).toEqual(["100 to 200", "300 to 600", "500 to 1,000", "0 to 50", "150 to 450", "250 to 750"]);
+  // Thatch is flat: a hatchet gives what a hand does. Wood takes the hatchet's power and the setting.
+  expect(cells.map((c) => rated(c.rate, c.v, fifty))).toEqual(["100 to 200", "100 to 200", "100 to 200", "0 to 50", "150 to 450", "250 to 750"]);
   const fact = (e: string, label: string) => byId(e).facts.find((f) => f.label === label)!.value.find((c) => typeof c === "object" && "rate" in c) as { rate: string; v: string };
   expect(rated(fact("core:banyan", "Grows back").rate, fact("core:banyan", "Grows back").v, fifty)).toBe("12 min");
   expect(rated(fact("core:wood", "Stack").rate, fact("core:wood", "Stack").v, fifty)).toBe("1,000");

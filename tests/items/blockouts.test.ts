@@ -1,6 +1,7 @@
 // The things blocked out (content/items/blockouts.ts, content/creatures/trilobite.ts): each a real item under ARK's
 // name with ARK's stack, weight, level, engram points, station and recipe, read from ark.wiki.gg on 2026-11-21, a plain
 // box in the hand and a swatch in the bag. The older contract tests pass over them; their numbers are held here.
+// The stone sickle alone is not ARK's.
 
 import { expect, test } from "bun:test";
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -81,10 +82,12 @@ const ROWS: readonly (readonly [string, string, number, number, number | null, n
   ["water_jar", "consumable", 1, 5, 26, 12, "hand", 5, 1, "7 paste, 5 hide, 2 crystal"],
   ["canteen", "consumable", 1, 2, 54, 24, "fabricator", 5, 1, "10 polymer, 2 hide, 4 paste, 1 ingot"],
 ];
+// ARK has no stone sickle, so its numbers are chosen.
+const OURS: typeof ROWS = [["sickle_stone", "weapon", 1, 1, 2, 3, "hand", 3, 1, "1 flint, 1 wood, 10 thatch"]];
 
-test("every blocked-out thing is the item ARK has: its stack, weight, level, points, station and recipe", () => {
-  expect(BLOCKED_OUT.map((id) => id.slice(5))).toEqual(ROWS.map((r) => r[0]));
-  for (const [name, cls, stack, weight, level, cost, at, seconds, count, needs] of ROWS) {
+test("every blocked-out thing has ARK's numbers, or chosen ones where ARK lacks it", () => {
+  expect(BLOCKED_OUT.map((id) => id.slice(5)).sort()).toEqual([...ROWS, ...OURS].map((r) => r[0]).sort());
+  for (const [name, cls, stack, weight, level, cost, at, seconds, count, needs] of [...ROWS, ...OURS]) {
     const d = item(name), e = engram(name);
     const made = d.craft ? [d.craft.at?.slice(5) ?? "hand", d.craft.seconds, d.craft.count ?? 1, d.craft.needs.map((n) => `${n.count} ${n.item.slice(5)}`).join(", ")] : ["", null, null, ""];
     expect([name, d.class, d.stack, d.weight, e?.level ?? null, e?.cost ?? null, ...made]).toEqual([name, cls, stack, weight, level, cost, at, seconds, count, needs]);
@@ -103,7 +106,8 @@ test("every blocked-out thing is the item ARK has: its stack, weight, level, poi
 test("held items and placed shapes use their declared asset slots", () => {
   const blocked = new Set(BLOCKED_OUT);
   const held = BLOCKED_OUT.map((id) => byId.get(id) as ItemDef).filter((d) => d.weapon);
-  for (const d of held) expect(d.weapon!.mesh, d.id).toBe(d.id);
+  // Both sickles are held as the metal one.
+  for (const d of held) expect(d.weapon!.mesh, d.id).toBe(d.id === "core:sickle_stone" ? "core:sickle" : d.id);
   // The box is no picture: with it in the pack, no thing that is held as it has an icon drawn, so each keeps its swatch.
   expect(iconSubjects(reg.defs, (mesh) => mesh === BLOCKOUT_MESH).filter((s) => blocked.has(s.owner)).map((s) => s.owner)).toEqual([]);
   // Ten are set down, each a structure of one box, with ARK's health, slots and days to decay.
@@ -137,7 +141,7 @@ test("what they do today: the arms strike and fire by ARK's numbers, the armour 
   expect(["torch", "pike", "sword", "pick_metal", "hatchet_metal", "sickle", "prod"].map((n) => [n, w(n).kind, w(n).damage, w(n).torpor ?? 0, w(n).uses])).toEqual([
     ["torch", "melee", 10, 0, 40], ["pike", "melee", 50, 0, 267], ["sword", "melee", 90, 0, 233], ["pick_metal", "melee", 32, 0.5, 533], ["hatchet_metal", "melee", 40, 0, 533], ["sickle", "melee", 50, 0, 533], ["prod", "melee", 1, 400, 1],
   ]);
-  expect([item("pick_metal").tool, item("hatchet_metal").tool, item("sickle").tool]).toEqual([{ on: "stone", power: 5, uses: 533 }, { on: "wood", power: 5, uses: 533 }, undefined]);
+  expect([item("pick_metal").tool, item("hatchet_metal").tool, item("sickle").tool]).toEqual([{ on: "stone", power: 5, uses: 533 }, { on: "wood", power: 5, uses: 533 }, { on: "plant", power: 5, uses: 533 }]);
   // Fired: what a shot does (its round's damage times the weapon's power, and its pellets), the magazine, the reload, shots a second, uses.
   const shot = (name: string): (string | number | boolean)[] => {
     const round = item(w(name).ammo![0]!.slice(5)).ammo!;
