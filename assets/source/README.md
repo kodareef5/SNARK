@@ -595,7 +595,7 @@ materials: {
   grey where a region dyes it.
 - `tiles` is the metres one picture spans, for a material that repeats. Texture
   coordinates may run past one picture, so a wall need not be cut where its
-  material repeats.
+  material repeats. `span` says the same for an atlas that does not repeat.
 - `twoSided`, `cutout` (the base colour's alpha is how much shows) and `tint`
   say how it is drawn. A material's tint is 1 unless given: the colour it has
   in the model is not read.
@@ -610,7 +610,7 @@ materials: {
   content needs less than its picture, as `--check` notes.
 - A material that several assets use is said once, beside its pictures:
   `export const POLE = shared(import.meta.dir, "core:pole", { ... })`, and
-  `materials: { Pole: POLE }` in each asset. It must say how far it `tiles`.
+  `materials: { Pole: POLE }` in each asset. It must say how far it `tiles`, or its `span`.
 
 Blender writes tangents wherever a mesh has texture coordinates. A model
 converted from a raw file must bring its own if any part of it is mirrored.

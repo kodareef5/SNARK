@@ -19,6 +19,14 @@ def build(folder):
     if (folder / 'bind.json').is_file():
         bind = json.loads((folder / 'bind.json').read_text())
         bpy.ops.object.mode_set(mode='EDIT')
+        bones = rig.data.edit_bones
+        # An added joint copies its template's direction; a bind that lists parents sets every joint's.
+        for name, template in bind.get('templates', {}).items():
+            if name not in bones:
+                source, bone = bones[template], bones.new(name)
+                bone.head, bone.tail, bone.roll = source.head, source.tail, source.roll
+        for name, parent in zip(bind['names'], bind.get('parent', []), strict=False):
+            bones[name].parent = bones[bind['names'][parent]] if parent >= 0 else None
         for name, head, length in zip(bind['names'], bind['heads'], bind['lengths'], strict=True):
             bone = rig.data.edit_bones[name]
             direction, roll = bone.tail - bone.head, bone.roll

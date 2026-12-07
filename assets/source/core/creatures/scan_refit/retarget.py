@@ -50,6 +50,30 @@ def write_tracks(path, name, frames, rest, parents):
     (heads(frames[:, :1], rest[:1])[:, 0] - rest[0]).astype('<f4').tofile(path / (name + '.root.f32'))
 
 
+def native_view(bind, names):
+    """The family's joints alone, in the family's order, for a bind that adds joints of its own."""
+    at = [bind['names'].index(n) for n in names]
+    view = dict(bind, names=list(names))
+    for key in ('heads', 'lengths', 'ratios', 'standingHeads'):
+        view[key] = [bind[key][k] for k in at]
+    view['parent'] = [names.index(bind['names'][bind['parent'][k]]) if bind['parent'][k] >= 0 else -1 for k in at]
+    view.pop('templates')
+    return view
+
+
+def widen(out, names, bind):
+    """Rewrite every track in the species' own joint order. A plate takes its template's turns on its own parent."""
+    source = [names.index(bind['templates'].get(n, n)) for n in bind['names']]
+    rigid = [n.startswith(('plate_', 'edge_plate_')) for n in bind['names']]
+    count = len(names)
+    paths = sorted(out.rglob('*.rot.f32'))
+    read = {path: np.fromfile(path, '<f4').reshape(-1, count, 4) for path in paths}
+    for path, tracks in read.items():
+        turns = read.get(out / 'donor' / path.name, tracks)
+        wide = np.stack([turns[:, s] if r else tracks[:, s] for s, r in zip(source, rigid)], axis=1)
+        wide.astype('<f4').tofile(path)
+
+
 def pitch(vector):
     # Remove heading about Y before measuring the sagittal angle, including rearward bones.
     return np.arctan2(vector[1], np.copysign(np.hypot(vector[0], vector[2]), vector[2]))
@@ -161,6 +185,9 @@ def main():
     source = json.loads((donor / 'clips.json').read_text())
     bind = json.loads((surface / 'bind.json').read_text())
     names, parents = rig['names'], np.array(rig['parent'])
+    own = bind if 'templates' in bind else None
+    if own:
+        bind = native_view(own, names)
     if bind['names'] != names:
         raise ValueError('The two rigs need the same bone order')
     base = np.asarray(rig['rest']).reshape(-1, 3)
@@ -171,6 +198,8 @@ def main():
         sys.path.insert(0, str(folder))
         from fitted_motion import build_motion
         build_motion(bind, rig, donor, out, low=surface/'low0.npz')
+        if own:
+            widen(out, names, own)
         return
     rest = np.asarray(bind['heads'])
     legs = LegSolver(names, parents, base, rest, donor_surface(donor), low_surface(surface / 'low0.npz'), source['footfalls'])

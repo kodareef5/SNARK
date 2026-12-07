@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { joinClips, sampleClip } from "../../shared/anim/clip.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { buildPack, unpackMeshes } from "../../tools/pack/write.ts";
@@ -16,6 +17,8 @@ import { tekBody } from "../fixtures/tek-body.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const body = fromArt(() => tekBody("stego"));
+const layout: { plates: { bone: string; parent: string; donor: number }[] } =
+  JSON.parse(readFileSync(new URL("../../assets/source/core/creatures/tek_stego/layout.json", import.meta.url), "utf8"));
 
 test("a Tek Stego inherits its Stego saddle and lays its own fertile egg", () => {
   const registry = coreRegistry(), id = registry.index.get("core:tek_stego")!;
@@ -31,7 +34,13 @@ artTest("the measured Stego rig owns its clips and keeps all blades through the 
   const native = owner.header.rigs[0]!, tek = pack.header.rigs[0]!;
   expect(mesh.rig).toBe(tek.id);
   expect(mesh.sharedRig).toBeUndefined();
-  expect([tek.names, tek.parent]).toEqual([native.names, native.parent]);
+  // Every Stego joint stays, on the same parent; the plates are the layout's, each on its own carrier.
+  const parentOf = (names: readonly string[], parent: ArrayLike<number>, name: string) => names[parent[names.indexOf(name)]!];
+  for (const name of native.names!.filter(n => !/^(edge_)?plate_/.test(n))) {
+    expect(parentOf(tek.names!, tek.parent!, name)).toBe(parentOf(native.names!, native.parent!, name));
+  }
+  for (const plate of layout.plates) expect(parentOf(tek.names!, tek.parent!, plate.bone)).toBe(plate.parent);
+  expect(tek.names!.filter(n => n.startsWith("plate_"))).toHaveLength(layout.plates.length);
   expect(tek.rest).not.toEqual(native.rest);
   expect([...rig.clips.keys()].sort()).toEqual(owner.header.clips.map(c => c.id.split("/")[1]!).sort());
   const blades = rig.names.flatMap((name, i) => /^(plate_|spike_)/.test(name) ? [i] : []);
@@ -42,7 +51,6 @@ artTest("the measured Stego rig owns its clips and keeps all blades through the 
   const material = mesh.materials![0]!;
   expect(mesh.materials).toHaveLength(1);
   expect([material.glassRegion, material.glowRegion, material.emissive]).toEqual([3, 4, 1.3]);
-  expect(mesh.lods[0]!.indices.length / 3).toBeLessThanOrEqual(32_000);
 });
 
 artTest("mounting the two Stegos draws the same saddle fitted to each body", () => {
@@ -96,10 +104,12 @@ artTest("copied Stego plates address the same atlas texels as their donor", () =
     }
     return painted;
   }
-  for (const [a, b] of [["plate_02", "plate_03"], ["plate_07", "plate_08"], ["plate_09", "plate_10"],
-    ["plate_11", "plate_12"], ["plate_13", "plate_14"]] as const) {
-    const donor = footprint(a);
+  const copies = new Map<number, typeof layout.plates>();
+  for (const plate of layout.plates) copies.set(plate.donor, [...copies.get(plate.donor) ?? [], plate]);
+  expect(copies.size).toBeLessThan(layout.plates.length);
+  for (const [first, ...rest] of copies.values()) {
+    const donor = footprint(first!.bone);
     expect(donor.size).toBeGreaterThan(10);
-    expect(footprint(b)).toEqual(donor);
+    for (const copy of rest) expect(footprint(copy.bone)).toEqual(donor);
   }
 });

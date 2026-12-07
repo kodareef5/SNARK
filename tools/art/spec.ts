@@ -145,6 +145,8 @@ export interface MaterialSpec {
   readonly shadowless?: boolean;
   /** Metres one whole picture spans, for a material that tiles. Measured on the meshes where not given. */
   readonly tiles?: number;
+  /** Metres one whole picture spans, for an atlas that does not tile and that several assets share. */
+  readonly span?: number;
   /** A thin sheet's: how much of the light on one face its other face shows, 0 to 1 (shared/pack/finish.ts). */
   readonly sheet?: number;
   /** How much the base colour glows, as light. Nothing glows where not given. */
@@ -351,8 +353,8 @@ export interface CreatureAsset {
    * colour, as nothing in ARK dyes a saddle.
    */
   readonly worn?: readonly WornSpec[];
-  /** Refit a family saddle with its existing material and levels to this creature. */
-  readonly fitSaddle?: { mesh(): SourceMesh; materials: Readonly<Record<string, MaterialSpec>> };
+  /** Refit a family saddle with its existing material and levels to this creature. `mesh` takes the rig's bone names in order. */
+  readonly fitSaddle?: { mesh(bones: readonly string[]): SourceMesh; materials: Readonly<Record<string, MaterialSpec>> };
   readonly saddled?: SaddledSpec;
 }
 

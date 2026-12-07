@@ -174,7 +174,7 @@ export function describe(m: Material, top: number, palette: Uint8Array, layer = 
   }
   const material: PackMaterial = {
     id: m.id, base: place("base"), normal: place("normal"), mro: place("mro"), mask: place("mask"), mask2: place("mask2"), tint, grey, emissive: m.spec.emissive ?? 0,
-    flags: (m.spec.twoSided ? MATERIAL_TWO_SIDED : 0) | (cutout ? MATERIAL_CUTOUT : 0) | (m.spec.night ? MATERIAL_NIGHT : 0) | (m.spec.indicator ? MATERIAL_INDICATOR : 0) | (m.spec.blend ? MATERIAL_BLEND : 0) | (m.spec.shadowless ? MATERIAL_SHADOWLESS : 0) | (m.spec.flare ? MATERIAL_FLARE : 0), cutoff: cutout ? (m.spec.cutout === true ? 0.5 : (m.spec.cutout as number)) : 0, span: m.spec.tiles ?? 0,
+    flags: (m.spec.twoSided ? MATERIAL_TWO_SIDED : 0) | (cutout ? MATERIAL_CUTOUT : 0) | (m.spec.night ? MATERIAL_NIGHT : 0) | (m.spec.indicator ? MATERIAL_INDICATOR : 0) | (m.spec.blend ? MATERIAL_BLEND : 0) | (m.spec.shadowless ? MATERIAL_SHADOWLESS : 0) | (m.spec.flare ? MATERIAL_FLARE : 0), cutoff: cutout ? (m.spec.cutout === true ? 0.5 : (m.spec.cutout as number)) : 0, span: m.spec.tiles ?? m.spec.span ?? 0,
   };
   if (layered) material.layer = place("layer");
   if (m.spec.sheet) material.sheet = m.spec.sheet;
@@ -186,7 +186,7 @@ export function describe(m: Material, top: number, palette: Uint8Array, layer = 
     if (!masks) faults.push(`${m.id}: a crystal pane is a region, and needs the region masks`);
     material.glassRegion = m.spec.glassRegion;
   }
-  if (m.spec.id !== undefined && !m.spec.tiles) faults.push(`${m.id}: a material several assets share says how far it tiles, so that it is the same on all of them`);
+  if (m.spec.id !== undefined && !m.spec.tiles && !m.spec.span) faults.push(`${m.id}: a material several assets share says how far a picture spans (tiles or span), so that it is the same on all of them`);
 
   // Flat, it is the region that dyes half of it or more, the colour its asset gives it, or its base colour's mean as light.
   const region = cover.indexOf(Math.max(...cover));

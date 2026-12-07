@@ -42,6 +42,10 @@ class Feet:
     def use_shoes(self, low, bind_heads):
         with np.load(low,allow_pickle=False) as archive:
             p,j,w = (archive[k] for k in ('points','joints','weights'))
+            # The low may list added joints; count each vertex's joints by name in the family order.
+            if 'bones' in archive.files:
+                lookup = np.array([self.names.index(n) if n in self.names else -1 for n in archive['bones'].tolist()])
+                j = lookup[j]
         for foot,values in self.feet.items():
             hip,knee,_,tip,native_tip,floor0,lengths = values
             shape = np.unique(p[(j[:,0]==foot)&(w[:,0]>.9999)]-bind_heads[foot],axis=0)

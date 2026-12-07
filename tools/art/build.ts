@@ -154,7 +154,7 @@ export function convertModel(asset: Asset & { spec: CreatureAsset }, glb: string
     out.clips.push(...made.clips);
   }
   if (spec.fitSaddle) {
-    const saddle = spec.fitSaddle.mesh();
+    const saddle = spec.fitSaddle.mesh(made.rig.names!);
     meshes.push({ ...saddle, id: fittedSaddleId(saddle.id, asset.id), rig: made.rig.id });
   }
   out.meshes.push(...meshes);

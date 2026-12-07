@@ -231,7 +231,11 @@ test("pieces take their materials by name: one of the asset's own, one that seve
     // A shared material that does not say how far it tiles could differ from one asset to the next.
     const loose = built();
     convertPieces({ ...asset, spec: { ...spec, materials: { hide: { ...hide, tiles: undefined } } } }, { post: join(root, "post.glb") }, loose);
-    expect(loose.faults).toEqual(["t:hide: a material several assets share says how far it tiles, so that it is the same on all of them"]);
+    expect(loose.faults).toEqual(["t:hide: a material several assets share says how far a picture spans (tiles or span), so that it is the same on all of them"]);
+    // An atlas several assets share states its span, and is not held to wrap.
+    const atlas = built();
+    convertPieces({ ...asset, spec: { ...spec, materials: { hide: { ...hide, tiles: undefined, span: 0.5 } } } }, { post: join(root, "post.glb") }, atlas);
+    expect([atlas.faults, atlas.meshes[0]!.materials!.find((m) => m.id === "t:hide")!.span]).toEqual([[], 0.5]);
     // Masks that dye a pixel more than wholly are refused, and a region that covers half a material or more is its flat colour.
     const full: Picture = { width: 64, height: 64, channels: 3, depth: 8, data: new Uint8Array(64 * 64 * 3).fill(255) };
     writeFileSync(join(dir, "tex/full.png"), encodePng(full));

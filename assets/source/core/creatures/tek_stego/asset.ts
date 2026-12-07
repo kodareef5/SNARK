@@ -2,7 +2,8 @@ import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
 import { retarget } from "../scan_refit/motion.ts";
 import native from "../stego/asset.ts";
 import bind from "./bind.json";
-import mount from "./saddle.json";
+import layout from "./layout.json";
+import seat from "./seat.json";
 import { fitSaddle } from "./saddle.ts";
 import { REGIONS, TEK_STEGO } from "../../../../../content/creatures/tek_stego.ts";
 
@@ -25,9 +26,37 @@ function offset(xyz: readonly [number, number, number], factor: number): [number
   return [xyz[0] * factor, xyz[1] * factor, xyz[2] * factor];
 }
 
-const chest = bind.heads[bind.names.indexOf("chest")]!;
-const donorChest = [0, 1.70, .42];
 const tek = TEK_STEGO.find(d => d.type === "species")!;
+const plates = layout.plates.map(p => p.bone);
+const rigid = /^(edge_)?plate_/;
+
+function under(bone: string, root: string): boolean {
+  for (let at = bind.names.indexOf(bone); at >= 0; at = bind.parent[at]!) if (bind.names[at] === root) return true;
+  return false;
+}
+
+// The rider's sockets on the seat bone, where seat.py builds the seat, grips and stirrups.
+const seatHead = bind.heads[bind.names.indexOf(seat.bone)]!;
+function onSeat(point: readonly number[]): [number, number, number] {
+  return [point[0]! - seatHead[0]!, point[1]! - seatHead[1]!, point[2]! - seatHead[2]!];
+}
+const [hipX, hipY, hipZ] = seat.hip;
+const riderSockets = [
+  { name: "seat", bone: seat.bone, offset: onSeat(seat.hip) },
+  ...(["l", "r"] as const).flatMap((side, i) => {
+    const sign = i === 0 ? 1 : -1, { grips, stirrups } = seat;
+    const sole = [hipX! + sign * stirrups.across, hipY! - stirrups.below, hipZ! + stirrups.ahead];
+    return [
+      { name: `grip_${side}`, bone: seat.bone, offset: onSeat([hipX! + sign * grips.across, hipY! + grips.above, hipZ! + grips.ahead]) },
+      { name: `sole_${side}`, bone: seat.bone, offset: onSeat(sole) },
+      { name: `rest_${side}`, bone: seat.bone, offset: onSeat(sole.map((v, k) => v + stirrups.rest[k]! * (k === 0 ? sign : 1))) },
+    ];
+  }),
+];
+const riderNames = new Set(riderSockets.map(s => s.name));
+// One narrow piece for each blade, as the Stego has.
+const dorsalBlade = [2, .42, .32] as const;
+const tailHit = native.hitSurfaces!.find(h => h.root === "tail_1")!;
 
 export default {
   kind: "creature",
@@ -36,33 +65,42 @@ export default {
   source: { scripts: ["model.py"] },
   scale: 1,
   skeleton: native.skeleton,
-  zones: native.zones.map(z => "radius" in z ? {
-    ...z, a: offset(z.a!, scale(z.on)), b: offset(z.b!, scale(z.on)), radius: z.radius! * scale(z.on),
-  } : z),
-  hitSurfaces: native.hitSurfaces,
+  // The plates moved, so each plate's zone is fitted to its own vertices; edge joints carry no skin.
+  zones: [
+    ...native.zones.filter(z => !rigid.test(z.on)).map(z => "radius" in z ? {
+      ...z, a: offset(z.a!, scale(z.on)), b: offset(z.b!, scale(z.on)), radius: z.radius! * scale(z.on),
+    } : z),
+    ...plates.map(on => ({ zone: "torso" as const, on, covers: [on] })),
+  ],
+  // A plate on the tail is a cell of the tail's surface; any other plate is a surface of its own.
+  hitSurfaces: [
+    { zone: "torso", root: "tail_1", padding: tailHit.padding && Object.fromEntries(Object.entries(tailHit.padding).filter(([b]) => !rigid.test(b))),
+      cells: { ...Object.fromEntries(Object.entries(tailHit.cells).filter(([b]) => !rigid.test(b))),
+        ...Object.fromEntries(plates.filter(p => under(p, "tail_1")).map(p => [p, dorsalBlade])) } },
+    ...plates.filter(p => !under(p, "tail_1")).map(root => ({ zone: "torso" as const, root, cells: { [root]: dorsalBlade } })),
+  ],
   fitSaddle: {
     mesh: fitSaddle,
     materials: { stego_saddle: { ...native.worn[0]!.materials.stego_saddle,
-      id: "core:stego/stego_saddle", dir: import.meta.dir + "/../stego", tiles: 0.84 } },
+      id: "core:stego/stego_saddle", dir: import.meta.dir + "/../stego", span: 0.8362 } },
   },
-  sockets: native.sockets.map(s => {
-    if (s.bone === "chest") {
-      const at = s.offset.map((v, axis) => v + donorChest[axis]! + mount.shift[axis]! - chest[axis]!);
-      return { ...s, offset: [at[0]!, at[1]!, at[2]!] as const };
-    }
+  sockets: [...riderSockets, ...native.sockets.filter(s => !riderNames.has(s.name)).map(s => {
     if (s.name in bind.footSockets) {
       const sole = bind.footSockets[s.name as keyof typeof bind.footSockets];
       return { ...s, offset: [sole[0]!, sole[1]!, sole[2]!] as const };
     }
-    if (s.name === "impale") return { ...s, bone: "spike_rear_l", offset: [.27290918, .64329632, -.44758457] as const };
+    // The tip vertex of the left rear spike.
+    if (s.name === "impale") return { ...s, bone: "spike_rear_l", offset: [.279234, .64636, -.433383] as const };
     return { ...s, offset: offset(s.offset, scale(s.bone)) };
-  }),
+  })],
   clips: native.clips,
   feet: native.feet,
   breath: native.breath,
   gaits: native.gaits,
   ground: { ...native.ground, maxStep: native.ground.maxStep * bind.legScale, probe: native.ground.probe * bind.legScale },
-  ragdoll: native.ragdoll,
+  // The plates over the barrel and the first of the tail strike the ground when it falls.
+  ragdoll: { ...native.ragdoll!, contacts: [...native.ragdoll!.contacts!.filter(b => !rigid.test(b)),
+    ...plates.filter(p => ["chest", "pelvis", "tail_1", "tail_2", "tail_3"].includes(layout.plates.find(q => q.bone === p)!.parent))] },
   regions: REGIONS.map(region => ({ name: region.name, sample: region.colors[0]![0] })),
   materials: { body: {
     base: "tex/body_base.png", normal: "tex/body_normal.png", packed: "tex/body_packed.png",
@@ -73,8 +111,9 @@ export default {
     hurt: "tex/body_hurt.png", decay: "tex/body_decay.png",
     tops,
   } },
-  preserveBones: native.preserveBones,
+  preserveBones: [...native.preserveBones!.filter(b => !rigid.test(b)), ...plates],
   holdParts: true,
   flat: 1,
-  budgets: { triangles: [32000, 7200, 3000, 1250, 640, 360], texture: { top: 2048, megabytes: 24, layer: 256 } },
+  // Twenty-one whole plate castings cost 702 triangles more than the Stego's sixteen, on the closest level only.
+  budgets: { triangles: [33000, 7200, 3000, 1250, 640, 360], texture: { top: 2048, megabytes: 24, layer: 256 } },
 } satisfies CreatureAsset;

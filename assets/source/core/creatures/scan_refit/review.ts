@@ -308,7 +308,7 @@ if (process.argv.includes("--optics")) process.exit(0);
 const view = makeView(body, bodyAsset, [index], maps);
 for (const pose of poses) {
   const shot = shoot(view, pose);
-  if (pose.name === "ridden") await ridden(view, shot);
+  if (pose.name.startsWith("ridden")) await ridden(view, shot);
   writeFileSync(join(output, pose.name + ".rgba"), view.raster.color);
   for (const frame of pose.frames ?? []) {
     shoot(view, { ...pose, frame });
