@@ -19,7 +19,7 @@ const creatureFinishes = new Map<string, readonly string[]>([
   ["core:tek_stego", ["core:tek_stego/tek_shell"]],
   ["core:tek_trike", ["core:tek_trike/body"]],
   ["core:tek_anky", ["core:tek_anky/carapace"]],
-  ["core:tek_parasaur", ["core:tek_parasaur/tek_shell"]],
+  ["core:tek_parasaur", ["core:tek_parasaur/body"]],
   ["core:saddle_great_white_shark_tek", ["core:great_white_shark/tek_shark_shell"]],
   ["core:saddle_rex_tek", ["core:rex/rex_tek_shell", "core:rex/rex_tek_glass"]],
 ]);

@@ -1,154 +1,162 @@
-// Distinctive shell features and the ground the mechanical feet and clutches actually reach.
-import { expect } from "bun:test";
-import { readFileSync } from "node:fs";
-import { writeBones } from "../../client/core/render/characters.ts";
-import { Pose, sampleClip } from "../../shared/anim/clip.ts";
-import { B_LOWER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
-import { defaultLook, lookScales } from "../../shared/anim/look.ts";
-import { createMountMotion, mountPose } from "../../shared/anim/mount.ts";
-import { fitRiderControls, RIDER_TARGET_FLOATS } from "../../shared/anim/rider-controls.ts";
-import { RiderSoles } from "../../shared/anim/rider-soles.ts";
-import { riderTargets, seatFrame } from "../../shared/anim/seat.ts";
-import { Ragdoll } from "../../shared/anim/ragdoll.ts";
-import { buildRig } from "../../shared/anim/rigs.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
-import { REGION_BASE } from "../../shared/pack/palette.ts";
-import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
+// The Tek Parasaur scan on its own retargeted Parasaur rig.
+import { expect, spyOn, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import { Assets } from "../../client/core/assets/assets.ts";
+import { Characters, writeBones } from "../../client/core/render/characters.ts";
+import { BONE_FLOATS, FramePacket, InstanceWriter } from "../../client/core/render/packet.ts";
+import { joinClips, sampleClip } from "../../shared/anim/clip.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
+import { buildRig, type Rig } from "../../shared/anim/rigs.ts";
+import { solve } from "../../shared/anim/skeleton.ts";
+import { skeletonClips } from "../../shared/pack/manifest.ts";
+import { fittedSaddleId, parsePack } from "../../shared/pack/pack.ts";
+import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
+import { splitPack } from "../../tools/pack/split.ts";
+import { checkFamilySaddles } from "../../tools/art/shared-rig.ts";
+import { findAssets } from "../../tools/art/assets.ts";
+import { materialsOf, mipsOf } from "../../tools/art/materials.ts";
 import { skin } from "../../tools/art/measure.ts";
-import { unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
-import { fromArt, test } from "../fixtures/needs-art.ts";
-import { coreRegistry, flatWorld } from "../fixtures/world.ts";
+import { buildPack, unpackMeshes, type SourceLod } from "../../tools/pack/write.ts";
+import { artTest, fromArt } from "../fixtures/needs-art.ts";
+import { tekBody } from "../fixtures/tek-body.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
-const body = fromArt(() => {
-  const native = (name: string) => parsePack(readFileSync(new URL(`../../assets/source/core/creatures/${name}/${name}.snpk`, import.meta.url)));
-  const parent = native("parasaur"), tek = native("tek_parasaur");
-  return { mesh: unpackMeshes(tek).find(m => m.id === "core:tek_parasaur")!, rig: buildRig(parent.header.rigs[0]!, parent.clips)! };
-});
+const body = fromArt(() => tekBody("parasaur"));
+const folder = new URL("../../assets/source/core/creatures/tek_parasaur/", import.meta.url);
 
-function sectionEdges(lod: SourceLod, height: number, z: number): [number, number] {
-  const p = lod.positions;
-  let left = Infinity, right = -Infinity;
-  for (let i = 0; i < lod.indices.length; i += 3) {
-    const a = 3 * lod.indices[i]!, b = 3 * lod.indices[i + 1]!, c = 3 * lod.indices[i + 2]!;
-    const by = p[b + 1]! - p[a + 1]!, bz = p[b + 2]! - p[a + 2]!;
-    const cy = p[c + 1]! - p[a + 1]!, cz = p[c + 2]! - p[a + 2]!, determinant = by * cz - cy * bz;
-    if (Math.abs(determinant) < 1e-9) continue;
-    const y0 = height - p[a + 1]!, z0 = z - p[a + 2]!;
-    const u = (y0 * cz - z0 * cy) / determinant, v = (z0 * by - y0 * bz) / determinant;
-    if (u < 0 || v < 0 || u + v > 1) continue;
-    const x = p[a]! + u * (p[b]! - p[a]!) + v * (p[c]! - p[a]!);
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-  }
-  return right < left ? [0, 0] : [left, right];
-}
-
-function sectionWidth(lod: SourceLod, height: number, z: number): number {
-  const [left, right] = sectionEdges(lod, height, z);
-  return right - left;
-}
-
-test("the metal bill flares and the crest has a clear window between its rails", () => {
-  const fine = body.mesh.lods[0]!;
-  expect(sectionWidth(fine, 2.617, 2.995)).toBeGreaterThan(.29);
-  expect(sectionWidth(fine, 3.151, 1.50)).toBeGreaterThan(.08);
-  expect(sectionWidth(fine, 3.216, 1.50)).toBe(0);
-  expect(sectionWidth(fine, 3.307, 1.50)).toBeGreaterThan(.10);
-});
-
-test("the last textured and flat chassis retain moving hands, feet, bill and optics", () => {
-  const { mesh, rig } = body;
-  const lastPaint = mesh.lods[mesh.flat! - 1]!, far = mesh.lods.at(-1)!;
-  expect(lastPaint.uvs).toBeDefined();
-  expect(new Set(lastPaint.sections).size).toBe(2);
-  expect(far.uvs).toBeUndefined();
-  for (const lod of [lastPaint, far]) {
-    const joints = new Set(lod.bones);
-    for (const name of ["jaw", "crest_tip", "manus_l", "manus_r", "toes_l", "toes_r"]) expect(joints.has(rig.names.indexOf(name))).toBe(true);
-  }
-  for (let slot = 0; slot < 5; slot++) expect(far.colors.includes(REGION_BASE + slot)).toBe(true);
-});
-
-test("mounted boots and calves clear both sides of the metal stirrup recess", () => {
-  const { rig, mesh } = body, reg = coreRegistry();
-  const seat = reg.saddleSeats[reg.index.get("core:saddle_parasaur")!]![0]!;
-  const human = parsePack(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk", import.meta.url)));
-  const survivor = human.header.rigs.find(r => r.id === "human_m")!, pieces = unpackMeshes(human);
-  const prefix = "core:human_m/armor/hide/";
-  const frame = new Float64Array(12), targets = new Float64Array(RIDER_TARGET_FLOATS);
-  const rest = Float32Array.from(survivor.rest), look = defaultLook(), scale = new Float32Array(3 * HUMAN_BONES);
-  const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES);
-  solve(rig, new Pose(rig.bones), rig.solved);
-  seatFrame(rig.solved, rig.sockets.get(seat.socket!)!, 0, 0, 0, 0, frame);
-  expect(riderTargets(rig, rig.solved, seat, targets)).toBe(true);
-  lookScales(look, scale, rest);
-  mountPose(createMountMotion(), { role: "ride", tick: 17, startTick: 0, durationTicks: 1 }, pose);
-  solve(HUMAN, pose, solved, rest, scale);
-  const boot = survivor.soles!.find(s => s.mesh === prefix + "feet")!;
-  const soles = new RiderSoles().update(boot.points, rest, look);
-  fitRiderControls(pose, solved, rest, scale, targets, false, undefined, soles);
-  const matrices = new Float32Array(12 * HUMAN_BONES);
-  writeBones(matrices, 0, solved, rest, scale, frame[0]!, frame[1]!, frame[2]!, 0);
-  const knee = solved.pos[B_LOWER_LEG_L * 3 + 1]! + frame[1]!;
-  for (const part of ["feet", "legs"]) {
-    const worn = pieces.find(m => m.id === prefix + part)!.lods[0]!;
-    const points = new Float64Array(worn.positions.length);
-    skin(worn, matrices, points);
-    // Take the innermost actual boot or calf vertex in each square of its side profile.
-    const inward = new Map<string, number>();
-    for (let i = 0; i < points.length; i += 3) {
-      const x = points[i]!, y = points[i + 1]!, z = points[i + 2]!;
-      if (y > knee - .025) continue;
-      const cell = [Math.sign(x), Math.floor(y / .03), Math.floor(z / .03)].join("/");
-      const previous = inward.get(cell);
-      if (previous === undefined || Math.abs(x) < Math.abs(points[previous]!)) inward.set(cell, i);
-    }
-    expect(inward.size).toBeGreaterThan(30);
-    let nearest = Infinity;
-    for (const i of inward.values()) {
-      const x = points[i]!, [left, right] = sectionEdges(mesh.lods[0]!, points[i + 1]!, points[i + 2]!);
-      nearest = Math.min(nearest, x < 0 ? left - x : x - right);
-    }
-    expect(nearest).toBeGreaterThan(part === "feet" ? .004 : .025);
-  }
-});
-
-function clearance(matrices: Float32Array, slope = 0): number {
-  const lod = body.mesh.lods[0]!, p = lod.positions;
-  let minimum = Infinity;
-  for (let i = 0; i < lod.bones!.length; i++) {
-    let height = 0;
-    for (let k = 0; k < (lod.joints ? 4 : 1); k++) {
-      const b = 12 * (lod.joints?.[4 * i + k] ?? lod.bones![i]!);
-      let projected = matrices[b + 7]! - slope * matrices[b + 3]!;
-      for (let c = 0; c < 3; c++) projected += (matrices[b + 4 + c]! - slope * matrices[b + c]!) * p[i * 3 + c]!;
-      height += projected * (lod.weights?.[4 * i + k] ?? 1);
-    }
-    minimum = Math.min(minimum, height);
-  }
-  return minimum;
-}
-
-test("a sleeping Tek foot meets the ground and the folded hip clears a cross-slope", () => {
-  const { rig } = body, matrices = new Float32Array(12 * rig.bones);
-  const pose = (clip: string, tick: number, target = rig.solved) => {
-    sampleClip(rig.clips.get(clip)!, tick, rig.a);
-    solve(rig, rig.a, target);
-  };
-  pose("torpor_idle", 20);
+function lowest(rig: Rig, lod: SourceLod, clip: string, frame: number, bones: readonly string[]): number {
+  sampleClip(rig.clips.get(clip)!, frame, rig.a);
+  solve(rig, rig.a, rig.solved);
+  const matrices = new Float32Array(rig.bones * BONE_FLOATS), moved = new Float64Array(lod.positions.length);
   writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, 0);
-  expect(Math.abs(clearance(matrices))).toBeLessThan(.02);
-  const slope = .35, yaw = 3 * Math.PI / 4, world = flatWorld(), death = rig.ragdoll!;
-  for (let j = 0; j < world.hf.nz; j++) for (let i = 0; i < world.hf.nx; i++) world.hf.setSample(i, j, (i * TERRAIN_CELL - 64) * slope);
-  const fall = new Ragdoll(rig, death), before = new Solved(rig.bones);
-  pose("death", death.limp - 1, before);
-  pose("death", death.limp);
-  fall.start(rig.solved, before, 64, 0, 64, yaw, 1);
-  let step = 0;
-  while (step < 300 && fall.step(world, 1 / 60)) step++;
-  expect(step).toBeLessThan(300);
-  fall.pose(rig.solved);
-  writeBones(matrices, 0, rig.solved, rig.rest, null, 0, 0, 0, yaw);
-  expect(Math.abs(clearance(matrices, slope))).toBeLessThan(.061);
+  skin(lod, matrices, moved);
+  const group = bones.map(b => rig.names.indexOf(b));
+  let floor = Infinity;
+  for (let v = 0; v < lod.bones!.length; v++) if (group.includes(lod.bones![v]!)) floor = Math.min(floor, moved[3 * v + 1]!);
+  return floor;
+}
+
+test("the Tek Parasaur is a rare Parasaur with its saddle, its own egg and six dyes", () => {
+  const registry = coreRegistry(), id = registry.index.get("core:tek_parasaur")!;
+  expect(registry.family[id]).toBe(registry.saddleFits[registry.index.get("core:saddle_parasaur")!]!);
+  const tek = registry.defs[id]!;
+  if (tek.type !== "species") throw new Error("The Tek Parasaur is a species");
+  expect(tek.family).toEqual({ base: "core:parasaur", chance: .05, levelScale: 1.2 });
+  expect(tek.breeds?.egg).toBe("core:egg_tek_parasaur");
+  expect(tek.regions?.map(r => r?.name)).toEqual(["Silver armor", "Steel edges", "Graphite underbody",
+    "Fin and crest glass", "Light strips and lenses", "Joint mechanisms"]);
+});
+
+artTest("the client streams the Tek's own tracks and draws the refitted saddle on it", () => {
+  const { owner, pack, rig } = body;
+  const tekRig = pack.header.rigs[0]!, donor = owner.header.rigs[0]!;
+  expect([tekRig.names, tekRig.parent]).toEqual([donor.names, donor.parent]);
+  expect(tekRig.rest).not.toEqual(donor.rest);
+  expect([...rig.sockets.keys()]).toEqual(donor.sockets!.map(s => s.name));
+  const all = [...unpackMeshes(owner), ...unpackMeshes(pack)];
+  expect(() => checkFamilySaddles(coreRegistry().defs.filter(d => d !== null), all, [tekRig, donor])).not.toThrow();
+  const meshes = all.map(m => ({ ...m, flat: undefined, materials: undefined, textures: undefined, lods: [m.lods.at(-1)!] }));
+  const file = buildPack(meshes, pack.palette, joinClips([owner.clips, pack.clips]).clips, [donor, tekRig]);
+  const { files, manifest } = splitPack(file, "parasaurs"), boot = parsePack(files[0]!.bytes);
+  const ranges = manifest.clips!;
+  expect(ranges.map(c => c.rig).sort()).toEqual(["core:parasaur", "core:tek_parasaur"]);
+  const tracks = ranges.map(range => skeletonClips(range, files[range.file]!.bytes.subarray(range.at, range.at + range.part.bytes)));
+  const reg = coreRegistry(), tek = reg.index.get("core:tek_parasaur")!, base = reg.index.get("core:parasaur")!;
+  const assets = new Assets(reg, boot, manifest), draw = new Characters(reg, boot, assets);
+  spyOn(assets, "clips").mockImplementation(range => tracks[range]!);
+  draw.begin();
+  const own = draw.anims[tek]!.rig, native = draw.anims[base]!.rig;
+  expect(own.clips.get("walk")!.id).toBe("core:tek_parasaur/walk");
+  expect([...own.clips].map(([name, c]) => [name, c.frames, c.loop])).toEqual([...native.clips].map(([name, c]) => [name, c.frames, c.loop]));
+  const packet = new FramePacket(), gear = new Uint16Array(GEAR_COUNT), state = new AnimState();
+  gear[GEAR_WORN] = reg.index.get("core:saddle_parasaur")!;
+  state.grounded = true;
+  expect(draw.add(packet, tek, 0, 0, 6, 0, state, 20, null, 0, new Uint8Array(6), 0, gear, 0, 11, false, false)).toBe(true);
+  const drawn: string[] = [];
+  draw.flush(packet, new InstanceWriter(packet.transient), false, mesh => drawn.push(manifest.meshes[mesh]!.id));
+  expect(drawn.sort()).toEqual([fittedSaddleId("core:saddle_parasaur/worn", "core:tek_parasaur"), "core:tek_parasaur"].sort());
+});
+
+artTest("the bind keeps the scan's proportions on the Parasaur's joint directions", async () => {
+  const { owner, pack } = body, native = owner.header.rigs[0]!, tek = pack.header.rigs[0]!;
+  const plan: { landmarks: Record<string, number[]> } = await Bun.file(new URL("landmarks.json", folder)).json();
+  const offset = (rig: typeof tek, a: string, b: string) => {
+    const i = 3 * rig.names!.indexOf(a), j = 3 * rig.names!.indexOf(b);
+    return [0, 1, 2].map(k => rig.rest[j + k]! - rig.rest[i + k]!);
+  };
+  const scanned = (a: string, b: string) => Math.hypot(...plan.landmarks[b]!.map((v, k) => v - plan.landmarks[a]![k]!));
+  const chain = [["pelvis", "chest"], ["neck_1", "neck_2"], ["tail_2", "tail_3"], ["tail_4", "tail_5"], ["thigh_l", "shank_l"],
+    ["shank_l", "hock_l"], ["hock_r", "toes_r"], ["upper_arm_r", "forearm_r"], ["forearm_l", "manus_l"]] as const;
+  const scale = Math.hypot(...offset(tek, "pelvis", "chest")) / scanned("pelvis", "chest");
+  for (const [a, b] of chain) {
+    const mine = offset(tek, a, b), theirs = offset(native, a, b);
+    const cosine = mine.reduce((n, v, k) => n + v * theirs[k]!, 0) / Math.hypot(...mine) / Math.hypot(...theirs);
+    expect(cosine).toBeGreaterThan(.99999);
+    expect(Math.hypot(...mine) / scanned(a, b) / scale).toBeCloseTo(1, 4);
+  }
+});
+
+artTest("the mirrored scan is one textured draw within the close mesh budget", () => {
+  const { pack, mesh } = body;
+  const fine = mesh.lods[0]!, head = pack.header.meshes[pack.meshIndex.get(mesh.id)!]!;
+  // A section is a material, a first index and a count; the refitted saddle's tack takes the pack's first material.
+  expect(head.lods[0]!.sections!.slice(1)).toEqual([0, fine.indices.length]);
+  expect(mesh.materials).toHaveLength(1);
+  const material = mesh.materials![0]!;
+  expect(material).toMatchObject({ id: "core:tek_parasaur/body", emissive: 1.3, glowRegion: 4, glassRegion: 3 });
+  expect(mesh.textures![material.base]!.top).toBe(2048);
+  expect(mesh.textures![material.normal]!.top).toBe(1024);
+  const positions = new Set<string>();
+  for (let i = 0; i < fine.positions.length; i += 3) positions.add(fine.positions.subarray(i, i + 3).join(","));
+  expect(fine.positions.length / 3).toBeLessThanOrEqual(1.35 * positions.size);
+  expect(fine.indices.length / 3).toBeLessThanOrEqual(24000);
+});
+
+artTest("the crest rides whole on its root bone down to the farthest body", () => {
+  const { mesh, rig } = body, root = rig.names.indexOf("crest_root");
+  const fine = mesh.lods[0]!;
+  let rigid = 0;
+  for (let v = 0; v < fine.bones!.length; v++) {
+    if (fine.bones![v] !== root) continue;
+    expect(fine.weights![4 * v]).toBeCloseTo(1, 2);
+    rigid++;
+  }
+  expect(rigid).toBeGreaterThan(300);
+  expect(new Set(mesh.lods.at(-1)!.bones!).has(root)).toBe(true);
+});
+
+artTest("the Tek's soles stand where the Parasaur's do and the planted foot holds", () => {
+  const { mesh, rig, owner } = body;
+  const base = buildRig(owner.header.rigs[0]!, owner.clips)!;
+  const native = unpackMeshes(owner).find(m => m.id === "core:parasaur")!.lods[0]!;
+  for (const side of ["l", "r"]) {
+    const feet = [`toes_${side}`];
+    expect(Math.abs(lowest(rig, mesh.lods[0]!, "idle", 0, feet) - lowest(base, native, "idle", 0, feet))).toBeLessThan(.02);
+  }
+  const clip = rig.clips.get("walk")!, toe = rig.names.indexOf("toes_l"), stride = rig.strides.get("walk")!;
+  const at = (frame: number) => {
+    expect(lowest(rig, mesh.lods[0]!, "walk", frame, ["toes_l"])).toBeLessThan(.04);
+    return [rig.solved.pos[3 * toe]!, rig.solved.pos[3 * toe + 2]! + frame * stride / clip.frames];
+  };
+  const a = at(2), b = at(14);
+  expect(Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!)).toBeLessThan(.03);
+});
+
+artTest("one dye owns most painted texels and the strips and glass stay lit at 256", async () => {
+  const [asset] = await findAssets(fileURLToPath(folder));
+  const material = materialsOf(asset!).find(m => m.name === "body")!;
+  const mask = mipsOf(material, "mask", material.spec.tops!.mask!)[8]!;
+  const optics = mipsOf(material, "mask2", material.spec.tops!.mask2!)[8]!;
+  let painted = 0, owned = 0, glass = 0, light = 0;
+  for (let i = 0; i < mask.length; i += 4) {
+    const dyes = [mask[i]!, mask[i + 1]!, mask[i + 2]!, optics[i]!, optics[i + 1]!, optics[i + 2]!];
+    const sum = dyes.reduce((n, weight) => n + weight, 0);
+    if (sum > 0) painted++;
+    if (sum >= .75 * 255 && Math.max(...dyes) >= .70 * 255) owned++;
+    if (optics[i]! > 128) glass++;
+    if (optics[i + 1]! > 128) light++;
+  }
+  expect(owned / painted).toBeGreaterThanOrEqual(.85);
+  expect(glass / painted).toBeGreaterThan(.02);
+  expect(light / painted).toBeGreaterThan(.005);
 });

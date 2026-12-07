@@ -100,7 +100,7 @@ def measure_pack(folder, out, donor, plan, rig, rest):
     a, b = names.index(rear), names.index(front)
     old_heads, new_heads = [heads(f[None], packed_rest)[0] for f in (old, new)]
     samples = [('back', marks[front]-marks[rear], old_heads[b]-old_heads[a], new_heads[b]-new_heads[a])]
-    for bone in [plan['posture']['neck'], plan['posture']['skull'], *plan['posture']['tail']]:
+    for bone in [*necks(plan['posture']), plan['posture']['skull'], *plan['posture']['tail']]:
         i = names.index(bone)
         h, t, end = plan['segments'][bone]
         end = rest[names.index(end)] if isinstance(end, str) else np.asarray(end)
@@ -114,6 +114,10 @@ def measure_pack(folder, out, donor, plan, rig, rest):
             angles = [np.arctan2(v[1], np.hypot(v[0], v[2])) for v in vectors]
             angles += [np.arctan2(v[0], abs(v[2])) for v in vectors]
             rows.writerow([name, *[f'{np.degrees(angle):.3f}' for angle in angles]])
+
+
+def necks(posture):
+    return posture['neck'] if isinstance(posture['neck'], list) else [posture['neck']]
 
 
 def standing_offsets(plan, native, rest, local, roots, lift):
@@ -156,11 +160,11 @@ def standing_offsets(plan, native, rest, local, roots, lift):
     if abs(difference(back(start), target_back)) > np.radians(3):
         adjust(spec['rear'], target_back, back)
 
-    for bone in [spec['neck'], spec['skull'], *spec['tail']]:
+    for bone in [*necks(spec), spec['skull'], *spec['tail']]:
         _, scan = direction(bone, start)
-        if bone == spec['neck']:
-            # The front hinge stays on the unaltered chest. Aim its end at the measured skull height.
-            target = pitch(marks[spec['skull']] - posed()[0][idx(bone)])
+        if bone in necks(spec):
+            # The front hinge stays on the unaltered chest. Aim its end at the measured joint height.
+            target = pitch(marks[plan['segments'][bone][1]] - posed()[0][idx(bone)])
         else:
             target = pitch(scan)
         adjust(bone, target, lambda frame: pitch(direction(bone, frame)[0]))
@@ -202,7 +206,8 @@ def main():
             widen(out, names, own)
         return
     rest = np.asarray(bind['heads'])
-    legs = LegSolver(names, parents, base, rest, donor_surface(donor), low_surface(surface / 'low0.npz'), source['footfalls'])
+    legs = LegSolver(names, parents, base, rest, donor_surface(donor), low_surface(surface / 'low0.npz'), source['footfalls'],
+                     plan.get('legs'))
     requested = plan['posture']['rootLift']
     idle, roots = read_tracks(donor, 'idle', len(names))
     original = forward(idle, roots, base, parents)

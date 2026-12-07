@@ -101,7 +101,7 @@ test("a Tek body or fitted saddle can receive the shared reflection", () => {
   expect(sees("great_white_shark", "saddle_great_white_shark_tek", 1000)).toBe(true);
   p.tier = { ...p.tier, reflectionHz: 0 };
   expect(sees("tek_parasaur", "", 1250)).toBe(false);
-  expect(streetMaterial("core:tek_parasaur/tek_shell")).toBe(MACHINED);
+  expect(streetMaterial("core:tek_parasaur/body")).toBe(MACHINED);
   expect(streetMaterial("core:tek_trike/body")).toBe(MACHINED);
   expect(streetMaterial("core:great_white_shark/white_shark_skin")).toBe(0);
 });

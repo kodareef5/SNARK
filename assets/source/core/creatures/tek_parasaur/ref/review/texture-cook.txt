@@ -1,0 +1,75 @@
+stored mask2 1 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 2 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 4 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 8 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 16 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 32 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 64 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 128 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 256 optical samples outside the paint: BC7 0, ASTC 0
+stored mask2 512 optical samples outside the paint: BC7 0, ASTC 0
+stored normal 1 BC5 mean=0.0000deg over5=0.0000% pass
+stored normal 2 BC5 mean=0.0000deg over5=0.0000% pass
+stored normal 4 BC5 mean=0.0281deg over5=0.0000% pass
+stored normal 8 BC5 mean=0.3383deg over5=0.0000% pass
+stored normal 16 BC5 mean=0.5745deg over5=0.0000% pass
+stored normal 32 BC5 mean=0.9021deg over5=0.0000% pass
+stored normal 64 BC5 mean=1.3529deg over5=0.0244% pass
+stored normal 128 BC5 mean=1.4438deg over5=0.0549% pass
+stored normal 256 BC5 mean=1.1969deg over5=0.0153% pass
+stored normal 512 AVIF+BC5 mean=1.2374deg over5=0.0599% pass
+stored normal 1024 AVIF+BC5 mean=1.3957deg over5=0.8615% pass
+base 64 blocks 5283 bytes
+base 128 blocks 15357 bytes
+base 256 AVIF 43909 bytes
+base 512 AVIF 144822 bytes
+base 1024 AVIF 242836 bytes
+base 2048 AVIF 497297 bytes
+mask 64 blocks 5131 bytes
+mask 128 blocks 12676 bytes
+mask 256 blocks 33077 bytes
+mask 512 blocks 63041 bytes
+mask2 64 blocks 1480 bytes
+mask2 128 blocks 2121 bytes
+mask2 256 blocks 4450 bytes
+mask2 512 blocks 9096 bytes
+mro 64 blocks 5403 bytes
+mro 128 blocks 15922 bytes
+mro 256 blocks 61579 bytes
+normal 64 blocks 5480 bytes
+normal 128 blocks 15924 bytes
+normal 256 blocks 60298 bytes
+normal 512 AVIF 223679 bytes
+normal 1024 AVIF 413475 bytes
+layer 64 blocks 4428 bytes
+layer 128 blocks 12834 bytes
+layer 256 AVIF 21851 bytes
+BC downloads: High 1921449 bytes, Medium 1424152 bytes
+base 2048 q60 331632 bytes PSNR=38.779dB miss
+base 2048 q75 497297 bytes PSNR=40.957dB pass
+base 2048 q85 647928 bytes PSNR=42.378dB pass
+base 2048 q95 1218411 bytes PSNR=44.756dB pass
+base 1024 q60 122761 bytes PSNR=36.099dB miss
+base 1024 q75 189308 bytes PSNR=38.876dB miss
+base 1024 q85 242836 bytes PSNR=40.487dB pass
+base 1024 q95 429150 bytes PSNR=43.269dB pass
+base 512 q60 43160 bytes PSNR=33.607dB miss
+base 512 q75 68821 bytes PSNR=37.195dB miss
+base 512 q85 87039 bytes PSNR=39.027dB miss
+base 512 q95 144822 bytes PSNR=41.854dB pass
+base 256 q60 13347 bytes PSNR=31.992dB miss
+base 256 q75 21251 bytes PSNR=36.000dB miss
+base 256 q85 26602 bytes PSNR=37.983dB miss
+base 256 q95 43909 bytes PSNR=40.973dB pass
+normal 1024 q60 206240 bytes mean=2.1588deg over5=7.0517% miss
+normal 1024 q75 321733 bytes mean=1.6623deg over5=2.2064% miss
+normal 1024 q85 413475 bytes mean=1.3957deg over5=0.8615% pass
+normal 1024 q95 682013 bytes mean=1.0523deg over5=0.1282% pass
+normal 512 q60 71448 bytes mean=2.8569deg over5=13.5117% miss
+normal 512 q75 112713 bytes mean=2.0022deg over5=3.0724% miss
+normal 512 q85 141829 bytes mean=1.5980deg over5=0.5833% miss
+normal 512 q95 223679 bytes mean=1.2374deg over5=0.0599% pass
+normal 256 q60 23609 bytes mean=3.5607deg over5=22.4533% miss
+normal 256 q75 37017 bytes mean=2.3819deg over5=5.2078% miss
+normal 256 q85 45891 bytes mean=1.8962deg over5=1.1902% miss
+normal 256 q95 69230 bytes mean=1.4987deg over5=0.1007% pass

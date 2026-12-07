@@ -15,7 +15,7 @@ def build(folder):
     family = json.loads((folder / 'landmarks.json').read_text())['family']
     native = folder.parent / family
     sys.path.insert(0, str(native))
-    rig = runpy.run_path(str(native / 'rig.py'))['build']()
+    rig = runpy.run_path(str(native / 'rig.py'))['build']() or bpy.data.objects[family]
     if (folder / 'bind.json').is_file():
         bind = json.loads((folder / 'bind.json').read_text())
         bpy.ops.object.mode_set(mode='EDIT')

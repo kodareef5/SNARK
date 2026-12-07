@@ -1,10 +1,4 @@
-Tek Parasaur for SNARK
+Tek Parasaur
 
-SNARK designed and built the mechanical body, armor, optics, material maps and distance meshes.
-The animation and skeleton are the SNARK Parasaur motion set. The base rig was fitted for the credited Parasaur refit.
-The reference for a mechanical Parasaur was Studio Wildcard's ARK: Survival Evolved reveal, Community Crunch 149.
-https://survivetheark.com/index.php?/forums/topic/366891-community-crunch-149-extinction-chronicles-iv/
-
-Base refit source credit: Parasaurolophus by kenchoo, based on Parasaurolophus Jwd by HasanBODOAMAT, CC BY 4.0.
-https://sketchfab.com/3d-models/parasaurolophus-76e4a8b9f9b84ea4b4aaaee7cc5b7fed
-https://creativecommons.org/licenses/by/4.0/
+Tencent HY 3D generated this AI model from the project owner's concept picture.
+SNARK adapted its surface, textures and skeleton for the playable Parasaur animations and saddle.

@@ -29,7 +29,7 @@ artTest("every asset the core content must have is in the pack, its own or the o
   // A family member with no rig of its own moves on its base's rig and clips.
   const families = new Set(CORE_CONTENT.flatMap((d) => (d.type === "species" && d.family ? [d.id] : [])));
   const borrowed = stood.filter((u) => families.has(u.owner) && fillSlot(u, has).id === u.fallback[0]);
-  expect([...new Set(borrowed.map((u) => u.owner))]).toEqual(["core:tek_parasaur"]);
+  expect([...new Set(borrowed.map((u) => u.owner))]).toEqual([]);
   expect(stood.filter((u) => u.owner !== "core:dummy" && !forms.has(u.owner) && !borrowed.includes(u)).map(slotAddress)).toEqual(["core:pteranodon#clip/run"]);
   expect(fillSlot(at("core:dummy#body/f/torso")!, has)).toEqual({ id: "core:mannequin/torso", word: "" });
   expect(new Set(uses.map(slotAddress)).size).toBe(uses.length);

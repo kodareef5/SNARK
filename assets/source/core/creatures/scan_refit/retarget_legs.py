@@ -87,21 +87,21 @@ def travel_fraction(start, delta, reach, root_floor):
 
 
 class LegSolver:
-    def __init__(self, names, parent, native_rest, tek_rest, donor_surface, tek_surface, footfalls):
+    def __init__(self, names, parent, native_rest, tek_rest, donor_surface, tek_surface, footfalls, legs=None):
         self.native, self.tek = np.asarray(native_rest).reshape(-1, 3), np.asarray(tek_rest).reshape(-1, 3)
         self.names, self.parent = names, np.asarray(parent)
         self.donor, self.surface, self.footfalls = donor_surface, tek_surface, footfalls
-        self.chains = []
+        if legs is None:
+            legs = [[f'{end}_{part}_{side}' for part in ('upper', 'lower', 'foot', 'toes', 'pad')]
+                    for end in ('front', 'back') for side in ('l', 'r')]
+        # A chain is hip, knee, ankle, toe and pad, listed left then right. A shorter limb repeats its last joint.
+        self.chains = [[names.index(n) for n in leg] + [names.index(leg[-1])] * (5 - len(leg)) for leg in legs]
         side_lengths = []
-        for end in ('front', 'back'):
-            a, b = 0., 0.
-            for side in ('l', 'r'):
-                chain = [names.index(f'{end}_{part}_{side}') for part in ('upper', 'lower', 'foot', 'toes', 'pad')]
-                self.chains.append(chain)
-                b += np.linalg.norm(np.diff(self.native[chain[:4]], axis=0), axis=1).sum()
-                a += np.linalg.norm(np.diff(self.tek[chain[:4]], axis=0), axis=1).sum()
+        for pair in (self.chains[k:k + 2] for k in range(0, len(self.chains), 2)):
+            b = sum(np.linalg.norm(np.diff(self.native[chain[:4]], axis=0), axis=1).sum() for chain in pair)
+            a = sum(np.linalg.norm(np.diff(self.tek[chain[:4]], axis=0), axis=1).sum() for chain in pair)
             side_lengths.append(a / b)
-        # All four planted feet travel at one speed. The shorter pair sets their common sweep.
+        # All planted feet travel at one speed. The shorter pair of legs sets their common sweep.
         self.sweep = min(side_lengths)
         self.strides = {}
         self.root_shift = {}
@@ -179,11 +179,12 @@ class LegSolver:
             if stride is not None:
                 # A new sole bevel can change vertical reach. Preserve the measured ground travel in Z.
                 base_paths, sweep_paths = {}, {}
+                rows = self.footfalls[clip]
                 for chain, target, travel in zip(self.chains, targets, sweeps):
                     _, _, ankle, toe, _ = chain
-                    base_paths[toe] = target[:, 2] + at[:, toe, 2] - at[:, ankle, 2]
-                    sweep_paths[toe] = travel[:, 2]
-                rows = self.footfalls[clip]
+                    if any(row['bone'] == toe for row in rows):
+                        base_paths[toe] = target[:, 2] + at[:, toe, 2] - at[:, ankle, 2]
+                        sweep_paths[toe] = travel[:, 2]
                 share = (stride - planted_travel(base_paths, rows)) / planted_travel(sweep_paths, rows)
         retained = []
         for chain, target, reach, travel, offset in zip(self.chains, targets, spans, sweeps, offsets):

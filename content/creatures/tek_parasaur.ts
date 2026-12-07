@@ -2,15 +2,16 @@ import type { Def, ItemDef, PropDef } from "../../shared/content/defs.ts";
 import { naturalRegion } from "../colours.ts";
 import { PARASAUR } from "./parasaur.ts";
 
-export const TEK_PARASAUR_REGIONS = [
-  naturalRegion("dorsal enamel", 0xc6c1b1, 0x7d919c, 0x777b77),
-  naturalRegion("flank and cheek armor", 0xa7b4b2, 0x708786, 0xb5a79c),
-  naturalRegion("belly armor", 0x87877f, 0x746b65, 0x899897),
-  naturalRegion("crest housing", 0xb57950, 0xa88b5d, 0x957169),
-  naturalRegion("optics", 0x46c5d4, 0xf1a44d, 0xab76dc),
+export const REGIONS = [
+  naturalRegion("Silver armor", 0x6b6f7f, 0x5d6168, 0x75695e),
+  naturalRegion("Steel edges", 0xada9b2, 0x9aa3ab, 0xb3a593),
+  naturalRegion("Graphite underbody", 0x21232b, 0x2f2c2a, 0x1f2a33),
+  naturalRegion("Fin and crest glass", 0x2787b7, 0x1e6f8f, 0x5a5fa8),
+  naturalRegion("Light strips and lenses", 0x1784a1, 0xf1a44d, 0xab76dc),
+  naturalRegion("Joint mechanisms", 0x171921, 0x2a2c33, 0x3a3631),
 ];
 
-export const TEK_PARASAUR_DYES = TEK_PARASAUR_REGIONS.map((r) => r.colors[0]![0]);
+const color = REGIONS[0]!.colors[0]![0];
 
 const base = PARASAUR.find((d) => d.type === "species")!;
 const egg = PARASAUR.find((d): d is PropDef => d.type === "prop" && d.class === "egg")!;
@@ -19,7 +20,7 @@ const items = PARASAUR.filter((d): d is ItemDef => d.type === "item" && d.class 
 export const TEK_PARASAUR: readonly Def[] = [
   { ...base, id: "core:tek_parasaur", mesh: "core:tek_parasaur",
     family: { base: "core:parasaur", chance: .05, levelScale: 1.2 },
-    regions: [...TEK_PARASAUR_REGIONS, null], color: TEK_PARASAUR_DYES[0]!,
+    regions: REGIONS, color,
     breeds: { ...base.breeds!, egg: "core:egg_tek_parasaur" },
     drops: [{ item: "core:electronics", min: 1, max: 1, weight: 1 }, { item: "core:oil", min: 1, max: 1, weight: 1 }],
   },

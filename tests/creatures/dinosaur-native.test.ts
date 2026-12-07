@@ -437,7 +437,8 @@ test("a summoned Tek Parasaur mounts on the base saddle and drives its tail", ()
     const rec = [...h.host.records.byPid.values()].find(r => r.kind === kind)!;
     expect(rec.saddle).toBe(h.reg.index.get("core:saddle_parasaur")!);
     const anim = h.world.anims[kind]!;
-    expect(anim.rig).toBe(h.world.anims[base]!.rig);
+    expect(anim.rig.id).toBe("core:tek_parasaur");
+    expect([...anim.rig.clips.keys()]).toEqual([...h.world.anims[base]!.rig.clips.keys()]);
     expect(anim.rig.ragdoll!.bone.length).toBeGreaterThan(1);
     expect(anim.rig.sockets.has("tail_strike")).toBe(true);
     expect(anim.rig.clips.has("attack_tail")).toBe(true);
