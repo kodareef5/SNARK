@@ -161,6 +161,9 @@ export interface Towed {
   tz: number;
 }
 
+/** Of the last besideWay: the least angle out it found, and whether the blade was further from where it may trail than a tick swings it. */
+export const beside = { least: 0, capped: false };
+
 /**
  * The way a dragged blade trails across the ground, kept beside its dragger, into `out` as (x, z): from the way (dx, dz)
  * it trailed, as an angle out from straight behind toward `side` (1 its left, -1 its right). `blade` has its held end and
@@ -175,6 +178,8 @@ export function besideWay(dx: number, dz: number, blade: Towed, reach: number, b
   const mx = (rx * c - rz * s) / size, mz = (rx * s + rz * c) / size;
   let angle = detAtan2(side * (dx * c - dz * s), -(dx * s + dz * c));
   const least = leastOut(mx, (blade.gy - by) / size, mz, reach / size, (blade.ty - by) / size, side, body, clear / size);
+  beside.least = least;
+  beside.capped = angle + SIDE_SWING < least || angle - SIDE_SWING > SIDE_MOST;
   if (angle < least) angle = Math.min(least, angle + SIDE_SWING);
   else if (angle > SIDE_MOST) angle = Math.max(SIDE_MOST, angle - SIDE_SWING);
   else angle = Math.max(least, angle - SIDE_PULL * moved);
@@ -236,10 +241,13 @@ export function groundPitch(hf: Heightfield, x: number, y: number, z: number, ya
   const reach = detCos(coarse) * to;
   const ground = groundUnder(hf, x + detSin(yaw) * reach, z + detCos(yaw) * reach, radius) + radius;
   const rise = (ground - y) / to;
-  if (!(rise > -1 && rise < 1)) return coarse;
-  const fine = detAtan2(rise, Math.sqrt(1 - rise * rise));
-  return Math.abs(fine - coarse) <= step ? fine : coarse;
+  const fine = rise > -1 && rise < 1 ? detAtan2(rise, Math.sqrt(1 - rise * rise)) : NaN;
+  pitched.coarse = !(Math.abs(fine - coarse) <= step);
+  return pitched.coarse ? coarse : fine;
 }
+
+/** Whether the last groundPitch gave the wire's pitch, for want of the ground's within a step of it. */
+export const pitched = { coarse: false };
 
 const rayFrame = new Float64Array(9);
 

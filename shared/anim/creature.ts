@@ -27,7 +27,7 @@ import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN, type Socket } from "./human.ts";
 import { Carriage } from "./carriage.ts";
-import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
+import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
@@ -714,6 +714,22 @@ function eased(from: number, to: number, k: number): number {
   return k >= 1 || (d < 0.01 && d > -0.01) ? to : from + d * k;
 }
 
+/** The part of a turn on the spot after which a body with its mouth full comes round to the start of its turn clip. */
+const SEAM = 0.9;
+/** Whether the body creaturePose is posing has a heavy thing in its mouth. It keeps its head still and makes no call. */
+let mouthFull = false;
+
+/** Whether a body with `st` that drags a heavy thing by its mouth, or does not (`dragging`), has its mouth full. */
+export function mouthFullOf(a: CreatureAnim, st: AnimState, dragging: boolean): boolean {
+  return dragging || (a.wield !== null && (st.action >>> 3) === HOLD_WIELD);
+}
+
+/** Shuts its jaw on what it holds, as its hold clip has it, whatever turn the jaw had. */
+function biteDown(a: CreatureAnim, pose: Pose): void {
+  const rot = a.wieldHold!.rot;
+  for (const b of a.wieldBones) for (let k = b * 4; k < b * 4 + 4; k++) pose.rot[k] = rot[k]!;
+}
+
 /** Its idle, and now and then one of its idles in place of it, chosen by the tick `t` (seed added) and its seed. */
 function idleAt(a: CreatureAnim, seed: number, t: number, out: Pose): void {
   const idle = a.idle;
@@ -721,7 +737,7 @@ function idleAt(a: CreatureAnim, seed: number, t: number, out: Pose): void {
     out.rest();
     return;
   }
-  const which = idleOf(a, seed, t);
+  const which = mouthFull ? -1 : idleOf(a, seed, t);
   if (which < 0) {
     sampleClip(idle, t, out);
     return;
@@ -763,12 +779,19 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
     const share = gait && a.turn && !a.heavyTurns && st.speed === 0 ? Math.abs(gait.spin) / a.spinAt : 0;
     if (share > 0.01) {
       // Turning where it stands, by the angle turned: one turn of the clip a quarter turn.
-      const turns = Math.abs(gait!.turned) / QUARTER;
+      const turns = Math.abs(gait!.turned) / QUARTER, part = turns - Math.floor(turns);
       const turn = gait!.turned >= 0 ? a.turn! : a.turnRight!;
-      sampleClip(turn, (turn.frames - 1) * unsmooth(turns - Math.floor(turns)), rig.d);
+      sampleClip(turn, (turn.frames - 1) * unsmooth(part), rig.d);
+      // With its mouth full a clip that ends off its start comes round to it, so what it holds does not jump there.
+      if (mouthFull && part > SEAM) {
+        sampleClip(turn, 0, rig.b);
+        blendPose(rig.d, rig.d, rig.b, smooth((part - SEAM) / (1 - SEAM)));
+      }
       // Its planted feet hold where they stand (client/core/render/planted.ts), so the clip turns only what does not carry them.
       if (a.plantBones.length > 0) for (let k = 0; k < 3; k++) rig.d.root[k] = out.root[k]!;
       for (const b of a.plantBones) for (let k = 0; k < 4; k++) rig.d.rot[b * 4 + k] = out.rot[b * 4 + k]!;
+      // And its neck and head hold as its feet do, so what it holds does not swing with the clip.
+      if (mouthFull) for (const b of a.neck) for (let k = 0; k < 4; k++) rig.d.rot[b * 4 + k] = out.rot[b * 4 + k]!;
       blendPose(out, out, rig.d, share < 1 ? share : 1);
     }
   }
@@ -1006,7 +1029,13 @@ function groundAction(a: CreatureAnim, st: AnimState, tick: number, out: Pose, g
     playGaits(single, a.rig.w, phase, false, out, a.rig.b, a.rig.c);
   } else if (bones) layer(out, clip, s, bones);
   else if (act === ACT_HOLD) sampleClip(clip, s, out);
-  else oneShot(a.rig, clip, s, out, null);
+  else {
+    // A wielded attack is over at its ticks, before its clip's own way out, so its last ticks go out into what plays after.
+    const left = c === a.wield ? ((act === ACT_SWING ? c.primary : c.secondary)?.ticks ?? s + FADE) - s : FADE;
+    if (left < FADE) blendPose(a.rig.e, out, out, 0);
+    oneShot(a.rig, clip, s, out, null);
+    if (left < FADE) blendPose(out, a.rig.e, out, smooth(left / FADE));
+  }
   return true;
 }
 
@@ -1032,8 +1061,9 @@ function plateMode(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
  * Fills `out` with its pose at `tick`, which may fall between ticks. With `gait` its legs are where that says, and without
  * it where the tick puts them.
  */
-export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1, yaw = gait?.yaw ?? 0): void {
+export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1, yaw = gait?.yaw ?? 0, dragging = false): void {
   const rig = a.rig;
+  mouthFull = mouthFullOf(a, st, dragging);
   if (a.retract && !st.out && !st.dead && !st.held && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) {
     const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
     sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
@@ -1084,7 +1114,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
       biteAloft(a, st, tick, out);
     } else if (!(combatOf(a, st) ? groundAction(a, st, tick, out, gait, distanceScale) : strike(a, st, tick, out))) {
       if (st.cue === CUE_TORPOR) gettingUp(a, st, tick, out);
-      else if (st.cue === CUE_ROAR && a.call) {
+      else if (st.cue === CUE_ROAR && a.call && !mouthFull) {
         const elapsed = since(tick, st.cueStart);
         if (elapsed < a.call.frames - 1 + FADE) {
           // The moving body keeps its planted feet. As it stops, its torso joins the neck and jaw in the call.
@@ -1120,18 +1150,18 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
     talons(a, st, tick, out);
   }
   if (a.combat && !st.out && !st.held) plateMode(a, st, tick, out);
-  if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) layer(out, a.wieldHold, 0, a.wieldBones);
   // Turning on its feet, it bends, leads and leans into the turn.
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
   if (a.aquatic && !st.dead && !st.held && !st.out) {
     if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= .86;
     else if (aquaticRotation(a, st, q)) rotateBody(a, out);
   }
-  if (st.layer === LAYER_NONE) return;
   // A flinch or a gulp, over whatever the rest of it does.
   const clip = st.layer === LAYER_FLINCH ? a.flinch : st.layer === LAYER_EAT ? a.torporEat : null;
   const s = clip ? since(tick, st.layerStart) : 0;
   if (clip && s < clip.frames - 1) layer(out, clip, s, st.layer === LAYER_FLINCH ? a.flinchBones : a.eatBones);
+  // Last, so that no clip or layer opens the jaw it holds its item in.
+  if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) biteDown(a, out);
 }
 
 /** In a survivor's arms: its clip for that, and its bite over the bones above its legs, so it pecks from the arms. */
@@ -1277,7 +1307,7 @@ export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: nu
  */
 export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, world: CollisionWorld | null | undefined, x: number, y: number, z: number, yaw: number, size = 1, gait: Gait | null = null, solved: Solved = a.rig.solved, adjust: ((pose: Pose) => void) | null = null, drag = 0): void {
   const rig = a.rig;
-  creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw);
+  creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw, drag !== 0);
   // A drawing's own turns before the pose is solved (client/core/render/impact-springs.ts); the server passes none.
   adjust?.(rig.a);
   solve(rig, rig.a, solved);
@@ -1334,7 +1364,7 @@ export function dragAside(a: CreatureAnim, pose: Pose, solved: Solved, side: num
     quatAxis(dragTurn, 0, dragTurn[0]!, dragTurn[1]!, dragTurn[2]!, (turn * (k + 1)) / total);
     quatMul(pose.rot, b * 4, dragTurn, 0, pose.rot, b * 4);
   }
-  if (a.wieldHold) layer(pose, a.wieldHold, 0, a.wieldBones);
+  if (a.wieldHold) biteDown(a, pose);
   else if (jaw >= 0 && flat > 1e-6 && fy * fy < 16 * flat * flat) {
     quatAxis(dragTurn, 0, dragAxis[0]!, dragAxis[1]!, dragAxis[2]!, DRAG_BITE);
     quatMul(pose.rot, jaw * 4, dragTurn, 0, pose.rot, jaw * 4);

@@ -115,7 +115,9 @@ export function ownBody(d: Director, f: AppFrame): void {
   const riding = (f.riding = alive && session.driving >= 0);
   if (riding) {
     body.kind = session.bodyKind;
-    body.yaw = car ? f.carYaw : (session.own.yaw / 65536) * TAU;
+    // Drawn between its last two ticks, as its place is, the short way round.
+    const tickYaw = (session.own.yaw / 65536) * TAU, turned = ((session.own.yaw - session.ownPrev.yaw + 32768) & 65535) - 32768;
+    body.yaw = car ? f.carYaw : tickYaw - (turned * (1 - session.alpha) / 65536) * TAU;
     if (car) body.vehicle = f.vehiclePose;
     body.firstPerson = false;
     body.id = session.driving;
@@ -126,7 +128,7 @@ export function ownBody(d: Director, f: AppFrame): void {
     body.state.stance = 0;
     // Posed from what the server poses it from: the look as the input carries it, and a flyer's climb.
     const pitch = moves?.breach && session.own.mode !== MODE_SWIM ? session.own.tilt : Math.round(c.pitch * 65536 / TAU);
-    body.state.setMotion(session.own.vx, session.own.vz, body.yaw, pitch * TAU / 65536, session.own.vy, moves?.aquatic, session.own.tilt);
+    body.state.setMotion(session.own.vx, session.own.vz, car ? body.yaw : tickYaw, pitch * TAU / 65536, session.own.vy, moves?.aquatic, session.own.tilt);
     // A mount that does not strafe shows its turn as the server packs it: a step a tick toward how fast it turned.
     const rate = carriageRate(reg.move[session.bodyKind]);
     if (rate > 0) {

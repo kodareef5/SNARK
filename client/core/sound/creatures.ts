@@ -7,9 +7,9 @@
 // A body is followed from when it comes within hearing; what it was doing when first heard makes no sound.
 
 import { corpseDownAt, type Corpse } from "../ragdoll-load.ts";
-import { CreatureAnim, advanceCreature, idleOf } from "../../../shared/anim/creature.ts";
+import { CreatureAnim, advanceCreature, idleOf, mouthFullOf } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
-import { AnimState, CUE_DEAD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, CUE_HELD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { PITBULL_BODY } from "../../../shared/pitbull.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -202,6 +202,8 @@ export class CreatureSounds {
   /** Ids whose death has been heard, kept while the session still tells of them. */
   private readonly mourned = new Set<number>();
   private readonly landed = new WeakSet<Corpse>();
+  /** This frame's bodies that hold a heavy thing: a creature of them has its mouth full, and neither calls nor roars. */
+  private readonly full = new Set<number>();
 
   constructor(reg: Registry, lib: SoundLibrary, res: Resolver, animOf: (kind: number) => CreatureAnim | null, sheets: readonly DetailSheet[] = []) {
     this.reg = reg;
@@ -230,7 +232,9 @@ export class CreatureSounds {
     this.hunters = 0;
     this.chasers = 0;
     this.apex = false;
-    const st = this.st;
+    const st = this.st, full = this.full;
+    full.clear();
+    for (let i = 0; i < remote.count; i++) if (this.reg.heavyItem[remote.kind[i]!] !== 0 && (remote.cue[i]! & CUE_HELD) !== 0 && remote.seat[i]! > 0) full.add(remote.seat[i]! - 1);
     for (let i = 0; i < remote.count; i++) {
       const kind = remote.kind[i]!;
       // Its skeleton's clips have come, on a rig made anew with them: it is heard by them from now, each of its bodies afresh, as one first heard.
@@ -270,14 +274,16 @@ export class CreatureSounds {
       const cue = remote.cue[i]! & 0xffe;
       const layer = (remote.cue[i]! >>> 12) & 0x3ff;
       const act = st.action & 7;
+      const mouthFull = full.has(id) || (book.anim !== null && mouthFullOf(book.anim, st, false));
       const play = (o: number, delay = 0, level = 1): void => {
         const s = book.sound[o]!;
         if (s >= 0) emit(s, KIND[o]!, WEIGHT[o]!, id, x, y, z, KIND[o] === KIND_VOCAL ? book.height * size * 0.8 : book.height * size * 0.3, level * quiet, book.rate[o]! * pitch, delay);
       };
       if (!first) {
         if (cue !== b.cue && st.cue !== CUE_NONE) {
-          if (st.cue === CUE_ROAR) play(O_ROAR);
-          else if (st.cue === CUE_STARTLE) play(O_STARTLED);
+          if (st.cue === CUE_ROAR) {
+            if (!mouthFull) play(O_ROAR);
+          } else if (st.cue === CUE_STARTLE) play(O_STARTLED);
           else if (st.cue === CUE_LAND && st.mode !== MODE_SWIM) play(O_LAND);
           else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) play(O_FLAP);
           else if (st.cue === CUE_TORPOR && st.out) {
@@ -306,7 +312,7 @@ export class CreatureSounds {
       }
       b.lastD = d;
       this.calls(book, b, st, remote.tick / TICK_RATE, first, d, this.reg.temper[kind] === TEMPER_HUNTS, play);
-      if (book.anim) this.idles(book, book.anim, b, st, remote.tick, first, id, x, y, z, size, pitch, quiet, emit);
+      if (book.anim) this.idles(book, book.anim, b, st, remote.tick, first, id, x, y, z, size, pitch, quiet, emit, mouthFull);
       if (book.anim?.flies && book.sound[O_FLAP]! >= 0) this.flaps(book.anim, b, st, remote.tick, first, play);
       if (ground >= 0 && book.anim) this.steps(book, book.anim, b, st, remote.tick, remote.yaw[i]!, size, ground, d, id, x, y, z, pitch, quiet, emit);
     }
@@ -368,11 +374,11 @@ export class CreatureSounds {
     b.stroke = stroke;
   }
 
-  /** At the start of each turn of its idle that it stands through, the idle chosen for the turn may have a sound. */
-  private idles(book: Book, anim: CreatureAnim, b: Heard, st: AnimState, tick: number, first: boolean, id: number, x: number, y: number, z: number, size: number, pitch: number, quiet: number, emit: Emit): void {
+  /** At the start of each turn of its idle that it stands through, the idle chosen for the turn may have a sound. With its mouth full it plays none of them. */
+  private idles(book: Book, anim: CreatureAnim, b: Heard, st: AnimState, tick: number, first: boolean, id: number, x: number, y: number, z: number, size: number, pitch: number, quiet: number, emit: Emit, mouthFull: boolean): void {
     const a = anim;
     const standing = st.speed === 0 && st.grounded && !st.out && st.mode !== MODE_SWIM && (st.action & 7) === ACT_NONE && st.cue === CUE_NONE;
-    if (!standing || a.idles.length === 0) {
+    if (!standing || mouthFull || a.idles.length === 0) {
       b.slot = -1;
       return;
     }

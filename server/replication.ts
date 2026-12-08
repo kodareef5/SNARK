@@ -628,7 +628,8 @@ export class Replication {
       vehicle ? packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!) : 0,
       vehicle ? packBoatWater(ents.vehicleHullCondition[v]!, ents.vehicleFlooding[v]!) : 0, ents.emote[i]!, ents.react[i]!, this.world.history.strideOf(i, this.world.tick, this.world), ents.identityRev[i]!);
     if (parent >= 0) view.attach(i, makeHandle(parent, ents.seatGen[i]!));
-    view.urgent[view.count - 1] = (ents.flags[i]! & F_PLAYER) !== 0 || ents.driven[i] !== 0 || (this.farCount > 0 && this.isFar(i)) ? 1 : 0;
+    // What a driven body carries goes with it: a sword in a ridden creature's jaws is drawn from its holder's row and its own.
+    view.urgent[view.count - 1] = (ents.flags[i]! & F_PLAYER) !== 0 || ents.driven[i] !== 0 || (parent >= 0 && ents.driven[parent] !== 0) || (this.farCount > 0 && this.isFar(i)) ? 1 : 0;
   }
 
   /**
