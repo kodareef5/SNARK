@@ -153,7 +153,7 @@ test("the survivor beside the bag asks for its figure, and a drag along it or an
   expect(ui.frame.figure!.turn).toBeCloseTo(0.25 + 1 / 24);
 });
 
-test("an open tame's figure is its own, three slots tall and facing the viewer; a phone asks for a still", () => {
+test("an open tame's figure is its own, six slots tall and facing the viewer; a phone asks for a still", () => {
   const { ui, session } = opened();
   session.open = null;
   ui.build(16 / 9, new HudModel(), session);
@@ -165,7 +165,7 @@ test("an open tame's figure is its own, three slots tall and facing the viewer; 
   ui.build(16 / 9, new HudModel(), session);
   const f = ui.frame, saddle = f.find(KEY_OPEN_UNSADDLE)!;
   expect(f.figure).toMatchObject({ subject: FIGURE_TAME, turn: 0, still: false });
-  expect(f.figure!.h > 3 * saddle.h && f.figure!.h < 4 * saddle.h).toBe(true);
+  expect(f.figure!.h > 6 * saddle.h && f.figure!.h < 7 * saddle.h).toBe(true);
   ui.inputDevice = 2;
   ui.build(16 / 9, new HudModel(), session);
   expect(ui.frame.figure).toMatchObject({ subject: FIGURE_TAME, still: true });
