@@ -10,6 +10,7 @@ import type { EntityRecord } from "../../server/records.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, ORDER_ALL, ORDER_FOLLOW, ORDER_LEVEL, ORDER_STANCE, ORDER_STAY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { STAT_MELEE, STAT_SPEED, statOf } from "../../server/survival.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import * as kit from "../kit/kit.ts";
@@ -315,6 +316,23 @@ test("a creature that is somebody's follows and stays, by word or by whistle, fo
   expect(raptor.rec.vitals!.max[V_HEALTH]! / most).toBeCloseTo(1.054, 3);
   for (let k = 1; k < points; k++) order(ada, raptor.e, ORDER_LEVEL + 6);
   expect(order(ada, raptor.e, ORDER_LEVEL + 6)).toBe(RESULT_SHORT);
+  // Looked into again, it tells her its stats as the server has them.
+  press(h, ada, raptor.e);
+  const sub = ada.subject!, g = raptor.rec.genome!, prog = h.host.progression, sv = h.host.survival;
+  const top = (i: number): number => Math.fround(raptor.rec.vitals!.max[i]! / 1e6);
+  const times = (stat: number): number => Math.round(statOf(h.world.reg, raptor.rec, stat, 1) * 1000) / 1000;
+  expect([sub.xp, sub.nextXp, sub.levelCap]).toEqual([raptor.rec.xp, prog.xpFor(raptor.rec, prog.level(raptor.rec) + 1), prog.levelCap(raptor.rec)]);
+  expect([sub.wild, sub.mutated, sub.tamed]).toEqual([[...g.wild], [...g.mutated], [...g.tamed]]);
+  expect([sub.healthMax, sub.foodMax, sub.torporMax, sub.staminaMax]).toEqual([top(V_HEALTH), top(V_FOOD), top(V_TORPOR), ents.staminaMax[raptor.e]]);
+  expect(Math.abs(sub.healthNow - sv.value(raptor.rec, V_HEALTH))).toBeLessThan(1);
+  expect([sub.load, sub.capacity, sub.melee, sub.speed]).toEqual([...raptor.rec.carryWeight!.map(Math.fround), times(STAT_MELEE), times(STAT_SPEED)]);
+  expect([sub.imprint, sub.mutMat, sub.mutPat, sub.mother, sub.father, sub.saddle, sub.saddleQuality]).toEqual([0, 0, 0, "", "", 0, 0]);
+  // A change is sent while it stays open.
+  expect(h.say(ada, "setwild health 5")[0]).toStartWith("health: 5 wild points");
+  h.run(300);
+  expect([ada.subject!.wild[0], ada.subject!.healthMax]).toEqual([5, top(V_HEALTH)]);
+  ada.command(CMD_CLOSE);
+  h.run(200);
 
   expect([order(ada, raptor.e, ORDER_STANCE + STANCE_AGGRESSIVE), order(ada, raptor.e, ORDER_FOLLOW)]).toEqual([RESULT_OK, RESULT_OK]);
   const pid = raptor.rec.pid;

@@ -178,6 +178,7 @@ export function addAdminCommands(con: Console): void {
         if (!Number.isInteger(points) || points < 0 || points > POINT_CAP) return `points must be a whole number from 0 to ${POINT_CAP}`;
         const g = (rec.genome ??= new Genome());
         g.tamed[stat] = points;
+        rec.xpVersion++;
         ctx.host.records.dirty.add(rec.pid);
         const world = ctx.host.world;
         ctx.host.refreshBody(rec);

@@ -12,11 +12,12 @@ import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
 import type { Progression } from "./progression.ts";
 import { Rng } from "../shared/rng.ts";
-import { MF_DOWN, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
+import { MF_DOWN, MODE_WALK, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
+import { STAT_COUNT } from "../shared/sim/genome.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { bonusLevels, effectiveness, harmCost, pieceCost, pieceWorth, tameNeeded } from "../shared/sim/taming.ts";
-import { V_FOOD, V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR } from "../shared/sim/vitals.ts";
 import type { Buffs } from "./buffs.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
@@ -24,7 +25,7 @@ import type { EntityRecord, Records } from "./records.ts";
 import { saved } from "./saved.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Lists } from "./settings/lists.ts";
-import type { Survival } from "./survival.ts";
+import { STAT_MELEE, STAT_SPEED, statOf, type Survival } from "./survival.ts";
 import type { Tribes } from "./tribes.ts";
 import type { ServerWorld } from "./world.ts";
 import type { TameLimits } from "./tame-limits.ts";
@@ -92,7 +93,42 @@ export interface Subject {
   maturity: number;
   mate: number;
   wait: number;
+  /** Its experience, what its next level takes, and the highest level it can reach. */
+  xp: number;
+  nextXp: number;
+  levelCap: number;
+  /** Points per stat, in STAT_NAMES order: wild, mutated and spent. */
+  wild: Uint8Array;
+  mutated: Uint8Array;
+  tamed: Uint8Array;
+  /** Current values and maxima of its vitals and stamina; its load and carrying capacity in kilograms. */
+  healthNow: number;
+  healthMax: number;
+  staminaNow: number;
+  staminaMax: number;
+  oxygenNow: number;
+  oxygenMax: number;
+  foodNow: number;
+  foodMax: number;
+  torporNow: number;
+  torporMax: number;
+  load: number;
+  capacity: number;
+  /** Melee and speed as multiples of its species' base. `imprint` is 0 to 1. */
+  melee: number;
+  speed: number;
+  imprint: number;
+  mutMat: number;
+  mutPat: number;
+  /** The parents' names, "" for one unnamed or gone. */
+  mother: string;
+  father: string;
+  /** The saddle's item index, 0 for none, and its quality. */
+  saddle: number;
+  saddleQuality: number;
 }
+
+const NO_STATS = new Uint8Array(STAT_COUNT);
 
 /** Used when no `bred` hook is set. It shows a grown creature. */
 const NO_BREEDING = { mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 };
@@ -689,7 +725,41 @@ export class Taming {
     const p = world.reg.taming[rec.kind];
     const level = rec.genome ? rec.genome.level : 1;
     const e = this.ctx.records.entOf.get(rec.pid);
+    const { progression, records } = this.ctx;
+    const g = rec.genome;
+    const now = (i: number): number => survival.value(rec, i);
+    const most = (i: number): number => rec.vitals!.max[i]! / 1e6;
+    const parent = (pid: number): string => (pid !== 0 ? records.byPid.get(pid)?.name ?? "" : "");
     return {
+      xp: rec.xp,
+      nextXp: progression.xpFor(rec, progression.level(rec) + 1),
+      levelCap: progression.levelCap(rec),
+      wild: g ? g.wild : NO_STATS,
+      mutated: g ? g.mutated : NO_STATS,
+      tamed: g ? g.tamed : NO_STATS,
+      healthNow: now(V_HEALTH),
+      healthMax: most(V_HEALTH),
+      staminaNow: e !== undefined ? world.ents.stamina[e]! / STAMINA_UNITS : 0,
+      staminaMax: e !== undefined ? world.ents.staminaMax[e]! : 0,
+      oxygenNow: now(V_OXYGEN),
+      oxygenMax: most(V_OXYGEN),
+      foodNow: now(V_FOOD),
+      foodMax: most(V_FOOD),
+      torporNow: now(V_TORPOR),
+      torporMax: most(V_TORPOR),
+      load: rec.carryWeight?.[0] ?? 0,
+      capacity: rec.carryWeight?.[1] ?? 0,
+      melee: statOf(world.reg, rec, STAT_MELEE, 1),
+      speed: statOf(world.reg, rec, STAT_SPEED, 1),
+      // Imprinting is not built yet.
+      imprint: 0,
+      mutMat: g ? g.mutMat : 0,
+      mutPat: g ? g.mutPat : 0,
+      mother: g ? parent(g.mother) : "",
+      father: g ? parent(g.father) : "",
+      saddle: rec.saddle,
+      // Saddles keep no quality yet.
+      saddleQuality: 0,
       ...(this.bred ? this.bred(rec) : NO_BREEDING),
       breeds: world.reg.breedEgg[rec.kind] !== 0xffff,
       saddled: rec.saddle !== 0,

@@ -813,9 +813,14 @@ export const OWN_VOICE = ownKind();
 /**
  * The creature whose inventory the session has open: present 1 bit, then being tamed 1 bit, owned 1 bit, level u16, taming
  * progress and effectiveness and its torpor and food as shares of their maximum (thousandths, 10 bits each), entity index
- * u32, unspent levels u8, stance 2 bits, following 1 bit, saddled 1 bit. Then breeding: its species breeds 1 bit, may mate
- * 1 bit, female 1 bit, growth stage 2 bits (baby, juvenile, adolescent, grown), maturity and its pair's mating progress
- * (thousandths, 10 bits each), and the seconds until a female may mate again (varint).
+ * u32, unspent levels u8, stance 2 bits, following 1 bit, wandering 1 bit, saddled 1 bit. Then breeding: its species breeds
+ * 1 bit, may mate 1 bit, female 1 bit, growth stage 2 bits (baby, juvenile, adolescent, grown), maturity and its pair's
+ * mating progress (thousandths, 10 bits each), and the seconds until a female may mate again (varint). Then its shell order
+ * 2 bits (0 none, 1 open, 2 tucked). Then its stats: experience f64, the next level's experience f64, level cap u16; per stat
+ * in STAT_NAMES order wild, mutated and spent points (u8 each); current and maximum health, stamina, oxygen, food and torpor
+ * (f32 each); load and carrying capacity in kilograms (f32 each); melee and speed (thousandths of the base, u16 each);
+ * imprint u8 (percent); maternal and paternal mutations (u16 each); the mother's and the father's names (strings, empty
+ * for one unnamed or gone); its saddle's item index u16 (0 for none) and the saddle's quality u8.
  */
 export const OWN_SUBJECT = ownKind();
 /**
@@ -838,7 +843,10 @@ export const OWN_STATION = ownKind();
  * string (empty for one not named). A session is told only of balls in its own inventory and in the box it has open.
  */
 export const OWN_KEPT = ownKind();
-/** experience f64, level u16, unspent stat points u16. Sent at each gain, so it carries nothing that a gain leaves as it was. */
+/**
+ * Experience f64, level u16, unspent stat points u16, then the points spent in each stat in STAT_NAMES order (u8 each), and
+ * melee, speed and crafting (thousandths of the base, u16 each). Sent at each gain and each point spent.
+ */
 export const OWN_XP = ownKind();
 /** The builder's live limits and what stands at its last aim (shared/net/build-preview.ts). */
 export const OWN_STRUCTURES = ownKind();
@@ -891,6 +899,12 @@ export const OWN_EYE = ownKind();
 export const OWN_PLAY = ownKind();
 /** The watched tribe log gives its newest lines first (count u8, at most 40, then tick u32 and text string per line). */
 export const OWN_TRIBE_LOG = ownKind();
+/**
+ * The creature the survivor rides (server/own.ts): on 1 bit, then its name string, level u16, and its experience's share of
+ * its level, health, food and load as shares of their most (thousandths, 10 bits each). Twice a second at most, when one
+ * changes; off once as the ride ends.
+ */
+export const OWN_RIDE = ownKind();
 
 export const MARKER_DEATH = 1;
 

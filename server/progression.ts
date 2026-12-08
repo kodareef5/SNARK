@@ -12,7 +12,7 @@ import { stationMakes } from "../shared/content/kinds/stations.ts";
 import { STAT_COUNT, STAT_NAMES, spendPoint } from "../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT, QUALITY_CRAFT_XP, QUALITY_MUL, blueprintCost, craftedQuality } from "../shared/sim/items.ts";
 import { Rng } from "../shared/rng.ts";
-import { statOf } from "./survival.ts";
+import { statOf, wildLevels } from "./survival.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Job, Records } from "./records.ts";
@@ -121,6 +121,19 @@ export class Progression {
     const tame = rec.kind !== this.survivor;
     const table = (tame ? l.tame?.xp : undefined) ?? l.xp;
     return (tame ? l.tame?.most : l.most) ?? table[table.length - 1]!;
+  }
+
+  /** The experience that reaching `level` takes: 0 for the first, and the cap past the last. */
+  xpFor(rec: EntityRecord, level: number): number {
+    const tame = rec.kind !== this.survivor;
+    const table = (tame ? this.levels?.tame?.xp : undefined) ?? this.levels?.xp;
+    if (level <= 1) return 0;
+    return table && level <= table.length ? table[level - 1]! : this.most(rec);
+  }
+
+  /** The highest level a creature reaches: its first, its wild levels and every level its experience can earn. */
+  levelCap(rec: EntityRecord): number {
+    return wildLevels(rec.genome) + this.levelOf(this.most(rec), rec.kind !== this.survivor);
   }
 
   /** One per level gained, less those spent. */

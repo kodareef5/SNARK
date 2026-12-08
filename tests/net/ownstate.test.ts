@@ -6,10 +6,13 @@ import { Readers } from "../../client/core/readers.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { newScreenState, writeScreens, SHOW_VIDEO, NO_CHANNEL } from "../../shared/video/screen.ts";
-import { CMD_TRIBE, TRIBE_LOG, OWN_TRIBE_LOG, OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CMD_TRIBE, TRIBE_LOG, OWN_TRIBE_LOG, OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_RIDE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
+import { STAT_NAMES } from "../../shared/sim/genome.ts";
+import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { beat, keyAt, TestCluster, travel } from "../fixtures/cluster.ts";
+import { ride } from "../kit/kit.ts";
 
 /** A kind no part of the game has. */
 const OWN_TEST = 200;
@@ -79,19 +82,59 @@ test("a session ignores a message and an owner kind that have no reader", () => 
   expect([table.read(4, ada, r), table.read(3, ada, r), read]).toEqual([false, true, [9]]);
 });
 
-test("a gain of experience sends twelve bytes; a level sends the engrams and points too", () => {
+test("a gain of experience sends thirty bytes; a level sends the engrams and points too", () => {
   const h = new Harness({}, 1, 30, { dev: true });
   const ada = h.join("ada");
   h.run(400);
   h.say(ada, "enablecheats");
   const sent = ownSent(h, 0);
   h.say(ada, "addxp 2.5");
-  expect(sent.filter((m) => m[0] === OWN_XP || m[0] === OWN_PROGRESSION).map((m) => [m[0], m.length - 1])).toEqual([[OWN_XP, 12]]);
+  // Experience, level and unspent points; a byte for each of twelve stats' spent points; melee, speed and crafting.
+  expect(sent.filter((m) => m[0] === OWN_XP || m[0] === OWN_PROGRESSION).map((m) => [m[0], m.length - 1])).toEqual([[OWN_XP, 12 + 12 + 6]]);
   expect([ada.progress.xp, ada.progress.level]).toEqual([2.5, 1]);
   sent.length = 0;
   h.say(ada, "addxp 2.5");
   expect(sent.filter((m) => m[0] === OWN_XP || m[0] === OWN_PROGRESSION).map((m) => m[0])).toEqual([OWN_XP, OWN_PROGRESSION]);
   expect([ada.progress.xp, ada.progress.level, ada.progress.statPoints, ada.progress.engramPoints]).toEqual([5, 2, 1, 8]);
+  expect([ada.progress.spent.length, ada.progress.melee, ada.progress.speed, ada.progress.crafting]).toEqual([12, 1, 1, 1]);
+  // Points set by the cheat are sent at once: melee gains 5% a point and speed 1.5%.
+  h.say(ada, "setstat melee 10");
+  h.say(ada, "setstat speed 4");
+  h.run(100);
+  const melee = STAT_NAMES.indexOf("melee"), speed = STAT_NAMES.indexOf("speed");
+  expect([ada.progress.spent[melee], ada.progress.spent[speed], ada.progress.melee, ada.progress.speed, ada.progress.statPoints]).toEqual([10, 4, 1.5, 1.06, 0]);
+});
+
+test("a rider is told its mount's name, level and shares; once off, nothing", () => {
+  const h = new Harness({}, 1, 30, { dev: true });
+  const ada = h.join("ada");
+  h.run(400);
+  h.say(ada, "enablecheats");
+  expect(h.say(ada, "gmsummon parasaur 10")).toEqual(["summoned core:parasaur level 10, tamed and saddled"]);
+  const rec = [...h.host.records.byPid.values()].find((r) => r.kind === h.reg.index.get("core:parasaur"))!;
+  const mount = { e: h.host.records.entOf.get(rec.pid)! };
+  rec.name = "Moss";
+  // Halfway to its second level.
+  rec.xp = h.host.progression.xpFor(rec, 2) / 2;
+  const sent = ownSent(h, 0);
+  const rides = (): number[][] => sent.filter((m) => m[0] === OWN_RIDE);
+  ride(h, ada, mount.e);
+  h.run(500);
+  const share = (v: number, most: number): number => Math.round(Math.min(1, v / most) * 1000) / 1000;
+  const sv = h.host.survival;
+  const told = ada.mount!;
+  expect([told.name, told.level, told.xp]).toEqual(["Moss", 10, 0.5]);
+  expect(Math.abs(told.health - share(sv.value(rec, V_HEALTH), rec.vitals!.max[V_HEALTH]! / 1e6))).toBeLessThan(0.002);
+  expect(Math.abs(told.food - share(sv.value(rec, V_FOOD), rec.vitals!.max[V_FOOD]! / 1e6))).toBeLessThan(0.002);
+  expect(Math.abs(told.weight - share(rec.carryWeight![0], rec.carryWeight![1]))).toBeLessThan(0.002);
+  // Twice a second at most.
+  const before = rides().length;
+  h.run(3000);
+  expect(rides().length - before).toBeLessThanOrEqual(6);
+  h.host.riding.dismount(h.client(ada)!);
+  h.run(1000);
+  expect(ada.mount).toBe(null);
+  expect(rides().filter((m) => m.length === 2)).toEqual([[OWN_RIDE, 0]]);
 });
 
 test("a session keeps what the server says its screens play", () => {

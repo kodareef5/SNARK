@@ -1,4 +1,5 @@
 import { StrikeRing } from "./strike-ring.ts";
+import { STAT_COUNT } from "../../shared/sim/genome.ts";
 import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
@@ -119,6 +120,7 @@ import {
   EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
+  OWN_RIDE,
   OWN_OVERHEAD,
   EVENT_HURT,
   EVENT_KILL,
@@ -228,6 +230,58 @@ import { CityStatics } from "../../shared/world/city.ts";
 import { NodeChanges, type FarNodeSource } from "./render/farnodes.ts";
 import { MapStore } from "./tactical.ts";
 import { PeopleBook } from "./people-book.ts";
+
+/** What the server tells of the creature whose inventory is open (OWN_SUBJECT). */
+export interface Subject {
+  taming: boolean;
+  owned: boolean;
+  level: number;
+  progress: number;
+  te: number;
+  torpor: number;
+  food: number;
+  id: number;
+  points: number;
+  stance: number;
+  following: boolean;
+  wandering: boolean;
+  shell?: number;
+  saddled: boolean;
+  breeds: boolean;
+  mating: boolean;
+  female: boolean;
+  stage: number;
+  maturity: number;
+  mate: number;
+  wait: number;
+  xp: number;
+  nextXp: number;
+  levelCap: number;
+  wild: number[];
+  mutated: number[];
+  tamed: number[];
+  healthNow: number;
+  healthMax: number;
+  staminaNow: number;
+  staminaMax: number;
+  oxygenNow: number;
+  oxygenMax: number;
+  foodNow: number;
+  foodMax: number;
+  torporNow: number;
+  torporMax: number;
+  load: number;
+  capacity: number;
+  melee: number;
+  speed: number;
+  imprint: number;
+  mutMat: number;
+  mutPat: number;
+  mother: string;
+  father: string;
+  saddle: number;
+  saddleQuality: number;
+}
 
 export interface SessionOptions {
   intent?: "create" | "resume";
@@ -827,8 +881,14 @@ export class ClientSession {
   readonly groans: { x: number; y: number; z: number }[] = [];
   /** Creatures just tamed, waiting for the naming prompt. te is in percent. */
   readonly tamed: { handle: number; kind: number; level: number; te: number }[] = [];
-  /** The creature whose inventory is open, or null when the open container is not a creature. Shares are 0 to 1. */
-  subject: { taming: boolean; owned: boolean; level: number; progress: number; te: number; torpor: number; food: number; id: number; points: number; stance: number; following: boolean; wandering: boolean; shell?: number; saddled: boolean; breeds: boolean; mating: boolean; female: boolean; stage: number; maturity: number; mate: number; wait: number } | null = null;
+  /**
+   * The creature whose inventory is open, or null when the open container is not a creature. Shares are 0 to 1. Its stats
+   * follow (OWN_SUBJECT): points per stat in STAT_NAMES order, vitals as current and most, load and capacity in kilograms,
+   * melee and speed as multiples of the base, imprint 0 to 1, and the parents' names ("" for one unnamed or gone).
+   */
+  subject: Subject | null = null;
+  /** The creature the survivor rides (OWN_RIDE), or null. Shares are 0 to 1; `xp` is the share of its level. */
+  mount: { name: string; level: number; xp: number; health: number; food: number; weight: number } | null = null;
   /** What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it tells nothing. */
   looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string } | null = null;
   inventory: Inventory | null = null;
@@ -911,7 +971,8 @@ export class ClientSession {
   private readonly framesTold = new FramesTold();
   carryWeight: [number, number] | null = null;
   hasCompanion = false;
-  readonly progress = { xp: 0, level: 1, statPoints: 0, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
+  /** `spent` is the points spent per stat in STAT_NAMES order; melee, speed and crafting are multiples of the base. */
+  readonly progress = { xp: 0, level: 1, statPoints: 0, spent: [] as number[], melee: 1, speed: 1, crafting: 1, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
   /** Resource nodes around the body, filled from the map minus those the server reports used up. */
   nodeField: NodeField | null = null;
   private vehicleTrees: PredictedTrees | null = null;
@@ -2353,8 +2414,32 @@ export class ClientSession {
       read(s, r) {
         if (!r.bool()) s.subject = null;
         else {
-          const next = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint(), shell: r.bits(2) };
+          const head = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint(), shell: r.bits(2) };
+          const xp = r.f64(), nextXp = r.f64(), levelCap = r.u16();
+          const wild: number[] = [], mutated: number[] = [], tamed: number[] = [];
+          for (let k = 0; k < STAT_COUNT; k++) {
+            wild.push(r.u8());
+            mutated.push(r.u8());
+            tamed.push(r.u8());
+          }
+          const next: Subject = {
+            ...head, xp, nextXp, levelCap, wild, mutated, tamed,
+            healthNow: r.f32(), healthMax: r.f32(), staminaNow: r.f32(), staminaMax: r.f32(), oxygenNow: r.f32(), oxygenMax: r.f32(),
+            foodNow: r.f32(), foodMax: r.f32(), torporNow: r.f32(), torporMax: r.f32(), load: r.f32(), capacity: r.f32(),
+            melee: r.u16() / 1000, speed: r.u16() / 1000, imprint: r.u8() / 100, mutMat: r.u16(), mutPat: r.u16(),
+            mother: r.string(MAX_NAME_BYTES * 3), father: r.string(MAX_NAME_BYTES * 3), saddle: r.u16(), saddleQuality: r.u8(),
+          };
           if (!r.overflow) s.subject = next;
+        }
+      },
+    });
+    ownKinds.add({
+      kind: OWN_RIDE,
+      read(s, r) {
+        if (!r.bool()) s.mount = null;
+        else {
+          const next = { name: r.string(MAX_NAME_BYTES * 3), level: r.u16(), xp: r.bits(10) / 1000, health: r.bits(10) / 1000, food: r.bits(10) / 1000, weight: r.bits(10) / 1000 };
+          if (!r.overflow) s.mount = next;
         }
       },
     });
@@ -2560,10 +2645,17 @@ export class ClientSession {
         const xp = r.f64();
         const level = r.u16();
         const statPoints = r.u16();
+        const spent: number[] = [];
+        for (let k = 0; k < STAT_COUNT; k++) spent.push(r.u8());
+        const melee = r.u16() / 1000, speed = r.u16() / 1000, crafting = r.u16() / 1000;
         if (r.overflow) return;
         p.xp = xp;
         p.level = level;
         p.statPoints = statPoints;
+        p.spent = spent;
+        p.melee = melee;
+        p.speed = speed;
+        p.crafting = crafting;
         p.version++;
       },
     });

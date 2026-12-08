@@ -2844,6 +2844,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     closeOpen: (c) => containers.close(c),
     beds,
     subject: (rec) => taming.subject(rec),
+    ridden: (rec) => {
+      const place = riding.occupancy.seatOf(rec.pid);
+      const mount = place ? records.byPid.get(place.host) : undefined;
+      return mount && mount.keyHash === null && mount.vitals ? mount : null;
+    },
     refresh: (rec) => refreshBody(rec),
     mend: (rec, points) => {
       // Health from food comes over time, at the rate of the buff that shows it, and one meal at a time.
@@ -2977,7 +2982,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const worn = rec.kind === survivor && rec.inv ? wornCarry(reg, items.inv(rec), wornScratch) : undefined;
     const capacity = refreshMods(reg, world.ents, e, rec, load / strength, buffs.speedOf(rec) * creatureTraits.speedOf(rec) * heavy.speedOf(rec), buffs.rooted(rec) || emotes.rooted(e), rec.out, creatures.swimGain, worn) * strength;
     world.ents.mflags[e] = world.ents.mflags[e]! | heavy.flagsOf(rec);
-    if (rec.kind === survivor && (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1])) rec.carryWeight = [load, capacity];
+    if (load !== rec.carryWeight?.[0] || capacity !== rec.carryWeight[1]) rec.carryWeight = [load, capacity];
     const level = rec.kind === survivor ? progression.levelOf(rec.xp) : rec.genome ? rec.genome.level : 1;
     world.ents.setLook(e, level, rec.genome ? rec.genome.colors : null, rec.name);
     world.ents.setTeam(e, rec.team);

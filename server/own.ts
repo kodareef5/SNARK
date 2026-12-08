@@ -3,20 +3,22 @@
 
 import type { ItemDef } from "../shared/content/defs.ts";
 import { fitBytes, type BitReader } from "../shared/net/codec.ts";
-import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_RIDE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_NAME_BYTES, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { LOOK_BYTES, validLook } from "../shared/anim/look.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 import { ORB_GAIN_UNITS, orbOnly } from "../shared/world/orb.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../shared/sim/items.ts";
 import { holdWord } from "../shared/sim/loot.ts";
-import { V_COUNT, V_FOOD, V_WATER } from "../shared/sim/vitals.ts";
+import { V_COUNT, V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
+import { STAT_COUNT } from "../shared/sim/genome.ts";
+import { TICK_RATE } from "../shared/coords.ts";
 import { sendKept } from "./balls.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Progression } from "./progression.ts";
 import type { Rules } from "./settings/rules.ts";
-import type { Survival } from "./survival.ts";
+import { STAT_CRAFTING, STAT_MELEE, STAT_SPEED, statOf, type Survival } from "./survival.ts";
 import type { Subject } from "./taming.ts";
 import type { Use } from "./use.ts";
 import { hairStart, type Relook } from "./people/look.ts";
@@ -53,6 +55,8 @@ export interface OwnContext {
   readonly beds: Beds;
   /** Null if `rec` is not a creature. */
   subject(rec: EntityRecord): Subject | null;
+  /** The creature `rec` rides, or null. */
+  ridden(rec: EntityRecord): EntityRecord | null;
   readonly progression: Progression;
   readonly rules: Rules;
   readonly voice: Voice;
@@ -131,6 +135,27 @@ interface OpenSent {
 interface SubjectSent {
   sum: number;
   at: number;
+}
+
+/** What a session was last sent of the creature it rides, as text ("" for none), and when it last looked. */
+interface RideSent {
+  key: string;
+  at: number;
+}
+
+/** Ticks between looks at the ridden creature for OWN_RIDE: twice a second. */
+const RIDE_EVERY = TICK_RATE / 2;
+
+/** A multiple in thousandths, as a u16 carries it. */
+const thousandths = (v: number): number => Math.max(0, Math.min(65535, Math.round(v * 1000)));
+
+/** A share of `most` in thousandths, 0 when there is no most. */
+const shareOf = (v: number, most: number): number => (most > 0 ? Math.round(Math.max(0, Math.min(1, v / most)) * 1000) : 0);
+
+function textSum(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (Math.imul(h, 31) + text.charCodeAt(i)) | 0;
+  return h;
 }
 
 /**
@@ -259,7 +284,12 @@ export function addOwnState(ctx: OwnContext): void {
         told.sum = -1;
       }
     } else if (ctx.world.tick - told.at >= 6) {
-      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait, subject.shell];
+      const vitals = [subject.healthNow, subject.healthMax, subject.staminaNow, subject.staminaMax, subject.oxygenNow, subject.oxygenMax, subject.foodNow, subject.foodMax, subject.torporNow, subject.torporMax];
+      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait, subject.shell,
+        Math.floor(subject.xp), Math.round(subject.nextXp), subject.levelCap, ...subject.wild, ...subject.mutated, ...subject.tamed,
+        ...vitals.map(Math.round), Math.round(subject.load * 10), Math.round(subject.capacity * 10), thousandths(subject.melee),
+        thousandths(subject.speed), Math.round(subject.imprint * 100), subject.mutMat, subject.mutPat, textSum(subject.mother),
+        textSum(subject.father), subject.saddle, subject.saddleQuality];
       const sum = q.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 7) >>> 0;
       if (sum !== told.sum) {
         const w = game.beginOwn(OWN_SUBJECT);
@@ -285,6 +315,26 @@ export function addOwnState(ctx: OwnContext): void {
         w.bits(q[14]!, 10);
         w.varint(subject.wait);
         w.bits(subject.shell, 2);
+        w.f64(subject.xp);
+        w.f64(subject.nextXp);
+        w.u16(Math.min(65535, subject.levelCap));
+        for (let s = 0; s < STAT_COUNT; s++) {
+          w.u8(subject.wild[s]!);
+          w.u8(subject.mutated[s]!);
+          w.u8(subject.tamed[s]!);
+        }
+        for (const v of vitals) w.f32(v);
+        w.f32(subject.load);
+        w.f32(subject.capacity);
+        w.u16(thousandths(subject.melee));
+        w.u16(thousandths(subject.speed));
+        w.u8(Math.round(subject.imprint * 100));
+        w.u16(Math.min(65535, subject.mutMat));
+        w.u16(Math.min(65535, subject.mutPat));
+        w.string(fitBytes(subject.mother, MAX_NAME_BYTES));
+        w.string(fitBytes(subject.father, MAX_NAME_BYTES));
+        w.u16(subject.saddle);
+        w.u8(subject.saddleQuality);
         game.endOwn(c);
         told.sum = sum;
         told.at = ctx.world.tick;
@@ -333,7 +383,51 @@ export function addOwnState(ctx: OwnContext): void {
       w.f64(rec.xp);
       w.u16(prog.level(rec));
       w.u16(prog.statPoints(rec));
+      const g = rec.genome;
+      for (let s = 0; s < STAT_COUNT; s++) w.u8(g ? g.tamed[s]! : 0);
+      const reg = ctx.world.reg;
+      w.u16(thousandths(statOf(reg, rec, STAT_MELEE, 1)));
+      w.u16(thousandths(statOf(reg, rec, STAT_SPEED, 1)));
+      w.u16(thousandths(statOf(reg, rec, STAT_CRAFTING, 1)));
     },
+  });
+
+  // The creature the survivor rides is looked at twice a second, sent when it changed, and once empty as the ride ends.
+  own.group(OWN_RIDE, (c, rec) => {
+    const told = (c.sent[OWN_RIDE] ??= { key: "", at: -RIDE_EVERY }) as RideSent;
+    const mount = ctx.ridden(rec);
+    if (!mount) {
+      if (told.key !== "") {
+        game.beginOwn(OWN_RIDE).bool(false);
+        game.endOwn(c);
+        told.key = "";
+      }
+      return;
+    }
+    if (ctx.world.tick - told.at < RIDE_EVERY) return;
+    told.at = ctx.world.tick;
+    const prog = ctx.progression;
+    const level = prog.level(mount);
+    const from = prog.xpFor(mount, level), to = prog.xpFor(mount, level + 1);
+    const xp = to > from ? shareOf(mount.xp - from, to - from) : 1000;
+    const most = mount.vitals!.max;
+    const health = shareOf(ctx.survival.value(mount, V_HEALTH), most[V_HEALTH]! / 1e6);
+    const food = shareOf(ctx.survival.value(mount, V_FOOD), most[V_FOOD]! / 1e6);
+    const weight = mount.carryWeight ? shareOf(mount.carryWeight[0], mount.carryWeight[1]) : 0;
+    const name = fitBytes(mount.name, MAX_NAME_BYTES);
+    const shown = mount.genome ? mount.genome.level : 1;
+    const key = `${mount.pid} ${shown} ${xp} ${health} ${food} ${weight} ${name}`;
+    if (key === told.key) return;
+    const w = game.beginOwn(OWN_RIDE);
+    w.bool(true);
+    w.string(name);
+    w.u16(Math.min(65535, shown));
+    w.bits(xp, 10);
+    w.bits(health, 10);
+    w.bits(food, 10);
+    w.bits(weight, 10);
+    game.endOwn(c);
+    told.key = key;
   });
   own.add({
     kind: OWN_PROGRESSION,
