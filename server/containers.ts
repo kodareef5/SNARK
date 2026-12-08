@@ -49,6 +49,13 @@ export class Containers {
   onRide: ((c: Client, e: number) => number) | null = null;
   /** Talk with one of Cast's people (server/cast/host.ts use): the entity aimed at or -1; a result code, or -1 if it does not take the press. */
   onTalk: ((c: Client, e: number) => number) | null = null;
+  /** The use key on something too heavy to carry (server/heavy.ts): a result code, or -1 if `e` is no such thing. */
+  onHeavy: ((c: Client, e: number) => number) | null = null;
+  /**
+   * Where the use ray meets prop `e` by a shape of its own, as a long heavy thing's length: its distance, Infinity for a
+   * miss, or -1 to meet it by its box.
+   */
+  meets: ((e: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) => number) | null = null;
   /** The use button aimed at nothing: a hook may take the press (a board nearby to step onto), returning a code, or -1. */
   onNearby: ((c: Client) => number) | null = null;
   /** A session shut `rec`, which it had open. */
@@ -96,7 +103,7 @@ export class Containers {
   /** A built container asks keepsBuilt. A creature that is awake asks canOpen. Anything else lying open is anyone's. */
   private allowed(c: Client, box: EntityRecord): boolean {
     // A tame kept in a soul ball has no body, and is not a thing lying open; nor is an animal of a Cast story.
-    if (box.stored !== 0 || castBeast(box) || this.ctx.world.reg.sportItem[box.kind] !== 0) return false;
+    if (box.stored !== 0 || castBeast(box) || this.ctx.world.reg.sportItem[box.kind] !== 0 || this.ctx.world.reg.heavyItem[box.kind] !== 0) return false;
     if (box.at >= 0) return this.keepsBuilt?.(c, box.at) ?? true;
     const e = this.ctx.records.entOf.get(box.pid);
     if (e !== undefined && this.isBoat(e)) return this.keepsBoatCargo?.(c, e) ?? false;
@@ -205,8 +212,9 @@ export class Containers {
           // A survivor's body carries nothing (its cache does), so the use key passes over it.
           if (body && !this.corpses!.opens(i)) continue;
           const car = reg.vehicle[ents.kind[i]!], v = ents.vrow[i]!;
+          const own = this.meets && (ents.flags[i]! & F_PROP) !== 0 ? this.meets(i, ox, oy, oz, d[0]!, d[1]!, d[2]!) : -1;
           // A vehicle is looked at by its hull, nose to tail and up to its roof; a boat's open cockpit too.
-          const t = car && !body ? useVehicle(car, ents.x[i]!, ents.y[i]!, ents.z[i]!, ents.vehicleYaw[v]!, ox, oy, oz, d[0]!, d[1]!, d[2]!, {
+          const t = own >= 0 ? own : car && !body ? useVehicle(car, ents.x[i]!, ents.y[i]!, ents.z[i]!, ents.vehicleYaw[v]!, ox, oy, oz, d[0]!, d[1]!, d[2]!, {
             pitch: ents.vehiclePitch[v]!, roll: ents.vehicleRoll[v]!, steering: ents.steering[v]!,
             qx: ents.vehicleQx[v]!, qy: ents.vehicleQy[v]!, qz: ents.vehicleQz[v]!, qw: ents.vehicleQw[v]!,
           }) : body ? this.corpses!.hit(i, ox, oy, oz, d[0]!, d[1]!, d[2]!, best) : rayBox(ox, oy, oz, d[0]!, d[1]!, d[2]!, ents.x[i]! - r, ents.y[i]!, ents.z[i]! - r, ents.x[i]! + r, ents.y[i]! + reg.bodyHeight[ents.kind[i]!]! * size, ents.z[i]! + r);
@@ -228,6 +236,11 @@ export class Containers {
     }
     const hit = this.target(c, REACH);
     if (hit >= 0 && this.ctx.world.reg.sportItem[ents.kind[hit]!] !== 0) return;
+    if (hit >= 0 && this.onHeavy) {
+      const code = this.onHeavy(c, hit);
+      if (code > 0) this.ctx.game.notify(c, code);
+      if (code >= 0) return;
+    }
     if (this.onTalk) {
       const code = this.onTalk(c, hit);
       if (code > 0) this.ctx.game.notify(c, code);

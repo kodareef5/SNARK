@@ -491,6 +491,12 @@ export const CMD_CARRY = command();
 export const CARRY_PICK_UP = 0;
 export const CARRY_DROP = 1;
 export const CARRY_THROW = 2;
+/**
+ * CMD_CARRY: grabs a thing too heavy to carry (ItemDef.heavy) to drag it, named by its entity index u32: by the hand, or
+ * by the mouth of the creature the session rides. The use key does the same on what it looks at. CARRY_LET_GO lets go.
+ */
+export const CARRY_DRAG = 5;
+export const CARRY_LET_GO = 6;
 /** Takes into the bag what lies in the world at an entity index u32: an egg, or a bag of one stack. */
 export const CMD_TAKE = command();
 /**
@@ -699,6 +705,8 @@ export const RESULT_RATE = 30;
 /** A thing that holds loot was searched already and has nothing left to take. */
 export const RESULT_SEARCHED = 31;
 export const RESULT_COOLDOWN = 32;
+/** A thing too heavy to carry is never taken into an inventory, a box or a trade: it is dragged. */
+export const RESULT_HEAVY = 33;
 
 const ownKind = counter();
 export const OWN_SESSION = ownKind();

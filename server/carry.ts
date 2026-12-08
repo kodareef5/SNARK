@@ -16,7 +16,7 @@ import { HUMAN } from "../shared/anim/human.ts";
 import { Pose } from "../shared/anim/clip.ts";
 import { Solved, solve } from "../shared/anim/skeleton.ts";
 import { TAU } from "../shared/math/scalar.ts";
-import { CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { CARRY_DRAG, CARRY_DROP, CARRY_LET_GO, CARRY_PICK_UP, CARRY_THROW, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { Body, BTN_PRIMARY, MF_DOWN, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND, stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
@@ -80,6 +80,8 @@ export class Carry {
   setDown = 0;
   thrown = 0;
   readonly ctx: CarryContext;
+  /** CARRY_DRAG and CARRY_LET_GO, for what is too heavy to carry (server/heavy.ts): a RESULT code. */
+  heavy: ((c: Client, action: number, e: number) => number) | null = null;
   /** By the creature's entity index, and by its carrier's session. */
   private readonly holds = new Map<number, Hold>();
   private readonly of = new Map<Client, Hold>();
@@ -132,8 +134,9 @@ export class Carry {
   /** CMD_CARRY. */
   command(c: Client, r: BitReader): number {
     const action = r.u8();
-    const e = action === CARRY_PICK_UP ? r.u32() : 0;
+    const e = action === CARRY_PICK_UP || action === CARRY_DRAG ? r.u32() : 0;
     if (r.overflow) return RESULT_INVALID;
+    if (action === CARRY_DRAG || action === CARRY_LET_GO) return this.heavy?.(c, action, e) ?? RESULT_INVALID;
     if (action === CARRY_PICK_UP) return this.pickUp(c, e, false);
     if (action === CARRY_DROP) return this.drop(c) ? RESULT_OK : RESULT_INVALID;
     if (action === CARRY_THROW) return this.toss(c);

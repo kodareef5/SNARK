@@ -44,6 +44,7 @@ import { structName, type StructBase } from "./ui/structure-base.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
 import type { EmoteBase } from "./ui/emote-base.ts";
 import { DASH_CODE, type Placement } from "./dash-load.ts";
+import { HEAVY_CODE } from "./heavy-load.ts";
 import { lookAt, riddenOf } from "./vehicle-look.ts";
 
 /** Metres. Matches the server's REACH. */
@@ -283,6 +284,8 @@ export class Prompts implements FramePart {
   /** With `use`, as the use key meets body `i`; else as a name tag does. */
   lookHit(f: AppFrame, i: number, ox: number, oy: number, oz: number, use = false): number {
     const r = f.remote, reg = f.reg;
+    // A thing too heavy to carry is met along its length, once its code has come.
+    if (reg.heavyItem[r.kind[i]!] !== 0) return HEAVY_CODE.code?.lookHit(f, i, ox, oy, oz, this.aim) ?? Infinity;
     // Scale of the body relative to its kind. Below 1 for a young one.
     const size = r.grown[i] !== 0 && (r.flags[i]! & VIEW_FLAG_PROP) === 0 ? youngScale(reg.birthScale[r.kind[i]!]!, r.span[i]!, r.grown[i]!, r.tick) : 1;
     return lookAt(reg, r, i, ox, oy, oz, this.aim, size, use);
@@ -460,6 +463,9 @@ export class Prompts implements FramePart {
     const move = seatMoveOf(s.survivorReact);
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
+    // While something too heavy to carry is dragged the key lets it go, and a mount's mouth at one takes it.
+    const heavy = HEAVY_CODE.code?.held(f) ?? "";
+    if (heavy !== "") return heavy;
     if (s.driving >= 0) return playPrompt(s, r, this.drivePrompt(f), f.device);
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {
@@ -505,6 +511,7 @@ export class Prompts implements FramePart {
       }
       if (seats && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && r.grown[hit] === 0 && (r.cue[hit]! & CUE_OUT) === 0) return this.ridePrompt(r, hit, seats, r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`);
       if ((r.flags[hit]! & VIEW_FLAG_PROP) !== 0) {
+        if (reg.heavyItem[r.kind[hit]!] !== 0) return HEAVY_CODE.code?.looked(f, hit) ?? "";
         // A bag of one stack, as a thing thrown or let fall lies, is taken up whole (server/loose.ts); F still opens it.
         const sport = reg.sportItem[r.kind[hit]!]!;
         if (sport) {

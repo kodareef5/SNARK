@@ -202,8 +202,9 @@ export class Items {
     return Math.round(this.reg.uses[item]! * (QUALITY_MUL[quality] ?? 1));
   }
 
+  /** Whether `kind` is an item an inventory may hold: never a thing too heavy to carry. */
   isItem(kind: number): boolean {
-    return this.table.stack[kind]! > 0;
+    return this.table.stack[kind]! > 0 && this.reg.heavyProp[kind] === 0;
   }
 
   /** Called with a record whose fire is burning, before its inventory is settled (server/stations.ts). */
@@ -393,7 +394,7 @@ export class Items {
    * item that stacks to 1 may stand for a record. With `why`, a module is asked about it as `mint` asks, and may refuse it.
    */
   mintRef(rec: EntityRecord, item: number, ref: number, at = -1, why?: string): number {
-    if (this.table.stack[item] !== 1 || ref === 0) return -1;
+    if (this.table.stack[item] !== 1 || ref === 0 || !this.isItem(item)) return -1;
     const inv = this.inv(rec);
     const slot = at < 0 ? inv.free() : at < inv.cap && inv.item[at] === 0 && fitsSlot(inv, at, item, this.table) ? at : -1;
     if (slot < 0) return -1;

@@ -705,6 +705,8 @@ export class Scene {
   static mapEvents: MapEventsCode | null = null;
   /** The turrets' heads, once their code has come (mounts-late.ts). */
   mountPass: Pass | null = null;
+  /** Things too heavy to carry, once their code has come (heavy-late.ts). */
+  heavyPass: Pass | null = null;
   /** Whether chunk `chunk`'s built pieces are drawn near this frame: laid out, and not left to the far blocks. */
   drawnNear(chunk: number): boolean {
     return this.nearStore.batches.has(chunk) && !(this.layers.far?.isFar(chunk) ?? false);
@@ -1198,6 +1200,7 @@ export class Scene {
       ["bodies", { draw: (f) => this.bodies(f.cam, f.remote) }],
       ["air support", this.airSupport],
       ["mounts", { draw: (f) => this.mountPass?.draw?.(f) }],
+      ["heavy", { draw: (f) => this.heavyPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["ion", { update: (f) => this.ionPass?.update(f) }],
       ["beams", this.marks],
