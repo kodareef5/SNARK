@@ -1,0 +1,829 @@
+{
+  "asset": "core/sfx/greatsword",
+  "about": "The Rex's greatsword play (planning/workstreams/greatsword.md): an 8.5 m blade swung in the jaws, its cold blue-white energy arc, its clangs and the Rex's closed-mouth effort. Sharp, bright, short: each fires many times a minute.",
+  "bits": 16,
+  "notes": "Made 2026-12-08 on the Mac (MLX), in three rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). The picks are by hand, not pick.py's: its rule takes the loudest clean events, and the loudest whoosh was a thump with no air. Stable Audio made thirteen sounds; MOSS made the energy, the parry and the wind, where a start from silence, a long ring or a held level mattered. Whooshes: 'deep' and 'heavy' alone gave thumps under 500 Hz (v1), 'bright airy hiss' gave hiss with no body (v2-41140), and 'a sharp bright airy swish over a deep rush of wind' gave both (v2-41060, v3-41180); the heavy ones ran 1.1 s and are cut 30 dB under their peak at the start and 25 dB at the end. Stable Audio began every clang and chime on its file's first sample: the glint and the perfect are kept with their onsets cut (the file starts at an eighth of the peak), the parry went to MOSS, and the catch's second prompt, which rings, was dropped for it. MOSS's slashes and clangs ring one to two seconds and are cut at 0.58 and 0.74 s, 25 to 30 dB down. A swing asked of MOSS came as a crack with a ringing blade (v2-41080), and its glint as a pure 4 kHz tone two seconds long (v3-41560). Grunt: MOSS's ran a second each with an open throat (v1-42500) and its short ones were mid-pitched huffs (v3-42580); 'mouth shut' on Stable Audio gave the low muffled ones kept, two of them near twins. Wind: Stable Audio's hums were swells under 120 Hz and its singing bowls died away; MOSS's bowl beat by 6 to 12 dB; the take kept is a plain 100 Hz hum, steady within 2.4 dB, with no glassy shimmer. The guard's third prompt gave the low scrape and thud, cut in 0.1 s after the file's start because the scrape was already sounding there. Levels are set no higher than each sound's takes reach with their peaks at -1 dB, so its takes play alike; ranges and levels are guesses.",
+  "slots": {
+    "whoosh/light": {
+      "kind": "impact",
+      "range": 60,
+      "level": -24,
+      "vary": 1.0,
+      "want": "a slice: a huge blade cutting air fast, deep body and a bright edge, 0.3 to 0.5 s",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-41000",
+          "models": [
+            "stable"
+          ],
+          "seed": 41000,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single fast swing of a huge heavy sword through the air: a short deep whoosh with a bright sharp airy edge. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41020",
+          "models": [
+            "stable"
+          ],
+          "seed": 41020,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, one quick heavy swish of a very large steel blade cutting the air, a low rush of air with a crisp high swish on top, short. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41040",
+          "models": [
+            "stable"
+          ],
+          "seed": 41040,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a long heavy pole swung hard once past the microphone, a fast deep air whoosh with a sharp edge. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41026",
+          "models": [
+            "stable"
+          ],
+          "seed": 41026,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, one quick heavy swish of a very large steel blade cutting the air, a low rush of air with a crisp high swish on top, short. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41060",
+          "models": [
+            "stable"
+          ],
+          "seed": 41060,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a huge sword slices the air fast: a sharp bright airy swish over a deep rush of wind, half a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41080",
+          "models": [
+            "moss"
+          ],
+          "seed": 41080,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate sword swings with pauses of silence between them: each time a huge heavy blade cuts the air fast, a short deep whoosh with a sharp bright airy edge. No impacts. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "whoosh/heavy": {
+      "kind": "impact",
+      "range": 70,
+      "level": -22,
+      "vary": 0.8,
+      "want": "the finisher's fall and the sweep's turn: slower, deeper, longer, 0.6 to 1.0 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-41100",
+          "models": [
+            "stable"
+          ],
+          "seed": 41100,
+          "takes": 6,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, one slow heavy swing of an enormous steel blade through the air: a long deep whoosh that swells and passes, with a bright airy edge. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41120",
+          "models": [
+            "stable"
+          ],
+          "seed": 41120,
+          "takes": 6,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, a huge heavy object swung in a wide arc past the microphone, one low powerful rushing whoosh about a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41140",
+          "models": [
+            "stable"
+          ],
+          "seed": 41140,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, an enormous steel blade swung in a wide slow arc past the microphone, one deep powerful rushing whoosh with a bright airy hiss at its peak, under a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-41160",
+          "models": [
+            "stable"
+          ],
+          "seed": 41160,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, a huge heavy sword swings slowly through the air: a long deep rush of wind with a bright airy swish over it, one second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-41180",
+          "models": [
+            "stable"
+          ],
+          "seed": 41180,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, a huge sword slices the air: a sharp bright airy swish over a deep rush of wind, slow and heavy, a full second long. No impact. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "energy": {
+      "kind": "impact",
+      "range": 70,
+      "level": -22,
+      "vary": 0.6,
+      "want": "cold energy as a cut lands: a clear ringing slash with a glassy shimmer, 0.3 to 0.6 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-41200",
+          "models": [
+            "stable"
+          ],
+          "seed": 41200,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a sharp bright sword slash: a clean metallic shing of a blade ringing as it cuts, with a short glassy shimmer. Cold, clear, short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41220",
+          "models": [
+            "stable"
+          ],
+          "seed": 41220,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a single clean blade ring: steel drawn fast with a bright high shing and a brief icy crystalline shimmer after it, short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41240",
+          "models": [
+            "stable"
+          ],
+          "seed": 41240,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a stylized sword slash, one fast cut with a bright ringing metallic sheen and a cold glassy sparkle, short and punchy. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41260",
+          "models": [
+            "stable"
+          ],
+          "seed": 41260,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a long sword is drawn fast from a steel scabbard: one bright clean ringing shing of steel with a cold glassy shimmer, short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41280",
+          "models": [
+            "moss"
+          ],
+          "seed": 41280,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate sword slashes with pauses of silence between them: each time a blade rings out with a clear bright metallic shing and a short cold glassy shimmer. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v3-41270",
+          "models": [
+            "stable"
+          ],
+          "seed": 41270,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a sword blade slashes fast and rings: a sharp bright metallic shing with a clear ringing tone and a cold glassy shimmer, half a second long. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-41281",
+          "models": [
+            "moss"
+          ],
+          "seed": 41281,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate sword slashes with pauses of silence between them: each time a blade rings out with a clear bright metallic shing and a short cold glassy shimmer. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "ground": {
+      "kind": "impact",
+      "range": 120,
+      "level": -20,
+      "vary": 0.6,
+      "want": "the finisher's edge biting the ground: a deep thud with grit and a short metal ring, 0.5 to 0.9 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-41300",
+          "models": [
+            "stable"
+          ],
+          "seed": 41300,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge steel blade chops down into hard earth: one deep heavy thud with a crunch of grit and stones and a short metal ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41320",
+          "models": [
+            "stable"
+          ],
+          "seed": 41320,
+          "takes": 6,
+          "seconds": 2,
+          "text": "TrackType: SFX, a very heavy iron bar slams edge-first into gravelly ground once, a deep boom with gritty debris and a brief metallic ring. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "wind": {
+      "kind": "impact",
+      "range": 40,
+      "level": -18,
+      "vary": 0.0,
+      "want": "a wind-up held: a low steady energy hum the game pitches up, no events that mark the loop, 2 to 4 s",
+      "keep": 1,
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v1-41400",
+          "models": [
+            "stable"
+          ],
+          "seed": 41400,
+          "takes": 4,
+          "seconds": 6,
+          "text": "TrackType: SFX, a low steady energy hum, a smooth constant drone with a soft cold airy shimmer over it, unchanging, no pulses, no events. Dry."
+        },
+        {
+          "id": "v1-41420",
+          "models": [
+            "stable"
+          ],
+          "seed": 41420,
+          "takes": 4,
+          "seconds": 6,
+          "text": "TrackType: SFX, a steady low electrical hum with a faint glassy ringing overtone, constant and unchanging, no beats. Dry, close."
+        },
+        {
+          "id": "v2-41440",
+          "models": [
+            "moss"
+          ],
+          "seed": 41440,
+          "takes": 2,
+          "seconds": 12,
+          "text": "A blade charged with cold energy hums: a steady low electrical hum with a soft airy glassy shimmer over it, constant and unchanging, no pulse, no beat. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v3-41460",
+          "models": [
+            "stable"
+          ],
+          "seed": 41460,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, a crystal singing bowl is rubbed continuously, a steady low ringing drone with glassy overtones, constant and unchanging, no strikes. Dry, close."
+        },
+        {
+          "id": "v3-41480",
+          "models": [
+            "stable"
+          ],
+          "seed": 41480,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, a wet finger circles the rim of a large wine glass, one steady ringing glassy tone with a low hum beneath it, constant and unchanging. Dry, close."
+        },
+        {
+          "id": "v3-41450",
+          "models": [
+            "moss"
+          ],
+          "seed": 41450,
+          "takes": 2,
+          "seconds": 12,
+          "text": "A crystal singing bowl is rubbed continuously: a steady low ringing hum with glassy overtones and a faint airy shimmer, constant and unchanging, no strikes, no pulse. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "glint": {
+      "kind": "impact",
+      "range": 40,
+      "level": -24,
+      "vary": 0.2,
+      "want": "a glint runs up the blade: a tiny bright chime, the cue to release, 0.15 to 0.3 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-41500",
+          "models": [
+            "stable"
+          ],
+          "seed": 41500,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a single tiny bright chime, one high glassy ting like a small crystal bell struck once, very short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41520",
+          "models": [
+            "stable"
+          ],
+          "seed": 41520,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, one short high sparkle ping, a tiny bright metallic glint, clean and quick. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41540",
+          "models": [
+            "stable"
+          ],
+          "seed": 41540,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a small metal triangle is struck once, a tiny bright clear ting, very short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-41560",
+          "models": [
+            "moss"
+          ],
+          "seed": 41560,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate tiny chimes with pauses of silence between them: each time one small crystal bell is struck once, a single short bright clear ting that dies away quickly. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "perfect": {
+      "kind": "impact",
+      "range": 70,
+      "level": -21,
+      "vary": 0.2,
+      "want": "a perfectly timed release: a bright rising ring, clearly a reward, 0.4 to 0.8 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-41600",
+          "models": [
+            "stable"
+          ],
+          "seed": 41600,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a bright rising chime, a clear shimmering ring that sweeps quickly upward in pitch, a short success sound. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41620",
+          "models": [
+            "stable"
+          ],
+          "seed": 41620,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a short bright rising glassy ring, a clean upward shimmer of small bells, sharp and positive, under one second. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41640",
+          "models": [
+            "stable"
+          ],
+          "seed": 41640,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, a bright chime that glides upward: a clean rising glassy tone with a sparkle on top, short and positive. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "crescent/fly": {
+      "kind": "impact",
+      "range": 90,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a crescent of energy flying out: a fast airy tearing rush, 0.4 to 0.7 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-41700",
+          "models": [
+            "stable"
+          ],
+          "seed": 41700,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a fast airy tearing rush, a blade of wind flying past at great speed, a sharp ripping whoosh with a cold hiss, short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41720",
+          "models": [
+            "stable"
+          ],
+          "seed": 41720,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, something large slicing through the air at high speed, a sharp airy rip that passes quickly. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41740",
+          "models": [
+            "stable"
+          ],
+          "seed": 41740,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a wide blade of wind tears past at great speed: a fast ripping whoosh with a sharp airy hiss over a deep rush of air, half a second long. No impact. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "crescent/hit": {
+      "kind": "impact",
+      "range": 90,
+      "level": -22,
+      "vary": 0.6,
+      "want": "the crescent breaking on what it hits: a short cold burst and falling shards, 0.3 to 0.6 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-41800",
+          "models": [
+            "stable"
+          ],
+          "seed": 41800,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a short cold burst: a sharp icy impact that shatters into small falling glass shards, crisp and quick. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41820",
+          "models": [
+            "stable"
+          ],
+          "seed": 41820,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a thin sheet of ice bursts with a quick sharp crack and a brief tinkle of small falling shards. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "toss": {
+      "kind": "impact",
+      "range": 45,
+      "level": -26,
+      "vary": 0.6,
+      "want": "the sword flicked up and turning in the air: a quick heavy whup-whup of a spinning blade, 0.3 to 0.5 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-41900",
+          "models": [
+            "stable"
+          ],
+          "seed": 41900,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-41920",
+          "models": [
+            "stable"
+          ],
+          "seed": 41920,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy stick thrown spinning end over end, two rapid deep swishes. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-41940",
+          "models": [
+            "stable"
+          ],
+          "seed": 41940,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy sword spins through the air: two fast whooshes one after the other, each a deep rush of air with a sharp bright swish, whup-whup. No impact. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "catch": {
+      "kind": "impact",
+      "range": 45,
+      "level": -24,
+      "vary": 0.8,
+      "want": "the jaws closing on the grip: a solid clack of teeth on leather and steel with a short ring, 0.15 to 0.3 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-42000",
+          "models": [
+            "stable"
+          ],
+          "seed": 42000,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42020",
+          "models": [
+            "stable"
+          ],
+          "seed": 42020,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, large jaws snap shut on a leather-bound metal bar, a single hard bony clack and a brief metallic ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42040",
+          "models": [
+            "stable"
+          ],
+          "seed": 42040,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy steel sword handle is caught hard in a clamp: one solid clack, and the blade rings briefly after it. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42060",
+          "models": [
+            "stable"
+          ],
+          "seed": 42060,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, big teeth clamp down on a steel bar wrapped in leather: a single hard clack, then a short metallic ring. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "guard": {
+      "kind": "impact",
+      "range": 40,
+      "level": -28,
+      "vary": 0.6,
+      "want": "the blade set level as a guard: a short low metal shift and settle, 0.2 to 0.4 s",
+      "keep": 1,
+      "prompts": [
+        {
+          "id": "v1-42100",
+          "models": [
+            "stable"
+          ],
+          "seed": 42100,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy steel blade is shifted and set in place, a short low metal scrape and a soft clunk as it settles. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42120",
+          "models": [
+            "stable"
+          ],
+          "seed": 42120,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a large sword is readied, a brief low metallic rattle and settle, quiet and heavy. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42140",
+          "models": [
+            "stable"
+          ],
+          "seed": 42140,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge heavy iron blade is shifted and braced: a short low dull scrape of thick metal and a soft heavy thunk as it settles. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-42160",
+          "models": [
+            "stable"
+          ],
+          "seed": 42160,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a very heavy iron beam is shifted a little and set down: a short deep low groan of metal and a dull heavy clunk. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-42180",
+          "models": [
+            "stable"
+          ],
+          "seed": 42180,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy anvil is nudged across a stone floor and stops: a short low scrape and a thud. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "parry": {
+      "kind": "impact",
+      "range": 90,
+      "level": -21,
+      "vary": 0.4,
+      "want": "a blow turned at the right moment: a hard bright clang with a ringing tail, clearly a reward, 0.4 to 0.8 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-42200",
+          "models": [
+            "stable"
+          ],
+          "seed": 42200,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, two steel swords strike once, a hard bright metallic clang with a clear high ringing tail. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42220",
+          "models": [
+            "stable"
+          ],
+          "seed": 42220,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a single sharp sword parry, a bright steel on steel clang that rings clean and high, short. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42240",
+          "models": [
+            "stable"
+          ],
+          "seed": 42240,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, two steel swords clash once: a hard bright clang, then the blades ring with a clear high sustained tone that fades over half a second. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42260",
+          "models": [
+            "stable"
+          ],
+          "seed": 42260,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a hammer strikes a hanging steel bar once: a bright hard clang with a clear ringing tone that dies away quickly. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42280",
+          "models": [
+            "moss"
+          ],
+          "seed": 42280,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate sword parries with pauses of silence between them: each time one steel blade strikes another with a hard bright clang that rings clear and high for half a second. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v3-42290",
+          "models": [
+            "stable"
+          ],
+          "seed": 42290,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a steel sword is swung and slams into another steel blade once: a hard bright clang, then the blades ring with a clear high tone that fades over half a second. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "clash": {
+      "kind": "impact",
+      "range": 120,
+      "level": -17,
+      "vary": 0.5,
+      "want": "two giant blades meeting: a very heavy steel-on-steel clang, deeper than the parry, 0.4 to 0.8 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-42300",
+          "models": [
+            "stable"
+          ],
+          "seed": 42300,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, two enormous heavy steel blades slam together once, a deep massive metallic clang with a low heavy ring, like a struck girder. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42320",
+          "models": [
+            "stable"
+          ],
+          "seed": 42320,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a huge iron beam is struck hard by another, one very heavy deep clang with a short low ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-42340",
+          "models": [
+            "stable"
+          ],
+          "seed": 42340,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, two enormous heavy steel blades slam together once: a deep massive metallic clang with a low heavy ring that fades in half a second. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "hit/flesh": {
+      "kind": "impact",
+      "range": 50,
+      "level": -22,
+      "vary": 1.0,
+      "want": "the blade through flesh, over the game's own impact: a wet heavy cut, not gory, 0.2 to 0.4 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-42400",
+          "models": [
+            "stable"
+          ],
+          "seed": 42400,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy blade cuts into flesh once, a short wet meaty slice with a dull thud. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42420",
+          "models": [
+            "stable"
+          ],
+          "seed": 42420,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a big cleaver chops through a thick cut of meat, one quick wet slicing thud. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "grunt": {
+      "kind": "voice",
+      "range": 60,
+      "level": -20,
+      "vary": 0.8,
+      "want": "the Rex's effort with its jaws shut on the grip: a short deep closed-mouth grunt or huff through the nose, no roar, 0.3 to 0.6 s",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-42500",
+          "models": [
+            "moss"
+          ],
+          "seed": 42500,
+          "takes": 2,
+          "seconds": 30,
+          "text": "Five separate short grunts with pauses of silence between them: each time a gigantic animal strains with its mouth closed, one short deep closed-mouth grunt with a sharp huff of air through the nose, low and heavy, no roar. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-42520",
+          "models": [
+            "stable"
+          ],
+          "seed": 42520,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a very large animal gives one short deep grunt of effort with its mouth closed and a huff of air through its nostrils, low and heavy. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-42540",
+          "models": [
+            "stable"
+          ],
+          "seed": 42540,
+          "takes": 6,
+          "seconds": 1,
+          "text": "TrackType: SFX, a bull snorts once, a short deep forceful huff of air through the nose. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-42560",
+          "models": [
+            "stable"
+          ],
+          "seed": 42560,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, a huge beast grunts once with its mouth shut, one short deep muffled grunt of effort, low and heavy. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v3-42580",
+          "models": [
+            "moss"
+          ],
+          "seed": 42580,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate very short grunts with pauses of silence between them: each time a huge animal gives one quick deep muffled grunt through its closed mouth, half a second long, low and heavy, no roar, no breath after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    }
+  }
+}

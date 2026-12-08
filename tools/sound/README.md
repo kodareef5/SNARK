@@ -268,6 +268,22 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
   sound quiet when levelled on plain RMS (`loudness` in `tools/pack/sound.ts`).
 - 16-bit cuts are a third smaller than 24-bit with nothing lost in the game's 16-bit pack; large libraries set
   `"bits": 16`.
+- Stable Audio often starts a hard sound (a clang, a chime) on its file's first sample, at a tenth to a half of its
+  peak, at 1 s and at 2 s alike. A prompt that tells of a motion before the hit ("slam together", "chops down into",
+  "is caught") left 10 to 150 ms of silence first. Look at a hit's first millisecond before taking it.
+- Whooshes on Stable Audio: "deep" and "heavy" alone gave a thump under 500 Hz, "bright airy hiss" alone gave hiss with
+  nothing under 500 Hz, and "a sharp bright airy swish over a deep rush of wind" gave both. Now and then a take is a
+  second of noise at -90 dB, which `review.py` marks silent.
+- A sword swing asked of MOSS came as a crack with a ringing blade, not a whoosh. A slash, a clang or a chime from
+  MOSS starts clean from silence and rings one to two seconds: cut it where it has fallen 25 dB or more.
+- A hum for a loop: Stable Audio's were swells under 120 Hz, and a singing bowl beat or died away on both models. A
+  plain hum from MOSS held within 3 dB over 3.5 s.
+- A level a take cannot reach with its peak at -1 dB makes the takes of one sound play unalike, since the build holds
+  each at its peak. Clangs and thuds reached -17 to -22 dB.
+- `pick.py` takes the loudest clean events. Where a sound's character matters more, write the picks by hand with
+  bounds: the loudest whoosh was a thump with no air.
+- MOSS on a Mac (MLX, 4-bit DiT) takes 3.5 to 4 minutes a take, more while the machine builds. The Mac's requirements
+  also install and run on Python 3.14.
 
 ## Rules
 
