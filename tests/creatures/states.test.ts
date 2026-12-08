@@ -486,7 +486,7 @@ test("a Rex holding a sword plays none of its idles", () => {
   expect(jawOf(drawn(a, held, at))).toEqual(shut);
 });
 
-test("a Rex turning on the spot with a sword keeps its head still, and does not jump as its turn clip comes round", () => {
+test("a Rex turning on the spot with a sword holds its head still, with no jump", () => {
   const a = REX, seed = 7, at = standingIn(a, seed, -1), held = standing(seed);
   held.action = HOLD_WIELD << 3;
   const g = new Gait(), neck = new Set(a.neck), jaw = a.rig.names.indexOf("jaw");
@@ -512,7 +512,7 @@ test("a Rex turning on the spot with a sword keeps its head still, and does not 
   }
 });
 
-test("a Rex's sword attack goes out into its idle over its last ticks, so its end is no jump", () => {
+test("a Rex's sword attack goes out into its idle over its last ticks", () => {
   const a = REX, seed = 7, at = standingIn(a, seed, -1), held = standing(seed), jaw = new Set([a.rig.names.indexOf("jaw")]);
   for (const [act, attack] of [[ACT_SWING, a.wield!.primary!], [ACT_RELOAD, a.wield!.secondary!]] as const) {
     held.action = (HOLD_WIELD << 3) | act;

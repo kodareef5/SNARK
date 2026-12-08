@@ -101,7 +101,7 @@ test("a dragged sword stays in the drawn jaws through turns over a poor link", a
   expect(Math.max(...steps)).toBeLessThan(3 * median(steps));
 });
 
-test("dragged over steep hills a sword's pitch and tip do not jump, and it keeps to its side", async () => {
+test("dragged over steep hills a sword does not jump, and keeps to its side", async () => {
   const { h, ada } = camp({ screen: true, place: hills(4) });
   const view = screen(h, ada);
   const pass = await swordPass(h, view);

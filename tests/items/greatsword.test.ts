@@ -480,7 +480,7 @@ function roaring(h: Harness, e: number): boolean {
   return st.cue === CUE_ROAR;
 }
 
-test("a Rex with its mouth full makes no roar, and roars and bites again once it lets go", () => {
+test("a Rex with its mouth full makes no roar, and roars again once it lets go", () => {
   for (const drags of [false, true]) {
     const { h, ada } = camp();
     const ents = h.world.ents;
