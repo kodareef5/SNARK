@@ -155,10 +155,13 @@ test("wield content needs one heavy item with a blade, lying square in the grip"
 
 test("a wield's moves make its attacks: the first cut on primary, the sweep's on secondary", () => {
   const { w } = setup();
-  const rex = w.kind("core:rex"), plain = w.reg.wield[rex]!, moved = movesRegistry().wield[rex]!.actions;
-  // With no moves a wield is as it was: its two attacks, and nothing for the sword play's step to read.
+  const rex = w.kind("core:rex"), plain = movesRegistry(null).wield[rex]!, moved = movesRegistry().wield[rex]!.actions;
+  // With no moves a wield is its two attacks, and nothing for the sword play's step to read.
   expect(Object.keys(plain.actions).sort()).toEqual(["ai", "primary", "secondary"]);
-  expect([plain.actions.primary!.name, plain.actions.secondary!.name]).toEqual(["Chop", "Spin"]);
+  expect(plain.actions.secondary!.name).toBe("Spin");
+  // The game's Rex has the string and no sweep: its first cut on primary, and its own spin on secondary.
+  const own = w.reg.wield[rex]!.actions;
+  expect([own.primary === own.wield!.string[0], own.secondary === plain.actions.secondary, own.wield!.sweep]).toEqual([true, true, undefined]);
   // A cut's ticks and blow are its clip's timing, and its socket the grip's, so the jaws never bite in its place.
   const slice = REX_SWORD.sword_slice_1, sweep = REX_SWORD.sword_sweep;
   expect(moved.primary).toBe(moved.wield!.string[0]!);

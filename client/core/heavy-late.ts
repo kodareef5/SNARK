@@ -4,14 +4,19 @@
 // the one whose drag point is nearest its mouth, and a mount that wields it lifts it by its grip. While one is dragged
 // the key lets it go. A creature that drags one in its mouth is drawn with its head turned to the side the blade trails
 // on, which is the side of its body the blade's tip is on when it is first seen dragged.
+//
+// Sword play's rules and poses come with it: loading them hands the rider's prediction its step and every pose its
+// sword clips (shared/sim/wield.ts WIELD, shared/anim/creature.ts SWORD).
 
+import "../../shared/sim/wield-late.ts";
+import "../../shared/anim/wielded.ts";
 import { ANIM_ACTION_SHIFT, AnimState, CUE_HELD, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { BTN_MELEE } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
 import { PI, TAU, detCos, detSin } from "../../shared/math/scalar.ts";
-import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
+import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, liftPoint, mouthAt, mouthToward, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { HEAVY_CODE, type HeavyCode } from "./heavy-load.ts";
 import { HeavyPass } from "./render/passes/heavy.ts";
@@ -135,12 +140,14 @@ const code: HeavyCode = {
       mouthAt(f.scene.characters.anims[kind], reg, kind, mouth);
       mouths.set(kind, mouth);
     }
-    mouthIn(mouth, 1, s.own.x, s.own.y, s.own.z, s.own.yaw, at);
+    // A mount whose wield has moves reaches one on either side of its body, as the server lets it (mouthToward).
+    const either = reg.wield[kind]?.actions.wield !== undefined;
     let near = MOUTH_REACH;
     let best = 0, lifts = false;
     for (let i = 0; i < r.count; i++) {
       const item = reg.heavyItem[r.kind[i]!]!, facet = reg.heavy[item];
       if (!facet || (r.cue[i]! & CUE_HELD) !== 0) continue;
+      mouthToward(mouth, either, 1, s.own.x, s.own.y, s.own.z, s.own.yaw, r.x[i]!, r.z[i]!, at);
       frameOf(r, i);
       const k = nearestDrag(facet.mouth, frame, r.x[i]!, r.y[i]!, r.z[i]!, at[0]!, at[1]!, at[2]!, true);
       if (k >= 0 && nearest.far <= near) {

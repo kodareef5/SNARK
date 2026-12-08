@@ -31,7 +31,7 @@ import "../shared/sim/wield-late.ts";
 import { wieldNow } from "../shared/anim/wielded.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
+import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, mouthToward, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { LooseBody } from "../shared/sim/loose.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -289,7 +289,6 @@ export class Heavy {
     const body = c.drive;
     if (body < 0 || c.ent < 0 || reg.defs[ents.kind[body]!]?.type !== "species" || !dragsBySize(reg, ents.kind[body]!)) return -1;
     const mouth = this.at;
-    mouthIn(this.mouthOf(ents.kind[body]!), this.size(body), ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, mouth);
     const reach = MOUTH_REACH * this.size(body);
     const cx = chunkCx(dims, ents.chunk[body]!), cz = chunkCz(dims, ents.chunk[body]!);
     let best = -1;
@@ -299,6 +298,7 @@ export class Heavy {
         for (let i = ents.chunkHead[z * dims.chunksX + x]!; i >= 0; i = ents.next[i]!) {
           if (!this.is(i) || (ents.flags[i]! & F_HELD) !== 0) continue;
           this.frameOf(i);
+          this.anchor(body, true, ents.x[i]!, ents.z[i]!, mouth);
           if (nearestDrag(reg.heavy[reg.heavyItem[ents.kind[i]!]!]!.mouth, this.frame, ents.x[i]!, ents.y[i]!, ents.z[i]!, mouth[0]!, mouth[1]!, mouth[2]!, true) >= 0 && nearest.far <= near) {
             near = nearest.far;
             best = i;
@@ -493,6 +493,9 @@ export class Heavy {
     this.waits.delete(by.pid);
     if (wait > 0) ents.creatureCooldown[body] = wait;
     ents.hold[body] = HOLD_WIELD;
+    // A wielder with moves takes it blade out the side it lies on.
+    const to = world.reg.heavy[item]!.capsule.to, yaw = (ents.yaw[e]! / 65536) * TAU;
+    if (world.reg.wield[ents.kind[body]!]?.actions.wield && this.sideOf(body, ents.x[e]! + detSin(yaw) * to, ents.z[e]! + detCos(yaw) * to) < 0) ents.creatureSide[body] = 1;
     ents.pose(body, world.tick);
     this.carry(hold, world.tick, false);
     this.stats.taken++;
@@ -765,11 +768,14 @@ export class Heavy {
     if (by && records.entOf.has(by.pid)) this.ctx.refresh(by);
   }
 
-  /** Where the hand or the mouth of dragger `body` takes it, into `out`. A hand is at its side toward (towardX, towardZ). */
+  /**
+   * Where the hand or the mouth of dragger `body` takes a thing at (towardX, towardZ), into `out`. A hand is at its side
+   * toward it. The mouth of a creature whose wield has moves is on the side of its body nearer it (mouthToward).
+   */
   private anchor(body: number, mounted: boolean, towardX: number, towardZ: number, out: Float64Array): void {
     const { world } = this.ctx;
-    const ents = world.ents;
-    if (mounted) mouthIn(this.mouthOf(ents.kind[body]!), this.size(body), ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, out);
+    const ents = world.ents, kind = ents.kind[body]!;
+    if (mounted) mouthToward(this.mouthOf(kind), world.reg.wield[kind]?.actions.wield !== undefined, this.size(body), ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, towardX, towardZ, out);
     else handAt(ents.x[body]!, ents.y[body]!, ents.z[body]!, world.reg.bodyRadius[ents.kind[body]!]!, ents.yaw[body]!, towardX, towardZ, out);
   }
 

@@ -785,6 +785,8 @@ export class Characters {
   voice: ((id: number, own: boolean, tick: number) => number) | null = null;
   /** Ticks creature `id`'s drawn clock is held behind `tick` by a blow's hit stop (hit-stop.ts); null before that code comes. */
   holdBack: ((id: number, tick: number) => number) | null = null;
+  /** Blends the pose of creature `id`, of a kind that wields, through a jump in what it does (wield-fade.ts); null before that code comes. */
+  fade: ((id: number, anim: CreatureAnim, st: AnimState, tick: number, pose: Pose, gait: Gait, yaw: number, dragging: boolean) => void) | null = null;
   /** Each body's gait, by its id, so its legs go by the ground it covers (shared/anim/gait.ts). */
   private readonly gaits = new Map<number, Stride>();
   private frame = 0;
@@ -1265,8 +1267,11 @@ export class Characters {
         g.drag = 0;
       }
     } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), everyFrame)) {
-      const springs = this.springs;
-      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null, drag);
+      const springs = this.springs, sprung = springs.active(id), fade = c.anim.wield ? this.fade : null;
+      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, sprung || fade ? (pose) => {
+        fade?.(id, c.anim, st, tick, pose, g, yaw, drag !== 0);
+        if (sprung) springs.apply(id, rig, pose, solved);
+      } : null, drag);
       g.drag = drag;
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
       if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);

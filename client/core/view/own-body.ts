@@ -15,6 +15,7 @@ import { ARMOR_SLOTS, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { LOOK_BEARD_LENGTH, LOOK_BYTES, LOOK_HAIR_LENGTH } from "../../../shared/anim/look.ts";
 import { lengthAt } from "../../../shared/people/hair.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../../shared/sim/weapon.ts";
+import { wieldBits } from "../../../shared/sim/wield.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
 import { JACKED_OUT, JACK_HAUL, JACK_HELD, JACK_WIND, jackSettleFrom, reactAge, reactStart, reactFrames, seatMoveOf } from "../../../shared/anim/reactions.ts";
@@ -142,6 +143,8 @@ export function ownBody(d: Director, f: AppFrame): void {
     } else d.turnTick = -1;
     const hold = session.mountHold === HOLD_WIELD ? HOLD_WIELD : reg.combat[session.bodyKind] ? creatureHold(session.own) : 0;
     body.state.setAction(session.own.act, hold, session.simTick - session.own.actTicks);
+    // A wielder with moves carries its wield word where its look would be, as the server's pose of it does.
+    if (hold === HOLD_WIELD && reg.wield[session.bodyKind]?.actions.wield) body.state.pitch = wieldBits(session.own.creatureSide, session.own.creaturePower);
     body.state.seed = bodySeed(body.id);
     // The mount's colours, its saddle and its cues come from its remote copy.
     body.colors.fill(0);

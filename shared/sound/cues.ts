@@ -223,17 +223,17 @@ cue("attach", "item", "item", "ear", "waits:W7", "an attachment fitted or toggle
 // A greatsword's play (planning/workstreams/greatsword.md), heard by the sword's own takes. `how` is 1 for a loop and 2
 // for a cue client/core/sound/wield.ts fires. The rest wait for their moves.
 const sword = (name: string, kind: CueKind, space: CueSpace, when: string, how = 0): void => cue(`sword/${name}`, "item", kind, space, how > 1 ? "fire" : "waits:swordplay", when, { loop: how === 1, falls: [`core:greatsword/${name}`] });
-sword("whoosh/light", "weapon", "body", "a slice cuts the air");
+sword("whoosh/light", "weapon", "body", "a slice cuts the air", 2);
 sword("whoosh/heavy", "weapon", "body", "the finisher falls, or the sweep turns", 2);
 sword("energy", "weapon", "body", "a cut's energy arc lands", 2);
 sword("ground", "hit", "world", "the finisher's edge bites the ground", 2);
 sword("wind", "weapon", "body", "a wind-up is held; it rises with the hold", 1);
-sword("glint", "weapon", "body", "a glint runs up the blade: release now");
-sword("perfect", "weapon", "body", "a wind-up is released on its glint");
+sword("glint", "weapon", "body", "a glint runs up the blade, or a cut is chained in time", 2);
+sword("perfect", "weapon", "body", "a wind-up is released on its glint, or a finisher is chained perfect", 2);
 sword("crescent/fly", "weapon", "world", "a crescent leaves the sweep, where it flies");
 sword("crescent/hit", "hit", "world", "a crescent breaks on what it meets");
 sword("toss", "weapon", "body", "the sword is flicked up and turns in the air");
-sword("catch", "hit", "body", "the jaws close on the grip");
+sword("catch", "hit", "body", "the jaws close on the grip", 2);
 sword("guard", "weapon", "body", "the blade is set level as a guard");
 sword("parry", "hit", "world", "a blow is turned in time");
 sword("clash", "hit", "world", "two swords meet (EVENT_CLASH)", 2);

@@ -1,7 +1,9 @@
-// A wielded blade's blows as they are seen, felt and heard (planning/workstreams/greatsword.md, "Second pass: energy"):
-// the arc along the blade (render/sword-arcs.ts), the burst and the sparks where it lands, the mark and the dust where
-// it meets the ground, the hit stop, the view's shake, kick and widening, and what the sounds are cued by. It comes with
-// the heavy things' code (heavy-late.ts).
+// A wielded blade's blows as they are seen, felt and heard (planning/workstreams/greatsword.md, "Second pass: energy"
+// and "slices in play"): the arc along the blade (render/sword-arcs.ts), the glint that runs up it, the burst and the
+// sparks where it lands, the mark and the dust where it bites the ground, the hit stop, the view's shake, kick and
+// widening, and what the sounds are cued by. A cut chained in time shows and sounds more. It also owns the fade a
+// wielder is drawn through where its pose jumps (render/wield-fade.ts). It comes with the heavy things' code
+// (heavy-late.ts).
 //
 // Two things feed it. The frame part (`step`) reads the session: the rider's own blow as its client predicts it, and the
 // blows the server says landed. The pass that draws the swords (render/passes/heavy.ts) tells it each sword drawn in a
@@ -17,14 +19,16 @@ import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { EVENT_CLASH, EVENT_HIT } from "../../shared/net/protocol.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { heldOf, type HeldLocal } from "../../shared/sim/heavy.ts";
+import { wieldBits, wieldWord } from "../../shared/sim/wield.ts";
 import type { AppFrame } from "./frame.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
 import { SwordArcs, arcLook } from "./render/sword-arcs.ts";
+import { WieldFade } from "./render/wield-fade.ts";
 import type { Impact } from "./session.ts";
 import { WieldHearing, type WieldHeard, type WieldMoment, type WieldSwing } from "./sound/wield.ts";
-import { KILL_STOP, WIDEN_MS, cutOf, pathAt, pathOf, ticksInto, type Cut } from "./wield-cuts.ts";
+import { EDGE, KILL_STOP, WIDEN_MS, cutOf, pathAt, pathOf, ticksInto, timedOf, type Cut } from "./wield-cuts.ts";
 import { WIELD } from "./wield-hooks.ts";
 
 /** Metres from a blade's line within which the rider's client takes a body as struck. */
@@ -39,6 +43,8 @@ const WIDENS = 1 / 6;
 const SHUDDER = 2, SHAKES = 25;
 /** Frames a body's blow is kept with no sword drawn in its jaws. */
 const KEPT = 120;
+/** Ticks a glint takes to run from the guard to the tip. */
+export const GLINT_RUN = 5;
 const BLADE_EFFECTS = ["core:details/soul_sparks", "core:details/soul_flash", "core:details/soul_ring", "core:details/dust_ring"] as const;
 const SPARKS = 0, FLASH = 1, RING = 2, DUST = 3;
 
@@ -53,6 +59,9 @@ class Swing {
   frame = -1;
   own = false;
   slammed = false;
+  /** How well it was chained (TIMED_), and how far up the blade its glint is, or -1 for none. */
+  timed = 0;
+  glint = -1;
   anim!: CreatureAnim;
   held!: HeldLocal;
   blade!: Blade;
@@ -118,6 +127,7 @@ function placed(p: Float64Array, at: number, place: Float64Array): void {
 export class WieldShow implements WieldHeard {
   readonly arcs = new SwordArcs();
   readonly stops = new HitStop();
+  readonly fade = new WieldFade();
   readonly hearing = new WieldHearing(this);
   /** What the sounds hear from (WieldHeard): the blows drawn this frame, and the moments since they last looked. */
   readonly swings: WieldSwing[] = [];
@@ -143,6 +153,7 @@ export class WieldShow implements WieldHeard {
   private struck = false;
   private struckAt = -Infinity;
   private kick = 0;
+  private aside = 0;
   private kickAt = -Infinity;
   private widen = 0;
   private widenAt = -Infinity;
@@ -152,6 +163,7 @@ export class WieldShow implements WieldHeard {
     this.scene = scene;
     scene.swordArcs = this.arcs;
     scene.characters.holdBack = this.stops.lag;
+    scene.characters.fade = this.fade.pose;
     WIELD.taken = this.taken;
     WIELD.hearing = this.hearing;
     WIELD.light = this.arcs.light;
@@ -163,9 +175,12 @@ export class WieldShow implements WieldHeard {
     this.nowMs = f.nowMs;
     this.rider(f);
     this.landed(f);
-    // The view: a kick up as the blade lands, and wider for a moment as a blow all round is let go.
+    // The view: a kick up and aside as the blade lands, and wider for a moment as a blow all round is let go.
     const kicked = (f.nowMs - this.kickAt) / KICK_MS;
-    if (f.settings.viewKick && kicked >= 0 && kicked < 1) f.lookPitch += this.kick * (1 - kicked) * (1 - kicked);
+    if (f.settings.viewKick && kicked >= 0 && kicked < 1) {
+      f.lookPitch += this.kick * (1 - kicked) * (1 - kicked);
+      f.lookYaw += this.aside * (1 - kicked) * (1 - kicked);
+    }
     const wide = (f.nowMs - this.widenAt) / WIDEN_MS;
     // In over the first sixth of its time, to all of it, and out over the rest.
     if (f.settings.viewShake && wide >= 0 && wide < 1) f.cam.fovY *= 1 + this.widen * (wide < WIDENS ? wide / WIDENS : ((1 - wide) / (1 - WIDENS)) ** 2);
@@ -177,7 +192,7 @@ export class WieldShow implements WieldHeard {
     const wield = mount >= 0 && s.mountHold === HOLD_WIELD ? reg.wield[kind] : null;
     const anim = wield ? f.scene.characters.creature(kind) : null;
     const held = anim && wield ? heldOf(anim, wield.def) : null, blade = wield ? reg.heavy[wield.item]?.blade : undefined;
-    const cut = anim && wield && held && blade ? cutOf(anim, wield, s.own.act) : null;
+    const cut = anim && wield && held && blade ? cutOf(anim, wield, s.own.act, wieldBits(s.own.creatureSide, s.own.creaturePower)) : null;
     if (!anim || !held || !blade || !cut) {
       this.ownStart = -1;
       return;
@@ -196,10 +211,12 @@ export class WieldShow implements WieldHeard {
         this.widenAt = f.nowMs;
       }
     }
-    if (!this.grounded && path.ground >= 0 && tick >= path.ground) {
+    // The kick comes as the edge bites the ground, or for a cut through the air as it moves fastest: aside the way it goes.
+    if (!this.grounded && tick >= (path.ground >= 0 ? path.ground : path.peak) && tick < hit[1] + 1) {
       this.grounded = true;
-      shake?.add(feel.shakeGround, f.nowMs);
+      if (path.ground >= 0) shake?.add(feel.shakeGround, f.nowMs);
       this.kick = feel.kick;
+      this.aside = cut.side ? feel.aside : -feel.aside;
       this.kickAt = f.nowMs;
     }
     if (this.struck || !f.settings.viewKick || tick < hit[0] || tick >= hit[1] + 1) return;
@@ -339,6 +356,7 @@ export class WieldShow implements WieldHeard {
   /** The pass that draws the swords begins a frame. */
   begin(f: Frame): void {
     this.frame++;
+    this.fade.start();
     this.arcs.start(f);
     this.drawing.length = 0;
     while (this.swings.length > 0) this.spare.push(this.swings.pop()!);
@@ -346,13 +364,13 @@ export class WieldShow implements WieldHeard {
 
   /**
    * A sword is drawn in the jaws of creature `holder`, which wields it by `wield` and holds it as `held`: `state` and
-   * `tick` are what that body is posed by this frame, `solved` the pose it is drawn in, `sword` the sword in the world
-   * (heldIn) and `place` its wielder's x, y, z, yaw and size.
+   * `tick` are what that body is posed by this frame, a blow's hold taken off, `solved` the pose it is drawn in,
+   * `sword` the sword in the world (heldIn) and `place` its wielder's x, y, z, yaw and size.
    */
   drawn(f: Frame, holder: number, anim: CreatureAnim, wield: WieldFacet, held: HeldLocal, blade: Blade, state: AnimState, tick: number, own: boolean, solved: Solved, sword: Float64Array, place: Float64Array): void {
     let swing = this.bodies.get(holder);
     if (!swing) this.bodies.set(holder, (swing = new Swing()));
-    const cut = cutOf(anim, wield, state.action & 7);
+    const act = state.action & 7, word = wieldWord(state), cut = cutOf(anim, wield, act, word);
     swing.frame = this.frame;
     if (!cut) {
       swing.cut = null;
@@ -367,7 +385,11 @@ export class WieldShow implements WieldHeard {
     swing.held = held;
     swing.blade = blade;
     swing.own = own;
-    swing.tick = ticksInto(tick - this.stops.lag(holder, tick), state.actionStart);
+    swing.timed = timedOf(act, word);
+    swing.tick = ticksInto(tick, state.actionStart);
+    // A glint runs up the blade from each tick the cut's timing names.
+    swing.glint = -1;
+    for (const from of cut.timing.glints ?? []) if (swing.tick >= from && swing.tick < from + GLINT_RUN) swing.glint = (swing.tick - from) / GLINT_RUN;
     swing.sword.set(sword);
     swing.place.set(place);
     for (let k = 0; k < 3; k++) swing.root[k] = solved.pos[k]!;
@@ -379,9 +401,11 @@ export class WieldShow implements WieldHeard {
       swing.slammed = true;
       this.slam(f, swing, cut);
     }
-    const heard = this.spare.pop() ?? { id: 0, move: "", start: 0, tick: 0, x: 0, y: 0, z: 0 };
+    const heard = this.spare.pop() ?? { id: 0, move: "", start: 0, tick: 0, x: 0, y: 0, z: 0, cues: cut.cues, timed: 0 };
     heard.id = holder;
     heard.move = cut.move;
+    heard.cues = cut.cues;
+    heard.timed = swing.timed;
     heard.start = swing.start;
     heard.tick = swing.tick;
     const middle = (blade.from + blade.to) / 2;
@@ -395,19 +419,25 @@ export class WieldShow implements WieldHeard {
   end(): void {
     const drawing = this.drawing;
     drawing.sort((a, b) => (a.own === b.own ? a.far - b.far : a.own ? -1 : 1));
-    for (const swing of drawing) this.arcs.swing(swing.anim, swing.held, swing.blade, swing.cut!, swing.tick, swing.sword, swing.root, swing.place);
+    for (const swing of drawing) {
+      this.arcs.swing(swing.anim, swing.held, swing.blade, swing.cut!, swing.tick, swing.timed, swing.sword, swing.root, swing.place);
+      // It swells and goes as it runs.
+      if (swing.glint >= 0) this.arcs.glint(swing.sword, swing.blade, swing.place[4]!, swing.glint, Math.sin(Math.PI * Math.min(1, swing.glint * 1.15)) ** 0.5);
+    }
     if ((this.frame & 63) === 0) for (const [id, swing] of this.bodies) if (this.frame - swing.frame > KEPT) this.bodies.delete(id);
   }
 
-  /** A blade's tip meets the ground: its mark, dust and sparks, and a shake for those near who do not ride it. */
+  /** A blade's edge bites the ground: its mark, dust and sparks, its sound, and a shake for those near who do not ride it. */
   private slam(f: Frame, swing: Swing, cut: Cut): void {
     this.stats.slams++;
     const scene = this.scene;
+    // Where the edge is deepest, as the sword is drawn: the edge is the sword's -Y.
+    const m = swing.sword, size = swing.place[4]!, d = pathOf(swing.anim, cut, swing.held, swing.blade).bite * size, e = EDGE * size;
+    const tx = m[0]! + m[9]! * d - m[6]! * e, tz = m[2]! + m[11]! * d - m[8]! * e, l = Math.hypot(m[9]!, m[11]!) || 1, dx = m[9]! / l, dz = m[11]! / l;
+    this.moments.push({ move: "ground", x: tx, y: f.world.hf.heightAt(tx, tz), z: tz });
     if (!scene || !this.arcs.on) return;
-    const m = swing.sword, to = swing.blade.to * swing.place[4]!;
-    const tx = m[0]! + m[9]! * to, tz = m[2]! + m[11]! * to, l = Math.hypot(m[9]!, m[11]!) || 1, dx = m[9]! / l, dz = m[11]! / l;
-    // The mark runs on ahead of the tip, where the blade does not lie over it.
-    const x = tx + dx * 1.6, z = tz + dz * 1.6, y = f.world.hf.heightAt(x, z);
+    // The mark lies along the blade, a little on toward its tip.
+    const x = tx + dx * 0.8 * size, z = tz + dz * 0.8 * size, y = f.world.hf.heightAt(x, z);
     this.arcs.scar(x, y, z, dx, dz, f.now);
     const details = scene.details, effects = this.thrown(scene), look = arcLook(f.tier);
     const seed = (Math.imul(Math.round(x * 64), 0x9e3779b1) ^ Math.imul(Math.round(z * 64), 0x85ebca6b) ^ Math.round(f.now)) >>> 0;

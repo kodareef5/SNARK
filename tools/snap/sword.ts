@@ -1,10 +1,12 @@
-// The Rex's sword blows as a client draws them: the arc along the blade, the mark in the ground and their light, on the
-// proving ground, with no server. A sheet for each tier, hour and move: a row a view, a tile a tick of the blow.
+// The Rex's sword blows as a client draws them: the arc along the blade, the glint, the mark in the ground and their
+// light, on the proving ground, with no server. A sheet for each tier, hour and move: a row a view, a tile a tick of
+// the blow. The moves are the string's cuts, `slice`, `back` and `finish`, and the `spin`.
 //
-//   bun tools/snap/sword.ts [--tiers high,lowpoly] [--hours 12,23] [--moves chop,spin] [--size 480x300]
-//       [--views rider,side,front] [--ticks 41,44,46] [--off] [--out var/sword-look]
+//   bun tools/snap/sword.ts [--tiers high,lowpoly] [--hours 12,23] [--moves slice,back,finish,spin] [--size 480x300]
+//       [--views rider,side,front] [--ticks 9,10.5,12] [--right] [--timed] [--off] [--out var/sword-look]
 //
-// `--off` draws the same with the arcs off (passes.ts "arcs"), for a before and after.
+// `--right` starts each cut with the blade out the right. `--timed` draws each cut as one chained in time, the last
+// as a perfect one. `--off` draws the same with the arcs off (passes.ts "arcs"), for a before and after.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -16,13 +18,16 @@ import { AnimState } from "../../shared/anim/pose.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { heldOf, heldRest } from "../../shared/sim/heavy.ts";
 import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_PERFECT, wieldBits } from "../../shared/sim/wield.ts";
 import { label, provingView, type ProvingView } from "../snap.ts";
 import { encodePng } from "./png.ts";
 
 const AT = { x: 254, z: 256 };
 const REX = 2048, SWORD = 2049;
-/** The ticks of each blow drawn, where none are named. */
-const TICKS: Readonly<Record<string, readonly number[]>> = { chop: [41, 43, 44.5, 46, 48, 51], spin: [33, 37, 41, 46, 52, 57, 61, 66] };
+/** The string's cuts by name, as the step each is. */
+const STEPS: Readonly<Record<string, number>> = { slice: 1, back: 2, finish: 3 };
+/** The ticks of the spin drawn, where none are named. A cut's are taken from its timing. */
+const SPIN = [33, 37, 41, 46, 52, 57, 61, 66];
 /** A view: where the eye is from the Rex, by its facing, and how far it looks down. */
 const VIEWS: Readonly<Record<string, { back: number; side: number; up: number; at: number }>> = {
   // Behind and over the Rex, as its rider's view is.
@@ -35,9 +40,15 @@ const args = process.argv.slice(2);
 const arg = (name: string): string | undefined => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined);
 
 /** One sheet: `move` on `view`'s ground, a row for each of `views`, a tile for each of `ticks`. */
-function swordSheet(view: ProvingView, w: number, h: number, move: string, views: readonly string[], ticks: readonly number[], off: boolean): { width: number; height: number; pixels: Uint8ClampedArray } {
+function swordSheet(view: ProvingView, w: number, h: number, move: string, views: readonly string[], named: readonly number[] | undefined, right: boolean, timed: boolean, off: boolean): { width: number; height: number; pixels: Uint8ClampedArray } {
   const { scene, cam, remote, hf, raster, reg } = view;
   const kind = reg.index.get("core:rex")!, lying = reg.index.get("core:greatsword_lying")!, wield = reg.wield[kind]!;
+  // A cut's word: its step and side, and for a timed one that it joined, the last cut perfect. Its ticks run from its
+  // glint or two ticks before its blow to after its light has gone.
+  const step = STEPS[move] ?? 0, string = wield.actions.wield!.string, t = step ? string[step - 1]!.timing : null;
+  const power = step | (timed && step > 1 ? (CUT_JOINED << POWER_HEIGHT_SHIFT) | (step === string.length ? POWER_PERFECT : 0) : 0);
+  const word = step ? wieldBits(right ? 1 : 0, power) : 0, first = t ? Math.min(t.glints?.[0] ?? Infinity, t.hit![0] - 2) : 0;
+  const ticks = named ?? (t ? [...new Set([first, first + 2.5, t.hit![0], t.hit![0] + 1, t.hit![0] + 2, t.hit![0] + 3, t.hit![1] + 0.5, t.hit![1] + 3, t.hit![1] + 6])].sort((a, b) => a - b) : SPIN);
   const y = hf.heightAt(AT.x, AT.z), facing = 0.5;
   const pass = (scene.heavyPass ??= new HeavyPass(reg, scene.assets, scene.characters)) as HeavyPass;
   const show = (pass.show ??= new WieldShow());
@@ -81,7 +92,8 @@ function swordSheet(view: ProvingView, w: number, h: number, move: string, views
       scene.now = start + (tick * 1000) / 30;
       remote.tick = from + tick;
       st.held = false;
-      st.setAction(move === "chop" ? ACT_SWING : ACT_RELOAD, HOLD_WIELD, from);
+      st.setAction(step ? ACT_SWING : ACT_RELOAD, HOLD_WIELD, from);
+      st.pitch = word;
       remote.anim[0] = st.pack();
       const packet = scene.build(cam, remote);
       if (shoot) raster.drawFrame(packet);
@@ -105,12 +117,11 @@ if (import.meta.main) {
   mkdirSync(out, { recursive: true });
   for (const tier of (arg("tiers") ?? "high,lowpoly").split(",")) {
     for (const hour of (arg("hours") ?? "12,23").split(",").map(Number)) {
-      for (const move of (arg("moves") ?? "chop,spin").split(",")) {
-        const view = provingView(w, h);
+      for (const move of (arg("moves") ?? "slice,back,finish,spin").split(",")) {
+        const view = provingView(w, h), right = args.includes("--right"), timed = args.includes("--timed");
         [view.scene.assets.tier, view.scene.viewHeight, view.scene.hour] = [tierOf(tier), h, hour];
-        const ticks = arg("ticks")?.split(",").map(Number) ?? TICKS[move]!;
-        const sheet = swordSheet(view, w, h, move, (arg("views") ?? "rider,side,front").split(","), ticks, off);
-        const file = join(out, `sword-${move}-${tier}-${hour < 6 || hour > 19 ? "night" : "day"}${off ? "-off" : ""}.png`);
+        const sheet = swordSheet(view, w, h, move, (arg("views") ?? "rider,side,front").split(","), arg("ticks")?.split(",").map(Number), right, timed, off);
+        const file = join(out, `sword-${move}-${tier}-${hour < 6 || hour > 19 ? "night" : "day"}${right ? "-right" : ""}${timed ? "-timed" : ""}${off ? "-off" : ""}.png`);
         writeFileSync(file, encodePng(sheet.width, sheet.height, sheet.pixels));
         console.log(`${file}  ${sheet.width}x${sheet.height}px`);
       }

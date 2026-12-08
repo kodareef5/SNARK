@@ -26,7 +26,8 @@ const CROSSED = 2;
  * - ACT_RELOAD: the sweep, at the height, wind and glint kept when it was let go.
  * - ACT_EQUIP: the toss. ACT_HOLD: the guard. ACT_COOL: a recovery, which the step in creaturePower names.
  *
- * The side is the side an act began on. It changes as a cut, a sweep or a toss ends, and as a chain joins.
+ * The side is the side an act began on. It changes as a cut, a sweep or a toss ends, and as a chain joins. With no
+ * sweep, the wield's own second attack begins and ends on the left.
  */
 export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: number, c: CreatureGroundActions, paid: boolean): number {
   const m = c.wield!, sweep = m.sweep, guard = m.guard, toss = m.toss, second = c.secondary;
@@ -104,6 +105,8 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
       else if (second && spend(b, second.stamina, paid)) {
         begin(b, ACT_RELOAD);
         b.creatureCooldown = second.cooldown ?? 0;
+        // Its one clip is the left's: the blade is out the left from its first tick, so it ends where its clip does.
+        b.creatureSide = 0;
       }
     } else if (act === ACT_NONE && buttons & BTN_PRIMARY && spend(b, m.string[0]!.stamina, paid)) {
       // Only a tick that began at rest: a cut that gave way to a move does not start the string again.

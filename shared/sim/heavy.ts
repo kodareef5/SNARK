@@ -302,6 +302,22 @@ export function mouthIn(m: Float64Array, size: number, x: number, y: number, z: 
   out[2] = z + size * (c * m[2]! - s * m[0]!);
 }
 
+/**
+ * A creature's mouth in the world as it reaches for a thing at (tx, tz), into `out`. A creature whose wield has moves
+ * (`either`) rests its blade out either side of its jaws, its head turned the other way for each: its mouth is `m`, or
+ * `m` across its body, whichever is nearer the thing. Any other creature's is `m` (mouthIn).
+ */
+export function mouthToward(m: Float64Array, either: boolean, size: number, x: number, y: number, z: number, yaw: number, tx: number, tz: number, out: Float64Array): void {
+  mouthIn(m, size, x, y, z, yaw, out);
+  if (!either) return;
+  const a = (yaw / 65536) * TAU, s = detSin(a), c = detCos(a);
+  const ox = x + size * (s * m[2]! - c * m[0]!), oz = z + size * (c * m[2]! + s * m[0]!);
+  const dx = out[0]! - tx, dz = out[2]! - tz;
+  if ((ox - tx) * (ox - tx) + (oz - tz) * (oz - tz) >= dx * dx + dz * dz) return;
+  out[0] = ox;
+  out[2] = oz;
+}
+
 /** The distance nearestDrag found. */
 export const nearest = { far: Infinity };
 

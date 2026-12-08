@@ -1,9 +1,9 @@
-// What a wielded blade's blows are heard by (planning/workstreams/greatsword.md, "Second pass: energy"). Nothing is sent
-// for them. Each sound is cued to a tick of its move as that move is drawn (wield-late.ts), so a blow its hit stop holds
-// is heard held too, and a body first seen in the middle of a blow is heard from there on.
+// What a wielded blade's blows are heard by (planning/workstreams/greatsword.md, "Second pass: slices in play"). Nothing
+// is sent for them. Each sound is cued to a tick of its move as that move is drawn (wield-late.ts), so a blow its hit
+// stop holds is heard held too, and a body first seen in the middle of a blow is heard from there on.
 //
-// Every name is in the table below. A cue the catalogue lacks is skipped and counted, and one with no sound made yet
-// plays nothing, so this is in place before the sounds are.
+// A move brings its own sounds, made from its timing (wield-cuts.ts). The sounds of a moment are in the table below. A
+// cue the catalogue lacks is skipped and counted, and one with no sound made yet plays nothing.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
@@ -20,31 +20,22 @@ export interface WieldCue {
   readonly tick: number;
   readonly level?: number;
   readonly rate?: number;
+  /** Heard only in a cut chained just this well (wield-cuts.ts TIMED_). Without it, in every one. */
+  readonly timed?: number;
 }
 
 /**
- * Each move's sounds by its name (wield-cuts.ts `Cut.move`), then the sounds of a moment: "hit", a blade's blow landing
- * on a body, and "clash", two blades meeting. A new move is a row here.
+ * The sounds of a moment by its name: "hit", a blade's blow landing on a body, "clash", two blades meeting, and
+ * "ground", a blade's edge biting the ground.
  */
 export const WIELD_CUES: Readonly<Record<string, readonly WieldCue[]>> = {
-  // It rears from tick 10, comes down from 40, lands from 42 and is in the ground on 46.
-  chop: [
-    { cue: "sword/grunt", tick: 30 },
-    { cue: "sword/whoosh/heavy", tick: 40 },
-    { cue: "sword/energy", tick: 42, rate: 0.85 },
-    { cue: "sword/ground", tick: 46 },
-  ],
-  // Two half turns: the first lands from tick 32, the second from 53.
-  spin: [
-    { cue: "sword/grunt", tick: 28 },
-    { cue: "sword/whoosh/heavy", tick: 30 },
-    { cue: "sword/energy", tick: 32 },
-    { cue: "sword/whoosh/heavy", tick: 51, level: 0.9 },
-    { cue: "sword/energy", tick: 53, rate: 1.06 },
-  ],
   hit: [{ cue: "sword/hit/flesh", tick: 0 }],
   clash: [{ cue: "sword/clash", tick: 0 }],
+  ground: [{ cue: "sword/ground", tick: 0 }],
 };
+
+/** What a cut chained in time plays its sounds faster by, and one chained in time as every cut before it was. */
+export const TIMED_RATES = [1, 1.07, 1.12] as const;
 
 /** A blow as it is drawn: who swings, its move, the low byte of the tick it began on, the tick of it drawn, and where its blade is. */
 export interface WieldSwing {
@@ -55,6 +46,9 @@ export interface WieldSwing {
   x: number;
   y: number;
   z: number;
+  /** Its sounds, and how well it was chained (TIMED_). */
+  cues: readonly WieldCue[];
+  timed: number;
 }
 
 /** A moment heard once, by its name in the table, and where. */
@@ -98,14 +92,15 @@ export class WieldHearing implements SoundProducer {
       let h = this.heard.get(s.id);
       if (!h || h.move !== s.move || h.start !== s.start) this.heard.set(s.id, (h = { move: s.move, start: s.start, upTo: s.tick - LATE, frame }));
       h.frame = frame;
-      const upTo = s.tick + AHEAD;
-      for (const cue of this.cues[s.move] ?? []) {
-        if (cue.tick >= h.upTo && cue.tick < upTo) this.play(hear, who, cue, s.id, s.x, s.y, s.z, Math.max(0, cue.tick - s.tick) / TICK_RATE);
+      const upTo = s.tick + AHEAD, lift = TIMED_RATES[s.timed] ?? 1;
+      for (const cue of s.cues) {
+        if (cue.tick < h.upTo || cue.tick >= upTo || (cue.timed !== undefined && cue.timed !== s.timed)) continue;
+        this.play(hear, who, cue, s.id, s.x, s.y, s.z, Math.max(0, cue.tick - s.tick) / TICK_RATE, lift);
       }
       if (upTo > h.upTo) h.upTo = upTo;
     }
     for (const [id, h] of this.heard) if (frame - h.frame > KEPT) this.heard.delete(id);
-    for (const m of this.from.moments) for (const cue of this.cues[m.move] ?? []) this.play(hear, who, cue, -1, m.x, m.y, m.z, 0);
+    for (const m of this.from.moments) for (const cue of this.cues[m.move] ?? []) this.play(hear, who, cue, -1, m.x, m.y, m.z, 0, 1);
     this.from.moments.length = 0;
   }
 
@@ -123,13 +118,13 @@ export class WieldHearing implements SoundProducer {
     return key;
   }
 
-  private play(hear: Hear, who: number, cue: WieldCue, entity: number, x: number, y: number, z: number, delay: number): void {
+  private play(hear: Hear, who: number, cue: WieldCue, entity: number, x: number, y: number, z: number, delay: number, lift: number): void {
     const key = this.key(cue.cue);
     if (key < 0) {
       this.skipped++;
       return;
     }
     this.asked++;
-    hear(who, key, entity, x, y, z, 0, cue.level ?? 1, false, delay, cue.rate ?? 1);
+    hear(who, key, entity, x, y, z, 0, cue.level ?? 1, false, delay, (cue.rate ?? 1) * lift);
   }
 }

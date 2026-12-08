@@ -1,6 +1,7 @@
-import type { Def } from "../../shared/content/defs.ts";
+import type { CreatureAttackDef, Def, WieldCutDef, WieldMoveDef, WieldMovesDef } from "../../shared/content/defs.ts";
 import { crafting } from "../craft.ts";
 import { eggs, region } from "../creature-traits.ts";
+import { REX_SWORD, type RexSwordClip } from "./rex-sword.ts";
 
 // Each region's first colour is the palette's nearest brown to the model's own, measured by
 // assets/source/core/creatures/rex/ref/paint.py, so a wild Rex looks as the model was painted. Where the nearest is olive
@@ -22,6 +23,34 @@ export const REX_RIDER_SEATS = [{
     soles: { sockets: ["sole_l", "sole_r"], half: [.15, .13] }, grips: { radius: .027, span: [-.12, .13], forearmAlignment: 75 } },
 }] as const;
 
+/** A sword move's clip for each side, and its timing. */
+const move = (name: RexSwordClip): WieldMoveDef => ({ clip: `${name}_l`, alternateClip: `${name}_r`, timing: REX_SWORD[name] });
+const cut = (name: string, clip: RexSwordClip, damage: number, stamina: number, knockback: number, more: Partial<WieldCutDef> = {}): WieldCutDef =>
+  ({ ...move(clip), name, radius: 1, reach: 14, damage, type: "melee", stamina, knockback, ...more });
+/** A cut from the left as a plain attack: its ticks and its blow are its timing's. */
+const plain = ({ alternateClip: _, timing, stagger: _s, lift: _l, perfect: _p, ...c }: WieldCutDef): CreatureAttackDef =>
+  ({ ...c, socket: "grip", ticks: timing.frames, lands: timing.hit![0], through: timing.hit![1] });
+
+/**
+ * The Rex's sword play (planning/workstreams/greatsword.md): three cuts on primary, each carrying the blade to its
+ * other side. A press timed after a cut lands starts the next cut early. Game values to tune in play.
+ */
+export const REX_SLICES: WieldMovesDef = {
+  rest: move("sword_idle"),
+  string: [
+    cut("Slice", "sword_slice_1", 110, 15, 3),
+    cut("Back cut", "sword_slice_2", 120, 15, 3),
+    cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6, perfect: 1.25 }),
+  ],
+  // By RECOVER_ (shared/sim/wield.ts): the blade lowered, a clash's recoil, a reel from a heavy blow, thrown by a parry.
+  recover: [
+    { ticks: 10 },
+    { ticks: REX_SWORD.sword_recoil.frames, clip: "sword_recoil_l", alternateClip: "sword_recoil_r" },
+    { ticks: REX_SWORD.sword_stagger.frames, clip: "sword_stagger_l", alternateClip: "sword_stagger_r" },
+    { ticks: 50, clip: "sword_stagger_l", alternateClip: "sword_stagger_r" },
+  ],
+};
+
 export const REX: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:rex", tag: "rex", aliases: ["Rex_Character_BP_C"],
@@ -33,14 +62,15 @@ export const REX: readonly Def[] = [
     fists: 62, bite: { harvest: "carrion", reach: 6.2, ticks: 23, lands: 10, stamina: 12 },
     roar: { range: 12, maxDrag: 200, cooldown: 8, immunity: 12, interrupt: 1 },
     // It lifts the greatsword crosswise in its jaws, the blade out to the jaw's left and the edge along the jaw, and
-    // fights with it (planning/workstreams/greatsword.md). The chop rears with the blade overhead and slams it down in
-    // front from tick 42; the spin turns a whole round in two hops, the blade sweeping all round from tick 32.
+    // fights with it (planning/workstreams/greatsword.md). Primary is the string of cuts in `moves`. Secondary is the
+    // spin: a whole round in two hops, the blade sweeping all round from tick 32.
     wields: [{
       item: "core:greatsword", socket: "grip", along: [1, 0, 0], spine: [0, 0.26, -0.966], hold: { clip: "sword_hold", bones: ["jaw"] },
-      primary: { name: "Chop", clip: "sword_chop", socket: "grip", radius: 1, reach: 14, damage: 180, type: "melee",
-        ticks: 73, lands: 42, through: 47, stamina: 30, braced: true, knockback: 6 },
+      // The schema asks for a primary. With moves the string is read in its place.
+      primary: plain(REX_SLICES.string[0]!),
       secondary: { name: "Spin", clip: "sword_spin", socket: "grip", radius: 1, reach: 14, damage: 120, type: "melee",
         ticks: 91, lands: 32, through: 67, stamina: 120, cooldown: 300, braced: true, knockback: 10 },
+      moves: REX_SLICES,
       ai: { primary: { bearing: 0, distance: 8, arc: 20 }, rear: { minDistance: 2, maxDistance: 10, arc: 90 } },
     }],
     playable: true,

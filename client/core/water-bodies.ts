@@ -161,7 +161,8 @@ export class WaterHits implements FramePart {
       g.grounded = st.grounded;
       g.swimming = st.mode === MODE_SWIM;
       g.stance = st.stance;
-      g.yaw = own.yaw; g.pitch = st.pitch;
+      // Only a breacher's wake reads its pitch. A wielder's look bits hold its wield word.
+      g.yaw = own.yaw; g.pitch = reg.tamedMove[own.kind]?.breach ? st.pitch : 0;
       this.tick = own.tick;
       this.follow(own.id, own.generation ?? 0, OWN, own.tick, own.kind, own.x, own.y, own.z, 1, g);
     }
