@@ -1252,6 +1252,8 @@ export class Characters {
     const breaching = c.anim.aquatic && st.mode === MODE_WALK && !st.grounded && !st.dead;
     g.kind = kind;
     const over = this.override !== null && this.override.id === id ? this.override : null;
+    // One with its mouth full is posed every frame: what it holds is drawn from its jaws, and is long.
+    const everyFrame = always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0);
     if (over) {
       if (this.due(g, form, id, distance, unseen, 0, true)) {
         sampleClip(over.clip, over.frame, rig.a);
@@ -1259,8 +1261,7 @@ export class Characters {
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
         g.drag = 0;
       }
-    // One with its mouth full is posed every frame: what it holds is drawn from its jaws, and is long.
-    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0))) {
+    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), everyFrame)) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null, drag);
       g.drag = drag;
