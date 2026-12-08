@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
+import { savedAs, savedId } from "../../server/saved.ts";
 import { joinClips } from "../../shared/anim/clip.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { AnimState, CUE_ROAR } from "../../shared/anim/pose.ts";
@@ -19,7 +20,8 @@ import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN, CMD_ORDER, EVENT_SHOT, ORDER_UNSADDLE, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN, CMD_ORDER, CMD_SADDLE, EVENT_SHOT, MOVE_AUTO, ORDER_UNSADDLE, RESULT_OK } from "../../shared/net/protocol.ts";
+import { QUALITY_MUL } from "../../shared/sim/items.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { Harness } from "../fixtures/net.ts";
 import { RAPTOR, SADDLE, WORN, saddledFrozenPack } from "../fixtures/saddles.ts";
@@ -116,6 +118,74 @@ test("a raptor its tribe saddles is drawn with the saddle by every client, one t
     expect(remote.gear[i * GEAR_COUNT + GEAR_WORN]).toBe(0);
   }
   h.host.shutdown();
+});
+
+test("a saddle keeps its quality on and off, and its armour grows with it", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  try {
+    const ada = h.join("ada");
+    h.run(600);
+    const ents = h.world.ents, items = h.host.items, a = h.ent(ada);
+    const me = h.host.records.byPid.get(h.client(ada)!.pid)!, saddle = h.reg.index.get(SADDLE)!;
+    const e = h.host.spawnCreature(RAPTOR, ents.x[a]!, ents.z[a]! + 3, 1);
+    const rec = h.host.records.byPid.get(ents.pid[e]!)!;
+    h.host.taming.give(rec, me, 1);
+    h.host.creatures.mind.stay(e, 0xffffffff);
+    // A mastercraft saddle (QUALITY_MUL 2.1) in her bag.
+    expect(items.mint(me, saddle, 1, 4)).toBe(1);
+    h.run(200);
+    const codes = new Map<number, number>();
+    ada.onResult = (seq, code) => codes.set(seq, code);
+    const send = (op: number, args: (w: BitWriter) => void): number => {
+      const seq = ada.command(op, args);
+      h.run(200);
+      return codes.get(seq) ?? -1;
+    };
+    const fit = (box: number, slot: number, item: number) => send(CMD_SADDLE, (w) => (w.bits(box, 1), w.varint(slot), w.u16(item)));
+    expect(send(CMD_OPEN, (w) => w.u32(e))).toBe(RESULT_OK);
+    expect(fit(BOX_SELF, ada.inventory!.item.indexOf(saddle), saddle)).toBe(RESULT_OK);
+    h.run(200);
+    expect([rec.saddle, rec.saddleQuality, items.inv(me).total(saddle), ada.subject?.saddle, ada.subject?.saddleQuality]).toEqual([saddle, 4, 0, saddle, 4]);
+    // Armour divides a blow by 100 + armour: the saddle's 25 counts four times against a blow, and its quality scales it.
+    const blow = (): number => {
+      const before = h.host.survival.value(rec, V_HEALTH);
+      h.host.combat.land({ by: null, x: ents.x[e]!, z: ents.z[e]! - 3, item: 0, base: 20, type: 0, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 }, e, 2, ents.x[e]!, ents.y[e]! + 1, ents.z[e]!, 3);
+      return before - h.host.survival.value(rec, V_HEALTH);
+    };
+    const worn = blow();
+    // Off into slot 3 of its own inventory, with its quality; back on from there; then off into her bag.
+    expect(fit(BOX_OPEN, 3, 0)).toBe(RESULT_OK);
+    expect([rec.saddle, rec.saddleQuality, items.inv(rec).item[3], items.inv(rec).quality[3]]).toEqual([0, 0, saddle, 4]);
+    expect(blow() / worn).toBeCloseTo((100 + 25 * 4 * QUALITY_MUL[4]!) / 100, 2);
+    expect(fit(BOX_OPEN, 3, saddle)).toBe(RESULT_OK);
+    expect(fit(BOX_SELF, MOVE_AUTO, 0)).toBe(RESULT_OK);
+    const back = items.inv(me).item.indexOf(saddle);
+    expect([rec.saddle, items.inv(me).quality[back]]).toEqual([0, 4]);
+    // The order and the old fitting from its inventory keep the quality too.
+    expect(fit(BOX_SELF, back, saddle)).toBe(RESULT_OK);
+    expect(send(CMD_ORDER, (w) => (w.u32(e), w.u8(ORDER_UNSADDLE)))).toBe(RESULT_OK);
+    const own = items.inv(rec).item.indexOf(saddle);
+    expect(items.inv(rec).quality[own]).toBe(4);
+    expect(send(CMD_FEED, (w) => (w.varint(own), w.u16(saddle)))).toBe(RESULT_OK);
+    expect([rec.saddle, rec.saddleQuality]).toEqual([saddle, 4]);
+    // A saved tame keeps its saddle's quality, and the ledger balances.
+    const codec = new RecordCodec(Uint16Array.from(h.reg.ids, (_, i) => i), idMap(h.reg, h.reg.ids.map((n, i) => [n, i]), h.reg.ids.length), false);
+    const restored = codec.decode({ pid: rec.pid, kind: rec.kind, x: 0, y: 0, z: 0, yaw: 0, data: codec.encode(rec) })!;
+    expect([restored.saddle, restored.saddleQuality]).toEqual([saddle, 4]);
+    // A save written before the quality byte reads as a primitive saddle.
+    const row = savedAs(savedId("tame"))!, write = row.write;
+    row.write = (r, w, to) => {
+      w.f32(r.te); w.bool(false); w.u8(r.stance); w.uint53(r.follow);
+      w.varint(to.toSaved[r.saddle]!); w.bool(true);
+    };
+    let old: Uint8Array;
+    try { old = codec.encode(rec); } finally { row.write = write; }
+    const before = codec.decode({ pid: rec.pid, kind: rec.kind, x: 0, y: 0, z: 0, yaw: 0, data: old })!;
+    expect([before.saddle, before.saddleQuality, before.wander]).toEqual([saddle, 0, true]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 for (const species of ["great_white_shark", "rex"]) artTest(`a learned ${species} rider upgrades saddles and fires from both apertures`, () => {

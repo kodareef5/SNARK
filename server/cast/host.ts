@@ -260,7 +260,7 @@ export class CastHost {
     const tag = rec.extra.get(COMP_CAST);
     if (!tag) return;
     // A ridden animal's saddle was its rider's prop, and burns with it as props do.
-    if (castBeast(rec)) rec.saddle = 0;
+    if (castBeast(rec)) rec.saddle = rec.saddleQuality = 0;
     if (!this.cast.settings.enabled) return;
     const { records, world, items } = this.ctx, reg = world.reg, ents = world.ents;
     const killer = by !== 0 ? records.byPid.get(by) : undefined;
@@ -1198,9 +1198,10 @@ export class CastHost {
         if (e < 0 || m < 0 || !me || !rec || !castBeast(rec)) return false;
         // Saddled from the rider's bag first, then the animal's: worn, it leaves the bag, as a survivor's does.
         for (const from of rec.saddle === 0 ? [me, rec] : []) {
-          const s = saddleIn(from, rec.kind), item = s >= 0 ? items.inv(from).item[s]! : 0;
+          const s = saddleIn(from, rec.kind), item = s >= 0 ? items.inv(from).item[s]! : 0, quality = s >= 0 ? items.inv(from).quality[s]! : 0;
           if (s < 0 || !items.burn(from, s, 1)) continue;
           rec.saddle = item;
+          rec.saddleQuality = quality;
           records.dirty.add(rec.pid);
           this.ctx.refresh(rec);
           break;

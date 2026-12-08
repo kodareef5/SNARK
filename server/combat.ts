@@ -1440,7 +1440,7 @@ export class Combat {
       }
     } else if (victim.saddle !== 0) {
       // A saddle is armor for its wearer wherever the hit lands.
-      hit.armor = reg.saddleArmor[victim.saddle]! * (hit.type === DMG_EXPLOSIVE ? SADDLE_BLAST : SADDLE_DIRECT);
+      hit.armor = reg.saddleArmor[victim.saddle]! * (QUALITY_MUL[victim.saddleQuality] ?? 1) * (hit.type === DMG_EXPLOSIVE ? SADDLE_BLAST : SADDLE_DIRECT);
     }
     resolveDamage();
     if (harm.wear > 0 && hit.armor > 0 && vinv && vinv.armor >= 0) {
