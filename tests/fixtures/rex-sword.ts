@@ -8,7 +8,8 @@ import { speciesAnim } from "../../shared/anim/creature.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { leanWeight, wieldIn, wieldPose, type SwordTiming } from "../../shared/anim/wielded.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
+import { quatRotate } from "../../shared/math/quat.ts";
+import { VERTEX_BYTES, lodVertices, parsePack, readIndices, type Pack } from "../../shared/pack/pack.ts";
 import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
 import { coreRegistry } from "./world.ts";
 
@@ -29,6 +30,12 @@ export const FROM_REST: readonly RexSwordClip[] = ["sword_idle", "sword_slice_1"
 export const TO_REST: readonly RexSwordClip[] = SWORD_CLIPS.filter((name) => name !== "sword_wind" && name !== "sword_wound");
 /** Each chained cut, and the cut whose join tick it starts from. */
 export const CHAINS: readonly (readonly [RexSwordClip, RexSwordClip])[] = [["sword_slice_1", "sword_slice_2"], ["sword_slice_2", "sword_finish"]];
+/** The clips with a flight: the sword leaves the jaws and comes back. */
+export const FLIGHTS = SWORD_CLIPS.filter((name) => timing(name).regrip);
+/** The clips that end on another clip's first tick, blade on the same side, and that clip. The rest of TO_REST end on the idle. */
+export const ENDS_ON: Partial<Record<RexSwordClip, RexSwordClip>> = { sword_wind: "sword_wound", sword_parry: "sword_guard" };
+/** The level of the Rex's mesh and of the sword's that the head test crosses: fine enough to keep the teeth and the grip. */
+const HEAD_LEVEL = 2, SWORD_LEVEL = 2;
 
 /** The point `d` metres along a held sword, `across` metres toward its spine. */
 export const on = (m: Float64Array, d: number, across = 0): number[] => [m[0]! + m[9]! * d + m[6]! * across, m[1]! + m[10]! * d + m[7]! * across, m[2]! + m[11]! * d + m[8]! * across];
@@ -46,6 +53,18 @@ const turnBetween = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
 };
 /** Half the blade's width: its edge and its spine are this far from its middle line. */
 const HALF_WIDTH = 1.09;
+
+/** One level of a pack's mesh: its vertices' places, the bone each follows, and its triangles. */
+function levelOf(pack: Pack, id: string, level: number): { positions: Float32Array; bones: Uint8Array; indices: Uint32Array } {
+  const mesh = pack.header.meshes.find((m) => m.id === id)!, lod = mesh.lods[level]!, verts = lodVertices(pack, lod);
+  const view = new DataView(verts.buffer, verts.byteOffset, verts.byteLength);
+  const positions = new Float32Array(lod.vertexCount * 3), bones = new Uint8Array(lod.vertexCount);
+  for (let v = 0; v < lod.vertexCount; v++) {
+    for (let a = 0; a < 3; a++) positions[v * 3 + a] = mesh.center[a]! + (view.getInt16(v * VERTEX_BYTES + a * 2, true) / 32767) * mesh.half[a]!;
+    bones[v] = verts[v * VERTEX_BYTES + 7]!;
+  }
+  return { positions, bones, indices: readIndices(pack, lod) };
+}
 
 export type SwordPlay = ReturnType<typeof swordPlay>;
 
@@ -199,5 +218,109 @@ export function swordPlay() {
     return out;
   };
 
-  return { reg, rig, anim, held, wield, facet, clipOf, at, riderGap, edgeLead, crossing, mirrorGap, stanceGap, chainGap, flight, sweep };
+  /** Metres the blade's tip moves in the tick that ends on `tick`. */
+  const tipStep = (name: RexSwordClip, side: Side, tick: number, height: Height = "middle"): number => {
+    const a = on(at(name, side, tick - 1, height).m, blade.to), b = on(at(name, side, tick, height).m, blade.to);
+    return Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!);
+  };
+
+  /** Metres between the bones of two poses from `at`, the most over the bones. */
+  const apart = (a: { bones: Float32Array }, b: { bones: Float32Array }): number => {
+    let far = 0;
+    for (let i = 0; i < a.bones.length; i += 3) far = Math.max(far, Math.hypot(a.bones[i]! - b.bones[i]!, a.bones[i + 1]! - b.bones[i + 1]!, a.bones[i + 2]! - b.bones[i + 2]!));
+    return far;
+  };
+
+  /** Metres a clip's last tick is from the pose it ends on: the idle's first tick, out the other side for a clip that crosses, or the clip ENDS_ON names. */
+  const endGap = (name: RexSwordClip, side: Side): number => {
+    const t = timing(name);
+    return apart(at(name, side, t.frames - 1), at(ENDS_ON[name] ?? "sword_idle", t.crosses ? other(side) : side, 0));
+  };
+
+  /** Metres a clip's first tick is from the idle's first tick. */
+  const startGap = (name: RexSwordClip, side: Side): number => apart(at(name, side, 0), at("sword_idle", side, 0));
+
+  /** Degrees the tail points up, from its first joint to its last, on a tick of a clip. */
+  const tail = rig.sections.tail;
+  const tailPitch = (name: RexSwordClip, side: Side, tick: number, height: Height): number => {
+    const b = at(name, side, tick, height).bones, p = tail[0]! * 3, q = tail.at(-1)! * 3;
+    return Math.atan2(b[q + 1]! - b[p + 1]!, Math.hypot(b[q]! - b[p]!, b[q + 2]! - b[p + 2]!)) * DEGREES;
+  };
+
+  // The head's skin and the sword's edges, read when a test first asks for them.
+  let meshes: { head: number[]; positions: Float32Array; indices: Uint32Array; skin: Uint8Array; edges: Float32Array } | null = null;
+  const headAndSword = () => {
+    if (meshes) return meshes;
+    const body = levelOf(pack, "core:rex", HEAD_LEVEL);
+    const sword = levelOf(parsePack(new Uint8Array(readFileSync("assets/source/core/items/greatsword/greatsword.snpk"))), "core:greatsword", SWORD_LEVEL);
+    const parts = new Set([rig.sections.head, rig.sections.jaw, ...rig.sections.neck]), skin = body.bones, head: number[] = [];
+    for (let i = 0; i < body.indices.length; i += 3) if ([0, 1, 2].some((c) => parts.has(skin[body.indices[i + c]!]!))) head.push(i);
+    const seen = new Set<number>(), edges: number[] = [], sp = sword.positions, count = sp.length / 3;
+    for (let i = 0; i < sword.indices.length; i += 3) {
+      for (let c = 0; c < 3; c++) {
+        const a = Math.min(sword.indices[i + c]!, sword.indices[i + ((c + 1) % 3)]!), b = Math.max(sword.indices[i + c]!, sword.indices[i + ((c + 1) % 3)]!);
+        if (seen.has(a * count + b)) continue;
+        seen.add(a * count + b);
+        edges.push(sp[a * 3]!, sp[a * 3 + 1]!, sp[a * 3 + 2]!, sp[b * 3]!, sp[b * 3 + 1]!, sp[b * 3 + 2]!);
+      }
+    }
+    return (meshes = { head, positions: body.positions, indices: body.indices, skin, edges: Float32Array.from(edges) });
+  };
+
+  /**
+   * The half ticks of a clip's flight, its ends included, on which an edge of the sword's mesh passes through the skin
+   * of the Rex's head or neck. On the socket the grip lies between the teeth and crosses nothing.
+   */
+  const headCuts = (name: RexSwordClip, side: Side): number[] => {
+    const { head, positions, indices, skin, edges } = headAndSword(), f = timing(name).regrip!, rest = rig.rest, cut: number[] = [];
+    // Each triangle's corners, then its box: fifteen numbers a triangle.
+    const tri = new Float64Array(head.length * 15), v = [0, 0, 0], lo = [0, 0, 0], hi = [0, 0, 0];
+    for (let tick = f.from; tick <= f.to; tick += 0.5) {
+      const { m } = at(name, side, tick);
+      // The head's triangles as the pose `at` left solved has them, and the box they all fill.
+      lo.fill(Infinity);
+      hi.fill(-Infinity);
+      for (let n = 0; n < head.length; n++) {
+        const t = n * 15;
+        for (let d = 0; d < 3; d++) [tri[t + 9 + d], tri[t + 12 + d]] = [Infinity, -Infinity];
+        for (let c = 0; c < 3; c++) {
+          const k = indices[head[n]! + c]!, b = skin[k]!;
+          quatRotate(solved.rot, b * 4, positions[k * 3]! - rest[b * 3]!, positions[k * 3 + 1]! - rest[b * 3 + 1]!, positions[k * 3 + 2]! - rest[b * 3 + 2]!, v, 0);
+          for (let d = 0; d < 3; d++) {
+            const x = (tri[t + c * 3 + d] = solved.pos[b * 3 + d]! + v[d]!);
+            if (x < tri[t + 9 + d]!) tri[t + 9 + d] = x;
+            if (x > tri[t + 12 + d]!) tri[t + 12 + d] = x;
+          }
+        }
+        for (let d = 0; d < 3; d++) [lo[d], hi[d]] = [Math.min(lo[d]!, tri[t + 9 + d]!), Math.max(hi[d]!, tri[t + 12 + d]!)];
+      }
+      let crossed = false;
+      for (let e = 0; e < edges.length && !crossed; e += 6) {
+        // The edge from (ox, oy, oz) to (px, py, pz), and the box it fills.
+        const ox = m[0]! + m[3]! * edges[e]! + m[6]! * edges[e + 1]! + m[9]! * edges[e + 2]!, px = m[0]! + m[3]! * edges[e + 3]! + m[6]! * edges[e + 4]! + m[9]! * edges[e + 5]!;
+        const oy = m[1]! + m[4]! * edges[e]! + m[7]! * edges[e + 1]! + m[10]! * edges[e + 2]!, py = m[1]! + m[4]! * edges[e + 3]! + m[7]! * edges[e + 4]! + m[10]! * edges[e + 5]!;
+        const oz = m[2]! + m[5]! * edges[e]! + m[8]! * edges[e + 1]! + m[11]! * edges[e + 2]!, pz = m[2]! + m[5]! * edges[e + 3]! + m[8]! * edges[e + 4]! + m[11]! * edges[e + 5]!;
+        const x0 = Math.min(ox, px), x1 = Math.max(ox, px), y0 = Math.min(oy, py), y1 = Math.max(oy, py), z0 = Math.min(oz, pz), z1 = Math.max(oz, pz);
+        if (x1 < lo[0]! || x0 > hi[0]! || y1 < lo[1]! || y0 > hi[1]! || z1 < lo[2]! || z0 > hi[2]!) continue;
+        const dx = px - ox, dy = py - oy, dz = pz - oz;
+        for (let t = 0; t < tri.length && !crossed; t += 15) {
+          if (x1 < tri[t + 9]! || x0 > tri[t + 12]! || y1 < tri[t + 10]! || y0 > tri[t + 13]! || z1 < tri[t + 11]! || z0 > tri[t + 14]!) continue;
+          // Where the edge's line meets the triangle's plane, and whether that is on the edge and in the triangle.
+          const ax = tri[t + 3]! - tri[t]!, ay = tri[t + 4]! - tri[t + 1]!, az = tri[t + 5]! - tri[t + 2]!;
+          const bx = tri[t + 6]! - tri[t]!, by = tri[t + 7]! - tri[t + 1]!, bz = tri[t + 8]! - tri[t + 2]!;
+          const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx, det = ax * hx + ay * hy + az * hz;
+          if (Math.abs(det) < 1e-12) continue;
+          const sx = ox - tri[t]!, sy = oy - tri[t + 1]!, sz = oz - tri[t + 2]!, u = (sx * hx + sy * hy + sz * hz) / det;
+          if (u < 0 || u > 1) continue;
+          const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax;
+          const w = (dx * qx + dy * qy + dz * qz) / det, along = (bx * qx + by * qy + bz * qz) / det;
+          crossed = w >= 0 && u + w <= 1 && along >= 0 && along <= 1;
+        }
+      }
+      if (crossed) cut.push(tick);
+    }
+    return cut;
+  };
+
+  return { reg, rig, anim, held, wield, facet, clipOf, at, riderGap, edgeLead, crossing, mirrorGap, stanceGap, chainGap, flight, sweep, tipStep, apart, endGap, startGap, tailPitch, headCuts };
 }
