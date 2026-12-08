@@ -72,7 +72,7 @@ const SCAR_HOT = 2;
 const SCAR_LONG = 1.7, SCAR_WIDE = 0.34;
 
 /** Metres each way: the rim's width at its head, the dark line outside it, a line of speed, and the added light. */
-const RIM = 0.2, OUTLINE = 0.17, LINE = 0.045, HALO = 0.6;
+const RIM = 0.2, OUTLINE = 0.17, LINE = 0.045, HALO = 0.5;
 /** Metres a tick the tip moves from which its path is lit in full. */
 const FAST = 0.6;
 /** Metres of path under which nothing is drawn. */
@@ -223,11 +223,11 @@ export class SwordArcs extends VehicleCards {
     const seed = cut.timing.frames * 0.37 + cut.side * 1.9;
     // Tail to head within each layer, and the layers from what is under to what is over.
     for (let k = 0; k < n; k++) this.rimmed(k, 1, RIM + 0.5 * OUTLINE, OUTLINE, INK, 0.78, 255, 1.7);
-    if (look.bands > 1) for (let k = 0; k < n; k++) this.band(k, 0.52, 0.27, mixed(CYAN, DEEP, 0.3 + this.middle(this.age, k)), 0.42 * (1 - this.middle(this.age, k)));
+    if (look.bands > 1) for (let k = 0; k < n; k++) this.band(k, 0.52, 0.27, DEEP, 0.5 * (1 - this.middle(this.age, k)));
     for (let k = 0; k < n; k++) {
       const a = this.middle(this.age, k);
-      if (look.bands > 1) this.band(k, 0.8, 0.25, mixed(ICE, CYAN, 1.6 * a), 0.56);
-      else this.band(k, 0.72, 0.34, mixed(ICE, CYAN, 1.3 * a), 0.55);
+      if (look.bands > 1) this.band(k, 0.8, 0.25, mixed(CYAN, DEEP, 0.8 * a), 0.66);
+      else this.band(k, 0.72, 0.34, mixed(CYAN, DEEP, 0.8 * a), 0.62);
     }
     for (let line = 0; line < look.lines; line++) {
       const share = [0.9, 0.72, 0.5][line]!;
@@ -243,11 +243,7 @@ export class SwordArcs extends VehicleCards {
     const live = this.shows[n]!;
     if (tick <= last && live > 0.02) this.edge(n, drawn, size, live, look.glow > 0);
     const flare = 1 - Math.abs(tick - path.peak) / FLARE;
-    if (flare > 0) {
-      pathAt(path, path.peak, both, 0);
-      this.seen(both, 3, both, 0);
-      this.flare(both[0]!, both[1]!, both[2]!, flare, look.glow > 0);
-    }
+    if (flare > 0 && tick <= last) this.flare(tip[n * 3]!, tip[n * 3 + 1]!, tip[n * 3 + 2]!, flare, look.glow > 0);
     if (this.lights < look.lights) {
       // Its light is at the blade's middle, and goes as the crescent's head does.
       const o = this.lights++ * 4, h = n * 3, strength = (tick <= last ? live : live * (1 - (tick - last) / ARC_FADE) ** 2) * BLADE_LIGHT;
@@ -361,8 +357,8 @@ export class SwordArcs extends VehicleCards {
     const hx = (qx - px) / 2, hy = (qy - py) / 2, hz = (qz - pz) / 2;
     // Across both its length and the eye's ray to it.
     let wx = hy * mz - hz * my, wy = hz * mx - hx * mz, wz = hx * my - hy * mx;
-    const wl = Math.hypot(wx, wy, wz), hl = Math.hypot(hx, hy, hz);
-    if (wl < 1e-9 || hl < 1e-6) return;
+    const wl = Math.hypot(wx, wy, wz);
+    if (wl < 1e-9) return;
     const age = Math.min(1, Math.max(0, this.middle(this.age, k)));
     const wide = Math.max(half * (1 - 0.6 * age), Math.hypot(mx, my, mz) * this.pixel);
     // Toward the side the tip is on.
@@ -374,9 +370,8 @@ export class SwordArcs extends VehicleCards {
     mx += wx * off;
     my += wy * off;
     mz += wz * off;
-    // A little longer than its length, so two that meet at a bend leave no notch.
-    const reach = 1 + (0.6 * wide) / hl;
-    this.card(mx, my, mz, hx * reach, hy * reach, hz * reach, wx * wide, wy * wide, wz * wide, colour, DETAIL_WIRE, grey, shows * Math.min(1, gain * this.bright(k)));
+    // End to end with the next: a ribbon that shows through would show two where they lapped.
+    this.card(mx, my, mz, hx, hy, hz, wx * wide, wy * wide, wz * wide, colour, DETAIL_WIRE, grey, shows * Math.min(1, gain * this.bright(k)));
   }
 
   /** Length `k` of a band in the plane the blade swept, its middle `share` of the way from guard to tip and `half` of the blade wide each way. */
@@ -385,7 +380,7 @@ export class SwordArcs extends VehicleCards {
     const ax = t[a]! - g[a]!, ay = t[a + 1]! - g[a + 1]!, az = t[a + 2]! - g[a + 2]!, bx = t[b]! - g[b]!, by = t[b + 1]! - g[b + 1]!, bz = t[b + 2]! - g[b + 2]!;
     const px = g[a]! + ax * share, py = g[a + 1]! + ay * share, pz = g[a + 2]! + az * share, qx = g[b]! + bx * share, qy = g[b + 1]! + by * share, qz = g[b + 2]! + bz * share;
     const w = half / 2;
-    this.card((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2, (qx - px) * 0.52, (qy - py) * 0.52, (qz - pz) * 0.52, (ax + bx) * w, (ay + by) * w, (az + bz) * w, colour, DETAIL_WIRE, 255, shows * this.bright(k));
+    this.card((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2, (qx - px) / 2, (qy - py) / 2, (qz - pz) / 2, (ax + bx) * w, (ay + by) * w, (az + bz) * w, colour, DETAIL_WIRE, 255, shows * this.bright(k));
   }
 
   /** Light added along the rim from point `k` to point `to`. */
@@ -395,7 +390,7 @@ export class SwordArcs extends VehicleCards {
     const hx = (t[b]! - t[a]!) / 2, hy = (t[b + 1]! - t[a + 1]!) / 2, hz = (t[b + 2]! - t[a + 2]!) / 2;
     let bright = 0;
     for (let j = k; j < to; j++) bright += this.bright(j) / (to - k);
-    this.streak(mx, my, mz, hx, hy, hz, HALO * (1 - 0.5 * Math.min(1, this.age[k]!)), CYAN, 2.2, 0.6 * bright);
+    this.streak(mx, my, mz, hx, hy, hz, HALO * (1 - 0.5 * Math.min(1, this.age[k]!)), CYAN, 2, 0.4 * bright);
   }
 
   /** The blade at point `k`, the crescent's head: a line of light along its cutting edge. */
@@ -425,10 +420,10 @@ export class SwordArcs extends VehicleCards {
     rx /= rl;
     rz /= rl;
     const ux = (-rz * y) / d, uy = (rz * x - rx * z) / d, uz = (rx * y) / d;
-    const long = 1.9 * (0.5 + 0.5 * shows);
-    this.streak(x, y, z, rx * long, 0, rz * long, 0.1, WHITE, 9, shows);
-    this.streak(x, y, z, ux * 0.7 * long, uy * 0.7 * long, uz * 0.7 * long, 0.1, WHITE, 9, shows);
-    if (glow) this.card(x, y, z, rx * 0.8, 0, rz * 0.8, ux * 0.8, uy * 0.8, uz * 0.8, ICE, DETAIL_GLOW, Math.round(2.4 * GLOW_STEPS), 0.7 * shows);
+    const long = 1.5 * (0.5 + 0.5 * shows);
+    this.streak(x, y, z, rx * long, 0, rz * long, 0.07, WHITE, 8, shows);
+    this.streak(x, y, z, ux * 0.7 * long, uy * 0.7 * long, uz * 0.7 * long, 0.07, WHITE, 8, shows);
+    if (glow) this.card(x, y, z, rx * 0.55, 0, rz * 0.55, ux * 0.55, uy * 0.55, uz * 0.55, ICE, DETAIL_GLOW, Math.round(2 * GLOW_STEPS), 0.5 * shows);
   }
 
   /** The marks kept, each for SCAR_SECONDS: a dark line in the ground, light that goes at once, and embers that cool. */
