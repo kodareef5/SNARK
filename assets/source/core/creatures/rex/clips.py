@@ -173,7 +173,8 @@ def startled(t):
 
 
 def turn_in_place(t):
-    idle_at(t, 36)
+    # The idle's first frame throughout, so the clip ends where it starts and a turn can follow a turn.
+    start(source(IDLE, 0))
     for side, offset in (("l", 0.0), ("r", 0.5)):
         u = (t - offset) / 0.5
         lift = math.sin(math.pi * u) if 0 <= u <= 1 else 0
@@ -358,6 +359,16 @@ def faster(u):
 
 def eased_out(u):
     return 1 - (1 - u) ** 2
+
+
+def strike(u):
+    """Speeds up all the way and stops dead, as a blade does that cuts and is held."""
+    return u ** 1.5
+
+
+def thrown(u):
+    """Starts at once and is spread over its ticks: a body knocked off its line."""
+    return 0.65 * smooth(u) + 0.35 * eased_out(u)
 
 
 # Where the jaw points in the idle, about: turned 34 degrees right, its left side up 9, its tip down 2.
@@ -589,10 +600,64 @@ def linear(u):
     return u
 
 
+def posed():
+    """Every bone's location and rotation as it is now, as `start` takes them."""
+    return {pb.name: (pb.location.copy(), pb.rotation_quaternion.copy()) for pb in rig.pose.bones}
+
+
+def ending(tick, last, span, rest):
+    """Over a clip's last `span` ticks, blends the pose into the one `rest` makes, so the last tick is that pose."""
+    w = smooth((tick - (last - span)) / span)
+    if w <= 0:
+        return
+    here = posed()
+    rest()
+    there = posed()
+    for pb in rig.pose.bones:
+        (loc, rot), (to_loc, to_rot) = here[pb.name], there[pb.name]
+        if rot.dot(to_rot) < 0:
+            to_rot = -to_rot
+        pb.location, pb.rotation_quaternion = loc.lerp(to_loc, w), rot.slerp(to_rot, w)
+    update()
+
+
+def after(before, keys):
+    """A track that is `before`, a function of the tick, up to tick 0 and then goes on by `keys`, which start after 0."""
+    rest = [(0, before(0), smooth)] + keys
+    return lambda tick: before(tick) if tick <= 0 else track(tick, rest)
+
+
+def run(rates, start, by, gain):
+    """A track from `rates`: keys of (tick, amount a tick), straight between them. It starts at `start`, and the rates
+    are scaled so it has gained `gain` on tick `by`. After the last key it stays."""
+    def gained(tick):
+        total = 0.0
+        for (t0, r0), (t1, r1) in zip(rates, rates[1:]):
+            if tick <= t0:
+                break
+            t = min(tick, t1)
+            total += (t - t0) * (r0 + (r0 + (r1 - r0) * (t - t0) / (t1 - t0))) / 2
+        return total
+
+    scale = gain / gained(by)
+    return lambda tick: start + scale * gained(tick)
+
+
 # The idle's aim for the blade out the other side.
 OTHER_AIM = (-IDLE_AIM[0], -IDLE_AIM[1], IDLE_AIM[2])
 REST6, REST3, REST2 = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0)
 FOOT = (0.0, 0.0, 0.0, 0.0, 0.0)
+# Degrees the jaws open to let the sword go, past the bite that holds it.
+OPEN = 26.0
+# The jaw's aim as it takes the sword out the other side, at the bottom of the dip its weight then drives, and at the
+# top of the rise out of that dip, a little over the rest pose.
+CATCH_AIM, DIP_AIM, RISEN_AIM = (-30.0, -6.0, -4.0), (-36.0, -10.0, 10.0), (-33.0, -8.0, -2.5)
+# The hips and the chest at the top of that rise.
+RISEN_HIPS, RISEN_CHEST = (0, 0.03, 0.06, -1.5, 0, 0), (-3, 0, 0)
+
+
+def idle_tail(tick):
+    return (2.0 * math.sin(TAU * tick / IDLE_FRAMES), 0.0)
 
 
 def sword_idle(tick, m):
@@ -600,243 +665,343 @@ def sword_idle(tick, m):
     phase = TAU * tick / IDLE_FRAMES
     sway, drift = math.sin(phase), math.sin(2 * phase)
     wield(tick, m, {"hips": (0.035 * sway, 0.0, 0.0, 0.0, 0.8 * sway, 0.6 * sway), "chest": (0.0, -0.8 * sway, 0.4 * sway),
-                    "tail": lambda t: (2.0 * math.sin(TAU * t / IDLE_FRAMES), 0.0),
+                    "tail": idle_tail,
                     "aim": (IDLE_AIM[0] + 1.5 * drift, IDLE_AIM[1] + 0.8 * sway, IDLE_AIM[2] + 0.6 * drift)})
 
 
-# The first slice: a diagonal cut from high on the near side to low on the far side. It coils with the blade raised out
-# the near side and the chest wound back; whips the head across as the hips turn and the far foot steps through; and
-# holds low. Then the head swings back under the sword as it turns over, and the body settles.
+def to_idle(tick, last, m, span=8):
+    """Ends a clip on the idle's first tick, blade out the side `m`."""
+    ending(tick, last, span, lambda: sword_idle(0, m))
+
+
+# The first slice: a diagonal cut from high on the near side to low on the far side. It coils by tick 6 with the blade
+# raised out the near side, and winds a little tighter to tick 8. The cut is ticks 9 to 12: the hips drive, the far foot
+# stamps on 11 and the blade stops dead on 12. The body sinks on for two ticks and the tail whips through. The jaws
+# open, the sword slides out and turns over as the head swings back under it, and the catch on 22 drives the head down.
 SLICE_1 = {
-    "aim": [(0, IDLE_AIM, smooth), (3, (24.0, 13.0, 4.0), smooth), (6.5, (-12.0, 38.0, -6.0), smooth),
-            (12, (108.0, -16.0, 20.0), smooth), (14, (110.0, -17.0, 20.0), eased_out), (16, (110.0, -17.0, 20.0), smooth),
-            (22, OTHER_AIM, smooth)],
-    "hips": [(0, REST6, smooth), (3, (-0.1, -0.05, -0.04, 0, -3, 0), smooth), (7, (-0.3, -0.3, -0.1, -4, -14, -4), smooth),
-             (12, (0.3, 0.68, -0.24, 4, 24, 4), smooth), (14, (0.32, 0.71, -0.26, 4.5, 25, 4), eased_out),
-             (16, (0.32, 0.71, -0.26, 4.5, 25, 4), smooth), (22, (0.14, 0.4, -0.18, 3, 8, 1), smooth), (39, REST6, smooth)],
-    "chest": [(0, REST3, smooth), (7, (-7, -16, -6), smooth), (12, (3, 26, 6), smooth), (14, (3.5, 27, 6), eased_out),
-              (16, (3.5, 27, 6), smooth), (22, (3, -6, 0), smooth), (39, REST3, smooth)],
-    "tail": [(0, REST2, smooth), (7, (4, 1), smooth), (11, (9, 3), smooth), (16, (-10, 5), smooth), (22, (3, 1), smooth),
-             (28, (-1.5, 0), smooth), (39, REST2, smooth)],
-    "neck": [(7, 4, smooth), (12, 6, smooth), (16, 6, smooth), (22, 0, smooth)],
-    "jaw": [(15, 0, smooth), (18, 22, smooth), (20, 22, smooth), (22, 0, smooth)],
-    "far": [(7, FOOT, smooth), (9, (0.15, 0.4, 0.35, 10, 0), smooth), (11, (0.3, 0.8, 0, 0, 0), faster),
-            (24, (0.3, 0.8, 0, 0, 0), smooth), (28, (0.15, 0.4, 0.3, 8, 0), smooth), (32, FOOT, smooth)],
-    "near": [(7, FOOT, smooth), (12, (0, 0, 0, 32, 0), smooth), (22, FOOT, smooth)],
+    "aim": [(0, IDLE_AIM, smooth), (6, (-16.0, 35.0, -8.0), eased_out), (8, (-20.0, 37.0, -9.0), smooth),
+            (12, (98.0, -20.0, 12.0), strike), (13.5, (95.5, -19.0, 11.0), eased_out), (16, (96.5, -19.5, 11.5), smooth),
+            (21.5, CATCH_AIM, eased_out), (22, CATCH_AIM, smooth), (24.5, DIP_AIM, eased_out), (30, RISEN_AIM, smooth),
+            (37, OTHER_AIM, smooth)],
+    # The hips surge ahead as the cut starts and turn after: a turn of the hips draws the blade along its own length.
+    "hips": [(0, REST6, smooth), (6, (-0.3, -0.35, -0.2, -5, -16, -5), eased_out), (8, (-0.32, -0.42, -0.24, -6, -18, -6), smooth),
+             (9.5, (-0.22, 0.2, -0.3, -2, -11, -3), eased_out), (11, (0.12, 0.7, -0.36, 5, 10, 5), linear),
+             (13, (0.18, 0.8, -0.44, 6, 14, 5), eased_out), (16, (0.16, 0.77, -0.4, 5.5, 13, 4), smooth),
+             (22, (0.1, 0.45, -0.2, 2, 6, 0), smooth),
+             (24.5, (0.1, 0.42, -0.32, 4, 4, 0), eased_out), (30.5, RISEN_HIPS, smooth), (38, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (6, (-9, -20, -7), eased_out), (8, (-10.5, -23, -8), smooth), (11.5, (1, 12, 6), faster),
+              (13, (3, 14, 6.5), eased_out), (16, (2, 13, 6), smooth), (22, (2, -8, 0), smooth), (24.5, (6, -6, 0), eased_out),
+              (30, RISEN_CHEST, smooth), (38, REST3, smooth)],
+    "tail": after(idle_tail, [(6, (5, 2), eased_out), (8, (6, 2.5), smooth), (11, (12, 4), faster), (15.5, (-12, 6), smooth),
+                              (22, (4, 1), smooth), (27, (-2, 3), smooth), (33, (1, 0), smooth), (39, REST2, smooth)]),
+    "neck": [(0, 0, smooth), (6, 6, eased_out), (8, 7, smooth), (12, 9, strike), (16, 8, smooth), (18, 13, smooth),
+             (22, 2, smooth), (24.5, -3, eased_out), (31, 0, smooth)],
+    "jaw": [(14.5, 0, smooth), (16.5, OPEN, smooth), (21, OPEN, smooth), (22, 0, faster)],
+    "far": [(6, FOOT, smooth), (8, (0, 0, 0, 12, 0), smooth), (9.5, (0.2, 0.5, 0.4, 12, 0), smooth), (11, (0.35, 1.0, 0, 0, 0), faster),
+            (25, (0.35, 1.0, 0, 0, 0), smooth), (28.5, (0.18, 0.5, 0.32, 8, 0), smooth), (32, FOOT, smooth)],
+    "near": [(8, FOOT, smooth), (12, (0, 0, 0, 34, 0), faster), (16, (0, 0, 0, 30, 0), smooth), (23, (0, 0, 0, 10, 0), smooth),
+             (27, FOOT, smooth)],
 }
 
 
 def sword_slice_1(tick, m):
     wield(tick, m, SLICE_1)
+    to_idle(tick, 39, -m)
 
 
 # The back cut. It starts where the first slice is on its join tick, the blade just caught out the other side. A short
-# coil, then a shallower and faster cut at chest height as the far foot passes the near one.
+# coil to tick 4, then a shallower and faster cut at chest height on ticks 5 to 8 as the far foot passes the near one.
 SLICE_2 = carried(SLICE_1, 22, {
-    "aim": [(3.5, (6.0, 16.0, -6.0), smooth), (8, (114.0, -9.0, 14.0), smooth), (10, (116.0, -10.0, 14.0), eased_out),
-            (11, (116.0, -10.0, 14.0), smooth), (17, OTHER_AIM, smooth)],
-    "hips": [(4, (-0.25, 0.3, -0.2, 0, -14, -3), smooth), (8, (0.2, 0.95, -0.3, 5, 24, 3), smooth),
-             (10, (0.21, 0.98, -0.31, 5, 25, 3), eased_out), (18, (0.1, 0.7, -0.2, 3, 8, 1), smooth), (35, REST6, smooth)],
-    "chest": [(4, (-4, -12, -4), smooth), (8, (6, 28, 6), smooth), (10, (6, 29, 6), eased_out), (18, (3, -4, 0), smooth),
-              (35, REST3, smooth)],
-    "tail": [(4, (3, 1), smooth), (7, (8, 3), smooth), (12, (-9, 4), smooth), (18, (3, 1), smooth), (24, (-1, 0), smooth),
-             (35, REST2, smooth)],
-    "jaw": [(10, 0, smooth), (13, 22, smooth), (15, 22, smooth), (17, 0, smooth)],
-    "far": [(4, (0, 0, 0, 12, 0), smooth), (6, (0.15, 0.7, 0.3, 10, 0), smooth), (8, (0.3, 1.3, 0, 0, 0), faster),
-            (26, (0.3, 1.3, 0, 0, 0), smooth), (30, (0.15, 0.6, 0.3, 8, 0), smooth), (34, FOOT, smooth)],
-    "near": [(4, (-0.3, 0.8, 0, 0, 0), smooth), (8, (-0.3, 0.8, 0, 16, 0), smooth), (18, (-0.3, 0.8, 0, 0, 0), smooth),
-             (22, (-0.15, 0.4, 0.3, 8, 0), smooth), (26, FOOT, smooth)],
+    "aim": [(3, (2.0, 18.0, -7.0), eased_out), (4, (-1.0, 19.5, -8.0), smooth), (8, (100.0, -14.0, 9.0), strike),
+            (9.5, (97.5, -13.5, 8.5), eased_out), (11, (98.0, -13.7, 8.7), smooth), (16.5, CATCH_AIM, eased_out),
+            (17, CATCH_AIM, smooth), (19.5, DIP_AIM, eased_out), (25, RISEN_AIM, smooth), (32, OTHER_AIM, smooth)],
+    "hips": [(3, (-0.24, 0.3, -0.26, -2, -16, -4), eased_out), (4, (-0.26, 0.26, -0.29, -3, -17.5, -4.5), smooth),
+             (5.5, (-0.18, 0.62, -0.32, 0, -11, -2), eased_out), (7, (0.1, 0.94, -0.36, 5, 10, 3), linear),
+             (9, (0.14, 1.02, -0.42, 6, 14, 3.5), eased_out), (11, (0.13, 1.0, -0.39, 5.5, 13, 3), smooth),
+             (17, (0.08, 0.72, -0.2, 2, 6, 0), smooth),
+             (19.5, (0.08, 0.7, -0.32, 4, 4, 0), eased_out), (26, RISEN_HIPS, smooth), (34, REST6, smooth)],
+    "chest": [(3, (-6, -15, -5), eased_out), (4, (-7, -17, -5.5), smooth), (7.5, (3, 12, 6), faster), (9, (5, 14, 6.5), eased_out),
+              (11, (4, 13, 6), smooth), (17, (2, -6, 0), smooth), (19.5, (6, -4, 0), eased_out), (25.5, RISEN_CHEST, smooth),
+              (34, REST3, smooth)],
+    "tail": [(3, (4, 1.5), eased_out), (7, (11, 3.5), faster), (11.5, (-11, 5), smooth), (17, (4, 1), smooth), (22, (-2, 3), smooth),
+             (28, (1, 0), smooth), (35, REST2, smooth)],
+    "neck": [(3, 4, eased_out), (8, 7, strike), (11, 7, smooth), (13, 12, smooth), (17, 2, smooth), (19.5, -3, eased_out),
+             (26, 0, smooth)],
+    "jaw": [(0.5, 0, smooth), (9.5, 0, smooth), (11.5, OPEN, smooth), (16, OPEN, smooth), (17, 0, faster)],
+    "far": [(4, (0, 0, 0, 12, 0), smooth), (5.5, (0.15, 0.7, 0.34, 10, 0), smooth), (7, (0.3, 1.35, 0, 0, 0), faster),
+            (22, (0.3, 1.35, 0, 0, 0), smooth), (26, (0.15, 0.65, 0.3, 8, 0), smooth), (30, FOOT, smooth)],
+    "near": [(4, (-0.35, 1.0, 0, 0, 0), smooth), (8, (-0.35, 1.0, 0, 18, 0), faster), (17, (-0.35, 1.0, 0, 4, 0), smooth),
+             (20, (-0.35, 1.0, 0, 0, 0), smooth), (24, (-0.18, 0.5, 0.3, 8, 0), smooth), (28, FOOT, smooth)],
 })
 
 
 def sword_slice_2(tick, m):
     wield(tick, m, SLICE_2, base=22)
+    to_idle(tick, 35, -m)
 
 
-# The finisher. It starts where the back cut is on its join tick. It rears with its feet wide and the blade standing over
-# it, hangs there a beat, then drops and lunges: the blade comes down and across into the ground as the far foot stamps.
-# It holds with the tip in the ground, wrenches it free as the sword turns over, and rises slowly.
+# The finisher. It starts where the back cut is on its join tick. It rears with its feet wide and the blade standing
+# over it, and hangs there from tick 11 to 16, still rising a little. The blow is ticks 17 to 20: the body drops and
+# lunges, the far foot stamps on 19 and the blade bites the ground on 20. It sinks, wrenches the blade out by tick 27,
+# lets it turn over, takes it on 34 and rises in two heaves.
 FINISH = carried(SLICE_2, 18, {
-    "aim": [(5, (30.0, 40.0, 10.0), smooth), (11, (14.0, 80.0, 20.0), smooth), (14, (15.0, 83.0, 22.0), smooth),
-            (20, (96.0, -10.0, 40.0), faster), (22, (97.0, -10.5, 41.0), eased_out), (27, (97.0, -10.5, 41.0), smooth),
-            (34, OTHER_AIM, smooth)],
-    "hips": [(5, (-0.1, 0.5, 0.0, -4, -6, -1), smooth), (11, (-0.1, 0.35, 0.16, -11, -4, 0), smooth),
-             (15, (-0.1, 0.3, 0.19, -12, -4, 0), smooth), (20, (0.15, 1.0, -0.38, 8, 14, 2), faster),
-             (22, (0.15, 1.03, -0.41, 8.5, 14, 2), eased_out), (27, (0.15, 1.03, -0.41, 8.5, 14, 2), smooth),
-             (34, (0.1, 0.8, -0.3, 5, 5, 0), smooth), (55, REST6, smooth)],
-    "chest": [(5, (-6, 0, 0), smooth), (11, (-16, -4, 0), smooth), (15, (-18, -4, 0), smooth), (20, (14, 16, 4), faster),
-              (22, (15, 16, 4), eased_out), (27, (15, 16, 4), smooth), (34, (6, -2, 0), smooth), (55, REST3, smooth)],
-    "tail": [(5, (0, -2), smooth), (12, (2, -5), smooth), (21, (-6, 6), smooth), (26, (2, 3), smooth), (55, REST2, smooth)],
-    "neck": [(11, 6, smooth), (15, 8, smooth), (20, 0, smooth)],
-    "jaw": [(27, 0, smooth), (30, 22, smooth), (32, 22, smooth), (34, 0, smooth)],
-    "far": [(2, (0.4, 0.8, 0.2, 0, 0), smooth), (5, (0.5, 0.7, 0, 0, 0), smooth), (15, (0.5, 0.7, 0, 0, 0), smooth),
-            (17, (0.5, 1.0, 0.45, 0, 0), smooth), (18, (0.5, 1.3, 0, 0, 0), faster), (37, (0.5, 1.3, 0, 0, 0), smooth),
-            (41, (0.25, 0.65, 0.3, 8, 0), smooth), (45, FOOT, smooth)],
-    "near": [(5, (-0.3, 1.3, 0, 0, 0), smooth), (7, (-0.4, 1.1, 0.2, 0, 0), smooth), (9, (-0.5, 0.9, 0, 0, 0), smooth),
-             (20, (-0.5, 0.9, 0, 18, 0), smooth), (45, (-0.5, 0.9, 0, 0, 0), smooth), (49, (-0.25, 0.45, 0.3, 8, 0), smooth),
-             (53, FOOT, smooth)],
+    "aim": [(5, (30.0, 40.0, 10.0), smooth), (11, (14.0, 80.0, 20.0), eased_out), (16, (15.0, 84.0, 23.0), smooth),
+            (20, (96.0, -10.0, 40.0), strike), (22, (97.0, -10.5, 41.0), eased_out), (25, (97.0, -10.5, 40.0), smooth),
+            (27, (93.0, -7.0, 16.0), faster), (33.5, CATCH_AIM, eased_out), (34, CATCH_AIM, smooth), (36.5, DIP_AIM, eased_out),
+            (45, (-33.0, -8.0, -1.0), smooth), (51, OTHER_AIM, smooth)],
+    "hips": [(5, (-0.1, 0.5, 0.0, -4, -6, -1), smooth), (11, (-0.1, 0.35, 0.16, -11, -4, 0), eased_out),
+             (16, (-0.12, 0.28, 0.22, -13, -5, 0), smooth), (19.5, (0.15, 1.0, -0.4, 8, 14, 2), faster),
+             (21.5, (0.16, 1.05, -0.5, 9.5, 14.5, 2), eased_out), (25, (0.15, 1.03, -0.46, 9, 14, 2), smooth),
+             (27, (0.12, 0.9, -0.24, 3, 10, 1), faster), (34, (0.1, 0.8, -0.2, 2, 5, 0), smooth),
+             (36.5, (0.08, 0.78, -0.34, 5, 4, 0), eased_out), (46, (0.02, 0.2, 0.05, -1.5, 0, 0), smooth), (55, REST6, smooth)],
+    "chest": [(5, (-6, 0, 0), smooth), (11, (-16, -4, 0), eased_out), (16, (-19, -5, 0), smooth), (20, (14, 16, 4), faster),
+              (22, (16.5, 17, 4), eased_out), (25, (15, 16, 4), smooth), (27, (5, 12, 2), faster), (34, (3, -4, 0), smooth),
+              (36.5, (8, -3, 0), eased_out), (46, (-3, 0, 0), smooth), (55, REST3, smooth)],
+    "tail": [(5, (0, -2), smooth), (12, (2, -5), smooth), (16, (2, -6), smooth), (21, (-7, 6), faster), (25, (2, 3), smooth),
+             (28, (-3, -2), smooth), (34, (3, 1), smooth), (38, (-1, 4), smooth), (46, (1, -1), smooth), (55, REST2, smooth)],
+    "neck": [(11, 6, eased_out), (16, 9, smooth), (20, 0, strike), (25, 0, smooth), (28.5, 10, smooth), (34, 2, smooth),
+             (36.5, -3, eased_out), (46, 2, smooth), (55, 0, smooth)],
+    "jaw": [(0.5, 0, smooth), (25.5, 0, smooth), (27.5, OPEN, smooth), (33, OPEN, smooth), (34, 0, faster)],
+    "far": [(2, (0.4, 0.8, 0.2, 0, 0), smooth), (5, (0.5, 0.7, 0, 0, 0), smooth), (16.5, (0.5, 0.7, 0, 0, 0), smooth),
+            (18, (0.5, 1.05, 0.5, 0, 0), smooth), (19, (0.5, 1.4, 0, 0, 0), faster), (38, (0.5, 1.4, 0, 0, 0), smooth),
+            (41.5, (0.25, 0.7, 0.32, 8, 0), smooth), (45, FOOT, smooth)],
+    "near": [(5, (-0.3, 1.35, 0, 0, 0), smooth), (7, (-0.4, 1.12, 0.22, 0, 0), smooth), (9, (-0.5, 0.9, 0, 0, 0), smooth),
+             (16, (-0.5, 0.9, 0, 0, 0), smooth), (20, (-0.5, 0.9, 0, 20, 0), faster), (44, (-0.5, 0.9, 0, 0, 0), smooth),
+             (47.5, (-0.25, 0.45, 0.3, 8, 0), smooth), (51, FOOT, smooth)],
 })
 
 
 def sword_finish(tick, m):
     wield(tick, m, FINISH, base=40)
+    to_idle(tick, 55, -m)
 
 
-# The wind-up for the sweep. The far foot goes back and the hips sink; the chest twists away so the blade lies back
-# and low out the near side; the tail curls round against it.
+# The wound pose of the sweep: the far foot back, the hips sunk, the chest twisted away so the blade lies back and low
+# out the near side, the tail curled round against it.
 WOUND_HIPS, WOUND_CHEST, WOUND_AIM, WOUND_TAIL = (-0.1, -0.26, -0.36, 2, -17, -3), (3, -30, -4), (-22.0, -5.0, 6.0), (6, 2)
 WOUND_FAR = (0.1, -0.6, 0, 0, 0)
+
+
+def wound_tail(tick):
+    """The wound hold's tail: a slow wave down it, once a turn of the loop."""
+    return (WOUND_TAIL[0] + 1.4 * math.sin(TAU * tick / 30), WOUND_TAIL[1] + 0.7 * math.sin(TAU * tick / 30 + 1.0))
+
+
+def sword_wound(tick, m):
+    """The coiled pose, held: it breathes once a turn, winds tighter on the breath, and trembles five times a second."""
+    breath, tremble = math.sin(TAU * tick / 30), math.sin(TAU * tick / 6)
+    hips, chest, aimed = list(WOUND_HIPS), list(WOUND_CHEST), list(WOUND_AIM)
+    hips[2] += 0.03 * breath
+    hips[3] += 0.6 * breath
+    hips[4] -= 0.8 * breath
+    chest[0] += 1.6 * breath
+    chest[1] += -1.2 * breath + 0.4 * tremble
+    aimed[0] += -1.5 * breath + 0.7 * tremble
+    aimed[2] += 0.8 * breath
+    wield(tick, m, {"hips": tuple(hips), "chest": tuple(chest), "aim": tuple(aimed), "tail": wound_tail, "neck": 1.0 * breath,
+                    "far": WOUND_FAR}, base=17 - tick)
+
+
+# The wind-up for the sweep. A short swing the other way, then the far foot goes back and the body snaps into the coil
+# on ticks 5 to 8, overshoots, and settles into the wound pose.
 WIND = {
-    "aim": [(0, IDLE_AIM, smooth), (5, (30.0, 6.0, 3.0), smooth), (13, (-20.0, -4.0, 6.0), smooth), (17, WOUND_AIM, smooth)],
-    "hips": [(0, REST6, smooth), (5, (0, -0.15, -0.2, 0, -4, 0), smooth), (13, (-0.1, -0.25, -0.34, 2, -16, -3), smooth),
-             (17, WOUND_HIPS, smooth)],
-    "chest": [(0, REST3, smooth), (5, (0, -4, 0), smooth), (13, (3, -28, -4), smooth), (17, WOUND_CHEST, smooth)],
-    "tail": [(0, REST2, smooth), (5, (1, 0), smooth), (13, (5, 2), smooth), (17, WOUND_TAIL, smooth)],
-    "far": [(0, FOOT, smooth), (2, (0, -0.3, 0.25, 6, 0), smooth), (5, WOUND_FAR, smooth)],
+    "aim": [(0, IDLE_AIM, smooth), (4, (39.0, 10.0, 1.0), smooth), (8, (-27.0, -6.5, 7.0), strike), (10.5, (-20.5, -4.5, 6.0), eased_out),
+            (14, WOUND_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (4, (0.05, 0.08, -0.12, 0, 3, 1), smooth), (8, (-0.12, -0.3, -0.42, 3, -19.5, -4), strike),
+             (10.5, (-0.09, -0.24, -0.32, 1.5, -15.5, -2.5), eased_out), (14, WOUND_HIPS, smooth)],
+    "chest": [(0, REST3, smooth), (4, (0, 4, 0), smooth), (8, (4.5, -35, -5), strike), (10.5, (2.5, -28, -3.5), eased_out),
+              (14, WOUND_CHEST, smooth)],
+    "tail": after(idle_tail, [(4, (-2, 0), smooth), (8.5, (10, 4), faster), (12, (4.5, 1), smooth), (15, wound_tail(0), smooth)]),
+    "neck": [(0, 0, smooth), (4, 2, smooth), (8, -2, strike), (12, 0, smooth)],
+    "far": [(2.5, FOOT, smooth), (5, (0.05, -0.3, 0.3, 6, 0), smooth), (7, WOUND_FAR, faster)],
 }
 
 
 def sword_wind(tick, m):
     wield(tick, m, WIND)
+    ending(tick, 17, 4, lambda: sword_wound(0, m))
 
 
-def sword_wound(tick, m):
-    """The coiled pose, held: it breathes once a turn and trembles five times a second."""
-    breath, tremble = math.sin(TAU * tick / 30), math.sin(TAU * tick / 6)
-    hips, chest, aimed = list(WOUND_HIPS), list(WOUND_CHEST), list(WOUND_AIM)
-    hips[2] += 0.02 * breath
-    chest[0] += 0.8 * breath
-    chest[1] += 0.5 * tremble
-    aimed[0] += 0.4 * tremble
-    wield(tick, m, {"hips": [(0, tuple(hips), smooth)], "chest": [(0, tuple(chest), smooth)], "aim": [(0, tuple(aimed), smooth)],
-                    "tail": [(0, WOUND_TAIL, smooth)], "far": [(0, WOUND_FAR, smooth)]}, base=17 - tick)
+# The sweep. It drives off the back foot and turns a whole round to the right on pivot steps, the blade level out
+# ahead of the turn and the turn quickening. The pass across the front, ticks 21 to 25, is its fastest: the body
+# whips the blade through and it stops dead on 25 as the far foot stamps. The hips come round after it, the tail
+# whips through, and it holds wide and low. Then the sword turns over and it settles.
+# Degrees the hips have turned: a tick from 13 degrees at tick 4 to 24 in the pass across the front. They brake after
+# the blade has stopped, about 35 degrees past the front.
+SWEEP_BRAKED = 26.5
+SWEEP_HIPS = run([(0, 3), (2, 9), (4, 13), (8, 16), (14, 16.5), (20, 19), (23, 24), (25, 25), (25.5, 12), (SWEEP_BRAKED, 0)],
+                 WOUND_HIPS[4], 25, 380.0 - WOUND_HIPS[4])
+SWEEP_AFTER = [(SWEEP_BRAKED, SWEEP_HIPS(SWEEP_BRAKED), smooth), (32, SWEEP_HIPS(SWEEP_BRAKED) - 1.0, smooth), (39, 378.0, smooth),
+               (53, 360.0, smooth)]
+# Degrees the jaw is turned right of the hips. From tick 6 it leads the turn by over 60, so the blade lies near the
+# line from the hips and its edge leads. It whips on to 82 in the pass across the front.
+SWEEP_LEAD = [(0, WOUND_AIM[0] - WOUND_HIPS[4], smooth), (6, 62.0, smooth), (20, 66.0, smooth), (25, 82.0, strike)]
+# The jaw's turn once the blade has stopped, 102 degrees right of the front, and on to the other side's rest.
+SWEEP_STOPPED = [(25, 462.0, smooth), (26.5, 459.0, eased_out), (32, 460.0, smooth), (38.5, 360.0 + CATCH_AIM[0], eased_out),
+                 (39, 360.0 + CATCH_AIM[0], smooth), (41.5, 360.0 + DIP_AIM[0], eased_out), (47, 360.0 + RISEN_AIM[0], smooth),
+                 (53, 360.0 + OTHER_AIM[0], smooth)]
+SWEEP_ROLL = [(0, (WOUND_AIM[1], WOUND_AIM[2]), smooth), (4, (0.0, -10.0), smooth), (20, (0.0, -10.0), smooth), (25, (-2.5, -6.0), strike),
+              (32, (-2.5, -6.0), smooth), (38.5, CATCH_AIM[1:], eased_out), (39, CATCH_AIM[1:], smooth), (41.5, DIP_AIM[1:], eased_out),
+              (47, RISEN_AIM[1:], smooth), (53, OTHER_AIM[1:], smooth)]
 
 
-# The sweep. It drives off the back foot and turns a whole round to the right on two pivot steps, the blade level out
-# ahead of the turn. Then the body brakes facing front, and the head and chest carry the blade across the front once
-# more. It holds wide and low, the sword turns over, and it settles.
-# Degrees the body has turned: 20 a tick from tick 4 to 20.
-SWEEP_TURN = [(0, WOUND_HIPS[4], smooth), (2, -14.0, smooth), (4, 16.0, faster), (20, 336.0, linear), (24, 378.0, eased_out),
-              (31, 378.0, smooth), (39, 366.0, smooth), (53, 360.0, smooth)]
-# Degrees the jaw is turned right of the body.
-SWEEP_HEAD = [(0, WOUND_AIM[0] - WOUND_HIPS[4], smooth), (4, 50.0, smooth), (8, 68.0, smooth), (21, 68.0, smooth),
-              (28, 90.0, smooth), (30, 92.0, eased_out), (32, 92.0, smooth), (39, OTHER_AIM[0] - 366.0 + 360.0, smooth),
-              (53, OTHER_AIM[0], smooth)]
-SWEEP_ROLL = [(0, (WOUND_AIM[1], WOUND_AIM[2]), smooth), (4, (0.0, -10.0), smooth), (21, (0.0, -10.0), smooth),
-              (28, (-2.5, -6.0), smooth), (32, (-2.5, -6.0), smooth), (39, (OTHER_AIM[1], OTHER_AIM[2]), smooth)]
+def sweep_hips(tick):
+    return SWEEP_HIPS(tick) if tick <= SWEEP_BRAKED else track(tick, SWEEP_AFTER)
+
+
+def sweep_jaw(tick):
+    return sweep_hips(tick) + track(tick, SWEEP_LEAD) if tick <= 25 else track(tick, SWEEP_STOPPED)
+
+
 SWEEP = {
-    "aim": lambda tick: (track(tick, SWEEP_TURN) + track(tick, SWEEP_HEAD), *track(tick, SWEEP_ROLL)),
-    "hips": lambda tick: (*track(tick, [(0, WOUND_HIPS[:4], smooth), (4, (0, 0, -0.42, 7), smooth), (21, (0, 0, -0.42, 7), smooth),
-                                         (28, (0.1, 0.45, -0.46, 7), smooth), (31, (0.1, 0.45, -0.46, 7), smooth),
-                                         (39, (0.05, 0.2, -0.2, 3), smooth), (53, (0, 0, 0, 0), smooth)]),
-                          track(tick, SWEEP_TURN),
-                          track(tick, [(0, WOUND_HIPS[5], smooth), (5, 10.0, smooth), (20, 10.0, smooth), (26, 3.0, smooth),
-                                       (40, 0.0, smooth)])),
-    "chest": [(0, WOUND_CHEST, smooth), (4, (6, 6, 4), smooth), (21, (6, 10, 4), smooth), (28, (7, 24, 6), smooth),
-              (31, (7, 24, 6), smooth), (39, (3, -4, 0), smooth), (53, REST3, smooth)],
-    "tail": [(0, WOUND_TAIL, smooth), (5, (9, 3), smooth), (21, (8, 3), smooth), (27, (-11, 4), smooth), (33, (4, 2), smooth),
-             (40, (-2, 0), smooth), (53, REST2, smooth)],
-    "jaw": [(32, 0, smooth), (34, 22, smooth), (37, 22, smooth), (39, 0, smooth)],
-    "neck": [(21, 0, smooth), (28, 9, smooth), (32, 9, smooth), (39, 0, smooth)],
-    # The near foot plants a step ahead of the turn at tick 7 and sets at 19. The far foot drives, plants at 13 and sets
-    # at 25. A planted foot turns on its ball as the body comes round over it: the sixth number.
-    "near": [(0, FOOT + (0,), smooth), (3, FOOT + (0,), smooth), (5, (0, 0, 0.45, 10, 70, 0), smooth),
-             (7, (0, 0, 0, 0, 140, 0), smooth), (13, (0, 0, 0, 12, 140, 50), smooth), (16, (0, 0, 0.45, 10, 250, 10), smooth),
-             (19, (-0.3, 0, 0, 0, 360, 0), smooth), (40, (-0.3, 0, 0, 0, 360, 0), smooth),
-             (44, (-0.15, 0, 0.25, 0, 360, 0), smooth), (47, (0, 0, 0, 0, 360, 0), smooth)],
-    "far": [(0, WOUND_FAR + (0,), smooth), (3, (0.1, -0.6, 0, 20, 0, 15), smooth), (7, (0.1, -0.6, 0, 28, 0, 60), smooth),
-            (10, (0, -0.2, 0.45, 10, 160, 0), smooth), (13, (0, 0, 0, 0, 260, 0), smooth), (20, (0, 0, 0, 12, 260, 60), smooth),
-            (23, (0.2, 0.25, 0.4, 0, 335, 15), smooth), (25, (0.4, 0.5, 0, 0, 360, 0), smooth),
-            (46, (0.4, 0.5, 0, 0, 360, 0), smooth), (49, (0.2, 0.25, 0.25, 0, 360, 0), smooth), (52, (0, 0, 0, 0, 360, 0), smooth)],
+    "aim": lambda tick: (sweep_jaw(tick), *track(tick, SWEEP_ROLL)),
+    "hips": lambda tick: (*track(tick, [(0, WOUND_HIPS[:4], smooth), (4, (0, 0, -0.42, 7), smooth), (20, (0, 0, -0.42, 7), smooth),
+                                         (25, (0.1, 0.5, -0.46, 7), faster), (27, (0.12, 0.56, -0.54, 8), eased_out),
+                                         (31, (0.1, 0.52, -0.5, 7.5), smooth), (39, (0.05, 0.25, -0.22, 3), smooth),
+                                         (41.5, (0.04, 0.2, -0.32, 4.5), eased_out), (48, RISEN_HIPS[:4], smooth),
+                                         (53, (0, 0, 0, 0), smooth)]),
+                          sweep_hips(tick),
+                          track(tick, [(0, WOUND_HIPS[5], smooth), (5, 10.0, smooth), (20, 10.0, smooth), (25, 5.0, faster),
+                                       (27, 2.0, eased_out), (40, 0.0, smooth)])),
+    "chest": [(0, WOUND_CHEST, smooth), (4, (6, 4, 4), smooth), (20, (6, 8, 4), smooth), (25, (6, 24, 6), strike),
+              (26.5, (7.5, 26, 6), eased_out), (31, (6.5, 24, 6), smooth), (39, (3, -6, 0), smooth), (41.5, (6, -4, 0), eased_out),
+              (47.5, RISEN_CHEST, smooth), (53, REST3, smooth)],
+    "tail": after(wound_tail, [(5, (9, 2), smooth), (22, (10, 2), smooth), (25, (13, 2.5), faster), (29.5, (-13, 4), smooth),
+                               (35, (5, 2), smooth), (41, (-2, 3), smooth), (47, (1, 0), smooth), (53, REST2, smooth)]),
+    "jaw": [(30.5, 0, smooth), (32.5, OPEN, smooth), (38, OPEN, smooth), (39, 0, faster)],
+    "neck": [(20, 0, smooth), (25, 11, strike), (27, 14, eased_out), (32, 13, smooth), (34, 15, smooth), (39, 2, smooth), (41.5, -3, eased_out),
+             (48, 0, smooth)],
+    # The near foot plants a step ahead of the turn at tick 8 and again at 19.5, where it turns on its ball through the
+    # pass across the front. The far foot drives, plants at 14 and stamps at 25. The sixth number is that turn on the ball.
+    "near": [(0, FOOT + (0,), smooth), (3, FOOT + (0,), smooth), (5.5, (0, 0, 0.45, 10, 60, 0), smooth),
+             (8, (0, 0, 0, 0, 122, 0), smooth), (14, (0, 0, 0, 12, 122, 40), smooth), (17, (0, 0, 0.45, 10, 230, 10), smooth),
+             (19.5, (0, 0, 0, 0, 331, 0), smooth), (25, (0, 0, 0, 10, 331, 55), smooth), (40, (0, 0, 0, 0, 331, 60), smooth),
+             (43.5, (0, 0, 0.25, 0, 348, 20), smooth), (47, (0, 0, 0, 0, 360, 0), smooth)],
+    "far": [(0, WOUND_FAR + (0,), smooth), (3, (0.1, -0.6, 0, 20, 0, 12), smooth), (8, (0.1, -0.6, 0, 28, 0, 55), smooth),
+            (11, (0, -0.2, 0.45, 10, 140, 0), smooth), (14, (0, 0, 0, 0, 222, 0), smooth), (20, (0, 0, 0, 12, 222, 45), smooth),
+            (23, (0.2, 0.25, 0.42, 0, 330, 15), smooth), (25, (0.4, 0.5, 0, 0, 392, 0), faster),
+            (46, (0.4, 0.5, 0, 0, 392, 0), smooth), (49, (0.2, 0.25, 0.25, 0, 374, 0), smooth), (52, (0, 0, 0, 0, 360, 0), smooth)],
 }
 
 
 def sword_sweep(tick, m):
     wield(tick, m, SWEEP, base=17)
+    to_idle(tick, 53, -m)
 
 
-# The toss. It dips, flicks the head up and lets go; the sword turns over in the air while the head swings across
-# beneath it; it catches the sword blade out the other side and dips under its weight.
+# The toss. It dips and coils to tick 6, flicks the head up and lets go on 9. The sword goes up turning over and the
+# head follows it up, across and down. The catch on 22 drives the head and hips down, and it rises to rest.
 TOSS = {
-    "aim": [(0, IDLE_AIM, smooth), (6, (38.0, 2.0, 10.0), smooth), (9, (28.0, 24.0, -8.0), faster), (12, (10.0, 10.0, -14.0), smooth),
-            (16, (-10.0, -4.0, -12.0), smooth), (22, OTHER_AIM, smooth)],
-    "hips": [(0, REST6, smooth), (6, (0, 0, -0.22, 3, 0, 0), smooth), (9, (0, 0.05, 0.1, -3, 0, 0), faster),
-             (16, (0, 0, 0.04, -2, 0, 0), smooth), (22, (0, 0, -0.05, 0, 0, 0), smooth), (24, (0, 0, -0.3, 3, 0, 0), eased_out),
-             (29, REST6, smooth)],
-    "chest": [(0, REST3, smooth), (6, (5, 2, 0), smooth), (9, (-8, 0, 0), faster), (16, (-4, 0, 0), smooth), (22, REST3, smooth),
-              (24, (6, 0, 0), eased_out), (29, REST3, smooth)],
-    "tail": [(0, REST2, smooth), (6, (0, 3), smooth), (10, (0, -4), smooth), (24, (0, 3), smooth), (29, REST2, smooth)],
-    "jaw": [(7, 0, smooth), (9, 25, smooth), (20, 25, smooth), (22, 0, smooth)],
+    "aim": [(0, IDLE_AIM, smooth), (5, (40.0, 4.0, 16.0), eased_out), (6.5, (41.0, 3.0, 18.0), smooth), (9, (30.0, 14.0, -36.0), strike),
+            (11, (23.0, 12.0, -44.0), eased_out), (15.5, (0.0, 0.0, -48.0), smooth), (21, (-30.0, -7.0, -16.0), smooth),
+            (22, (-32.0, -8.0, -8.0), smooth), (24, (-36.0, -10.0, 13.0), eased_out), (29, OTHER_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (5, (0, -0.05, -0.3, 4, 0, 0), eased_out), (6.5, (0, -0.06, -0.33, 4.5, 0, 0), smooth),
+             (9, (0, 0.1, 0.16, -5, 0, 0), strike), (11, (0, 0.1, 0.2, -6, 0, 0), eased_out), (16, (0, 0.05, 0.1, -4, 0, 0), smooth),
+             (22, (0, 0, -0.06, 0, 0, 0), smooth), (24, (0, 0, -0.4, 4, 0, 0), eased_out), (29, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (5, (7, 3, 0), eased_out), (6.5, (8, 3, 0), smooth), (9, (-12, 0, 0), strike), (11, (-14, 0, 0), eased_out),
+              (16, (-9, 0, 0), smooth), (22, (-2, 0, 0), smooth), (24, (8, 0, 0), eased_out), (29, REST3, smooth)],
+    "tail": after(idle_tail, [(5, (0, 4), eased_out), (9.5, (0, -6), faster), (16, (0, -3), smooth), (22, (0, 0), smooth),
+                              (24.5, (0, 6), eased_out), (29, REST2, smooth)]),
+    "neck": [(0, 0, smooth), (5, -4, eased_out), (9, 10, strike), (16, 8, smooth), (22, 2, smooth), (24, -4, eased_out), (29, 0, smooth)],
+    "jaw": [(8, 0, smooth), (9.5, OPEN + 4, smooth), (21, OPEN + 4, smooth), (22, 0, faster)],
 }
 
 
 def sword_toss(tick, m):
     wield(tick, m, TOSS)
+    to_idle(tick, 29, -m, 4)
 
 
 # The guard: bowed and braced, the head tucked to the far side, the blade a level bar across the front with its flat forward.
 GUARD_HIPS, GUARD_CHEST, GUARD_AIM, GUARD_NECK = (0.1, 0.0, -0.28, 0, 10, 0), (3, 14, 0), (6.0, 0.0, 62.0), 16.0
 
 
+def guard_tail(tick):
+    return (1.2 * math.sin(TAU * tick / 30), 2.0 + 0.6 * math.sin(TAU * tick / 30 + 0.8))
+
+
 def sword_guard(tick, m):
-    hips = list(GUARD_HIPS)
-    hips[2] += 0.015 * math.sin(TAU * tick / 30)
-    wield(tick, m, {"hips": [(0, tuple(hips), smooth)], "chest": [(0, GUARD_CHEST, smooth)], "aim": [(0, GUARD_AIM, smooth)],
-                    "tail": [(0, (0, 2), smooth)], "neck": GUARD_NECK}, base=-tick)
+    """The guard, held: it breathes once a turn, its weight rocks over its feet and the bar rides the breath."""
+    breath, rock = math.sin(TAU * tick / 30), math.sin(TAU * tick / 15)
+    hips, chest, aimed = list(GUARD_HIPS), list(GUARD_CHEST), list(GUARD_AIM)
+    hips[0] += 0.02 * breath
+    hips[1] += 0.015 * rock
+    hips[2] += 0.025 * breath
+    hips[3] += 0.5 * breath
+    chest[0] += 1.4 * breath
+    aimed[0] += 0.6 * rock
+    aimed[2] += 0.7 * breath
+    wield(tick, m, {"hips": tuple(hips), "chest": tuple(chest), "aim": tuple(aimed), "tail": guard_tail,
+                    "neck": GUARD_NECK + 0.8 * breath}, base=-tick)
 
 
-# The parry: from the guard, a sharp flick of the bar up and out, held, then back to the guard.
+# The parry: from the guard the whole body drives up and out and bats the bar up to the near side on ticks 1 and 2.
+# It holds there to tick 7, shaken by the blow, and sinks back to the guard.
+PARRY_AIM, PARRY_HIPS, PARRY_CHEST = (30.0, 24.0, 16.0), (0.06, 0.62, 0.12, -8, 16, 2), (-11, 20, 2)
 PARRY = {
-    "aim": [(0, GUARD_AIM, smooth), (2, (0.0, 8.0, 46.0), eased_out), (6, (0.0, 8.0, 46.0), smooth), (19, GUARD_AIM, smooth)],
-    "hips": [(0, GUARD_HIPS, smooth), (2, (0.1, 0.45, -0.12, -2, 10, 0), eased_out), (6, (0.1, 0.45, -0.12, -2, 10, 0), smooth),
-             (19, GUARD_HIPS, smooth)],
-    "chest": [(0, GUARD_CHEST, smooth), (2, (-4, 14, 0), eased_out), (6, (-4, 14, 0), smooth), (19, GUARD_CHEST, smooth)],
-    "tail": [(0, (0, 2), smooth), (3, (0, 6), smooth), (8, (0, 0), smooth), (19, (0, 2), smooth)],
-    "neck": [(0, GUARD_NECK, smooth), (2, 24.0, eased_out), (6, 24.0, smooth), (19, GUARD_NECK, smooth)],
+    "aim": [(0, GUARD_AIM, smooth), (2, PARRY_AIM, eased_out), (3.5, (27.0, 21.0, 19.0), eased_out), (7, (28.0, 22.0, 18.0), smooth),
+            (16, GUARD_AIM, smooth)],
+    "hips": [(0, GUARD_HIPS, smooth), (2, PARRY_HIPS, eased_out), (3.5, (0.06, 0.58, 0.08, -7, 15, 2), eased_out),
+             (7, (0.06, 0.58, 0.07, -7, 15, 2), smooth), (17, GUARD_HIPS, smooth)],
+    "chest": [(0, GUARD_CHEST, smooth), (2, PARRY_CHEST, eased_out), (3.5, (-9, 19, 2), eased_out), (7, (-9, 19, 2), smooth),
+              (17, GUARD_CHEST, smooth)],
+    "tail": after(guard_tail, [(3, (-6, 8), eased_out), (7, (3, -1), smooth), (12, (-1, 3), smooth), (17, guard_tail(0), smooth)]),
+    "neck": [(0, GUARD_NECK, smooth), (2, 30.0, eased_out), (7, 28.0, smooth), (16, GUARD_NECK, smooth)],
+    "far": [(0, FOOT, smooth), (2, (0, 0, 0, 22, 0), eased_out), (8, (0, 0, 0, 18, 0), smooth), (15, FOOT, smooth)],
 }
 
 
 def sword_parry(tick, m):
     wield(tick, m, PARRY, base=-tick)
+    ending(tick, 19, 3, lambda: sword_guard(0, m))
 
 
-# The recoil from a clash: the blade is knocked back the way it came, the Rex takes a step back and recovers.
+# The recoil from a clash. From rest the head and blade are thrown up and back to the near side over three ticks, the
+# near foot steps back under them, the head rocks forward again and it settles.
 RECOIL = {
-    "aim": [(0, (80.0, -6.0, 20.0), smooth), (3, (4.0, 28.0, 2.0), eased_out), (7, (12.0, 20.0, 4.0), smooth), (19, IDLE_AIM, smooth)],
-    "hips": [(0, (0.15, 0.4, -0.3, 5, 12, 2), smooth), (3, (-0.2, -0.3, -0.05, -6, -8, -3), eased_out),
-             (8, (-0.15, -0.35, -0.15, -2, -5, 0), smooth), (19, REST6, smooth)],
-    "chest": [(0, (6, 18, 0), smooth), (3, (-10, -14, 0), eased_out), (8, (-3, -6, 0), smooth), (19, REST3, smooth)],
-    "tail": [(0, REST2, smooth), (3, (-4, 4), smooth), (8, (3, -2), smooth), (19, REST2, smooth)],
-    "far": [(0, FOOT, smooth), (2, (0, -0.25, 0.25, 0, 0), smooth), (5, (0, -0.5, 0, 0, 0), smooth), (12, (0, -0.5, 0, 0, 0), smooth),
-            (15, (0, -0.25, 0.2, 0, 0), smooth), (18, FOOT, smooth)],
+    "aim": [(0, IDLE_AIM, smooth), (3, (-4.0, 34.0, -14.0), thrown), (5.5, (1.0, 29.0, -10.0), smooth), (10, (16.0, 18.0, -1.0), smooth),
+            (19, IDLE_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (3, (-0.25, -0.4, 0.02, -7, -9, -4), thrown), (6, (-0.24, -0.52, -0.14, -4, -7, -2), smooth),
+             (10, (-0.16, -0.42, -0.2, -1, -4, 0), smooth), (19, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (3, (-12, -14, -3), thrown), (6, (-8, -10, -1), smooth), (10, (-2, -5, 0), smooth), (19, REST3, smooth)],
+    "tail": after(idle_tail, [(3, (-6, 6), thrown), (7.5, (5, -2), smooth), (12, (-2, 2), smooth), (19, REST2, smooth)]),
+    "neck": [(0, 0, smooth), (3, 9, thrown), (10, 2, smooth), (19, 0, smooth)],
+    "near": [(1.5, FOOT, smooth), (3.5, (0, -0.32, 0.3, 4, 0), smooth), (5.5, (0, -0.62, 0, 0, 0), faster), (12, (0, -0.62, 0, 0, 0), smooth),
+             (15, (0, -0.3, 0.22, 4, 0), smooth), (18, FOOT, smooth)],
+    "far": [(1, FOOT, smooth), (4, (0, 0, 0, 16, 0), smooth), (12, (0, 0, 0, 10, 0), smooth), (17, FOOT, smooth)],
 }
 
 
 def sword_recoil(tick, m):
     wield(tick, m, RECOIL)
+    to_idle(tick, 19, m, 5)
 
 
-# The stagger: the head is thrown back and aside, the near foot slips and plants again, and the Rex hangs low and off
-# balance before it recovers. The rules play its first 30 ticks for a reel, and hold its low pose for a throw.
+# The stagger: the head is thrown back and aside over four ticks, the near foot slips and plants again, and the Rex
+# hangs low and off balance, swaying, before it recovers. The rules play its first 30 ticks for a reel, and hold its
+# low pose for a throw.
 STAGGER = {
-    "aim": [(0, IDLE_AIM, smooth), (3, (-6.0, 34.0, -18.0), eased_out), (9, (10.0, 26.0, -8.0), smooth),
-            (15, (52.0, -9.0, 18.0), smooth), (22, (58.0, -10.0, 20.0), smooth), (30, (50.0, -8.0, 16.0), smooth),
-            (44, IDLE_AIM, smooth)],
-    "hips": [(0, REST6, smooth), (3, (0.25, -0.45, 0.05, -10, 8, 6), eased_out), (9, (0.3, -0.6, -0.15, -4, 10, 8), smooth),
-             (15, (0.2, -0.3, -0.5, 8, 6, 4), smooth), (22, (0.15, -0.25, -0.55, 10, 4, -3), smooth),
-             (30, (0.1, -0.2, -0.45, 8, 2, 2), smooth), (44, REST6, smooth)],
-    "chest": [(0, REST3, smooth), (3, (-14, 6, 4), eased_out), (9, (-6, 8, 6), smooth), (15, (12, 6, 3), smooth),
-              (22, (14, 2, -3), smooth), (30, (10, 0, 2), smooth), (44, REST3, smooth)],
-    "tail": [(0, REST2, smooth), (3, (6, -6), smooth), (9, (-8, 4), smooth), (15, (5, 6), smooth), (22, (-4, 3), smooth),
-             (30, (2, 2), smooth), (44, REST2, smooth)],
+    "aim": [(0, IDLE_AIM, smooth), (4, (-8.0, 36.0, -20.0), thrown), (6.5, (-3.0, 31.0, -15.0), smooth), (10, (12.0, 24.0, -6.0), smooth),
+            (16, (54.0, -10.0, 20.0), faster), (18.5, (59.0, -11.5, 24.0), eased_out), (24, (53.0, -8.0, 17.0), smooth),
+            (30, (57.0, -10.0, 21.0), smooth), (37, (44.0, 2.0, 7.0), smooth), (44, IDLE_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (4, (0.26, -0.48, 0.06, -10, 8, 6), thrown), (9, (0.3, -0.6, -0.15, -4, 10, 8), smooth),
+             (16, (0.2, -0.3, -0.52, 8, 6, 4), faster), (18.5, (0.17, -0.26, -0.62, 10.5, 5, 1), eased_out),
+             (24, (0.1, -0.24, -0.5, 8, 3, -4), smooth), (30, (0.14, -0.2, -0.55, 9, 3, 3), smooth),
+             (37, (0.06, -0.1, -0.2, 2, 1, 0), smooth), (44, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (4, (-14, 6, 4), thrown), (9, (-6, 8, 6), smooth), (16, (12, 6, 3), faster), (18.5, (15, 4, 0), eased_out),
+              (24, (11, 1, -4), smooth), (30, (13, 2, 3), smooth), (37, (3, 0, 0), smooth), (44, REST3, smooth)],
+    "tail": after(idle_tail, [(4, (7, -7), thrown), (9, (-9, 4), smooth), (16, (6, 5), smooth), (22, (-6, 3), smooth),
+                              (28, (5, 4), smooth), (34, (-3, 2), smooth), (44, REST2, smooth)]),
+    "neck": [(0, 0, smooth), (4, 8, thrown), (10, 4, smooth), (16, -2, faster), (30, -2, smooth), (40, 0, smooth)],
     "near": [(4, FOOT, smooth), (7, (-0.5, -0.5, 0.04, 25, 0), smooth), (10, (-0.4, -0.7, 0.3, 0, 0), smooth),
-             (14, (-0.25, -0.45, 0, 0, 0), smooth), (34, (-0.25, -0.45, 0, 0, 0), smooth), (38, (-0.12, -0.2, 0.25, 0, 0), smooth),
+             (14, (-0.25, -0.45, 0, 0, 0), faster), (34, (-0.25, -0.45, 0, 0, 0), smooth), (38, (-0.12, -0.2, 0.25, 0, 0), smooth),
              (42, FOOT, smooth)],
 }
 
 
 def sword_stagger(tick, m):
     wield(tick, m, STAGGER)
+    to_idle(tick, 44, m)
 
 
 def sided(name, last, pose, loop=False):

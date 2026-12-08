@@ -349,20 +349,20 @@ function strip(name: RexSwordClip, side: string, height: string): void {
 /** The rows of the contact sheet: a move, the sweep's height, and its key ticks with a word for each. */
 const KEYS: readonly (readonly [RexSwordClip, string, readonly (readonly [number, string])[]])[] = [
   ["sword_idle", "middle", [[0, "rest"]]],
-  ["sword_slice_1", "middle", [[3, "weight"], [7, "coil"], [10, "cut"], [14, "held"], [19, "re-grip"], [22, "join"]]],
+  ["sword_slice_1", "middle", [[3, "coiling"], [7, "coil"], [10, "cut"], [13, "held"], [19, "re-grip"], [22, "join"]]],
   ["sword_slice_2", "middle", [[4, "coil"], [6, "cut"], [9, "held"], [14, "re-grip"], [18, "join"], [35, "rest"]]],
-  ["sword_finish", "middle", [[5, "rear"], [12, "glint"], [18, "cut"], [20, "bites"], [23, "held"], [31, "re-grip"]]],
-  ["sword_wind", "middle", [[2, "step back"], [8, "coiling"], [17, "wound"]]],
+  ["sword_finish", "middle", [[5, "rear"], [14, "hang"], [19, "cut"], [20, "bites"], [26, "wrench"], [31, "re-grip"]]],
+  ["sword_wind", "middle", [[4, "swing"], [8, "coil"], [17, "wound"]]],
   ["sword_wound", "low", [[0, "low"]]],
   ["sword_wound", "high", [[0, "high"]]],
-  ["sword_sweep", "middle", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [25, "across"], [29, "held"]]],
-  ["sword_sweep", "low", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [25, "across"], [29, "held"]]],
-  ["sword_sweep", "high", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [25, "across"], [29, "held"]]],
-  ["sword_toss", "middle", [[6, "dip"], [9, "release"], [12, "up"], [15, "top"], [19, "down"], [23, "catch"]]],
+  ["sword_sweep", "middle", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [24, "across"], [28, "held"]]],
+  ["sword_sweep", "low", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [24, "across"], [28, "held"]]],
+  ["sword_sweep", "high", [[3, "drive"], [8, "turn"], [14, "turn"], [20, "turn"], [24, "across"], [28, "held"]]],
+  ["sword_toss", "middle", [[6, "dip"], [9, "release"], [12, "up"], [15, "top"], [19, "down"], [24, "catch"]]],
   ["sword_guard", "middle", [[0, "guard"]]],
-  ["sword_parry", "middle", [[0, "guard"], [2, "flick"], [5, "held"]]],
-  ["sword_recoil", "middle", [[0, "struck"], [3, "knocked"], [8, "step"], [14, "recover"]]],
-  ["sword_stagger", "middle", [[3, "thrown"], [9, "slip"], [15, "low"], [22, "reel"], [30, "reel"], [38, "rise"]]],
+  ["sword_parry", "middle", [[0, "guard"], [2, "bat"], [5, "held"]]],
+  ["sword_recoil", "middle", [[0, "rest"], [3, "thrown"], [6, "step"], [13, "recover"]]],
+  ["sword_stagger", "middle", [[4, "thrown"], [8, "slip"], [14, "falls"], [19, "low"], [30, "reel"], [38, "rise"]]],
 ];
 
 /** The key poses of every move from the left, a row a move, from the front. Each row is drawn to its own scale. */
