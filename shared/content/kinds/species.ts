@@ -346,7 +346,7 @@ export interface CreatureWieldDef {
   readonly item: string;
   /** Where the grip's centre sits. */
   readonly socket: string;
-  /** The item's length (+Z) and spine (+Y) in the creature's model space in its held idle: its idle's first frame, with `hold`. */
+  /** The item's length (+Z) and spine (+Y) in the socket bone's frame, which is the model's in the rest pose: it turns with that bone. */
   readonly along: readonly [number, number, number];
   readonly spine: readonly [number, number, number];
   /** An additive clip that closes the jaw on the grip while it is held, over these bones. */

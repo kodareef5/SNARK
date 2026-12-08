@@ -12,7 +12,7 @@ import type { CreatureWieldDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import type { Heightfield } from "../world/heightfield.ts";
 import { groundUnder } from "../world/collide.ts";
-import { quatRotate, quatUnrotate } from "../math/quat.ts";
+import { quatRotate } from "../math/quat.ts";
 import { TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import type { HeavyFacet } from "../content/kinds/items.ts";
 
@@ -177,12 +177,11 @@ export interface HeldLocal {
 
 /**
  * Where creature anim `a` holds the item of wield `w` (SpeciesDef.wields): its grip's socket, and the item's axes in that
- * socket's bone, from `along` and `spine` in the held idle (the idle's first frame, with its hold). Null without the socket.
+ * socket's bone, from `along` and `spine`. Null without the socket.
  */
 export function heldLocal(a: CreatureAnim, w: CreatureWieldDef): HeldLocal | null {
   const socket = a.rig.sockets.get(w.socket);
   if (!socket) return null;
-  const solved = heldIdle(a);
   // Its length, its spine made square to that, and the normal of its flats across both.
   const [zx, zy, zz] = w.along, zl = Math.sqrt(zx * zx + zy * zy + zz * zz);
   const ux = zx / zl, uy = zy / zl, uz = zz / zl;
@@ -192,10 +191,7 @@ export function heldLocal(a: CreatureAnim, w: CreatureWieldDef): HeldLocal | nul
   vx /= vl;
   vy /= vl;
   vz /= vl;
-  const axes = new Float64Array(9), q = socket.bone * 4;
-  quatUnrotate(solved.rot, q, vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux, axes, 0);
-  quatUnrotate(solved.rot, q, vx, vy, vz, axes, 3);
-  quatUnrotate(solved.rot, q, ux, uy, uz, axes, 6);
+  const axes = Float64Array.of(vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux, vx, vy, vz, ux, uy, uz);
   return { socket, axes };
 }
 

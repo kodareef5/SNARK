@@ -460,7 +460,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
         if (!Array.isArray(points) || points.length === 0 || !points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) errors.push(`${d.id}: heavy.${key} needs at least one point [x, y, z]`);
       }
       const b = h.blade;
-      if (b && !(Number.isFinite(b.from) && Number.isFinite(b.to) && b.to > b.from && b.from >= c.from - c.radius && b.to <= c.to + c.radius)) errors.push(`${d.id}: heavy.blade runs from \`from\` up to \`to\`, within its capsule`);
+      if (b && !(Number.isFinite(b.from) && Number.isFinite(b.to) && b.to > b.from && b.from >= c.from - c.radius - 1e-6 && b.to <= c.to + c.radius + 1e-6)) errors.push(`${d.id}: heavy.blade runs from \`from\` up to \`to\`, within its capsule`);
     }
     if (d.deploys !== undefined && (d.stack !== 1 || d.places !== undefined || d.weapon !== undefined || d.eat !== undefined)) errors.push(`${d.id}: a vehicle assembly stacks to 1 and has no other use`);
     if (d.craft) {

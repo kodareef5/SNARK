@@ -37,8 +37,9 @@ export class HeavyPass implements Pass {
   private readonly held = new Float64Array(12);
   private readonly place = new Float64Array(5);
   private readonly rows = new Float32Array(BONE_FLOATS);
-  /** How many it drew in the last frame, for a test. */
+  /** How many it drew in the last frame, and of those how many in a creature's jaws, for a test. */
   drawn = 0;
+  lifted = 0;
 
   constructor(reg: Registry, assets: Assets, characters: Characters) {
     this.reg = reg;
@@ -64,6 +65,7 @@ export class HeavyPass implements Pass {
 
   draw(f: Frame): void {
     this.drawn = 0;
+    this.lifted = 0;
     const r = f.remote;
     if (!r) return;
     const p = f.packet, cam = f.cam, fr = this.frame, rows = this.rows;
@@ -75,7 +77,8 @@ export class HeavyPass implements Pass {
       if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return;
       const { from, to, radius } = facet.capsule;
       let x: number, y: number, z: number;
-      if (this.lifted(f, i, item)) {
+      const held = this.heldAt(f, i, item);
+      if (held) {
         const m = this.held;
         fr.set(m.subarray(3, 12));
         x = m[0]! - cam.x;
@@ -125,6 +128,7 @@ export class HeavyPass implements Pass {
       if (seen) f.put.draw(m, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_PLAIN | DRAW_SKINNED, cam.passes(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half));
       if (casts !== 0) f.casting.castBody(m, level, first, 1, DRAW_PLAIN | DRAW_SKINNED, casts, 0);
       this.drawn++;
+      if (held) this.lifted++;
     }
   }
 
@@ -132,7 +136,7 @@ export class HeavyPass implements Pass {
    * Whether remote body `i`, of heavy item `item`, is in the jaws of a creature that wields it and was drawn this frame:
    * if so, `held` has it in the world where that creature's drawn pose holds it.
    */
-  private lifted(f: Frame, i: number, item: number): boolean {
+  private heldAt(f: Frame, i: number, item: number): boolean {
     const r = f.remote!;
     if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
     const holder = r.seat[i]! - 1;

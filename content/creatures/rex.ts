@@ -32,14 +32,15 @@ export const REX: readonly Def[] = [
     walkSpeed: 2.8, sprintMul: 3, swimSpeed: 3, turn: 49, strafe: false, jumpSpeed: 0,
     fists: 62, bite: { harvest: "carrion", reach: 6.2, ticks: 23, lands: 10, stamina: 12 },
     roar: { range: 12, maxDrag: 200, cooldown: 8, immunity: 12, interrupt: 1 },
-    // It lifts the greatsword crosswise in its jaws, the blade to its left and the edge forward, and fights with it
-    // (planning/workstreams/greatsword.md). The chop slams the blade down in front; the spin sweeps it all round.
+    // It lifts the greatsword crosswise in its jaws, the blade out to the jaw's left and the edge along the jaw, and
+    // fights with it (planning/workstreams/greatsword.md). The chop rears with the blade overhead and slams it down in
+    // front from tick 42; the spin turns a whole round in two hops, the blade sweeping all round from tick 32.
     wields: [{
-      item: "core:greatsword", socket: "grip", along: [1, 0, 0], spine: [0, 0, -1], hold: { clip: "sword_hold", bones: ["jaw"] },
-      primary: { name: "Chop", clip: "sword_chop", socket: "grip", radius: .7, reach: 14, damage: 180, type: "melee",
-        ticks: 66, lands: 36, through: 46, stamina: 30, braced: true, knockback: 6 },
-      secondary: { name: "Spin", clip: "sword_spin", socket: "grip", radius: .7, reach: 14, damage: 120, type: "melee",
-        ticks: 84, lands: 20, through: 62, stamina: 120, cooldown: 300, braced: true, knockback: 10 },
+      item: "core:greatsword", socket: "grip", along: [1, 0, 0], spine: [0, 0.26, -0.966], hold: { clip: "sword_hold", bones: ["jaw"] },
+      primary: { name: "Chop", clip: "sword_chop", socket: "grip", radius: 1, reach: 14, damage: 180, type: "melee",
+        ticks: 73, lands: 42, through: 47, stamina: 30, braced: true, knockback: 6 },
+      secondary: { name: "Spin", clip: "sword_spin", socket: "grip", radius: 1, reach: 14, damage: 120, type: "melee",
+        ticks: 91, lands: 32, through: 67, stamina: 120, cooldown: 300, braced: true, knockback: 10 },
       ai: { primary: { bearing: 0, distance: 8, arc: 20 }, rear: { minDistance: 2, maxDistance: 10, arc: 90 } },
     }],
     playable: true,
