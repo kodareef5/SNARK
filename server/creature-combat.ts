@@ -370,15 +370,17 @@ export function recover(world: ServerWorld, e: number, kind: number): void {
 /**
  * What a cut of a wield's moves does to the body it struck, besides its damage and its push. Its `lift` throws the
  * body upward, by the `share` of it that the push took. Its `stagger` reels a wielder with moves that is not guarding.
+ * A wielder with moves is never thrown: off the ground its act would stop, and its reel or its guard with it.
  */
 export function landCut(world: ServerWorld, target: number, attack: CreatureAttackDef, share: number): void {
   const ents = world.ents, { lift = 0, stagger } = attack as Partial<WieldCut>;
-  if (lift > 0 && ents.seat[target] === 0 && !world.reg.vehicle[ents.kind[target]!]) {
+  const wielder = !!actionsOf(world.reg, ents.kind[target]!, ents.hold[target]!)?.wield;
+  if (lift > 0 && !wielder && ents.seat[target] === 0 && !world.reg.vehicle[ents.kind[target]!]) {
     ents.vy[target] = Math.fround(ents.vy[target]! + lift * share);
     // A body's step stops what stands on the ground, so it is taken off it.
     ents.flags[target] = ents.flags[target]! & ~F_GROUNDED;
   }
-  if (stagger && ents.act[target] !== ACT_HOLD && actionsOf(world.reg, ents.kind[target]!, ents.hold[target]!)?.wield) recover(world, target, RECOVER_REEL);
+  if (stagger && wielder && ents.act[target] !== ACT_HOLD) recover(world, target, RECOVER_REEL);
 }
 
 /** Metres a second each body of a clash is pushed back from the other. */
