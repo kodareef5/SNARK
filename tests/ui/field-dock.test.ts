@@ -492,16 +492,18 @@ test("The moves' glyphs are the touch sheet's own", () => {
   expect([I_PRONE, I_RELOAD, I_MELEE].every(which => which > 0 && which < 48)).toBe(true);
 });
 
-test("Hubs and tray leaves show their keys in a corner on desktop, not by touch or pad", () => {
+test("Hubs show their keys under them, tray leaves in a corner, on desktop only", () => {
   const badges = (keys: number[], app: App) => keys.map((k) => app.ui.frame.find(k + 600)?.text ?? "");
   const hubs = [0, 1, 2, 3, 4, 5].map((i) => KEY_FIELD_HUB + i);
   const { app, run } = survivor();
   expect(badges(hubs, app)).toEqual([",", "I", "⇧I", ";1", ";2", "Z"]);
+  const f = app.ui.frame;
   for (const k of hubs) {
-    const hub = app.ui.frame.find(k)!, plate = app.ui.frame.find(k + 500)!;
-    expect(plate.x + plate.w).toBeLessThanOrEqual(hub.x + hub.w);
-    expect(plate.y).toBeGreaterThanOrEqual(hub.y);
-    expect(plate.x).toBeGreaterThan(hub.x + hub.w / 3);
+    const hub = f.find(k)!, word = f.find(k + 600)!;
+    expect(f.find(k + 500)).toBeNull();
+    expect([word.x, word.w]).toEqual([hub.x, hub.w]);
+    expect(word.y).toBeGreaterThanOrEqual(hub.y + hub.h);
+    expect(word.y + word.h).toBeLessThanOrEqual(f.height - f.bottom);
   }
   const leaves = [0, 1, 2].map((i) => KEY_FIELD_LEAF + i);
   app.key("Semicolon", true); app.key("Semicolon", false); run();
