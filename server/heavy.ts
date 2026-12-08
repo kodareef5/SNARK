@@ -1,18 +1,22 @@
 // Things too heavy to carry (ItemDef.heavy), as the greatsword. Each lies in the world as its prop and is never in an
 // inventory, a box, a body or a trade. A survivor drags one by a drag point with the use key; so does a ridden creature
 // with its mouth, unless it is small. Dragged, it is a tow bar: the point taken follows the hand or the mouth, the tip
-// trails on the ground behind, and the ground gives its height and pitch. It goes through nothing built and no ground:
-// where it would, it is let go. Let go, it is a loose body (shared/sim/loose.ts) that falls and settles, its yaw kept,
-// and it lies on a flat face. It is saved with the world and never goes.
+// trails on the ground behind, and the ground gives its height and pitch. A creature turns its head to the side the blade
+// lay on when it took it and keeps that side; the point follows its turned jaws, and the blade trails out to that side
+// clear of its body and legs. It goes through nothing built and no ground: where it would, it is let go. Let go, it is a
+// loose body (shared/sim/loose.ts) that falls and settles, its yaw kept, and it lies on a flat face. It is saved with the
+// world and never goes.
 //
 // A drag is one kind of hold. The other is a lift: a ridden creature whose species wields the item (SpeciesDef.wields)
 // takes it in its jaws by the grip instead of dragging it, and fights with it. It keeps it when its rider gets off, and
 // lets it fall on E from a rider, on its death or knock-out, and when it leaves the world. While it holds it, its hold is
-// HOLD_WIELD, and its attacks are the wield's (planning/workstreams/greatsword.md).
+// HOLD_WIELD, and its attacks are the wield's (planning/workstreams/greatsword.md). It lifts by the mouth point nearest the
+// grip's centre; by another, it drags.
 //
 // Its place is its grip's centre, and its yaw and pitch the way its length points, as any body's: nothing new travels.
 // Dragged or lifted, its seat is its holder and its cue has CUE_HELD, as a creature in arms has (server/carry.ts). A client
-// draws it in a late file (client/core/heavy-late.ts): lifted, at the holder's grip as its pose has it.
+// draws it in a late file (client/core/heavy-late.ts): lifted, at the holder's grip as its pose has it; dragged in a mouth,
+// from the jaws as its pose has them, its head turned to the side the tip is on.
 
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, CUE_HELD, bodySeed } from "../shared/anim/pose.ts";
@@ -24,7 +28,7 @@ import { MF_NO_SPRINT, MODE_WALK } from "../shared/sim/character.ts";
 import { HOLD_WIELD } from "../shared/sim/creature-actions.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf } from "../shared/sim/heavy.ts";
+import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { LooseBody } from "../shared/sim/loose.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -99,10 +103,15 @@ interface Hold {
   readonly item: number;
   /** The drag point taken, in its own frame. */
   readonly at: readonly [number, number, number];
-  /** The dragger where it stood a tick ago. */
+  /** A mouth's drag: the side of its body the blade trails on, 1 its left and -1 its right. 0 for a hand's. */
+  readonly side: number;
+  /** The dragger where it stood a tick ago, and a mouth's turned jaws (Heavy.jawAt) where they were. */
   x: number;
   y: number;
   z: number;
+  jx: number;
+  jy: number;
+  jz: number;
   /** The point taken and the tip's centre, in the world. */
   gx: number;
   gy: number;
@@ -138,6 +147,12 @@ export class Heavy {
   private readonly walk: Hold[] = [];
   /** Per creature kind, its mouth in its model space at rest. */
   private readonly mouths = new Map<number, Float64Array>();
+  /** Per creature kind, item and side, where its turned jaws hold what it drags (dragRest); and its body to keep clear of. */
+  private readonly jaws = new Map<number, Float64Array>();
+  private readonly bodies = new Map<number, Float64Array>();
+  private readonly way = new Float64Array(2);
+  private readonly jaw = new Float64Array(3);
+  private readonly towed: Towed = { gx: 0, gy: 0, gz: 0, tx: 0, ty: 0, tz: 0 };
   private readonly frame = new Float64Array(9);
   private readonly at = new Float64Array(3);
   private readonly axis = new Float64Array(3);
@@ -318,8 +333,9 @@ export class Heavy {
     this.frameOf(e);
     const best = nearestDrag(points, this.frame, ents.x[e]!, ents.y[e]!, ents.z[e]!, hand[0]!, hand[1]!, hand[2]!, mounted);
     if (best < 0 || nearest.far > (mounted ? MOUTH_REACH * this.size(body) : HAND_REACH)) return RESULT_FAR;
-    // A mount that wields it lifts it in its jaws instead.
-    if (mounted && reg.wield[ents.kind[body]!]?.item === item) return this.lift(c, e, body, by, item);
+    // A mount that wields it lifts it in its jaws by the grip, and drags it by any other point. One that lifts drags nothing.
+    if (mounted && this.lifts.has(by.pid)) return RESULT_BUSY;
+    if (mounted && reg.wield[ents.kind[body]!]?.item === item && best === liftPoint(facet)) return this.lift(c, e, body, by, item);
     const point = points[best]!;
     const g = this.point(e, point);
     const gx = g[0]!, gy = g[1]!, gz = g[2]!;
@@ -327,6 +343,9 @@ export class Heavy {
     if (!mounted && reachBarredTo(world, body, ents.x[body]!, ents.y[body]! + HAND_HEIGHT, ents.z[body]!, gx, gy, gz)) return RESULT_DENIED;
     if (!seen && !mounted && !this.clearBetween(ents.x[body]!, ents.y[body]! + HAND_HEIGHT, ents.z[body]!, gx, gy, gz)) return RESULT_DENIED;
     const f = this.frame;
+    const tx = ents.x[e]! + f[6]! * facet.capsule.to, tz = ents.z[e]! + f[8]! * facet.capsule.to;
+    const side = mounted ? this.sideOf(body, tx, tz) : 0, jaw = this.jaw;
+    if (mounted) this.jawAt(body, item, side, jaw);
     const hold: Hold = {
       how: HOW_DRAG,
       c,
@@ -339,15 +358,19 @@ export class Heavy {
       pid: ents.pid[e]!,
       item,
       at: point,
+      side,
       x: ents.x[body]!,
       y: ents.y[body]!,
       z: ents.z[body]!,
+      jx: jaw[0]!,
+      jy: jaw[1]!,
+      jz: jaw[2]!,
       gx,
       gy,
       gz,
-      tx: ents.x[e]! + f[6]! * facet.capsule.to,
+      tx,
       ty: ents.y[e]! + f[7]! * facet.capsule.to,
-      tz: ents.z[e]! + f[8]! * facet.capsule.to,
+      tz,
     };
     this.holds.set(e, hold);
     this.of.set(c, hold);
@@ -438,8 +461,8 @@ export class Heavy {
     if (!this.restOf(ents.kind[body]!)) return RESULT_DENIED;
     const hold: Hold = {
       how: HOW_LIFT, c, body, gen: ents.gen[body]!, by: by.pid, mounted: true,
-      e, egen: ents.gen[e]!, pid: ents.pid[e]!, item, at: [0, 0, 0],
-      x: ents.x[body]!, y: ents.y[body]!, z: ents.z[body]!, gx: 0, gy: 0, gz: 0, tx: 0, ty: 0, tz: 0,
+      e, egen: ents.gen[e]!, pid: ents.pid[e]!, item, at: [0, 0, 0], side: 0,
+      x: ents.x[body]!, y: ents.y[body]!, z: ents.z[body]!, jx: 0, jy: 0, jz: 0, gx: 0, gy: 0, gz: 0, tx: 0, ty: 0, tz: 0,
     };
     this.holds.set(e, hold);
     this.lifts.set(by.pid, hold);
@@ -567,13 +590,23 @@ export class Heavy {
     const facet = world.reg.heavy[hold.item]!;
     const r = facet.capsule.radius;
     const body = hold.body;
-    // As far as the dragger went this tick, and a little more to close what lay between at the grab.
-    const most = FOLLOW + Math.hypot(ents.x[body]! - hold.x, ents.y[body]! - hold.y, ents.z[body]! - hold.z);
+    // As far as the dragger went this tick, and a little more to close what lay between at the grab. A mouth's dragger is
+    // measured at its jaws, which swing wide of its feet as it turns.
+    const h = this.at;
+    let most: number;
+    if (hold.side !== 0) {
+      this.jawAt(body, hold.item, hold.side, h);
+      most = FOLLOW + Math.hypot(h[0]! - hold.jx, h[1]! - hold.jy, h[2]! - hold.jz);
+      hold.jx = h[0]!;
+      hold.jy = h[1]!;
+      hold.jz = h[2]!;
+    } else {
+      most = FOLLOW + Math.hypot(ents.x[body]! - hold.x, ents.y[body]! - hold.y, ents.z[body]! - hold.z);
+      this.anchor(body, false, hold.tx, hold.tz, h);
+    }
     hold.x = ents.x[body]!;
     hold.y = ents.y[body]!;
     hold.z = ents.z[body]!;
-    const h = this.at;
-    this.anchor(body, hold.mounted, hold.tx, hold.tz, h);
     let mx = h[0]! - hold.gx, my = h[1]! - hold.gy, mz = h[2]! - hold.gz;
     const move = Math.hypot(mx, my, mz);
     if (move > most) {
@@ -588,6 +621,20 @@ export class Heavy {
     if (flat < 1e-6) return false;
     dx /= flat;
     dz /= flat;
+    // A mouth's blade is kept beside its dragger's body, on its side.
+    if (hold.side !== 0) {
+      const kind = ents.kind[body]!, way = this.way;
+      const towed = this.towed;
+      towed.gx = gx;
+      towed.gy = gy;
+      towed.gz = gz;
+      towed.tx = hold.tx;
+      towed.ty = hold.ty;
+      towed.tz = hold.tz;
+      besideWay(dx, dz, towed, flat, ents.x[body]!, ents.y[body]!, ents.z[body]!, (ents.yaw[body]! / 65536) * TAU, hold.side, this.bodyOf(kind), this.size(body), r + SIDE_PAD * world.reg.bodyRadius[kind]! * this.size(body), Math.min(move, most), way);
+      dx = way[0]!;
+      dz = way[1]!;
+    }
     const length = facet.capsule.to - hold.at[2];
     // Twice: where the tip lands sets its height, and its height how far out it lands.
     let ty = hold.ty, tx = 0, tz = 0;
@@ -685,6 +732,34 @@ export class Heavy {
     const ents = world.ents;
     if (mounted) mouthIn(this.mouthOf(ents.kind[body]!), this.size(body), ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, out);
     else handAt(ents.x[body]!, ents.y[body]!, ents.z[body]!, world.reg.bodyRadius[ents.kind[body]!]!, ents.yaw[body]!, towardX, towardZ, out);
+  }
+
+  /** The side of creature `body` a point at (x, z) is on: 1 its left, -1 its right. */
+  private sideOf(body: number, x: number, z: number): number {
+    const ents = this.ctx.world.ents;
+    const a = (ents.yaw[body]! / 65536) * TAU;
+    return (x - ents.x[body]!) * detCos(a) - (z - ents.z[body]!) * detSin(a) >= 0 ? 1 : -1;
+  }
+
+  /** Where creature `body`'s turned jaws hold heavy item `item` it drags on `side`, in the world, into `out`. */
+  private jawAt(body: number, item: number, side: number, out: Float64Array): void {
+    const { world } = this.ctx;
+    const ents = world.ents, kind = ents.kind[body]!;
+    const key = (kind * 65536 + item) * 2 + (side > 0 ? 1 : 0);
+    let m = this.jaws.get(key);
+    if (!m) {
+      m = new Float64Array(3);
+      dragRest(world.anims[kind], world.reg, kind, item, side, m);
+      this.jaws.set(key, m);
+    }
+    mouthIn(m, this.size(body), ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, out);
+  }
+
+  /** Per creature kind, its body as a dragged blade keeps clear of it (dragBody). */
+  private bodyOf(kind: number): Float64Array {
+    let b = this.bodies.get(kind);
+    if (!b) this.bodies.set(kind, (b = dragBody(this.ctx.world.anims[kind])));
+    return b;
   }
 
   /** A creature's size against a grown one of its kind. */

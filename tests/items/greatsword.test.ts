@@ -1,15 +1,19 @@
 // The greatsword, too heavy to carry (server/heavy.ts): it goes into no bag or box, an admin lays one on the ground, a
-// survivor or a ridden creature that is not small drags it by the hilt, and let go it settles flat where it is. A ridden
-// Rex lifts it in its jaws instead, and fights with it.
+// survivor or a ridden creature that is not small drags it by the hilt, and let go it settles flat where it is. A
+// creature drags it in its jaws with its head turned aside and the blade beside its body. A ridden Rex lifts it by the
+// grip instead, and fights with it.
 
 import { expect, test } from "bun:test";
 import { DRAG_SPEED, DRAG_SPEED_BY_SIZE } from "../../server/heavy.ts";
+import { poseCreatureOn, snoutOf } from "../../shared/anim/creature.ts";
+import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
+import { Solved, boneToModel } from "../../shared/anim/skeleton.ts";
 import { CARRY_DRAG, CMD_CARRY, CMD_TAKE, RESULT_DENIED, RESULT_HEAVY } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, MF_NO_SPRINT } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt } from "../../shared/sim/heavy.ts";
+import { dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt, mouthIn } from "../../shared/sim/heavy.ts";
 import { fitsSlot } from "../../shared/sim/items.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { camp, creature, find, id, look, pilot, pos, press, record, restart, ride, screen, seen, send, survivor, tame, tap, until, use, yard, type Body } from "../kit/kit.ts";
@@ -38,6 +42,82 @@ function along(h: Harness, e: number, d: number): { x: number; y: number; z: num
 /** Where the centre of the sword's tip is. */
 function tip(h: Harness, e: number): { x: number; y: number; z: number } {
   return along(h, e, h.reg.heavy[SWORD]!.capsule.to);
+}
+
+/** The nearest two lines come, from p to q and from r to s. */
+function apart(p: readonly number[], q: readonly number[], r: readonly number[], s: readonly number[]): number {
+  const u = [q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!], v = [s[0]! - r[0]!, s[1]! - r[1]!, s[2]! - r[2]!];
+  const w = [p[0]! - r[0]!, p[1]! - r[1]!, p[2]! - r[2]!];
+  const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const a = dot(u, u), b = dot(u, v), c = dot(v, v), d = dot(u, w), e = dot(v, w);
+  const clamp = (t: number) => Math.max(0, Math.min(1, t));
+  let t = clamp(a * c - b * b > 1e-12 ? (b * e - c * d) / (a * c - b * b) : 0);
+  let k = (b * t + e) / c;
+  if (k < 0 || k > 1) {
+    k = clamp(k);
+    t = clamp((b * k - d) / a);
+  }
+  return Math.hypot(w[0]! + u[0]! * t - v[0]! * k, w[1]! + u[1]! * t - v[1]! * k, w[2]! + u[2]! * t - v[2]! * k);
+}
+
+/**
+ * The least room between the sword's blade, crossguard to tip, and the capsules of creature `body` posed as the server
+ * poses it dragging on `side`, but those of its neck and head, which hold the sword.
+ */
+function room(h: Harness, body: number, sword: number, side: number): number {
+  const ents = h.world.ents, anim = h.world.anims[ents.kind[body]!]!, rig = anim.rig;
+  const st = new AnimState();
+  st.unpack(ents.anim[body]!, ents.cue[body]!);
+  st.seed = bodySeed(body);
+  const solved = new Solved(rig.bones), yaw = (ents.yaw[body]! / 65536) * TAU;
+  poseCreatureOn(anim, st, h.world.tick, h.world, ents.x[body]!, ents.y[body]!, ents.z[body]!, yaw, 1, null, solved, null, side);
+  const { capsule } = h.reg.heavy[SWORD]!, a = along(h, sword, 0.9), b = along(h, sword, capsule.to);
+  const { neck, head, jaw } = rig.sections, skip = new Set([...neck, head, jaw]);
+  const s = Math.sin(yaw), c = Math.cos(yaw), p = new Float64Array(3), q = new Float64Array(3);
+  const world = (m: Float64Array) => [ents.x[body]! + c * m[0]! + s * m[2]!, ents.y[body]! + m[1]!, ents.z[body]! + c * m[2]! - s * m[0]!];
+  let least = Infinity;
+  for (let k = 0; k < rig.bones; k++) {
+    if (skip.has(k) || !(rig.capR[k]! > 0)) continue;
+    boneToModel(solved, k, rig.capA[k * 3]!, rig.capA[k * 3 + 1]!, rig.capA[k * 3 + 2]!, p);
+    boneToModel(solved, k, rig.capB[k * 3]!, rig.capB[k * 3 + 1]!, rig.capB[k * 3 + 2]!, q);
+    least = Math.min(least, apart([a.x, a.y, a.z], [b.x, b.y, b.z], world(p), world(q)) - rig.capR[k]! - capsule.radius);
+  }
+  return least;
+}
+
+/** How far the sword's point `d` along it is from where creature `body` holds it dragging on `side` (dragRest). */
+function offJaws(h: Harness, body: number, sword: number, d: number, side: number): number {
+  const ents = h.world.ents, kind = ents.kind[body]!, m = new Float64Array(3), jaw = new Float64Array(3);
+  dragRest(h.world.anims[kind], h.reg, kind, SWORD, side, m);
+  mouthIn(m, 1, ents.x[body]!, ents.y[body]!, ents.z[body]!, ents.yaw[body]!, jaw);
+  const p = along(h, sword, d);
+  return Math.hypot(p.x - jaw[0]!, p.y - jaw[1]!, p.z - jaw[2]!);
+}
+
+/** How high the sword's tip rides over the ground under it. */
+function overGround(h: Harness, sword: number): number {
+  const t = tip(h, sword), r = h.reg.heavy[SWORD]!.capsule.radius;
+  return t.y - r - groundUnder(h.world.hf, t.x, t.z, r);
+}
+
+/**
+ * The creature ridden by `s`, `body`, dragged forward for `ms`, turning by `turn` radians over that: every five ticks
+ * the worst of how far the handle's end is from its jaws, how little room the blade leaves its body, and how high the tip
+ * rides.
+ */
+function dragWalk(h: Harness, s: ClientSession, body: number, sword: number, side: number, ms: number, turn: number): { off: number; room: number; over: number } {
+  const p = pilot(h, s), from = p.yaw, steps = Math.round(ms / 167);
+  const worst = { off: 0, room: Infinity, over: 0 };
+  p.moveZ = 1;
+  for (let k = 1; k <= steps; k++) {
+    p.yaw = from + (turn * k) / steps;
+    h.run(167);
+    worst.off = Math.max(worst.off, offJaws(h, body, sword, -0.6, side));
+    worst.room = Math.min(worst.room, room(h, body, sword, side));
+    worst.over = Math.max(worst.over, Math.abs(overGround(h, sword)));
+  }
+  p.moveZ = 0;
+  return worst;
 }
 
 /** Metres a second the survivor or what it drives goes forward over a second and a half, after it gets going. */
@@ -178,6 +258,11 @@ test("a dodo cannot drag it, and a ridden trike can until its rider gets off", (
   speed(h, ada, trike.e);
   expect(ents.seat[e]).toBe(trike.e + 1);
   expect(Math.hypot(pos(h, e).x - from.x, pos(h, e).z - from.z)).toBeGreaterThan(1);
+  // It holds the handle's end at its snout turned to its left, the blade beside it and its tip on the ground.
+  const walked = dragWalk(h, ada, trike.e, e, 1, 2000, Math.PI / 3);
+  expect(walked.off).toBeLessThan(0.05);
+  expect(walked.room).toBeGreaterThan(0.1);
+  expect(walked.over).toBeLessThan(0.05);
   // Getting off takes a moment; off, the trike lets go.
   h.host.riding.dismount(h.client(ada)!);
   expect(until(h, () => ada.driving < 0, 3)).toBe(true);
@@ -189,9 +274,10 @@ test("a dodo cannot drag it, and a ridden trike can until its rider gets off", (
 
 /**
  * Ada on a saddled Rex facing north, a greatsword laid crosswise with its grip under the Rex's mouth, and the use key
- * pressed: after `before`, if given.
+ * pressed: after `before`, if given. With `way` the blade points that way from the Rex's facing, toward its left, and
+ * the point `back` metres back from the grip is under the mouth.
  */
-function lifted(h: Harness, ada: ClientSession, before?: () => void): { rex: Body; sword: number } {
+function lifted(h: Harness, ada: ClientSession, before?: () => void, way = Math.PI / 2, back = 0): { rex: Body; sword: number } {
   const rex = tame(h, ada, "rex", { saddled: true });
   ride(h, ada, rex.e);
   pilot(h, ada).yaw = 0;
@@ -202,8 +288,8 @@ function lifted(h: Harness, ada: ClientSession, before?: () => void): { rex: Bod
   mouthAt(h.world.anims[rex.rec.kind], h.reg, rex.rec.kind, mouth);
   const yaw = (ents.yaw[rex.e]! / 65536) * TAU, s = Math.sin(yaw), c = Math.cos(yaw);
   const mx = ents.x[rex.e]! + c * mouth[0]! + s * mouth[2]!, mz = ents.z[rex.e]! + c * mouth[2]! - s * mouth[0]!;
-  const side = yaw + Math.PI / 2;
-  const sword = h.host.heavy.spawn(SWORD, mx, mz, ents.y[rex.e]!, Math.round((side / TAU) * 65536) & 0xffff);
+  const side = yaw + way;
+  const sword = h.host.heavy.spawn(SWORD, mx + Math.sin(side) * back, mz + Math.cos(side) * back, ents.y[rex.e]!, Math.round((side / TAU) * 65536) & 0xffff);
   expect(until(h, () => h.host.heavy.fallingCount === 0, 10)).toBe(true);
   before?.();
   press(h, ada, BTN_USE);
@@ -235,6 +321,43 @@ test("a ridden Rex lifts it crosswise in its jaws with E, chops with it, and E d
   expect(ents.flags[sword]! & F_HELD).toBe(0);
   expect(ents.hold[rex.e]).toBe(0);
   expect(ada.driving).toBe(rex.e);
+  lying(h);
+});
+
+test("a ridden Rex drags it by the handle's end, head aside, blade beside it", () => {
+  const { h, ada } = camp();
+  const ents = h.world.ents;
+  // The handle's end under the Rex's mouth, the blade out behind to its left.
+  const { rex, sword } = lifted(h, ada, undefined, Math.atan2(0.8, -0.6), 0.6);
+  expect(ents.flags[sword]! & F_HELD).toBe(F_HELD);
+  expect(ents.hold[rex.e]).not.toBe(HOLD_WIELD);
+  expect(h.host.heavy.stats.lifted).toBe(0);
+  expect(ents.mflags[rex.e]! & MF_NO_SPRINT).toBe(MF_NO_SPRINT);
+  // Its snout turns to the left, where the blade is: its grip socket goes from right of its middle to well left of it.
+  const anim = h.world.anims[rex.rec.kind]!, rest = new Float64Array(3), turned = new Float64Array(3);
+  mouthAt(anim, h.reg, rex.rec.kind, rest);
+  dragRest(anim, h.reg, rex.rec.kind, SWORD, 1, turned);
+  expect(rest[0]).toBeLessThan(0);
+  expect(turned[0]).toBeGreaterThan(1);
+  // Closing on the jaws from the ground takes a few ticks, no more than 0.12 m a tick past what the jaws moved.
+  h.run(200);
+  expect(offJaws(h, rex.e, sword, -0.6, 1)).toBeGreaterThan(1);
+  h.run(1300);
+  expect(offJaws(h, rex.e, sword, -0.6, 1)).toBeLessThan(0.05);
+  // Walking ahead, turning toward the blade and away from it, the handle stays in the jaws, the blade clear of the
+  // body and legs, and the tip on the ground.
+  for (const turn of [0, Math.PI / 2, -Math.PI]) {
+    const walked = dragWalk(h, ada, rex.e, sword, 1, 3000, turn);
+    expect(walked.off).toBeLessThan(0.05);
+    expect(walked.room).toBeGreaterThan(0.1);
+    expect(walked.over).toBeLessThan(0.05);
+  }
+  // The tip trails behind its hips and out to its left.
+  const yaw = (ents.yaw[rex.e]! / 65536) * TAU, t = tip(h, sword), at = pos(h, rex.e);
+  expect((t.x - at.x) * Math.cos(yaw) - (t.z - at.z) * Math.sin(yaw)).toBeGreaterThan(2);
+  expect((t.x - at.x) * Math.sin(yaw) + (t.z - at.z) * Math.cos(yaw)).toBeLessThan(0);
+  press(h, ada, BTN_USE);
+  expect(ents.flags[sword]! & F_HELD).toBe(0);
   lying(h);
 });
 
@@ -343,4 +466,30 @@ test("a client names the Rex's sword keys, and draws the sword in its jaws", asy
   expect(until(h, () => (h.world.ents.flags[sword]! & F_HELD) === 0, 2)).toBe(true);
   h.run(300);
   expect(pass.lifted).toBe(0);
+});
+
+test("a client draws a dragging Rex with its head turned to the blade", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await askHeavy();
+  const { rex, sword } = lifted(h, ada, () => {
+    expect(until(h, () => view.app.scene?.heavyPass != null, 2)).toBe(true);
+    h.run(200);
+    expect(view.app.hud.prompt).toBe("E  drag the greatsword");
+  }, Math.atan2(0.8, -0.6), 0.6);
+  expect(h.world.ents.flags[sword]! & F_HELD).toBe(F_HELD);
+  h.run(1500);
+  expect(view.app.hud.prompt).toBe("E  let go of the greatsword");
+  const scene = view.app.scene!, pass = scene.heavyPass as HeavyPass, characters = scene.characters;
+  expect([pass.drawn, pass.lifted, pass.dragged]).toEqual([1, 0, 1]);
+  expect(characters.drawnDrag(rex.e)).toBe(1);
+  // Its snout is drawn turned to its left.
+  const place = new Float64Array(5), solved = characters.drawnPlace(rex.e, rex.rec.kind, place)!;
+  const snout = snoutOf(characters.creature(rex.rec.kind)!.rig)!, m = new Float64Array(3);
+  boneToModel(solved, snout.bone, snout.x, snout.y, snout.z, m);
+  expect(m[0]).toBeGreaterThan(1);
+  press(h, ada, BTN_USE);
+  expect(until(h, () => (h.world.ents.flags[sword]! & F_HELD) === 0, 2)).toBe(true);
+  h.run(300);
+  expect([pass.dragged, characters.drawnDrag(rex.e)]).toEqual([0, 0]);
 });

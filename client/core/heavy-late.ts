@@ -1,15 +1,17 @@
 // Things too heavy to carry on the client, after the first frame (heavy-load.ts asks for this file): the pass that draws
 // them in each scene (render/passes/heavy.ts), and the use key's words at one, by the reach the server allows
 // (server/heavy.ts). On foot the key drags one looked at by the drag point nearest the hand; on a mount that is not small,
-// the one whose drag point is nearest its mouth. While one is dragged the key lets it go.
+// the one whose drag point is nearest its mouth, and a mount that wields it lifts it by its grip. While one is dragged
+// the key lets it go. A creature that drags one in its mouth is drawn with its head turned to the side the blade trails
+// on, which is the side of its body the blade's tip is on when it is first seen dragged.
 
-import { AnimState, CUE_HELD, PITCH_STEPS } from "../../shared/anim/pose.ts";
+import { ANIM_ACTION_SHIFT, AnimState, CUE_HELD, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { BTN_MELEE } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
-import { PI } from "../../shared/math/scalar.ts";
-import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, mouthAt, mouthIn, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
+import { PI, TAU, detCos, detSin } from "../../shared/math/scalar.ts";
+import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { HEAVY_CODE, type HeavyCode } from "./heavy-load.ts";
 import { HeavyPass } from "./render/passes/heavy.ts";
@@ -39,9 +41,55 @@ function heldWords(f: AppFrame, item: number): string {
   return `LMB ${w.primary.name.toLowerCase()}   RMB ${w.secondary.name.toLowerCase()}   ${pulse}E drop the ${label}`;
 }
 
+/**
+ * Into `drags`, by entity, the side each creature that drags one in its mouth drags it on: 1 its left, -1 its right.
+ * `kept` keeps each side while its creature drags, so the head does not swap sides as the blade swings behind.
+ */
+function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, number>): void {
+  drags.clear();
+  const r = f.remote, s = f.session, reg = f.reg, characters = f.scene.characters;
+  for (let i = 0; i < r.count; i++) {
+    const item = reg.heavyItem[r.kind[i]!]!;
+    if (item === 0 || (r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) continue;
+    const holder = r.seat[i]! - 1;
+    let kind = -1, hold = 0, x = 0, z = 0, yaw = 0;
+    if (s.driving === holder) {
+      kind = s.bodyKind;
+      hold = s.mountHold;
+      x = s.own.x;
+      z = s.own.z;
+      yaw = (s.own.yaw / 65536) * TAU;
+    } else {
+      for (let j = 0; j < r.count; j++) {
+        if (r.id[j] !== holder) continue;
+        kind = r.kind[j]!;
+        hold = (r.anim[j]! >>> (ANIM_ACTION_SHIFT + 3)) & 7;
+        x = r.x[j]!;
+        z = r.z[j]!;
+        yaw = r.yaw[j]!;
+        break;
+      }
+    }
+    if (kind < 0 || hold === HOLD_WIELD || !characters.creature(kind)) continue;
+    let side = kept.get(holder);
+    if (side === undefined) {
+      frameOf(r, i);
+      const to = reg.heavy[item]!.capsule.to;
+      const tx = r.x[i]! + frame[6]! * to - x, tz = r.z[i]! + frame[8]! * to - z;
+      side = tx * detCos(yaw) - tz * detSin(yaw) >= 0 ? 1 : -1;
+      kept.set(holder, side);
+    }
+    drags.set(holder, side);
+  }
+  for (const holder of kept.keys()) if (!drags.has(holder)) kept.delete(holder);
+}
+
 class HeavyLate implements FramePart {
+  private readonly sides = new Map<number, number>();
+
   step(f: AppFrame): void {
     f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters);
+    dragSides(f, this.sides, f.scene.characters.drags);
   }
 }
 
@@ -84,17 +132,19 @@ const code: HeavyCode = {
     }
     mouthIn(mouth, 1, s.own.x, s.own.y, s.own.z, s.own.yaw, at);
     let near = MOUTH_REACH;
-    let best = 0;
+    let best = 0, lifts = false;
     for (let i = 0; i < r.count; i++) {
       const item = reg.heavyItem[r.kind[i]!]!, facet = reg.heavy[item];
       if (!facet || (r.cue[i]! & CUE_HELD) !== 0) continue;
       frameOf(r, i);
-      if (nearestDrag(facet.mouth, frame, r.x[i]!, r.y[i]!, r.z[i]!, at[0]!, at[1]!, at[2]!, true) >= 0 && nearest.far <= near) {
+      const k = nearestDrag(facet.mouth, frame, r.x[i]!, r.y[i]!, r.z[i]!, at[0]!, at[1]!, at[2]!, true);
+      if (k >= 0 && nearest.far <= near) {
         near = nearest.far;
         best = item;
+        lifts = reg.wield[kind]?.item === item && k === liftPoint(facet);
       }
     }
-    return best !== 0 ? `E  ${reg.wield[kind]?.item === best ? "lift" : "drag"} the ${itemLabel(reg, best)}` : "";
+    return best !== 0 ? `E  ${lifts ? "lift" : "drag"} the ${itemLabel(reg, best)}` : "";
   },
 };
 

@@ -18,14 +18,14 @@ import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { TICK_RATE } from "../coords.ts";
-import { PI, TAU, detCos, detSin } from "../math/scalar.ts";
+import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
 import { HOLD_WIELD } from "../sim/creature-actions.ts";
 import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
-import { HUMAN } from "./human.ts";
+import { HUMAN, type Socket } from "./human.ts";
 import { Carriage } from "./carriage.ts";
 import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
@@ -1271,15 +1271,75 @@ export function rayCreature(a: CreatureAnim, st: AnimState, tick: number, bx: nu
   return zone;
 }
 
-/** Authored pose, slope-aware stride rate and spatial support shared by drawing, seats and authoritative contacts. */
-export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, world: CollisionWorld | null | undefined, x: number, y: number, z: number, yaw: number, size = 1, gait: Gait | null = null, solved: Solved = a.rig.solved, adjust: ((pose: Pose) => void) | null = null): void {
+/**
+ * Authored pose, slope-aware stride rate and spatial support shared by drawing, seats and authoritative contacts. `drag`
+ * is the side it drags a heavy thing on (dragAside), 0 for none.
+ */
+export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, world: CollisionWorld | null | undefined, x: number, y: number, z: number, yaw: number, size = 1, gait: Gait | null = null, solved: Solved = a.rig.solved, adjust: ((pose: Pose) => void) | null = null, drag = 0): void {
   const rig = a.rig;
   creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw);
   // A drawing's own turns before the pose is solved (client/core/render/impact-springs.ts); the server passes none.
   adjust?.(rig.a);
   solve(rig, rig.a, solved);
   conformCreature(rig, st, rig.a, solved, world, x, y, z, yaw, size);
+  if (drag !== 0 && !st.dead && !st.out && !st.held) dragAside(a, rig.a, solved, drag);
   if (world && !st.dead && !st.out) turnAside(rig, rig.a, solved, world, x, y, z, yaw, size);
+}
+
+/**
+ * Its snout, where it takes a thing in its mouth: its `mouth` socket, else its `bite`, else the far end of its head's
+ * capsule from the head's joint. Null for a rig with no head.
+ */
+export function snoutOf(rig: Rig): Socket | null {
+  const socket = rig.sockets.get("mouth") ?? rig.sockets.get("bite");
+  if (socket) return socket;
+  const head = rig.sections.head;
+  if (head < 0 || !(rig.capR[head]! > 0)) return null;
+  const h = head * 3, a = rig.capA, b = rig.capB;
+  const far = a[h]! * a[h]! + a[h + 1]! * a[h + 1]! + a[h + 2]! * a[h + 2]! > b[h]! * b[h]! + b[h + 1]! * b[h + 1]! + b[h + 2]! * b[h + 2]! ? a : b;
+  return { bone: head, x: far[h]!, y: far[h + 1]!, z: far[h + 2]! };
+}
+
+/** Radians a dragger's snout points aside, toward the side it drags on, from straight ahead. */
+export const DRAG_TURN = 50 * DEGREE;
+/** Radians its jaw opens on what it drags, where it has no hold clip of its own. */
+const DRAG_BITE = 12 * DEGREE;
+const dragSnout = new Float64Array(3);
+const dragTurn = new Float64Array(4);
+const dragAxis = new Float64Array(3);
+
+/**
+ * A creature that drags a heavy thing by its mouth, on its left for `side` 1 and its right for -1: its snout points
+ * DRAG_TURN that way across the ground, the turn shared along its neck and head and most near the head, and its jaw bites
+ * on the thing (its wield's hold clip, else a little open). `solved` is `pose` solved, and is solved again.
+ */
+export function dragAside(a: CreatureAnim, pose: Pose, solved: Solved, side: number): void {
+  const rig = a.rig, { neck, head, jaw } = rig.sections, snout = snoutOf(rig);
+  if (head < 0 || !snout) return;
+  boneToModel(solved, snout.bone, snout.x, snout.y, snout.z, dragSnout);
+  const h = head * 3;
+  const fx = dragSnout[0]! - solved.pos[h]!, fy = dragSnout[1]! - solved.pos[h + 1]!, fz = dragSnout[2]! - solved.pos[h + 2]!;
+  // The turn from where the clip points it, so it holds the same way whatever the clip does with its head.
+  let turn = (side > 0 ? DRAG_TURN : -DRAG_TURN) - detAtan2(fx, fz);
+  turn -= Math.floor((turn + PI) / TAU) * TAU;
+  // The jaw's hinge, across the head, found before the head turns: the head's own frame turns with it.
+  const flat = Math.sqrt(fx * fx + fz * fz);
+  if (jaw >= 0 && !a.wieldHold && flat > 1e-6) quatUnrotate(solved.rot, head * 4, fz / flat, 0, -fx / flat, dragAxis, 0);
+  const n = neck.length + 1, total = (n * (n + 1)) / 2;
+  for (let k = 0; k < n; k++) {
+    const b = k < neck.length ? neck[k]! : head, p = rig.parent[b]!;
+    // Up, in the bone's parent's frame, so it turns about the upright line whatever its parent's turn.
+    if (p >= 0) quatUnrotate(solved.rot, p * 4, 0, 1, 0, dragTurn, 0);
+    else { dragTurn[0] = 0; dragTurn[1] = 1; dragTurn[2] = 0; }
+    quatAxis(dragTurn, 0, dragTurn[0]!, dragTurn[1]!, dragTurn[2]!, (turn * (k + 1)) / total);
+    quatMul(pose.rot, b * 4, dragTurn, 0, pose.rot, b * 4);
+  }
+  if (a.wieldHold) layer(pose, a.wieldHold, 0, a.wieldBones);
+  else if (jaw >= 0 && flat > 1e-6 && fy * fy < 16 * flat * flat) {
+    quatAxis(dragTurn, 0, dragAxis[0]!, dragAxis[1]!, dragAxis[2]!, DRAG_BITE);
+    quatMul(pose.rot, jaw * 4, dragTurn, 0, pose.rot, jaw * 4);
+  }
+  solve(rig, pose, solved);
 }
 
 /** Metres short of a wall at which a head begins to turn from it, and the most its neck turns, in radians. */

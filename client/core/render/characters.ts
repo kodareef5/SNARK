@@ -442,6 +442,8 @@ class Stride extends Gait {
   shownFrame = -1;
   shownTick = Number.NaN;
   shownRigid = false;
+  /** The side its kept pose drags a heavy thing on, 0 for none. */
+  drag = 0;
   /** A creature as it was drawn with `shown`: its place in the world, yaw, size, saddle and colours (Characters.keepGhost). */
   shownX = 0;
   shownY = 0;
@@ -537,6 +539,8 @@ function turning(g: Stride): number {
 export class Characters {
   /** Directed gaze on a mounted actor, in radians relative to the saddle. */
   seatedHeadTurn = 0;
+  /** By entity, the side a creature drags a heavy thing on in its mouth (dragAside), which heavy-late.ts sets each frame. */
+  readonly drags = new Map<number, number>();
   /** The rest joints of the body hits are judged on, for the body being posed. */
   private standard: Float32Array = HUMAN.rest;
   /** The joint offsets a body on foot is posed with (look.ts lookJoints). */
@@ -1042,6 +1046,12 @@ export class Characters {
     return g.shown;
   }
 
+  /** The side creature `id` was drawn dragging a heavy thing on this frame, as drawnPlace has it; 0 for none or a stand-in. */
+  drawnDrag(id: number): number {
+    const g = this.gaits.get(id);
+    return g && g.shownFrame === this.frame && !g.shownRigid && g.shown === g.solved ? g.drag : 0;
+  }
+
   /** The exact submitted creature pose, including cached low-rate and rigid budget poses. */
   drawnPose(id: number, kind: number, tick: number): Solved | null {
     const g = this.gaits.get(id);
@@ -1230,7 +1240,8 @@ export class Characters {
       if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
     const solved = this.kept(g, rig.bones);
-    const form = kind * 4 + (c === this.puppy ? 1 : 0);
+    const drag = this.drags.get(id) ?? 0;
+    const form = (kind * 4 + (c === this.puppy ? 1 : 0)) * 3 + drag + 1;
     const aloft = st.mode === MODE_FLYER && !st.grounded;
     const breaching = c.anim.aquatic && st.mode === MODE_WALK && !st.grounded && !st.dead;
     g.kind = kind;
@@ -1240,10 +1251,12 @@ export class Characters {
         sampleClip(over.clip, over.frame, rig.a);
         solve(rig, rig.a, solved);
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
+        g.drag = 0;
       }
     } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id))) {
       const springs = this.springs;
-      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null);
+      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null, drag);
+      g.drag = drag;
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
       if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);
       g.posedGait.phase = g.phase; g.posedGait.speed = g.speed; g.posedGait.domain = creatureFootfallDomain(c.anim, st, tick);

@@ -989,6 +989,8 @@ export class GameApp {
       ["sight", this.sight],
       // A teleport's show, which widens the view a traveller has from the lock.
       ["teleports", this.teleports],
+      // Who drags a heavy thing in its mouth, before any creature is posed, the own mount first among them.
+      ["heavy", this.heavy],
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
       ["fallen", this.fallen],
@@ -1002,7 +1004,6 @@ export class GameApp {
       // The ion strikes told, handed to the scene at the render clock.
       ["ion", this.ion],
       ["mounts", this.mounts],
-      ["heavy", this.heavy],
       // The vehicles that would start, marked for a moment as they come near or are aimed at.
       ["shimmer", this.shimmer],
       ["shine", this.shine],
