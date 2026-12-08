@@ -1,4 +1,3 @@
-import { BAG, CARRIED, DETAILS, EMPTY, STORED } from "../../client/core/ui/inventory-pages.ts";
 import { placeRow } from "../../client/core/ui/choosing.ts";
 import { expect, test } from "bun:test";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
@@ -9,17 +8,16 @@ import { Chart } from "../../client/core/tactical.ts";
 import { KEY_CHAT_HISTORY, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { IMAGE_ARROW, arrowSheet } from "../../client/core/ui/arrow.ts";
 import { ConsoleState, KEY_CONSOLE_INPUT, KEY_CONSOLE_PANEL, KEY_CONSOLE_ROW, MAX_LINE } from "../../client/core/ui/console.ts";
-import { bindTextInput } from "../../client/core/ui/events.ts";
+import { MOD_SHIFT, bindTextInput } from "../../client/core/ui/events.ts";
 import { KEY_BANNER, KEY_CROSS, KEY_MARKER, KEY_SELF_ARROW, KEY_MINIMAP, KEY_READOUT, KEY_VITAL, KEY_VOICE } from "../../client/core/ui/hud.ts";
-import { K_BAR, K_INPUT, K_TEXT, canvasHeight, textWidth, wrap, type UiFrame, type UiNode } from "../../client/core/ui/nodes.ts";
+import { K_BAR, K_INPUT, K_PANEL, K_TEXT, canvasHeight, textWidth, wrap, type UiFrame, type UiNode } from "../../client/core/ui/nodes.ts";
 import { TouchPlay } from "../../client/core/touch.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { KEY_INV_PANEL, KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_INFO, KEY_INV_PANEL, KEY_MENU as KEY_ITEM_MENU, KEY_OPEN_TITLE, boxCell, itemLabel, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, KEY_MAP_ATLAS, KEY_MAP_LINE, KEY_MAP_PIN } from "../../client/core/ui/screens.ts";
 import { KEY_CHOOSE_FILTER, KEY_CHOOSE_MAP, KEY_CHOOSE_RISE, KEY_CHOOSE_TITLE, type ChoosingScreen } from "../../client/core/ui/choosing.ts";
 import { KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_ROW } from "../../client/core/ui/choosing-base.ts";
-import { RAIL_BAND } from "../../client/core/ui/rail-band.ts";
 // The tab rail is read now, not fetched part way through, so every test here lays out with it.
 import "../../client/core/ui/screen-rail.ts";
 import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_STAT, KEY_CHAR_TITLE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
@@ -93,7 +91,10 @@ function fakeSession(inv: Inventory) {
   const session = {
     airSupport: emptyAirSupport(),
     inventory: inv,
+    registry: reg,
+    tickClock: 1000,
     serverTick: 1000,
+    progress: { xp: 0, level: 1, statPoints: 0, engramPoints: 0, engrams: [] as number[], jobs: [], version: 1 },
     logVersion: 0,
     log: [] as { channel: number; text: string }[],
     state: "active",
@@ -121,10 +122,57 @@ function fullInventory(): Inventory {
   return inv;
 }
 
+/** Where node `key` is on the screen: its centre, its shelf's scroll taken off. */
+function centre(f: UiFrame, key: number): [number, number] {
+  const n = f.find(key)!;
+  return [n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), n.y + n.h / 2];
+}
+
+/** A click on node `key` where it is drawn: down and up. */
+function click(ui: Ui, session: ClientSession, key: number, button = 0, mods = 0): void {
+  ui.pointer(0, key, ...centre(ui.frame, key), button, session, 0, mods);
+  ui.pointer(1, key, ...centre(ui.frame, key), button, session, 0, mods);
+}
+
+/** A drag from node `from` that lifts, moves over node `to` and lets go there. */
+function drag(ui: Ui, session: ClientSession, from: number, to: number, mods = 0): void {
+  const [x, y] = centre(ui.frame, from), [tx, ty] = centre(ui.frame, to);
+  ui.pointer(0, from, x, y, 0, session, 0, mods);
+  ui.pointer(4, from, x, y, 0, session, 0, mods);
+  ui.pointer(2, from, tx, ty, 0, session, 0, mods);
+  ui.pointer(1, from, tx, ty, 0, session, 0, mods);
+}
+
+/** The words a frame shows, one node a line. */
+function words(f: UiFrame): string {
+  return f.nodes.slice(0, f.count).map((n) => n.text).join("\n");
+}
+
+/** The server sends a new subject with each change, and the stage reads it again. */
+function tell(session: ClientSession, change: object): void {
+  Object.assign(session, { subject: { ...session.subject!, ...change } });
+}
+
+/** Where node `n` shows on the screen, left, top, right, bottom: a shelf's node moved by its scroll and cut to its window. */
+function onScreen(f: UiFrame, n: UiNode): [number, number, number, number] {
+  if (n.shelf === 0) return [n.x, n.y, n.x + n.w, n.y + n.h];
+  const sh = f.shelves[n.shelf - 1]!, x = n.x - sh.scrollLeft;
+  return [Math.max(x, sh.x), Math.max(n.y, sh.y), Math.min(x + n.w, sh.x + sh.w), Math.min(n.y + n.h, sh.y + sh.h)];
+}
+
+/** Whether node `a` or `b` is a panel that holds the other: a panel takes the presses its own controls miss. */
+function holds(f: UiFrame, a: number, b: number): boolean {
+  const inside = (p: UiNode, q: UiNode): boolean => {
+    const [px0, py0, px1, py1] = onScreen(f, p), [qx0, qy0, qx1, qy1] = onScreen(f, q);
+    return p.kind === K_PANEL && qx0 >= px0 && qy0 >= py0 && qx1 <= px1 && qy1 <= py1;
+  };
+  return inside(f.nodes[a]!, f.nodes[b]!) || inside(f.nodes[b]!, f.nodes[a]!);
+}
+
 function overlaps(f: UiFrame, a: number, b: number): boolean {
-  const p = f.nodes[a]!;
-  const q = f.nodes[b]!;
-  return p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+  const [px0, py0, px1, py1] = onScreen(f, f.nodes[a]!), [qx0, qy0, qx1, qy1] = onScreen(f, f.nodes[b]!);
+  if (px0 >= px1 || py0 >= py1 || qx0 >= qx1 || qy0 >= qy1) return false;
+  return px0 < qx1 && qx0 < px1 && py0 < qy1 && qy0 < py1;
 }
 
 test("every screen fits every window shape: nothing off the canvas, no clipped text, no stacked controls", () => {
@@ -133,8 +181,6 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
       const ui = newUi();
       ui.registry = reg;
       ui.console.open = consoleOpen;
-      ui.screen<InventoryScreen>("inventory").open = true;
-      ui.screen<InventoryScreen>("inventory").hover = 3;
       for (let i = 0; i < 60; i++) ui.console.print(`line ${i} ` + "word ".repeat(i));
       ui.console.edit("x".repeat(200));
       for (let i = 0; i < 30; i++) ui.chat.print(TEXT_NOTICE + (i % 4), `ada: ${"W".repeat(i * 5)} and so on`, 1000);
@@ -147,81 +193,101 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
       hud.hotbar.push(...Array.from({ length: 10 }, (_, i) => ({ tint: 0x808080, label: "bow", number: String((i + 1) % 10) })));
       hud.combat.notice = "You killed a grazer, level 150";
       hud.combat.noticeAlpha = 1;
-      ui.build(aspect, hud, fakeSession(fullInventory()).session);
+      const { session } = fakeSession(fullInventory());
       const f = ui.frame;
-      expect(f.height).toBe(720);
-      expect(f.width).toBe(Math.round(720 * aspect));
-      const keys = new Set<number>();
-      for (let i = 0; i < f.count; i++) {
-        const n = f.nodes[i]!;
-        const where = `${name} console=${consoleOpen} chat=${chatOpen} key=${n.key}`;
-        expect(keys.has(n.key), where).toBe(false);
-        keys.add(n.key);
-        expect(n.x, where).toBeGreaterThanOrEqual(-0.01);
-        expect(n.y, where).toBeGreaterThanOrEqual(-0.01);
-        expect(n.x + n.w, where).toBeLessThanOrEqual(f.width + 0.01);
-        expect(n.y + n.h, where).toBeLessThanOrEqual((f.panelPage && i>=f.panelPage.start && i<f.panelPage.end ? f.panelPage.bottom : f.height) + 0.01);
-        expect(n.w, where).toBeGreaterThan(0);
-        expect(n.h, where).toBeGreaterThan(0);
-        if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), where).toBeLessThanOrEqual(n.w + 0.01);
-        if (n.kind === K_BAR) expect(n.value >= 0 && n.value <= 1, where).toBe(true);
-      }
-      for (let a = 0; a < f.count; a++) {
-        for (let b = a + 1; b < f.count; b++) {
-          const p = f.nodes[a]!;
-          const q = f.nodes[b]!;
-          if (f.panelPage && (a>=f.panelPage.start && a<f.panelPage.end)!==(b>=f.panelPage.start && b<f.panelPage.end)) continue;
-          if (p.interactive && q.interactive) expect(overlaps(f, a, b), `${name}: controls ${p.key} and ${q.key}`).toBe(false);
-          // Open screens may cover HUD text. Each screen still has to fit its own text.
-          const layer = (n: UiNode) => n.owner >= 0 && !n.inPlay ? n.owner + 2 : Number(n.key >= KEY_CONSOLE_PANEL && n.key < KEY_INV_PANEL);
-          if (p.kind === K_TEXT && q.kind === K_TEXT && layer(p) === layer(q)) {
-            expect(overlaps(f, a, b), `${name}: text ${p.key} "${p.text}" and ${q.key} "${q.text}"`).toBe(false);
+      const fits = (where: string): void => {
+        expect(f.height).toBe(720);
+        expect(f.width).toBe(Math.round(720 * aspect));
+        const keys = new Set<number>();
+        for (let i = 0; i < f.count; i++) {
+          const n = f.nodes[i]!;
+          const at = `${where} key=${n.key}`;
+          expect(keys.has(n.key), at).toBe(false);
+          keys.add(n.key);
+          expect(n.x, at).toBeGreaterThanOrEqual(-0.01);
+          expect(n.y, at).toBeGreaterThanOrEqual(-0.01);
+          // A shelf's cells run on past its window, which clips them.
+          if (n.shelf === 0) expect(n.x + n.w, at).toBeLessThanOrEqual(f.width + 0.01);
+          expect(n.y + n.h, at).toBeLessThanOrEqual((f.panelPage && i>=f.panelPage.start && i<f.panelPage.end ? f.panelPage.bottom : f.height) + 0.01);
+          expect(n.w, at).toBeGreaterThan(0);
+          expect(n.h, at).toBeGreaterThan(0);
+          if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), at).toBeLessThanOrEqual(n.w + 0.01);
+          if (n.kind === K_BAR) expect(n.value >= 0 && n.value <= 1, at).toBe(true);
+        }
+        for (let a = 0; a < f.count; a++) {
+          for (let b = a + 1; b < f.count; b++) {
+            const p = f.nodes[a]!;
+            const q = f.nodes[b]!;
+            if (f.panelPage && (a>=f.panelPage.start && a<f.panelPage.end)!==(b>=f.panelPage.start && b<f.panelPage.end)) continue;
+            if (p.interactive && q.interactive && !holds(f, a, b)) expect(overlaps(f, a, b), `${where}: controls ${p.key} and ${q.key}`).toBe(false);
+            // Open screens may cover HUD text. Each screen still has to fit its own text.
+            const layer = (n: UiNode) => n.owner >= 0 && !n.inPlay ? n.owner + 2 : Number(n.key >= KEY_CONSOLE_PANEL && n.key < KEY_INV_PANEL);
+            if (p.kind === K_TEXT && q.kind === K_TEXT && layer(p) === layer(q)) {
+              expect(overlaps(f, a, b), `${where}: text ${p.key} "${p.text}" and ${q.key} "${q.text}"`).toBe(false);
+            }
           }
         }
+      };
+      // The HUD under the console or the chat box, where the body is not played, with the inventory shut. The inventory
+      // hides the HUD, so it is checked after.
+      const where = `${name} console=${consoleOpen} chat=${chatOpen}`;
+      if (consoleOpen || chatOpen) {
+        ui.build(aspect, hud, session);
+        fits(where);
+        expect(f.find(KEY_READOUT)!.text).toContain("FPS");
+        expect(f.find(KEY_MINIMAP)).not.toBeNull();
+        expect(f.find(KEY_VITAL + 9)!.value).toBe(0.5);
+        expect(f.find(KEY_BANNER)!.text).toBe("SPECTATING");
+        const said = f.find(KEY_VOICE)!;
+        expect(textWidth(said.text, said.style), name).toBeLessThanOrEqual(said.w);
+        expect(said.y, name).toBeGreaterThanOrEqual(f.find(KEY_READOUT)!.y + f.find(KEY_READOUT)!.h);
+        expect(f.find(KEY_CONSOLE_INPUT) !== null).toBe(consoleOpen);
+        // The latest chat rows show while the box is shut, and more while it is open.
+        let rows = 0;
+        for (let i = 0; i < f.count; i++) {
+          const key = f.nodes[i]!.key;
+          if (key >= KEY_CHAT_ROW && key < KEY_CHAT_ROW + 8 || key >= KEY_CHAT_HISTORY && key < KEY_CHAT_HISTORY + 10000) rows++;
+        }
+        if (chatOpen) expect(rows, name).toBeGreaterThan(8);
+        else {
+          expect(rows, name).toBeGreaterThanOrEqual(1);
+          expect(rows, name).toBeLessThanOrEqual(6);
+        }
+        expect(f.find(KEY_CHAT_INPUT) !== null).toBe(chatOpen);
+        expect(f.find(KEY_CHAT_PANEL) !== null).toBe(chatOpen);
+        if (chatOpen) {
+          expect(f.find(KEY_CHAT_INPUT)!.text).toBe("y".repeat(MAX_CHAT_CHARS));
+          expect(f.find(KEY_CHAT_TAG)!.text).toBe("Tribe");
+        }
+        // At most 256 markers are drawn, the first the model lists: the reader's own as its arrow, after the rest, so on top.
+        const markers: number[] = [];
+        for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= KEY_MARKER && f.nodes[i]!.key < KEY_MARKER + 1000) markers.push(i);
+        expect(markers.length).toBe(255);
+        const own = f.find(KEY_SELF_ARROW)!;
+        expect(f.nodes.indexOf(own)).toBeGreaterThan(markers[254]!);
+        const map = f.find(KEY_MINIMAP)!;
+        // The arrow stands where the marker would, kept inside the map at its far boundary.
+        expect([own.x + own.w / 2, own.y + own.h / 2]).toEqual([map.x + map.w - 2, map.y + map.h - 2]);
       }
-      expect(f.find(KEY_READOUT)!.text).toContain("FPS");
-      expect(f.find(KEY_MINIMAP)).not.toBeNull();
-      // Under the inventory's tab rail the HUD stands below it.
-      if (!consoleOpen && !chatOpen) expect(f.find(KEY_MINIMAP)!.y, name).toBeGreaterThanOrEqual(f.top + RAIL_BAND / f.unit);
-      expect(f.find(KEY_VITAL + 9)!.value).toBe(0.5);
-      expect(f.find(KEY_BANNER)!.text).toBe("SPECTATING");
-      const said = f.find(KEY_VOICE)!;
-      expect(textWidth(said.text, said.style), name).toBeLessThanOrEqual(said.w);
-      expect(said.y, name).toBeGreaterThanOrEqual(f.find(KEY_READOUT)!.y + f.find(KEY_READOUT)!.h);
-      expect(f.find(KEY_CONSOLE_INPUT) !== null).toBe(consoleOpen);
-      // The latest chat rows show while the box is shut, and more while it is open.
-      let rows = 0;
-      for (let i = 0; i < f.count; i++) {
-        const key = f.nodes[i]!.key;
-        if (key >= KEY_CHAT_ROW && key < KEY_CHAT_ROW + 8 || key >= KEY_CHAT_HISTORY && key < KEY_CHAT_HISTORY + 10000) rows++;
-      }
-      if (chatOpen) expect(rows, name).toBeGreaterThan(8);
-      else {
-        expect(rows, name).toBeGreaterThanOrEqual(1);
-        expect(rows, name).toBeLessThanOrEqual(6);
-      }
-      expect(f.find(KEY_CHAT_INPUT) !== null).toBe(chatOpen);
-      expect(f.find(KEY_CHAT_PANEL) !== null).toBe(chatOpen);
-      if (chatOpen) {
-        expect(f.find(KEY_CHAT_INPUT)!.text).toBe("y".repeat(MAX_CHAT_CHARS));
-        expect(f.find(KEY_CHAT_TAG)!.text).toBe("Tribe");
-      }
-      // All forty slots are drawn, each with its count. Under the console or the chat box the inventory screen is not drawn at all.
-      expect(f.panelPage?.id === "bag").toBe(!consoleOpen && !chatOpen);
+
+      const menu = ui.screen<InventoryScreen>("inventory");
+      menu.open = true;
+      menu.hover = 3;
+      ui.build(aspect, hud, session);
+      fits(`${where} bag`);
+      // Under the console or the chat box the inventory screen is not drawn at all. Else the bag's shelf scrolls to its last slot.
+      expect(f.find(ownCell(0)) !== null).toBe(!consoleOpen && !chatOpen);
       if (!consoleOpen && !chatOpen) {
-        expect(f.find(KEY_INV_SLOT + 39 * 3)!.interactive).toBe(true);
-        expect(f.find(KEY_INV_SLOT + 39 * 3 + 2)!.text).toBe("×100");
-        expect(f.find(KEY_INV_SLOT)!.label.toLowerCase()).toContain("berry");
+        expect(f.find(ownCell(0))!.label.toLowerCase()).toContain("berry");
+        expect(f.find(ownCell(0) + 2)!.text).toBe("100");
+        expect(f.find(KEY_INV_INFO)!.text).toContain("×100");
+        const shelf = f.shelves[f.find(ownCell(0))!.shelf - 1]!;
+        shelf.scrollLeft = Math.max(0, shelf.contentW - shelf.w);
+        ui.build(aspect, hud, session);
+        fits(`${where} bag scrolled`);
+        expect(f.find(ownCell(39))!.interactive).toBe(true);
+        expect(f.find(ownCell(39) + 2)!.text).toBe("100");
       }
-      // At most 256 markers are drawn, the first the model lists: the reader's own as its arrow, after the rest, so on top.
-      const markers: number[] = [];
-      for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= KEY_MARKER && f.nodes[i]!.key < KEY_MARKER + 1000) markers.push(i);
-      expect(markers.length).toBe(255);
-      const own = f.find(KEY_SELF_ARROW)!;
-      expect(f.nodes.indexOf(own)).toBeGreaterThan(markers[254]!);
-      const map = f.find(KEY_MINIMAP)!;
-      // The arrow stands where the marker would, kept inside the map at its far boundary.
-      expect([own.x + own.w / 2, own.y + own.h / 2]).toEqual([map.x + map.w - 2, map.y + map.h - 2]);
     }
   }
 });
@@ -484,72 +550,80 @@ test("controls driving a flyer: Space toggles its jump, held every tick, C rolls
   expect(c.buttons).toBe(BTN_JUMP);
 });
 
-test("the inventory screen turns clicks into commands and never changes anything by itself", () => {
+test("the inventory screen turns clicks and drags into commands and never changes the bag by itself", () => {
   const inv = new Inventory(40);
   inv.set(0, stone, 80, 0, 0, 0);
   inv.set(5, berry, 9, 0, 0, 5000);
   const { session, sent } = fakeSession(inv);
   const ui = newUi();
   ui.registry = reg;
-  const key = (slot: number) => CARRIED + slot * 4;
+  const menu = ui.screen<InventoryScreen>("inventory");
   const decode = (bytes: Uint8Array): number[] => {
     const r = new BitReader(bytes);
-    return [r.bits(1), r.u8(), r.bits(1), r.u8(), r.u16(), r.u16()];
+    return [r.bits(1), r.varint(), r.bits(1), r.varint(), r.u16(), r.u16()];
   };
 
   // While it is closed clicks do nothing. I opens it, which frees the mouse, and the keyboard still walks.
-  ui.pointer(0, key(0), 0, 0, 0, session);
+  ui.pointer(0, ownCell(0), 0, 0, 0, session);
+  ui.pointer(1, ownCell(0), 0, 0, 0, session);
   expect(ui.key("KeyI", true, false, session)).toBe(true);
-  expect(ui.screen<InventoryScreen>("inventory").open).toBe(true);
+  expect(menu.open).toBe(true);
   expect(ui.wantsPointerLock).toBe(false);
   expect(ui.captureKeyboard).toBe(false);
   expect(ui.key("KeyW", true, false, session)).toBe(false);
 
   ui.build(16/9, fullHud(), session);
   Object.assign(session, { open: { name: "Box", inventory: new Inventory(8) } });
-  ui.build(16/9,fullHud(),session);
-  ui.pointer(0,BAG,0,0,0,session);
-  ui.pointer(0,EMPTY,0,0,0,session);
   ui.build(16/9, fullHud(), session);
 
-  // A click on a stack then on an empty slot sends one move of the whole stack, naming the item the client thinks it is moving.
-  ui.pointer(0, key(0), 0, 0, 0, session);
-  expect(ui.screen<InventoryScreen>("inventory").held).toBe(0);
+  // A click chooses a stack and sends nothing. A drag onto an empty slot sends one move of the whole stack, naming the
+  // item the client thinks it is moving.
+  click(ui, session, ownCell(0));
+  expect(menu.held).toBe(0);
   expect(sent.length).toBe(0);
-  ui.pointer(0, key(7), 0, 0, 0, session);
+  drag(ui, session, ownCell(0), ownCell(7));
   expect(sent.map((c) => c.op)).toEqual([CMD_MOVE]);
   expect(decode(sent[0]!.bytes)).toEqual([0, 0, 0, 7, 0, stone]);
-  expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
   expect(inv.count[0]).toBe(80); // the mirror waits for the server
+  ui.build(16 / 9, fullHud(), session);
+  expect(menu.held).toBe(-1);
 
-  // Middle click picks up half. Putting a stack back on its own slot cancels. An empty slot cannot be picked up.
-  ui.pointer(0, key(5), 0, 0, 1, session);
-  ui.pointer(0, key(6), 0, 0, 0, session);
+  // Shift drags half. A stack put back on its own slot moves nothing. An empty slot is neither chosen nor dragged.
+  drag(ui, session, ownCell(5), ownCell(6), MOD_SHIFT);
   expect(decode(sent[1]!.bytes)).toEqual([0, 5, 0, 6, 4, berry]);
-  ui.pointer(0, key(0), 0, 0, 0, session);
-  ui.pointer(0, key(0), 0, 0, 0, session);
-  ui.pointer(0, key(20), 0, 0, 0, session);
+  ui.build(16 / 9, fullHud(), session);
+  drag(ui, session, ownCell(7), ownCell(7));
+  click(ui, session, ownCell(20));
+  drag(ui, session, ownCell(20), ownCell(21));
   expect(sent.length).toBe(2);
-  expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
+  expect(menu.held).toBe(-1);
 
-  // Right click uses the item, and does nothing on an empty slot.
-  ui.pointer(0, key(5), 0, 0, 2, session);
-  ui.pointer(0, key(21), 0, 0, 2, session);
+  // A right click opens a small menu whose first row uses the stack. On an empty slot it opens nothing.
+  ui.build(16 / 9, fullHud(), session);
+  click(ui, session, ownCell(5), 2);
+  ui.build(16 / 9, fullHud(), session);
+  expect(ui.frame.find(KEY_ITEM_MENU + 1)?.text).toBe("Eat");
+  click(ui, session, KEY_ITEM_MENU + 1);
+  click(ui, session, ownCell(21), 2);
+  ui.build(16 / 9, fullHud(), session);
+  expect(ui.frame.find(KEY_ITEM_MENU)).toBeNull();
   expect(sent.map((c) => c.op)).toEqual([CMD_MOVE, CMD_MOVE, CMD_USE]);
   const r = new BitReader(sent[2]!.bytes);
-  expect([r.u8(), r.u16()]).toEqual([5, berry]);
+  expect([r.varint(), r.u16()]).toEqual([5, berry]);
 
-  // A held stack the server takes away is let go. Hovering describes a stack.
-  ui.pointer(0, key(5), 0, 0, 0, session);
+  // A chosen stack the server takes away is let go. Hovering describes a stack, where the move in flight shows it.
+  click(ui, session, ownCell(5));
+  expect(menu.held).toBe(5);
   inv.set(5, 0, 0, 0, 0, 0);
   ui.build(16 / 9, new HudModel(), session);
-  expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
-  ui.pointer(2, key(0), 0, 0, 0, session);
+  expect(menu.held).toBe(-1);
+  ui.pointer(2, ownCell(7), ...centre(ui.frame, ownCell(7)), 0, session);
   ui.build(16 / 9, new HudModel(), session);
-  expect(ui.frame.find(key(0))?.label).toBe("Stone");
-  expect(ui.frame.find(key(0) + 3)?.text).toBe("×80");
+  expect(ui.frame.find(ownCell(7))?.label).toBe(itemLabel(reg, stone));
+  expect(ui.frame.find(ownCell(7) + 2)?.text).toBe("80");
+  expect(ui.frame.find(KEY_INV_INFO)?.text).toContain("×80");
   expect(ui.key("Escape", true, false, session)).toBe(true);
-  expect(ui.screen<InventoryScreen>("inventory").open).toBe(false);
+  expect(menu.open).toBe(false);
   expect(ui.wantsPointerLock).toBe(true);
 });
 
@@ -1216,18 +1290,18 @@ test("the full vault scrolls and its last slot moves the authoritative stack", (
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    expect(f.panelPage?.id,name).toBe("storage");
-    expect(f.find(STORED + 349*4 + 3)?.text).toBe("×7");
-    ui.pointer(0,EMPTY,0,0,0,session);
-    ui.build(aspect,fullHud(),session);
-    expect(f.find(STORED+348*4)?.label).toBe("Empty");
-    expect(f.panelPage!.bottom).toBeGreaterThan(f.height);
-    ui.pointer(0,STORED+349*4,0,0,0,session);
-    ui.pointer(0,BAG,0,0,0,session);
-    ui.build(aspect,fullHud(),session);
-    ui.pointer(0,CARRIED,0,0,0,session);
+    expect(f.find(KEY_OPEN_TITLE)?.text, name).toBe("Vault");
+    // The vault's shelf is wider than its window, and scrolled to its end shows its last slot after an empty one.
+    const shelf = f.shelves[f.find(boxCell(0))!.shelf - 1]!;
+    expect(shelf.contentW, name).toBeGreaterThan(shelf.w);
+    expect(f.find(boxCell(349)), name).toBeNull();
+    shelf.scrollLeft = shelf.contentW - shelf.w;
+    ui.build(aspect, fullHud(), session);
+    expect(f.find(boxCell(349) + 2)?.text, name).toBe("7");
+    expect(f.find(boxCell(348))?.label, name).toBe("Empty slot");
+    drag(ui, session, boxCell(349), ownCell(1));
     const r = new BitReader(sent[0]!.bytes);
-    expect([sent[0]!.op,r.bits(1),r.varint(),r.bits(1),r.varint(),r.u16(),r.u16()]).toEqual([CMD_MOVE,1,349,0,0,0,berry]);
+    expect([sent[0]!.op, r.bits(1), r.varint(), r.bits(1), r.varint(), r.u16(), r.u16()], name).toEqual([CMD_MOVE, 1, 349, 0, 1, 0, berry]);
     expect(vault.count[349]).toBe(7);
   }
 });
@@ -1249,20 +1323,25 @@ test("a creature looked into says how its taming goes; one just tamed is asked a
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    const words = () => f.nodes.slice(0, f.count).map(n => n.text);
-    expect(f.panelPage?.id,name).toBe("tame");
-    expect(words()).toEqual(expect.arrayContaining(["Taming","40%","Effectiveness","95%","61% / 90%"]));
-    // A right click on a narcotic in it feeds it, and on a saddle puts it on (the server says whether it fits). On
-    // anything else in it, nothing happens.
-    ui.pointer(0, STORED + 2 * 4, 0, 0, 2, session);
-    ui.pointer(0, STORED + 3 * 4, 0, 0, 2, session);
-    ui.pointer(0, STORED + 4 * 4, 0, 0, 2, session);
+    expect(words(f), name).toContain("Taming 40% · effectiveness 95% · torpor 61% · food 90%");
+    // A right click on a stack in it opens a small menu and sends nothing. Its first row feeds a narcotic, puts a saddle
+    // on (the server says whether it fits), and takes anything else.
+    const first = (slot: number): string => {
+      click(ui, session, boxCell(slot), 2);
+      ui.build(aspect, fullHud(), session);
+      return f.find(KEY_ITEM_MENU + 1)!.text;
+    };
+    expect(first(2), name).toBe("Feed");
+    click(ui, session, KEY_ITEM_MENU + 1);
+    expect(first(3), name).toBe("Take");
+    expect(first(4), name).toBe("Saddle");
+    click(ui, session, KEY_ITEM_MENU + 1);
     const r = new BitReader(sent[0]!.bytes);
     const r2 = new BitReader(sent[1]!.bytes);
     expect([sent.length, sent[0]!.op, r.varint(), r.u16(), sent[1]!.op, r2.varint(), r2.u16()]).toEqual([2, CMD_FEED, 2, narcotic, CMD_FEED, 4, saddle]);
     Object.assign(session, { subject: { taming: false, owned: true, level: 42, progress: 0, te: 0.81, torpor: 0, food: 0.5, ...GROWN_ONE } });
     ui.build(aspect, fullHud(), session);
-    expect(words()).toEqual(expect.arrayContaining(["Level","42","0% / 50%"]));
+    expect(words(f), name).toContain("Level 42 · torpor 0% · food 50%");
 
     // The naming panel opens over everything and takes the keyboard.
     ui.key("Escape", true, false, session);
@@ -1342,13 +1421,13 @@ test("a creature of one's own, looked into, is told to follow or stay, to change
     ui.pointer(0, KEY_OPEN_LEVEL + 5, 0, 0, 0, session);
     expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_FOLLOW], [CMD_ORDER, 77, ORDER_STANCE + 2], [CMD_ORDER, 77, ORDER_LEVEL + 6]]);
     // While it follows, the button offers the other order. With no levels to spend there are no level buttons.
-    Object.assign(subject, { following: true, points: 0, stance: 2 });
+    tell(session, { following: true, points: 0, stance: 2 });
     ui.build(aspect, fullHud(), session);
     expect([f.find(KEY_OPEN_ORDER)!.text, f.find(KEY_OPEN_ORDER + 1)!.text, f.find(KEY_OPEN_LEVEL)]).toEqual(["Stay", "Aggressive", null]);
     ui.pointer(0, KEY_OPEN_ORDER, 0, 0, 0, session);
     expect(sent[3]!.bytes[4]).toBe(ORDER_STAY);
     // A wild creature being tamed has none of these.
-    Object.assign(subject, { owned: false, taming: true });
+    tell(session, { owned: false, taming: true });
     ui.build(aspect, fullHud(), session);
     expect(f.find(KEY_OPEN_ORDER)).toBeNull();
   }
@@ -1364,35 +1443,31 @@ test("one that breeds says its sex and how its mating goes, and has a button for
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    ui.pointer(0,DETAILS,0,0,0,session);
-    ui.build(aspect,fullHud(),session);
-    const said = () => f.nodes.slice(0,f.count).map(n=>n.text);
-    expect(f.panelPage?.id,name).toBe("breeding");
-    expect(said()).toEqual(expect.arrayContaining(["Female","Adult · 100%","0% / 70%"]));
-    // Saddled and able to mate, it has five buttons in its row.
-    expect([f.find(KEY_OPEN_MATE)!.text, f.find(KEY_OPEN_UNSADDLE) !== null], name).toEqual(["Enable mating", true]);
+    expect(words(f), name).toContain("Level 12 · female · torpor 0% · food 70%");
+    // Saddled and able to mate, it has a button for each.
+    expect([f.find(KEY_OPEN_MATE)!.text, f.find(KEY_OPEN_UNSADDLE) !== null], name).toEqual(["Mating off", true]);
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
       if (!n.interactive) continue;
-      expect(n.x + n.w, `${name} ${n.key}`).toBeLessThanOrEqual(f.width + 0.01);
+      if (n.shelf === 0) expect(n.x + n.w, `${name} ${n.key}`).toBeLessThanOrEqual(f.width + 0.01);
       if (n.key === KEY_OPEN_MATE || n.key === KEY_OPEN_UNSADDLE || n.key === KEY_OPEN_ORDER || n.key === KEY_OPEN_ORDER + 1) expect(textWidth(n.text, n.style), `${name} ${n.key} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
-      for (let j = i + 1; j < f.count; j++) if (f.nodes[j]!.interactive) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
+      for (let j = i + 1; j < f.count; j++) if (f.nodes[j]!.interactive && !holds(f, i, j)) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
     }
     // A press sends ORDER_MATE. Once the subject says it is mating the button says so, and a second press sends ORDER_UNMATE.
     ui.pointer(0, KEY_OPEN_MATE, 0, 0, 0, session);
-    Object.assign(subject, { mating: true, mate: 0.43 });
+    tell(session, { mating: true, mate: 0.43 });
     ui.build(aspect, fullHud(), session);
-    expect(f.find(KEY_OPEN_MATE)!.text,name).toBe("Disable mating");
-    expect(said()).toContain("43%");
+    expect(f.find(KEY_OPEN_MATE)!.text,name).toBe("Mating on");
+    expect(words(f), name).toContain("Mating 43%");
     ui.pointer(0, KEY_OPEN_MATE, 0, 0, 0, session);
     expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_MATE], [CMD_ORDER, 77, ORDER_UNMATE]]);
     // After an egg she rests, and the line says for how long.
-    Object.assign(subject, { mate: 0, wait: 5 * 3600 + 12 * 60 });
+    tell(session, { mate: 0, wait: 5 * 3600 + 12 * 60 });
     ui.build(aspect, fullHud(), session);
-    expect(said(), name).toContain("Ready in 5h 12m");
-    Object.assign(subject, { saddled: false, mating: false, female: false, stage: 1, maturity: 0.34, wait: 0 });
+    expect(words(f), name).toContain("Rests 5h 12m");
+    tell(session, { saddled: false, mating: false, female: false, stage: 1, maturity: 0.34, wait: 0 });
     ui.build(aspect, fullHud(), session);
-    expect(said(),name).toContain("Juvenile · 34%");
+    expect(words(f), name).toContain("juvenile 34%");
     expect([f.find(KEY_OPEN_MATE),f.find(KEY_OPEN_ORDER)!.text]).toEqual([null,"Follow"]);
 
     ui.key("Escape", true, false, session);

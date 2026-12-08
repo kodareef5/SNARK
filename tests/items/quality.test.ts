@@ -6,8 +6,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
-import { InventoryScreen, KEY_INV_CRAFT, KEY_INV_INFO, KEY_INV_SLOT } from "../../client/core/ui/inventory.ts";
-import { UiFrame } from "../../client/core/ui/nodes.ts";
+import { ACT_USE, InventoryScreen, KEY_INV_INFO, KEY_SEAM_ACT, boxCell, ownCell } from "../../client/core/ui/inventory.ts";
+import { WORK_STORE } from "../../client/core/ui/station-work.ts";
+import { S_SLOT_HELD } from "../../client/core/ui/style.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def, LootDef, SpeciesDef } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
@@ -18,6 +19,7 @@ import { writeNew } from "../../shared/net/place.ts";
 import { FLAG_BLUEPRINT, QUALITY_CRAFT_XP, type Inventory } from "../../shared/sim/items.ts";
 import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { builder } from "../fixtures/build.ts";
+import { MenuDriver } from "../fixtures/item-menu.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -88,27 +90,27 @@ test("give makes stacks at a quality and blueprints, which stack only with their
   h.run(200);
   expect(slots(s.inventory!)).toEqual(slots(inv));
 
-  // The inventory marks it and names it, and a picked-up blueprint has a Craft button.
+  // The item menu marks it and names it; a chosen blueprint's Use is Craft, and E over it crafts too.
   const screen = new InventoryScreen();
   screen.open = true;
-  const f = new UiFrame();
-  f.begin(16 / 9);
-  screen.press(2, KEY_INV_SLOT + free * 3, 0, s);
-  screen.draw(f, s, reg, null);
-  expect(f.find(KEY_INV_SLOT + free * 3 + 2)?.text).toBe("BP");
-  expect(f.find(KEY_INV_INFO)?.text).toBe("journeyman hatchet blueprint: 4 flint, 4 wood, 37 thatch");
-  expect(f.find(KEY_INV_SLOT + free * 3)?.tint).not.toBe(-1);
-  expect(f.find(KEY_INV_CRAFT)).toBeNull();
-  screen.press(0, KEY_INV_SLOT + free * 3, 0, s);
-  f.begin(16 / 9);
-  screen.draw(f, s, reg, null);
-  expect(f.find(KEY_INV_CRAFT)?.text).toBe("Craft");
-  // Without the ingredients the server refuses it.
-  let code = -1;
-  s.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  screen.press(0, KEY_INV_CRAFT, 0, s);
+  const d = new MenuDriver(s, reg, screen).build().hover(ownCell(free)).build();
+  expect(d.node(ownCell(free) + 2)?.text).toBe("BP");
+  expect(d.node(KEY_INV_INFO)?.text).toBe("journeyman hatchet blueprint: 4 flint, 4 wood, 37 thatch");
+  expect(d.node(ownCell(free))?.style).toBe(S_SLOT_HELD);
+  expect(d.node(KEY_SEAM_ACT + ACT_USE)).toBeNull();
+  d.click(ownCell(free)).build();
+  expect(d.node(KEY_SEAM_ACT + ACT_USE)?.text).toBe("Craft");
+  // Without the ingredients the menu says so and sends nothing; the server refuses it all the same.
+  const codes: number[] = [];
+  s.onResult = (seq, c) => void (seq !== 0 && codes.push(c));
+  d.press(KEY_SEAM_ACT + ACT_USE);
   h.run(150);
-  expect(code).toBe(RESULT_SHORT);
+  expect(d.build().node(KEY_INV_INFO)?.label).toBe("Not enough materials.");
+  d.hover(ownCell(free));
+  expect(d.key("KeyE")).toBe(true);
+  h.run(150);
+  expect(codes).toEqual([]);
+  expect(fromBlueprint(h, s, BOX_SELF, free, 1)).toBe(RESULT_SHORT);
   expect(items.audit()).toEqual([]);
 });
 
@@ -191,7 +193,20 @@ test("at a station a blueprint lies in the station, makes its item there with no
   h.run(200);
   // The open box reaches the client with its flags.
   expect(slots(ada.open!.inventory)).toEqual(slots(box));
-  // A hatchet is made in the hands, never at the mortar.
+  // A hatchet is made in the hands, never at the mortar: the menu's Craft on its blueprint in the station's box, or E
+  // over it, says so and sends nothing; the server refuses it all the same.
+  const menu = new MenuDriver(ada, ada.registry, new InventoryScreen()).build().press(WORK_STORE).build();
+  const codes: number[] = [];
+  ada.onResult = (seq, c) => void (seq !== 0 && codes.push(c));
+  menu.click(boxCell(1)).build();
+  expect(menu.node(KEY_SEAM_ACT + ACT_USE)?.text).toBe("Craft");
+  menu.press(KEY_SEAM_ACT + ACT_USE);
+  h.run(150);
+  expect(menu.build().node(KEY_INV_INFO)?.label).toBe("That is made by hand, from the bag.");
+  menu.hover(boxCell(1));
+  menu.key("KeyE");
+  h.run(150);
+  expect(codes).toEqual([]);
   expect(fromBlueprint(h, ada, BOX_OPEN, 1, 1)).toBe(RESULT_INVALID);
   // ada knows no sparkpowder engram (level 6), and the blueprint makes it all the same, from the mortar's flint and stone.
   expect(fromBlueprint(h, ada, BOX_OPEN, 0, 3)).toBe(RESULT_OK);

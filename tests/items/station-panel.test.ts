@@ -1,12 +1,13 @@
 import { StationWork, WORK_COUNT, WORK_CRAFT, WORK_STORE } from "../../client/core/ui/station-work.ts";
-import { TakeAll } from "../../client/core/ui/take-all.ts";
+import { Transfer } from "../../client/core/ui/transfer.ts";
 // The station panel (planning/reference/stations-plan.md, M9 and S4): its fire's line and button, lanes, a paused job, the
-// recipes in pages with make 1, 5, 10 and all and what each lacks, the blueprints in the station, and its place beside the
-// inventory on every window shape, alone on a phone's. Built on a test pack's lit station, as the forge and fabricator will be.
+// recipes in pages with make 1, 5, 10 and all and what each lacks, the blueprints in the station; and the station's page
+// and its storage in the item menu on every window shape. Built on a test pack's lit station, as the forge and fabricator
+// will be.
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
-import { InventoryScreen, KEY_INV_PANEL, KEY_OPEN_PANEL } from "../../client/core/ui/inventory.ts";
-import { K_TEXT, UiFrame, textWidth } from "../../client/core/ui/nodes.ts";
+import { InventoryScreen, KEY_INV_PANEL, KEY_OPEN_PANEL, boxCell } from "../../client/core/ui/inventory.ts";
+import { K_PANEL, K_TEXT, UiFrame, textWidth } from "../../client/core/ui/nodes.ts";
 import {
   KEY_STATION_FIRE,
   KEY_STATION_JOB,
@@ -14,14 +15,11 @@ import {
   KEY_STATION_LIGHT,
   KEY_STATION_NONE,
   KEY_STATION_PAGE,
-  KEY_STATION_PANEL,
   KEY_STATION_RECIPE,
-  KEY_STATION_SLOTS,
   KEY_STATION_VIEW,
   MAKE_COUNTS,
   RECIPE_KEYS,
   RECIPE_MAKE,
-  RECIPE_PICTURE,
   RECIPE_STATUS,
   StationPanel,
   clockWords,
@@ -36,10 +34,12 @@ import * as P from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, Inventory, blueprintCost } from "../../shared/sim/items.ts";
 import { NO_PIN, STRUCT_LIGHT, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { flatGround } from "../fixtures/arena.ts";
+import { MenuDriver } from "../fixtures/item-menu.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
-const ASPECTS: [string, number][] = [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]];
+/** Windows in CSS pixels. */
+const WINDOWS: [string, number, number][] = [["4:3", 1200, 900], ["16:9", 1600, 900], ["21:9", 2100, 900], ["phone upright", 390, 844]];
 
 /**
  * A test oven that lights, burning only sparkpowder 2 s a piece (S0's), and what is made at it: a loaf, a cake that needs
@@ -259,57 +259,49 @@ test("recipes come in pages of twelve, blueprints in the station first, and a bl
   expect(panel.page).toBe(0);
 });
 
-test("on every window shape the panel sits beside the inventory or, on a phone's, alone in its place: nothing off the canvas, no clipped text, no stacked controls", () => {
+test("on every window shape the station's page fits; Storage shows its box over the bag, and Craft goes back", () => {
   const slots = new Inventory(30);
   for (let s = 0; s < 30; s++) slots.set(s, s % 2 ? id(reg, "berry") : id(reg, "stone"), 100, 0, 0, 0);
   slots.set(29, id(reg, dish(3)), 1, 5, 0, 0, FLAG_BLUEPRINT);
   const eight = Array.from({ length: 8 }, (_, k) => ({ item: id(reg, dish(k)), left: 255, doneAt: k === 0 ? 0 : 0, rest: k === 0 ? 99999 * TICK_RATE : 0 }));
   const lanes = Array.from({ length: 8 }, (_, k) => ({ item: crumb, doneAt: k % 2 ? 0 : 99999 * TICK_RATE }));
-  for (const [name, aspect] of ASPECTS) {
+  for (const [name, width, height] of WINDOWS) {
     for (const icons of [false, true]) {
       const { session } = standIn(reg, slots, { kind: lit, out: 99999 * TICK_RATE, lanes, jobs: eight });
-      const screen = new InventoryScreen();
       const check = (f: UiFrame, where: string): void => {
         const keys = new Set<number>();
-        const panel = f.find(KEY_STATION_PANEL)!;
         for (let i = 0; i < f.count; i++) {
           const n = f.nodes[i]!;
           const at = `${where} key=${n.key} "${n.text}"`;
           expect(keys.has(n.key), at).toBe(false);
           keys.add(n.key);
-          expect(n.x >= -0.01 && n.y >= -0.01 && n.x + n.w <= f.width + 0.01 && n.y + n.h <= f.height + 0.01, at).toBe(true);
           if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), at).toBeLessThanOrEqual(n.w + 0.01);
-          // The panel's nodes lie inside it, and its keys are its own: 2600 to 2799.
-          if (n.key > KEY_STATION_PANEL && n.key < 2800 && n.key !== KEY_STATION_VIEW) expect(n.x >= panel.x && n.y >= panel.y && n.x + n.w <= panel.x + panel.w + 0.01 && n.y + n.h <= panel.y + panel.h + 0.01, at).toBe(true);
+          // A shelf's cells scroll: those out of its window are drawn past it, and a cell's count lies on its picture.
+          if (n.shelf > 0) continue;
+          expect(n.x >= -0.01 && n.y >= -0.01 && n.x + n.w <= f.width + 0.01 && n.y + n.h <= f.height + 0.01, at).toBe(true);
           for (let j = i + 1; j < f.count; j++) {
             const q = f.nodes[j]!;
+            if (q.shelf > 0) continue;
             const over = n.x < q.x + q.w && q.x < n.x + n.w && n.y < q.y + q.h && q.y < n.y + n.h;
-            if (n.interactive && q.interactive) expect(over, `${at} and ${q.key}`).toBe(false);
-            if (n.kind === K_TEXT && q.kind === K_TEXT) expect(over, `${at} and ${q.key} "${q.text}"`).toBe(false);
+            // A panel under its controls takes the presses that miss them.
+            if (n.interactive && q.interactive && n.kind !== K_PANEL && q.kind !== K_PANEL) expect(over, `${at} and ${q.key}`).toBe(false);
           }
         }
       };
-      const f = new UiFrame();
-      if (icons) f.icons = { place: (n) => ((n.image = 1), true) };
+      const screen = new InventoryScreen();
       screen.open = true;
-      f.begin(aspect);
-      screen.draw(f, session, reg, null);
-      check(f, `${name} icons=${icons}`);
-      // The panel shows a page of twelve where the canvas has room for it, with the pager under it.
-      const phone = aspect < 1;
-      expect([f.find(KEY_OPEN_PANEL) !== null, f.find(KEY_STATION_PANEL) !== null, f.find(KEY_STATION_VIEW) !== null], name).toEqual([true, !phone, phone]);
-      if (!phone) expect([f.find(row(0)) !== null, f.find(KEY_STATION_PAGE + 2)!.interactive, f.find(KEY_STATION_PANEL)!.x >= f.find(KEY_OPEN_PANEL)!.x + f.find(KEY_OPEN_PANEL)!.w], name).toEqual([true, true, true]);
-      if (!phone) continue;
-      // On a phone the button shows the panel alone, in the inventory's place, and its own button goes back to the slots.
-      screen.press(0, KEY_STATION_VIEW, 0, session);
-      f.begin(aspect);
-      screen.draw(f, session, reg, null);
-      check(f, `${name} alone icons=${icons}`);
-      expect([f.find(KEY_OPEN_PANEL), f.find(KEY_INV_PANEL), f.find(KEY_STATION_PANEL) !== null, f.find(row(0)) !== null, icons === (f.find(row(0, RECIPE_PICTURE)) !== null)]).toEqual([null, null, true, true, true]);
-      screen.press(0, KEY_STATION_SLOTS, 0, session);
-      f.begin(aspect);
-      screen.draw(f, session, reg, null);
-      expect([f.find(KEY_OPEN_PANEL) !== null, f.find(KEY_STATION_PANEL)]).toEqual([true, null]);
+      const d = new MenuDriver(session, reg, screen, { width, height });
+      if (icons) d.f.icons = { place: (n) => ((n.image = 1), true) };
+      const where = `${name} icons=${icons}`;
+      // The station's page comes first, alone, with no shelves: a page that scrolls (client/shell/panel-page.ts).
+      d.build();
+      expect([d.node(KEY_OPEN_PANEL), d.node(KEY_INV_PANEL), d.node(WORK_STORE)?.interactive, d.f.panelPage !== null], where).toEqual([null, null, true, true]);
+      // Storage: the station's slots on the box shelf over the bag, and the box mouth's Craft chip.
+      d.press(WORK_STORE).build();
+      check(d.f, `${where} storage`);
+      expect([d.node(KEY_OPEN_PANEL) !== null, d.node(KEY_INV_PANEL) !== null, d.node(boxCell(0))?.label, d.node(KEY_STATION_VIEW)?.text], where).toEqual([true, true, "stone", "Craft"]);
+      d.press(KEY_STATION_VIEW).build();
+      expect([d.node(KEY_OPEN_PANEL), d.node(WORK_STORE) !== null], where).toEqual([null, true]);
     }
   }
 });
@@ -341,15 +333,16 @@ test("through the server: the panel's button lights the oven and its line change
     s.command(P.CMD_STRUCT, (w: BitWriter) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)));
     h.run(300);
     expect([code, s.station?.kind, s.station?.ref]).toEqual([P.RESULT_OK, unlit, ref]);
-    const screen = new InventoryScreen();
+    const panel = new StationPanel();
     const f = new UiFrame();
     const build = (): UiFrame => {
       f.begin(16 / 9);
-      screen.draw(f, s, s.registry, null);
+      panel.build(f, s, s.registry, 860, 80);
       return f;
     };
+    const press = (key: number): boolean => panel.click(key, s, s.registry);
     expect([text(build(), KEY_STATION_FIRE), text(f, KEY_STATION_LIGHT)]).toEqual(["out", "Light"]);
-    screen.press(0, KEY_STATION_LIGHT, 0, s);
+    press(KEY_STATION_LIGHT);
     h.run(300);
     // Lit: the oven is its burning kind, and two pieces of 2 s each burn until 4 s after it was lit.
     expect([code, s.station!.kind, rec.kind, s.station!.out]).toEqual([P.RESULT_OK, lit, lit, rec.fire!.out]);
@@ -357,13 +350,13 @@ test("through the server: the panel's button lights the oven and its line change
     expect(text(f, KEY_STATION_LIGHT)).toBe("Put out");
     // The blueprint (apprentice: 3 berries a loaf) is the first row, then the loaf (2 berries): 4 of them from 9 berries.
     expect([text(f, row(0)), text(f, row(1)), text(f, row(1, RECIPE_STATUS))]).toEqual([`apprentice loaf blueprint: ${blueprintCost(2, 2)} berry`, "loaf: 2 berry", "can make 4"]);
-    screen.press(0, row(1, RECIPE_MAKE), 0, s);
+    press(row(1, RECIPE_MAKE));
     h.run(300);
     expect([code, rec.jobs.map((j) => [j.item, j.left, j.bp]), text(build(), KEY_STATION_JOB)]).toEqual([P.RESULT_OK, [[loaf, 1, undefined]], text(f, KEY_STATION_JOB)]);
     h.run(1500);
     // While it burns, the fire makes crumbs by itself from the berries in it, 3 a second (S1's lanes), so it is given more.
     h.host.items.mint(rec, id(reg, "berry"), 9);
-    screen.press(0, row(0, RECIPE_MAKE), 0, s);
+    press(row(0, RECIPE_MAKE));
     h.run(300);
     expect([code, rec.jobs.map((j) => [j.item, j.bp])]).toEqual([P.RESULT_OK, [[loaf, 2]]]);
     h.run(2000);
@@ -397,20 +390,21 @@ test("on S2's fabricator: off with no gasoline the button is greyed; turned on f
     s.onResult = (seq, c) => void (seq !== 0 && (code = c));
     s.command(P.CMD_STRUCT, (w: BitWriter) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)));
     h.run(300);
-    const screen = new InventoryScreen();
+    const panel = new StationPanel();
     const f = new UiFrame();
     const build = (): UiFrame => {
       f.begin(16 / 9);
-      screen.draw(f, s, s.registry, null);
+      panel.build(f, s, s.registry, 860, 80);
       return f;
     };
+    const press = (key: number): boolean => panel.click(key, s, s.registry);
     const rowOf = (item: number): number => {
       for (let n = 0; n < 12; n++) if (f.find(row(n))?.text.startsWith(`${(s.registry.defs[item] as { label?: string }).label}:`)) return n;
       return -1;
     };
     build();
     while (rowOf(polymer) < 0 && f.find(KEY_STATION_PAGE + 2)?.interactive) {
-      screen.press(0, KEY_STATION_PAGE + 2, 0, s);
+      press(KEY_STATION_PAGE + 2);
       build();
     }
     const p = rowOf(polymer);
@@ -420,14 +414,14 @@ test("on S2's fabricator: off with no gasoline the button is greyed; turned on f
     h.run(300);
     build();
     expect(f.find(KEY_STATION_LIGHT)!.interactive).toBe(true);
-    screen.press(0, KEY_STATION_LIGHT, 0, s);
+    press(KEY_STATION_LIGHT);
     h.run(300);
     build();
     expect([code, s.station!.kind, text(f, KEY_STATION_LIGHT), text(f, row(p, RECIPE_STATUS))]).toEqual([P.RESULT_OK, on, "Turn off", "can make 2"]);
     expect(text(f, KEY_STATION_FIRE)).toMatch(/^burns for 1[45]:\d\d$/);
     // One polymer asked for, and turned off in the same moment: the unit pauses with its 2 s left, and the gasoline is lost.
-    screen.press(0, row(p, RECIPE_MAKE), 0, s);
-    screen.press(0, KEY_STATION_LIGHT, 0, s);
+    press(row(p, RECIPE_MAKE));
+    press(KEY_STATION_LIGHT);
     h.run(300);
     build();
     expect([s.station!.kind, rec.inv!.total(id(core, "gasoline")), text(f, KEY_STATION_FIRE), text(f, KEY_STATION_JOB)]).toEqual([off, 0, "off: no gasoline in it", "making polymer x1: needs fuel, 2 s left"]);
@@ -441,7 +435,7 @@ test("the station card queues a learned batch and names missing supplies", () =>
   const slots = new Inventory(12), ingredients = id(reg, "berry");
   slots.set(0, ingredients, 14, 0, 0, 0);
   const { session, sent } = standIn(reg, slots);
-  const work = new StationWork(), panel = new StationPanel(), taking = new TakeAll();
+  const work = new StationWork(), panel = new StationPanel(), taking = new Transfer();
   const f = new UiFrame(), rows = () => panel.rows(session, reg);
   const build = () => {
     f.begin(16 / 9);
@@ -479,7 +473,7 @@ test("an expanded list keeps Queue beside the chosen recipe on every screen", ()
   slots.set(1, id(reg, "fiber"), 100, 0, 0, 0);
   const known = Array.from({ length: 27 }, (_, k) => dish(k).replace("test:", "test:engram-"));
   const { session, sent } = standIn(reg, slots, {}, known);
-  const work = new StationWork(), panel = new StationPanel(), taking = new TakeAll();
+  const work = new StationWork(), panel = new StationPanel(), taking = new Transfer();
   const f = new UiFrame(), rows = () => panel.rows(session, reg);
   const click = (key: number) => work.click(key, session, reg, taking, rows);
   const build = (width: number) => {

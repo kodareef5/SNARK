@@ -1,10 +1,9 @@
-import { PACK_ARRANGE, PACK_SEARCH, PACK_TRANSFER } from "../../client/core/ui/survivor-pack.ts";
 import { expect, test } from "bun:test";
 import { App, MEASURED_VOLUME } from "../../client/core/app.ts";
 import { KEY_CONSOLE_INPUT, KEY_CONSOLE_ROW } from "../../client/core/ui/console.ts";
 import { KEY_CHAT_INPUT, KEY_CHAT_ROW, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { KEY_BANNER, KEY_CROSS, KEY_PROMPT, KEY_READOUT, KEY_STATUS, KEY_TALKER, KEY_VITAL, KEY_VOICE } from "../../client/core/ui/hud.ts";
-import { KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { ACT_MOVE, KEY_BAG_SEARCH, KEY_MENU as KEY_ITEM_MENU, KEY_SEAM_ACT, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { KEY_SETTINGS_MIC, KEY_SETTINGS_TAB } from "../../client/core/ui/settings.ts";
 import { KEY_MENU_OPEN, KEY_MENU_RESUME } from "../../client/core/ui/menu.ts";
 import { BTN_JUMP, BTN_MELEE } from "../../shared/sim/character.ts";
@@ -20,6 +19,18 @@ const pack = parsePack(corePackBytes());
 /** A whole client on the harness's virtual clock. */
 function client(h: Harness, name: string): App {
   return new App(h.join(name, { latencyMs: 20 }, { manual: true }), h.reg, pack);
+}
+
+/** Where node `key` is on the screen: its centre, its shelf's scroll taken off. */
+function at(app: App, key: number): [number, number] {
+  const f = app.ui.frame, n = f.find(key)!;
+  return [n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), n.y + n.h / 2];
+}
+
+/** A click on node `key`: down and up where it is drawn, with button `button`. */
+function click(app: App, key: number, button = 0): void {
+  app.pointer(0, key, ...at(app, key), button);
+  app.pointer(1, key, ...at(app, key), button);
 }
 
 function consoleRows(app: App): string[] {
@@ -185,26 +196,30 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
 
   app.key("KeyI", true);
   run(50);
-  const slot = (s: number) => KEY_INV_SLOT + s * 3;
-  expect(app.ui.frame.panelPage?.id).toBe("bag");
-  expect(app.ui.frame.find(slot(0) + 2)!.text).toBe("×100");
-  expect(app.ui.frame.find(slot(1) + 2)!.text).toBe("×50");
-  app.pointer(0, slot(1), 0, 0, 0);
-  app.pointer(0, PACK_ARRANGE, 0, 0, 0); run(50);
-  app.pointer(0, slot(9), 0, 0, 0);
+  expect(app.ui.screen<InventoryScreen>("inventory").open).toBe(true);
+  expect(app.ui.frame.find(ownCell(0) + 2)!.text).toBe("100");
+  expect(app.ui.frame.find(ownCell(1) + 2)!.text).toBe("50");
+  // A drag from slot 1 to slot 9.
+  app.pointer(0, ownCell(1), ...at(app, ownCell(1)), 0);
+  app.pointer(4, ownCell(1), ...at(app, ownCell(1)), 0);
+  app.pointer(2, ownCell(1), ...at(app, ownCell(9)), 0);
+  app.pointer(1, ownCell(1), ...at(app, ownCell(9)), 0);
   run(300);
   expect(inv.count[9]).toBe(50);
   expect(inv.item[1]).toBe(0);
-  expect(app.ui.frame.find(slot(9) + 2)!.text).toBe("×50");
-  expect(app.ui.frame.find(slot(1) + 2)).toBeNull();
-  // Eat a berry with a right click.
+  expect(app.ui.frame.find(ownCell(9) + 2)!.text).toBe("50");
+  expect(app.ui.frame.find(ownCell(1) + 2)).toBeNull();
+  // Eat a berry from the menu a right click opens.
   const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!);
   const food = h.host.survival.value(rec, V_FOOD);
-  app.pointer(0, slot(berries), 0, 0, 2);
+  click(app, ownCell(berries), 2);
+  run(50);
+  expect(app.ui.frame.find(KEY_ITEM_MENU + 1)!.text).toBe("Eat");
+  click(app, KEY_ITEM_MENU + 1);
   run(300);
   expect(inv.count[berries]).toBe(4);
   expect(h.host.survival.value(rec, V_FOOD)).toBeGreaterThan(food + 1.4);
-  expect(app.ui.frame.find(slot(berries) + 2)!.text).toBe("×4");
+  expect(app.ui.frame.find(ownCell(berries) + 2)!.text).toBe("4");
   // The open inventory screen leaves the keyboard to the body.
   const z = h.world.ents.z[h.ent(app.session)]!;
   app.key("KeyW", true);
@@ -213,16 +228,18 @@ test("the inventory screen moves and eats through the server, and the HUD bars a
   expect(h.host.items.audit()).toEqual([]);
 });
 
-test("Pack search and hotbar transfer use the selected server stack", () => {
+test("the bag's search and the seam's To hotbar move the chosen server stack", () => {
   const h = new Harness({}, 1, 60, {dev:true}), app = client(h,"pack-transfer");
   const run = () => h.run(300, now => app.frame(now, 390, 844));
   run(); app.session.text("enablecheats"); run(); app.session.text("give fiber 8"); run();
   app.key("KeyI", true); run();
-  app.textInput(PACK_SEARCH, "fiber"); run();
+  app.textInput(KEY_BAG_SEARCH, "fiber"); run();
   const own = app.session.inventory!, kind = h.reg.index.get("core:fiber")!;
   const slot = own.item.indexOf(kind);
-  expect(app.ui.frame.find(KEY_INV_SLOT+slot*3)?.interactive).toBe(true);
-  app.pointer(0, PACK_TRANSFER, 0, 0, 0); run();
+  expect(app.ui.frame.find(ownCell(slot))?.interactive).toBe(true);
+  click(app, ownCell(slot)); run();
+  expect(app.ui.frame.find(KEY_SEAM_ACT + ACT_MOVE)?.text).toBe("To hotbar");
+  click(app, KEY_SEAM_ACT + ACT_MOVE); run();
   expect(own.item[slot]).toBe(0);
   expect(own.item.slice(own.hotbar,own.hotbar+10).includes(kind)).toBe(true);
 });

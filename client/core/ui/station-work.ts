@@ -9,7 +9,7 @@ import type { ClientSession } from "../session.ts";
 import { itemLabel } from "./item-words.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
-import type { TakeAll } from "./take-all.ts";
+import type { Transfer } from "./transfer.ts";
 import { fitText, K_PANEL, type UiFrame } from "./nodes.ts";
 import { S_HUD_HIT, S_LABEL, S_PANEL } from "./style.ts";
 
@@ -394,7 +394,7 @@ export class StationWork {
     f.panelPage!.visit = box;
   }
 
-  click(key: number, session: ClientSession, reg: Registry, taking: TakeAll, rows: () => StationRow[]): boolean {
+  click(key: number, session: ClientSession, reg: Registry, taking: Transfer, rows: () => StationRow[]): boolean {
     const box = session.open,
       station = session.station;
     if (!box || !station || box !== this.box) return false;

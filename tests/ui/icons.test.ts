@@ -1,6 +1,7 @@
 // Inventory pictures: drawn headless from a mesh, laid out in sheets the manifest lists, and shown in the bag, the hotbar
-// and the crafting list where an item has one, its swatch where it has none. Only a code-made pick is drawn here: every
-// real picture is drawn by `bun run build` and looked at with `bun run icons`.
+// and the crafting list where an item has one, its name or swatch where it has none. Only a code-made pick is drawn here:
+// every real picture is drawn by `bun run build` and looked at with `bun run icons`. The field's own sheets name their
+// pictures before the catalogue's.
 
 import { expect, test } from "bun:test";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
@@ -11,8 +12,9 @@ import { HudModel, fillHotbar } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { KEY_CHAR_ENGRAM_PICTURE, KEY_CHAR_RECIPE_PICTURE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_MAKE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
-import { KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
-import { K_IMAGE, K_PANEL } from "../../client/core/ui/nodes.ts";
+import { FIELD_EQUIPMENT, FIELD_ICONS, FIELD_TOUCH, installFieldIcons } from "../../client/core/ui/field-icons.ts";
+import { itemLabel, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { K_IMAGE, K_PANEL, K_TEXT, UiFrame } from "../../client/core/ui/nodes.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import type { EngramDef, ItemDef } from "../../shared/content/defs.ts";
 import { ICONS_A_SHEET, ICON_SIZE } from "../../shared/pack/icons.ts";
@@ -156,25 +158,28 @@ test("the bag, the hotbar and the crafting list show an item's picture where it 
   inv.set(inv.hotbar + 1, id("core:stone"), 30, 0, 0, 0);
   const engrams = reg.defs.flatMap((d, k) => (d?.type === "engram" ? [k] : []));
   const session = { airSupport: emptyAirSupport(), inventory: inv, held: 0, tamed: [], serverTick: 1000, logVersion: 0, log: [], globalChat: true, tribe: { name: "" }, progress: { level: 99, xp: 0, statPoints: 0, engramPoints: 0, jobs: [], engrams }, ownKind: id("core:survivor") } as unknown as ClientSession;
-  const frame = (pictures: boolean, character: boolean, page = 0, tab = TAB_MAKE): Ui => {
+  const frame = (pictures: boolean, character: boolean, page = 0, tab = TAB_MAKE, bag = true): Ui => {
     const ui = new Ui();
     ui.screen<CharacterScreen>("character").page = page;
     if (pictures) new Icons(manifest, reg.defs, "assets", () => new Uint8ClampedArray(ICON_SIZE * ICON_SIZE * 4)).install(ui.frame);
-    [ui.registry, ui.palette, ui.screen<InventoryScreen>("inventory").open, ui.screen<CharacterScreen>("character").open, ui.screen<CharacterScreen>("character").tab] = [reg, pack.palette, true, character, tab];
+    [ui.registry, ui.palette, ui.screen<InventoryScreen>("inventory").open, ui.screen<CharacterScreen>("character").open, ui.screen<CharacterScreen>("character").tab] = [reg, pack.palette, bag, character, tab];
     const hud = new HudModel();
     fillHotbar(hud, inv, 0, reg, pack.palette);
     ui.build(16 / 9, hud, session);
     return ui;
   };
   const shown = frame(true, false).frame;
-  const picture = shown.find(KEY_INV_SLOT + 1)!;
+  const picture = shown.find(ownCell(0) + 1)!;
   expect([picture.kind, picture.image, picture.sx, picture.sy, picture.sw, picture.sh]).toEqual([K_IMAGE, IMAGE_ICONS, 0, 0, ICON_SIZE, ICON_SIZE]);
   expect(shown.images[IMAGE_ICONS]).toMatchObject({ width: ICON_SIZE, height: ICON_SIZE, url: "assets/core.icons.0.png" });
-  expect([shown.find(KEY_INV_SLOT + 3 + 1)!.kind, shown.find(KEY_INV_SLOT + 3 + 1)!.text]).toEqual([K_PANEL, "ston"]);
-  expect(shown.find(KEY_HOTBAR + 1)?.kind).toBe(K_IMAGE);
-  expect(shown.find(KEY_HOTBAR + 3 + 1)?.kind).toBe(K_PANEL);
-  // A build without pictures shows every swatch as before.
-  expect(frame(false, false).frame.find(KEY_INV_SLOT + 1)!.kind).toBe(K_PANEL);
+  expect([shown.find(ownCell(1) + 1)!.kind, shown.find(ownCell(1) + 1)!.text]).toEqual([K_TEXT, itemLabel(reg, id("core:stone"))]);
+  // The menu's hotbar, and the HUD's with the bag shut.
+  expect([shown.find(ownCell(inv.hotbar) + 1)?.kind, shown.find(ownCell(inv.hotbar + 1) + 1)?.kind]).toEqual([K_IMAGE, K_TEXT]);
+  const play = frame(true, false, 0, TAB_MAKE, false).frame;
+  expect(play.find(KEY_HOTBAR + 1)?.kind).toBe(K_IMAGE);
+  expect(play.find(KEY_HOTBAR + 3 + 1)?.kind).toBe(K_PANEL);
+  // A build without pictures shows every name as before.
+  expect(frame(false, false).frame.find(ownCell(0) + 1)!.kind).toBe(K_TEXT);
   // The crafting list puts the pick's picture beside its row, on whichever page that is, and no other: no other item has one.
   // Its row is its place among what is made in the hands; what a station makes is listed at the station.
   const made = reg.defs.flatMap((d, k) => (d?.type === "item" && (d as ItemDef).craft && reg.craftAt[k] === 0 ? [k] : []));
@@ -204,7 +209,7 @@ test("the session bun run snap -- --ui draws the interface from builds the bag, 
     ui.build(16 / 9, new HudModel(), session);
     return ui;
   };
-  expect(built(true, 0).frame.find(KEY_INV_SLOT + 1)?.text).toBe("berr");
+  expect(built(true, 0).frame.find(ownCell(0) + 1)?.text).toBe(itemLabel(reg, reg.index.get("core:berry")!));
   for (const tab of [0, TAB_ENGRAMS, TAB_MAKE]) expect(built(false, tab).frame.find(KEY_CHAR_XP + 1)?.text).toBe(["Survivor stats", "Engrams", "Hand crafting"][tab]);
   const chat = new Ui();
   chat.chat.begin(TEXT_TRIBE, session);
@@ -212,4 +217,21 @@ test("the session bun run snap -- --ui draws the interface from builds the bag, 
   chat.build(16 / 9, new HudModel(), session);
   expect(chat.frame.count).toBeGreaterThan(0);
 
+});
+
+test("field items and touch contacts keep the remaining catalogue pictures", () => {
+  const frame = new UiFrame();
+  frame.icons = { place(n, id) { if (id !== "mod:boot") return false; n.image = 101; return true; } };
+  installFieldIcons(frame, { icons: "dock.webp", equipment: "equipment.webp", parts: "parts.webp", touch: "contacts.webp" });
+  const image = (id: string) => frame.picture(1, 0, 0, 48, 48, 0, id);
+  expect(image("core:pick")?.image).toBe(FIELD_ICONS.image);
+  const detail = frame.picture(2, 0, 0, 150, 150, 0, "ui:inspect/core:pick")!;
+  expect(frame.images[detail.image]?.url).toBe("equipment.webp");
+  expect(detail.sw).toBe(FIELD_EQUIPMENT.cell);
+  expect(image("ui:glass-touch-look")?.kind).toBe(K_IMAGE);
+  expect(image("ui:glass-touch-look")?.sx).toBe(FIELD_TOUCH.cell);
+  expect(image("ui:glass-health")?.sy).toBeGreaterThan(0);
+  expect(image("mod:boot")?.image).toBe(101);
+  expect(image("ui:inspect/mod:boot")?.image).toBe(101);
+  expect(image("mod:missing")).toBeNull();
 });

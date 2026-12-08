@@ -38,7 +38,7 @@ import { PANEL, sceneWorld } from "../fixtures/sceneworld.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import type { StructMenu } from "../../client/core/ui/structure.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
-import { KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { ACT_USE, KEY_SEAM_ACT, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 
 /** What a server waits before a harmed piece may be mended, as its settings have it unless changed. */
@@ -692,17 +692,19 @@ test("a piece in the bag is built and the hotbar keeps its order: Build in the f
 
   // Place on a stack in the bag shuts the bag and builds it, with the hand and the hotbar as they were.
   const inventory = app.ui.screen<InventoryScreen>("inventory");
+  const use = KEY_SEAM_ACT + ACT_USE;
   const press = (key: number): void => {
-    const n = app.ui.frame.find(key)!;
-    app.pointer(0, key, n.x + n.w / 2, n.y + n.h / 2, 0);
-    app.pointer(1, key, n.x + n.w / 2, n.y + n.h / 2, 0);
+    const f = app.ui.frame, n = f.find(key)!;
+    const x = n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0);
+    app.pointer(0, key, x, n.y + n.h / 2, 0);
+    app.pointer(1, key, x, n.y + n.h / 2, 0);
     run(50);
   };
   tap("KeyI");
   run(100);
-  press(KEY_INV_SLOT + 3 * inv().item.indexOf(foundation));
-  expect(app.ui.frame.find(KEY_INV_USE)!.text).toBe("Place");
-  press(KEY_INV_USE);
+  press(ownCell(inv().item.indexOf(foundation)));
+  expect(app.ui.frame.find(use)!.text).toBe("Place");
+  press(use);
   run(300);
   expect([inventory.open, choice.item, b.active, s.held, belt()]).toEqual([false, foundation, true, -1, order]);
   // Another slot's digit, an empty one here, leaves build mode.
@@ -715,9 +717,9 @@ test("a piece in the bag is built and the hotbar keeps its order: Build in the f
   s.command = ((op, write) => (sent.push(op), command(op, write))) as typeof s.command;
   tap("KeyI");
   run(100);
-  press(KEY_INV_SLOT + 3 * inv().item.indexOf(pick));
-  expect(app.ui.frame.find(KEY_INV_USE)!.text).toBe("Hold");
-  press(KEY_INV_USE);
+  press(ownCell(inv().item.indexOf(pick)));
+  expect(app.ui.frame.find(use)!.text).toBe("Hold");
+  press(use);
   run(300);
   expect([sent.filter((op) => op === CMD_MOVE || op === CMD_SELECT), s.held, inv().item[inv().hotbar + 1]]).toEqual([[CMD_MOVE, CMD_SELECT], 1, pick]);
   s.command = command;
