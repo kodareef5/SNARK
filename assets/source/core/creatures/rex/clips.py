@@ -593,11 +593,15 @@ def linear(u):
 OTHER_AIM = (-IDLE_AIM[0], -IDLE_AIM[1], IDLE_AIM[2])
 REST6, REST3, REST2 = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0)
 FOOT = (0.0, 0.0, 0.0, 0.0, 0.0)
-STILL = {"hips": [(0, REST6, smooth)], "chest": [(0, REST3, smooth)], "tail": [(0, REST2, smooth)]}
 
 
 def sword_idle(tick, m):
-    wield(tick, m, {**STILL, "aim": [(0, IDLE_AIM, smooth)]})
+    """The idle with the sword: the weight sways from foot to foot once a loop, the tail after it, and the head drifts."""
+    phase = TAU * tick / IDLE_FRAMES
+    sway, drift = math.sin(phase), math.sin(2 * phase)
+    wield(tick, m, {"hips": (0.035 * sway, 0.0, 0.0, 0.0, 0.8 * sway, 0.6 * sway), "chest": (0.0, -0.8 * sway, 0.4 * sway),
+                    "tail": lambda t: (2.0 * math.sin(TAU * t / IDLE_FRAMES), 0.0),
+                    "aim": (IDLE_AIM[0] + 1.5 * drift, IDLE_AIM[1] + 0.8 * sway, IDLE_AIM[2] + 0.6 * drift)})
 
 
 # The first slice: a diagonal cut from high on the near side to low on the far side. It coils with the blade raised out
