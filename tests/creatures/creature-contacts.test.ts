@@ -237,7 +237,8 @@ test("two blades that meet in a swing both stop, push apart and land no later bl
     for (let frame = 0; frame <= 24; frame++) {
       f.h.world.tick = 1000 + frame;
       for (const e of swinging) {
-        if (clashes.length === 0) { ents.act[e] = ACT_SWING; ents.actTicks[e] = frame; }
+        // With moves, the body says which cut of its string it swings.
+        if (clashes.length === 0) { ents.act[e] = ACT_SWING; ents.actTicks[e] = frame; ents.creaturePower[e] = moved ? 1 : 0; }
         ents.pose(e, f.h.world.tick);
       }
       f.contacts.step(swinging, swinging.length);
@@ -248,7 +249,7 @@ test("two blades that meet in a swing both stop, push apart and land no later bl
       // A chained cut starts its ticks again with no rest between, and may strike whom the last one struck.
       for (let frame = 0; frame <= 24; frame++) {
         f.h.world.tick = 1025 + frame;
-        ents.act[a] = ACT_SWING; ents.actTicks[a] = frame;
+        ents.act[a] = ACT_SWING; ents.actTicks[a] = frame; ents.creaturePower[a] = moved ? 1 : 0;
         ents.pose(a, f.h.world.tick);
         f.contacts.step(swinging, 1);
       }

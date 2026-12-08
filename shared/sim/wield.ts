@@ -8,7 +8,7 @@ import type { Body } from "./character.ts";
 
 /** creaturePower's low two bits: the cut of the string under way (1 to 3), or in ACT_COOL which recovery (RECOVER_). */
 export const POWER_STEP = 3;
-/** The next two: the height a sweep cuts at (HEIGHT_). */
+/** The next two: the height a wind-up is held at and a sweep cuts at (HEIGHT_). A cut and a lowering use them too (CUT_JOINED, LOWER_GUARD). */
 export const POWER_HEIGHT_SHIFT = 2;
 /** A cut chained in time, as every chain before it was, or a sweep let go on a glint. */
 export const POWER_PERFECT = 16;
@@ -22,6 +22,10 @@ export const POWER_QUEUED = 128;
 export const HEIGHT_MIDDLE = 0;
 export const HEIGHT_HIGH = 1;
 export const HEIGHT_LOW = 2;
+/** A cut has no height. In a cut the same bits say it began on the join tick of the cut before, in the pose that cut left. */
+export const CUT_JOINED = 1;
+/** In a lowering (RECOVER_LOWER) they say the blade comes down from a guard. */
+export const LOWER_GUARD = 3;
 
 /** ACT_COOL's kinds: the blade lowered from a wind-up or a guard, a clash's recoil, a reel from a heavy blow, thrown by a parry. */
 export const RECOVER_LOWER = 0;

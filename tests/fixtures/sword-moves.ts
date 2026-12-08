@@ -17,7 +17,7 @@ export const REX_MOVES: WieldMovesDef = {
   string: [
     cut("Slice", "sword_slice_1", 110, 15, 3),
     cut("Back cut", "sword_slice_2", 120, 15, 3),
-    cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6 }),
+    cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6, perfect: 1.25 }),
   ],
   sweep: {
     wind: move("sword_wind"), wound: move("sword_wound"), min: 12, glint: GLINT_TICKS, most: 150,

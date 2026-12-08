@@ -26,11 +26,12 @@ import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { MF_NO_SPRINT, MODE_WALK } from "../shared/sim/character.ts";
 import { HOLD_WIELD } from "../shared/sim/creature-actions.ts";
-// The acts of a wield's moves, held before any creature lifts one.
+// The acts of a wield's moves, held before any creature lifts one. Their poses come with wieldNow.
 import "../shared/sim/wield-late.ts";
+import { wieldNow } from "../shared/anim/wielded.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
+import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { LooseBody } from "../shared/sim/loose.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -542,7 +543,8 @@ export class Heavy {
     st.unpack(ents.anim[body]!, ents.cue[body]!);
     st.seed = bodySeed(body);
     poseCreatureOn(anim, st, world.tick, world, ents.x[body]!, ents.y[body]!, ents.z[body]!, (ents.yaw[body]! / 65536) * TAU, this.size(body));
-    heldIn(anim.rig.solved, h, out);
+    // Out the side its blade is on, or in the air where a re-grip or a toss has it.
+    wieldNow(anim, st, world.tick, anim.rig.solved, h, out);
     return true;
   }
 

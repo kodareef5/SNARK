@@ -1,11 +1,18 @@
 // Where a wielded sword is on any tick of a sword clip, the sweep's three heights, and the blade's path through a cut.
-// Nothing here is wired into creaturePose or the server yet (planning/workstreams/greatsword.md, second pass).
+// And how a creature whose wield has moves is posed by its sword clips (planning/workstreams/greatsword.md, second
+// pass): loading this file hands that to creaturePose (SWORD in creature.ts). The first frame's script must not import
+// it: a client fetches it with its sword code, and the server, tests and tools import it up front.
 
+import type { WieldMoveDef, WieldMoves, WieldRecoveryDef } from "../content/defs.ts";
 import { quatMul, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { PI, detCos, detSin } from "../math/scalar.ts";
+import { HOLD_WIELD } from "../sim/creature-actions.ts";
 import type { HeldLocal } from "../sim/heavy.ts";
-import { sampleClip, type Clip, type Pose } from "./clip.ts";
-import { layer } from "./creature.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../sim/weapon.ts";
+import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, LOWER_GUARD, RECOVER_LOWER, wieldWord, wordHeight, wordSide, wordStep } from "../sim/wield.ts";
+import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
+import { FADE, SWORD, layer, since, type CreatureAnim } from "./creature.ts";
+import type { AnimState } from "./pose.ts";
 import type { Rig } from "./rigs.ts";
 import { boneToModel, solve, type Solved } from "./skeleton.ts";
 
@@ -203,3 +210,145 @@ export function bladePath(a: Wielder, clip: Clip, t: SwordTiming, h: HeldLocal, 
   }
   return out;
 }
+
+/** Ticks an act comes in over from the rest, where it does not start in the pose the act before left. */
+export const FADE_IN = 4;
+
+/** What a creature whose wield has moves plays on a tick, as `playing` finds it. */
+export interface Playing {
+  /** Its act's move, and that move's clip for its side. Null at rest and for an act its moves do not pose. */
+  move: WieldMoveDef | WieldRecoveryDef | null;
+  clip: Clip | null;
+  /** Ticks since the act began, and the frame of the clip: they differ in the wound loop and in a lowering. */
+  s: number;
+  frame: number;
+  /** The act's length, the ticks it comes in over from the rest, and the ticks it goes out into the rest over. */
+  ticks: number;
+  in: number;
+  out: number;
+  /** The side its blade is out as the act begins, the sword's flight in the act, and whether the act ends with the blade out the other side. */
+  side: number;
+  flight: Flight | null;
+  crosses: boolean;
+  /** A sweep height's lean, and the share of it. */
+  lean: Lean | null;
+  weight: number;
+}
+
+const now: Playing = { move: null, clip: null, s: 0, frame: 0, ticks: Infinity, in: 0, out: FADE, side: 0, flight: null, crosses: false, lean: null, weight: 0 };
+
+/**
+ * What a creature posed with `st` plays on `tick`, which may fall between ticks. Its act, the tick the act began and
+ * its wield word say all of it, so a server, a rider's client and a watcher find the same. Without moves, or without
+ * its item, it plays nothing and its blade is out its left. Read the answer before the next call.
+ */
+export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<Playing> {
+  const m = st.action >>> 3 === HOLD_WIELD ? a.wield?.wield : undefined;
+  now.move = now.clip = now.flight = now.lean = null;
+  now.s = now.frame = now.in = now.side = now.weight = 0;
+  now.ticks = Infinity;
+  now.out = FADE;
+  now.crosses = false;
+  if (!m) return now;
+  const word = wieldWord(st), act = st.action & 7, step = wordStep(word), height = wordHeight(word), sweep = m.sweep;
+  now.side = wordSide(word);
+  if (act === ACT_NONE) return now;
+  const s = (now.s = now.frame = since(tick, st.actionStart));
+  if (act === ACT_SWING) {
+    const cut = m.string[step - 1];
+    if (cut) {
+      now.move = cut;
+      now.ticks = cut.ticks;
+      now.flight = cut.timing.regrip ?? null;
+      now.crosses = true;
+      // A cut chained in time starts in the pose the cut before had on its join tick.
+      now.in = height === CUT_JOINED ? 0 : FADE_IN;
+    }
+  } else if (act === ACT_DRAW && sweep) {
+    // The wind-up, then the loop it is held wound in.
+    const wound = s - sweep.wind.timing.frames;
+    now.move = wound < 0 ? sweep.wind : sweep.wound;
+    if (wound >= 0) now.frame = wound;
+    now.in = FADE_IN;
+    leanTo(m, height, leanWeight(now.move.timing, now.frame));
+  } else if (act === ACT_RELOAD && sweep) {
+    // The sweep starts in the wound pose, so it comes in at once.
+    now.move = sweep.cut;
+    now.ticks = sweep.cut.ticks;
+    now.flight = sweep.cut.timing.regrip ?? null;
+    now.crosses = true;
+    leanTo(m, height, leanWeight(sweep.cut.timing, s));
+  } else if (act === ACT_EQUIP && m.toss) {
+    now.move = m.toss;
+    now.ticks = m.toss.timing.frames;
+    now.flight = m.toss.timing.regrip ?? null;
+    now.crosses = true;
+    now.in = FADE_IN;
+  } else if (act === ACT_HOLD && m.guard) {
+    now.move = m.guard;
+    now.in = FADE_IN;
+  } else if (act === ACT_COOL) {
+    const r = m.recover[step]!;
+    now.ticks = r.ticks;
+    // A recovery's clip is the blow's answer, so it comes in at once.
+    if (r.clip) now.move = r;
+    else if (step === RECOVER_LOWER && height === LOWER_GUARD && m.guard) {
+      // A lowered guard has no clip of its own: the guard's, let go into the rest over the whole lowering.
+      now.move = m.guard;
+      now.frame = 0;
+      now.out = r.ticks;
+    }
+  }
+  const move = now.move;
+  if (move?.clip) now.clip = a.rig.clips.get(now.side && move.alternateClip ? move.alternateClip : move.clip) ?? null;
+  return now;
+}
+
+function leanTo(m: WieldMoves, height: number, weight: number): void {
+  now.lean = height === HEIGHT_HIGH ? m.sweep!.lean.high : height === HEIGHT_LOW ? m.sweep!.lean.low : null;
+  now.weight = weight;
+}
+
+/** The clip a wielder rests on with its blade out `side`. */
+function restOf(a: CreatureAnim, side: number): Clip | null {
+  const rest = a.wield!.wield!.rest;
+  return a.rig.clips.get(side ? rest.alternateClip : rest.clip) ?? null;
+}
+
+/**
+ * The sword of a creature posed with `st`, in its model space on `tick`: wieldIn on `solved`, its pose of that tick,
+ * with the side its blade is out and the flight of its act. A server's blows and a client's drawing both take it here.
+ */
+export function wieldNow(a: CreatureAnim, st: AnimState, tick: number, solved: Solved, h: HeldLocal, out: Float64Array): void {
+  const p = playing(a, st, tick);
+  wieldIn(solved, h, p.side, p.flight, p.s, out);
+}
+
+SWORD.pose = {
+  rest(a, st, tick) {
+    const p = playing(a, st, tick);
+    // An act that carries the blade across comes in from the rest it began on, and goes out into the rest on the other side.
+    return restOf(a, p.crosses && p.s >= p.in ? p.side ^ 1 : p.side);
+  },
+  act(a, st, tick, out) {
+    const p = playing(a, st, tick), clip = p.clip;
+    if (!clip) return false;
+    // `out` holds the rest. The act ends at its ticks, before its clip's last frame is held, so it goes out by them.
+    const left = p.ticks - p.s;
+    const share = Math.min(p.s < p.in ? smooth(p.s / p.in) : 1, left < p.out ? smooth(left / p.out) : 1);
+    if (share >= 1) sampleClip(clip, p.frame, out);
+    else {
+      sampleClip(clip, p.frame, a.rig.f);
+      blendPose(out, out, a.rig.f, share);
+    }
+    return true;
+  },
+  last(a, st, tick, out) {
+    const p = playing(a, st, tick), from = p.clip ?? restOf(a, p.side), f = a.rig.f, hold = a.wieldHold!;
+    // The jaw is the sword clip's own, which opens it while the sword is out of it, with the hold's clamp added (wieldPose).
+    if (from) sampleClip(from, p.frame, f);
+    for (const b of a.wieldBones) for (let k = b * 4; k < b * 4 + 4; k++) out.rot[k] = from ? f.rot[k]! : hold.rot[k]!;
+    if (from) layer(out, hold, 0, a.wieldBones);
+    if (p.lean) sweepTilt(a.rig, out, p.lean, p.weight);
+  },
+};

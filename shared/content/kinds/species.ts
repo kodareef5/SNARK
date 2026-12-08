@@ -357,6 +357,8 @@ export interface WieldCutDef extends WieldMoveDef, Omit<CreatureAttackDef, "clip
   readonly stagger?: boolean;
   /** Metres a second it throws what it strikes upward. */
   readonly lift?: number;
+  /** What its damage is multiplied by when it is perfect: chained in time, as every cut before it was. */
+  readonly perfect?: number;
 }
 
 /** A cut as the registry keeps it: also the attack the contacts land. */
