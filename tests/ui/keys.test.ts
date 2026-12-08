@@ -9,6 +9,7 @@ import { touchKey } from "../../client/core/touch.ts";
 import type { TravelScreen } from "../../client/core/ui/travel.ts";
 import type { MapScreen } from "../../client/core/ui/screens.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
+import "../../client/core/ui/screen-rail.ts";
 import { keyBinding } from "../../client/core/ui/controls-guide.ts";
 import { TAB_ENGRAMS, TAB_MAKE, TAB_STATS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -22,8 +23,8 @@ import { ACT_DRAW, ACT_NONE } from "../../shared/sim/weapon.ts";
 
 const pack = parsePack(corePackBytes());
 
-/** A living survivor in play, and `press`: the name of the row that answers a key going down, "" for none. */
-function playing(): { app: App; press: (code: string) => string } {
+/** A living survivor in play, `press`: the name of the row that answers a key going down, "" for none, and `run` for frames. */
+function playing(): { app: App; press: (code: string) => string; run: (ms: number) => void } {
   const h = new Harness();
   const app = new App(h.join("keys", { latencyMs: 20 }, { manual: true }), h.reg, pack);
   h.run(500, (now) => app.frame(now, 1280, 720));
@@ -44,7 +45,7 @@ function playing(): { app: App; press: (code: string) => string } {
     pressKey(spied, app, code, false, false, 0);
     return by;
   };
-  return { app, press };
+  return { app, press, run: (ms) => h.run(ms, (now) => app.frame(now, 1280, 720)) };
 }
 
 const at = (name: string): number => KEY_ROWS.findIndex((row) => row.name === name);
@@ -270,6 +271,7 @@ test("the guide names P's screen Survivor and gives the Shift keys and the actio
   expect([keyBinding("KeyI", 2), keyBinding("KeyP", 2)].map((b) => `${b?.title}: ${b?.detail}`))
     .toEqual(["Inventory: Shift+I opens Craft.", "Survivor: Stats and level. Shift+P opens Engrams."]);
   expect(keyBinding("Semicolon", 5)?.detail).toContain("; then 2 the field kit");
+  expect([keyBinding("BracketLeft", 5)?.title, keyBinding("BracketRight", 5)?.title]).toEqual(["Previous tab", "Next tab"]);
 });
 
 test("a mouse tap and a pad grip press survive between simulation ticks", () => {
@@ -302,4 +304,41 @@ test("a mouse tap and a pad grip press survive between simulation ticks", () => 
     expect(inv.total(item)).toBe(0);
     expect([...h.host.records.byPid.values()].filter(r => r.kind === reg.sportProp[item]).length).toBe(1);
   } finally { h.host.shutdown(); }
+});
+
+test("with the tab rail up a tab's key goes to its tab, from Settings too, and the lit tab's key shuts it", () => {
+  const { app, run } = playing();
+  const survivor = app.ui.screen<CharacterScreen>("character"), menu = app.ui.screen<MenuScreen>("menu");
+  const tap = (code: string, shift = false) => {
+    if (shift) app.key("ShiftLeft", true);
+    app.key(code, true); app.key(code, false);
+    if (shift) app.key("ShiftLeft", false);
+    run(40);
+  };
+  tap("KeyI");
+  tap("KeyP", true);
+  expect([survivor.isOpen(), survivor.tab]).toEqual([true, TAB_ENGRAMS]);
+  tap("KeyO");
+  expect(menu.options).toBe(true);
+  // The settings page holds every key; the rail has its tabs' keys first.
+  tap("KeyI", true);
+  expect([menu.isOpen(), survivor.isOpen(), survivor.tab]).toEqual([false, true, TAB_MAKE]);
+  tap("KeyO");
+  tap("KeyO");
+  expect(menu.isOpen()).toBe(false);
+  expect(app.ui.wantsPointerLock).toBe(true);
+});
+
+test("stepping through the tabs keeps the survivor walking", () => {
+  const { app, run } = playing();
+  app.key("KeyW", true);
+  app.key("KeyI", true); app.key("KeyI", false);
+  run(40);
+  const walking = app.controls.moveZ;
+  expect(walking).not.toBe(0);
+  for (const code of ["BracketRight", "BracketRight", "BracketLeft"]) {
+    app.key(code, true); app.key(code, false);
+    run(40);
+  }
+  expect([app.ui.screen<CharacterScreen>("character").tab, app.controls.moveZ]).toEqual([TAB_MAKE, walking]);
 });

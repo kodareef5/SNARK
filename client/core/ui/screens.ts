@@ -5,6 +5,7 @@ import { MAX_MARKERS, type HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { ZOOMS, wholeMap } from "../tactical.ts";
 import { finishPanel, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 import { chartEdge } from "./field-finish.ts";
 import { glyph } from "./dock-visual.ts";
 import { KEY_PIN_LABEL, buildPins, pressPins } from "./pins-panel.ts";
@@ -126,10 +127,10 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   const deaths = corner ? session.markers : session.markers.filter(m => m.kind === MARKER_DEATH);
   const listH = (deaths.length + 1) * lh + 8;
   const start = f.count, u = 1 / f.unit;
-  const size = corner ? Math.floor(Math.min(296, (f.width - f.left - f.right) * .49, (f.height - f.top - f.bottom) * .57)) : Math.floor(Math.min(f.width - f.left - f.right - 44 * u, (f.height - f.top - f.bottom) * .72, 650 * u));
+  const size = corner ? Math.floor(Math.min(296, (f.width - f.left - f.right) * .49, (f.height - f.top - f.bottom) * .57)) : Math.floor(Math.min(f.width - f.left - f.right - 44 * u, (f.height - f.top - f.bottom - RAIL_BAND * u) * .72, 650 * u));
   const compact = corner && f.find(KEY_MINIMAP);
   const x = corner ? (compact ? compact.x + compact.w : f.width - f.right - 12) - size : Math.round((f.width - size) / 2);
-  const y = corner ? (compact ? compact.y : f.top + 12) : f.top + Math.max(12 * u, (f.height - size - 140 * u) * .36);
+  const y = corner ? (compact ? compact.y : f.top + 12) : f.top + Math.max((RAIL_BAND + 8) * u, (f.height - size - 140 * u) * .36);
   const top = corner ? y : y + 66 * u;
   if (corner) {
     f.add(KEY_MAP_PANEL, K_PANEL, x, top, size, size, S_FRAME);

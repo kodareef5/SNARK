@@ -129,6 +129,8 @@ export interface HudLayout {
   readW: number;
   columnFoot: number;
   voiceY: number;
+  /** How far the HUD stands below its place, under a menu's tab rail. */
+  drop: number;
   /** The panel under the minimap: the vehicle driven or null, whether any panel shows, and its box. */
   dash: VehicleTelemetry | null;
   panel: boolean;

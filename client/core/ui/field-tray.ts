@@ -4,10 +4,10 @@ import { K_BUTTON, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from 
 import { S_HUD_HIT, S_HUD_KEY, S_LABEL, S_MENU_NOTE, S_PANEL, S_TITLE } from "./style.ts";
 
 const titles = { emblem: "Field destinations", actions: "Field actions", moves: "Movement", whistles: "Creature whistles", kit: "Field kit", gestures: "Quick gestures" };
-/** The key that does a leaf's work from play. A leaf without one shows the digit that picks it in its tray. */
-const bindings: Record<string, string> = {
+/** The key that does a leaf's work from play, as on the tab rail too. A leaf without one shows the digit that picks it in its tray. */
+export const bindings: Record<string, string> = {
   jump: "Space", crouch: "C", prone: "X", reload: "R", melee: "G", view: "V", follow: "J", stay: "U", "attack-target": ".",
-  bag: "I", craft: "⇧I", survivor: "P", map: "M", radio: "↵", tribe: "\\", settings: "O",
+  bag: "I", craft: "⇧I", survivor: "P", engrams: "⇧P", map: "M", radio: "↵", tribe: "\\", settings: "O",
 };
 interface Choice { id: string; label: string; art: string }
 

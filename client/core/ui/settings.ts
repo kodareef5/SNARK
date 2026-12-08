@@ -2,6 +2,7 @@ import type { Settings } from "../settings.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { KEY_MENU_BACK } from "./menu.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 import { S_ICE, S_LABEL } from "./style.ts";
 import type { StoragePage } from "./storage.ts";
 import { PART_KEYS, PartKeys, partOf, type ScreenCtx, type ScreenPart } from "./screen.ts";
@@ -42,7 +43,7 @@ const partKeys = new PartKeys();
 /** `storage` is the Storage tab's page, once it has come (ui/storage.ts). A part's tab is drawn only where `c` is given. */
 export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, storage: StoragePage | null = null, c: ScreenCtx | null = null): void {
   const start = f.count;
-  const {x,y,w,u} = panelBox(f, 800, false, f.height*f.unit < 540 ? 12 : 48);
+  const {x,y,w,u} = panelBox(f, 800, false, RAIL_BAND + (f.height*f.unit < 540 ? 6 : 12));
   const pad = 18*u, inner = w-2*pad;
   const group = SETTING_GROUPS[s.tab] ?? SETTING_GROUPS[0]!;
   const across = inner/u < 450 ? 3 : SETTING_GROUPS.length;

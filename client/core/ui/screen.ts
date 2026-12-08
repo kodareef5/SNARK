@@ -68,6 +68,8 @@ export interface DockEntry {
   readonly rank: number;
   /** Offered by touch alone, where a keyboard has a key for it. */
   readonly touchOnly?: boolean;
+  /** The tab of its screen its rail tab shows (screen-rail.ts). Without one it stands for every tab no other entry names. */
+  readonly tab?: number;
   open(c: ScreenCtx): void;
 }
 
@@ -81,7 +83,7 @@ export interface Screen {
    * modal screen is up, as a prompt is.
    */
   readonly layer: "modal" | "over";
-  /** Screens of one group close each other as one opens, and Escape closes them. "bag" is the inventory, map, character and settings. */
+  /** Screens of one group close each other as one opens, and Escape closes them. "bag" is the inventory, map, character, tribe and settings. */
   readonly group?: string;
   /** The key that opens and closes it from play, with the others of its group shut. */
   readonly hotkey?: string;

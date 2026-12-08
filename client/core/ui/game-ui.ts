@@ -18,6 +18,7 @@ import { buildOverhead } from "./tame.ts";
 import type { Screen, ScreenCtx, ScreenRow } from "./screen.ts";
 import { SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL } from "../../../shared/net/protocol.ts";
 import { inCreator } from "./creator-base.ts";
+import { screenRail } from "./screens-load.ts";
 
 /** The keys that turn a focused control: left and right a step, Home and End to its ends. */
 const ARROWS = ["ArrowLeft", "ArrowRight", "Home", "End"];
@@ -100,6 +101,8 @@ export class GameUi {
   };
   /** The session has no body and chooses where to rise, so the mouse is free. */
   private dead = false;
+  /** The screen the last build drew the tab rail over (screen-rail.ts), which then has the rail's keys and presses first. */
+  private rail: Screen | null = null;
   /** The app sets both once it has them. */
   registry: Registry | null = null;
   palette: Uint8Array | null = null;
@@ -210,6 +213,16 @@ export class GameUi {
   /** Shuts every open modal screen of the list but `keep`, as one of the bag opens over them. */
   private closeModals(c: ScreenCtx = this.ctx, keep: Screen | null = null): void {
     for (const s of this.screens) if (s !== keep && s.layer === "modal" && s.isOpen()) s.close(c);
+  }
+
+  /** Opens `s` of the bag at `tab` and shuts every other screen, or with null shuts them all. */
+  openBag(s: Screen | null, tab: number, c: ScreenCtx): void {
+    const shut = this.openNameIn("bag");
+    this.hear?.(s ? `screen/${s.sound ?? s.name}/open` : `screen/${shut || "inventory"}/close`);
+    this.inspect = false;
+    this.closeModals(c);
+    s?.show?.(c);
+    s?.selectTab?.(tab);
   }
 
   /** The ctx with what this call knows. */
@@ -357,6 +370,7 @@ export class GameUi {
   /** Returns true if the interface used the key. The shell must then suppress the browser's own handling. */
   key(code: string, down: boolean, repeat: boolean, session: ClientSession | null): boolean {
     this.join(session);
+    if (this.rail && screenRail.code?.key(this, this.rail, code, down, repeat, this.at(session))) return true;
     // A screen that takes every key has them first, and adjusts its focused control through the ctx.
     const top = this.takingAll();
     if (top) return top.key?.(code, down, repeat, this.at(session)) ?? false;
@@ -426,17 +440,8 @@ export class GameUi {
       const shifted = this.shift ? this.screens.find((s) => s.shiftKeys?.[code] !== undefined) : undefined;
       const hot = shifted ?? this.hotkeyed("bag", code), tab = shifted?.shiftKeys![code] ?? 0;
       if (hot || (code === "Escape" && this.openIn("bag"))) {
-        if (down && !repeat) {
-          // Opening one screen closes the others. A key whose tab is up closes it, and else shows its tab.
-          const listed = hot && !(hot.isOpen() && (hot.tab ?? 0) === tab) ? hot : null;
-          const opened = listed ? listed.sound ?? listed.name : "";
-          const shut = this.openNameIn("bag");
-          this.hear?.(opened !== "" ? `screen/${opened}/open` : `screen/${shut || "inventory"}/close`);
-          this.inspect = false;
-          this.closeModals(this.at(session));
-          listed?.show?.(this.at(session));
-          listed?.selectTab?.(tab);
-        }
+        // A key whose tab is up closes it, and else shows its tab.
+        if (down && !repeat) this.openBag(hot && !(hot.isOpen() && (hot.tab ?? 0) === tab) ? hot : null, tab, this.at(session));
         return true;
       }
       if (code === "Escape") {
@@ -485,6 +490,7 @@ export class GameUi {
     if (key === KEY_CONSOLE_DONE) { if (kind === 0) this.console.open = false; return; }
     if (key === KEY_UNMUTE) { if (kind === 0 && button === 0) { this.settings.muted = false; this.settings.changed(); } return; }
     if(this.frame.find(key)?.kind===K_SLIDER) { if(kind===0 && button===0)this.focusTo(key); return; }
+    if (this.rail && screenRail.code?.press(this, this.rail, kind, key, button, this.at(session))) return;
     const top = this.takingAll();
     if (top) return void top.pointer?.(kind, key, x, y, button, this.at(session));
     if (kind === 0 && key === KEY_MENU_OPEN) return this.escaped();
@@ -580,7 +586,7 @@ export class GameUi {
         this.touchPlay.more = false;
       }
       hud.skateFeed.list = board && this.playingField && (this.skateList || !!(plan && this.touchPlay?.more));
-      buildHud(f, hud, this.settings, controls, this.inspect, plan);
+      buildHud(f, hud, this.settings, controls, this.inspect, plan, session ? screenRail.code?.band(this, f) : 0);
       buildCombat(f, hud.combat);
       let radioTop = Infinity;
       if (session) {
@@ -599,7 +605,9 @@ export class GameUi {
       if (controls && session) this.buildPlay(f, session, hud);
     } else if (this.creating) this.chat.close();
     // While the console or the chat box is open, the screen under it is not built, so nothing clickable hides behind either.
-    if (!this.console.open && !this.chat.open) this.buildModal(f, session, hud);
+    const built = this.console.open || this.chat.open ? null : this.buildModal(f, session, hud);
+    if (session && built?.group === "bag") screenRail.ask();
+    this.rail = session && built && screenRail.code?.build(f, built, this.ctx) ? built : null;
     // The screens over the rest, such as the name prompt, go over every other screen but under the console.
     if (!this.creating && !this.console.open && !this.takingAll()) this.buildOver(f, session, hud);
     if (!this.touch && this.settings.muted && !this.console.open)
@@ -644,8 +652,8 @@ export class GameUi {
     f.owner = -1;
   }
 
-  /** Builds the first open modal screen of the list; false where none is open. */
-  private buildModal(f: UiFrame, session: ClientSession | null, hud: HudModel): boolean {
+  /** Builds the first open modal screen of the list, and returns it; null where none is open. */
+  private buildModal(f: UiFrame, session: ClientSession | null, hud: HudModel): Screen | null {
     for (let i = 0; i < this.screens.length; i++) {
       const s = this.screens[i]!;
       if (s.layer !== "modal" || !s.isOpen()) continue;
@@ -654,8 +662,8 @@ export class GameUi {
       s.build(f, this.at(session, hud));
       instrumentSkin(f, start);
       f.owner = -1;
-      return true;
+      return s;
     }
-    return false;
+    return null;
   }
 }

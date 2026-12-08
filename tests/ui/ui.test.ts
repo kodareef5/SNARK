@@ -19,7 +19,10 @@ import { KEY_INV_PANEL, KEY_INV_SLOT, type InventoryScreen } from "../../client/
 import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, KEY_MAP_ATLAS, KEY_MAP_LINE, KEY_MAP_PIN } from "../../client/core/ui/screens.ts";
 import { KEY_CHOOSE_FILTER, KEY_CHOOSE_MAP, KEY_CHOOSE_RISE, KEY_CHOOSE_TITLE, type ChoosingScreen } from "../../client/core/ui/choosing.ts";
 import { KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_ROW } from "../../client/core/ui/choosing-base.ts";
-import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_STAT, KEY_CHAR_TAB, KEY_CHAR_TITLE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
+import { RAIL_BAND } from "../../client/core/ui/rail-band.ts";
+// The tab rail is read now, not fetched part way through, so every test here lays out with it.
+import "../../client/core/ui/screen-rail.ts";
+import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_STAT, KEY_CHAR_TITLE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_PIN_BUTTON, KEY_PIN_CLEAR, KEY_PIN_DIGITS, KEY_PIN_PANEL, KEY_STRUCT_BACK, KEY_STRUCT_BUTTON, KEY_STRUCT_HEALTH, KEY_STRUCT_NAME_INPUT, KEY_STRUCT_PANEL, actionsOf, type StructMenu } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_TEK_SOLID, STRUCT_TRAVEL, STRUCT_USE } from "../../shared/world/upkeep.ts";
@@ -178,6 +181,8 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
       }
       expect(f.find(KEY_READOUT)!.text).toContain("FPS");
       expect(f.find(KEY_MINIMAP)).not.toBeNull();
+      // Under the inventory's tab rail the HUD stands below it.
+      if (!consoleOpen && !chatOpen) expect(f.find(KEY_MINIMAP)!.y, name).toBeGreaterThanOrEqual(f.top + RAIL_BAND / f.unit);
       expect(f.find(KEY_VITAL + 9)!.value).toBe(0.5);
       expect(f.find(KEY_BANNER)!.text).toBe("SPECTATING");
       const said = f.find(KEY_VOICE)!;
@@ -745,7 +750,7 @@ test("the character screen fits every window shape on every tab and page, and it
     };
     const seen = new Set<number>();
     for (let tab = 0; tab < 3; tab++) {
-      ui.pointer(0, KEY_CHAR_TAB + tab, 0, 0, 0, session);
+      ui.screen<CharacterScreen>("character").selectTab(tab);
       expect(ui.screen<CharacterScreen>("character").page).toBe(0);
       ui.build(aspect, fullHud(), session);
       for (let page = 0; page < ui.screen<CharacterScreen>("character").pages; page++) {
@@ -763,7 +768,7 @@ test("the character screen fits every window shape on every tab and page, and it
     for (let n = 0; n < engrams.length; n++) expect(seen.has(KEY_CHAR_ENGRAM + n * 2)).toBe(true);
     expect(ui.screen<CharacterScreen>("character").pages).toBeGreaterThanOrEqual(1);
 
-    ui.pointer(0, KEY_CHAR_TAB, 0, 0, 0, session);
+    ui.screen<CharacterScreen>("character").selectTab(0);
     ui.build(aspect, fullHud(), session);
     expect(f.find(KEY_CHAR_TITLE)!.text).toBe(`Level 20 · 99,999 / ${levelTable(reg)![20]!.toLocaleString("en-US")} xp`);
     expect(f.find(KEY_CHAR_POINTS)!.text).toBe("19 stat points  250 engram points");
@@ -779,7 +784,7 @@ test("the character screen fits every window shape on every tab and page, and it
     ui.pointer(0, KEY_CHAR_STAT + speed * 2, 0, 0, 0, session); // the line, not the button
 
     // Engrams come lowest level first. A known one says so and offers nothing, one within reach can be learned, and one too high cannot.
-    ui.pointer(0, KEY_CHAR_TAB + 1, 0, 0, 0, session);
+    ui.screen<CharacterScreen>("character").selectTab(1);
     expect((reg.defs[engrams[0]!] as { level: number }).level).toBe(1);
     const pickEngram = engrams.indexOf(engram("core:engram-pick"));
     expect(seek(KEY_CHAR_ENGRAM + pickEngram * 2)).toBe(true);
@@ -795,7 +800,7 @@ test("the character screen fits every window shape on every tab and page, and it
     expect(f.find(KEY_CHAR_ENGRAM + rifle * 2 + 1)).toBeNull();
 
     // The making tab lists only what a known engram unlocks.
-    ui.pointer(0, KEY_CHAR_TAB + 2, 0, 0, 0, session);
+    ui.screen<CharacterScreen>("character").selectTab(2);
     const pickRow = recipes.indexOf(reg.index.get("core:pick")!);
     expect(seek(KEY_CHAR_RECIPE + pickRow * 2)).toBe(true);
     expect(f.find(KEY_CHAR_RECIPE + pickRow * 2)!.text.startsWith("pick: 1 stone, 1 wood")).toBe(true);
@@ -838,7 +843,7 @@ test("with hundreds of engrams and things to make, each button of the character 
   const f = ui.frame;
   /** Presses the button of the row whose line starts with `words`, paging to it. */
   const press = (tab: number, words: string): void => {
-    ui.pointer(0, KEY_CHAR_TAB + tab, 0, 0, 0, session);
+    ui.screen<CharacterScreen>("character").selectTab(tab);
     for (ui.screen<CharacterScreen>("character").page = 0; ; ui.screen<CharacterScreen>("character").page++) {
       ui.build(16 / 9, fullHud(), session);
       const keys = new Set<number>();

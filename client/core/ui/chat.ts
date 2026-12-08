@@ -38,6 +38,7 @@ const HELP: readonly string[] = [
   "Enter opens chat. Tab changes the channel (Global, Local, Tribe, Alliance).",
   "A line that begins with / is a command: /who, /pos, /time, /help give. The ` key opens the console.",
   "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings.",
+  "With a menu open, [ and ] step through the tabs across its top.",
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
   "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",

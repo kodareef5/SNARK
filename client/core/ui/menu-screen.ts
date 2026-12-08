@@ -26,7 +26,7 @@ export class MenuScreen implements Screen {
   /** O opens the settings, with the menu under them. */
   readonly hotkey = "KeyO";
   readonly dock = [
-    { id: "settings", label: "Settings", art: "settings", rank: 60, open: (c: ScreenCtx) => c.pressKey("KeyO") },
+    { id: "settings", label: "Settings", art: "settings", rank: 60, tab: 0, open: (c: ScreenCtx) => c.pressKey("KeyO") },
     { id: "menu", label: "Menu", art: "emblem", rank: 70, touchOnly: true, open: (c: ScreenCtx) => c.pressKey("Escape") },
   ];
   /** The bag's sounds call it by the page O opens. */
@@ -78,6 +78,9 @@ export class MenuScreen implements Screen {
     return this.menu || this.options;
   }
 
+  /** Tab 0 is the settings page, which the tab rail shows; 1 the rest of the menu. */
+  get tab(): number { return this.options ? 0 : 1; }
+
   /** While the menu is up it holds every key. */
   get holdsKeys(): boolean {
     return this.menu;
@@ -127,7 +130,11 @@ export class MenuScreen implements Screen {
     const typing = this.creative && c.focus === KEY_CREATIVE_PASSWORD, kind = c.frame.find(c.focus)?.kind;
     if ((typing || kind === K_INPUT || kind === K_SECRET) && !FIELD_KEEPS.includes(code)) return false;
     if (down && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(code) && c.adjust(code === "ArrowLeft" || code === "Home" ? -1 : 1, code === "Home" || code === "End")) return true;
-    if (code === "ShiftLeft" || code === "ShiftRight") this.shift = down;
+    // Shift is let through, so the key rows do not let go of it before a tab's key comes (screen-rail.ts).
+    if (code === "ShiftLeft" || code === "ShiftRight") {
+      this.shift = down;
+      return false;
+    }
     if (code === "Escape" && down && !repeat) {
       if (this.helpFromPlay) { this.close(); return true; }
       if (this.leaving) {

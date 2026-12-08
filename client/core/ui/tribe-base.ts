@@ -13,7 +13,7 @@ export class TribeBase implements Screen {
   readonly hotkey = "Backslash";
   readonly focusNav = true;
   readonly bands = [{ from: KEY_TRIBE_PANEL, count: 65536 }];
-  readonly dock = [{ id: "tribe", label: "Tribe", art: "survivor", rank: 55, open: (c: ScreenCtx) => c.pressKey("Backslash") }];
+  readonly dock = [{ id: "tribe", label: "Tribe", art: "survivor", rank: 38, open: (c: ScreenCtx) => c.pressKey("Backslash") }];
   open = false;
 
   isOpen(): boolean { return this.open; }

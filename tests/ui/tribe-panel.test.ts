@@ -12,6 +12,8 @@ import { K_SECRET, type UiNode } from "../../client/core/ui/nodes.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { playScreens } from "../../client/core/ui/screens-load.ts";
 import "../../client/core/ui/play-screens.ts";
+import { KEY_RAIL_TAB } from "../../client/core/ui/screen-rail.ts";
+import { RAIL_BAND } from "../../client/core/ui/rail-band.ts";
 
 const reg = compileContent(CORE_CONTENT).registry!;
 
@@ -295,4 +297,19 @@ test("an invitation arriving during a name edit gives Enter to Accept", () => {
   p.key("Enter");
   p.received(P.TRIBE_ACCEPT);
   expect(p.sent).toBeEmpty();
+});
+
+test("a click on the rail's Tribe tab opens the panel under the rail, and Escape shuts it", () => {
+  const p = player(0, "Owls");
+  p.key("KeyO");
+  const tab = () => p.ui.frame.nodes.slice(0, p.ui.frame.count).find((n) => n.key >= KEY_RAIL_TAB && n.key < KEY_RAIL_TAB + 10 && n.label === "Tribe");
+  expect(tab()?.panelClass).toBe("instrument-key");
+  p.ui.pointer(0, tab()!.key, 0, 0, 0, p.session);
+  p.draw();
+  expect([p.panel.isOpen(), p.ui.screen("menu").isOpen(), tab()?.panelClass]).toEqual([true, false, "instrument-key instrument-chosen"]);
+  expect(Math.min(...p.nodes().map((n) => n.y))).toBeGreaterThanOrEqual(RAIL_BAND);
+  // Its own Members, Alliances and Log stay: they are the tribe's, not the rail's.
+  expect(p.nodes().filter((n) => ["Members", "Alliances", "Log"].includes(n.text)).length).toBe(3);
+  p.key("Escape");
+  expect([p.panel.isOpen(), tab()]).toEqual([false, undefined]);
 });

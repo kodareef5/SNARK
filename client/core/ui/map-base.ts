@@ -70,9 +70,12 @@ export class MapBase implements Screen {
   readonly layer = "modal";
   readonly group = "bag";
   readonly hotkey = "KeyM";
-  readonly dock = [{ id: "map", label: "Map", art: "map", rank: 40, open: (c: ScreenCtx) => c.pressKey("KeyM") }];
+  readonly dock = [{ id: "map", label: "Map", art: "map", rank: 40, tab: 1, open: (c: ScreenCtx) => c.pressKey("KeyM") }];
   readonly quiet = true;
   mode: "peek" | "tools" | "mark" | "atlas" = "peek";
+  /** Tab 1 is the whole map, which the tab rail shows; 0 the corner chart. */
+  get tab(): number { return this.mode === "atlas" ? 1 : 0; }
+  selectTab(tab: number): void { if (tab) this.mode = "atlas"; }
   get cornerOpen(): boolean { return this.open && this.mode !== "atlas"; }
   /** The corner chart leaves the body to be played around it. */
   get keepsField(): boolean { return this.cornerOpen; }

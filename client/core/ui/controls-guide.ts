@@ -35,7 +35,7 @@ const SKATE: Readonly<Record<string,Binding>>={
   KeyG:b(6,"Special","In the air with the special meter full: a Christ air, or a 540 McTwist with A or D."),KeyH:b(6,"Trick list","Hold for every trick, its keys and its points."),
   KeyE:b(6,"Step off"),KeyF:b(6,"Pick up","Slow or stopped, steps off and puts the board in the bag."),
 };
-const MENUS: Readonly<Record<string,Binding>>={Tab:b(5,"Next control","Shift + Tab moves backward."),Enter:b(5,"Select"),Space:b(5,"Select"),ArrowUp:b(5,"Previous control"),ArrowDown:b(5,"Next control"),ArrowLeft:b(5,"Decrease / previous"),ArrowRight:b(5,"Increase / next"),Escape:b(5,"Back","Close one layer at a time.")};
+const MENUS: Readonly<Record<string,Binding>>={BracketLeft:b(5,"Previous tab","In a menu with tabs across its top: Inventory, Craft, Survivor, Engrams, Tribe, Map, Settings. The first goes round to the last."),BracketRight:b(5,"Next tab","Through the tabs across a menu's top, and from the last round to the first. A tab's own key goes straight to it."),Tab:b(5,"Next control","Shift + Tab moves backward."),Enter:b(5,"Select"),Space:b(5,"Select"),ArrowUp:b(5,"Previous control"),ArrowDown:b(5,"Next control"),ArrowLeft:b(5,"Decrease / previous"),ArrowRight:b(5,"Increase / next"),Escape:b(5,"Back","Close one layer at a time.")};
 /** What the key rows say of each key (keys.ts KEY_ROWS), by tab then code: the first row that has words for a key gives them. */
 let rowWords: Map<string, Binding>[] | null = null;
 function fromRows(code:string,sheet:number):Binding|undefined {

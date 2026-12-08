@@ -6,6 +6,7 @@ import { TRIBE_OWNER_RANK } from "../../../shared/tribe.ts";
 import type { ClientSession } from "../session.ts";
 import { K_INPUT, K_SECRET, wrapText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 import type { ScreenCtx } from "./screen.ts";
 import { S_INPUT, S_LABEL } from "./style.ts";
 import { KEY_TRIBE_PANEL as BASE, TribeBase } from "./tribe-base.ts";
@@ -232,7 +233,7 @@ export class TribePanel extends TribeBase {
     v.presses.clear();
     v.saves.clear();
     const start = f.count;
-    const { x, y, w, u } = panelBox(f, 512, false, f.height * f.unit < 560 ? 12 : 46);
+    const { x, y, w, u } = panelBox(f, 512, false, RAIL_BAND + (f.height * f.unit < 560 ? 6 : 12));
     const pad = 14 * u, inner = w - 2 * pad;
     panelField(f, BASE + 4, x, y, w, 113 * u, true);
     panelWords(f, BASE + 5, x + pad, y + 10 * u, inner, t.name || "Tribe", "title");

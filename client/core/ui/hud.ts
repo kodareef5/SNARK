@@ -31,9 +31,9 @@ const NO_MAP = { ...SHOWN };
 /**
  * The HUD, inside the canvas's insets. With `touch` (ui/touch.ts touchPlan) it makes room for a finger's controls: the
  * vitals stand in a row at the top, the stack in the top left starts under the bar, the minimap is the plan's size and
- * the prompt loses its key.
+ * the prompt loses its key. Under a menu's tab rail it stands `drop` lower.
  */
-export function buildHud(f: UiFrame, m: HudModel, options: Pick<Settings, "minimap" | "diagnostics" | "vitalLabels" | "compass"> = SHOWN, controls = true, inspect = false, touch: TouchPlan | null = null): void {
+export function buildHud(f: UiFrame, m: HudModel, options: Pick<Settings, "minimap" | "diagnostics" | "vitalLabels" | "compass"> = SHOWN, controls = true, inspect = false, touch: TouchPlan | null = null, drop = 0): void {
   // The view from the sky is the map: the corner's gives way to it.
   if (m.skyOpen && options.minimap) {
     NO_MAP.diagnostics = options.diagnostics;
@@ -42,12 +42,15 @@ export function buildHud(f: UiFrame, m: HudModel, options: Pick<Settings, "minim
     NO_MAP.minimap = false;
     options = NO_MAP;
   }
+  f.top += drop;
   const at = layoutHud(f, m, options, controls, inspect, touch);
+  at.drop = drop;
   for (let i = 0; i < HUD_WIDGETS.length; i++) {
     f.owner = WIDGET_OWNER - i;
     HUD_WIDGETS[i]!.build?.(f, m, at);
   }
   f.owner = -1;
+  f.top -= drop;
 }
 
 /** A press on a HUD node while the body is played: to the widget whose bands hold it. True if it used it. */

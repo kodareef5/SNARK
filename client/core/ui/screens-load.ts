@@ -58,6 +58,9 @@ export const riseScreens = new LateScreens(() => import("./rise-screens.ts").the
 /** The play screens share one file, fetched when the player first opens one. */
 export const playScreens = new LateScreens(() => import("./play-screens.ts").then((m) => m.PLAY_SCREENS));
 
+/** The tab rail over the bag's screens (screen-rail.ts), asked for as one of them opens. */
+export const screenRail = new LateScreens(() => import("./screen-rail.ts").then((m) => m.RAIL));
+
 /**
  * A card in the middle of the screen, from `key` for three keys, that says `label` is opening, or that it could not open
  * with a Retry button (`key` + 2).

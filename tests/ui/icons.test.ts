@@ -9,7 +9,7 @@ import { Binding } from "../../client/core/assets/bind.ts";
 import { AssetTable } from "../../client/core/assets/table.ts";
 import { HudModel, fillHotbar } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { KEY_CHAR_ENGRAM_PICTURE, KEY_CHAR_RECIPE_PICTURE, KEY_CHAR_TAB, TAB_ENGRAMS, TAB_MAKE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
+import { KEY_CHAR_ENGRAM_PICTURE, KEY_CHAR_RECIPE_PICTURE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_MAKE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { K_IMAGE, K_PANEL } from "../../client/core/ui/nodes.ts";
@@ -205,7 +205,7 @@ test("the session bun run snap -- --ui draws the interface from builds the bag, 
     return ui;
   };
   expect(built(true, 0).frame.find(KEY_INV_SLOT + 1)?.text).toBe("berr");
-  for (const tab of [0, TAB_ENGRAMS, TAB_MAKE]) expect(built(false, tab).frame.find(KEY_CHAR_TAB + tab)?.text).toBe(["Stats", "Engrams", "Craft"][tab]);
+  for (const tab of [0, TAB_ENGRAMS, TAB_MAKE]) expect(built(false, tab).frame.find(KEY_CHAR_XP + 1)?.text).toBe(["Survivor stats", "Engrams", "Hand crafting"][tab]);
   const chat = new Ui();
   chat.chat.begin(TEXT_TRIBE, session);
   chat.chat.edit("on my way");

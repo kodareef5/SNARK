@@ -86,11 +86,11 @@ export const WORDS: HudWidget = {
   name: "words",
   bands: [band(KEY_STATUS, 2)],
   build(f, m, at) {
-    const { W, H, left, right } = at;
-    if (m.status !== "") f.text(KEY_STATUS, left, H / 2 - 100, right - left, S_TEXT, m.status.slice(0, Math.floor((right - left) / 7.8)));
+    const { W, H, left, right, drop } = at;
+    if (m.status !== "") f.text(KEY_STATUS, left, H / 2 - 100 + drop, right - left, S_TEXT, m.status.slice(0, Math.floor((right - left) / 7.8)));
     if (m.banner !== "") {
       const bw = 240;
-      const n = f.add(KEY_BANNER, K_PANEL, W / 2 - bw / 2, 56, bw, lineHeight(S_BANNER) + 8, S_BANNER);
+      const n = f.add(KEY_BANNER, K_PANEL, W / 2 - bw / 2, 56 + drop, bw, lineHeight(S_BANNER) + 8, S_BANNER);
       n.text = m.banner;
     }
   },

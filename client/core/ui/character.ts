@@ -11,6 +11,7 @@ import { itemLabel } from "./item-words.ts";
 import { K_BAR, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { CHARACTER_PARTS } from "./character-parts.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 import { PART_KEYS, PartKeys, partOf, type Screen, type ScreenCtx, type ScreenPart } from "./screen.ts";
 import { S_LABEL, S_OXYGEN, S_PANEL, S_TITLE } from "./style.ts";
 
@@ -18,7 +19,7 @@ export const KEY_CHAR_PANEL = 1100;
 export const KEY_CHAR_TITLE = 1101;
 export const KEY_CHAR_POINTS = 1102;
 export const KEY_CHAR_JOBS = 1103;
-/** Three keys, one per tab. */
+/** The Stats tab, shown beside the tabs of parts where there are any: the tab rail has the screen's own (screen-rail.ts). */
 export const KEY_CHAR_TAB = 1104;
 /** Previous page, next page, and "page 2 of 5". */
 export const KEY_CHAR_PAGE = 1107;
@@ -40,7 +41,8 @@ export const KEY_CHAR_ENGRAM_PICTURE = KEY_CHAR_RECIPE_PICTURE + LIST_KEYS;
 export const KEY_CHAR_PARTS = 900000;
 const MAX_PARTS = 64;
 export { TAB_STATS, TAB_ENGRAMS, TAB_MAKE } from "./bag-dock.ts";
-const TABS: readonly string[] = ["Stats", "Engrams", "Craft"];
+/** The screen's own three tabs, which the parts' come after. */
+const TABS = 3;
 const TITLES = ["Survivor stats", "Engrams", "Hand crafting"];
 const ROUTES = ["stats", "engrams", "hand-crafting"];
 
@@ -101,7 +103,7 @@ export class CharacterScreen implements Screen {
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const part = partOf(key, KEY_CHAR_PARTS, this.parts.length);
     if (part && part.local < 0) {
-      if (kind === 0) this.selectTab(TABS.length + part.index);
+      if (kind === 0) this.selectTab(TABS + part.index);
       return true;
     }
     if (part) return this.shown(part.index)?.pointer?.(kind, part.local, x, y, button, c) ?? true;
@@ -120,7 +122,7 @@ export class CharacterScreen implements Screen {
 
   /** Part `index`, if its tab is the one shown: a key of a part whose tab has been left, before the frame is drawn again, reaches nothing. */
   private shown(index: number): ScreenPart | null {
-    return this.tab === TABS.length + index ? this.parts[index] ?? null : null;
+    return this.tab === TABS + index ? this.parts[index] ?? null : null;
   }
 
   selectTab(tab: number): void {
@@ -133,10 +135,12 @@ export class CharacterScreen implements Screen {
     const p = session.progress;
     const species = reg.defs[session.ownKind] as SpeciesDef | null;
     const start = f.count;
-    const {x, y: top, w, u} = panelBox(f, 570, false, f.height * f.unit < 560 ? 12 : 60);
+    const {x, y: top, w, u} = panelBox(f, 570, false, RAIL_BAND + (f.height * f.unit < 560 ? 6 : 12));
     const pad = 18 * u, inner = w - 2 * pad;
-    const header = 154 * u;
-    const pageTitle = TITLES[this.tab] ?? this.parts[this.tab - TABS.length]?.label ?? "Survivor";
+    // Tabs other files add stand in a row of their own under Stats, beside a tab back to it.
+    const parts = this.tab === TAB_STATS || this.tab >= TABS ? Math.min(this.parts.length, MAX_PARTS) : 0;
+    const header = (parts ? 154 : 92) * u;
+    const pageTitle = TITLES[this.tab] ?? this.parts[this.tab - TABS]?.label ?? "Survivor";
     const id = ROUTES[this.tab] ?? "character-" + this.tab;
     panelField(f, KEY_CHAR_PANEL, x, top, w, header, true);
     panelWords(f, KEY_CHAR_XP + 1, x + pad, top + 10*u, inner, pageTitle, "title");
@@ -144,12 +148,10 @@ export class CharacterScreen implements Screen {
     const title = next === undefined ? `Level ${p.level} · ${xpText(p.xp)} xp` : `Level ${p.level} · ${xpText(p.xp)} / ${xpText(Math.ceil(next))} xp`;
     panelWords(f, KEY_CHAR_TITLE, x + pad, top + 50*u, inner, fitText(title, inner, S_TITLE));
     f.add(KEY_CHAR_XP, K_BAR, x + pad, top + 75*u, inner, 3*u, S_OXYGEN).value = levelFraction(table, p.level, p.xp);
-    const parts = Math.min(this.parts.length, MAX_PARTS), tabs = TABS.length + parts;
-    const tw = (inner - (tabs - 1) * 4*u) / tabs;
-    for (let i = 0; i < tabs; i++) {
-      const label = TABS[i] ?? this.parts[i - TABS.length]!.label;
-      panelButton(f, i < TABS.length ? KEY_CHAR_TAB+i : KEY_CHAR_PARTS+(i-TABS.length)*PART_KEYS,
-        x + pad + i*(tw+4*u), top + 92*u, tw, 44*u, label, true, this.tab === i);
+    const tw = (inner - parts * 4*u) / (parts + 1);
+    for (let i = 0; parts && i <= parts; i++) {
+      panelButton(f, i ? KEY_CHAR_PARTS+(i-1)*PART_KEYS : KEY_CHAR_TAB, x + pad + i*(tw+4*u), top + 92*u, tw, 44*u,
+        i ? this.parts[i-1]!.label : "Stats", true, this.tab === (i ? TABS+i-1 : TAB_STATS));
     }
     const body = panelField(f, KEY_CHAR_XP+2, x, top + header, w, 1);
     let y = top + header + 12*u;
@@ -158,8 +160,8 @@ export class CharacterScreen implements Screen {
     const making = job ? `making ${itemLabel(reg, job.item)} (${p.jobs.reduce((n, j) => n + j.left, 0)} to go)` : "nothing being made";
     panelWords(f, KEY_CHAR_JOBS, x + pad, y + 25*u, inner, fitText(making, inner, S_LABEL), "muted");
     y += 57*u;
-    if (this.tab >= TABS.length) {
-      const index = this.tab - TABS.length, part = this.parts[index];
+    if (this.tab >= TABS) {
+      const index = this.tab - TABS, part = this.parts[index];
       this.pages = 1;
       if (part && c && index < MAX_PARTS) {
         this.partKeys.base = KEY_CHAR_PARTS + index * PART_KEYS;
@@ -221,8 +223,8 @@ export class CharacterScreen implements Screen {
 
   /** Returns true if the key was one of this screen's buttons. */
   click(key: number, session: ClientSession, reg: Registry): boolean {
-    if (key >= KEY_CHAR_TAB && key < KEY_CHAR_TAB + TABS.length) {
-      this.selectTab(key - KEY_CHAR_TAB);
+    if (key === KEY_CHAR_TAB) {
+      this.selectTab(TAB_STATS);
       return true;
     }
     if (key === KEY_CHAR_PAGE || key === KEY_CHAR_PAGE + 1) {

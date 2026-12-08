@@ -17,6 +17,7 @@ function openAt(tab: number, c: ScreenCtx): void {
 }
 
 export const characterDock: readonly DockEntry[] = [
-  { id: "craft", label: "Craft", art: "craft", rank: 20, open: (c) => openAt(TAB_MAKE, c) },
+  { id: "craft", label: "Craft", art: "craft", rank: 20, tab: TAB_MAKE, open: (c) => openAt(TAB_MAKE, c) },
   { id: "survivor", label: "Survivor", art: "survivor", rank: 30, open: (c) => openAt(TAB_STATS, c) },
+  { id: "engrams", label: "Engrams", art: "survivor", rank: 35, tab: TAB_ENGRAMS, open: (c) => openAt(TAB_ENGRAMS, c) },
 ];

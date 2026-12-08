@@ -16,6 +16,8 @@ import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { CMD_SELECT } from "../../shared/net/protocol.ts";
 import { corePack } from "../fixtures/pack.ts";
+import { KEY_RAIL_CLOSE, KEY_RAIL_TAB } from "../../client/core/ui/screen-rail.ts";
+import { K_TEXT } from "../../client/core/ui/nodes.ts";
 
 function survivor(phone = false, width = phone ? 844 : 1440, height = phone ? 390 : 810) {
   const h = new Harness({}, 1, 60, { dev: true });
@@ -214,8 +216,8 @@ test("The field menu lists each screen that names a way in, in rank order", () =
     for (let i = 0; i < 20; i++) { const n = app.ui.frame.find(KEY_FIELD_LEAF + i); if (n) out.push(n.label); }
     return out;
   };
-  expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings"]);
-  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings", "Menu"]);
+  expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings"]);
+  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings", "Menu"]);
 });
 
 test("A press on the world shuts the dock, by mouse and by finger", () => {
@@ -535,4 +537,36 @@ test("; then 2 opens the field kit, a digit picks a tray's leaf, and one past th
   key("Comma"); key("Digit3");
   expect(app.ui.opened("character")).toBe(true);
   expect(app.ui.screen<CharacterScreen>("character").tab).toBe(TAB_MAKE);
+});
+
+test("On desktop each rail tab shows its word and its key; by touch only its picture", () => {
+  const { app, run } = survivor();
+  app.key("KeyI", true); app.key("KeyI", false); run();
+  const f = app.ui.frame, text = (key: number) => f.find(key)?.kind === K_TEXT ? f.find(key)!.text : "";
+  const tabs = Array.from({ length: 7 }, (_, i) => KEY_RAIL_TAB + i);
+  expect(tabs.map((k) => text(k + 400))).toEqual(["Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Settings"]);
+  expect(tabs.map((k) => text(k + 600))).toEqual(["I", "⇧I", "P", "⇧P", "\\", "M", "O"]);
+  // By touch no key, and a word only where the build has no picture: Tribe and Engrams have none yet.
+  app.ui.inputDevice = 2; run();
+  expect(tabs.filter((k) => f.find(k + 600) || !f.find(k + 300) === !text(k + 400))).toEqual([]);
+  if (f.icons) expect(tabs.filter((k) => text(k + 400)).map((k) => f.find(k)!.label)).toEqual(["Engrams", "Tribe"]);
+});
+
+test("On a phone upright the rail's seven tabs and its close button fit across, each a finger wide", () => {
+  const { app, run } = survivor(true, 390, 844);
+  app.key("KeyI", true, false, 2); app.key("KeyI", false, false, 2); run();
+  const f = app.ui.frame, px = (v: number) => v * f.unit;
+  const targets = [...Array.from({ length: 7 }, (_, i) => f.find(KEY_RAIL_TAB + i)), f.find(KEY_RAIL_CLOSE)];
+  expect(targets.every(Boolean)).toBe(true);
+  for (const n of targets) {
+    expect(Math.min(px(n!.w), px(n!.h))).toBeGreaterThanOrEqual(44);
+    expect(n!.x >= f.left && px(n!.x + n!.w) <= 390).toBe(true);
+  }
+  for (let i = 1; i < targets.length; i++) expect(targets[i]!.x).toBeGreaterThanOrEqual(targets[i - 1]!.x + targets[i - 1]!.w);
+  // A tap on a tab switches; the close button shuts it.
+  const tap = (key: number) => { app.pointer(0, key, 0, 0, 0, 1); app.pointer(1, key, 0, 0, 0, 1); run(); };
+  tap(KEY_RAIL_TAB + 4);
+  expect(app.ui.opened("tribe")).toBe(true);
+  tap(KEY_RAIL_CLOSE);
+  expect([app.ui.opened("tribe"), f.find(KEY_RAIL_CLOSE)]).toEqual([false, null]);
 });

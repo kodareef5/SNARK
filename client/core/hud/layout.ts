@@ -78,7 +78,7 @@ function columnTop(f: UiFrame, m: HudModel, touch: TouchPlan | null): number {
 
 const layout: HudLayout = {
   options: { minimap: true, diagnostics: false, vitalLabels: false, compass: true }, controls: true, inspect: false, touch: null,
-  W: 0, H: 0, left: 0, right: 0, foot: 0, MAP: 0, mapX: 0, mapY: 0, mapTools: false, top: 0, lh: 0, readout: false, readW: 0, columnFoot: 0, voiceY: 0,
+  W: 0, H: 0, left: 0, right: 0, foot: 0, MAP: 0, mapX: 0, mapY: 0, mapTools: false, top: 0, lh: 0, readout: false, readW: 0, columnFoot: 0, voiceY: 0, drop: 0,
   dash: null, panel: false, dashX: 0, dashY: 0, dashW: 0, dashH: 0, lean: false, aside: false,
 };
 

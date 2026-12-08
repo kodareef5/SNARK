@@ -49,6 +49,8 @@ import { playScreens } from "../../client/core/ui/screens-load.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { ROW_BUTTON, ROW_TEXT, writePanel } from "../../shared/net/panel.ts";
 import { OWN_PANEL } from "../../shared/net/protocol.ts";
+import { KEY_RAIL_CLOSE, KEY_RAIL_TAB } from "../../client/core/ui/screen-rail.ts";
+import { RAIL_BAND } from "../../client/core/ui/rail-band.ts";
 
 const reg = compileContent(CORE_CONTENT).registry!;
 const hf = buildProvingHeightfield();
@@ -138,7 +140,8 @@ test("screens have names of their own and key bands that do not meet", () => {
 const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shut(): void }> = {
   vitals: (ui) => { const s = ui.screen<TouchVitals>("vitals"); s.pointer(0, KEY_STATUS_STRIP, 0, 0, 0); return { s, shut: () => s.close() }; },
   travel: (ui) => { const s = openTravel(ui); return { s, shut: () => s.close() }; },
-  character: (ui) => { const s = ui.screen<CharacterScreen>("character"); s.open = true; return { s, shut: () => s.close() }; },
+  // A point to spend, so the Stats tab has buttons: the tab rail, not the screen, draws the tabs.
+  character: (ui, session) => { session.progress.statPoints = 1; const s = ui.screen<CharacterScreen>("character"); s.open = true; return { s, shut: () => s.close() }; },
   emotes: (ui) => { const s = ui.screen<EmoteMenu>("emotes"); s.open = true; return { s, shut: () => s.close() }; },
   map: (ui) => { const s = ui.screen<MapScreen>("map"); s.open = true; return { s, shut: () => s.close() }; },
   structure: (ui, session) => {
@@ -590,4 +593,81 @@ test("every screen a key opens among the bag's has its open and close sounds", (
   expect(keyed.map((s) => s.name)).toContain("tribe");
   // The bag's screens play screen/<sound or name>/open as they open; a cue that is not listed throws there.
   for (const s of keyed) for (const end of ["open", "close"]) expect(() => cueKey(`screen/${s.sound ?? s.name}/${end}`)).not.toThrow();
+});
+
+/** The tab rail as the last build drew it: its tabs' names, and the one lit. */
+function railShown(ui: Ui): { tabs: string[]; lit: string } {
+  const tabs: string[] = [];
+  let lit = "";
+  for (let n = ui.frame.find(KEY_RAIL_TAB); n; n = ui.frame.find(KEY_RAIL_TAB + tabs.length)) {
+    tabs.push(n.label);
+    if (n.panelClass?.includes("instrument-chosen")) lit = n.label;
+  }
+  return { tabs, lit };
+}
+
+test("the tab rail lists the bag's seven ways in, in rank order, and lights the screen shown", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  ui.key("KeyI", true, false, session);
+  drawn(ui, ui.screen("inventory"), session);
+  expect(railShown(ui)).toEqual({ tabs: ["Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Settings"], lit: "Inventory" });
+  // From a tab, M is the whole map's tab. From play it is the corner chart, which keeps the world in play and has no rail.
+  ui.key("KeyM", true, false, session);
+  drawn(ui, ui.screen("map"), session);
+  expect([railShown(ui).lit, ui.screen<MapScreen>("map").mode]).toEqual(["Map", "atlas"]);
+  ui.key("KeyM", true, false, session);
+  ui.key("KeyM", true, false, session);
+  drawn(ui, ui.screen("map"), session);
+  expect([railShown(ui).tabs, ui.screen<MapScreen>("map").mode]).toEqual([[], "peek"]);
+  // Nor has the menu, but for its settings page.
+  ui.escaped();
+  drawn(ui, ui.screen("menu"), session);
+  expect(railShown(ui).tabs).toEqual([]);
+});
+
+test("I then ] six times visits all seven tabs and wraps, [ steps back, and Escape shuts the screen", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  const heard: string[] = [];
+  ui.hear = (cue) => heard.push(cue);
+  const tap = (code: string) => { ui.key(code, true, false, session); ui.key(code, false, false, session); drawn(ui, ui.screen("inventory"), session); };
+  const lit: string[] = [];
+  tap("KeyI");
+  for (let i = 0; i < 7; i++) {
+    lit.push(railShown(ui).lit);
+    tap("BracketRight");
+  }
+  lit.push(railShown(ui).lit);
+  expect(lit).toEqual(["Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Settings", "Inventory"]);
+  expect(heard).toEqual(["inventory", "character", "character", "character", "tribe", "map", "options", "inventory"].map((s) => `screen/${s}/open`));
+  tap("BracketLeft");
+  tap("BracketLeft");
+  expect([railShown(ui).lit, ui.screen<MapScreen>("map").mode]).toEqual(["Map", "atlas"]);
+  // A click switches, and each screen lays out under the rail's band.
+  for (const name of ["Craft", "Tribe", "Map", "Settings"]) {
+    ui.pointer(0, KEY_RAIL_TAB + railShown(ui).tabs.indexOf(name), 0, 0, 0, session);
+    const at = ui.screens.findIndex((s) => s.isOpen());
+    drawn(ui, ui.screens[at]!, session);
+    const own = ui.frame.nodes.slice(0, ui.frame.count).filter((n) => n.owner === at);
+    expect(railShown(ui).lit).toBe(name);
+    expect(Math.min(...own.map((n) => n.y)), name).toBeGreaterThanOrEqual(RAIL_BAND);
+  }
+  // Escape goes back from the settings page to the menu, as it did, and the menu has no rail.
+  tap("Escape");
+  expect([ui.screen<MenuScreen>("menu").isOpen(), railShown(ui).tabs]).toEqual([true, []]);
+  tap("BracketLeft");
+  expect(ui.screen<MenuScreen>("menu").options).toBe(false);
+  // From any other tab Escape shuts it.
+  tap("Escape");
+  tap("KeyP");
+  tap("Escape");
+  expect([ui.opened("character"), railShown(ui).tabs]).toEqual([false, []]);
+});
+test("a press on the lit tab does nothing, and the close button shuts the screen", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  ui.key("KeyP", true, false, session);
+  drawn(ui, ui.screen("character"), session);
+  ui.pointer(0, KEY_RAIL_TAB + 2, 0, 0, 0, session);
+  expect(ui.opened("character")).toBe(true);
+  ui.pointer(0, KEY_RAIL_CLOSE, 0, 0, 0, session);
+  expect(ui.opened("character")).toBe(false);
 });
