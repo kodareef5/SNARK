@@ -19,7 +19,7 @@ import {
 } from "./inventory.ts";
 import { ON_MAIN, ON_SIDE, type DropMap } from "./drop-map.ts";
 import { RAIL_BAND } from "./rail-band.ts";
-import { SHEET_BAG, sheetBody, sheetHead, sheetPage, type Sheet } from "./stat-sheet.ts";
+import { SHEET_BAG, qualityClass, sheetBody, sheetHead, sheetPage, type Sheet } from "./stat-sheet.ts";
 
 export const STORED = 12700000,
   CARRIED = 13000000,
@@ -48,7 +48,10 @@ export interface Service {
   lines: string[];
 }
 
-/** An open tame's sheet, the name being typed for it or null, and where the middle column stands when there are three. */
+/**
+ * An open tame's sheet, the name being typed for it or null, and where the middle column stands when there are three.
+ * Beside a box that is not a tame, the survivor's sheet stands in the middle.
+ */
 export interface TameView {
   sheet: Sheet;
   typed: string | null;
@@ -111,8 +114,8 @@ export class InventoryPages {
     const compact = f.width * f.unit < 640;
     const top = Math.max(RAIL_BAND + 8, f.height * f.unit < 550 ? 12 : compact ? 54 : Math.min(160, f.height * f.unit * 0.16));
     const { x, y, w, u } = panelBox(f, beside || 620, false, top);
-    // Three columns: the tame's sheet stands in the middle, a page of its own.
-    if (creature && tame.mid) sheetPage(f, "midPage", "tame-sheet", tame.sheet, SHEET_BAG, tame.mid.x, y, tame.mid.w, u, touch, tame.typed);
+    // Three columns: the tame's sheet stands in the middle, a page of its own, or beside a plain box the survivor's.
+    if (tame?.mid) sheetPage(f, "midPage", creature ? "tame-sheet" : "survivor", tame.sheet, SHEET_BAG, tame.mid.x, y, tame.mid.w, u, touch, tame.typed);
     const start = f.count,
       pad = 16 * u,
       gap = 5 * u,
@@ -220,12 +223,14 @@ export class InventoryPages {
         mayMove,
         selected && inv.count[held]! > 1,
       );
-      if (creature && selected && this.side === BOX_OPEN) {
+      if (selected) {
+        // A saddle is fitted to an open tame from either side; a dose is fed from its own; a piece of gear in the bag is worn.
         const id = inv.item[held]!,
-          saddle = !!reg.saddleFits[id],
-          dose = reg.doseTorpor[id]! > 0;
-        if (saddle || dose) {
-          panelButton(f, beside ? BOX_USE : KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : "Feed dose");
+          saddle = creature && !!reg.saddleFits[id],
+          dose = creature && this.side === BOX_OPEN && reg.doseTorpor[id]! > 0,
+          wear = this.side === BOX_SELF && (reg.wearSlot[id]! >= 0 || reg.garmentSlot[id]! >= 0);
+        if (saddle || dose || wear) {
+          panelButton(f, beside ? BOX_USE : KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : dose ? "Feed dose" : "Wear");
           cy += 49 * u;
         }
       }
@@ -247,7 +252,7 @@ export class InventoryPages {
           by = cy + Math.floor(i / cols) * (hh + gap);
         const title = item ? readable(itemLabel(reg, item)) : "Empty";
         const b = panelButton(f, key, bx, by, cell, hh, "", true, selected && held === slot);
-        b.panelClass = selected && held === slot ? "panel-slot panel-selected" : "panel-slot";
+        b.panelClass = (selected && held === slot ? "panel-slot panel-selected" : "panel-slot") + (item ? qualityClass(inv.quality[slot]!) : "");
         // A mouse drags a stack; a finger keeps the column's scroll.
         b.grab = !touch;
         map?.card(this.side, slot, bx, by, cell, hh, on);

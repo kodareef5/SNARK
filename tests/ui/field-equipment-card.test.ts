@@ -113,3 +113,24 @@ test("the blueprint card reads its cost and keeps the slot sent for crafting", (
   expect(card.depth).toBe(0);
   expect(ops).toHaveLength(1);
 });
+
+test("the item card reads a piece's armour and a saddle's, each scaled by its quality", () => {
+  const h = new Harness();
+  const session = h.join("armour");
+  const inv = session.inventory = new Inventory(25 + GEAR_SLOTS, 25);
+  const card = new EquipmentCard(), f = new UiFrame();
+  const read = (slot: number): string[] => {
+    card.reset();
+    card.input(0, CARD, 0, 0, slot, session);
+    f.begin(16 / 9);
+    card.draw(f, inv, h.reg, false);
+    return f.nodes.slice(0, f.count).map((n) => n.text);
+  };
+  inv.set(2, h.reg.index.get("core:flak_shirt")!, 1, 3, 100, 0);
+  inv.set(3, h.reg.index.get("core:saddle_raptor")!, 1, 5, 0, 0);
+  inv.set(4, h.reg.index.get("core:stone")!, 9, 0, 0, 0);
+  // Flak's 100 at journeyman's 1.75 and a raptor saddle's 25 at ascendant's 2.6. A stone has none.
+  expect(read(2)).toEqual(expect.arrayContaining(["Journeyman", "Armour", "175.0"]));
+  expect(read(3)).toEqual(expect.arrayContaining(["Ascendant", "Saddle armour", "65.0"]));
+  expect(read(4).filter((t) => t.endsWith("rmour"))).toEqual([]);
+});

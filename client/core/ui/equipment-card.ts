@@ -1,6 +1,6 @@
 // The inspected slot stays tied to its server item through detail, assignment and confirmation.
 import { BOX_SELF, CMD_CRAFT_BLUEPRINT, CMD_DETACH, CMD_MOVE, CMD_REPAIR, CMD_SELECT, CMD_UNLOAD, RESULT_OK } from "../../../shared/net/protocol.ts";
-import { blueprintCost, FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, type Inventory } from "../../../shared/sim/items.ts";
+import { blueprintCost, FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, type Inventory } from "../../../shared/sim/items.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { stationsMaking } from "../../../shared/content/kinds/stations.ts";
 import type { ClientSession } from "../session.ts";
@@ -10,6 +10,7 @@ import { glyph } from "./dock-visual.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { S_HUD_HIT, S_ICE, S_LABEL, S_TITLE } from "./style.ts";
 import { RAIL_BAND } from "./rail-band.ts";
+import { armorText, pieceArmor, qualityWord } from "./stat-sheet.ts";
 
 export const CARD = 17900;
 const CRAFT = CARD + 12, REPAIR = CARD + 13, UNLOAD = CARD + 14, DETACH = CARD + 15;
@@ -151,17 +152,20 @@ export class EquipmentCard {
       portrait(f,CARD+7,left,cy,size,reg.ids[this.item]!);
       const qty=inv.count[slot]!, uses=reg.uses[this.item]!, quality=inv.quality[slot]!;
       const most=Math.round(uses*(QUALITY_MUL[quality] ?? 1));
-      panelWords(f,CARD+8,tx,cy+5*u,tw,QUALITY_NAMES[quality] ?? "Primitive","muted");
+      panelWords(f,CARD+8,tx,cy+5*u,tw,qualityWord(quality),"muted");
       panelWords(f,CARD+9,tx,cy+32*u,tw,uses && !bp ? inv.dur[slot]+" / "+most : "×"+qty,"title");
       panelWords(f,CARD+10,tx,cy+76*u,tw,(reg.weight[this.item]!*qty).toFixed(1)+" kg");
       panelWords(f,CARD+64,tx,cy+101*u,tw,uses && !bp ? "Condition" : "Stack weight","muted");
       cy+=Math.max(size,125*u)+10*u;
-      if(inv.hotbar>=0){panelButton(f,ASSIGN,left,cy,inner,44*u,"Assign hotkey");cy+=49*u;}
       const line=(title:string,value:string) => {
         panelWords(f,key++,left,cy,inner*.47,title,"muted");
         panelWords(f,key++,left+inner*.48,cy,inner*.52,value);
         cy+=29*u;
       };
+      // A piece's armour stands with its condition, above the buttons.
+      const armor=bp ? 0 : pieceArmor(reg,this.item,quality);
+      if(armor>0) line(reg.saddleArmor[this.item] ? "Saddle armour" : "Armour",armorText(armor));
+      if(inv.hotbar>=0){panelButton(f,ASSIGN,left,cy,inner,44*u,"Assign hotkey");cy+=49*u;}
       if(bp){
         const station=reg.craftAt[this.item]!;
         line("Crafting location",station ? stationsMaking(reg,this.item).map((k) => label(reg,k)).join(" or ") : "Survivor pack");

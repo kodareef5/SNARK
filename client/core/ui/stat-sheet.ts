@@ -5,7 +5,7 @@ import type { SpeciesDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { STAT_NAMES } from "../../../shared/sim/genome.ts";
 import { STAMINA_UNITS } from "../../../shared/sim/character.ts";
-import { ARMOR_SLOTS, WARDROBE_NAMES, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
+import { ARMOR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../../../shared/sim/vitals.ts";
 import { careText } from "../hud.ts";
 import { levelTable, xpText } from "../hud/level.ts";
@@ -27,7 +27,7 @@ export const SHEET_PLUS = 100;
 /** From a sheet's base, plus a slot's place around the survivor's figure: armour, then clothes. */
 export const SHEET_SLOT = 200;
 /** From a sheet's base: a slot's picture and words, a stat's row, a fact's line, the head's parts. */
-const SLOT_PARTS = 300, ROW = 400, FACT = 600, HEAD = 10;
+const SLOT_PARTS = 300, ROW = 400, FACT = 600, HEAD = 10, ARMOR = 40;
 
 const ARMOR_WORDS = ["Head", "Torso", "Hands", "Legs", "Feet"];
 const STAGE_WORDS = ["Baby", "Juvenile", "Adolescent", "Adult"];
@@ -56,6 +56,9 @@ export interface SheetSlot {
   /** What is in it, as a picture's name, or "" when it is empty. */
   picture: string;
   label: string;
+  /** What is in it: its quality, which tints the tile, and its armour, written small in a corner ("" for none). */
+  quality?: number;
+  note?: string;
 }
 
 export interface Sheet {
@@ -78,6 +81,8 @@ export interface Sheet {
   /** How many of `slots` stand left of the figure; the rest stand right, and `under` of them in a row below it. */
   left: number;
   under: number;
+  /** The line under the figure and its slots: the survivor's armour, or a tame's saddle. */
+  armor?: [string, string];
   stats: SheetStat[];
   /** Label and value lines under the stats. */
   facts: [string, string][];
@@ -93,6 +98,27 @@ function one(n: number): string {
 }
 const title = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const percent = (n: number): string => Math.round(n * 100) + "%";
+
+/** The armour a piece or a saddle of `quality` gives, as the server counts it (server/combat.ts), or 0. */
+export function pieceArmor(reg: Registry, item: number, quality: number): number {
+  return (reg.armor[item]! || reg.saddleArmor[item]!) * (QUALITY_MUL[quality] ?? 1);
+}
+
+/** An armour number as the sheet and the item card write it: "62.5". */
+export const armorText = (n: number): string => one(n);
+
+/** The class a tile of `quality` takes, which tints it with ARK's colour for that tier. */
+export const qualityClass = (quality: number): string => (quality > 0 ? ` quality-${quality}` : "");
+
+/** A quality's name with a capital: "Mastercraft". */
+export const qualityWord = (quality: number): string => title(QUALITY_NAMES[quality] ?? QUALITY_NAMES[0]!);
+
+/** The survivor's armour: every worn piece not worn out, scaled by its quality. */
+export function wornArmor(reg: Registry, inv: Inventory): number {
+  let sum = 0;
+  for (let k = 0; inv.armor >= 0 && k < ARMOR_SLOTS; k++) if (inv.item[inv.armor + k] && inv.dur[inv.armor + k]! > 0) sum += pieceArmor(reg, inv.item[inv.armor + k]!, inv.quality[inv.armor + k]!);
+  return sum;
+}
 
 /** A stat's words, as its row shows them: "Health", "Melee". */
 export function statWord(stat: number): string {
@@ -156,19 +182,36 @@ export function survivorSheet(s: ClientSession, reg: Registry, base: number, nam
       plus: share > 0 && points > 0, gain: share ? `+${Math.round(share * 1000) / 10}%` : "",
     };
   });
-  const slots: SheetSlot[] = [];
-  if (own && own.armor >= 0) {
-    const worn = (slot: number): string => (own.item[slot] ? "ui:inspect/" + reg.ids[own.item[slot]!] : "");
-    for (let k = 0; k < ARMOR_SLOTS; k++) slots.push({ key: base + SHEET_SLOT + k, picture: worn(own.armor + k), label: ARMOR_WORDS[k]! });
-    for (let k = 0; k < WARDROBE_SLOTS; k++) slots.push({ key: base + SHEET_SLOT + ARMOR_SLOTS + k, picture: worn(own.wardrobe + k), label: title(WARDROBE_NAMES[k]!) });
-  }
+  const slots = own && own.armor >= 0 ? wornSlots(reg, own, base) : [];
   const job = p.jobs[0];
   return {
     eyebrow: "Survivor", name: name || "Survivor", tags: "", level: p.level, xp: p.xp, from: table?.[p.level - 1] ?? 0, to: table?.[p.level] ?? -1,
     points, pointWord: "point", figure: "ui:glass-survivor", figureWords: "Survivor", slots, left: slots.length ? 3 : 0, under: slots.length ? WARDROBE_SLOTS : 0, stats,
+    armor: own && own.armor >= 0 ? ["Armour", armorText(wornArmor(reg, own))] : undefined,
     facts: facts ? [["Engram points", String(p.engramPoints)], ["Crafting", job ? `${itemLabel(reg, job.item)}, ${p.jobs.reduce((n, j) => n + j.left, 0)} to go` : "nothing"]] : [],
     actions: [], rename: false,
   };
+}
+
+/** The survivor's slots around the figure: the armour, then the clothes, each with its quality and its armour. */
+function wornSlots(reg: Registry, own: Inventory, base: number): SheetSlot[] {
+  const slot = (at: number, k: number, label: string): SheetSlot => {
+    const item = own.item[at]!, armor = item ? pieceArmor(reg, item, own.quality[at]!) : 0;
+    return { key: base + SHEET_SLOT + k, picture: item ? "ui:inspect/" + reg.ids[item] : "", label, quality: item ? own.quality[at]! : 0, note: armor > 0 ? armorText(armor) : "" };
+  };
+  const out: SheetSlot[] = [];
+  for (let k = 0; k < ARMOR_SLOTS; k++) out.push(slot(own.armor + k, k, ARMOR_WORDS[k]!));
+  for (let k = 0; k < WARDROBE_SLOTS; k++) out.push(slot(own.wardrobe + k, ARMOR_SLOTS + k, title(WARDROBE_NAMES[k]!)));
+  return out;
+}
+
+/** A tame's saddle slot, keyed `key`, and its line: the saddle's quality and armour. */
+function saddleSlot(subject: Subject, reg: Registry, key: number): { slot: SheetSlot; line: [string, string] } {
+  const item = subject.saddle ?? 0, quality = subject.saddleQuality ?? 0, armor = item ? pieceArmor(reg, item, quality) : 0;
+  const picture = item ? "ui:inspect/" + reg.ids[item] : subject.saddled ? "ui:glass-kit" : "";
+  const words = item ? `${qualityWord(quality)} · ${armorText(armor)} armour` : subject.saddled ? "Worn" : "None";
+  // Its armour is in the line, not on the slot, where the small slot would hide the saddle's picture.
+  return { slot: { key, picture, label: "Saddle", quality: item ? quality : 0 }, line: ["Saddle", words] };
 }
 
 /**
@@ -210,12 +253,13 @@ export function tameSheet(subject: Subject, reg: Registry, kind: number, name: s
     facts.push(["Mutations", `${subject.mutMat ?? 0} mother's side · ${subject.mutPat ?? 0} father's side`]);
     if (subject.mother || subject.father) facts.push(["Parents", `${subject.mother || "unknown"} and ${subject.father || "unknown"}`]);
   }
-  const saddle = subject.saddle ? "ui:inspect/" + reg.ids[subject.saddle] : subject.saddled ? "ui:glass-kit" : "";
+  // Only a species some saddle fits has the slot.
+  const saddle = mine && reg.saddleFits.indexOf(reg.family[kind]!) > 0 ? saddleSlot(subject, reg, saddleKey) : null;
   return {
     eyebrow: subject.taming ? "Taming" : mine ? "Creature" : "Creature, not yours", name: name || title(species), tags,
     level: subject.level, xp, from, to: mine ? to : -2, points: mine ? subject.points : 0, pointWord: "level",
-    figure: "ui:inspect/" + reg.ids[kind], figureWords: title(species), slots: mine ? [{ key: saddleKey, picture: saddle, label: "Saddle" }] : [],
-    left: mine ? 1 : 0, under: 0, stats, facts, actions: [], rename: mine,
+    figure: "ui:inspect/" + reg.ids[kind], figureWords: title(species), slots: saddle ? [saddle.slot] : [],
+    left: saddle ? 1 : 0, under: 0, stats, facts, actions: [], rename: mine, armor: saddle?.line,
   };
 }
 
@@ -293,13 +337,14 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
       const sy = under ? cy + figH + gap : cy + k * (cell + gap);
       const filled = slot.picture !== "";
       const b = panelButton(f, slot.key, sx, sy, cell, cell, "", filled);
-      b.panelClass = "panel-slot";
+      b.panelClass = "panel-slot" + qualityClass(slot.quality ?? 0);
       b.label = `${slot.label}: ${filled ? "take off" : "empty"}`;
       b.alpha = filled ? 1 : .6;
       if (!filled || !f.picture(base + SLOT_PARTS + i * 2, sx + 4 * u, sy + 4 * u, cell - 8 * u, cell - 8 * u, S_LABEL, slot.picture)) {
         const words = fitText(slot.label, cell - 6 * u, S_MENU_NOTE);
         panelWords(f, base + SLOT_PARTS + i * 2 + 1, sx + 3 * u, sy + (cell - 22 * u) / 2, cell - 6 * u, words, "muted");
       }
+      if (slot.note) slotNote(f, base + SLOT_PARTS + 50 + i, sx, sy, cell, u, slot.note);
     });
     return cy + figH + (sheet.under ? gap + cell : 0) + 8 * u;
   };
@@ -337,8 +382,9 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
     }
     return cy;
   };
+  const gear = (cy: number): number => armorLine(f, sheet, base, left, inner, figure(cy), u);
   // In a short window, a phone on its side, the stats come before the figure, so a point is spent without scrolling.
-  cy = f.height / u < 520 ? figure(statRows(cy) + 8 * u) : statRows(figure(cy));
+  cy = f.height / u < 520 ? gear(statRows(cy) + 8 * u) : statRows(gear(cy));
   // Facts, a line each: the label muted, the value after it.
   if (sheet.facts.length) cy += 6 * u;
   const labelW = Math.min(inner * .45, Math.max(0, ...sheet.facts.map(([label]) => textWidth(label, S_MENU_NOTE))) + 12);
@@ -358,6 +404,22 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
     cy += Math.ceil(sheet.actions.length / across) * (44 * u + gap);
   }
   return cy;
+}
+
+/** A worn piece's armour, small along its slot's bottom, from the left so wide text is not cut at the right edge. */
+function slotNote(f: UiFrame, key: number, x: number, y: number, cell: number, u: number, note: string): void {
+  panelWords(f, key, x + 3 * u, y + cell - 21 * u, cell - 6 * u, note, "muted").label = `${note} armour`;
+}
+
+/** The line under the figure: the survivor's armour or a tame's saddle, the label muted. Returns its bottom. */
+function armorLine(f: UiFrame, sheet: Sheet, base: number, left: number, inner: number, y: number, u: number): number {
+  if (!sheet.armor) return y;
+  // The value lines up with the facts' values; with no facts, a floor keeps it clear of the label where text runs wide.
+  const [label, value] = sheet.armor, words = [label, ...sheet.facts.map(([l]) => l)];
+  const lw = Math.max(Math.min(inner * .45, Math.max(...words.map((w) => textWidth(w, S_MENU_NOTE))) + 12), sheet.facts.length ? 0 : Math.min(inner * .3, 110 * u));
+  panelWords(f, base + ARMOR, left, y, lw, label, "muted");
+  panelWords(f, base + ARMOR + 1, left + lw, y, inner - lw, fitText(value, inner - lw, S_LABEL));
+  return y + 26 * u;
 }
 
 /** A whole sheet as its own glass panel: head and body. Returns its bottom. */

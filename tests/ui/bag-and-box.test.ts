@@ -6,13 +6,13 @@ import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_HALF, STORED, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
-import { KEY_INV_HALF, KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_SLOT, KEY_INV_USE, KEY_OPEN_UNSADDLE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { TAB_ENGRAMS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { SHEET_BAG, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
-import { PACK_KEYS, PACK_STORE } from "../../client/core/ui/survivor-pack.ts";
+import { PACK_GEAR, PACK_KEYS, PACK_STORE } from "../../client/core/ui/survivor-pack.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CMD_DROP, CMD_MOVE, CMD_SPEND, MOVE_AUTO } from "../../shared/net/protocol.ts";
+import { CMD_DROP, CMD_MOVE, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -90,8 +90,9 @@ test("I alone on a wide window puts the survivor's sheet beside the bag; a + spe
   const bag = f.find(PACK_KEYS + 7)!, plus = f.find(SHEET_BAG + SHEET_PLUS)!;
   expect(bag.x + bag.w).toBeLessThan(plus.x);
   expect(f.nodes.slice(0, f.count).map((n) => n.text)).toEqual(expect.arrayContaining(["Ada", "Level 4", "2 points to spend", "Health", "Torpidity"]));
-  // The worn shirt's slot takes it off into the bag.
+  // The worn shirt's slot, clicked, takes it off into the bag.
   ui.pointer(0, SHEET_BAG + SHEET_SLOT, 0, 0, 0, session);
+  ui.pointer(1, SHEET_BAG + SHEET_SLOT, 0, 0, 0, session);
   expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor, BAG, MOVE_AUTO, 0, reg.index.get("core:cloth_shirt")!]);
   // Two quick presses spend both points; the second opens Engrams, and the server's answer is not waited for.
   ui.pointer(0, SHEET_BAG + SHEET_PLUS, 0, 0, 0, session);
@@ -189,4 +190,132 @@ test("a drag lets a stack go over the other column, onto a card, or onto the hot
   ui.pointer(0, bagCard(1), 0, 0, 0, session);
   ui.pointer(1, bagCard(1), 0, 0, 0, session);
   expect(sent.length).toBe(3);
+});
+
+const SHIRT = reg.index.get("core:cloth_shirt")!, HIDE_SHIRT = reg.index.get("core:hide_shirt")!, PANTS = reg.index.get("core:cloth_pants")!, SADDLE = reg.index.get("core:saddle_raptor")!;
+
+/** Presses the node `key`, moves it a little and lets it go at (x, y), then builds again at `aspect`. */
+function dragTo(ui: Ui, session: ClientSession, key: number, x: number, y: number, aspect = 16 / 9): void {
+  const n = ui.frame.find(key)!;
+  expect(n.grab).toBe(true);
+  ui.pointer(0, key, n.x + n.w / 2, n.y + n.h / 2, 0, session);
+  ui.pointer(2, key, n.x + n.w / 2 + 12, n.y + n.h / 2, 0, session);
+  ui.pointer(2, key, x, y, 0, session);
+  ui.pointer(1, key, x, y, 0, session);
+  ui.build(aspect, new HudModel(), session);
+}
+const middle = (ui: Ui, key: number): [number, number] => {
+  const n = ui.frame.find(key)!;
+  return [n.x + n.w / 2, n.y + n.h / 2];
+};
+
+test("gear goes on by double-click, E or a drag, and comes off by a click or a drag", () => {
+  const { ui, session, sent, own } = opened();
+  session.open = null;
+  own.set(3, PANTS, 1, 0, 25, 0);
+  own.set(4, HIDE_SHIRT, 1, 0, 45, 0);
+  own.set(own.armor + 1, SHIRT, 1, 2, 25, 0);
+  ui.build(16 / 9, new HudModel(), session);
+  const f = ui.frame;
+  // The worn shirt's slot is tinted for its quality and reads its armour, and the sheet adds it up.
+  expect(f.find(SHEET_BAG + SHEET_SLOT + 1)!.panelClass).toContain("quality-2");
+  expect(f.nodes.slice(0, f.count).map((n) => n.text)).toEqual(expect.arrayContaining(["Armour", "14.5"]));
+  // A double-click on the pants puts them on; so does E over them. Their drag onto the Legs slot moves them there.
+  for (const kind of [0, 1, 0]) ui.pointer(kind, bagCard(3), 0, 0, 0, session);
+  ui.pointer(2, bagCard(3), 0, 0, 0, session);
+  ui.key("KeyE", true, false, session);
+  const used = sent.map((c) => { const r = new BitReader(c.bytes); return [c.op, r.varint(), r.u16()]; });
+  expect(used).toEqual([[CMD_USE, 3, PANTS], [CMD_USE, 3, PANTS]]);
+  dragTo(ui, session, bagCard(3), ...middle(ui, SHEET_BAG + SHEET_SLOT + 3));
+  expect(move(sent.at(-1)!.bytes)).toEqual([BAG, 3, BAG, own.armor + 3, 0, PANTS]);
+  // The shirt dragged off over the bag's ground comes off into it; over a shirt in the bag, it changes places with it;
+  // over the wood, which no Torso slot takes, nothing happens.
+  const bag = f.find(PACK_KEYS + 7)!;
+  dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, bag.x + 8, bag.y + bag.h - 8);
+  expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor + 1, BAG, MOVE_AUTO, 0, SHIRT]);
+  dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, ...middle(ui, bagCard(4)));
+  expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor + 1, BAG, 4, 0, SHIRT]);
+  dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, ...middle(ui, bagCard(1)));
+  expect(sent.length).toBe(5);
+});
+
+test("with a box open, gear sits in the middle sheet or the pack's Gear tab", () => {
+  const { ui, session, sent, own } = opened();
+  own.set(3, PANTS, 1, 0, 25, 0);
+  own.set(own.armor + 1, SHIRT, 1, 0, 25, 0);
+  session.open!.inventory.set(4, SHIRT, 1, 3, 25, 0);
+  ui.build(32 / 9, new HudModel(), session);
+  const f = ui.frame;
+  expect([f.panelPage?.id, f.midPage?.id, f.sidePage?.id]).toEqual(["bag", "survivor", "storage"]);
+  expect(f.find(PACK_GEAR)).toBeNull();
+  // The box's shirt dragged onto the Torso slot is put on from the box, and E over the bag's pants puts them on.
+  dragTo(ui, session, boxCard(4), ...middle(ui, SHEET_BAG + SHEET_SLOT + 1), 32 / 9);
+  expect(move(sent.at(-1)!.bytes)).toEqual([BOX, 4, BAG, own.armor + 1, 0, SHIRT]);
+  ui.pointer(2, bagCard(3), 0, 0, 0, session);
+  ui.key("KeyE", true, false, session);
+  expect(sent.at(-1)!.op).toBe(CMD_USE);
+  // Two columns: the pack's Gear tab shows the worn slots, and the shirt dragged over the box goes into it.
+  ui.build(16 / 9, new HudModel(), session);
+  expect(f.midPage).toBeNull();
+  ui.pointer(0, PACK_GEAR, 0, 0, 0, session);
+  ui.build(16 / 9, new HudModel(), session);
+  const gear = SHEET_BAG + 2000 + SHEET_SLOT + 1, box = f.find(STORE_KEYS + 11)!;
+  expect(f.find(gear)?.label).toBe("Torso: take off");
+  dragTo(ui, session, gear, box.x + 8, box.y + box.h - 8);
+  expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor + 1, BOX, MOVE_AUTO, 0, SHIRT]);
+  // With the box shut the tab goes, and the sheet stands beside the bag again.
+  session.open = null;
+  ui.build(16 / 9, new HudModel(), session);
+  expect([f.find(PACK_GEAR), f.sidePage?.id]).toEqual([null, "survivor"]);
+});
+
+test("a saddle fits by a drag from either box or by E, and drags off into either", () => {
+  const { ui, session, sent, own } = opened();
+  const subject = { taming: false, owned: true, level: 12, progress: 0, te: 0.9, torpor: 0, food: 1, id: 5, points: 0, stance: 1, following: false, wandering: false, saddled: false, saddle: 0, saddleQuality: 0, breeds: false, mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 };
+  const tameBag = new Inventory(20);
+  tameBag.set(0, SADDLE, 1, 0, 0, 0);
+  Object.assign(session, { open: { name: "Rexy", inventory: tameBag, kind: reg.index.get("core:raptor")!, takeOnly: false }, subject });
+  own.set(3, SADDLE, 1, 4, 0, 0);
+  ui.build(16 / 9, new HudModel(), session);
+  const saddled = (): number[][] => sent.filter((c) => c.op === CMD_SADDLE).map((c) => { const r = new BitReader(c.bytes); return [r.bits(1), r.varint(), r.u16()]; });
+  dragTo(ui, session, bagCard(3), ...middle(ui, KEY_OPEN_UNSADDLE));
+  dragTo(ui, session, boxCard(0), ...middle(ui, KEY_OPEN_UNSADDLE));
+  ui.pointer(2, bagCard(3), 0, 0, 0, session);
+  ui.key("KeyE", true, false, session);
+  expect(saddled()).toEqual([[BAG, 3, SADDLE], [BOX, 0, SADDLE], [BAG, 3, SADDLE]]);
+  // Worn, its slot reads its quality and armour, 25 at mastercraft's 2.1.
+  Object.assign(subject, { saddled: true, saddle: SADDLE, saddleQuality: 4 });
+  ui.build(16 / 9, new HudModel(), session);
+  const f = ui.frame;
+  expect(f.find(KEY_OPEN_UNSADDLE)!.panelClass).toContain("quality-4");
+  expect(f.nodes.slice(0, f.count).map((n) => n.text)).toEqual(expect.arrayContaining(["Saddle", "Mastercraft · 52.5 armour"]));
+  // Dragged off over the bag it goes there, over the tame's column into the tame, and over a bag card onto that card.
+  const bag = f.find(PACK_KEYS + 7)!, head = f.find(SHEET_BAG + 10)!;
+  dragTo(ui, session, KEY_OPEN_UNSADDLE, bag.x + 8, bag.y + bag.h - 8);
+  dragTo(ui, session, KEY_OPEN_UNSADDLE, head.x + head.w - 8, head.y + 8);
+  dragTo(ui, session, KEY_OPEN_UNSADDLE, ...middle(ui, bagCard(1)));
+  expect(saddled().slice(3)).toEqual([[BAG, MOVE_AUTO, 0], [BOX, MOVE_AUTO, 0], [BAG, 1, 0]]);
+  ui.pointer(0, KEY_OPEN_UNSADDLE, 0, 0, 0, session);
+  ui.pointer(1, KEY_OPEN_UNSADDLE, 0, 0, 0, session);
+  const order = new BitReader(sent.at(-1)!.bytes);
+  expect([sent.at(-1)!.op, order.u32(), order.u8()]).toEqual([CMD_ORDER, 5, ORDER_UNSADDLE]);
+});
+
+test("at 1920 by 1080 the inspector's keys stand under its buttons", () => {
+  const { ui, session } = opened();
+  ui.frame.unit = 1.5;
+  ui.pointer(2, bagCard(0), 0, 0, 0, session);
+  ui.build(16 / 9, new HudModel(), session);
+  const f = ui.frame, keys = [PACK_STORE, KEY_INV_USE, KEY_INV_ACTION];
+  expect(keys.map((k) => f.find(k)?.text)).toEqual(["Store", "Use", "Drop"]);
+  const marks = f.nodes.slice(0, f.count).filter((n) => n.key >= PACK_KEYS + 2000 && n.key < PACK_KEYS + 2010);
+  expect(marks.map((n) => n.text)).toEqual(["T", "E", "Q"]);
+  marks.forEach((mark, i) => {
+    const button = f.find(keys[i]!)!;
+    expect([mark.x, mark.w]).toEqual([button.x, button.w]);
+    expect(mark.y).toBeGreaterThanOrEqual(button.y + button.h);
+  });
+  // The pack's panel holds the marks.
+  const body = f.find(PACK_KEYS + 7)!;
+  expect(marks.every((n) => n.y + n.h <= body.y + body.h)).toBe(true);
 });

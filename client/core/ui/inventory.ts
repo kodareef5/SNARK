@@ -1,11 +1,11 @@
 import { BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_USE, DETAILS, EMPTY, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, found, storedSlot, type TameView } from "./inventory-pages.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
-import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
 import { characterDock } from "./bag-dock.ts";
 import { panelBox } from "./panel-layout.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 import { fitBytes } from "./tame.ts";
-import { ANY_SLOT, DropMap, ON_MAIN, ON_SCREEN, ON_SIDE } from "./drop-map.ts";
+import { ANY_SLOT, DropMap, ON_MAIN, ON_MID, ON_SCREEN, ON_SIDE, SADDLE_SLOT } from "./drop-map.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
@@ -26,7 +26,7 @@ import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
 import { joins } from "../../../shared/sim/item-moves.ts";
@@ -101,6 +101,8 @@ export const KEY_INV_HALF = 2906;
 export const KEY_OPEN_TAKE_ALL = 2907;
 /** The dye swatches of wardrobe slot `k`: three keys from KEY_INV_DYE + 3 * k, one a colour. */
 export const KEY_INV_DYE = 2908;
+/** The survivor's sheet in the pack's Gear tab, apart from a tame's sheet, which may stand beside it. */
+const SHEET_GEAR = SHEET_BAG + 2000;
 /** A slot's colour by quality: none for primitive, then green, blue, purple, gold and cyan, as ARK's tiers read. */
 const QUALITY_TINT: readonly number[] = [-1, 0x3f7a42, 0x31579a, 0x6c4290, 0x8f7426, 0x2b8790];
 
@@ -145,8 +147,13 @@ export class InventoryScreen implements Screen {
   readonly drops = new DropMap();
   /** The box and the bag show side by side, each its own column. */
   beside = false;
-  /** A stack pressed with the mouse: its box and slot, the page it lies on, and the pointer on the screen. */
-  private drag: { box: number; slot: number; on: number; x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
+  /**
+   * A stack pressed with the mouse: its box and slot, the page it lies on, and the pointer on the screen. `worn` is a
+   * piece on the body or the open tame's saddle (SADDLE_SLOT), which a press let go in place takes off.
+   */
+  private drag: { box: number; slot: number; on: number; x: number; y: number; sx: number; sy: number; moved: boolean; worn: boolean } | null = null;
+  /** The page each worn slot and the saddle slot lay on in the last build, by key. */
+  private readonly slotPages = new Map<number, number>();
   /** The last card pressed and when, for a double-click, by `clock` in milliseconds. */
   private lastPress = { at: -1, t: 0 };
   clock: () => number = Date.now;
@@ -277,13 +284,42 @@ export class InventoryScreen implements Screen {
       if (this.spend.ask(session.progress)) characterDock.find((d) => d.id === "engrams")?.open(c);
       return true;
     }
-    const slot = slotOf(SHEET_BAG, key);
-    if (slot >= 0 && own && own.armor >= 0) {
-      const at = slot < ARMOR_SLOTS ? own.armor + slot : own.wardrobe + slot - ARMOR_SLOTS, item = own.item[at]!;
-      if (item) session.command(CMD_MOVE, (w) => (w.bits(BOX_SELF, 1), w.varint(at), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+    const at = this.wornSlot(key, session);
+    if (at >= 0 && own) {
+      this.takeOff(BOX_SELF, at, session);
       return true;
     }
     return key >= SHEET_BAG && key < SHEET_BAG + SHEET_SPAN;
+  }
+
+  /** The survivor's slot a worn slot's key on a sheet is, or -1. */
+  private wornSlot(key: number, session: ClientSession): number {
+    const own = session.inventory, k = Math.max(slotOf(SHEET_BAG, key), slotOf(SHEET_GEAR, key));
+    if (!own || own.armor < 0 || k < 0) return -1;
+    return k < ARMOR_SLOTS ? own.armor + k : own.wardrobe + k - ARMOR_SLOTS;
+  }
+
+  /** What is in a worn slot, or with SADDLE_SLOT the open tame's saddle, comes off: a piece into the bag, a saddle into the tame. */
+  private takeOff(box: number, slot: number, session: ClientSession): void {
+    const subject = session.subject;
+    if (slot === SADDLE_SLOT) {
+      if (subject?.owned && subject.id >= 0 && subject.saddled) session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(ORDER_UNSADDLE)));
+      return;
+    }
+    const item = this.box(session, box)?.item[slot] ?? 0;
+    if (item) session.command(CMD_MOVE, (w) => (w.bits(box, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+  }
+
+  /** Fits the saddle in `slot` of `box` to the open tame, or with `item` 0 takes its saddle off into `slot` of `box` (MOVE_AUTO: anywhere). */
+  private saddle(box: number, slot: number, item: number, session: ClientSession): void {
+    session.command(CMD_SADDLE, (w) => (w.bits(box, 1), w.varint(slot), w.u16(item)));
+  }
+
+  /** A worn slot or the open tame's saddle slot under `key` that holds something, as box * 1000 + slot, or -1. */
+  private wornAt(key: number, session: ClientSession): number {
+    const at = this.wornSlot(key, session), subject = session.subject;
+    if (at >= 0) return session.inventory!.item[at] ? BOX_SELF * 1000 + at : -1;
+    return key === KEY_OPEN_UNSADDLE && subject?.owned && subject.saddled && this.visit.visible(session.open) ? BOX_OPEN * 1000 + SADDLE_SLOT : -1;
   }
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
@@ -342,7 +378,7 @@ export class InventoryScreen implements Screen {
           return true;
         }
         this.pack.editing = key === PACK_SEARCH;
-        if (key === PACK_BAG || key === PACK_BELT) {
+        if (key === PACK_BAG || key === PACK_BELT || key === PACK_GEAR) {
           this.pack.arranging = false;
           this.pack.tab = key;
           this.pack.filter = "";
@@ -412,12 +448,23 @@ export class InventoryScreen implements Screen {
     }
     if (d && kind === 1) {
       this.drag = null;
-      if (!d.moved) return false;
+      // A worn slot pressed and let go in place is a press: what it holds comes off.
+      if (!d.moved && d.worn) this.takeOff(d.box, d.slot, session);
+      if (!d.moved) return d.worn;
       this.held = -1;
       this.drop(d.box, d.slot, this.drops.at(d.x, d.y), session);
       return true;
     }
     if (kind !== 0 || button !== 0) return false;
+    // A mouse on a worn slot or the saddle drags what it holds; a finger takes it off with the press.
+    const worn = this.wornAt(key, session);
+    if (worn >= 0) {
+      if (!this.frame(key)?.grab) return false;
+      const on = this.slotPages.get(key) ?? ON_MAIN, sy = y - this.drops.scroll(on);
+      this.drag = { box: Math.floor(worn / 1000), slot: worn % 1000, on, x, y: sy, sx: x, sy, moved: false, worn: true };
+      this.lastPress = { at: -1, t: 0 };
+      return true;
+    }
     const at = this.where(key, session), box = Math.floor(at / 1000), slot = at % 1000;
     const inv = at < 0 ? null : this.box(session, box);
     if (!inv?.item[slot]) return false;
@@ -428,14 +475,22 @@ export class InventoryScreen implements Screen {
     if (twice) {
       this.drag = null;
       this.held = -1;
-      this.across(box, slot, session);
+      // With no box open a piece of gear is put on, as ARK does; with one open it goes across.
+      if (box === BOX_SELF && !this.visit.visible(session.open) && this.wearable(inv.item[slot]!)) this.use(box, slot, inv, session);
+      else this.across(box, slot, session);
       return true;
     }
     if (this.frame(key)?.grab) {
       const on = box === BOX_OPEN && this.beside ? ON_SIDE : ON_MAIN, sy = y - this.drops.scroll(on);
-      this.drag = { box, slot, on, x, y: sy, sx: x, sy, moved: false };
+      this.drag = { box, slot, on, x, y: sy, sx: x, sy, moved: false, worn: false };
     }
     return false;
+  }
+
+  /** Whether `item` is worn on the body: armour or clothes. */
+  private wearable(item: number): boolean {
+    const reg = this.registry;
+    return !!reg && (reg.wearSlot[item]! >= 0 || reg.garmentSlot[item]! >= 0);
   }
 
   /** The node `key` as the last build left it. */
@@ -443,15 +498,34 @@ export class InventoryScreen implements Screen {
     return this.at?.frame.find(key) ?? null;
   }
 
-  /** What a stack let go of at `target` (DropMap.at) does. */
+  /**
+   * What a stack let go of at `target` (DropMap.at) does. A saddle let go on the tame's saddle slot is fitted, and the
+   * saddle dragged off it goes into the box it is let go over. A worn piece let go over the bag comes off.
+   */
   private drop(fromBox: number, from: number, target: number, session: ClientSession): void {
     if (target < 0) return;
     const box = Math.floor(target / 1000), slot = target % 1000;
+    if (from === SADDLE_SLOT) {
+      if (slot !== SADDLE_SLOT) this.saddle(box, slot === ANY_SLOT ? MOVE_AUTO : slot, 0, session);
+      return;
+    }
+    if (slot === SADDLE_SLOT) {
+      const item = this.box(session, fromBox)?.item[from] ?? 0;
+      if (item && this.registry?.saddleFits[item]) this.saddle(fromBox, from, item, session);
+      return;
+    }
     if (slot === ANY_SLOT) {
       if (box !== fromBox) this.across(fromBox, from, session);
+      else if (this.isWorn(fromBox, from, session)) this.takeOff(fromBox, from, session);
       return;
     }
     if (!this.refuses(session, fromBox, from, box, slot)) this.place(fromBox, from, box, slot, false, session);
+  }
+
+  /** Whether `slot` of `box` is one of the survivor's armour or clothes slots. */
+  private isWorn(box: number, slot: number, session: ClientSession): boolean {
+    const own = session.inventory;
+    return box === BOX_SELF && !!own && own.armor >= 0 && slot >= own.armor && slot < own.wardrobe + WARDROBE_SLOTS;
   }
 
   /**
@@ -462,6 +536,11 @@ export class InventoryScreen implements Screen {
     const src = this.box(session, box), item = src?.item[slot] ?? 0;
     const open = this.visit.visible(session.open);
     if (!item) return;
+    // A worn piece with nowhere to go across comes off into the bag.
+    if (box === BOX_SELF && !open && this.isWorn(box, slot, session)) {
+      this.takeOff(box, slot, session);
+      return;
+    }
     if (box === BOX_SELF && !open) {
       this.pack.pick(slot, session);
       this.pack.move(session, false);
@@ -476,7 +555,7 @@ export class InventoryScreen implements Screen {
   private keyTarget(session: ClientSession): number {
     if (this.hover >= 0 && this.box(session, this.hoverBox)?.item[this.hover]) return this.hoverBox * 1000 + this.hover;
     if (this.held >= 0 && this.box(session, this.heldBox)?.item[this.held]) return this.heldBox * 1000 + this.held;
-    const packShown = !this.card.depth && (this.beside || !this.visit.visible(session.open));
+    const packShown = !this.card.depth && this.pack.tab !== PACK_GEAR && (this.beside || !this.visit.visible(session.open));
     return packShown && this.pack.valid(session) ? BOX_SELF * 1000 + this.pack.selected : -1;
   }
 
@@ -554,6 +633,9 @@ export class InventoryScreen implements Screen {
     }
     const s = (key - KEY_INV_SLOT) / 3;
     if (own && key < KEY_OPEN_SLOT && Number.isInteger(s) && s >= 0 && s < own.cap) return BOX_SELF * 1000 + s;
+    // A worn slot on a sheet, so the keys act on the piece under the pointer.
+    const worn = this.wornSlot(key, session);
+    if (worn >= 0) return BOX_SELF * 1000 + worn;
     // An open container's key gives the place on the page, and the page gives the slot.
     const other = this.box(session, BOX_OPEN);
     const i = (key - KEY_OPEN_SLOT) / 3;
@@ -762,7 +844,9 @@ export class InventoryScreen implements Screen {
     const onCreature = (reg?.doseTorpor[item] ?? 0) > 0 || (reg?.saddleFits[item] ?? 0) !== 0;
     const does = box === BOX_SELF && reg && item !== 0 ? useLabel(reg, inv, slot) : "";
     this.held = -1;
-    if (does === "Assemble") {
+    // A saddle in the bag is fitted to the open tame.
+    if (box === BOX_SELF && item !== 0 && reg?.saddleFits[item] && session.subject?.owned && this.visit.visible(session.open)) this.saddle(box, slot, item, session);
+    else if (does === "Assemble") {
       this.onDeploy?.(slot); if (this.onDeploy) this.shut(session);
     } else if (does === "Place") {
       this.at?.startBuilding(item);
@@ -807,7 +891,7 @@ export class InventoryScreen implements Screen {
     if (this.open && session?.inventory && c.registry && !this.visit.visible(session.open) && !this.card.depth) {
       this.registry = c.registry;
       this.beside = false;
-      this.drops.clear();
+      this.drops.clear(); this.slotPages.clear();
       // The bag, and where there is room the survivor's sheet beside it.
       const cols = this.columns(f, false);
       this.pack.draw(f, session, c.registry, this.touch, this.drops, cols?.pack ?? 652, -1, this.mouse);
@@ -841,12 +925,44 @@ export class InventoryScreen implements Screen {
     const { x, y, w, u } = panelBox(f, width, false, Math.max(RAIL_BAND + 8, f.height * f.unit < 560 ? 12 : Math.min(150, f.height * f.unit * .16)));
     const sheet = survivorSheet(session, reg, SHEET_BAG, session.name, this.spend.left(session.progress));
     sheetPage(f, "sidePage", "survivor", sheet, SHEET_BAG, x, y, w, u, this.touch, null);
+    this.wornDrops(f, session, SHEET_BAG, ON_SIDE);
+  }
+
+  /** The worn slots of the survivor's sheet from `base`, on page `on`: each takes a stack let go on it, and a mouse drags a piece off. */
+  private wornDrops(f: UiFrame, session: ClientSession, base: number, on: number): void {
     const own = session.inventory!;
     if (own.armor < 0) return;
     for (let k = 0; k < ARMOR_SLOTS + WARDROBE_SLOTS; k++) {
-      const n = f.find(SHEET_BAG + SHEET_SLOT + k);
-      if (n) this.drops.card(BOX_SELF, k < ARMOR_SLOTS ? own.armor + k : own.wardrobe + k - ARMOR_SLOTS, n.x, n.y, n.w, n.h, ON_SIDE);
+      const key = base + SHEET_SLOT + k, n = f.find(key), at = k < ARMOR_SLOTS ? own.armor + k : own.wardrobe + k - ARMOR_SLOTS;
+      if (!n) continue;
+      this.drops.card(BOX_SELF, at, n.x, n.y, n.w, n.h, on);
+      this.slotPages.set(key, on);
+      n.grab = !this.touch && own.item[at] !== 0;
     }
+  }
+
+  /** The Gear tab's body: the survivor's figure, its worn slots and its armour. Returns its bottom. */
+  private gearBody(f: UiFrame, session: ClientSession, reg: Registry, x: number, y: number, w: number): number {
+    const sheet = survivorSheet(session, reg, SHEET_GEAR, session.name, 0, false);
+    sheet.stats = [];
+    const bottom = sheetBody(f, sheet, SHEET_GEAR, x, y, w, 1 / (f.unit || 1), this.touch);
+    this.wornDrops(f, session, SHEET_GEAR, ON_MAIN);
+    return bottom;
+  }
+
+  /** The open tame's saddle slot as a drop target, on the page its sheet is on; a mouse drags its saddle off. */
+  private saddleDrop(f: UiFrame, subject: Subject, on: number): void {
+    const n = f.find(KEY_OPEN_UNSADDLE);
+    if (!n || !subject.owned) return;
+    this.drops.card(BOX_OPEN, SADDLE_SLOT, n.x, n.y, n.w, n.h, on);
+    this.slotPages.set(KEY_OPEN_UNSADDLE, on);
+    n.grab = !this.touch && subject.saddled;
+  }
+
+  /** The middle column's left edge and width, between the pack and the other column. */
+  private middle(f: UiFrame, cols: { pack: number; side: number; mid: number }): { x: number; w: number } {
+    const a = panelBox(f, cols.pack, true, 0), b = panelBox(f, cols.side, false, 0), w = cols.mid / (f.unit || 1);
+    return { x: a.x + a.w + (b.x - a.x - a.w - w) / 2, w };
   }
 
   /** The row of orders on an owned tame's sheet. */
@@ -868,12 +984,13 @@ export class InventoryScreen implements Screen {
     const sheet = tameSheet(subject, reg, open.kind ?? 0, open.name, KEY_OPEN_UNSADDLE, session.serverTick ?? 0);
     sheet.rename &&= this.tameHandle(session) !== 0;
     sheet.actions = this.orders(subject);
-    let mid: TameView["mid"] = null;
-    if (cols?.mid) {
-      const a = panelBox(f, cols.pack, true, 0), b = panelBox(f, cols.side, false, 0), w = cols.mid / (f.unit || 1);
-      mid = { x: a.x + a.w + (b.x - a.x - a.w - w) / 2, w };
-    }
-    return { sheet, typed: this.typed, mid };
+    return { sheet, typed: this.typed, mid: cols?.mid ? this.middle(f, cols) : null };
+  }
+
+  /** The survivor's whole sheet for the middle column beside a plain box. */
+  private survivorView(f: UiFrame, session: ClientSession, reg: Registry, cols: { pack: number; side: number; mid: number }): TameView {
+    const sheet = survivorSheet(session, reg, SHEET_BAG, session.name, this.spend.left(session.progress));
+    return { sheet, typed: null, mid: this.middle(f, cols) };
   }
 
   /** After the panels: their scroll for the drops, the hotbar as a target, and a dragged stack's picture under the pointer. */
@@ -884,12 +1001,12 @@ export class InventoryScreen implements Screen {
     drops.pageBottom = f.height - foot;
     if (f.panelPage) Object.assign(f.panelPage, { foot, onScroll: (o: number) => { drops.mainScroll = o; } });
     if (f.sidePage) Object.assign(f.sidePage, { foot, onScroll: (o: number) => { drops.sideScroll = o; } });
-    if (f.midPage) f.midPage.foot = foot;
+    if (f.midPage) Object.assign(f.midPage, { foot, onScroll: (o: number) => { drops.midScroll = o; } });
     if (own && own.hotbar >= 0) {
       const cell = hotbarCell(f, HOTBAR_SLOTS), left = hotbarLeft(f, HOTBAR_SLOTS), top = hotbarTop(f, HOTBAR_SLOTS);
       for (let i = 0; i < HOTBAR_SLOTS; i++) drops.card(BOX_SELF, own.hotbar + i, left + i * (cell + 3), top, cell, cell, ON_SCREEN);
     }
-    const d = this.drag, id = d?.moved ? this.box(session, d.box)?.item[d.slot] ?? 0 : 0;
+    const d = this.drag, id = !d?.moved ? 0 : d.slot === SADDLE_SLOT ? session.subject?.saddle ?? 0 : this.box(session, d.box)?.item[d.slot] ?? 0;
     if (!d || !id) return;
     f.dragging = true;
     const size = 64 / (f.unit || 1);
@@ -975,13 +1092,20 @@ export class InventoryScreen implements Screen {
       }
     }
     if (live && container) {
-      this.drops.clear();
+      this.drops.clear(); this.slotPages.clear();
       const tame = subject && !this.service && !boardHealth ? subject : null;
-      const cols = this.columns(f, !!tame);
+      // A plain box has the survivor's sheet in the middle where three columns fit, as ARK has; else the pack's Gear tab
+      // shows what is worn.
+      const plain = !tame && !this.service && !boardHealth && !session.station;
+      const cols = this.columns(f, !!tame || plain);
+      const mid = plain && !!cols?.mid;
       this.beside = !!cols;
-      if (cols) this.pack.draw(f, session, reg, this.touch, this.drops, cols.pack, container.takeOnly ? 0 : 1, this.mouse);
-      const view = tame ? this.tameView(f, session, reg, tame, cols) : null;
+      const gear = mid ? null : (x: number, y: number, w: number) => this.gearBody(f, session, reg, x, y, w);
+      if (cols) this.pack.draw(f, session, reg, this.touch, this.drops, cols.pack, container.takeOnly ? 0 : 1, this.mouse, gear, !!tame?.owned);
+      const view = tame ? this.tameView(f, session, reg, tame, cols) : mid ? this.survivorView(f, session, reg, cols!) : null;
       this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, palette, this.drops, cols?.side ?? 0, view);
+      if (mid) this.wornDrops(f, session, SHEET_BAG, ON_MID);
+      if (tame) this.saddleDrop(f, tame, view?.mid ? ON_MID : this.beside ? ON_SIDE : ON_MAIN);
       this.finishDrops(f, session, reg);
       return;
     }

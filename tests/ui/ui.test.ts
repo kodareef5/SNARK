@@ -1449,8 +1449,9 @@ test("one that breeds says its sex and how its mating goes, and has a button for
     expect(f.find(KEY_OPEN_MATE)!.text,name).toBe("Disable mating");
     expect(said()).toContain("43%");
     ui.pointer(0, KEY_OPEN_MATE, 0, 0, 0, session);
-    // A press on the saddle's slot takes it off.
+    // A click on the saddle's slot takes it off. The press alone may start a drag.
     ui.pointer(0, KEY_OPEN_UNSADDLE, 0, 0, 0, session);
+    ui.pointer(1, KEY_OPEN_UNSADDLE, 0, 0, 0, session);
     expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_MATE], [CMD_ORDER, 77, ORDER_UNMATE], [CMD_ORDER, 77, ORDER_UNSADDLE]]);
     // After an egg she rests, and the line says for how long.
     Object.assign(subject, { mate: 0, wait: 5 * 3600 + 12 * 60 });
