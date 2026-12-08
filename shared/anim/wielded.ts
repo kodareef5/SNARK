@@ -171,8 +171,10 @@ function squareToNeck(rig: Rig, pose: Pose, bones: LeanBones): void {
     z += v[2]!;
   }
   const l = Math.sqrt(x * x + z * z);
-  if (l < 1e-6) neckLine.set(hipLine);
-  else neckLine.set([z / l, 0, -x / l]);
+  if (l < 1e-6) return neckLine.set(hipLine);
+  neckLine[0] = z / l;
+  neckLine[1] = 0;
+  neckLine[2] = -x / l;
 }
 
 /**

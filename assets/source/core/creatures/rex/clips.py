@@ -826,8 +826,8 @@ def sword_wind(tick, m):
 # ahead of the turn and the turn quickening. The pass across the front, ticks 21 to 25, is its fastest: the body
 # whips the blade through and it stops dead on 25 as the far foot stamps. The hips come round after it, the tail
 # whips through, and it holds wide and low. Then the sword turns over and it settles.
-# Degrees the hips have turned: a tick from 13 degrees at tick 4 to 24 in the pass across the front. They brake after
-# the blade has stopped, about 35 degrees past the front.
+# Degrees the hips have turned. They turn 13 degrees a tick at tick 4 and 24 in the pass across the front, and brake
+# after the blade has stopped, about 35 degrees past the front.
 SWEEP_BRAKED = 26.5
 SWEEP_HIPS = run([(0, 3), (2, 9), (4, 13), (8, 16), (14, 16.5), (20, 19), (23, 24), (25, 25), (25.5, 12), (SWEEP_BRAKED, 0)],
                  WOUND_HIPS[4], 25, 380.0 - WOUND_HIPS[4])
@@ -904,6 +904,9 @@ TOSS = {
                               (24.5, (0, 6), eased_out), (29, REST2, smooth)]),
     "neck": [(0, 0, smooth), (5, -4, eased_out), (9, 10, strike), (16, 8, smooth), (22, 2, smooth), (24, -4, eased_out), (29, 0, smooth)],
     "jaw": [(8, 0, smooth), (9.5, OPEN + 4, smooth), (21, OPEN + 4, smooth), (22, 0, faster)],
+    # It rises onto its toes with the flick and comes down on its heels under the catch.
+    "near": [(6.5, FOOT, smooth), (9, (0, 0, 0, 16, 0), strike), (17, (0, 0, 0, 9, 0), smooth), (23, FOOT, faster)],
+    "far": [(6.5, FOOT, smooth), (9, (0, 0, 0, 16, 0), strike), (17, (0, 0, 0, 9, 0), smooth), (23, FOOT, faster)],
 }
 
 

@@ -9,9 +9,8 @@ import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { leanWeight, wieldIn, wieldPose, type SwordTiming } from "../../shared/anim/wielded.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
+import { VERTEX_BYTES, lodVertices, parsePack, readIndices, type Pack } from "../../shared/pack/pack.ts";
 import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
-import { unpackMeshes } from "../../tools/pack/write.ts";
 import { coreRegistry } from "./world.ts";
 
 export type Side = "l" | "r";
@@ -54,6 +53,18 @@ const turnBetween = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
 };
 /** Half the blade's width: its edge and its spine are this far from its middle line. */
 const HALF_WIDTH = 1.09;
+
+/** One level of a pack's mesh: its vertices' places, the bone each follows, and its triangles. */
+function levelOf(pack: Pack, id: string, level: number): { positions: Float32Array; bones: Uint8Array; indices: Uint32Array } {
+  const mesh = pack.header.meshes.find((m) => m.id === id)!, lod = mesh.lods[level]!, verts = lodVertices(pack, lod);
+  const view = new DataView(verts.buffer, verts.byteOffset, verts.byteLength);
+  const positions = new Float32Array(lod.vertexCount * 3), bones = new Uint8Array(lod.vertexCount);
+  for (let v = 0; v < lod.vertexCount; v++) {
+    for (let a = 0; a < 3; a++) positions[v * 3 + a] = mesh.center[a]! + (view.getInt16(v * VERTEX_BYTES + a * 2, true) / 32767) * mesh.half[a]!;
+    bones[v] = verts[v * VERTEX_BYTES + 7]!;
+  }
+  return { positions, bones, indices: readIndices(pack, lod) };
+}
 
 export type SwordPlay = ReturnType<typeof swordPlay>;
 
@@ -240,9 +251,9 @@ export function swordPlay() {
   let meshes: { head: number[]; positions: Float32Array; indices: Uint32Array; skin: Uint8Array; edges: Float32Array } | null = null;
   const headAndSword = () => {
     if (meshes) return meshes;
-    const body = unpackMeshes(pack).find((m) => m.id === "core:rex")!.lods[HEAD_LEVEL]!;
-    const sword = unpackMeshes(parsePack(new Uint8Array(readFileSync("assets/source/core/items/greatsword/greatsword.snpk")))).find((m) => m.id === "core:greatsword")!.lods[SWORD_LEVEL]!;
-    const parts = new Set([rig.sections.head, rig.sections.jaw, ...rig.sections.neck]), skin = body.bones!, head: number[] = [];
+    const body = levelOf(pack, "core:rex", HEAD_LEVEL);
+    const sword = levelOf(parsePack(new Uint8Array(readFileSync("assets/source/core/items/greatsword/greatsword.snpk"))), "core:greatsword", SWORD_LEVEL);
+    const parts = new Set([rig.sections.head, rig.sections.jaw, ...rig.sections.neck]), skin = body.bones, head: number[] = [];
     for (let i = 0; i < body.indices.length; i += 3) if ([0, 1, 2].some((c) => parts.has(skin[body.indices[i + c]!]!))) head.push(i);
     const seen = new Set<number>(), edges: number[] = [], sp = sword.positions, count = sp.length / 3;
     for (let i = 0; i < sword.indices.length; i += 3) {
@@ -262,38 +273,47 @@ export function swordPlay() {
    */
   const headCuts = (name: RexSwordClip, side: Side): number[] => {
     const { head, positions, indices, skin, edges } = headAndSword(), f = timing(name).regrip!, rest = rig.rest, cut: number[] = [];
-    const tri = new Float64Array(head.length * 9), v = [0, 0, 0], lo = [0, 0, 0], hi = [0, 0, 0];
+    // Each triangle's corners, then its box: fifteen numbers a triangle.
+    const tri = new Float64Array(head.length * 15), v = [0, 0, 0], lo = [0, 0, 0], hi = [0, 0, 0];
     for (let tick = f.from; tick <= f.to; tick += 0.5) {
       const { m } = at(name, side, tick);
-      // The head's triangles as the pose `at` left solved has them, and the box they fill.
+      // The head's triangles as the pose `at` left solved has them, and the box they all fill.
       lo.fill(Infinity);
       hi.fill(-Infinity);
-      head.forEach((i, n) => {
+      for (let n = 0; n < head.length; n++) {
+        const t = n * 15;
+        for (let d = 0; d < 3; d++) [tri[t + 9 + d], tri[t + 12 + d]] = [Infinity, -Infinity];
         for (let c = 0; c < 3; c++) {
-          const k = indices[i + c]!, b = skin[k]!;
+          const k = indices[head[n]! + c]!, b = skin[k]!;
           quatRotate(solved.rot, b * 4, positions[k * 3]! - rest[b * 3]!, positions[k * 3 + 1]! - rest[b * 3 + 1]!, positions[k * 3 + 2]! - rest[b * 3 + 2]!, v, 0);
           for (let d = 0; d < 3; d++) {
-            const x = (tri[n * 9 + c * 3 + d] = solved.pos[b * 3 + d]! + v[d]!);
-            lo[d] = Math.min(lo[d]!, x);
-            hi[d] = Math.max(hi[d]!, x);
+            const x = (tri[t + c * 3 + d] = solved.pos[b * 3 + d]! + v[d]!);
+            if (x < tri[t + 9 + d]!) tri[t + 9 + d] = x;
+            if (x > tri[t + 12 + d]!) tri[t + 12 + d] = x;
           }
         }
-      });
-      const placed = (e: number, d: number): number => m[d]! + m[3 + d]! * edges[e]! + m[6 + d]! * edges[e + 1]! + m[9 + d]! * edges[e + 2]!;
+        for (let d = 0; d < 3; d++) [lo[d], hi[d]] = [Math.min(lo[d]!, tri[t + 9 + d]!), Math.max(hi[d]!, tri[t + 12 + d]!)];
+      }
       let crossed = false;
       for (let e = 0; e < edges.length && !crossed; e += 6) {
-        const o = [placed(e, 0), placed(e, 1), placed(e, 2)], dir = [placed(e + 3, 0) - o[0]!, placed(e + 3, 1) - o[1]!, placed(e + 3, 2) - o[2]!];
-        if ([0, 1, 2].some((d) => Math.max(o[d]!, o[d]! + dir[d]!) < lo[d]! || Math.min(o[d]!, o[d]! + dir[d]!) > hi[d]!)) continue;
-        for (let t = 0; t < tri.length && !crossed; t += 9) {
+        // The edge from (ox, oy, oz) to (px, py, pz), and the box it fills.
+        const ox = m[0]! + m[3]! * edges[e]! + m[6]! * edges[e + 1]! + m[9]! * edges[e + 2]!, px = m[0]! + m[3]! * edges[e + 3]! + m[6]! * edges[e + 4]! + m[9]! * edges[e + 5]!;
+        const oy = m[1]! + m[4]! * edges[e]! + m[7]! * edges[e + 1]! + m[10]! * edges[e + 2]!, py = m[1]! + m[4]! * edges[e + 3]! + m[7]! * edges[e + 4]! + m[10]! * edges[e + 5]!;
+        const oz = m[2]! + m[5]! * edges[e]! + m[8]! * edges[e + 1]! + m[11]! * edges[e + 2]!, pz = m[2]! + m[5]! * edges[e + 3]! + m[8]! * edges[e + 4]! + m[11]! * edges[e + 5]!;
+        const x0 = Math.min(ox, px), x1 = Math.max(ox, px), y0 = Math.min(oy, py), y1 = Math.max(oy, py), z0 = Math.min(oz, pz), z1 = Math.max(oz, pz);
+        if (x1 < lo[0]! || x0 > hi[0]! || y1 < lo[1]! || y0 > hi[1]! || z1 < lo[2]! || z0 > hi[2]!) continue;
+        const dx = px - ox, dy = py - oy, dz = pz - oz;
+        for (let t = 0; t < tri.length && !crossed; t += 15) {
+          if (x1 < tri[t + 9]! || x0 > tri[t + 12]! || y1 < tri[t + 10]! || y0 > tri[t + 13]! || z1 < tri[t + 11]! || z0 > tri[t + 14]!) continue;
           // Where the edge's line meets the triangle's plane, and whether that is on the edge and in the triangle.
-          const e1 = [tri[t + 3]! - tri[t]!, tri[t + 4]! - tri[t + 1]!, tri[t + 5]! - tri[t + 2]!], e2 = [tri[t + 6]! - tri[t]!, tri[t + 7]! - tri[t + 1]!, tri[t + 8]! - tri[t + 2]!];
-          const h = [dir[1]! * e2[2]! - dir[2]! * e2[1]!, dir[2]! * e2[0]! - dir[0]! * e2[2]!, dir[0]! * e2[1]! - dir[1]! * e2[0]!];
-          const det = e1[0]! * h[0]! + e1[1]! * h[1]! + e1[2]! * h[2]!;
+          const ax = tri[t + 3]! - tri[t]!, ay = tri[t + 4]! - tri[t + 1]!, az = tri[t + 5]! - tri[t + 2]!;
+          const bx = tri[t + 6]! - tri[t]!, by = tri[t + 7]! - tri[t + 1]!, bz = tri[t + 8]! - tri[t + 2]!;
+          const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx, det = ax * hx + ay * hy + az * hz;
           if (Math.abs(det) < 1e-12) continue;
-          const s = [o[0]! - tri[t]!, o[1]! - tri[t + 1]!, o[2]! - tri[t + 2]!], u = (s[0]! * h[0]! + s[1]! * h[1]! + s[2]! * h[2]!) / det;
+          const sx = ox - tri[t]!, sy = oy - tri[t + 1]!, sz = oz - tri[t + 2]!, u = (sx * hx + sy * hy + sz * hz) / det;
           if (u < 0 || u > 1) continue;
-          const q = [s[1]! * e1[2]! - s[2]! * e1[1]!, s[2]! * e1[0]! - s[0]! * e1[2]!, s[0]! * e1[1]! - s[1]! * e1[0]!];
-          const w = (dir[0]! * q[0]! + dir[1]! * q[1]! + dir[2]! * q[2]!) / det, along = (e2[0]! * q[0]! + e2[1]! * q[1]! + e2[2]! * q[2]!) / det;
+          const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax;
+          const w = (dx * qx + dy * qy + dz * qz) / det, along = (bx * qx + by * qy + bz * qz) / det;
           crossed = w >= 0 && u + w <= 1 && along >= 0 && along <= 1;
         }
       }
