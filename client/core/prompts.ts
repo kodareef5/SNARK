@@ -46,6 +46,7 @@ import type { EmoteBase } from "./ui/emote-base.ts";
 import { DASH_CODE, type Placement } from "./dash-load.ts";
 import { HEAVY_CODE } from "./heavy-load.ts";
 import { lookAt, riddenOf } from "./vehicle-look.ts";
+import { WHEEL_CODE, askWheel } from "./tame-wheel-load.ts";
 
 /** Metres. Matches the server's REACH. */
 const REACH = 3.5;
@@ -126,6 +127,8 @@ function speciesOf(reg: Registry, kind: number): string {
 export class Prompts implements FramePart {
   /** Entity index of the tribe's creature under the crosshair, or -1. */
   lookedAt = -1;
+  /** The same within reach of a survivor on foot, whose wheel a hold of the use key opens (ui/tame-wheel.ts), or -1. */
+  tameAt = -1;
   /** Crosshair hit for boat service, including unclaimed hulls and salvage. */
   aimedBoat = -1;
   /** A car or aircraft under the crosshair within reach whose hold may be opened: nobody's, or the tribe's. -1 for none. */
@@ -200,13 +203,21 @@ export class Prompts implements FramePart {
     // With a piece in hand what is built is still aimed at, so it is used, mended and taken down as with an empty hand.
     const built = alive && !pulling && !v.active && session.driving < 0 ? this.builtAt(f, world, eyeNow) : ((this.aimed = this.terminalAimed = this.searchAimed = -1), "");
     this.search(f);
-    if (this.aimed >= 0 && this.useDownAt >= 0 && nowMs - this.useDownAt >= STRUCT_HOLD_MS && !menu.open && f.ui.wantsPointerLock) {
+    const held = this.useDownAt >= 0 && nowMs - this.useDownAt >= STRUCT_HOLD_MS && f.ui.wantsPointerLock;
+    if (this.aimed >= 0 && this.tameAt < 0 && held && !menu.open) {
       menu.begin(this.aimed);
       this.useDownAt = -1;
       this.useKept = false;
       f.controls.release();
     }
-    const whom = alive ? this.who(f, world, eyeNow) : ((this.aimedBoat = this.aimedCar = this.lookedAt = this.target = -1), "");
+    const whom = alive ? this.who(f, world, eyeNow) : ((this.aimedBoat = this.aimedCar = this.lookedAt = this.tameAt = this.target = -1), "");
+    if (this.lookedAt >= 0 && !WHEEL_CODE.screen) askWheel().catch(() => {});
+    if (this.tameAt >= 0 && held && this.useDownAt >= 0) {
+      [WHEEL_CODE.want, WHEEL_CODE.people] = [this.tameAt, r];
+      this.useDownAt = -1;
+      this.useKept = false;
+      f.controls.release();
+    }
     this.eggAimed = -1;
     // A move for two goes to the survivor the crosshair is on.
     const emotes = f.ui.screen<EmoteBase>("emotes"), characters = f.scene.characters;
@@ -327,6 +338,7 @@ export class Prompts implements FramePart {
     this.target = hit >= 0 && (r.flags[hit]! & VIEW_FLAG_PROP) === 0 ? r.id[hit]! : -1;
     this.aimedBoat = hit >= 0 && reg.vehicle[r.kind[hit]!]?.movement === "boat" ? r.id[hit]! : -1;
     this.lookedAt = hit >= 0 && mine && (r.flags[hit]! & VIEW_FLAG_PROP) === 0 && !characters.human(r.kind[hit]!) ? r.id[hit]! : -1;
+    this.tameAt = this.lookedAt >= 0 && best <= REACH && reg.defs[r.kind[hit]!]?.type === "species" && !(r.cue[hit]! & CUE_DEAD) && s.driving < 0 && !s.own.seat && f.holding < 0 ? this.lookedAt : -1;
     // A car nobody owns, or the tribe's, within reach: F opens its hold from outside, as a boat's (server/vehicle-service.ts).
     this.aimedCar = hit >= 0 && best <= REACH + 1.5 && reg.vehicle[r.kind[hit]!] !== undefined && this.aimedBoat < 0 && (mine || r.team[hit] === 0) ? r.id[hit]! : -1;
     if (hit < 0 || r.name[hit] === "" || (r.flags[hit]! & VIEW_FLAG_PROP) !== 0) return "";
@@ -404,7 +416,8 @@ export class Prompts implements FramePart {
 
   /** The use button's prompt, and before it what a click of the soul ball in hand would do. */
   private handPrompt(f: AppFrame, world: CollisionWorld, eye: number): string {
-    const use = this.prompt(f, world, eye);
+    let use = this.prompt(f, world, eye);
+    if (this.tameAt >= 0) use = use ? `${use}    hold E  options` : "hold E  options";
     const ball = this.ballPrompt(f, world, eye);
     return ball && use ? `${ball}    ${use}` : ball || use;
   }

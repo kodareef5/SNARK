@@ -54,8 +54,11 @@ export function repaint(g: Glass, w: number, h: number, stamp: string, draw: (c:
   g.image.paint = (c) => { c.scale(GLASS_RATIO, GLASS_RATIO); draw(c); };
 }
 
-/** The menu wheel, `r` to its rim: `count` cells turned to `phase`, the cell at three o'clock lit, shown by `reveal`. */
-export function paintWheel(c: Pen, r: number, count: number, phase: number, reveal: number): void {
+/**
+ * The menu wheel, `r` to its rim: `count` cells turned to `phase`, the cell at three o'clock lit, shown by `reveal`. With
+ * `lit` that cell is lit instead, and the gem stands at it.
+ */
+export function paintWheel(c: Pen, r: number, count: number, phase: number, reveal: number, lit = -1): void {
   const openness = clamp(reveal, 0, 1), step = TAU / count;
   c.translate(r, r);
   c.globalAlpha = .36 + .64 * openness;
@@ -68,7 +71,7 @@ export function paintWheel(c: Pen, r: number, count: number, phase: number, reve
   ring(c, inner - 1, 0, TAU, steel, 1.2);
   const lens = linear(c, -r, -r * .7, r, r * .8, [[0, "rgba(165,227,253,.19)"], [.22, "rgba(76,153,218,.20)"], [.49, "rgba(25,83,144,.27)"], [.72, "rgba(6,37,73,.5)"], [1, "rgba(40,106,159,.31)"]]);
   annulus(c, inner, outer - 7, 0, TAU, lens);
-  const selected = wrap(Math.round(phase), count);
+  const selected = lit >= 0 ? lit : wrap(Math.round(phase), count);
   for (let i = 0; i < count; i++) {
     const bearing = (i - phase) * step, low = bearing - step * .5 + .012, high = bearing + step * .5 - .012;
     const lit = i === selected;
@@ -95,7 +98,7 @@ export function paintWheel(c: Pen, r: number, count: number, phase: number, reve
     ring(c, inner - 5.6, a - .23, a + .22, "rgba(156,210,233,.45)", .8);
   }
   c.globalAlpha = .67 + .33 * openness;
-  c.save(); c.translate(outer - 3.8, 0); c.rotate(Math.PI * .5);
+  c.save(); if (lit >= 0) c.rotate((lit - phase) * step); c.translate(outer - 3.8, 0); c.rotate(Math.PI * .5);
   gem(c, 0, 0, 5.4, WHEEL_GEM, .62);
   c.restore();
   c.globalAlpha = 1;

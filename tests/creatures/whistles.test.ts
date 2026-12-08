@@ -4,6 +4,9 @@
 import { expect, test } from "bun:test";
 import type { App } from "../../client/core/app.ts";
 import { KEY_OPEN_ORDER, KEY_OPEN_SHELL, KEY_OPEN_WANDER } from "../../client/core/ui/inventory.ts";
+import { KEY_ZONE_LOOK, LONG_MS } from "../../client/core/touch.ts";
+import { KEY_WHEEL_CELL, type TameWheel } from "../../client/core/ui/tame-wheel.ts";
+import * as touchLayout from "../../client/core/ui/touch.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { STANCE_AGGRESSIVE, STANCE_NEUTRAL, STANCE_PASSIVE, STANCE_YOURS } from "../../server/behavior.ts";
 import { shellClosure } from "../../shared/anim/shell.ts";
@@ -41,6 +44,25 @@ function aim(h: Harness, app: App, e: number): void {
   const [dx, dz] = [ents.x[e]! - s.own.x, ents.z[e]! - s.own.z];
   app.controls.yaw = Math.atan2(dx, dz);
   app.controls.pitch = Math.atan2(ents.y[e]! + h.reg.bodyHeight[ents.kind[e]!]! * 0.5 - eye, Math.hypot(dx, dz));
+}
+
+/** E held on entity `e` for half a second, then let go: whether the wheel was up while it was held. */
+function hold(h: Harness, app: App, e: number, run: (ms: number) => void): boolean {
+  aim(h, app, e);
+  run(300);
+  app.key("KeyE", true);
+  run(500);
+  const open = app.ui.screen("tame-wheel").isOpen();
+  app.key("KeyE", false);
+  run(100);
+  return open;
+}
+
+/** The digit key of the wheel's cell that says `word`. */
+function digitOf(app: App, word: string): string {
+  const k = app.ui.screen<TameWheel>("tame-wheel").cells.findIndex((c) => c.word === word);
+  expect(k, word).toBeGreaterThanOrEqual(0);
+  return `Digit${k + 1}`;
 }
 
 /** A key pressed and let go. */
@@ -136,4 +158,87 @@ test("a turtle's owner can reverse its shell order and ride once it emerges", ()
     run(250);
     expect([app.session.driving, rec.creatureMode]).toEqual([e, 0]);
   } finally { h.host.shutdown(); }
+});
+
+test("a hold of E on her creature opens its wheel, where a digit orders it; a wild one gets none", () => {
+  const { h, app, run, mine, wild } = field();
+  const [blue] = mine as [{ e: number; rec: EntityRecord }];
+  const wheel = app.ui.screen<TameWheel>("tame-wheel");
+  expect(hold(h, app, blue.e, run)).toBe(true);
+  expect([wheel.isOpen(), app.ui.captureKeyboard, wheel.cells.map((c) => c.word)]).toEqual([true, true, ["Inventory", "Follow", "Wander", "Stance", "Mating", "Rename"]]);
+  tap(app, digitOf(app, "Follow"), run);
+  expect([wheel.isOpen(), blue.rec.follow !== 0]).toEqual([false, true]);
+  // Told it follows, the same cell now says Stay.
+  expect(hold(h, app, blue.e, run)).toBe(true);
+  tap(app, digitOf(app, "Stay"), run);
+  expect(blue.rec.follow).toBe(0);
+  expect(hold(h, app, blue.e, run)).toBe(true);
+  tap(app, digitOf(app, "Stance"), run);
+  tap(app, "Digit1", run);
+  expect([wheel.isOpen(), blue.rec.stance]).toEqual([false, STANCE_PASSIVE]);
+  // Inventory opens its box, as F does.
+  expect(hold(h, app, blue.e, run)).toBe(true);
+  tap(app, "Digit1", run);
+  expect([app.session.open !== null, app.session.subject?.id]).toEqual([true, blue.e]);
+  tap(app, "Escape", run);
+  expect(hold(h, app, wild.e, run)).toBe(false);
+});
+
+test("from the wheel her raptor is ridden and her turtle hides in its shell; a short press of E still rides", () => {
+  const { h, ada, at, me } = camp({ place: clearing(), god: true, screen: true });
+  try {
+    const { app } = screen(h, ada), run = (ms: number) => h.run(ms);
+    const ents = h.world.ents;
+    const tame = (kind: string, x: number, z: number): { e: number; rec: EntityRecord } => {
+      const e = h.host.spawnCreature(kind, x, z, 1), rec = h.host.records.byPid.get(ents.pid[e]!)!;
+      expect(h.host.taming.give(rec, me, 1, "forced")).toBe(true);
+      h.host.creatures.mind.stay(e, h.world.tick + 1e6);
+      return { e, rec };
+    };
+    const raptor = tame("core:raptor", at.x - 2.5, at.z + 1.5), turtle = tame("core:carbonemys", at.x + 2.5, at.z + 2);
+    raptor.rec.saddle = h.reg.index.get("core:saddle_raptor")!;
+    h.host.refreshBody(raptor.rec);
+    run(400);
+    for (let k = 0; k < 4 && app.ui.captureKeyboard; k++) tap(app, "Escape", run);
+    // Within reach, the shell is ordered with no inventory open.
+    expect(hold(h, app, turtle.e, run)).toBe(true);
+    tap(app, digitOf(app, "Retract"), run);
+    run(1100);
+    expect([app.session.open, shellClosure(ents.anim[turtle.e]!, ents.cue[turtle.e]!, h.world.tick) > .25]).toEqual([null, true]);
+    expect(hold(h, app, raptor.e, run)).toBe(true);
+    tap(app, digitOf(app, "Ride"), run);
+    expect(app.session.driving).toBe(raptor.e);
+    h.host.riding.dismount(h.client(ada)!);
+    run(400);
+    expect(app.session.driving).toBe(-1);
+    aim(h, app, raptor.e);
+    run(300);
+    tap(app, "KeyE", run);
+    expect([app.session.driving, app.ui.screen("tame-wheel").isOpen()]).toEqual([raptor.e, false]);
+  } finally { h.host.shutdown(); }
+});
+
+test("a finger held on her creature opens its wheel, and a tap on a cell orders it", () => {
+  const { h, app, run, mine } = field();
+  const [blue] = mine as [{ e: number; rec: EntityRecord }];
+  app.ui.layer = touchLayout;
+  app.ui.inputDevice = 2;
+  aim(h, app, blue.e);
+  // The crosshair is off it: the finger finds it, not the look.
+  app.controls.pitch += .25;
+  run(300);
+  const ents = h.world.ents, on = [0, 0, 0];
+  expect(app.cam.project(ents.x[blue.e]!, ents.y[blue.e]! + h.reg.bodyHeight[ents.kind[blue.e]!]! * .5, ents.z[blue.e]!, on)).toBe(true);
+  const fx = on[0]! * app.ui.frame.width, fy = on[1]! * app.ui.frame.height;
+  app.pointer(0, KEY_ZONE_LOOK, fx, fy, 0, 1);
+  run(LONG_MS + 100);
+  app.pointer(1, KEY_ZONE_LOOK, fx, fy, 0, 1);
+  run(300);
+  const wheel = app.ui.screen<TameWheel>("tame-wheel");
+  expect(wheel.isOpen()).toBe(true);
+  const cell = app.ui.frame.find(KEY_WHEEL_CELL + wheel.cells.findIndex((c) => c.word === "Wander"))!;
+  app.pointer(0, cell.key, cell.x + cell.w / 2, cell.y + cell.h / 2, 0, 1);
+  app.pointer(1, cell.key, cell.x + cell.w / 2, cell.y + cell.h / 2, 0, 1);
+  run(300);
+  expect([wheel.isOpen(), blue.rec.wander]).toEqual([false, true]);
 });

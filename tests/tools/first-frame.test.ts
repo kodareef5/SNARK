@@ -206,6 +206,8 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/ui/screens.ts",
     "client/core/ui/pins-panel.ts",
     "client/core/ui/structure.ts",
+    "client/core/ui/tame-wheel.ts",
+    "client/core/ui/touch-glass.ts",
     "client/core/ui/emotes.ts",
     "client/core/ui/travel.ts",
     "client/core/ui/naming.ts",

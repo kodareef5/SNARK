@@ -14,7 +14,13 @@ import { KEY_BANNER, KEY_CROSS, KEY_MARKER, KEY_SELF_ARROW, KEY_MINIMAP, KEY_REA
 import { K_BAR, K_INPUT, K_TEXT, canvasHeight, textWidth, wrap, type UiFrame, type UiNode } from "../../client/core/ui/nodes.ts";
 import { TouchPlay } from "../../client/core/touch.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
-import type { ClientSession } from "../../client/core/session.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { KEY_WHEEL, KEY_WHEEL_BACKDROP, KEY_WHEEL_CELL, KEY_WHEEL_DISC, KEY_WHEEL_FOOT, KEY_WHEEL_HUB, KEY_WHEEL_NAME_INPUT, type TameWheel } from "../../client/core/ui/tame-wheel.ts";
+import { WHEEL_CODE } from "../../client/core/tame-wheel-load.ts";
+import { makeHandle } from "../../shared/ids.ts";
+import { ANIM_ACTION_SHIFT } from "../../shared/anim/pose.ts";
+import { SHELL_ACTION } from "../../shared/anim/shell.ts";
+import { GEAR_WORN } from "../../shared/sim/entities.ts";
 import { KEY_INV_PANEL, KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { KEY_MAP_IMAGE, KEY_MAP_TOOLS, KEY_MAP_ATLAS, KEY_MAP_LINE, KEY_MAP_PIN } from "../../client/core/ui/screens.ts";
 import { KEY_CHOOSE_FILTER, KEY_CHOOSE_MAP, KEY_CHOOSE_RISE, KEY_CHOOSE_TITLE, type ChoosingScreen } from "../../client/core/ui/choosing.ts";
@@ -29,7 +35,7 @@ import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUC
 import { KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, KEY_OPEN_WANDER, waitWords } from "../../client/core/ui/inventory.ts";
 import { SHEET_BAG, SHEET_CHAR, SHEET_NAME, SHEET_NAME_INPUT, SHEET_PLUS } from "../../client/core/ui/stat-sheet.ts";
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
-import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
+import { CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, ORDER_EMERGE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, MOVE_AUTO, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
@@ -1141,6 +1147,175 @@ test("structure actions and dialogs fit touch screens with safe areas", () => {
     ui.key("Digit6", true, false, session);
     fits(KEY_PIN_PANEL);
     expect(f.find(KEY_STRUCT_NAME_INPUT)!.focus).toBe(true);
+  }
+});
+
+/** A creature of `kind` alone in a sample: entity 9 of generation 3, named Rex, of team 7 (the fake session's tribe) or `team`. */
+function tameSample(kind: string, team = 7): RemoteSample {
+  const r = new RemoteSample();
+  [r.count, r.id[0], r.gen[0], r.kind[0], r.team[0], r.level[0], r.name[0]] = [1, 9, 3, reg.index.get(kind)!, team, 30, "Rex"];
+  return r;
+}
+
+/** The wheel asked for on creature 9 of `r`, as a hold asks for it, then built twice: the stand-in gives way, and it opens. */
+function holdWheel(ui: Ui, session: ClientSession, r: RemoteSample, aspect = 16 / 9): TameWheel {
+  [WHEEL_CODE.want, WHEEL_CODE.people] = [9, r];
+  ui.build(aspect, fullHud(), session);
+  ui.build(aspect, fullHud(), session);
+  return ui.screen<TameWheel>("tame-wheel");
+}
+
+/** What was sent of `op`: CMD_ORDER as [creature, order], CMD_OPEN as [creature]. */
+const sentOf = (sent: { op: number; bytes: Uint8Array }[], op: number): number[][] =>
+  sent.filter((c) => c.op === op).map((c) => { const b = new BitReader(c.bytes); return op === CMD_ORDER ? [b.u32(), b.u8()] : [b.u32()]; });
+
+test("the tame wheel fits every window shape, a digit each cell, its words in their cells and no box over another", () => {
+  for (const [name, aspect] of ASPECTS) {
+    const { session } = fakeSession(new Inventory(40));
+    const ui = newUi(), f = ui.frame;
+    ui.registry = reg;
+    const wheel = holdWheel(ui, session, tameSample("core:raptor"), aspect);
+    expect([wheel.open, ui.wantsPointerLock, ui.captureKeyboard]).toEqual([true, false, true]);
+    expect(wheel.cells.map((c) => c.word)).toEqual(["Ride", "Inventory", "Follow", "Wander", "Stance", "Mating", "Rename"]);
+    for (let i = 0; i < f.count; i++) {
+      const n = f.nodes[i]!;
+      if (n.key < KEY_WHEEL || n.key >= KEY_WHEEL + 200) continue;
+      const where = `${name} key=${n.key} "${n.text}"`;
+      expect(n.x >= -.01 && n.y >= -.01 && n.x + n.w <= f.width + .01 && n.y + n.h <= f.height + .01, where).toBe(true);
+      if (n.text !== "") expect(textWidth(n.text, n.style), where).toBeLessThanOrEqual(n.w + .01);
+    }
+    const cells = wheel.cells.map((_, k) => f.nodes.indexOf(f.find(KEY_WHEEL_CELL + k)!));
+    for (const a of cells) for (const b of cells) if (a < b) expect(overlaps(f, a, b), name).toBe(false);
+    expect(f.find(KEY_WHEEL_CELL + 4)!.label).toBe("5  Stance: Neutral: it fights back");
+  }
+});
+
+test("on the tame wheel a digit or a press sends what its cell says: inventory, follow or stay, wander, a stance, mating, a name, a ride", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  const ui = newUi(), f = ui.frame, pressed: string[] = [];
+  ui.registry = reg;
+  ui.pressKey = (code) => pressed.push(code);
+  const r = tameSample("core:raptor");
+  let wheel = holdWheel(ui, session, r);
+  // With no saddle on, Ride cannot be chosen. The second digit opens its inventory and shuts the wheel.
+  ui.key("Digit1", true, false, session);
+  expect([wheel.open, pressed, sent.length, wheel.cells[0]!.state]).toEqual([true, [], 0, "no saddle"]);
+  ui.key("Digit2", true, false, session);
+  expect([wheel.open, sentOf(sent, CMD_OPEN)]).toEqual([false, [[9]]]);
+  const pick = (...codes: string[]): number[] => {
+    wheel = holdWheel(ui, session, r);
+    for (const code of codes) {
+      ui.key(code, true, false, session);
+      ui.build(16 / 9, fullHud(), session);
+    }
+    expect(wheel.open).toBe(false);
+    return sentOf(sent, CMD_ORDER).at(-1)!;
+  };
+  expect(pick("Digit3")).toEqual([9, ORDER_FOLLOW]);
+  expect(pick("Digit4")).toEqual([9, ORDER_WANDER]);
+  // Stance opens the stances' ring; Escape there goes back to the wheel.
+  wheel = holdWheel(ui, session, r);
+  ui.key("Digit5", true, false, session);
+  ui.build(16 / 9, fullHud(), session);
+  expect([wheel.ring, wheel.cells.map((c) => c.word), wheel.cells[1]!.state]).toEqual([1, ["Passive", "Neutral", "Aggressive", "Your target"], "now"]);
+  ui.key("Escape", true, false, session);
+  ui.build(16 / 9, fullHud(), session);
+  expect([wheel.open, wheel.ring, wheel.cells.length]).toEqual([true, 0, 7]);
+  ui.key("Escape", true, false, session);
+  expect(wheel.open).toBe(false);
+  expect(pick("Digit5", "Digit3")).toEqual([9, ORDER_STANCE + 2]);
+  expect(pick("Digit5", "Digit4")).toEqual([9, ORDER_YOURS]);
+  expect(pick("Digit6")).toEqual([9, ORDER_MATE]);
+  // Told it follows and may mate, the same cells stay it and forbid mating.
+  Object.assign(session, { looked: { id: 9, orders: { stance: 2, following: true, wandering: false, mating: true } } });
+  expect(pick("Digit3")).toEqual([9, ORDER_STAY]);
+  expect(pick("Digit6")).toEqual([9, ORDER_UNMATE]);
+  // A young one cannot mate yet.
+  r.grown[0] = 99999;
+  wheel = holdWheel(ui, session, r);
+  ui.key("Digit6", true, false, session);
+  expect([wheel.open, wheel.cells[5]!.state]).toEqual([true, "too young"]);
+  r.grown[0] = 0;
+  // Rename asks for the name; Enter sends it by the creature's handle.
+  ui.key("Digit7", true, false, session);
+  ui.build(16 / 9, fullHud(), session);
+  expect([wheel.naming, f.find(KEY_WHEEL_NAME_INPUT)!.focus, f.find(KEY_WHEEL_NAME_INPUT)!.text]).toEqual([true, true, "Rex"]);
+  ui.input(KEY_WHEEL_NAME_INPUT, "Blue");
+  ui.key("Enter", true, false, session);
+  const named = new BitReader(sent.at(-1)!.bytes);
+  expect([sent.at(-1)!.op, named.u32(), named.string(MAX_NAME_BYTES), wheel.open]).toEqual([CMD_NAME, makeHandle(9, 3), "Blue", false]);
+  // Saddled, Ride presses the use key, as a tap does, and sends nothing itself.
+  r.gear[GEAR_WORN] = reg.index.get("core:saddle_raptor")!;
+  const before = sent.length;
+  wheel = holdWheel(ui, session, r);
+  ui.key("Digit1", true, false, session);
+  expect([wheel.open, pressed, sent.length]).toEqual([false, ["KeyE"], before]);
+  // A press on a cell's box, or on the disc where a cell is, chooses it. The hub and a press off the wheel shut it.
+  wheel = holdWheel(ui, session, r);
+  ui.pointer(0, KEY_WHEEL_CELL + 3, 0, 0, 0, session);
+  expect(sentOf(sent, CMD_ORDER).at(-1)).toEqual([9, ORDER_WANDER]);
+  wheel = holdWheel(ui, session, r);
+  const disc = f.find(KEY_WHEEL_DISC)!, at = (k: number): [number, number] => {
+    const a = (k / 7) * Math.PI * 2 - Math.PI / 2;
+    return [disc.x + disc.w / 2 + Math.cos(a) * disc.w * .39, disc.y + disc.h / 2 + Math.sin(a) * disc.h * .39];
+  };
+  ui.pointer(2, KEY_WHEEL_DISC, ...at(5), 0, session);
+  ui.build(16 / 9, fullHud(), session);
+  expect([wheel.lit, f.find(KEY_WHEEL_FOOT + 1)!.text]).toEqual([5, "Forbid mating"]);
+  ui.pointer(0, KEY_WHEEL_DISC, ...at(1), 0, session);
+  expect([wheel.open, sentOf(sent, CMD_OPEN).length]).toEqual([false, 2]);
+  for (const key of [KEY_WHEEL_HUB, KEY_WHEEL_BACKDROP]) {
+    wheel = holdWheel(ui, session, r);
+    const was = sent.length;
+    ui.pointer(0, key, 0, 0, 0, session);
+    expect([wheel.open, sent.length]).toEqual([false, was]);
+  }
+});
+
+test("the tame wheel lists the turtle's shell, and shuts on a creature that is not the tribe's", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  const ui = newUi();
+  ui.registry = reg;
+  const turtle = tameSample("core:carbonemys");
+  let wheel = holdWheel(ui, session, turtle);
+  expect(wheel.cells.at(-1)!.word).toBe("Retract");
+  ui.key(`Digit${wheel.cells.length}`, true, false, session);
+  turtle.anim[0] = SHELL_ACTION << ANIM_ACTION_SHIFT;
+  wheel = holdWheel(ui, session, turtle);
+  expect(wheel.cells.at(-1)!.word).toBe("Emerge");
+  ui.key(`Digit${wheel.cells.length}`, true, false, session);
+  expect(sentOf(sent, CMD_ORDER)).toEqual([[9, ORDER_RETRACT], [9, ORDER_EMERGE]]);
+  // Another tribe's or a wild one: the wheel does not stay, and nothing is drawn.
+  for (const team of [8, 0]) {
+    wheel = holdWheel(ui, session, tameSample("core:raptor", team));
+    expect([wheel.open, ui.frame.find(KEY_WHEEL_DISC)]).toEqual([false, null]);
+  }
+});
+
+test("the tame wheel fits touch screens with safe areas: every cell a thumb wide, and a tap on one chooses it", () => {
+  const hud = fullHud();
+  for (const [width, height, left, top, right, bottom] of [[568, 320, 0, 0, 0, 0], [844, 390, 47, 0, 47, 21], [390, 844, 0, 47, 0, 34], [320, 568, 0, 20, 0, 0]] as const) {
+    const { session, sent } = fakeSession(new Inventory(40));
+    const ui = newUi(), f = ui.frame;
+    ui.registry = reg;
+    ui.inputDevice = 2;
+    ui.touchPlay = new TouchPlay();
+    ui.layer = touchLayout;
+    ui.canvasHeight = canvasHeight(width, height);
+    const unit = height / ui.canvasHeight;
+    Object.assign(f, { unit, left: left / unit, top: top / unit, right: right / unit, bottom: bottom / unit });
+    const where = `${width}x${height}`;
+    const wheel = holdWheel(ui, session, tameSample("core:carbonemys"), width / height);
+    ui.build(width / height, hud, session);
+    for (let i = 0; i < f.count; i++) {
+      const n = f.nodes[i]!;
+      if (n.key < KEY_WHEEL || n.key >= KEY_WHEEL + 200) continue;
+      expect(n.x >= f.left - .01 && n.y >= f.top - .01 && n.x + n.w <= f.width - f.right + .01 && n.y + n.h <= f.height - f.bottom + .01, `${where} ${n.key}`).toBe(true);
+      if (n.interactive) expect(Math.min(n.w, n.h) * unit, `${where} ${n.key}`).toBeGreaterThanOrEqual(43.99);
+    }
+    const tapped = f.find(KEY_WHEEL_CELL + 2)!;
+    ui.pointer(0, tapped.key, tapped.x + tapped.w / 2, tapped.y + tapped.h / 2, 0, session, 1);
+    expect([wheel.open, sentOf(sent, CMD_ORDER)], where).toEqual([false, [[9, ORDER_FOLLOW]]]);
   }
 });
 

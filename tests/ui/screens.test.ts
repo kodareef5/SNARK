@@ -10,6 +10,8 @@ import type { CreatorScreen } from "../../client/core/ui/creator.ts";
 import type { StructMenu } from "../../client/core/ui/structure.ts";
 import type { NamePrompt } from "../../client/core/ui/tame.ts";
 import type { AirRadio } from "../../client/core/ui/air-support.ts";
+import type { TameWheel } from "../../client/core/ui/tame-wheel.ts";
+import { RemoteSample } from "../../client/core/session.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { CHOOSE_DIED, RESULT_DENIED, SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { KEY_TRAVEL_BUTTON, type TravelScreen } from "../../client/core/ui/travel.ts";
@@ -196,6 +198,16 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
   menu: (ui) => {
     const s = ui.screen<MenuScreen>("menu");
     ui.escaped();
+    return { s, shut: () => s.close() };
+  },
+  "tame-wheel": (ui, session) => {
+    // A raptor of the tribe's: the stand-in gives its place to the wheel, which opens on it.
+    const r = new RemoteSample();
+    [r.count, r.id[0], r.kind[0], r.team[0], r.level[0], r.name[0]] = [1, 9, reg.index.get("core:raptor")!, 7, 30, "Rex"];
+    Object.assign(session, { sessionState: SESSION_ALIVE, tribe: { name: "", team: 7 } });
+    ui.screen("tame-wheel").absorb!({ session, screens: ui.screens } as unknown as ScreenCtx);
+    const s = ui.screen<TameWheel>("tame-wheel");
+    s.begin(9, r);
     return { s, shut: () => s.close() };
   },
   naming: (ui, session) => {

@@ -40,6 +40,7 @@ const HELP: readonly string[] = [
   "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings.",
   "In the inventory, over a stack or on the chosen one: E use or wear (a saddle fits the open tame), T across (Shift+T half, Ctrl+T one), Q or O drop, 1-0 or Shift+1-0 hotbar; Ctrl+1-0 empties that hotbar slot. Drag a stack, or double-click to send it across. E or a drag off a worn slot takes it off.",
   "Riding, F opens the creature's inventory and its sheet. On a sheet, + spends a point; click a tame's name to rename it.",
+  "Hold E on your creature (or hold a finger on it) for its wheel: ride, inventory, follow, wander, stance, mating, rename. 1-9 picks a cell; Escape or E shuts it.",
   "With a menu open, [ and ] step through the tabs across its top.",
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",

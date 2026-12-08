@@ -42,6 +42,7 @@ import { Shimmer } from "./shimmer.ts";
 import { Shine } from "./shine.ts";
 import { Sight } from "./sight.ts";
 import { SkyPart } from "./sky-load.ts";
+import { WHEEL_CODE, askWheel } from "./tame-wheel-load.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
 import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
@@ -657,12 +658,20 @@ export class GameApp {
     this.controls.mouseButton(button, down, source, source === 2 && button === 0 && this.touch.pendingPrimary);
   }
 
-  /** A finger held still on the view at (x, y) canvas units: with a piece in hand, picks the built piece under it. */
+  /**
+   * A finger held still on the view at (x, y) canvas units: with a piece in hand, picks the built piece under it. Without
+   * one, opens the wheel of the tribe's creature under it.
+   */
   private pickAt(x: number, y: number): void {
     const world = this.session.world, b = this.builder, frame = this.ui.frame;
-    if (!world || !b?.active || this.session.driving >= 0 || !this.ui.wantsPointerLock) return;
+    if (!world || this.session.driving >= 0 || !this.ui.wantsPointerLock) return;
     this.cam.ray(x / Math.max(frame.width, 1), y / Math.max(frame.height, 1), this.dir);
-    if (castWorld(world, this.cam.x, this.cam.y, this.cam.z, this.dir[0]!, this.dir[1]!, this.dir[2]!, BUILD_REACH + 4) === HIT_STRUCTURE) b.pick(this.session, this.reg, rayHit.ref);
+    if (!b?.active && WHEEL_CODE.pick) WHEEL_CODE.pick(this.f, this.cam, this.dir);
+    else if (!b?.active) {
+      const from = { x: this.cam.x, y: this.cam.y, z: this.cam.z }, dir = [...this.dir];
+      // The wheel's file is not here yet: the press waits for it.
+      void askWheel().then(() => WHEEL_CODE.pick?.(this.f, from, dir), () => {});
+    } else if (castWorld(world, this.cam.x, this.cam.y, this.cam.z, this.dir[0]!, this.dir[1]!, this.dir[2]!, BUILD_REACH + 4) === HIT_STRUCTURE) b.pick(this.session, this.reg, rayHit.ref);
   }
 
   gamepads(pads: readonly (PadSample | null)[], now: number): void {
