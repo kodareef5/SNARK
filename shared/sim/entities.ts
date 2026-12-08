@@ -291,7 +291,7 @@ export class EntityStore {
     this.turning = turning;
     this.aquatic = aquatic;
     this.wielding = wielding;
-    this.gen =new Uint16Array(cap).fill(1);
+    this.gen = new Uint16Array(cap).fill(1);
     this.died = new Uint16Array(cap);
     this.flags = new Uint8Array(cap);
     this.kind = new Uint16Array(cap);

@@ -336,7 +336,7 @@ export interface CreatureGroundActions {
     /** Optional dye region that flushes on a living animal when a qualifying threat is near. */
     readonly signalRegion?: number;
   };
-  /** A wield's moves (CreatureWieldDef.moves). With them shared/sim/wield.ts steps its acts, and `primary` is its first cut. */
+  /** A wield's moves (CreatureWieldDef.moves). With them shared/sim/wield-late.ts steps its acts, and `primary` is its first cut. */
   readonly wield?: WieldMoves;
 }
 
@@ -348,7 +348,10 @@ export interface WieldMoveDef {
   readonly timing: SwordTiming;
 }
 
-/** A cut as content writes it: an attack whose clips, ticks and blow are its move's. Its socket is the grip's. */
+/**
+ * A cut as content writes it: an attack whose clips, ticks and blow are its move's. Its socket is the grip's. A sweep's
+ * cooldown is the wait before the next; a string's cut takes none.
+ */
 export interface WieldCutDef extends WieldMoveDef, Omit<CreatureAttackDef, "clip" | "alternateClip" | "socket" | "ticks" | "lands" | "through" | "braced" | "bones" | "impale"> {
   /** Reels a wielder it strikes that is not guarding. */
   readonly stagger?: boolean;
@@ -373,7 +376,7 @@ export interface WieldSweepOf<Cut> {
   /** Degrees of look above which it cuts high and below which it cuts low, and the lean of each (sweepTilt). */
   readonly look: { readonly high: number; readonly low: number };
   readonly lean: { readonly high: Lean; readonly low: Lean };
-  /** What a quick sweep's damage and a perfect one's are multiplied by. The wait before the next is the cut's cooldown. */
+  /** What a quick sweep's damage and a perfect one's are multiplied by. */
   readonly quick: number;
   readonly perfect: number;
   /** The arc of energy a perfect sweep throws. */
@@ -444,7 +447,7 @@ export interface CreatureWieldDef {
   readonly primary: CreatureAttackDef;
   readonly secondary: CreatureAttackDef;
   readonly ai?: CreatureGroundActions["ai"];
-  /** Sword play. With it primary is the string's cuts and `primary` is not read; `secondary` is read only without a sweep. */
+  /** Sword play. With it the primary button is the string and `primary` is not read; `secondary` is read only where there is no sweep. */
   readonly moves?: WieldMovesDef;
 }
 
