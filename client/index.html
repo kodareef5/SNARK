@@ -55,8 +55,8 @@
   :is(#ui,.hud-page-content) > input[type=range]::-moz-range-track { height: 2px; background: transparent; }
   :is(#ui,.hud-page-content) > input[type=range]::-moz-range-thumb { width: 16px; height: 28px; background: transparent; border: 0; }
   :is(#ui,.hud-page-content) > input[type=range]:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
-  :where(#ui,.hud-page-content) > button { border: 0; padding: 0; font: inherit; border-radius: 0; cursor: pointer; }
-  :is(#ui,.hud-page-content) > button:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
+  :where(#ui,.hud-page-content,.hud-shelf-content) > button { border: 0; padding: 0; font: inherit; border-radius: 0; cursor: pointer; }
+  :is(#ui,.hud-page-content,.hud-shelf-content) > button:focus-visible { outline: 1px solid #a6e3f4; outline-offset: -2px; }
   /* These four actions already have core's selected wash and vertical focus stroke. */
   #ui > button:is([data-k="5401"], [data-k="5402"], [data-k="5403"], [data-k="5405"], [data-k="5406"]):focus-visible { outline: none; }
 
@@ -68,6 +68,11 @@
   #ui > .hud-page[data-nonmodal] { pointer-events:none; }
   #ui .hud-page :is(.panel-header,.panel-body) { pointer-events:auto !important; }
   .hud-page-content .panel-map-surface { touch-action:none; }
+  /* A shelf scrolls sideways under a finger or a swipe; a finger moved up or down is the game's (client/shell/shelf.ts). */
+  #ui > .hud-shelf { pointer-events: auto; overflow: auto hidden; touch-action: pan-x; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .hud-shelf::-webkit-scrollbar { display: none; }
+  .hud-shelf-content { position: relative; height: 100%; }
+  .hud-shelf-content > * { position: absolute; top: 0; left: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: pan-x; }
   .hud-page-content {position: relative; min-height: 100%; width: 100%}
   .hud-page-content > * {position: absolute; top: 0; left: 0; box-sizing: border-box; white-space: pre; overflow: hidden; touch-action: pan-y pinch-zoom}
   .hud-page-content .panel-header, .hud-page-content .panel-body {

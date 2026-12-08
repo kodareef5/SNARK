@@ -56,6 +56,27 @@ export function canvasHeight(widthPx: number, heightPx: number): number {
 
 export const MAX_ASPECT = 32 / 9;
 
+/**
+ * A strip that scrolls sideways, declared by `shelf` (shelf-math.ts). A node marked with it (UiNode.shelf) is its content,
+ * placed as if it were not scrolled.
+ */
+export interface UiShelf {
+  /** The same from frame to frame, as a node's key is: its scroll stays with it. */
+  key: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Its content's width from x. */
+  contentW: number;
+  /** How far its content is scrolled, in units, as the shell last saw it. */
+  scrollLeft: number;
+  /** A scroll asked of the shell, in units, or -1 for none. The shell clears it once done. */
+  scrollTo: number;
+  /** Its place among the frame's nodes, which sets what it is drawn over. */
+  order: number;
+}
+
 export interface PanelPage {
   id: string;
   label: string;
@@ -106,6 +127,10 @@ export interface UiNode {
   inPlay: boolean;
   /** Its box is the ellipse inside it: a press on a corner goes to what lies under. */
   round: boolean;
+  /** The shelf it is content of: its index in UiFrame.shelves plus one, or 0. */
+  shelf: number;
+  /** A press on it holds the pointer, and the shell says when it lifts into a drag (UiEvents.pointer kind 4). It must be interactive. */
+  grab: boolean;
 }
 
 /** HUD widget i stamps its nodes with this less i. */
@@ -184,12 +209,21 @@ export class UiFrame {
   /** Stamped on each node added: the screen being built (UiNode.owner), and whether it draws with the HUD. */
   owner = -1;
   inPlay = false;
+  /** The shelves declared this frame are the first `shelfCount`; the rest keep their scroll for a later frame. */
+  readonly shelves: UiShelf[] = [];
+  shelfCount = 0;
+  /** Stamped on each node added (UiNode.shelf): set it to what `shelf` returned for its content, and back to 0 after. */
+  onShelf = 0;
+  /** A drag is under way: the shell keeps a finger's move from scrolling anything. */
+  dragging = false;
 
   /** `aspect` is width over height, and `height` the canvas's in units (canvasHeight). */
   begin(aspect: number, height = CANVAS_HEIGHT): void {
     this.height = height;
     this.owner = -1;
     this.inPlay = false;
+    this.shelfCount = this.onShelf = 0;
+    this.dragging = false;
     // Never narrower than the narrowest layout, which a canvas taller than 720 reaches at less than 9 to 16.
     this.width = Math.max(MIN_WIDTH, Math.round(height * Math.min(aspect, MAX_ASPECT)));
     this.count = 0;
@@ -199,7 +233,7 @@ export class UiFrame {
   add(key: number, kind: number, x: number, y: number, w: number, h: number, style: number): UiNode {
     let n = this.nodes[this.count];
     if (!n) {
-      n = { key: 0, kind: 0, x: 0, y: 0, w: 0, h: 0, style: 0, text: "", runs: null, label: "", value: 0, step: .01, image: 0, sx: 0, sy: 0, sw: 0, sh: 0, interactive: false, focus: false, tint: -1, alpha: 1, owner: -1, inPlay: false, round: false };
+      n = { key: 0, kind: 0, x: 0, y: 0, w: 0, h: 0, style: 0, text: "", runs: null, label: "", value: 0, step: .01, image: 0, sx: 0, sy: 0, sw: 0, sh: 0, interactive: false, focus: false, tint: -1, alpha: 1, owner: -1, inPlay: false, round: false, shelf: 0, grab: false };
       this.nodes.push(n);
     }
     this.count++;
@@ -225,6 +259,8 @@ export class UiFrame {
     n.owner = this.owner;
     n.inPlay = this.inPlay;
     n.round = false;
+    n.shelf = this.onShelf;
+    n.grab = false;
     return n;
   }
 

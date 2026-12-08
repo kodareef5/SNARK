@@ -82,7 +82,7 @@ export class GameUi {
   readonly settings = new Settings();
   /** What the screens read, set before each call to them. */
   private readonly ctx: ScreenCtx = {
-    session: null, registry: null, palette: null, hud: null, settings: this.settings, focus: 0, inputDevice: 0, finger: 0,
+    session: null, registry: null, palette: null, hud: null, settings: this.settings, focus: 0, inputDevice: 0, finger: 0, mods: 0,
     frame: this.frame, covered: false, focusPending: false,
     hear: (cue) => this.hear?.(cue),
     focusTo: (key) => this.focusTo(key),
@@ -316,10 +316,10 @@ export class GameUi {
   }
 
   /** The wheel while the pointer is free: the first open screen that takes it, else the debug bar. True where something took it. */
-  wheel(dy: number, mode = 0): boolean {
+  wheel(dy: number, mode = 0, dx = 0): boolean {
     if (!this.console.open) {
       const top = this.takingAll(), c = this.at(this.ctx.session);
-      for (const s of top ? [top] : this.screens) if (s.isOpen() && s.wheel?.(dy, mode, c)) return true;
+      for (const s of top ? [top] : this.screens) if (s.isOpen() && s.wheel?.(dy, mode, c, dx)) return true;
     }
     return this.debug?.wheel(dy) ?? false;
   }
@@ -474,8 +474,11 @@ export class GameUi {
     return false;
   }
 
-  /** `kind` is 0 for down, 1 for up, 2 for move, over an interactive node. `finger` is 0 for a mouse, else the touch's number. */
-  pointer(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger = 0): void {
+  /**
+   * `kind` is 0 for down, 1 for up, 2 for move, 3 for cancel and 4 for a lift (events.ts), over an interactive node.
+   * `finger` is 0 for a mouse, else the touch's number; `mods` the keys held (MOD_ bits).
+   */
+  pointer(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger = 0, mods = 0): void {
     if (this.debug?.pointer(kind, key, x, y, button)) return;
     if (key === KEY_CONSOLE_DONE) { if (kind === 0) this.console.open = false; return; }
     if (key === KEY_UNMUTE) { if (kind === 0 && button === 0) { this.settings.muted = false; this.settings.changed(); } return; }
@@ -507,9 +510,10 @@ export class GameUi {
     if (listed) {
       const c = this.at(session);
       c.finger = finger;
+      c.mods = mods;
       // What a screen draws with the HUD takes a press while the screen is closed.
       if (listed.isOpen() || this.frame.find(key)!.inPlay) listed.pointer?.(kind, key, x, y, button, c);
-      c.finger = 0;
+      c.finger = c.mods = 0;
       return;
     }
     for (const s of this.screens) if (s.catchAll && s.isOpen()) s.pointer?.(kind, key, x, y, button, this.at(session));

@@ -128,6 +128,8 @@ test("code a page needs only after its first frame is not in the script the firs
   expect(files).toContain("client/core/render/scene.ts");
   const late = [
     "client/core/ui/touch.ts",
+    "client/shell/shelf.ts",
+    "client/core/ui/shelf-math.ts",
     "client/core/render/city-late.ts",
     "client/core/render/farcity.ts",
     "client/core/render/nearcity.ts",

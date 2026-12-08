@@ -385,6 +385,8 @@ async function boot(): Promise<void> {
     if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
     // The data utility's record of each frame (D899).
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
+    // The menus' shelves and drags: until they land a shelf is not drawn.
+    view.askShelves();
   };
   let lateAsked = false;
   // Told once the first frame has asked for the late code and the city's: the map's far overviews and roads wait for it.
@@ -517,7 +519,7 @@ async function boot(): Promise<void> {
   // The first frame waits for the warm draws, so the driver's first draws with each program come before play.
   await Promise.race([warm, new Promise((go) => setTimeout(go, WARM_MOST_MS))]);
   // The interface takes the page's line from here.
-  const view = new UiView(root, { dismissPanel: id => app.ui.dismissPanel(id), text: (key, value) => app.textInput(key, value), pointer: (kind, key, x, y, button, finger) => app.pointer(kind, key, x, y, button, finger), typing: () => app.ui.typing });
+  const view = new UiView(root, { dismissPanel: id => app.ui.dismissPanel(id), text: (key, value) => app.textInput(key, value), pointer: (kind, key, x, y, button, finger, mods) => app.pointer(kind, key, x, y, button, finger, mods), typing: () => app.ui.typing });
   requestAnimationFrame(frame);
 }
 

@@ -3,7 +3,8 @@
 
 import { K_BAR, K_BUTTON, K_DIAL, K_HOLD, K_IMAGE, K_INPUT, K_SECRET, K_SLIDER, type UiFrame, type UiImage, type UiNode } from "../core/ui/nodes.ts";
 import { PanelSurface } from "./panel-page.ts";
-import { bindTextInput, type UiEvents } from "../core/ui/events.ts";
+import { bindTextInput, modsOf, type UiEvents } from "../core/ui/events.ts";
+import { KEEP_HIDDEN, keepHidden } from "../core/ui/keep.ts";
 import { STYLES } from "../core/ui/style.ts";
 import type { TextRun } from "../../shared/net/chat.ts";
 const LENS = ["none", "radial-gradient(closest-side,#0000 99%,#000 100%)", "radial-gradient(circle closest-side at 28.4% 50%,#0000 99%,#000 100%),radial-gradient(circle closest-side at 71.6% 50%,#0000 99%,#000 100%)",
@@ -32,6 +33,10 @@ interface Bound {
   round: boolean;
   order: number;
   seen: number;
+  hidden: boolean;
+  grab: boolean;
+  /** UiNode.shelf, as drawn. */
+  shelf: number;
   label: string;
 }
 
@@ -54,7 +59,13 @@ export class UiView {
   private readonly events: UiEvents;
   private readonly page: PanelSurface;
   private diagnostics?: PanelSurface;
+  /** The shelves and drags (shelf.ts): null once asked for, till they come. */
+  private shelves?: import("./shelf.ts").Shelves | null;
   private readonly bound = new Map<number, Bound>();
+  /** How many of `bound` are hidden. */
+  private kept = 0;
+  /** The node each captured pointer is held to. */
+  private readonly held = new Map<number, number>();
   private scale = 0;
   private pass = 0;
   /** A finger's device: its text fields are never drawn under 16 px, below which iOS zooms the page to one in focus. */
@@ -70,31 +81,31 @@ export class UiView {
     this.events = events;
     root.textContent = "";
     this.page = new PanelSurface(root, events.dismissPanel);
-    const held = new Map<number, number>();
+    const held = this.held, send = this.send;
     let touchedButton: HTMLElement | null = null;
     const forward = (kind: number) => (e: PointerEvent) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
       const onPage = el?.closest<HTMLElement>(".hud-page");
+      const b = el ? this.bound.get(Number(el.dataset.k)) : undefined;
+      const touch = e.pointerType === "touch";
       if (kind === 0) touchedButton = null;
-      if (onPage && el instanceof HTMLButtonElement && (e.pointerType === "touch" || el.classList.contains("panel-advance"))) {
-        if (kind === 0 && e.pointerType === "touch") touchedButton = el;
+      if (onPage && el instanceof HTMLButtonElement && !b?.grab && (touch || el.classList.contains("panel-advance"))) {
+        if (kind === 0 && touch) touchedButton = el;
         if (kind === 3) touchedButton = null;
         return;
       }
       const owner = held.get(e.pointerId);
-      if (onPage && el && !this.bound.get(Number(el.dataset.k))?.interactive && owner === undefined) return;
+      if (onPage && el && !b?.interactive && owner === undefined) return;
       const key = owner ?? Number(el?.dataset.k ?? 0);
       if (kind === 3 && owner === undefined) return;
-      if (kind === 0 && el) {
-        const node = this.bound.get(key)?.kind;
-        if (node === K_DIAL || node === K_HOLD) {
-          held.set(e.pointerId, key);
-          el.setPointerCapture(e.pointerId);
-        }
+      if (kind === 0 && el && b && (b.kind === K_DIAL || b.kind === K_HOLD || b.grab)) {
+        held.set(e.pointerId, key);
+        el.setPointerCapture(e.pointerId);
       }
       if (kind === 1 || kind === 3) held.delete(e.pointerId);
-      if (key !== 0 && this.scale > 0) events.pointer(kind, key, e.clientX / this.scale, (e.clientY + (onPage?.scrollTop ?? 0)) / this.scale, e.button, e.pointerType === "touch" ? Math.abs(e.pointerId) + 1 : 0);
-      if (e.pointerType === "touch" && kind < 2 && events.typing?.() && !(document.activeElement instanceof HTMLInputElement)) this.lure.focus();
+      const finger = touch ? Math.abs(e.pointerId) + 1 : 0, mods = modsOf(e);
+      if (key !== 0 && !this.shelves?.pointer(kind, e, key, !!b?.grab, b?.shelf ?? 0, finger, mods)) send(kind, key, e.clientX + (el?.closest<HTMLElement>(".hud-shelf")?.scrollLeft ?? 0), e.clientY + (onPage?.scrollTop ?? 0), e.button, finger, mods);
+      if (touch && kind < 2 && events.typing?.() && !(document.activeElement instanceof HTMLInputElement)) this.lure.focus();
     };
     this.lure.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;pointer-events:none;border:0;padding:0";
     root.after(this.lure);
@@ -102,10 +113,11 @@ export class UiView {
     root.addEventListener("pointerup", forward(1));
     root.addEventListener("pointermove", forward(2));
     root.addEventListener("pointercancel", forward(3));
-    // A right press on a held node is the game's, so the browser's menu stays shut there, panel pages too.
+    // A right press on a held or grabbable node is the game's, so the browser's menu stays shut there, panel pages too.
     root.addEventListener("contextmenu", (e) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
-      if (el && this.bound.get(Number(el.dataset.k))?.kind === K_HOLD) e.preventDefault();
+      const b = el ? this.bound.get(Number(el.dataset.k)) : undefined;
+      if (b && (b.kind === K_HOLD || b.grab)) e.preventDefault();
     });
     document.addEventListener("lostpointercapture", forward(3));
     root.addEventListener("click", (e) => {
@@ -117,11 +129,34 @@ export class UiView {
       touchedButton = null;
       if (pageButton && e.button === 0 && (touch || (e.detail > 0 && el.classList.contains("panel-advance"))) && this.scale > 0 && key) {
         const y = (e.clientY + (el?.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0)) / this.scale;
-        events.pointer(0, key, e.clientX / this.scale, y, 0, touch ? 1 : 0);
-        events.pointer(1, key, e.clientX / this.scale, y, 0, touch ? 1 : 0);
-      } else if (e.detail === 0 && key) events.pointer(0, key, 0, 0, 0, 0);
+        events.pointer(0, key, e.clientX / this.scale, y, 0, touch ? 1 : 0, modsOf(e));
+        events.pointer(1, key, e.clientX / this.scale, y, 0, touch ? 1 : 0, modsOf(e));
+      } else if (e.detail === 0 && key) events.pointer(0, key, 0, 0, 0, 0, modsOf(e));
     });
   }
+
+  /** Listened for on grabbable nodes alone, so no other scroll waits on it (Shelves.still). */
+  private readonly still = (e: Event): void => this.shelves?.still(e);
+
+  /** Sends a pointer event on, its position in client px. */
+  private readonly send = (kind: number, key: number, x: number, y: number, button: number, finger: number, mods: number): void => {
+    if (this.scale > 0) this.events.pointer(kind, key, x / this.scale, y / this.scale, button, finger, mods);
+  };
+
+  /** Fetches the shelves' code, once: the shell asks once the first frame is drawn, and a frame with a shelf asks. */
+  askShelves(): void {
+    if (this.shelves !== undefined) return;
+    this.shelves = null;
+    void import("./shelf.ts").then((m) => (this.shelves = new m.Shelves(this.root, this.send)), () => (this.shelves = undefined));
+  }
+
+  private readonly hideKept = (b: Bound, key: number): void => {
+    b.el.style.display = "none";
+    // Let go, a held pointer's press is cancelled (lostpointercapture), as it was when its node went.
+    for (const id of this.held.keys()) if (this.held.get(id) === key && b.el.hasPointerCapture(id)) b.el.releasePointerCapture(id);
+  };
+
+  private readonly dropKept = (b: Bound): void => b.el.remove();
 
   /** Scales so the canvas is `heightPx` tall. Writes only what changed. */
   apply(f: UiFrame, heightPx: number): void {
@@ -129,21 +164,34 @@ export class UiView {
     const rescaled = scale !== this.scale;
     this.scale = scale;
     const pass = ++this.pass;
+    if (f.shelfCount) this.askShelves();
+    this.shelves?.apply(f, scale);
     this.page.apply(f.panelPage, scale);
     if (f.diagnosticPage) this.diagnostics ??= new PanelSurface(this.root, this.events.dismissPanel);
     this.diagnostics?.apply(f.diagnosticPage, scale);
     if (document.activeElement === this.lure && !this.events.typing?.()) this.lure.blur();
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
+      const box = n.shelf > 0 && n.shelf <= f.shelfCount ? f.shelves[n.shelf - 1]! : null, shelf = box && this.shelves?.surfaces[n.shelf - 1];
+      // Until its shelf's code has come, a shelf's node is not drawn.
+      if (box && !shelf) continue;
       let b = this.bound.get(n.key);
+      if (b?.hidden) {
+        b.hidden = false;
+        this.kept--;
+        b.el.style.display = "";
+      }
       if (b && b.kind !== n.kind) {
         b.el.remove();
         b = undefined;
       }
       b ??= this.create(n);
       b.seen = pass;
+      b.shelf = shelf ? n.shelf : 0;
+      // A shelf's content is placed from the shelf's corner.
+      const x = shelf ? n.x - box!.x : n.x, y = shelf ? n.y - box!.y : n.y;
       const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
-      const parent = diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
+      const parent = shelf ? shelf.content : diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
       if (b.el.className !== (n.panelClass ?? "")) {
         b.el.className = n.panelClass ?? "";
@@ -151,12 +199,12 @@ export class UiView {
         else b.el.removeAttribute("aria-pressed");
       }
       const s = b.el.style;
-      if (rescaled || b.x !== n.x || b.y !== n.y || b.w !== n.w || b.h !== n.h) {
-        b.x = n.x;
-        b.y = n.y;
+      if (rescaled || b.x !== x || b.y !== y || b.w !== n.w || b.h !== n.h) {
+        b.x = x;
+        b.y = y;
         b.w = n.w;
         b.h = n.h;
-        s.transform = `translate(${n.x * scale}px,${n.y * scale}px)`;
+        s.transform = `translate(${x * scale}px,${y * scale}px)`;
         s.width = `${n.w * scale}px`;
         s.height = `${n.h * scale}px`;
         s.lineHeight = `${n.h * scale}px`;
@@ -231,6 +279,11 @@ export class UiView {
         b.round = n.round;
         s.borderRadius = n.round ? "50%" : "";
       }
+      if (b.grab !== n.grab) {
+        b.grab = n.grab;
+        // The browser adds one listener once, however often it is asked.
+        if (n.grab) b.el.addEventListener("touchmove", this.still, { passive: false });
+      }
       if (b.interactive !== n.interactive) {
         b.interactive = n.interactive;
         s.pointerEvents = n.interactive ? "auto" : "none";
@@ -250,23 +303,19 @@ export class UiView {
       }
       if (n.focus && document.activeElement !== b.el) b.el.focus();
     }
-    for (const key of this.bound.keys()) {
-      const b = this.bound.get(key)!;
-      if (b.seen === pass) continue;
-      b.el.remove();
-      this.bound.delete(key);
-    }
+    this.kept = keepHidden(this.bound, pass, this.kept, KEEP_HIDDEN, this.hideKept, this.dropKept);
   }
 
   /** For the self-check. Counts elements that are not where core placed them, to the pixel. */
   misplaced(f: UiFrame): number {
-    let bad = this.bound.size === f.count ? 0 : 1;
+    let bad = this.bound.size - this.kept === f.count ? 0 : 1;
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
-      const r = this.bound.get(n.key)?.el.getBoundingClientRect();
+      const el = this.bound.get(n.key)?.el;
+      const r = el?.getBoundingClientRect();
       const s = this.scale;
-      const offset = this.bound.get(n.key)?.el.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0;
-      if (!r || Math.abs(r.left - n.x * s) > 1 || Math.abs(r.top + offset - n.y * s) > 1 || Math.abs(r.width - n.w * s) > 1 || Math.abs(r.height - n.h * s) > 1) bad++;
+      const offset = el?.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0, along = el?.closest<HTMLElement>(".hud-shelf")?.scrollLeft ?? 0;
+      if (!r || Math.abs(r.left + along - n.x * s) > 1 || Math.abs(r.top + offset - n.y * s) > 1 || Math.abs(r.width - n.w * s) > 1 || Math.abs(r.height - n.h * s) > 1) bad++;
     }
     return bad;
   }
@@ -292,7 +341,7 @@ export class UiView {
     el.dataset.k = String(n.key);
     el.style.pointerEvents = "none";
     this.root.append(el);
-    const b: Bound = { el, fill, kind: n.kind, x: NaN, y: NaN, w: NaN, h: NaN, style: -1, text: "", runs: null, label: "", value: NaN, version: 0, sx: -1, sy: -1, sw: 0, sh: 0, interactive: false, tint: -2, alpha: 1, round: false, order: -1, seen: 0 };
+    const b: Bound = { el, fill, kind: n.kind, x: NaN, y: NaN, w: NaN, h: NaN, style: -1, text: "", runs: null, label: "", value: NaN, version: 0, sx: -1, sy: -1, sw: 0, sh: 0, interactive: false, tint: -2, alpha: 1, round: false, order: -1, seen: 0, hidden: false, grab: false, shelf: 0 };
     this.bound.set(n.key, b);
     return b;
   }

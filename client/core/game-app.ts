@@ -667,8 +667,11 @@ export class GameApp {
     return this.sight.zooming || this.session.airFeed.active;
   }
 
-  /** The mouse wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), as a browser gives it. True when it was used. */
-  wheel(deltaY: number, mode = 0): boolean {
+  /**
+   * The mouse wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), and its sideways `deltaX`, as a browser gives
+   * them. True when it was used.
+   */
+  wheel(deltaY: number, mode = 0, deltaX = 0): boolean {
     if (!this.ui.wantsPointerLock) return false;
     const notches = wheelNotches(deltaY, mode);
     // With a piece in hand the wheel turns it, and is no sight's zoom.
@@ -722,10 +725,10 @@ export class GameApp {
   }
 
   /**
-   * `kind` is 0 for down, 1 for up, 2 for move. The position is in canvas units. `finger` is 0 for a mouse, and a
-   * touch's own number, 1 or more, for a finger.
+   * `kind` is 0 for down, 1 for up, 2 for move, 3 for cancel and 4 for a lift (ui/events.ts). The position is in canvas
+   * units. `finger` is 0 for a mouse, and a touch's own number, 1 or more, for a finger. `mods` holds the MOD_ bits.
    */
-  pointer(kind: number, key: number, x: number, y: number, button: number, finger = 0): void {
+  pointer(kind: number, key: number, x: number, y: number, button: number, finger = 0, mods = 0): void {
     if (finger > 0) this.ui.inputDevice = 2;
     if (kind === 0 && (key === KEY_ZONE_MOVE || key === KEY_ZONE_LOOK)) {
       if (!this.ui.playingField) return;
@@ -734,7 +737,7 @@ export class GameApp {
     }
     if (this.touch.pointer(kind, key, x, y, finger, this.nowMs, this.touchTarget, this.unit)) return;
     if ((this.ui.playingField || this.ui.inspect) && kind === 0 && button === 0) pressHud(this.hud, key, this.ui.settings);
-    this.ui.pointer(kind, key, x, y, button, this.session, finger);
+    this.ui.pointer(kind, key, x, y, button, this.session, finger, mods);
     if (this.ui.screen<MenuScreen>("menu").menu || this.ui.opened("air")) this.blur();
   }
 

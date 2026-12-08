@@ -24,6 +24,8 @@ export interface ScreenCtx {
   inputDevice: number;
   /** In a press, 0 for a mouse, else the touch's own number. */
   finger: number;
+  /** In a press, the keys held with it: MOD_ bits (events.ts). */
+  mods: number;
   /** Plays an occasion of the interface by its cue (shared/sound/cues.ts). */
   hear(cue: string): void;
   /** The frame as the last build left it, which the shell shows and the presses come from. */
@@ -141,10 +143,16 @@ export interface Screen {
   build(f: UiFrame, c: ScreenCtx): void;
   /** Drawn with the HUD while the body is played, open or not. A press on what it draws reaches `pointer` even closed. */
   play?(f: UiFrame, c: ScreenCtx): void;
-  /** `kind` 0 for a press, 1 a release, 2 a move, over a node this screen drew. True if it used the event. */
+  /**
+   * `kind` 0 for a press, 1 a release, 2 a move, 3 a cancel and 4 a lift (UiEvents.pointer), over a node this screen
+   * drew. True if it used the event.
+   */
   pointer?(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean;
-  /** The wheel while open and the pointer is free: `dy` and `mode` as a browser gives them (`wheelNotches`). True if it took it. */
-  wheel?(dy: number, mode: number, c: ScreenCtx): boolean;
+  /**
+   * The wheel while open and the pointer is free: `dy`, `mode` and the sideways `dx` as a browser gives them
+   * (`wheelNotches`). True if it took it.
+   */
+  wheel?(dy: number, mode: number, c: ScreenCtx, dx: number): boolean;
   /** A field's new text. True if the field was this screen's. */
   text?(key: number, value: string, c: ScreenCtx): boolean;
   /** A slider's new value, 0 to 1. True if the slider was this screen's. */
