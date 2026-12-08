@@ -28,6 +28,21 @@ const STAND_THICK = 0.24;
  */
 const JAWS_NEAR = 0.6;
 const JAWS_FAR = 1.2;
+/** Milliseconds over which a dragged one takes up a step of the wire's coarse pitch. */
+const PITCH_EASE = 100;
+
+/** What is kept between frames of one dragged in a mouth. */
+interface Drag {
+  /** The last frame it was held, and whether it has closed on its holder's jaws. */
+  frame: number;
+  closed: boolean;
+  /** The pitch the server's place gave last, whether that was the wire's coarse one, and the frame's time. */
+  pitch: number;
+  coarse: boolean;
+  ms: number;
+  /** Radians of a coarse step not yet taken up. */
+  ease: number;
+}
 
 export class HeavyPass implements Pass {
   /** Per kind, its heavy item, or 0. */
@@ -62,8 +77,7 @@ export class HeavyPass implements Pass {
    * at the wire's coarse pitch (`coarse`).
    */
   readonly stats = { stale: 0, fellBack: 0, coarse: 0 };
-  /** By dragged one that has closed on its holder's jaws, the last frame it was held. */
-  private readonly closed = new Map<number, number>();
+  private readonly drags = new Map<number, Drag>();
   private frames = 0;
 
   constructor(reg: Registry, assets: Assets, characters: Characters) {
@@ -95,7 +109,7 @@ export class HeavyPass implements Pass {
     const r = f.remote;
     if (!r) return;
     const now = ++this.frames;
-    for (const id of this.closed.keys()) if (this.closed.get(id)! < now - 1) this.closed.delete(id);
+    for (const id of this.drags.keys()) if (this.drags.get(id)!.frame < now - 1) this.drags.delete(id);
     const p = f.packet, cam = f.cam, fr = this.frame, rows = this.rows;
     for (let i = 0; i < r.count; i++) {
       const item = this.items[r.kind[i]!]!;
@@ -229,8 +243,9 @@ export class HeavyPass implements Pass {
   private draggedAt(f: Frame, i: number, item: number, facet: HeavyFacet): boolean {
     const r = f.remote!, id = r.id[i]!;
     if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
-    // Closed on the jaws it stays so while it is held, on the frames its holder is not drawn too.
-    if (this.closed.has(id)) this.closed.set(id, this.frames);
+    // What is kept of it stays while it is held, on the frames its holder is not drawn too.
+    let d = this.drags.get(id);
+    if (d) d.frame = this.frames;
     const holder = r.seat[i]! - 1, side = this.characters.drawnDrag(holder);
     if (side === 0 || !this.kindOf(f, holder) || kindHold[1] === HOLD_WIELD) return false;
     const kind = kindHold[0]!, anim = this.characters.creature(kind);
@@ -248,7 +263,14 @@ export class HeavyPass implements Pass {
     r.pose(this.st, i);
     const pitch = groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, r.yaw[i]!, this.st.pitch * STEP, to, radius, STEP);
     if (pitched.coarse) this.stats.coarse++;
-    heavyFrame(r.yaw[i]!, pitch, fr);
+    if (!d) this.drags.set(id, (d = { frame: this.frames, closed: false, pitch, coarse: pitched.coarse, ms: f.now, ease: 0 }));
+    // A step of the wire's coarse pitch, or to it or from it, is taken up over PITCH_EASE, so the blade does not jump.
+    if (pitched.coarse || d.coarse) d.ease += d.pitch - pitch;
+    d.ease *= Math.max(0, 1 - (f.now - d.ms) / PITCH_EASE);
+    d.pitch = pitch;
+    d.coarse = pitched.coarse;
+    d.ms = f.now;
+    heavyFrame(r.yaw[i]!, pitch + d.ease, fr);
     let best = 0, near = Infinity, px = 0, py = 0, pz = 0;
     for (let k = 0; k < facet.mouth.length; k++) {
       const [ox, oy, oz] = facet.mouth[k]!;
@@ -265,8 +287,8 @@ export class HeavyPass implements Pass {
     // On its way to the jaws it is where the server has it. Once closed on them it stays in the drawn jaws while it is
     // held: the server's jaws run ahead of the drawn ones by the link's delay, most in a turn.
     const w = Math.max(0, Math.min(1, (near - JAWS_NEAR) / (JAWS_FAR - JAWS_NEAR)));
-    const k = this.closed.has(id) ? 0 : w * w * (3 - 2 * w);
-    if (k === 0) this.closed.set(id, this.frames);
+    const k = d.closed ? 0 : w * w * (3 - 2 * w);
+    if (k === 0) d.closed = true;
     const hx = jaws[0]! + (px - jaws[0]!) * k, hy = jaws[1]! + (py - jaws[1]!) * k, hz = jaws[2]! + (pz - jaws[2]!) * k;
     // From there along the ground toward the server's tip, at the tip's height, its length off.
     const point = facet.mouth[best]!, length = to - point[2];

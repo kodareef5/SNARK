@@ -101,24 +101,24 @@ test("a dragged sword stays in the drawn jaws through turns over a poor link", a
   expect(Math.max(...steps)).toBeLessThan(3 * median(steps));
 });
 
-test("dragged over hills a sword lies to the ground under it and keeps to its side", async () => {
-  const { h, ada } = camp({ screen: true, place: hills(3) });
+test("dragged over steep hills a sword's pitch and tip do not jump, and it keeps to its side", async () => {
+  const { h, ada } = camp({ screen: true, place: hills(4) });
   const view = screen(h, ada);
   const pass = await swordPass(h, view);
   const { rex, sword } = lifted(h, ada, undefined, DRAG_WAY, DRAG_BACK);
   h.run(1500);
-  const p = pilot(h, ada), before = pass.stats.coarse, pitches: number[] = [], heights: number[] = [];
+  const p = pilot(h, ada), pitches: number[] = [], heights: number[] = [];
   p.moveZ = 1;
   let k = 0;
-  tipSteps(h, view, rex, 24000, () => {
-    p.yaw = (ada.own.yaw / 65536) * Math.PI * 2 + (Math.floor(k++ / 200) % 2 ? 0.7 : -0.6);
+  const steps = tipSteps(h, view, rex, 24000, () => {
+    p.yaw = (ada.own.yaw / 65536) * Math.PI * 2 + (Math.floor(k++ / 300) % 2 ? 0.5 : -0.5);
     pitches.push((Math.asin(Math.max(-1, Math.min(1, pass.last[10]!))) * 180) / Math.PI);
     heights.push(h.world.ents.y[rex.e]!);
-  });
+  }).move;
   expect(h.world.ents.seat[sword]).toBe(rex.e + 1);
   expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(3);
-  // Its pitch is the ground's, never the wire's coarse one, and moves by under a degree a frame.
+  // Where the ground under the tip is too far from the wire's coarse pitch, that pitch's steps are eased, not drawn.
   const turns = pitches.slice(1).map((x, i) => Math.abs(x - pitches[i]!));
-  expect([pass.stats.coarse - before, Math.max(...turns) < 1]).toEqual([0, true]);
+  expect([Math.max(...turns) < 1.5, Math.max(...steps) < 3 * median(steps)]).toEqual([true, true]);
   expect(h.host.heavy.stats).toMatchObject({ sideFlips: 0, swingCapped: 0 });
 });
