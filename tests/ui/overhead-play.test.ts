@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "../../client/core/app.ts";
-import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, OverheadModel, fillOverhead, type Heads } from "../../client/core/hud.ts";
+import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, OverheadModel, fillOverhead, wantWords, type Heads } from "../../client/core/hud.ts";
+import { IMPRINT } from "../../server/imprint.ts";
 import { LOOK_RANGE } from "../../server/overhead.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
@@ -12,7 +13,8 @@ import { CUE_MATING_SHIFT, MATING_STEPS } from "../../shared/anim/pose.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { ORDER_MATE, ORDER_UNMATE, OWN_OVERHEAD, RESULT_OK, S_OWN } from "../../shared/net/protocol.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { MATE_TICKS, youngScale } from "../../shared/sim/breeding.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { MATE_TICKS, WANT_CUDDLE, WANT_FOOD, WANT_WALK, youngScale } from "../../shared/sim/breeding.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { V_TORPOR } from "../../shared/sim/vitals.ts";
 import type { EntityRecord } from "../../server/records.ts";
@@ -237,7 +239,7 @@ test("each mark shows to the viewer ARK shows it to: a tame's health and food to
   // Pip to Bob: its name, its level, and whose it is. Nothing of how it is.
   let o = look(bob, pip.e);
   expect([o.owner, o.title, o.tribe, bars(o), o.note]).toEqual([OWNER_OTHER, "Pip", "of Lagoon", [], ""]);
-  expect(bob.looked).toEqual({ id: pip.e, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "Lagoon" });
+  expect(bob.looked).toEqual({ id: pip.e, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "Lagoon", care: null });
   // Bolt is Bob's tribe's to him, and the Reef's to Ada.
   o = look(bob, bolt.e);
   expect([o.owner, o.title, bars(o)]).toEqual([OWNER_TRIBE, "Bolt", [BAR_HEALTH, BAR_FOOD]]);
@@ -256,6 +258,28 @@ test("each mark shows to the viewer ARK shows it to: a tame's health and food to
   expect([o.line, bars(o)]).toEqual([`level ${baby.rec.genome!.level}  baby 5%`, [BAR_HEALTH, BAR_FOOD]]);
   o = look(bob, baby.e);
   expect([o.line, bars(o)]).toEqual([`level ${baby.rec.genome!.level}`, []]);
+
+  // Its imprinting shows on the line to its tribe, and its want in the note: when it comes, then what it wants.
+  const care = baby.rec.own(IMPRINT);
+  [care.quality, care.by, care.want, care.wantAt] = [0.45, h.client(ada)!.pid, WANT_CUDDLE, h.world.tick + (3 * 3600 + 15 * 60) * TICK_RATE];
+  for (const s of [ada, cara]) {
+    o = look(s, baby.e);
+    expect(o.line).toBe(`level ${baby.rec.genome!.level}  baby 5%  imprint 45%`);
+    expect(o.note).toMatch(/^Wants care in 3:1[45]:\d\d \(a cuddle\)$/);
+  }
+  o = look(bob, baby.e);
+  expect([o.line, o.note, bob.looked!.care]).toEqual([`level ${baby.rec.genome!.level}`, "", null]);
+  const food = h.reg.eats[baby.rec.kind]![0]!;
+  [care.want, care.food, care.wantAt] = [WANT_FOOD, food, h.world.tick];
+  o = look(ada, baby.e);
+  expect(o.note).toBe(`Wants ${wantWords(h.reg, WANT_FOOD, food)} now`);
+  // Past the grace period it is losing imprinting; a walk tells how far it has gone.
+  expect(h.host.setSetting("BabyCuddleGracePeriodMultiplier", "0.0001")).toBe("");
+  o = look(ada, baby.e);
+  expect(o.note).toBe(`Wants ${wantWords(h.reg, WANT_FOOD, food)}, losing imprint`);
+  [care.want, care.walked] = [WANT_WALK, 20];
+  o = look(ada, baby.e);
+  expect(o.note).toBe("Wants a walk: 40% done");
 
   // The pair behind: a heart over each, filled as far as the mating has gone for the Lagoon, and a plain heart for the rest.
   expect(mating(h, f.e)).toBeGreaterThanOrEqual(1);

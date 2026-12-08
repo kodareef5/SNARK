@@ -289,7 +289,8 @@ export function addOwnState(ctx: OwnContext): void {
         Math.floor(subject.xp), Math.round(subject.nextXp), subject.levelCap, ...subject.wild, ...subject.mutated, ...subject.tamed,
         ...vitals.map(Math.round), Math.round(subject.load * 10), Math.round(subject.capacity * 10), thousandths(subject.melee),
         thousandths(subject.speed), Math.round(subject.imprint * 100), subject.mutMat, subject.mutPat, textSum(subject.mother),
-        textSum(subject.father), subject.saddle, subject.saddleQuality];
+        textSum(subject.father), subject.saddle, subject.saddleQuality, textSum(subject.imprinter), subject.want, subject.wantItem,
+        subject.careAt, subject.late ? 1 : 0, Math.round(subject.walked * 1000)];
       const sum = q.reduce((h, v) => (Math.imul(h, 31) + v) | 0, 7) >>> 0;
       if (sum !== told.sum) {
         const w = game.beginOwn(OWN_SUBJECT);
@@ -335,6 +336,12 @@ export function addOwnState(ctx: OwnContext): void {
         w.string(fitBytes(subject.father, MAX_NAME_BYTES));
         w.u16(subject.saddle);
         w.u8(subject.saddleQuality);
+        w.string(fitBytes(subject.imprinter, MAX_NAME_BYTES));
+        w.u8(subject.want);
+        w.u16(subject.wantItem);
+        w.u32(subject.careAt >>> 0);
+        w.bool(subject.late);
+        w.bits(Math.round(Math.max(0, Math.min(1, subject.walked)) * 1000), 10);
         game.endOwn(c);
         told.sum = sum;
         told.at = ctx.world.tick;

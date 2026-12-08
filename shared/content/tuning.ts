@@ -43,6 +43,8 @@ export interface Tuning {
    */
   readonly gains?: Gains;
   readonly gainsOf?: Readonly<Record<string, Gains>>;
+  /** Multiplies what imprinting adds to a tame's stats (BabyImprintingStatScaleMultiplier). */
+  readonly imprint?: number;
   /** Multipliers on spoil time and on fuel burn time. */
   readonly spoil?: number;
   readonly fuel?: number;
@@ -288,7 +290,7 @@ export interface Gains {
   readonly affinity?: Readonly<Record<string, number>>;
 }
 
-const MULTIPLIERS: readonly (keyof Tuning)[] = ["stack", "stamina", "spoil", "fuel", "nodeHits", "vehicleSpeed", "vehicleGrip", "vehicleSteer"];
+const MULTIPLIERS: readonly (keyof Tuning)[] = ["stack", "stamina", "spoil", "fuel", "nodeHits", "vehicleSpeed", "vehicleGrip", "vehicleSteer", "imprint"];
 
 /** Key-sorted JSON, so the same tuning gives the same text regardless of property order. */
 function canonical(v: unknown): string {
@@ -591,5 +593,8 @@ export function deriveRegistry(reg: Registry, tuning: Tuning): Registry {
   // The grips alone hash as they always have, so a tuning of grip alone keeps its hash.
   const hashed = grips && !rolling && !drag ? JSON.stringify(grips) : JSON.stringify(ground);
   const tuned = Object.keys(ground).length > 0 ? { parts: { ...made.registry.parts, ...ground }, hash: hashString(hashed, made.registry.hash) } : {};
-  return { ...made.registry, ...tuned, baseHash: base.hash, coreHash: base.coreHash, own: base.own, tuning: text, source: base };
+  // What imprinting adds is no definition's either, so it scales the compiled terms.
+  const ib = factor(tuning.imprint);
+  const imprinted = ib === 1 ? {} : { tameTerms: made.registry.tameTerms.map((t) => (t ? { ...t, imprint: t.imprint.map((v) => v * ib) } : null)) };
+  return { ...made.registry, ...tuned, ...imprinted, baseHash: base.hash, coreHash: base.coreHash, own: base.own, tuning: text, source: base };
 }

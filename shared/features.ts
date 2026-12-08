@@ -2,7 +2,6 @@
 
 /** Features this engine does not have yet. A planned setting, a stub class and a planned event each wait for one. */
 export const FEATURES = {
-  imprinting: "Imprinting and baby care",
   tameBonus: "Passive taming, mate boost, unfertilised eggs, and the clamp on taming effectiveness",
   defences: "Defences: turrets, spikes, and explosives that are set",
   limits: "Structure limits, platforms, caves, and where building is prevented",

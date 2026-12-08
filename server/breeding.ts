@@ -13,6 +13,7 @@ import { groundUnder } from "../shared/world/collide.ts";
 import type { Creatures } from "./creatures.ts";
 import { castBeast } from "./cast/mark.ts";
 import type { Client, GameServer } from "./game.ts";
+import { Imprint, type Care } from "./imprint.ts";
 import type { Persistence } from "./persist/persistence.ts";
 import { placeFree } from "./place.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
@@ -54,6 +55,8 @@ export interface BreedingContext {
   tell(team: number, text: string): void;
   /** Does nothing if the survivor is not connected. */
   notice(pid: number, text: string): void;
+  /** Takes one of `item` from survivor `rec`'s inventory. False if it holds none. */
+  take(rec: EntityRecord, item: number): boolean;
 }
 
 /** A speed rule divides a time. A rule at or below 0.001 counts as 0.001, the slowest a rule can make it. */
@@ -94,11 +97,14 @@ export class Breeding {
   private readonly seen = new Set<number>();
   /** Its kind in the deadline heap. */
   readonly deadline: number;
+  /** The care the young want, and what it gives them. */
+  readonly imprint: Imprint;
 
   constructor(ctx: BreedingContext, seed: number) {
     this.ctx = ctx;
     this.deadline = ctx.deadlines.kind("breed", (a, stamp) => this.due(a, stamp));
     this.rng = new Rng(seed);
+    this.imprint = new Imprint(ctx, seed + 1);
   }
 
   /** Call after a load, once every body is back in the world. */
@@ -112,7 +118,10 @@ export class Breeding {
         const at = rec.egg.hatchAt > world.tick ? rec.egg.hatchAt : world.tick + 1;
         rec.egg.hatchAt = at;
         deadlines.push(at, this.deadline, rec.pid, at);
-      } else if (rec.grown !== 0 && rec.stored === 0) this.next(rec);
+        continue;
+      }
+      if (rec.grown !== 0 && rec.stored === 0) this.next(rec);
+      this.imprint.resumed(rec);
     }
   }
 
@@ -140,6 +149,7 @@ export class Breeding {
   /** `rec` is back in the world from a soul ball: if it is growing, its next step is due again. */
   loosed(rec: EntityRecord): void {
     if (rec.grown !== 0 && rec.egg === null) this.next(rec);
+    this.imprint.resumed(rec);
   }
 
   /** Whether `rec`, with body `e`, would mate now given a partner. */
@@ -171,6 +181,7 @@ export class Breeding {
 
   /** A willing female pairs with the nearest willing male of her kind from her tribe or an ally. */
   step(tick: number): void {
+    this.imprint.step(tick);
     if (tick % PAIR_TICKS !== 0) return;
     const { world, records, creatures, deadlines } = this.ctx;
     if (creatures.mind.owned.size === 0 && this.pairs.size === 0) return;
@@ -429,6 +440,7 @@ export class Breeding {
       rec.span = rec.grown = rec.growDue = 0;
       const e = records.entOf.get(rec.pid);
       if (e !== undefined) world.ents.setYoung(e, 0, 0);
+      this.imprint.grown(rec);
       this.grownUp++;
       this.ctx.game.bus.after(BREED_GROWN, { pid: rec.pid });
     }
@@ -439,10 +451,10 @@ export class Breeding {
   }
 
   /**
-   * The timing rules changed from `was` to the server's current ones, so every egg, young creature, female's wait
-   * and pair is timed again from this tick (D91). Each keeps its progress, and a female's wait scales with its rule.
+   * The timing rules changed from `was` to the server's current ones, so every egg, young creature, female's wait, pair
+   * and want of care is timed again from this tick. Each keeps its progress, and a wait scales with its rule.
    */
-  retime(was: { hatch: number; mature: number; interval: number; mating: number }): void {
+  retime(was: { hatch: number; mature: number; interval: number; mating: number; cuddle: number }): void {
     const { world, records, rules, deadlines } = this.ctx;
     const tick = world.tick;
     const hatch = speed(rules.num("EggHatchSpeedMultiplier"));
@@ -487,6 +499,8 @@ export class Breeding {
         }
         this.next(rec);
       }
+      // After the growth, whose span a want's worth is reckoned from.
+      this.imprint.retimed(rec, was.cuddle);
       const own = rec.part(BREEDING);
       if (own && own.mateReadyAt > tick && interval !== was.interval && was.interval > 0) {
         own.mateReadyAt = interval > 0 ? tick + leftAtPeriod(own.mateReadyAt - tick, was.interval, interval) : tick;
@@ -534,6 +548,7 @@ export class Breeding {
       return RESULT_FULL;
     }
     rec.team = me.team;
+    this.imprint.claimed(rec, me.pid);
     this.ctx.admitted(rec);
     records.dirty.add(rec.pid);
     this.ctx.refresh(rec);
@@ -599,11 +614,12 @@ export class Breeding {
     return best;
   }
 
-  /** The breeding part of what a session sees of the creature it has open. */
-  subject(rec: EntityRecord): { mating: boolean; female: boolean; stage: number; maturity: number; mate: number; wait: number } {
+  /** The breeding part of what a session sees of the creature it has open, with its imprinting. */
+  subject(rec: EntityRecord): { mating: boolean; female: boolean; stage: number; maturity: number; mate: number; wait: number } & Care {
     const tick = this.ctx.world.tick;
     const step = growthStep(rec.span, rec.grown, tick);
     return {
+      ...this.imprint.shown(rec),
       mating: rec.mating,
       female: rec.genome ? rec.genome.female : false,
       stage: stageOf(step),
