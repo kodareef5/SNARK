@@ -3,7 +3,7 @@
 // that shape here. A later move is one more row, picked by the wield word in `cutOf`.
 
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
-import type { CreatureAnim } from "../../shared/anim/creature.ts";
+import { layer, type CreatureAnim } from "../../shared/anim/creature.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { leanWeight, sweepTilt, wieldIn, type Lean, type SwordTiming } from "../../shared/anim/wielded.ts";
 import type { WieldFacet } from "../../shared/content/creature-combat.ts";
@@ -90,13 +90,17 @@ export interface CutPath {
 
 /**
  * `cut`'s sword at `tick` of its clip in its wielder's own space, into `out` as heldIn lays it out: its grip's centre,
- * then its +X, +Y and +Z. It is posed as the drawing poses a wielder: the clip, the jaw set on the grip as its hold has
- * it (shared/anim/creature.ts biteDown), then the lean. `solved` is left holding that pose.
+ * then its +X, +Y and +Z. It is posed as the drawing poses a wielder: the clip, the jaw shut on the grip as biteDown
+ * shuts it (shared/anim/creature.ts), then the lean. `solved` is left holding that pose.
  */
 export function swordAt(anim: CreatureAnim, cut: Cut, held: HeldLocal, tick: number, pose: Pose, solved: Solved, out: Float64Array): void {
   sampleClip(cut.clip, tick, pose);
   const hold = anim.wieldHold;
-  if (hold) for (const bone of anim.wieldBones) for (let k = bone * 4; k < bone * 4 + 4; k++) pose.rot[k] = hold.rot[k]!;
+  if (hold) {
+    const rot = (anim.idle ?? hold).rot;
+    for (const bone of anim.wieldBones) for (let k = bone * 4; k < bone * 4 + 4; k++) pose.rot[k] = rot[k]!;
+    if (anim.idle) layer(pose, hold, 0, anim.wieldBones);
+  }
   if (cut.lean) sweepTilt(anim.rig, pose, cut.lean, leanWeight(cut.timing, tick));
   solve(anim.rig, pose, solved);
   wieldIn(solved, held, cut.side, cut.timing.regrip ?? null, tick, out);
