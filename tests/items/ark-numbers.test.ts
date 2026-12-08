@@ -3,7 +3,8 @@
 import { expect, test } from "bun:test";
 import type { LevelsDef, SpeciesDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { Inventory, moveSlot, type ItemTable } from "../../shared/sim/items.ts";
+import { Inventory, type ItemTable } from "../../shared/sim/items.ts";
+import { moveSlot } from "../../shared/sim/item-moves.ts";
 import { piecesNeeded, proneHunger } from "../../shared/sim/taming.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 

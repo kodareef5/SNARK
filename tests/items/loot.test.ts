@@ -5,7 +5,8 @@ import type { Def, LootDef } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { SLOT_BLUEPRINT } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
-import { BLUEPRINT_KG, FLAG_BLUEPRINT, GEAR_SLOTS, Inventory, QUALITY_MUL, QUALITY_NAMES, blueprintCost, craftedQuality, moveSlot, qualityOfRating } from "../../shared/sim/items.ts";
+import { BLUEPRINT_KG, FLAG_BLUEPRINT, GEAR_SLOTS, Inventory, QUALITY_MUL, QUALITY_NAMES, blueprintCost, craftedQuality, qualityOfRating } from "../../shared/sim/items.ts";
+import { moveSlot } from "../../shared/sim/item-moves.ts";
 import { POWER_MOST, lootFaults, powSixteenths, rollLoot } from "../../shared/sim/loot.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 

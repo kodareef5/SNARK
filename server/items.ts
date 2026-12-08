@@ -4,7 +4,8 @@
 
 import type { ItemDef, SpeciesDef } from "../shared/content/defs.ts";
 import type { Registry } from "../shared/content/registry.ts";
-import { FLAG_BLUEPRINT, FLAG_ON, GEAR_SLOTS, CHARGED, Inventory, QUALITY_MUL, carried, clockMoved, fitsSlot, moveSlot, type ItemTable, stackOf } from "../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, FLAG_ON, GEAR_SLOTS, CHARGED, Inventory, QUALITY_MUL, fitsSlot, type ItemTable, stackOf } from "../shared/sim/items.ts";
+import { carried, clockMoved, joins, moveSlot, placeAuto } from "../shared/sim/item-moves.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
@@ -625,15 +626,15 @@ export class Items {
   /**
    * Whether a stack may go from `a` to `b`'s slot under the take-only rule (Registry.takeOnly, a supply capsule): nothing
    * goes into one, and what leaves one lands on an empty slot or joins its like, since a swap would put the taker's stack in.
+   * A slot of -1 is wherever the stack fits (placeAuto), which never swaps.
    */
   takes(a: EntityRecord, sa: number, b: EntityRecord, sb: number): boolean {
     if (this.reg.takeOnly[b.kind] === 1) return false;
     if (this.reg.takeOnly[a.kind] !== 1) return true;
     const src = this.inv(a);
     const dst = this.inv(b);
-    if (sa >= src.cap || sb >= dst.cap || dst.item[sb] === 0) return true;
-    const item = src.item[sa]!;
-    return dst.item[sb] === item && stackOf(item, src.flags[sa]!, this.table) > 1 && dst.quality[sb] === src.quality[sa] && dst.flags[sb] === (src.flags[sa]! & ~FLAG_ON) && dst.sameStyle(sb, src, sa);
+    if (sb < 0 || sa >= src.cap || sb >= dst.cap || dst.item[sb] === 0) return true;
+    return joins(src, sa, dst, sb, this.table);
   }
 
   /**
@@ -654,10 +655,10 @@ export class Items {
     return true;
   }
 
-  /** Within one record or across two. Returns how many moved. */
+  /** Within one record or across two. A slot `sb` of -1 is wherever the stack fits in the bag of `b` (placeAuto). Returns how many moved. */
   move(a: EntityRecord, sa: number, b: EntityRecord, sb: number, n: number): number {
     if (a !== b && !this.takes(a, sa, b, sb)) return 0;
-    const moved = moveSlot(this.inv(a), sa, this.inv(b), sb, n, this.table, this.world.tick);
+    const moved = sb < 0 ? placeAuto(this.inv(a), sa, this.inv(b), n, this.table, this.world.tick) : moveSlot(this.inv(a), sa, this.inv(b), sb, n, this.table, this.world.tick);
     if (moved > 0) {
       this.changed(a);
       this.changed(b);

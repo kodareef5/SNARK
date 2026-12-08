@@ -381,8 +381,13 @@ export const SESSION_CREATING = 3;
 
 const command = counter();
 export const CMD_TEXT = command();
-/** From box 1 bit, slot varint, to box 1 bit, slot varint, count u16 (0 = the whole stack), expected item u16. */
+/**
+ * From box 1 bit, slot varint, to box 1 bit, slot varint (MOVE_AUTO: onto matching stacks of the bag, then its first empty
+ * slots), count u16 (0 = the whole stack), expected item u16.
+ */
 export const CMD_MOVE = command();
+/** CMD_MOVE's slot for wherever the stack fits. */
+export const MOVE_AUTO = 0x3fff;
 /** Eats or uses the item in an own slot: slot varint, expected item u16. */
 export const CMD_USE = command();
 

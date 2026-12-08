@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Rng } from "../../shared/rng.ts";
-import { CHARGED, Inventory, clockMoved, moveSlot } from "../../shared/sim/items.ts";
+import { CHARGED, FLAG_BLUEPRINT, GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
+import { clockMoved, moveSlot, placeAuto } from "../../shared/sim/item-moves.ts";
 import { V_FOOD, V_HEALTH, Vitals } from "../../shared/sim/vitals.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -65,6 +66,49 @@ test("a move goes to an empty slot, joins a matching stack, swaps whole stacks, 
   expect(a.total(stone) + b.total(stone)).toBe(160);
 });
 
+test("auto-place tops up matching stacks before empty slots and says how many moved", () => {
+  const box = new Inventory(3);
+  const bag = new Inventory(4);
+  box.set(0, stone, 30, 0, 0, 0);
+  box.set(1, stone, 60, 0, 0, 0);
+  bag.set(1, stone, 80, 1, 0, 0); // another quality: never joined
+  bag.set(2, stone, 70, 0, 0, 0);
+  expect(placeAuto(box, 0, bag, 0, reg)).toBe(30);
+  expect(slots(bag)).toEqual(["1:core:stonex80", "2:core:stonex100"]);
+  // Partial fill: one stone joins nothing, so it goes to the first empty slot; half of 60 is asked for.
+  expect(placeAuto(box, 1, bag, 30, reg)).toBe(30);
+  expect([slots(box), slots(bag)]).toEqual([["1:core:stonex30"], ["0:core:stonex30", "1:core:stonex80", "2:core:stonex100"]]);
+  // With no empty slot, a matching stack with room still takes what fits, and the rest stays.
+  bag.set(3, skin, 1, 0, 0, 0);
+  box.set(2, stone, 90, 0, 0, 0);
+  expect(placeAuto(box, 2, bag, 0, reg)).toBe(70);
+  expect([box.count[2], bag.count[0]]).toEqual([20, 100]);
+  // Full: nothing fits, nothing changes.
+  expect([placeAuto(box, 2, bag, 0, reg), placeAuto(box, 1, bag, 1, reg)]).toEqual([0, 0]);
+  expect([slots(box), slots(bag).length]).toEqual([["1:core:stonex30", "2:core:stonex20"], 4]);
+  expect(placeAuto(box, 0, bag, 0, reg)).toBe(0); // nothing there
+  expect(box.total(stone) + bag.total(stone)).toBe(30 + 60 + 90 + 80 + 70);
+});
+
+test("auto-place fills the bag only, keeps blueprints apart, and moves gear whole", () => {
+  const own = new Inventory(3 + GEAR_SLOTS, 3);
+  own.set(0, stone, 50, 0, 0, 0, FLAG_BLUEPRINT);
+  own.set(own.hotbar, stone, 1, 0, 0, 0, FLAG_BLUEPRINT);
+  own.set(own.hotbar + 1, skin, 1, 2, 300, 0);
+  own.setGear(own.hotbar + 1, berry, 3, 0);
+  // A blueprint lies alone: it never joins one, and takes an empty bag slot.
+  expect(placeAuto(own, own.hotbar, own, 0, reg)).toBe(1);
+  expect(slots(own)).toEqual(["0:core:stonex50", "1:core:stonex1", `${own.hotbar + 1}:core:waterskinx1`]);
+  expect(own.flags[1]).toBe(FLAG_BLUEPRINT);
+  // From the hotbar to the bag, whole, with its quality, durability and load.
+  expect(placeAuto(own, own.hotbar + 1, own, 0, reg)).toBe(1);
+  expect([own.item[2], own.quality[2], own.dur[2], own.ammo[2], own.loaded[2]]).toEqual([skin, 2, 300, berry, 3]);
+  // The bag is full: the hotbar and the armor are never filled.
+  own.set(own.hotbar + 2, berry, 5, 0, 0, 0);
+  expect(placeAuto(own, own.hotbar + 2, own, 0, reg)).toBe(0);
+  expect(own.count[own.hotbar + 2]).toBe(5);
+});
+
 test("property: no sequence of moves creates or destroys anything", () => {
   const rng = new Rng(5);
   for (let round = 0; round < 40; round++) {
@@ -81,7 +125,9 @@ test("property: no sequence of moves creates or destroys anything", () => {
     for (let step = 0; step < 300; step++) {
       const a = boxes[rng.int(3)]!;
       const b = boxes[rng.int(3)]!;
-      moveSlot(a, rng.int(a.cap + 1), b, rng.int(b.cap + 1), rng.int(4) === 0 ? 0 : rng.int(120), reg);
+      const n = rng.int(4) === 0 ? 0 : rng.int(120);
+      if (rng.int(4) === 0) placeAuto(a, rng.int(a.cap + 1), b, n, reg);
+      else moveSlot(a, rng.int(a.cap + 1), b, rng.int(b.cap + 1), n, reg);
     }
     for (let i = 0; i < 3; i++) expect(boxes.reduce((n, inv) => n + inv.total(items[i]!), 0)).toBe(start[i]!);
     for (const inv of boxes) {

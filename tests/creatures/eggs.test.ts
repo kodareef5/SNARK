@@ -1,7 +1,8 @@
 // A one of a kind in a slot: the record it stands for moves with it and goes with it, and never with anything else.
 
 import { expect, test } from "bun:test";
-import { Inventory, moveSlot } from "../../shared/sim/items.ts";
+import { Inventory } from "../../shared/sim/items.ts";
+import { moveSlot } from "../../shared/sim/item-moves.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();

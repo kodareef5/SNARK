@@ -179,7 +179,8 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   run(1500);
   // Everything is hers, the capsule shut on being emptied and is leaving, and the server had room for all she asked.
   expect([mine.used() - before, s.open, app.ui.screen<InventoryScreen>("inventory").taking.busy, h.host.records.byPid.has(a.d.pid), a.d.left > 0, busy, items.audit()]).toEqual([a.held, null, false, false, true, 0, []]);
-  // With room for five stacks and no more, she takes five, and the rest stays in a capsule that stays open.
+  // With room for five stacks and no more, she takes five and those that join her stacks, and the rest stays in a
+  // capsule that stays open: none of it has room in her bag.
   if (app.ui.screen<InventoryScreen>("inventory").open) tap("KeyI");
   const free = (): number => mine.bag - mine.used();
   expect(items.mint(me, bow, free() - 5)).toBe(mine.bag - mine.used() - 5);
@@ -190,25 +191,25 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   expect(s.open?.inventory.used()).toBe(b.held);
   app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   run(1500);
-  expect([free(), s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, items.inv(b.box).used(), b.d.left, busy, items.audit()]).toEqual([0, b.held - 5, false, b.held - 5, 0, 0, []]);
+  const rest = items.inv(b.box), left = rest.used();
+  expect([free(), s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, left <= b.held - 5, b.d.left, busy, items.audit()]).toEqual([0, left, false, true, 0, 0, []]);
+  for (let k = 0; k < rest.cap; k++) if (rest.item[k] !== 0) expect(mine.room(rest.item[k]!, rest.quality[k]!, h.reg, rest.flags[k]!, rest.editionOf(k), rest.dyeOf(k))).toBe(0);
   // Room is made for all the rest, and she presses again; one more stack comes to the capsule as she does, which
   // this press was not begun on. The press takes what it began on and is done, with the capsule still open.
-  const left = b.held - 5;
   for (let k = 0; k < left; k++) expect(items.burn(me, mine.bag - 1 - k, mine.count[mine.bag - 1 - k]!, true)).toBe(true);
   run(300);
   expect(free()).toBe(left);
   app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   expect(items.mint(b.box, bow, 1)).toBe(1);
   run(1500);
-  expect([free(), s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, busy]).toEqual([0, 1, false, 0]);
-  // She drops one of the stacks it took and presses once more. A press that is done holds no slot of the bag against
-  // the next: the last stack is hers, and the capsule, emptied, shuts and goes.
+  expect([s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, busy]).toEqual([1, false, 0]);
+  // She drops one of the stacks it took and presses once more: the last stack is hers, and the capsule, emptied,
+  // shuts and goes.
   expect(items.burn(me, mine.bag - 1, mine.count[mine.bag - 1]!, true)).toBe(true);
   run(300);
-  expect(free()).toBe(1);
   app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   run(900);
-  expect([free(), s.open, app.ui.screen<InventoryScreen>("inventory").taking.busy, b.d.left > 0, busy]).toEqual([0, null, false, true, 0]);
+  expect([s.open, app.ui.screen<InventoryScreen>("inventory").taking.busy, b.d.left > 0, busy]).toEqual([null, false, true, 0]);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

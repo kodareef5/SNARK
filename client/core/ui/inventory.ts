@@ -1,4 +1,4 @@
-import { ARMOR, BAG, CARRIED, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
+import { ARMOR, BAG, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_KEYS, PACK_SEARCH, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
@@ -18,9 +18,10 @@ import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
+import { joins } from "../../../shared/sim/item-moves.ts";
 import { RemoteSample, type ClientSession } from "../session.ts";
 import { K_BUTTON, K_PANEL, fitText, lineHeight, wrapText, type UiFrame } from "./nodes.ts";
 import { KEY_STATION_PANEL, KEY_STATION_SLOTS, KEY_STATION_VIEW, StationPanel } from "./station.ts";
@@ -219,8 +220,11 @@ export class InventoryScreen implements Screen {
       if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
       if ((key === TRANSFER || (gear && key === KEY_INV_USE)) && this.held >= 0) {
         const destBox = gear || this.heldBox === BOX_OPEN ? BOX_SELF : BOX_OPEN;
-        const to = this.box(c.session,destBox)?.free() ?? -1;
-        if (to >= 0 && (destBox !== BOX_OPEN || !box?.takeOnly)) this.press(0, (destBox === BOX_SELF ? CARRIED : STORED) + 4*to, 0, c.session);
+        const fromBox = this.heldBox, from = this.held, src = this.box(c.session, fromBox), item = src?.item[from] ?? 0;
+        if (item === 0 || (destBox === BOX_OPEN && box?.takeOnly)) return true;
+        const count = this.half ? Math.max(1, src!.count[from]! >> 1) : 0;
+        c.session.command(CMD_MOVE, w => (w.bits(fromBox, 1), w.varint(from), w.bits(destBox, 1), w.varint(MOVE_AUTO), w.u16(count), w.u16(item)));
+        this.held = -1;
         return true;
       }
     }
@@ -435,7 +439,7 @@ export class InventoryScreen implements Screen {
     if (kind !== 0 || slot < 0 || !inv) return;
     if (button === 2) {
       // A right click on what a supply drop holds takes it.
-      if (box === BOX_OPEN && session.open?.takeOnly) this.take(session, slot, new Set());
+      if (box === BOX_OPEN && session.open?.takeOnly) this.take(session, slot);
       else this.use(box, slot, inv, session);
       this.held = -1;
       return;
@@ -456,11 +460,8 @@ export class InventoryScreen implements Screen {
     if (!src || (fromBox === box && from === slot) || src.item[from] === 0) return;
     const count = this.half ? Math.max(1, src.count[from]! >> 1) : 0;
     // Out of a box that is only taken from, a stack cannot change places with another: put down on one it does not join,
-    // it goes to the first free slot of the bag.
-    if (fromBox === BOX_OPEN && box === BOX_SELF && session.open?.takeOnly && inv.item[slot] !== 0 && (inv.item[slot] !== src.item[from] || inv.quality[slot] !== src.quality[from] || inv.flags[slot] !== src.flags[from] || !inv.sameStyle(slot, src, from))) {
-      const free = inv.free();
-      if (free >= 0) slot = free;
-    }
+    // it goes wherever it fits in the bag.
+    if (fromBox === BOX_OPEN && box === BOX_SELF && session.open?.takeOnly && inv.item[slot] !== 0 && !(this.registry && joins(src, from, inv, slot, this.registry))) slot = MOVE_AUTO;
     // Ammunition put down on a carried weapon that takes it sets the weapon's ammunition kind. An attachment that fits is attached.
     const target = fromBox === BOX_SELF && box === BOX_SELF && this.registry ? (this.registry.defs[inv.item[slot]!] as ItemDef | null)?.weapon : undefined;
     const what = this.registry?.ids[src.item[from]!] ?? "";
@@ -499,18 +500,10 @@ export class InventoryScreen implements Screen {
     return other !== 0 && (other !== item || b.flags[slot] !== flags) && !fitsSlot(a, from, other, reg, b.flags[slot]!);
   }
 
-  /** Takes the stack in `slot` of the open box into the first free slot of the bag that `taken` does not hold. False with no room. */
-  private take(session: ClientSession, slot: number, taken: Set<number>): boolean {
-    const own = session.inventory;
-    const other = this.box(session, BOX_OPEN);
-    if (!own || !other || other.item[slot] === 0) return false;
-    let to = -1;
-    for (let s = 0; s < own.bag && to < 0; s++) if (own.item[s] === 0 && !taken.has(s)) to = s;
-    if (to < 0) return false;
-    taken.add(to);
-    const item = other.item[slot]!;
-    session.command(CMD_MOVE, (w) => (w.bits(BOX_OPEN, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(to), w.u16(0), w.u16(item)));
-    return true;
+  /** Takes the stack in `slot` of the open box into the bag, onto its like first. */
+  private take(session: ClientSession, slot: number): void {
+    const item = this.box(session, BOX_OPEN)?.item[slot] ?? 0;
+    if (item !== 0) session.command(CMD_MOVE, (w) => (w.bits(BOX_OPEN, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
   }
 
   /**

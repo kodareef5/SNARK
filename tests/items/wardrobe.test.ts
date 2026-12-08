@@ -6,7 +6,8 @@ import { EntityRecord } from "../../server/records.ts";
 import { SKIN_CHEST, SKIN_PELVIS } from "../../shared/anim/skin-zones.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
-import { ARMOR_SLOTS, GEAR_SLOTS, HOTBAR_SLOTS, Inventory, WARDROBE_NAMES, WARDROBE_SLOTS, fitsSlot, moveSlot } from "../../shared/sim/items.ts";
+import { ARMOR_SLOTS, GEAR_SLOTS, HOTBAR_SLOTS, Inventory, WARDROBE_NAMES, WARDROBE_SLOTS, fitsSlot } from "../../shared/sim/items.ts";
+import { moveSlot } from "../../shared/sim/item-moves.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();

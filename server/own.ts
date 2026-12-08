@@ -3,7 +3,7 @@
 
 import type { ItemDef } from "../shared/content/defs.ts";
 import { fitBytes, type BitReader } from "../shared/net/codec.ts";
-import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { LOOK_BYTES, validLook } from "../shared/anim/look.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 import { ORB_GAIN_UNITS, orbOnly } from "../shared/world/orb.ts";
@@ -394,7 +394,7 @@ export function addOwnCommands(ctx: OwnContext): void {
     const fromBox = r.bits(1);
     const fromSlot = r.varint();
     const toBox = r.bits(1);
-    const toSlot = r.varint();
+    const sent = r.varint();
     const count = r.u16();
     const expect = r.u16();
     if (r.overflow) return RESULT_INVALID;
@@ -403,6 +403,7 @@ export function addOwnCommands(ctx: OwnContext): void {
     const b = box(ctx, c, toBox);
     if (!a || !b) return RESULT_DENIED;
     const src = ctx.items.inv(a);
+    const toSlot = sent === MOVE_AUTO ? -1 : sent;
     if (fromSlot >= src.cap || toSlot >= ctx.items.inv(b).cap) return RESULT_INVALID;
     if (src.item[fromSlot] !== expect || expect === 0) return RESULT_STALE;
     // Nothing is put into a supply capsule, nor swapped into one.
@@ -413,7 +414,7 @@ export function addOwnCommands(ctx: OwnContext): void {
     // A module is asked about a stack that changes hands, not one moved about in one inventory.
     if (a !== b && !asked(ctx, c, ITEM_MOVE, { byPid: c.pid, from: a.pid, to: b.pid, item: ctx.world.reg.ids[expect]!, n: count === 0 ? src.count[fromSlot]! : count })) return RESULT_DENIED;
     const moved = ctx.items.move(a, fromSlot, b, toSlot, count);
-    if (!moved) return RESULT_INVALID;
+    if (!moved) return toSlot < 0 ? RESULT_FULL : RESULT_INVALID;
     if (fromBox === BOX_OPEN && toBox === BOX_SELF && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
     // A loaded weapon swapped into the hands for a spent one of its kind must not fire at once.
     const me = ctx.records.byPid.get(c.pid);

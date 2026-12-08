@@ -1,6 +1,6 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_OPEN, BOX_SELF } from "../../../shared/net/protocol.ts";
-import { ARMOR_SLOTS, FLAG_BLUEPRINT, QUALITY_MUL, WARDROBE_NAMES, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
+import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, QUALITY_MUL, WARDROBE_NAMES, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import type { ClientSession } from "../session.ts";
 import { itemLabel, waitWords } from "./item-words.ts";
 import { type UiFrame } from "./nodes.ts";
@@ -276,7 +276,7 @@ export class InventoryPages {
         cy += 28 * u;
       } else {
         const dest = this.side === BOX_OPEN ? own : source!.inventory;
-        const mayMove = selected && (this.side === BOX_OPEN || !source?.takeOnly) && dest.free() >= 0;
+        const mayMove = selected && (this.side === BOX_OPEN || !source?.takeOnly) && dest.room(inv.item[held]!, inv.quality[held]!, reg, inv.flags[held]! & ~FLAG_ON, inv.editionOf(held), inv.dyeOf(held)) > 0;
         pair(
           TRANSFER,
           this.side === BOX_OPEN ? "Take stack" : "Store stack",
@@ -295,7 +295,7 @@ export class InventoryPages {
           }
         }
         if ((source?.takeOnly || corpse) && this.side === BOX_OPEN) {
-          panelButton(f, KEY_OPEN_TAKE_ALL, left, cy, inner, 44 * u, "Take all", count > 0 && own.free() >= 0);
+          panelButton(f, KEY_OPEN_TAKE_ALL, left, cy, inner, 44 * u, "Take all", count > 0);
           cy += 49 * u;
         } else {
           panelButton(f, EMPTY, left, cy, inner, 44 * u, this.empty ? "Hide empty slots" : "Show empty slots").panelClass =

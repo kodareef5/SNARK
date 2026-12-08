@@ -4,14 +4,15 @@
 // So the moves go a few at a time, each waiting for its answer, and one answered BUSY is asked again: a capsule of
 // sixty stacks is emptied in half a second, and none is left behind for want of asking.
 //
-// A press is a job, and a job holds nothing once it is done. While it runs it keeps three things: the slots of the box
-// still to ask for, the moves asked and not answered, and the slots of the bag those moves were sent to, which the bag
-// does not show taken until the server's word of it arrives. All three are let go when the last answer is in, when the
-// box shuts or is another, and at a press that finds no job running, so that a second press on a box still open starts
-// from the bag as it is.
+// Each move asks the server to put the stack wherever it fits (MOVE_AUTO): onto its like in the bag, then into an empty
+// slot. A stack with no room is answered FULL and passed over, and the job goes on, since the next may join a stack.
+//
+// A press is a job, and a job holds nothing once it is done. While it runs it keeps the slots of the box still to ask
+// for and the moves asked and not answered. Both are let go when the last answer is in, when the box shuts or is
+// another, and at a press that finds no job running.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CMD_MOVE, RESULT_BUSY, RESULT_OK } from "../../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_MOVE, MOVE_AUTO, RESULT_BUSY } from "../../../shared/net/protocol.ts";
 import type { ClientSession } from "../session.ts";
 
 /** Moves asked and not yet answered at the most: half the server's queue, so that the survivor's other commands fit. */
@@ -22,9 +23,8 @@ export const TAKE_WAIT = 3;
 export const TAKE_PATIENCE = 4 * TICK_RATE;
 
 interface Asked {
-  /** The box's slot, the bag's, and the tick it was asked at. */
+  /** The box's slot and the tick it was asked at. */
   readonly slot: number;
-  readonly to: number;
   readonly at: number;
 }
 
@@ -33,8 +33,6 @@ export class TakeAll {
   private todo: number[] = [];
   /** Moves asked and not answered, by their command's sequence number. */
   private readonly asked = new Map<number, Asked>();
-  /** Slots of the bag whose move the server has made and whose stack the bag does not yet show. */
-  private readonly landing = new Set<number>();
   /** The tick before which nothing more is asked. */
   private waitUntil = 0;
   /** The box being emptied, as the session holds it: another opened in its place is not this one. */
@@ -46,9 +44,8 @@ export class TakeAll {
   }
 
   /**
-   * A press: begins on everything the open box holds now. With no job running it starts clean, whatever an earlier
-   * press took. Pressed while one runs, it takes up what has come to the box since, and the moves still waiting for
-   * their answers keep their slots of the bag.
+   * A press: begins on everything the open box holds now. Pressed while a job runs, it takes up what has come to the box
+   * since, and asks nothing twice.
    */
   begin(session: ClientSession): void {
     const other = session.open?.inventory;
@@ -61,7 +58,7 @@ export class TakeAll {
     this.update(session);
   }
 
-  /** A single stack shares the same reservations and server acknowledgements as Take all. */
+  /** A single stack, asked and answered as Take all's are. */
   one(session: ClientSession, slot: number): void {
     const box = session.open;
     if (!box || slot < 0 || slot >= box.inventory.cap || !box.inventory.item[slot]) return;
@@ -75,7 +72,6 @@ export class TakeAll {
   stop(): void {
     this.todo = [];
     this.asked.clear();
-    this.landing.clear();
     this.waitUntil = 0;
     this.box = null;
   }
@@ -85,11 +81,9 @@ export class TakeAll {
     const move = this.asked.get(seq);
     if (!move) return;
     this.asked.delete(seq);
-    // Done: its slot of the bag is the stack's, which the bag shows when the server's word of it arrives.
-    if (code === RESULT_OK) this.landing.add(move.to);
-    // Not run for want of room in the queue: it goes back to the head of the line. Anything else is the server's no
-    // (the stack is another's by now, or the box has shut), and is not asked twice.
-    else if (code === RESULT_BUSY) {
+    // Not run for want of room in the queue: it goes back to the head of the line. Anything else is done, or the
+    // server's no (no room, the stack is another's by now, or the box has shut), and is not asked twice.
+    if (code === RESULT_BUSY) {
       this.todo.unshift(move.slot);
       this.waitUntil = tick + TAKE_WAIT;
     }
@@ -97,24 +91,13 @@ export class TakeAll {
     if (!this.busy) this.stop();
   }
 
-  /** Whether a slot of the bag is free for a stack: empty, and not the place of a move asked or just made. */
-  private free(own: { item: ArrayLike<number> }, s: number): boolean {
-    if (own.item[s] !== 0) return false;
-    if (this.landing.has(s)) return false;
-    for (const m of this.asked.values()) if (m.to === s) return false;
-    return true;
-  }
-
   /** Call every frame: asks for as many of the rest as may wait at once. */
   update(session: ClientSession): void {
     if (!this.busy) return;
-    const own = session.inventory;
     const other = session.open?.inventory;
     // The box shut (emptied, or she walked off), or another is open in its place: there is nothing more to take from.
-    if (!own || !other || session.open !== this.box) return this.stop();
+    if (!session.inventory || !other || session.open !== this.box) return this.stop();
     const tick = session.tickClock;
-    // A stack the bag now shows has landed: its slot is the bag's own to tell of from here on.
-    for (const s of this.landing) if (own.item[s] !== 0) this.landing.delete(s);
     // An answer that has not come in seconds is not coming. The move is asked again; if it was made after all, its slot
     // of the box is empty by then and is passed over.
     for (const [seq, m] of this.asked) {
@@ -131,18 +114,11 @@ export class TakeAll {
         this.todo.shift();
         continue;
       }
-      let to = -1;
-      for (let s = 0; s < own.bag && to < 0; s++) if (this.free(own, s)) to = s;
-      // No room in the bag. A slot spoken for may yet come free if its move is refused; with none waiting, that is all she can carry.
-      if (to < 0) {
-        if (this.asked.size === 0) this.stop();
-        return;
-      }
-      const seq = session.command(CMD_MOVE, (w) => (w.bits(BOX_OPEN, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(to), w.u16(0), w.u16(item)));
+      const seq = session.command(CMD_MOVE, (w) => (w.bits(BOX_OPEN, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
       // Nothing can be sent now (the session is not in the world): the rest is hers to ask for again.
       if (seq === 0) return this.stop();
       this.todo.shift();
-      this.asked.set(seq, { slot, to, at: tick });
+      this.asked.set(seq, { slot, at: tick });
     }
     // Everything is asked and answered.
     if (!this.busy) this.stop();

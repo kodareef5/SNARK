@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
-import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_USE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_STALE } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_USE, MOVE_AUTO, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_STALE } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
 import { BTN_JUMP, BTN_SPRINT, MF_NO_SPRINT, MF_ROOTED } from "../../shared/sim/character.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_WATER } from "../../shared/sim/vitals.ts";
 import { PROVING_POOL } from "../../shared/world/proving.ts";
-import { camp, id, proving } from "../kit/kit.ts";
+import { camp, id, proving, send } from "../kit/kit.ts";
 
 function setup(link = {}) {
   const { h, ada: s, me: rec } = camp({ place: proving(), link });
@@ -330,5 +330,30 @@ test("handing food to someone else does not make it fresher", () => {
   // A merged stack keeps the older part's spoil clock.
   items.mint(other, berry, 5);
   expect(items.inv(other).spoilAt[theirs.item.indexOf(berry)]).toBe(clock + h.reg.spoilTicks[berry]!);
+  expect(items.audit()).toEqual([]);
+});
+
+test("MOVE_AUTO tops up a stack when no slot is empty, and is FULL when none fits", () => {
+  const { h, s, rec, id, items } = setup();
+  const stone = id("core:stone"), berry = id("core:berry");
+  const inv = items.inv(rec);
+  const move = (from: number, to: number, item: number): number => send(h, s, CMD_MOVE, (w) => (w.bits(BOX_SELF, 1), w.varint(from), w.bits(BOX_SELF, 1), w.varint(to), w.u16(0), w.u16(item)));
+  const belt = (): number => inv.item.indexOf(0, inv.hotbar);
+  // Five stones and a berry on the belt, then a bag full but for room for ten stones.
+  items.mint(rec, stone, 5);
+  items.mint(rec, berry, 1);
+  const rock = belt();
+  expect(move(inv.item.indexOf(stone), rock, stone)).toBe(RESULT_OK);
+  const food = belt();
+  expect(move(inv.item.indexOf(berry), food, berry)).toBe(RESULT_OK);
+  const room = inv.room(stone, 0, h.reg);
+  expect(items.mint(rec, stone, room - 10)).toBe(room - 10);
+  expect([inv.free(), inv.room(stone, 0, h.reg)]).toEqual([-1, 10]);
+  expect(move(rock, MOVE_AUTO, stone)).toBe(RESULT_OK);
+  expect([inv.item[rock], inv.room(stone, 0, h.reg)]).toEqual([0, 5]);
+  expect(move(food, MOVE_AUTO, berry)).toBe(RESULT_FULL);
+  expect(inv.item[food]).toBe(berry);
+  h.run(300);
+  expect(same(s.inventory!, inv)).toBe(true);
   expect(items.audit()).toEqual([]);
 });

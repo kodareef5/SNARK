@@ -26,7 +26,8 @@ import {
 import { Rng } from "../../shared/rng.ts";
 import { BTN_USE } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
-import { ARMOR_SLOTS, GEAR_SLOTS, HOTBAR_SLOTS, Inventory, QUALITY_MUL, fitsSlot, moveSlot } from "../../shared/sim/items.ts";
+import { ARMOR_SLOTS, GEAR_SLOTS, HOTBAR_SLOTS, Inventory, QUALITY_MUL, fitsSlot } from "../../shared/sim/items.ts";
+import { moveSlot } from "../../shared/sim/item-moves.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
