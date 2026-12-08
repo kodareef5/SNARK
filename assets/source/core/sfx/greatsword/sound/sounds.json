@@ -1,0 +1,111 @@
+{
+  "sounds": {
+    "whoosh/light": {
+      "range": 60, "level": -24, "vary": 1.0,
+      "takes": [
+        {"file": "takes/whoosh/light/stable-41061-00005.wav", "from": "stable", "start": 0.005, "end": 0.399},
+        {"file": "takes/whoosh/light/stable-41066-00020.wav", "from": "stable", "start": 0.02, "end": 0.414},
+        {"file": "takes/whoosh/light/stable-41064-00020.wav", "from": "stable", "start": 0.02, "end": 0.349}
+      ]
+    },
+    "whoosh/heavy": {
+      "range": 70, "level": -22, "vary": 0.8,
+      "takes": [
+        {"file": "takes/whoosh/heavy/stable-41183-00130.wav", "from": "stable", "start": 0.05, "end": 1.01},
+        {"file": "takes/whoosh/heavy/stable-41182-00130.wav", "from": "stable", "start": 0.05, "end": 0.97}
+      ]
+    },
+    "energy": {
+      "range": 70, "level": -22, "vary": 0.6,
+      "takes": [
+        {"file": "takes/energy/moss-41280-02493.wav", "from": "moss", "start": 0.05, "end": 0.627},
+        {"file": "takes/energy/moss-41281-18718.wav", "from": "moss", "start": 0.05, "end": 0.632}
+      ]
+    },
+    "ground": {
+      "range": 120, "level": -20, "vary": 0.6,
+      "takes": [
+        {"file": "takes/ground/stable-41304-00000.wav", "from": "stable", "start": 0.0, "end": 0.868},
+        {"file": "takes/ground/stable-41303-00060.wav", "from": "stable", "start": 0.05, "end": 0.858}
+      ]
+    },
+    "wind": {
+      "range": 40, "level": -18, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/wind/moss-41441-02250.wav", "from": "moss", "start": 0.0, "end": 3.5}
+      ]
+    },
+    "glint": {
+      "range": 40, "level": -24, "vary": 0.2,
+      "takes": [
+        {"file": "takes/glint/stable-41501-00000.wav", "from": "stable", "start": 0.0, "end": 0.3}
+      ]
+    },
+    "perfect": {
+      "range": 70, "level": -21, "vary": 0.2,
+      "takes": [
+        {"file": "takes/perfect/stable-41645-00000.wav", "from": "stable", "start": 0.0, "end": 0.629}
+      ]
+    },
+    "crescent/fly": {
+      "range": 90, "level": -22, "vary": 0.5,
+      "takes": [
+        {"file": "takes/crescent/fly/stable-41700-00000.wav", "from": "stable", "start": 0.0, "end": 0.534}
+      ]
+    },
+    "crescent/hit": {
+      "range": 90, "level": -22, "vary": 0.6,
+      "takes": [
+        {"file": "takes/crescent/hit/stable-41801-00000.wav", "from": "stable", "start": 0.0, "end": 0.5}
+      ]
+    },
+    "toss": {
+      "range": 45, "level": -26, "vary": 0.6,
+      "takes": [
+        {"file": "takes/toss/stable-41901-00000.wav", "from": "stable", "start": 0.0, "end": 0.464}
+      ]
+    },
+    "catch": {
+      "range": 45, "level": -24, "vary": 0.8,
+      "takes": [
+        {"file": "takes/catch/stable-42000-00000.wav", "from": "stable", "start": 0.0, "end": 0.215},
+        {"file": "takes/catch/stable-42003-00000.wav", "from": "stable", "start": 0.0, "end": 0.24}
+      ]
+    },
+    "guard": {
+      "range": 40, "level": -28, "vary": 0.6,
+      "takes": [
+        {"file": "takes/guard/stable-42180-00100.wav", "from": "stable", "start": 0.05, "end": 0.42}
+      ]
+    },
+    "parry": {
+      "range": 90, "level": -21, "vary": 0.4,
+      "takes": [
+        {"file": "takes/parry/moss-42280-16976.wav", "from": "moss", "start": 0.05, "end": 0.794},
+        {"file": "takes/parry/moss-42280-26336.wav", "from": "moss", "start": 0.05, "end": 0.784}
+      ]
+    },
+    "clash": {
+      "range": 120, "level": -17, "vary": 0.5,
+      "takes": [
+        {"file": "takes/clash/stable-42345-00030.wav", "from": "stable", "start": 0.03, "end": 0.679},
+        {"file": "takes/clash/stable-42347-00030.wav", "from": "stable", "start": 0.03, "end": 0.619}
+      ]
+    },
+    "hit/flesh": {
+      "range": 50, "level": -22, "vary": 1.0,
+      "takes": [
+        {"file": "takes/hit/flesh/stable-42421-00090.wav", "from": "stable", "start": 0.05, "end": 0.404},
+        {"file": "takes/hit/flesh/stable-42424-00095.wav", "from": "stable", "start": 0.05, "end": 0.384}
+      ]
+    },
+    "grunt": {
+      "range": 60, "level": -20, "vary": 0.8,
+      "takes": [
+        {"file": "takes/grunt/stable-42561-00000.wav", "from": "stable", "start": 0.0, "end": 0.604},
+        {"file": "takes/grunt/stable-42567-00000.wav", "from": "stable", "start": 0.0, "end": 0.619},
+        {"file": "takes/grunt/stable-42524-00020.wav", "from": "stable", "start": 0.02, "end": 0.524}
+      ]
+    }
+  }
+}
