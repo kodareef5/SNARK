@@ -208,6 +208,12 @@ export class InventoryScreen implements Screen {
       if (down && !repeat) this.pack.editing = this.searching = false;
       return true;
     }
+    // A or E over a station's recipe, or with its button focused, makes all of it that can be made, or one, as in ARK.
+    const reg = this.registry;
+    if ((code === "KeyA" || code === "KeyE") && this.open && !this.keyboard() && session?.station && reg && this.visit.visible(session.open) && this.work.over(c?.focus ?? 0)) {
+      if (down && !repeat) this.work.queue(session, c?.focus ?? 0, code === "KeyA" ? 0 : 1, () => this.station.rows(session, reg));
+      return true;
+    }
     if (this.open && this.mouse && !this.pack.editing && !this.searching && !this.card.depth && session && code !== "Escape") {
       if (down && !repeat) return this.keyAct(code, session, c?.shift ?? false);
       return (/^Digit\d$/.test(code) && this.ctrl) || (/^(Key[ETQO]|Digit\d)$/.test(code) && this.keyTarget(session) >= 0);
@@ -328,6 +334,7 @@ export class InventoryScreen implements Screen {
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     this.at = c;
     if (!c.session) return false;
+    if (kind === 2) this.work.hover(key);
     if (this.dragged(kind, key, x, y, button, c.session)) return true;
     if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
       if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }

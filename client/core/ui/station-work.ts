@@ -98,6 +98,8 @@ export class StationWork {
   storage = false;
   private expanded = false;
   private choice: StationRow | undefined;
+  /** The recipe under the mouse, whose recipe the panel shows while it is there. */
+  private hovered: StationRow | undefined;
   private patterns: StationRow[] = [];
   private sourceRows?: StationRow[];
   private ranked: StationRow[] = [];
@@ -110,7 +112,7 @@ export class StationWork {
     if (box === this.box) return;
     this.box = box;
     this.size = 0;
-    this.choice = undefined;
+    this.choice = this.hovered = undefined;
     this.expanded = this.storage = false;
     this.feedback = "";
     this.pending = 0;
@@ -120,6 +122,30 @@ export class StationWork {
     if (!seq || seq !== this.pending) return;
     this.pending = 0;
     this.feedback = code === RESULT_OK ? "" : "The station could not complete that request.";
+  }
+
+  /** A mouse move over `key`: a recipe's button shows that recipe, anything else the chosen one. */
+  hover(key: number): void {
+    this.hovered = this.patternOf(key);
+  }
+
+  private patternOf(key: number): StationRow | undefined {
+    return key >= PATTERN && key < OUTPUT && (key - PATTERN) % 3 === 0 ? this.patterns[(key - PATTERN) / 3] : undefined;
+  }
+
+  /** Whether A or E has a recipe to act on: the one under the mouse, or the one whose button has the focus. */
+  over(focus: number): boolean {
+    return !this.storage && !!(this.hovered ?? this.patternOf(focus));
+  }
+
+  /** A or E over a recipe: queues as many as can be made (`n` 0) or `n`, and chooses it. */
+  queue(session: ClientSession, focus: number, n: number, rows: () => StationRow[]): void {
+    const target = this.hovered ?? this.patternOf(focus);
+    const row = target && rows().find((r) => r.slot === target.slot && r.item === target.item);
+    if (!row || row.fired || row.why || this.pending) return;
+    const units = Math.min(n || row.can, MAX_MAKE);
+    this.choice = row;
+    if (units >= 1 && units <= row.can) this.pending = craftRow(session, row, units);
   }
 
   private fuelled(session: ClientSession, reg: Registry): boolean {
@@ -250,8 +276,11 @@ export class StationWork {
       const button = panelButton(f, PATTERN + idx * 3, px, py, cellW, bh, "", true, r === row);
       button.label = recipeName(r, reg, box);
       button.panelClass = r === row ? "panel-slot station-selected" : "panel-slot";
+      // A recipe that cannot be made now is dark, as in ARK, its picture and name with it.
+      const dim = !r.fired && (r.why || r.can < 1) ? 0.45 : 1;
+      button.alpha = dim;
       const art = tabs ? 35 * u : 34 * u;
-      f.picture(
+      const picture = f.picture(
         PATTERN + idx * 3 + 1,
         tabs ? px + (cellW - art) / 2 : px + 6 * u,
         py + (tabs ? 4 : 8) * u,
@@ -260,6 +289,7 @@ export class StationWork {
         S_LABEL,
         "ui:inspect/" + reg.ids[r.item],
       );
+      if (picture) picture.alpha = dim;
       const t = panelWords(
         f,
         PATTERN + idx * 3 + 2,
@@ -269,6 +299,7 @@ export class StationWork {
         recipeName(r, reg, box),
       );
       t.panelClass = tabs ? "panel-label station-tab" : "panel-label";
+      t.alpha = dim;
       if (!tabs) {
         cy += bh + 4 * u;
         if (inline && r === row) {
@@ -286,13 +317,16 @@ export class StationWork {
     const listBottom = cy;
     let ry = mobile ? cy + 5 * u : detailTop;
     this.offer = null;
-    if (row) {
-      const def = reg.defs[row.item] as ItemDef,
-        q = row.slot < 0 ? -1 : inv.quality[row.slot]!;
+    const hovered = this.hovered && rows.find((r) => r.item === this.hovered!.item && r.slot === this.hovered!.slot);
+    const shown = hovered ?? row,
+      units = shown === row ? count || 1 : 1;
+    if (shown) {
+      const def = reg.defs[shown.item] as ItemDef,
+        q = shown.slot < 0 ? -1 : inv.quality[shown.slot]!;
       const drawing = f.add(WORK + 15, K_PANEL, recipeX, ry, recipeW, 118 * u, S_PANEL);
       drawing.panelClass = "station-drawing";
       text(recipeX + 12 * u, ry + 8 * u, recipeW * 0.48, "Recipe").panelClass = "wreck-eyebrow";
-      const name = heading(recipeX + 12 * u, ry + 34 * u, recipeW * 0.51, upper(itemLabel(reg, row.item)));
+      const name = heading(recipeX + 12 * u, ry + 34 * u, recipeW * 0.51, upper(itemLabel(reg, shown.item)));
       name.panelClass = "panel-label station-product";
       text(recipeX + 12 * u, ry + 86 * u, recipeW * 0.48, clockWords(def.craft!.seconds) + " / unit", true);
       f.picture(
@@ -302,7 +336,7 @@ export class StationWork {
         Math.min(105 * u, recipeW * 0.38),
         105 * u,
         S_LABEL,
-        "ui:inspect/" + reg.ids[row.item],
+        "ui:inspect/" + reg.ids[shown.item],
       );
       ry += 125 * u;
       const needX = recipeX + recipeW * 0.56,
@@ -311,10 +345,10 @@ export class StationWork {
       text(needX, ry, recipeW * 0.18, "Need", true);
       text(haveX, ry, recipeW * 0.22, "In stock", true);
       ry += 23 * u;
-      const costs = reg.recipeOf[row.item]!;
+      const costs = reg.recipeOf[shown.item]!;
       for (let k = 0; k + 1 < costs.length; k += 2) {
         const id = costs[k]!,
-          needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q));
+          needed = units * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q));
         const available = inv.total(id);
         f.picture(word++, recipeX + 2 * u, ry, 22 * u, 22 * u, S_LABEL, "ui:inspect/" + reg.ids[id]);
         text(recipeX + 28 * u, ry, recipeW * 0.54 - 28 * u, upper(itemLabel(reg, id)));
@@ -323,7 +357,7 @@ export class StationWork {
         if (available < needed) value.panelClass = "station-short panel-label";
         ry += 26 * u;
       }
-      this.offer = supplyOffer(session, reg, row, count);
+      this.offer = shown === row ? supplyOffer(session, reg, row, count) : null;
       if (this.offer) {
         const offer = this.offer;
         panelButton(f, MATERIALS, recipeX, ry, recipeW, 44 * u, "Supply " + offer.count + " " + itemLabel(reg, offer.item), !this.pending);

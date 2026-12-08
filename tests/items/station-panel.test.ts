@@ -515,3 +515,36 @@ test("an expanded list keeps Queue beside the chosen recipe on every screen", ()
   const wire = new BitReader(sent[0]!.bytes);
   expect([wire.u16(), wire.u8()]).toEqual([id(reg, dish(20)), 1]);
 });
+
+test("a recipe that cannot be made is dark; the one under the mouse shows its recipe, and A queues all of it, E one", () => {
+  const slots = new Inventory(12);
+  slots.set(0, id(reg, "berry"), 14, 0, 0, 0);
+  const { session, sent } = standIn(reg, slots);
+  const work = new StationWork(), panel = new StationPanel();
+  const f = new UiFrame(), rows = () => panel.rows(session, reg);
+  const build = () => (f.begin(16 / 9), work.draw(f, session, reg, rows(), false), f.nodes.slice(0, f.count));
+  const pattern = (name: string) => build().find((n) => n.label === name && n.panelClass?.startsWith("panel-slot"))!;
+  const product = () => f.nodes.slice(0, f.count).find((n) => n.panelClass === "panel-label station-product")!.text;
+  expect([pattern("Loaf").alpha, pattern("Cake").alpha]).toEqual([1, 0.45]);
+  // The loaf is chosen first; the mouse over the cake shows the cake's recipe.
+  expect(product()).toBe("Loaf");
+  work.hover(pattern("Cake").key);
+  build();
+  expect(product()).toBe("Cake");
+  // A over the cake, which needs level 60, sends nothing; over the loaf it queues the seven the berries make, and E one.
+  expect(work.over(0)).toBe(true);
+  work.queue(session, 0, 0, rows);
+  expect(sent).toHaveLength(0);
+  work.hover(pattern("Loaf").key);
+  work.queue(session, 0, 0, rows);
+  work.answer(sent.length, P.RESULT_OK);
+  work.queue(session, 0, 1, rows);
+  const asked = sent.map((c) => {
+    const r = new BitReader(c.bytes);
+    return [c.op, r.u16(), r.u8()];
+  });
+  expect(asked).toEqual([[P.CMD_CRAFT_AT, loaf, 7], [P.CMD_CRAFT_AT, loaf, 1]]);
+  // Off the recipes, A and E are the body's, unless a recipe's button has the focus.
+  work.hover(0);
+  expect([work.over(0), work.over(pattern("Loaf").key)]).toEqual([false, true]);
+});

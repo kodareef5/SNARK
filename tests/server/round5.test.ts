@@ -293,10 +293,11 @@ test("client: on a server that scales stamina, stacks, what things are made of a
     app.key("KeyP", false);
     app.ui.screen<CharacterScreen>("character").tab = TAB_ENGRAMS;
     run(100);
+    // A tile's words up to its status: an engram's name and what it needs, or a recipe's inputs.
     const rows = (from: number): string[] => {
       const f = app.ui.frame;
       const out: string[] = [];
-      for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= from && f.nodes[i]!.key < from + 200 && f.nodes[i]!.key % 2 === 0) out.push(f.nodes[i]!.text);
+      for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= from && f.nodes[i]!.key < from + 2000 && (f.nodes[i]!.key - from) % 4 === 0) out.push(f.nodes[i]!.label.split(" · ")[0]!);
       return out;
     };
     const engrams = rows(KEY_CHAR_ENGRAM);
@@ -317,11 +318,11 @@ test("client: on a server that scales stamina, stacks, what things are made of a
   expect(tuned.bar).toBeCloseTo(tuned.s.own.staminaMax > 0 ? 1 - tuned.spent / (tuned.s.own.staminaMax * STAMINA_UNITS) : 0, 1);
   expect(tuned.bar).toBeLessThan(plain.bar);
   expect([plain.stacks, tuned.stacks]).toEqual([[100, 100, 100, 100, 100, 100], [250, 250, 100]]);
-  expect(plain.engrams).toContain("Stone hatchet: level 2, 3 points");
+  expect(plain.engrams).toContain("Stone hatchet: Needs level 2");
   expect(plain.engrams.some((l) => l.startsWith("Water skin"))).toBe(true);
-  expect(tuned.engrams).toContain("Stone hatchet: level 1, 1 points");
+  expect(tuned.engrams.find((l) => l.startsWith("Stone hatchet:"))).toMatch(/^Stone hatchet: (Needs )?1 points$/);
   expect(tuned.engrams.some((l) => l.startsWith("Water skin"))).toBe(false);
-  expect([plain.recipes.find((l) => l.startsWith("hatchet")), tuned.recipes.find((l) => l.startsWith("hatchet"))]).toEqual(["hatchet: 1 flint, 1 wood, 10 thatch", "hatchet: 2 thatch, 3 wood"]);
+  expect([plain.recipes.find((l) => l.startsWith("Hatchet")), tuned.recipes.find((l) => l.startsWith("Hatchet"))]).toEqual(["Hatchet: 1 flint, 1 wood, 10 thatch", "Hatchet: 2 thatch, 3 wood"]);
   expect([tuned.s.registry.hash === tuned.h.world.reg.hash, tuned.s.registry === tuned.h.reg, plain.s.registry === plain.h.reg]).toEqual([true, false, true]);
 
   // A byte of the tuning is flipped on its way to the client, so the client derives other content.

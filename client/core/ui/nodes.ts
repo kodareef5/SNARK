@@ -90,6 +90,8 @@ export interface PanelPage {
   visit?: object;
   /** Units at the foot of the screen the page leaves uncovered, as the hotbar's band. */
   foot?: number;
+  /** Units at the top the page leaves uncovered and scrolls under, as a fixed header's band. */
+  head?: number;
 }
 
 export interface UiNode {

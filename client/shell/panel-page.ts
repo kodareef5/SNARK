@@ -71,6 +71,12 @@ export class PanelSurface {
       this.viewport.style.bottom = foot;
       this.viewport.toggleAttribute("data-foot", !!foot);
     }
+    // The content keeps its place on the screen: it starts above the viewport by the band left uncovered.
+    const head = page.head ? Math.round(page.head * scale) + "px" : "";
+    if (this.viewport.style.top !== head) {
+      this.viewport.style.top = head;
+      this.content.style.marginTop = head && "-" + head;
+    }
     const height = Math.ceil((page.bottom + page.clearance) * scale) + "px";
     if (this.content.style.height !== height) this.content.style.height = height;
     if (page.scrollRequest !== undefined && page.scrollRequest !== this.scrollRequest) {

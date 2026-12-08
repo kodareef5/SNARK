@@ -9,10 +9,10 @@ import { Binding } from "../../client/core/assets/bind.ts";
 import { AssetTable } from "../../client/core/assets/table.ts";
 import { HudModel, fillHotbar } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { KEY_CHAR_ENGRAM_PICTURE, KEY_CHAR_RECIPE_PICTURE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_MAKE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
+import { KEY_CHAR_ENGRAM, KEY_CHAR_RECIPE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_MAKE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
-import { K_IMAGE, K_PANEL } from "../../client/core/ui/nodes.ts";
+import { K_IMAGE, K_PANEL, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import type { EngramDef, ItemDef } from "../../shared/content/defs.ts";
 import { ICONS_A_SHEET, ICON_SIZE } from "../../shared/pack/icons.ts";
@@ -156,9 +156,8 @@ test("the bag, the hotbar and the crafting list show an item's picture where it 
   inv.set(inv.hotbar + 1, id("core:stone"), 30, 0, 0, 0);
   const engrams = reg.defs.flatMap((d, k) => (d?.type === "engram" ? [k] : []));
   const session = { airSupport: emptyAirSupport(), inventory: inv, held: 0, tamed: [], serverTick: 1000, logVersion: 0, log: [], globalChat: true, tribe: { name: "" }, progress: { level: 99, xp: 0, statPoints: 0, engramPoints: 0, jobs: [], engrams }, ownKind: id("core:survivor") } as unknown as ClientSession;
-  const frame = (pictures: boolean, character: boolean, page = 0, tab = TAB_MAKE): Ui => {
+  const frame = (pictures: boolean, character: boolean, tab = TAB_MAKE): Ui => {
     const ui = new Ui();
-    ui.screen<CharacterScreen>("character").page = page;
     if (pictures) new Icons(manifest, reg.defs, "assets", () => new Uint8ClampedArray(ICON_SIZE * ICON_SIZE * 4)).install(ui.frame);
     [ui.registry, ui.palette, ui.screen<InventoryScreen>("inventory").open, ui.screen<CharacterScreen>("character").open, ui.screen<CharacterScreen>("character").tab] = [reg, pack.palette, true, character, tab];
     const hud = new HudModel();
@@ -175,22 +174,21 @@ test("the bag, the hotbar and the crafting list show an item's picture where it 
   expect(shown.find(KEY_HOTBAR + 3 + 1)?.kind).toBe(K_PANEL);
   // A build without pictures shows every swatch as before.
   expect(frame(false, false).frame.find(KEY_INV_SLOT + 1)!.kind).toBe(K_PANEL);
-  // The crafting list puts the pick's picture beside its row, on whichever page that is, and no other: no other item has one.
-  // Its row is its place among what is made in the hands; what a station makes is listed at the station.
+  // The crafting grid puts the pick's picture on its tile, and on no other: no other item has one. A tile's keys go by its
+  // place among what is made in the hands, four to a tile; what a station makes is listed at the station.
   const made = reg.defs.flatMap((d, k) => (d?.type === "item" && (d as ItemDef).craft && reg.craftAt[k] === 0 ? [k] : []));
-  const key = KEY_CHAR_RECIPE_PICTURE + made.indexOf(id("core:pick"));
-  const pages = Array.from({ length: frame(true, true).screen<CharacterScreen>("character").pages }, (_, page) => frame(true, true, page).frame);
-  const page = pages.find((f) => f.find(key) !== null)!;
-  expect(page.find(key)!.kind).toBe(K_IMAGE);
-  expect(pages.flatMap((f) => f.nodes.slice(0, f.count)).filter((n) => n.kind === K_IMAGE && n.key >= KEY_CHAR_RECIPE_PICTURE && n.key < KEY_CHAR_RECIPE_PICTURE + made.length).length).toBe(1);
-  // An engram has no picture of its own, and its row shows its item's: the pick's engram shows the pick, and no other row
+  const pictures = (f: UiFrame, from: number, n: number) => f.nodes.slice(0, f.count).filter((m) => m.kind === K_IMAGE && m.key >= from && m.key < from + n * 4 && (m.key - from) % 4 === 1);
+  const making = frame(true, true).frame;
+  expect(making.find(KEY_CHAR_RECIPE + made.indexOf(id("core:pick")) * 4 + 1)!.kind).toBe(K_IMAGE);
+  expect(pictures(making, KEY_CHAR_RECIPE, made.length).length).toBe(1);
+  // An engram has no picture of its own, and its tile shows its item's: the pick's engram shows the pick, and no other tile
   // shows one.
   const order = engramOrder(reg, engrams);
   const pickEngram = order.findIndex((e) => (reg.defs[e] as EngramDef).item === "core:pick");
-  const learned = Array.from({ length: frame(true, true, 0, TAB_ENGRAMS).screen<CharacterScreen>("character").pages }, (_, page) => frame(true, true, page, TAB_ENGRAMS).frame);
-  const shows = learned.find((f) => f.find(KEY_CHAR_ENGRAM_PICTURE + pickEngram) !== null)!.find(KEY_CHAR_ENGRAM_PICTURE + pickEngram)!;
+  const learned = frame(true, true, TAB_ENGRAMS).frame;
+  const shows = learned.find(KEY_CHAR_ENGRAM + pickEngram * 4 + 1)!;
   expect([shows.kind, shows.image, shows.sx, shows.sy]).toEqual([K_IMAGE, IMAGE_ICONS, 0, 0]);
-  expect(learned.flatMap((f) => f.nodes.slice(0, f.count)).filter((n) => n.kind === K_IMAGE && n.key >= KEY_CHAR_ENGRAM_PICTURE && n.key < KEY_CHAR_ENGRAM_PICTURE + order.length).length).toBe(1);
+  expect(pictures(learned, KEY_CHAR_ENGRAM, order.length).length).toBe(1);
 });
 
 test("the session bun run snap -- --ui draws the interface from builds the bag, the chat and every tab of the character sheet", () => {

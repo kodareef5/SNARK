@@ -28,7 +28,7 @@ import { KEY_CHOOSE_PANEL, KEY_CHOOSE_PIN, KEY_CHOOSE_ROW } from "../../client/c
 import { RAIL_BAND } from "../../client/core/ui/rail-band.ts";
 // The tab rail is read now, not fetched part way through, so every test here lays out with it.
 import "../../client/core/ui/screen-rail.ts";
-import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_STAT, KEY_CHAR_TITLE, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
+import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_LEVEL, KEY_CHAR_PANEL, KEY_CHAR_POINTS, KEY_CHAR_RECIPE, KEY_CHAR_SEARCH, KEY_CHAR_SHOW, KEY_CHAR_TITLE, KEY_CHAR_XP, engramOrder, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { KEY_PIN_BUTTON, KEY_PIN_CLEAR, KEY_PIN_DIGITS, KEY_PIN_PANEL, KEY_STRUCT_BACK, KEY_STRUCT_BUTTON, KEY_STRUCT_HEALTH, KEY_STRUCT_NAME_INPUT, KEY_STRUCT_PANEL, actionsOf, type StructMenu } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_TEK_SOLID, STRUCT_TRAVEL, STRUCT_USE } from "../../shared/world/upkeep.ts";
@@ -733,13 +733,15 @@ test("An arrival uses the displayed list and sends one request until the body ar
   expect(ui.opened("choosing")).toBe(false);
 });
 
-test("the character screen fits every window shape on every tab and page, and its buttons send what they say", () => {
+test("the character screen fits every window shape on every tab, and its buttons send what they say", () => {
   const engram = (name: string) => reg.index.get(name)!;
   const engrams = engramOrder(reg);
-  // The making tab lists what is made in the hands, so a row is a hand recipe's place among them.
+  // The making tab lists what is made in the hands, so a tile's place is a hand recipe's place among them.
   const recipes = reg.defs.flatMap((d, k) => (d?.type === "item" && d.craft && reg.craftAt[k] === 0 ? [k] : []));
   for (const [name, aspect] of ASPECTS) {
-    const { session, sent } = fakeSession(new Inventory(40));
+    const inv = new Inventory(40);
+    ["core:stone", "core:wood", "core:thatch", "core:flint"].forEach((item, s) => inv.set(s, reg.index.get(item)!, 100, 0, 0, 0));
+    const { session, sent } = fakeSession(inv);
     Object.assign(session, {
       sessionState: SESSION_ALIVE,
       ownKind: reg.index.get("core:survivor")!,
@@ -751,6 +753,7 @@ test("the character screen fits every window shape on every tab and page, and it
     expect(ui.key("KeyP", true, false, session)).toBe(true);
     expect(ui.wantsPointerLock).toBe(false);
     const f = ui.frame;
+    const screen = ui.screen<CharacterScreen>("character");
     const fits = (where: string): void => {
       for (let i = 0; i < f.count; i++) {
         const n = f.nodes[i]!;
@@ -762,41 +765,23 @@ test("the character screen fits every window shape on every tab and page, and it
         if (!n.panelClass?.includes("panel-ellipsis") && n.key >= KEY_CHAR_PANEL && n.kind === K_TEXT) expect(textWidth(n.text, n.style), at).toBeLessThanOrEqual(n.w + 0.01);
         for (let j = i + 1; j < f.count; j++) {
           const q = f.nodes[j]!;
-          if (f.panelPage && (i>=f.panelPage.start && i<f.panelPage.end)!==(j>=f.panelPage.start && j<f.panelPage.end)) continue;
+          if (pageOf(f, i) !== pageOf(f, j)) continue;
           if (n.interactive && q.interactive) expect(overlaps(f, i, j), at).toBe(false);
           if (n.key >= KEY_CHAR_PANEL && q.key >= KEY_CHAR_PANEL && n.kind === K_TEXT && q.kind === K_TEXT) expect(overlaps(f, i, j), `${at} and ${q.key}`).toBe(false);
         }
       }
     };
-    /** Pages through the tab shown until the row appears. Returns whether it was found, and leaves its page up. */
-    const seek = (key: number): boolean => {
-      for (ui.screen<CharacterScreen>("character").page = 0; ; ui.screen<CharacterScreen>("character").page++) {
-        ui.build(aspect, fullHud(), session);
-        if (f.find(key)) return true;
-        if (ui.screen<CharacterScreen>("character").page >= ui.screen<CharacterScreen>("character").pages - 1) return false;
-      }
-    };
     const seen = new Set<number>();
     for (let tab = 0; tab < 3; tab++) {
-      ui.screen<CharacterScreen>("character").selectTab(tab);
-      expect(ui.screen<CharacterScreen>("character").page).toBe(0);
+      screen.selectTab(tab);
       ui.build(aspect, fullHud(), session);
-      for (let page = 0; page < ui.screen<CharacterScreen>("character").pages; page++) {
-        ui.build(aspect, fullHud(), session);
-        fits(`${name} tab ${tab} page ${page}`);
-        for (let i = 0; i < f.count; i++) if (f.nodes[i]!.key >= KEY_CHAR_STAT) seen.add(f.nodes[i]!.key);
-        if (page + 1 < ui.screen<CharacterScreen>("character").pages) ui.pointer(0, KEY_CHAR_PAGE + 1, 0, 0, 0, session);
-      }
-      // The pager stops at the last page and at the first.
-      ui.pointer(0, KEY_CHAR_PAGE + 1, 0, 0, 0, session);
-      expect(ui.screen<CharacterScreen>("character").page).toBe(ui.screen<CharacterScreen>("character").pages - 1);
-      for (let i = 0; i < 40; i++) ui.pointer(0, KEY_CHAR_PAGE, 0, 0, 0, session);
-      expect(ui.screen<CharacterScreen>("character").page).toBe(0);
+      fits(`${name} tab ${tab}`);
+      for (let i = 0; i < f.count; i++) seen.add(f.nodes[i]!.key);
     }
-    for (let n = 0; n < engrams.length; n++) expect(seen.has(KEY_CHAR_ENGRAM + n * 2)).toBe(true);
-    expect(ui.screen<CharacterScreen>("character").pages).toBeGreaterThanOrEqual(1);
+    // Every engram has its tile on the one page, which scrolls.
+    for (let n = 0; n < engrams.length; n++) expect(seen.has(KEY_CHAR_ENGRAM + n * 4)).toBe(true);
 
-    ui.screen<CharacterScreen>("character").selectTab(0);
+    screen.selectTab(0);
     ui.build(aspect, fullHud(), session);
     expect(f.find(KEY_CHAR_TITLE)!.text).toBe(`Level 20 · 99,999 / ${levelTable(reg)![20]!.toLocaleString("en-US")} xp`);
     expect(f.find(KEY_CHAR_POINTS)!.text).toBe("19 stat points  250 engram points");
@@ -810,31 +795,48 @@ test("the character screen fits every window shape on every tab and page, and it
     ui.pointer(0, SHEET_CHAR + SHEET_PLUS + speed, 0, 0, 0, session);
     ui.pointer(0, KEY_CHAR_POINTS, 0, 0, 0, session); // a line, not a button
 
-    // Engrams come lowest level first. A known one says so and offers nothing, one within reach can be learned, and one too high cannot.
-    ui.screen<CharacterScreen>("character").selectTab(1);
+    // Engrams come lowest level first, under a heading per level. A learned tile is lit and has no corner, one within reach
+    // shows its cost, and one too high shows the level it needs and is dark.
+    screen.selectTab(1);
+    ui.build(aspect, fullHud(), session);
     expect((reg.defs[engrams[0]!] as { level: number }).level).toBe(1);
+    const tile = (n: number) => f.find(KEY_CHAR_ENGRAM + n * 4)!;
     const pickEngram = engrams.indexOf(engram("core:engram-pick"));
-    expect(seek(KEY_CHAR_ENGRAM + pickEngram * 2)).toBe(true);
-    expect(f.find(KEY_CHAR_ENGRAM + pickEngram * 2)!.text).toBe("Stone pick: known");
-    expect(f.find(KEY_CHAR_ENGRAM + pickEngram * 2 + 1)).toBeNull();
+    expect(tile(pickEngram).label).toBe("Stone pick: Learned · made in the hands");
+    expect(tile(pickEngram).panelClass).toContain("quality-1");
+    expect(f.find(KEY_CHAR_ENGRAM + pickEngram * 4 + 3)).toBeNull();
     const skin = engrams.indexOf(engram("core:engram-waterskin"));
-    expect(seek(KEY_CHAR_ENGRAM + skin * 2)).toBe(true);
-    expect(f.find(KEY_CHAR_ENGRAM + skin * 2 + 1)!.text).toBe("learn");
-    ui.pointer(0, KEY_CHAR_ENGRAM + skin * 2 + 1, 0, 0, 0, session);
+    expect(tile(skin).label.startsWith("Water skin: 6 points · made")).toBe(true);
+    expect(f.find(KEY_CHAR_ENGRAM + skin * 4 + 3)!.text).toBe("6 pt");
     const rifle = engrams.indexOf(engram("core:engram-rifle"));
-    expect(seek(KEY_CHAR_ENGRAM + rifle * 2)).toBe(true);
-    expect(f.find(KEY_CHAR_ENGRAM + rifle * 2)!.text).toBe("Long rifle: level 35, 18 points");
-    expect(f.find(KEY_CHAR_ENGRAM + rifle * 2 + 1)).toBeNull();
+    expect([tile(rifle).label, f.find(KEY_CHAR_ENGRAM + rifle * 4 + 3)!.text, tile(rifle).alpha]).toEqual(["Long rifle: Needs level 35 · 18 points", "Lv 35", 0.45]);
+    expect([f.find(KEY_CHAR_LEVEL + 1)!.text, f.find(KEY_CHAR_LEVEL + 35)!.text]).toEqual(["Level 1", "Level 35 · locked"]);
+    // The head keeps the points in view, and the grid's page leaves it uncovered.
+    expect(f.find(KEY_CHAR_POINTS)!.text).toBe("250 engram points");
+    expect(pageOf(f, f.nodes.indexOf(f.find(KEY_CHAR_POINTS)!))).toBe(f.midPage);
+    expect(f.panelPage!.head).toBeGreaterThan(0);
+    // A press chooses a tile and the head shows it; a second press soon after learns it, if it can be learned.
+    screen.engrams.clock = () => 5000;
+    for (const n of [rifle, rifle, skin, skin]) {
+      ui.build(aspect, fullHud(), session);
+      ui.pointer(0, KEY_CHAR_ENGRAM + n * 4, 0, 0, 0, session);
+    }
+    ui.build(aspect, fullHud(), session);
+    expect(f.find(KEY_CHAR_SHOW + 1)!.text).toBe("Water skin");
+    expect(f.find(KEY_CHAR_SHOW + 3)!.text).toBe("Learn");
 
-    // The making tab lists only what a known engram unlocks.
-    ui.screen<CharacterScreen>("character").selectTab(2);
+    // The making tab lists only what a learned engram unlocks, its inputs in its tile's words, and the queue in the head.
+    screen.selectTab(2);
+    ui.build(aspect, fullHud(), session);
     const pickRow = recipes.indexOf(reg.index.get("core:pick")!);
-    expect(seek(KEY_CHAR_RECIPE + pickRow * 2)).toBe(true);
-    expect(f.find(KEY_CHAR_RECIPE + pickRow * 2)!.text.startsWith("pick: 1 stone, 1 wood")).toBe(true);
-    ui.pointer(0, KEY_CHAR_RECIPE + pickRow * 2 + 1, 0, 0, 0, session);
-    expect(seek(KEY_CHAR_RECIPE + recipes.indexOf(reg.index.get("core:waterskin")!) * 2)).toBe(false);
-    // And one far down the list (it was the flak shirt until S6 moved that to the smithy).
-    expect(seek(KEY_CHAR_RECIPE + recipes.indexOf(reg.index.get("core:spear")!) * 2)).toBe(true);
+    expect(f.find(KEY_CHAR_RECIPE + pickRow * 4)!.label.startsWith("Pick: 1 stone, 1 wood, 10 thatch · 2 s a unit · ")).toBe(true);
+    expect(f.find(KEY_CHAR_RECIPE + recipes.indexOf(reg.index.get("core:waterskin")!) * 4)).toBeNull();
+    expect(f.find(KEY_CHAR_RECIPE + recipes.indexOf(reg.index.get("core:spear")!) * 4)).not.toBeNull();
+    expect(f.find(KEY_CHAR_POINTS)!.text).toBe("Making hatchet · 3 to go");
+    ui.pointer(0, KEY_CHAR_RECIPE + pickRow * 4, 0, 0, 0, session);
+    ui.build(aspect, fullHud(), session);
+    expect(f.find(KEY_CHAR_SHOW + 3)!.text).toBe("Craft 1");
+    ui.pointer(0, KEY_CHAR_SHOW + 3, 0, 0, 0, session);
 
     expect(sent.map((c) => c.op)).toEqual([CMD_SPEND, CMD_LEARN, CMD_CRAFT]);
     expect(sent[0]!.bytes[0]).toBe(speed);
@@ -843,11 +845,99 @@ test("the character screen fits every window shape on every tab and page, and it
     expect([r.u16(), r.u8()]).toEqual([reg.index.get("core:pick")!, 1]);
     // Only one screen shows at a time, so the map key puts this one away.
     ui.key("KeyM", true, false, session);
-    expect([ui.screen<CharacterScreen>("character").open, ui.opened("map")]).toEqual([false, true]);
+    expect([screen.open, ui.opened("map")]).toEqual([false, true]);
   }
 });
 
-test("with hundreds of engrams and things to make, each button of the character screen still does what its row says", () => {
+test("the engram grid answers to a search, the arrows, Enter and E; the recipe grid to A", () => {
+  // A registry of its own, so no craft asked by another test holds back stone.
+  const reg = compileContent(CORE_CONTENT).registry!;
+  const inv = new Inventory(40);
+  inv.set(0, reg.index.get("core:stone")!, 30, 0, 0, 0);
+  inv.set(1, reg.index.get("core:wood")!, 30, 0, 0, 0);
+  inv.set(2, reg.index.get("core:thatch")!, 30, 0, 0, 0);
+  const { session, sent } = fakeSession(inv);
+  const engrams = engramOrder(reg);
+  const pick = reg.index.get("core:engram-pick")!;
+  Object.assign(session, { sessionState: SESSION_ALIVE, progress: { xp: 0, level: 5, statPoints: 0, engramPoints: 40, engrams: [pick], jobs: [], version: 1 } });
+  const ui = newUi();
+  ui.registry = reg;
+  ui.key("KeyP", true, false, session);
+  ui.key("KeyP", false, false, session);
+  const screen = ui.screen<CharacterScreen>("character");
+  screen.selectTab(1);
+  const f = ui.frame;
+  const build = () => ui.build(16 / 9, fullHud(), session);
+  const press = (code: string) => (ui.key(code, true, false, session), ui.key(code, false, false, session), build());
+  build();
+  const tiles = () => f.nodes.slice(0, f.count).filter((n) => n.key >= KEY_CHAR_ENGRAM && n.key < KEY_CHAR_RECIPE && (n.key - KEY_CHAR_ENGRAM) % 4 === 0);
+  expect(tiles().length).toBe(engrams.length);
+  // The first that can be learned is chosen to begin with. Right moves along, down to the row below, near the same place.
+  const first = tiles().find((n) => n.alpha !== 0.45 && !n.panelClass!.includes("quality-1"))!;
+  expect(screen.engrams.chosen).toBe(engrams[(first.key - KEY_CHAR_ENGRAM) / 4]);
+  press("ArrowRight");
+  const right = tiles()[tiles().indexOf(first) + 1]!;
+  expect([ui.menuFocus, f.find(KEY_CHAR_SHOW + 1)!.text]).toEqual([right.key, right.label.split(":")[0]]);
+  press("ArrowDown");
+  const below = f.find(ui.menuFocus)!;
+  expect(below.y).toBeGreaterThan(right.y);
+  // Up from the top row reaches the search, which then has the keyboard; typing there narrows the grid.
+  for (let i = 0; i < 40 && ui.menuFocus !== KEY_CHAR_SEARCH; i++) press("ArrowUp");
+  expect([ui.menuFocus, screen.keyboard()]).toEqual([KEY_CHAR_SEARCH, true]);
+  expect(ui.key("KeyH", true, false, session)).toBe(false);
+  ui.input(KEY_CHAR_SEARCH, "hatchet");
+  build();
+  expect(tiles().length).toBeGreaterThan(0);
+  expect(tiles().every((n) => n.label.toLowerCase().includes("hatchet"))).toBe(true);
+  // Down leaves the search for the chosen tile, and Enter learns it.
+  press("ArrowDown");
+  expect(screen.keyboard()).toBe(false);
+  const hatchet = reg.index.get("core:engram-hatchet")!;
+  for (let i = 0; i < 5 && screen.engrams.chosen !== hatchet; i++) press("ArrowRight");
+  press("Enter");
+  expect(sent.map((c) => [c.op, new BitReader(c.bytes).u16()])).toEqual([[CMD_LEARN, hatchet]]);
+  // E learns the tile under the mouse before the chosen one; nothing is sent for one out of reach.
+  ui.input(KEY_CHAR_SEARCH, "");
+  build();
+  const rifle = f.find(KEY_CHAR_ENGRAM + engrams.indexOf(reg.index.get("core:engram-rifle")!) * 4)!;
+  ui.pointer(2, rifle.key, 0, 0, 0, session);
+  build();
+  expect(f.find(KEY_CHAR_SHOW + 1)!.text).toBe("Long rifle");
+  expect(f.find(KEY_CHAR_SHOW + 3)!.interactive).toBe(false);
+  press("KeyE");
+  expect(sent.length).toBe(1);
+  // Nothing matched shows a line, not an empty page.
+  ui.input(KEY_CHAR_SEARCH, "zzzz");
+  build();
+  expect([tiles().length, f.find(KEY_CHAR_XP + 3)!.text]).toEqual([0, "Nothing matches the search."]);
+  ui.input(KEY_CHAR_SEARCH, "");
+
+  // On Hand crafting a recipe short of its inputs is dark, the head lists have / need, and A makes all that can be made.
+  screen.selectTab(2);
+  build();
+  const made = reg.defs.flatMap((d, k) => (d?.type === "item" && d.craft && reg.craftAt[k] === 0 ? [k] : []));
+  const pickTile = f.find(KEY_CHAR_RECIPE + made.indexOf(reg.index.get("core:pick")!) * 4)!;
+  expect([pickTile.alpha, f.find(pickTile.key + 3)!.text]).toEqual([1, "×3"]);
+  ui.pointer(0, pickTile.key, 0, 0, 0, session);
+  build();
+  expect([1, 2, 3].map((i) => [f.find(KEY_CHAR_SHOW + 5 + (i - 1) * 3 + 1)!.text, f.find(KEY_CHAR_SHOW + 5 + (i - 1) * 3 + 2)!.text])).toEqual([["Stone", "30 / 1"], ["Wood", "30 / 1"], ["Thatch", "30 / 10"]]);
+  expect(f.find(KEY_CHAR_SHOW + 4)!.text).toBe("Craft all ×3");
+  // A with no tile under the mouse or focused is the body's, to walk with.
+  expect(ui.key("KeyA", true, false, session)).toBe(false);
+  ui.key("KeyA", false, false, session);
+  ui.pointer(2, pickTile.key, 0, 0, 0, session);
+  press("KeyA");
+  const r = new BitReader(sent[1]!.bytes);
+  expect([sent[1]!.op, r.u16(), r.u8()]).toEqual([CMD_CRAFT, reg.index.get("core:pick")!, 3]);
+  inv.set(2, 0, 0, 0, 0, 0);
+  build();
+  expect([pickTile.key, f.find(pickTile.key)!.alpha, f.find(pickTile.key + 3)]).toEqual([pickTile.key, 0.45, null]);
+  expect(f.find(KEY_CHAR_SHOW + 5 + 2 * 3 + 2)!.panelClass).toContain("station-short");
+  press("KeyA");
+  expect(sent.length).toBe(2);
+});
+
+test("with hundreds of engrams and things to make, each tile of the character screen still does what it says", () => {
   // 230 more things to make, each with its engram: past the hundredth engram and the two hundredth thing.
   const more: Def[] = [];
   for (let i = 0; i < 230; i++) {
@@ -859,36 +949,34 @@ test("with hundreds of engrams and things to make, each button of the character 
   const big = made.registry!;
   const engrams = engramOrder(big);
   expect(engrams.length).toBeGreaterThan(230);
-  const { session, sent } = fakeSession(new Inventory(40));
+  const inv = new Inventory(40);
+  inv.set(0, big.index.get("core:stone")!, 50, 0, 0, 0);
+  const { session, sent } = fakeSession(inv);
   const progress = { xp: 0, level: 1, statPoints: 0, engramPoints: 0, engrams: [] as number[], jobs: [], version: 1 };
   Object.assign(session, { sessionState: SESSION_ALIVE, ownKind: big.index.get("core:survivor")!, progress });
   const ui = newUi();
   ui.registry = big;
   ui.key("KeyP", true, false, session);
-  // A press reaches a screen through what it drew.
-  ui.build(16 / 9, fullHud(), session);
+  const screen = ui.screen<CharacterScreen>("character");
+  screen.engrams.clock = screen.recipes.clock = () => 1000;
   const f = ui.frame;
-  /** Presses the button of the row whose line starts with `words`, paging to it. */
+  /** Presses twice the tile whose words start with `words`. */
   const press = (tab: number, words: string): void => {
-    ui.screen<CharacterScreen>("character").selectTab(tab);
-    for (ui.screen<CharacterScreen>("character").page = 0; ; ui.screen<CharacterScreen>("character").page++) {
-      ui.build(16 / 9, fullHud(), session);
-      const keys = new Set<number>();
-      for (let i = 0; i < f.count; i++) {
-        expect(keys.has(f.nodes[i]!.key), `key ${f.nodes[i]!.key} twice`).toBe(false);
-        keys.add(f.nodes[i]!.key);
-      }
-      for (let i = 0; i < f.count; i++) {
-        if (!f.nodes[i]!.text.startsWith(words)) continue;
-        // A row is its line, then its button.
-        return ui.pointer(0, f.nodes[i]!.key + 1, 0, 0, 0, session);
-      }
-      if (ui.screen<CharacterScreen>("character").page >= ui.screen<CharacterScreen>("character").pages - 1) throw new Error(`no row says ${words}`);
+    screen.selectTab(tab);
+    ui.build(16 / 9, fullHud(), session);
+    const keys = new Set<number>();
+    for (let i = 0; i < f.count; i++) {
+      expect(keys.has(f.nodes[i]!.key), `key ${f.nodes[i]!.key} twice`).toBe(false);
+      keys.add(f.nodes[i]!.key);
     }
+    const tile = f.nodes.slice(0, f.count).find((n) => n.key >= KEY_CHAR_ENGRAM && n.label.startsWith(words));
+    if (!tile) throw new Error(`no tile says ${words}`);
+    ui.pointer(0, tile.key, 0, 0, 0, session);
+    ui.pointer(0, tile.key, 0, 0, 0, session);
   };
   for (const i of [3, 150, 229]) press(1, `Thing ${i}:`);
   progress.engrams = engrams;
-  for (const i of [3, 150, 229]) press(2, `thing ${i}:`);
+  for (const i of [3, 150, 229]) press(2, `Thing ${i}:`);
   const asked = sent.map((c) => [c.op, big.ids[new BitReader(c.bytes).u16()]]);
   expect(asked).toEqual([
     [CMD_LEARN, "core:engram-thing3"],
