@@ -154,6 +154,16 @@ test("the lowest rank to view holds after a rank is lowered", () => {
   expect(ask(h, "view", me.pid, ref, { helmet: false })[0]).toBe("");
 });
 
+test("a survivor alone owns its dish: it fires and says who may look", () => {
+  const { h, ada, me } = dishCamp({ tribe: undefined, rules: { UplinkIonCannonEnabled: true } });
+  const ref = litDish(h, ada);
+  expect(h.host.changePermissions(OPERATOR, { op: "grant", group: "Default", permission: "Uplink.ion" })).toBe("");
+  expect([h.host.devices.at(ref)!.bag.fire, ask(h, "ion", me.pid, ref)[0]]).toEqual([2, ""]);
+  expect(useDevice(h, ada, ref, VIEW, 1)).toBe(RESULT_OK);
+  h.run(50);
+  expect(h.host.devices.at(ref)!.bag.view).toBe(2);
+});
+
 test("a member who leaves the tribe loses its signal and its dishes", () => {
   const { h, ada, at } = dishCamp();
   const bob = survivor(h, "bob", { tribe: "Reds", at: { x: at.x + 1, z: at.z } });
