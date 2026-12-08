@@ -20,10 +20,10 @@ import { quatMulConj, quatRotate } from "../../../shared/math/quat.ts";
 import { detCos, detSin } from "../../../shared/math/scalar.ts";
 import type { HeldLocal } from "../../../shared/sim/heavy.ts";
 import { TIERS, forTouch, tierOf, type Tier } from "../assets/tiers.ts";
-import { BAKE_STEP, pathAt, pathEnd, pathGone, pathOf, swordAt, type Cut } from "../wield-cuts.ts";
+import { BAKE_STEP, PATH_FAST, pathAt, pathEnd, pathGone, pathOf, swordAt, type Cut } from "../wield-cuts.ts";
 import type { Camera } from "./camera.ts";
 import { BLAST_BY_DAY, type FireLights } from "./fire-lights.ts";
-import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_POOL, DETAIL_WIRE, DRAW_BLEND, GLOW_STEPS, type FramePacket } from "./packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_POOL, DETAIL_TIRE, DETAIL_WIRE, DRAW_BLEND, GLOW_STEPS, type FramePacket } from "./packet.ts";
 import type { Frame } from "./pass.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
@@ -69,15 +69,15 @@ const SCARS = 6;
 export const SCAR_SECONDS = 2.5;
 const SCAR_HOT = 2;
 /** Metres a mark is long and wide, by halves. */
-const SCAR_LONG = 2.1, SCAR_WIDE = 0.36;
+const SCAR_LONG = 2.6, SCAR_WIDE = 0.36;
 /** Crosses of light kept at once where blows land, the cards one takes, and the seconds it lasts. */
-const CUTS = 4, CUT_CARDS = 5;
+const CUTS = 4, CUT_CARDS = 7;
 export const CUT_SECONDS = 0.17;
 
 /** Metres each way: the rim's width at its head, the dark line outside it, a line of speed, and the added light. */
 const RIM = 0.2, OUTLINE = 0.2, LINE = 0.045, HALO = 0.5;
-/** Metres a tick the tip moves from which its path is lit in full. */
-const FAST = 0.6;
+/** Ticks after the blade has stopped over which the bands go, ahead of the rim. */
+const BANDS_GO = 4;
 /** Metres of path under which nothing is drawn. */
 const SHORT = 0.3;
 /** Pixels no ribbon is drawn thinner than. */
@@ -89,9 +89,9 @@ const PULLED = 3;
 /** Ticks about a blow's fastest tick its flare shows. */
 const FLARE = 2.5;
 /** A blade's light as the eye sees it a metre off by night, and a slam's flash, which lasts FLASH seconds. */
-const BLADE_LIGHT = 9, SLAM_LIGHT = 40, FLASH = 0.25;
+const BLADE_LIGHT = 10, SLAM_LIGHT = 40, FLASH = 0.25;
 /** The colour of the light they throw. */
-const LIGHT = [0.42, 0.78, 1] as const;
+const LIGHT = [0.6, 0.86, 1] as const;
 
 const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** Colours as bytes, red lowest: the rim, the pale and the full blue of the bands, the deep blue of the tail, and the dark line. */
@@ -224,7 +224,7 @@ export class SwordArcs extends VehicleCards {
       tip[k * 3 + 2] = tip[k * 3 + 2]! + tz * w;
       // Lit from a little before the blow lands to a little after, and only where the blade is fast.
       const opens = hit[0] > path.from ? smooth((u - path.from) / (hit[0] - path.from)) : 1, shuts = last > hit[1] ? smooth((last - u) / (last - hit[1])) : 1;
-      this.shows[k] = opens * shuts * smooth(((step / BAKE_STEP) * size) / FAST);
+      this.shows[k] = opens * shuts * smooth(((step / BAKE_STEP) * size) / PATH_FAST);
       this.far[k] = s;
     }
     if (this.arcs === 0) {
@@ -238,11 +238,13 @@ export class SwordArcs extends VehicleCards {
     // the dark line darkens it too.
     if (look.glow > 0) for (let k = 0; k < n; k += look.glow) this.haloed(k, Math.min(n, k + look.glow));
     for (let k = 0; k < n; k++) this.rimmed(k, 1, RIM, OUTLINE, INK, 0.85, 255, 1.7);
-    if (look.bands > 1) for (let k = 1; k <= n; k++) this.band(k, 0.5, 0.3, mixed(ICE, CYAN, 0.5), 0.36 * (1 - this.age[k]!));
+    // Behind a blade that has stopped, in the ground or at its blow's end, the bands go first and leave the rim.
+    const stays = 1 - smooth((tick - path.still) / BANDS_GO);
+    if (look.bands > 1) for (let k = 1; k <= n; k++) this.band(k, 0.5, 0.3, mixed(ICE, CYAN, 0.5), 0.36 * stays * (1 - this.age[k]!));
     for (let k = 1; k <= n; k++) {
       const colour = mixed(CYAN, DEEP, 0.9 * this.age[k]!);
-      if (look.bands > 1) this.band(k, 0.84, 0.3, colour, 0.55);
-      else this.band(k, 0.74, 0.4, colour, 0.55);
+      if (look.bands > 1) this.band(k, 0.84, 0.3, colour, 0.55 * stays);
+      else this.band(k, 0.74, 0.4, colour, 0.55 * stays);
     }
     for (let line = 0; line < look.lines; line++) {
       const share = [0.9, 0.72, 0.5][line]!;
@@ -403,8 +405,10 @@ export class SwordArcs extends VehicleCards {
       my += by * off;
       mz += bz * off;
     }
-    // End to end with the next: a ribbon that shows through would show two where they lapped.
-    this.card(mx, my, mz, hx, hy, hz, wx * wide, wy * wide, wz * wide, colour, DETAIL_WIRE, grey, shows * Math.min(1, gain * this.bright(k)));
+    // End to end with the next: a ribbon that shows through would show two where they lapped. The dark line laps a
+    // hair, as a slit of light between two of its lengths shows more than a darker tick.
+    const reach = beside > 0 ? 1.04 : 1;
+    this.card(mx, my, mz, hx * reach, hy * reach, hz * reach, wx * wide, wy * wide, wz * wide, colour, DETAIL_WIRE, grey, shows * Math.min(1, gain * this.bright(k)));
   }
 
   /**
@@ -472,7 +476,7 @@ export class SwordArcs extends VehicleCards {
       if (!(u >= 0 && u < 1)) continue;
       this.left = Math.min(CUT_CARDS, this.room());
       const x = c[o]! - this.eye[0]!, y = c[o + 1]! - this.eye[1]!, z = c[o + 2]! - this.eye[2]!;
-      const out = 1 - (1 - u) * (1 - u), fade = (1 - u) * (1 - u), long = 1.4 + 3 * out;
+      const out = 1 - (1 - u) * (1 - u), fade = (1 - u) * (1 - u), long = 1.2 + 2.2 * out;
       const wx = c[o + 3]!, wy = c[o + 4]!, wz = c[o + 5]!;
       // Across its way and the eye's ray.
       let px = wy * z - wz * y, py = wz * x - wx * z, pz = wx * y - wy * x;
@@ -481,12 +485,16 @@ export class SwordArcs extends VehicleCards {
       px /= pl;
       py /= pl;
       pz /= pl;
-      const wide = Math.max(0.17 * (1 - u), Math.hypot(x, y, z) * this.pixel), short = 0.45 * long;
-      if (this.look.glow > 0) this.streak(x, y, z, wx * long, wy * long, wz * long, 0.5, CYAN, 2.4, 0.6 * fade);
-      this.card(x, y, z, wx * long, wy * long, wz * long, px * wide * 1.8, py * wide * 1.8, pz * wide * 1.8, INK, DETAIL_WIRE, 255, 0.6 * fade);
-      this.card(x, y, z, wx * long, wy * long, wz * long, px * wide, py * wide, pz * wide, WHITE, DETAIL_WIRE, 130, fade);
-      this.card(x, y, z, px * short, py * short, pz * short, wx * wide * 0.7, wy * wide * 0.7, wz * wide * 0.7, WHITE, DETAIL_WIRE, 130, fade);
-      if (this.look.glow > 0) this.card(x, y, z, px * 0.7, py * 0.7, pz * 0.7, wx * 0.7, wy * 0.7, wz * 0.7, ICE, DETAIL_GLOW, Math.round(2.2 * GLOW_STEPS), 0.6 * fade);
+      // Two spikes that taper to their points, each a dark one under a white one: along the blade's way, and a shorter one across.
+      const wide = Math.max(0.2 * (1 - 0.7 * u), 1.6 * Math.hypot(x, y, z) * this.pixel), short = 0.5 * long;
+      this.card(x, y, z, wx * long * 1.08, wy * long * 1.08, wz * long * 1.08, px * wide * 1.9, py * wide * 1.9, pz * wide * 1.9, INK, DETAIL_TIRE, 255, 0.7 * fade);
+      this.card(x, y, z, px * short * 1.08, py * short * 1.08, pz * short * 1.08, wx * wide * 1.6, wy * wide * 1.6, wz * wide * 1.6, INK, DETAIL_TIRE, 255, 0.7 * fade);
+      if (this.look.glow > 0) {
+        this.streak(x, y, z, wx * long, wy * long, wz * long, 0.45, CYAN, 2.4, 0.5 * fade);
+        this.card(x, y, z, px * 0.6, py * 0.6, pz * 0.6, wx * 0.6, wy * 0.6, wz * 0.6, ICE, DETAIL_GLOW, Math.round(2.2 * GLOW_STEPS), 0.6 * fade);
+      }
+      this.card(x, y, z, wx * long, wy * long, wz * long, px * wide, py * wide, pz * wide, WHITE, DETAIL_POOL, 70, fade);
+      this.card(x, y, z, px * short, py * short, pz * short, wx * wide * 0.8, wy * wide * 0.8, wz * wide * 0.8, WHITE, DETAIL_POOL, 70, fade);
     }
   }
 

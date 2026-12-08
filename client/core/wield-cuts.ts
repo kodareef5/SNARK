@@ -70,6 +70,8 @@ export const ARC_BEFORE = 3, ARC_AFTER = 3;
 export const BAKE_STEP = 0.25;
 /** Metres over its wielder's feet under which a blade's tip has met level ground. */
 const GROUND = 0.1;
+/** Metres a tick a blade's tip moves from which its path is lit in full. */
+export const PATH_FAST = 0.6;
 
 /** A blow's blade path, baked once from its clip, in its wielder's own space. */
 export interface CutPath {
@@ -80,9 +82,10 @@ export interface CutPath {
   readonly points: Float32Array;
   /** Metres the tip has gone by each sample. */
   readonly along: Float32Array;
-  /** The tick the tip moves fastest on, and the tick it first meets level ground, or -1. */
+  /** The tick the tip moves fastest on, the tick it first meets level ground, or -1, and the last tick it is fast on. */
   readonly peak: number;
   readonly ground: number;
+  readonly still: number;
 }
 
 /**
@@ -116,7 +119,7 @@ export function pathOf(anim: CreatureAnim, cut: Cut, held: HeldLocal, blade: { r
       points[i * 6 + 3 + k] = m[k]! + m[9 + k]! * blade.to;
     }
   }
-  let peak = from, most = 0, ground = -1;
+  let peak = from, most = 0, ground = -1, still = from;
   for (let i = 1; i < count; i++) {
     const o = i * 6, step = Math.hypot(points[o + 3]! - points[o - 3]!, points[o + 4]! - points[o - 2]!, points[o + 5]! - points[o - 1]!);
     along[i] = along[i - 1]! + step;
@@ -126,8 +129,9 @@ export function pathOf(anim: CreatureAnim, cut: Cut, held: HeldLocal, blade: { r
       peak = tick;
     }
     if (ground < 0 && tick >= hit[0] && points[o + 4]! <= GROUND && points[o + 4]! < points[o - 2]!) ground = tick;
+    if (step >= PATH_FAST * BAKE_STEP) still = tick;
   }
-  paths.set(cut, (path = { from, count, points, along, peak, ground }));
+  paths.set(cut, (path = { from, count, points, along, peak, ground, still }));
   return path;
 }
 

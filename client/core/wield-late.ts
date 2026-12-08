@@ -33,6 +33,8 @@ const MEETS = 0.7;
 const BLADES = 2.6;
 /** Milliseconds a blow told is kept for its blade to be drawn reaching it, and the view's kick lasts. */
 const WAITS_MS = 400, KICK_MS = 140;
+/** The share of its time a blow's widening of the view comes in over. */
+const WIDENS = 1 / 6;
 /** Ticks a body told struck, and the body that struck it, shudder for one who watches; metres within which a watcher's view shakes. */
 const SHUDDER = 2, SHAKES = 25;
 /** Frames a body's blow is kept with no sword drawn in its jaws. */
@@ -165,7 +167,8 @@ export class WieldShow implements WieldHeard {
     const kicked = (f.nowMs - this.kickAt) / KICK_MS;
     if (f.settings.viewKick && kicked >= 0 && kicked < 1) f.lookPitch += this.kick * (1 - kicked) * (1 - kicked);
     const wide = (f.nowMs - this.widenAt) / WIDEN_MS;
-    if (f.settings.viewShake && wide >= 0 && wide < 1) f.cam.fovY *= 1 + this.widen * Math.min(1, wide / 0.15) * (1 - wide) * (1 - wide);
+    // In over the first sixth of its time, to all of it, and out over the rest.
+    if (f.settings.viewShake && wide >= 0 && wide < 1) f.cam.fovY *= 1 + this.widen * (wide < WIDENS ? wide / WIDENS : ((1 - wide) / (1 - WIDENS)) ** 2);
   }
 
   /** The rider's own blow, as its client predicts it: what the view feels, and the hold as its blade meets a body. */
@@ -316,8 +319,9 @@ export class WieldShow implements WieldHeard {
     if (this.arcs.on) {
       this.arcs.cut(t.x, t.y, t.z, t.wx, t.wy, t.wz, f.sceneMs);
       if (effects[FLASH]! >= 0) details.burst(effects[FLASH]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 1, 1);
-      if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 2.8, Math.round(8 * look.sparks));
-      if (effects[RING]! >= 0) details.burst(effects[RING]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed + 1, 2.6, Math.round(10 * look.sparks));
+      // Large sparks that go no faster for it, and live a little longer: thrown at their size's speed they are gone at once.
+      if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 2.8, Math.round(12 * look.sparks), -1, Number.NaN, Infinity, 1.6, 1.3);
+      if (effects[RING]! >= 0) details.burst(effects[RING]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed + 1, 2.6, Math.round(10 * look.sparks), -1, Number.NaN, Infinity, 1.8);
     }
     WIELD.impacts?.melee(0, t.x, t.y, t.z, t.wx, t.wy, t.wz, f.sceneMs, own, cut?.feel.weight ?? 2.2);
     this.moments.push({ move: "hit", x: t.x, y: t.y, z: t.z });
@@ -402,14 +406,14 @@ export class WieldShow implements WieldHeard {
     if (!scene || !this.arcs.on) return;
     const m = swing.sword, to = swing.blade.to * swing.place[4]!;
     const tx = m[0]! + m[9]! * to, tz = m[2]! + m[11]! * to, l = Math.hypot(m[9]!, m[11]!) || 1, dx = m[9]! / l, dz = m[11]! / l;
-    // The mark lies under the outer blade, back from its tip.
-    const x = tx - dx * 1.2, z = tz - dz * 1.2, y = f.world.hf.heightAt(x, z);
+    // The mark runs on ahead of the tip, where the blade does not lie over it.
+    const x = tx + dx * 1.6, z = tz + dz * 1.6, y = f.world.hf.heightAt(x, z);
     this.arcs.scar(x, y, z, dx, dz, f.now);
     const details = scene.details, effects = this.thrown(scene), look = arcLook(f.tier);
     const seed = (Math.imul(Math.round(x * 64), 0x9e3779b1) ^ Math.imul(Math.round(z * 64), 0x85ebca6b) ^ Math.round(f.now)) >>> 0;
-    if (effects[DUST]! >= 0 && look.dust > 0) details.burst(effects[DUST]!, x, y + 0.05, z, 0, 1, 0, seed, 4, look.dust);
+    if (effects[DUST]! >= 0 && look.dust > 0) details.burst(effects[DUST]!, tx, y + 0.05, tz, 0, 1, 0, seed, 5, look.dust);
     if (effects[FLASH]! >= 0) details.burst(effects[FLASH]!, tx, y + 0.5, tz, 0, 1, 0, seed, 1.5, 1);
-    if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, tx, y + 0.3, tz, dx * 0.5, 0.86, dz * 0.5, seed, 2.6, Math.round(8 * look.sparks));
+    if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, tx, y + 0.3, tz, dx * 0.5, 0.86, dz * 0.5, seed, 2.6, Math.round(8 * look.sparks), -1, Number.NaN, Infinity, 1.6, 1.3);
     if (!swing.own && swing.far < SHAKES) scene.fx?.blasts.shake.add(cut.feel.shakeGround * (1 - swing.far / SHAKES) ** 2, this.nowMs);
   }
 }
