@@ -47,7 +47,7 @@ export const W_RIDE = 0, W_OPEN = 1, W_FOLLOW = 2, W_WANDER = 3, W_STANCE = 4, W
 const STANCES = ["Passive", "Neutral", "Aggressive", "Your target"] as const;
 const STANCE_WORDS = ["Passive: it never fights back", "Neutral: it fights back", "Aggressive: it attacks any enemy near", "Attack your target: it goes for what you hurt"] as const;
 
-const IMAGE_WHEEL = 47, IMAGE_PLATE = 48;
+const IMAGE_WHEEL = 48, IMAGE_PLATE = 49;
 /** Metres: the use key's reach (prompts.ts REACH), and how far a finger's long press looks. */
 const REACH = 3.5;
 const PICK_RANGE = 40;
