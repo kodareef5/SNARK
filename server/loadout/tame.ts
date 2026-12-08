@@ -50,7 +50,7 @@ export function keptTame(ctx: TameContext, owner: EntityRecord, kind: number, le
   const { world, records } = ctx;
   const reg = world.reg;
   const p = records.create(kind);
-  p.genome = rollWild(ctx.rng, level, reg.colorSet[kind]!);
+  p.genome = rollWild(ctx.rng, level, reg.colorSet[kind]!, reg.wildStats[kind]!);
   p.team = owner.team;
   p.te = 0;
   // Worn as a saddle put on through its inventory is: out of the ledger until it is taken off.

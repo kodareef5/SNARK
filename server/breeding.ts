@@ -280,7 +280,7 @@ export class Breeding {
     const facing = (ents.yaw[e]! / 65536) * Math.PI * 2;
     for (let k = 0; k < n; k++) {
       const egg = records.create(eggKind !== 0 ? eggKind : mother.kind, `${what} egg`);
-      egg.genome = breed(mother.genome!, father.genome!, mother.pid, father.pid, this.rng, reg.mutationColors[mother.kind]!);
+      egg.genome = breed(mother.genome!, father.genome!, mother.pid, father.pid, this.rng, reg.mutationColors[mother.kind]!, reg.wildStats[mother.kind]!);
       egg.egg = { species: mother.kind, span, hatchAt, carrier: eggKind !== 0 ? 0 : mother.pid };
       // Whose creature laid it. Anyone may take an egg, as in ARK; a tribe's never angers the wild.
       if (eggKind !== 0) egg.team = mother.team;

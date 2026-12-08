@@ -8,7 +8,7 @@ import { FLIGHT_TICKS_MAX, STAMINA_UNITS, type MoveParams } from "../../sim/char
 import { breachStep, type BreachShape, type BreachTuning } from "../../sim/breach-params.ts";
 import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../sim/suit-params.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
-import { COLOR_REGIONS, STAT_NAMES, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
+import { COLOR_REGIONS, STAT_NAMES, WILD_STATS, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
@@ -481,6 +481,12 @@ function flyerFaults(d: SpeciesDef): string[] {
   return out;
 }
 
+/** A species with a curve in none of them keeps all of WILD_STATS, so its levels still go somewhere. */
+function wildStatsOf(d: SpeciesDef): readonly number[] {
+  const has = WILD_STATS.filter((s) => d.stats?.[STAT_NAMES[s]!] !== undefined);
+  return has.length === WILD_STATS.length || has.length === 0 ? WILD_STATS : has;
+}
+
 /** Each region's colours as pairs of palette index and weight, or null for a region that takes none. */
 function compileColors(regions: readonly (readonly (readonly [palette: number, weight: number])[] | null)[]): ColorSet {
   const start = new Uint32Array(COLOR_REGIONS + 1);
@@ -624,6 +630,8 @@ const columns = (n: number) => ({
   /** Per species: the colours each region of a wild one may take, and the palette colours a mutation may give a region. Null for everything else. */
   colorSet: list<ColorSet>(n),
   mutationColors: list<readonly number[]>(n),
+  /** Per species: the WILD_STATS it has a curve for, which its wild levels, mutations and taming bonus levels go into. */
+  wildStats: list<readonly number[]>(n),
   /** Per species: its temper (0 flees, 1 defends, 2 hunts), and its sight and leash in metres. */
   temper: u8(n),
   sight: f32(n),
@@ -859,6 +867,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     }
     reg.colorSet[i] = d.regions ? compileColors(d.regions.map((r) => r && r.colors)) : WILD_SET;
     reg.mutationColors[i] = d.mutations ?? MUTATION_COLORS;
+    reg.wildStats[i] = wildStatsOf(d);
     // A bite is the species' melee weapon.
     if (d.bite) {
       reg.reach[i] = d.bite.reach;

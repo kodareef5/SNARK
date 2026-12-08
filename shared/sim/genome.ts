@@ -77,13 +77,13 @@ function colorAt(set: ColorSet, r: number, draw: number): number {
 }
 
 /**
- * Spreads level - 1 points at random over WILD_STATS. `colors` is a species' colour set, or one list that every region
- * draws from evenly. Either way each region takes one draw, so the stream is as long for every species.
+ * Spreads level - 1 points at random over `stats`, a species' share of WILD_STATS. `colors` is a species' colour set, or
+ * one list that every region draws from evenly. Either way each region takes one draw.
  */
-export function rollWild(rng: Rng, level: number, colors: readonly number[] | ColorSet): Genome {
+export function rollWild(rng: Rng, level: number, colors: readonly number[] | ColorSet, stats: readonly number[] = WILD_STATS): Genome {
   const g = new Genome();
   for (let n = level - 1; n > 0; n--) {
-    g.wild[WILD_STATS[rng.int(WILD_STATS.length)]!]!++;
+    g.wild[stats[rng.int(stats.length)]!]!++;
   }
   for (let r = 0; r < COLOR_REGIONS; r++) g.colors[r] = "upTo" in colors ? colorAt(colors, r, rng.float()) : colors[rng.int(colors.length)]!;
   g.female = rng.int(2) === 0;
@@ -97,8 +97,8 @@ export function spendPoint(g: Genome, stat: number): boolean {
   return true;
 }
 
-/** `mutationColors` is the set of palette indices a mutation may pick. */
-export function breed(mother: Genome, father: Genome, motherPid: number, fatherPid: number, rng: Rng, mutationColors: readonly number[]): Genome {
+/** `mutationColors` is the set of palette indices a mutation may pick, and `stats` the stats it may land in. */
+export function breed(mother: Genome, father: Genome, motherPid: number, fatherPid: number, rng: Rng, mutationColors: readonly number[], stats: readonly number[] = WILD_STATS): Genome {
   const child = new Genome();
   child.mother = motherPid;
   child.father = fatherPid;
@@ -122,7 +122,7 @@ export function breed(mother: Genome, father: Genome, motherPid: number, fatherP
     // Draw everything first so the random stream does not depend on outcomes.
     const strongerDraw = rng.float();
     const tieDraw = rng.int(2);
-    const stat = WILD_STATS[rng.int(WILD_STATS.length)]!;
+    const stat = stats[rng.int(stats.length)]!;
     const region = rng.int(COLOR_REGIONS);
     const color = mutationColors[rng.int(mutationColors.length)]!;
     const hit = rng.float() < MUTATION_CHANCE;

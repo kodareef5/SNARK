@@ -9,7 +9,8 @@ import { loadConfig } from "../../server/settings/config.ts";
 import { ARK_STATS, MAP_DIFFICULTY, difficultyOf, wildLevel } from "../../server/settings/tune.ts";
 import { STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
-import { STAT_NAMES, TAMED_GAIN } from "../../shared/sim/genome.ts";
+import { Rng } from "../../shared/rng.ts";
+import { STAT_COUNT, STAT_NAMES, TAMED_GAIN, WILD_STATS, breed, rollWild } from "../../shared/sim/genome.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -100,6 +101,24 @@ test("what a level is worth is the server's: a wild creature's, a tamed one's an
   const zero = served(["PerLevelStatsMultiplier_DinoTamed[0]=0"]);
   expect(near(zero.stat(zero.tame, STAT_HEALTH))).toBe(near(200 * (1 + 10 * 0.27)));
   expect(zero.stat(zero.me, STAT_HEALTH)).toBe(plain.stat(plain.me, STAT_HEALTH));
+});
+
+test("wild levels and mutations go only into stats the species has a curve for", () => {
+  const civilian = reg.wildStats[id("civilian")]!;
+  expect(civilian.map((s) => STAT_NAMES[s])).toEqual(["health", "stamina", "weight"]);
+  expect(reg.wildStats[id("rex")]).toBe(WILD_STATS);
+  const rng = new Rng(3);
+  const [mother, father] = [rollWild(rng, 150, [0], civilian), rollWild(rng, 150, [0], civilian)];
+  expect(mother.level).toBe(150);
+  let mutated = 0;
+  for (let i = 0; i < 2000; i++) {
+    const child = breed(mother, father, 1, 2, rng, [0], civilian);
+    for (let s = 0; s < STAT_COUNT; s++) {
+      if (!civilian.includes(s)) expect([child.wild[s], child.mutated[s]]).toEqual([0, 0]);
+      mutated += child.mutated[s]!;
+    }
+  }
+  expect(mutated).toBeGreaterThan(0);
 });
 
 test("difficulty: what the server says outright, or its offset on the map's own; and the wild are found at one of thirty levels that size", () => {

@@ -296,7 +296,7 @@ export class Creatures {
     rec.y = y;
     rec.z = z;
     rec.yaw = heading ?? this.rng.int(65536);
-    rec.genome = rollWild(this.rng, level, world.reg.colorSet[kind]!);
+    rec.genome = rollWild(this.rng, level, world.reg.colorSet[kind]!, world.reg.wildStats[kind]!);
     if (colours !== "") colours.split(",").forEach((c, i) => void (i < rec.genome!.colors.length && Number(c) >= 0 && Number(c) <= 255 && c.trim() !== "" && (rec.genome!.colors[i] = Number(c))));
     const e = this.adopt(rec);
     // With no body it keeps no record. A record left behind would be saved, and be a creature at the next start.
