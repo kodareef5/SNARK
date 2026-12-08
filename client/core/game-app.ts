@@ -66,6 +66,7 @@ import { SupplyView } from "./supply.ts";
 import type { Falling } from "./rubble.ts";
 import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
 import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import type { HarvestContact } from "./harvest-contact.ts";
 import { handleIndex } from "../../shared/ids.ts";
@@ -355,6 +356,7 @@ export class GameApp {
         return app.session.driving >= 0 && !!vehicle && isWheelVehicle(vehicle) && !isSkateboard(vehicle);
       },
       get skating() { return app.controls.onBoard; },
+      get wielding() { return app.controls.onWield; },
       get jet() { return app.controls.onJet; },
       get airRadio() { return app.ui.screen<AirRadio>("air").available(app.session); },
       get airMarking() { return app.ui.screen<AirRadio>("air").marking; },
@@ -791,6 +793,8 @@ export class GameApp {
     if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER);
     this.flying = flyer;
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
+    // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
+    c.wield(s.sessionState === SESSION_ALIVE && s.driving >= 0 && s.mountHold === HOLD_WIELD);
     c.heli(s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.vehicle[s.own.kind]?.movement === "rotor");
     // A jet taken at rest or in the hover starts with VTOL on, so it lifts straight out of its hangar.
     c.jet(s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.vehicle[s.own.kind]?.movement === "jet", s.own.grounded || Math.hypot(s.own.vx, s.own.vy, s.own.vz) < 40);

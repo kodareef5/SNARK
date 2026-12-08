@@ -9,7 +9,7 @@ import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
 import { KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../shared/net/protocol.ts";
@@ -19,13 +19,21 @@ import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE, 
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
-import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
+import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, baseKey, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { PHONES, camp, direct, nodes, screen, stood, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
+import { PHONES, camp, direct, nodes, screen, stood, tap, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
+import { askHeavy } from "../../client/core/heavy-load.ts";
+import { KEY_SWORD, SWORD_KEYS } from "../../client/core/hud/action.ts";
+import type { WieldMovesDef } from "../../shared/content/defs.ts";
+import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD } from "../../shared/sim/weapon.ts";
+import { HEIGHT_HIGH, POWER_HEIGHT_SHIFT } from "../../shared/sim/wield.ts";
+import { lifted } from "../fixtures/greatsword.ts";
+import { swordRider } from "../fixtures/sword-hud.ts";
+import { REX_MOVES, REX_SLICES, movesRegistry } from "../fixtures/sword-moves.ts";
 // The touch layer's layout, which a page fetches when a finger is first used; here it is at hand.
 import * as layout from "../../client/core/ui/touch.ts";
 
@@ -648,5 +656,70 @@ test("the board's touch captions open the trick families while the rider plays",
     tapLabel(app, "Close", ms => h.run(ms));
     expect(f.find(KEY_TRICKS + 1)).toBeNull();
     expect(app.hud.skateFeed.line).toBe("Kickflip");
+  } finally { h.host.shutdown(); }
+});
+
+test("a wielder's cluster names the moves its wield has, at every window, clear of its bar", () => {
+  const WIELDS: [string, WieldMovesDef, readonly number[], readonly number[], readonly string[]][] = [
+    ["every move", REX_MOVES, [T_ATTACK, T_PULSE, T_RELOAD, T_ROLL, T_MORE], [T_JUMP, T_STANCE, T_AIM], ["Slice", "Sweep", "Toss", "Guard"]],
+    ["a string alone", REX_SLICES, [T_ATTACK, T_PULSE, T_MORE], [T_RELOAD, T_ROLL, T_JUMP, T_STANCE], ["Slice", "Spin"]],
+  ];
+  for (const [what, moves, has, lacks, says] of WIELDS) {
+    // A rider in its first cut, so the bar is up too.
+    const rider = swordRider(moves);
+    rider.tick(BTN_PRIMARY);
+    for (const window of PHONES) {
+      const d = touched(window, false), where = `${what}, ${window[0]}`;
+      d.hud.sword = rider.hud.sword;
+      d.hud.prompt = "E drop the greatsword";
+      const f = d.build();
+      clusterFits(d.ui, window, has, lacks, where);
+      expect([T_ATTACK, T_PULSE, T_RELOAD, T_ROLL].map((k) => f.find(KEY_TOUCH_BUTTON + k)?.text).filter((text) => text !== undefined), where).toEqual([...says]);
+      expect(f.find(KEY_TOUCH_BUTTON + T_USE)?.label, where).toBe("Drop the greatsword");
+      // The panel under the crosshair is inside the screen, and no button stands on it.
+      const all = f.nodes.slice(0, f.count), panel = all.filter((n) => baseKey(n.key) >= KEY_SWORD && baseKey(n.key) < KEY_SWORD + SWORD_KEYS);
+      const x0 = Math.min(...panel.map((n) => n.x)), x1 = Math.max(...panel.map((n) => n.x + n.w)), y0 = Math.min(...panel.map((n) => n.y)), y1 = Math.max(...panel.map((n) => n.y + n.h));
+      expect([panel.length > 9, x0 >= f.left, x1 <= f.width - f.right, y0 >= f.top, y1 <= f.height - f.bottom], where).toEqual([true, true, true, true, true]);
+      for (const n of all) {
+        if (!n.interactive || n.key === KEY_ZONE_MOVE || n.key === KEY_ZONE_LOOK) continue;
+        expect(n.x < x1 && x0 < n.x + n.w && n.y < y1 && y0 < n.y + n.h, `${where}: "${n.label}" on the bar`).toBe(false);
+      }
+    }
+  }
+});
+
+test("a finger holds the guard, and holds, drags and lets go a sweep at the height it dragged to", async () => {
+  const { h, ada } = camp({ screen: true, registry: movesRegistry() }), view = screen(h, ada), { app } = view, ents = h.world.ents;
+  try {
+    await askHeavy();
+    app.ui.layer = layout;
+    [, view.width, view.height] = PHONES[3]!;
+    const { rex } = lifted(h, ada);
+    // The box that asks the new tame's name is answered, and the finger is the last thing used.
+    tap(h, view, "Escape");
+    app.ui.inputDevice = 2;
+    h.run(200);
+    const f = app.ui.frame, finger = (kind: number, which: number, id: number, up = 0): void => {
+      const n = f.find(KEY_TOUCH_BUTTON + which)!;
+      app.pointer(kind, n.key, n.x + n.w / 2, n.y + n.h / 2 - up, 0, id);
+    };
+    expect([T_ATTACK, T_PULSE, T_RELOAD, T_ROLL].map((k) => f.find(KEY_TOUCH_BUTTON + k)?.text)).toEqual(["Slice", "Sweep", "Toss", "Guard"]);
+    // The guard is up while its button is held.
+    finger(0, T_ROLL, 1);
+    expect(until(h, () => ents.act[rex.e] === ACT_HOLD, 2)).toBe(true);
+    finger(1, T_ROLL, 1);
+    expect(until(h, () => ents.act[rex.e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
+    // The second attack held winds up. Its finger dragged up looks up, which is the high sweep, and lifted lets it go.
+    const level = app.controls.pitch;
+    finger(0, T_PULSE, 2);
+    expect(until(h, () => ents.act[rex.e] === ACT_DRAW, 2)).toBe(true);
+    finger(2, T_PULSE, 2, 60);
+    expect(app.controls.pitch).toBeGreaterThan(level);
+    expect(until(h, () => ((ents.creaturePower[rex.e]! >> POWER_HEIGHT_SHIFT) & 3) === HEIGHT_HIGH, 2)).toBe(true);
+    h.run(500);
+    expect(ents.act[rex.e]).toBe(ACT_DRAW);
+    finger(1, T_PULSE, 2, 60);
+    expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
+    expect((ents.creaturePower[rex.e]! >> POWER_HEIGHT_SHIFT) & 3).toBe(HEIGHT_HIGH);
   } finally { h.host.shutdown(); }
 });
