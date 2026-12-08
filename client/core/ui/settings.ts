@@ -43,7 +43,7 @@ const partKeys = new PartKeys();
 /** `storage` is the Storage tab's page, once it has come (ui/storage.ts). A part's tab is drawn only where `c` is given. */
 export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, storage: StoragePage | null = null, c: ScreenCtx | null = null): void {
   const start = f.count;
-  const {x,y,w,u} = panelBox(f, 800, false, RAIL_BAND + (f.height*f.unit < 540 ? 6 : 12));
+  const {x,y,w,u} = panelBox(f, 800, false, RAIL_BAND + (f.height*f.unit < 540 ? 6 : 8));
   const pad = 18*u, inner = w-2*pad;
   const group = SETTING_GROUPS[s.tab] ?? SETTING_GROUPS[0]!;
   const across = inner/u < 450 ? 3 : SETTING_GROUPS.length;
