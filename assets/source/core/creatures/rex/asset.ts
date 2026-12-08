@@ -17,9 +17,11 @@ const regions = [
 // Hit capsules fitted to the built skin by ref/zones.ts, along each bone.
 const zones = fitted as ZoneSpec[];
 
-const loop = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle"];
+// The sword play is keyed for both sides: "_l" starts with the blade out the Rex's left, "_r" is its mirror (clips.py).
+const sided = (names: readonly string[]): string[] => names.flatMap((name) => [`${name}_l`, `${name}_r`]);
+const loop = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle", ...sided(["sword_idle", "sword_wound", "sword_guard"])];
 const single = ["idle_look", "idle_scent", "attack", "call", "startled", "flinch", "land", "turn", "torpor_in", "torpor_eat", "torpor_out", "death",
-  "sword_hold", "sword_chop", "sword_spin"];
+  "sword_hold", "sword_chop", "sword_spin", ...sided(["sword_slice_1", "sword_slice_2", "sword_finish", "sword_wind", "sword_sweep", "sword_toss", "sword_parry", "sword_recoil", "sword_stagger"])];
 
 export default {
   modelCredit: "Animated T-rex by Patch, made with anymove (https://patch.gg/create/toolbox/assets/anymove:trex), CC0 1.0. Adapted for SNARK",

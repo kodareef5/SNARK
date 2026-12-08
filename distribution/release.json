@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "beeff5a9787f7fb2",
+    "id": "d7cc2f8ba8e31a43",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -37,7 +37,7 @@
       {"name": "core-creatures-pteranodon", "file": "core-creatures-pteranodon.5074073b292c.tar.zst", "bytes": 41830068, "sha256": "5074073b292c9a208226342c3544007f2815ea5f2c427f0f702d65e464a14057"},
       {"name": "core-creatures-quetzal", "file": "core-creatures-quetzal.26f908895c00.tar.zst", "bytes": 3543847, "sha256": "26f908895c000ad6a56a863b094c2c48180a59ddf8bd7540a1b947cf275edee4"},
       {"name": "core-creatures-raptor", "file": "core-creatures-raptor.2740eaf7bad7.tar.zst", "bytes": 17846345, "sha256": "2740eaf7bad7d8dfb258f43715aed550d9a633a8b0ed1ec6cd1a387130e4b32b"},
-      {"name": "core-creatures-rex", "file": "core-creatures-rex.7fcfef70d80c.tar.zst", "bytes": 74847211, "sha256": "7fcfef70d80cc9f0184d7ad57a669d81b758be86ebed59492def106201b9c215"},
+      {"name": "core-creatures-rex", "file": "core-creatures-rex.7599631ef9ad.tar.zst", "bytes": 74869195, "sha256": "7599631ef9ada5cbe978dc29749d1c3d59c5869e4eec2188b7617630aed050ae"},
       {"name": "core-creatures-sabertooth", "file": "core-creatures-sabertooth.68638981ebf7.tar.zst", "bytes": 7271576, "sha256": "68638981ebf725bf4a4288876ef8efd1539c0d494897cb8be5a2d9cbc4c83ee3"},
       {"name": "core-creatures-sarco", "file": "core-creatures-sarco.ec59ad29b0e9.tar.zst", "bytes": 3057076, "sha256": "ec59ad29b0e95204f35a655be82825af5faccbae4b14e8edefc42f05fb4abfec"},
       {"name": "core-creatures-scorpion", "file": "core-creatures-scorpion.9d70f3aba3a6.tar.zst", "bytes": 2229081, "sha256": "9d70f3aba3a692572a0837446acccc39fbd035290dd0c64130dbdf41181a3ce7"},

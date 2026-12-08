@@ -313,9 +313,16 @@ def feet():
 def plant(side, goal, turn, tip=0.0):
     """Leg IK: the thigh and shank turn so the toes reach `goal`. The metatarsus keeps its slope, tipped forward by `tip`
     degrees, and the toes are turned to `turn`. The knee bends the way it already does."""
-    thigh, shank, meta, toes = (rig.pose.bones[f"{b}_{side}"] for b in ("thigh", "shank", "metatarsus", "toes"))
+    toes, meta = rig.pose.bones[f"toes_{side}"], rig.pose.bones[f"metatarsus_{side}"]
     down = toes.head - meta.head
     down.rotate(Quaternion(X, math.radians(-tip)))
+    reach(side, goal, turn, down)
+
+
+def reach(side, goal, turn, down, pole=None):
+    """The leg IK of plant, with the metatarsus given: `down` is from its top to the toes. The knee bends toward `pole`,
+    or the way it already does."""
+    thigh, shank, meta, toes = (rig.pose.bones[f"{b}_{side}"] for b in ("thigh", "shank", "metatarsus", "toes"))
     ankle = goal - down
     hip, knee = thigh.head.copy(), shank.head.copy()
     a, b = (knee - hip).length, (meta.head - knee).length
@@ -323,7 +330,7 @@ def plant(side, goal, turn, tip=0.0):
     d = min(a + b - 1e-4, max(abs(a - b) + 1e-4, reach.length))
     u = reach.normalized()
     x = (a * a + d * d - b * b) / (2 * d)
-    out = knee - hip
+    out = knee - hip if pole is None else pole
     out = (out - u * out.dot(u)).normalized()
     turn_by(thigh.name, (knee - hip).rotation_difference(u * x + out * math.sqrt(max(0.0, a * a - x * x))))
     turn_by(shank.name, (meta.head - shank.head).rotation_difference(ankle - shank.head))
@@ -438,6 +445,406 @@ def sword_spin(t):
     swing("pelvis", -turned)
 
 
+# Sword play (planning/workstreams/greatsword.md, second pass). The timings are in content/creatures/rex-sword.ts.
+# Each clip is keyed twice by a sign: `m` is 1 for the clip that starts with the blade out the Rex's left ("_l") and
+# -1 for its mirror ("_r"). The keys below are for "_l": a shift, a turn and a lean are to the right, and the near
+# foot is the left one. The game moves the sword from one side of the jaws to the other (wieldIn,
+# shared/anim/wielded.ts), so a clip that crosses only swings the head back under it.
+
+TRUNK = ("pelvis", "spine", "chest", "neck_1", "neck_2", "skull")
+# Ticks each tail bone lags the one before it.
+TAIL_LAG = 0.7
+_bases = {}
+_shut = []
+
+
+def turn_of(bone):
+    """A bone's turn from rest, in the Rex's own axes."""
+    pb = rig.pose.bones[bone]
+    return pb.matrix.to_3x3().normalized() @ pb.bone.matrix_local.to_3x3().inverted()
+
+
+def pitch_of(turned):
+    """Radians a turn from rest tips a forward-pointing part up."""
+    f = turned @ -Y
+    return math.atan2(f.z, -f.y)
+
+
+def sword_base(frame):
+    """The idle at `frame` with the trunk, neck and head square: pitched as the idle has them, with no turn or lean to
+    a side. So a clip and its mirror differ only by their keys. The jaw is shut as in the idle's first frame. Returns
+    where the idle has each foot, to plant it there: its toes, their turn, and the metatarsus from its top to the toes;
+    and the hips' turn with the way each knee bends from the line of its hip and ankle, in the hips' own frame."""
+    frame = int(round(frame)) % IDLE_FRAMES
+    if not _shut:
+        start(source(IDLE, 0))
+        _shut.append(pitch_of(turn_of("skull").inverted() @ turn_of("jaw")))
+    if frame not in _bases:
+        start(source(IDLE, frame))
+        stance = {}
+        for side in SIDES:
+            toes, meta = rig.pose.bones[f"toes_{side}"], rig.pose.bones[f"metatarsus_{side}"]
+            stance[side] = (toes.head.copy(), toes.matrix.to_quaternion(), toes.head - meta.head)
+        shift((-rig.pose.bones["pelvis"].head.x, 0, 0))
+        for bone in TRUNK:
+            turn_by(bone, (Matrix.Rotation(-pitch_of(turn_of(bone)), 3, "X") @ turn_of(bone).inverted()).to_quaternion())
+        shut = turn_of("skull") @ Matrix.Rotation(-_shut[0], 3, "X")
+        turn_by("jaw", (shut @ turn_of("jaw").inverted()).to_quaternion())
+        stance["pivot"] = rig.pose.bones["pelvis"].head.copy()
+        stance["hips"] = rig.pose.bones["pelvis"].matrix.to_3x3().normalized()
+        for side in SIDES:
+            thigh, shank, meta = (rig.pose.bones[f"{b}_{side}"] for b in ("thigh", "shank", "metatarsus"))
+            along, bent = (meta.head - thigh.head).normalized(), shank.head - thigh.head
+            stance["knee", side] = stance["hips"].inverted() @ (bent - along * bent.dot(along)).normalized()
+        _bases[frame] = ({pb.name: (pb.location.copy(), pb.rotation_quaternion.copy()) for pb in rig.pose.bones}, stance)
+    pose, stance = _bases[frame]
+    start(pose)
+    return stance
+
+
+def step(side, stance, m, right=0.0, ahead=0.0, lift=0.0, tip=0.0, around=0.0, turned=0.0):
+    """Puts a foot `right` and `ahead` of where the idle has it and `lift` over the ground, its heel raised `tip`
+    degrees, then carries it `around` degrees to the right about the hips, turned with them, and turns it `turned`
+    degrees more on its ball. The knee bends midway between the way the hips face and the way the foot does."""
+    goal, turn, down = stance[side]
+    spin = Matrix.Rotation(math.radians(-m * around), 3, "Z")
+    faced = Matrix.Rotation(math.radians(-m * (around + turned)), 3, "Z")
+    pivot = Vector((stance["pivot"].x, stance["pivot"].y, 0))
+    down = faced @ down
+    down.rotate(Quaternion(faced @ X, math.radians(tip)))
+    knee = stance["knee", side]
+    pole = rig.pose.bones["pelvis"].matrix.to_3x3().normalized() @ knee + faced @ (stance["hips"] @ knee)
+    reach(side, spin @ (goal + Vector((-m * right, -ahead, 0)) - pivot) + pivot + Vector((0, 0, lift)), faced.to_quaternion() @ turn, down, pole)
+
+
+def at(tick, keys):
+    """A track's value on a tick. A track is keys as `track` takes them, a function of the tick, or one value throughout."""
+    if isinstance(keys, (int, float, tuple)):
+        return keys
+    return keys(tick) if callable(keys) else track(tick, keys)
+
+
+# A track a clip does not key stays at this.
+UNKEYED = {"neck": 0.0, "jaw": 0.0, "near": (0.0, 0.0, 0.0, 0.0, 0.0), "far": (0.0, 0.0, 0.0, 0.0, 0.0)}
+
+
+def wield(tick, m, k, base=0):
+    """Poses tick `tick` of a sword clip from its tracks `k`:
+    hips: metres right, ahead and up, then degrees pitched down, turned right and leaned right;
+    chest: degrees pitched down, turned right and leaned right, shared by the spine and chest;
+    tail: degrees each bone swings its tip right and lifts it, each bone a little after the one before;
+    neck: degrees the base of the neck is raised before the head is aimed;
+    jaw: degrees the jaws open; aim: the jaw's turn as jaw_frame takes it;
+    near, far: each foot as step takes it.
+    `base` is the idle's frame at the clip's start."""
+    stance = sword_base(tick + base)
+    right, ahead, up, pitch, yaw, lean = at(tick, k["hips"])
+    shift((-m * right, -ahead, up))
+    dip("pelvis", pitch)
+    roll("pelvis", -m * lean)
+    pitch, turned, lean = at(tick, k["chest"])
+    for bone, share in (("spine", 0.35), ("chest", 0.65)):
+        dip(bone, pitch * share)
+        roll(bone, -m * lean * share)
+        swing(bone, -m * turned * share)
+    for i in range(1, 7):
+        to_right, lift = at(tick - TAIL_LAG * i, k["tail"])
+        swing(f"tail_{i}", m * to_right)
+        dip(f"tail_{i}", lift)
+    dip("neck_1", -at(tick, k.get("neck", UNKEYED["neck"])))
+    # The hips turn last, about the upright through them, and carry all the rest round.
+    swing("pelvis", -m * yaw)
+    turn("jaw", rig.pose.bones["jaw"].matrix.to_3x3() @ X, at(tick, k.get("jaw", UNKEYED["jaw"])))
+    right, up, down = at(tick, k["aim"])
+    aim(m * right, m * up, down)
+    for foot, side in (("near", "l" if m > 0 else "r"), ("far", "r" if m > 0 else "l")):
+        step(side, stance, m, *at(tick, k.get(foot, UNKEYED[foot])))
+
+
+# Which values of each track change sign in the mirror.
+FLIP = {"hips": (-1, 1, 1, 1, -1, -1), "chest": (1, -1, -1), "tail": (-1, 1), "aim": (-1, -1, 1), "near": (-1, 1, 1, 1, -1, -1),
+        "far": (-1, 1, 1, 1, -1, -1)}
+
+
+def carried(prev, join, keys):
+    """The tracks of a clip that starts in the mirror of the pose a clip with tracks `prev` has on tick `join`, and
+    goes on by `keys`, which start after tick 0. The near and far feet change places."""
+    out = {}
+    for name in set(prev) | set(keys) | set(UNKEYED):
+        before = prev.get({"near": "far", "far": "near"}.get(name, name), UNKEYED.get(name))
+        flip = FLIP.get(name)
+
+        def was(tick, before=before, flip=flip):
+            v = at(tick + join, before)
+            return tuple(a * s for a, s in zip(v, flip)) if flip else v
+
+        def track_on(tick, was=was, rest=[(0, was(0), smooth)] + keys.get(name, [])):
+            return was(tick) if tick <= 0 else track(tick, rest)
+
+        out[name] = track_on
+    return out
+
+
+def linear(u):
+    return u
+
+
+# The idle's aim for the blade out the other side.
+OTHER_AIM = (-IDLE_AIM[0], -IDLE_AIM[1], IDLE_AIM[2])
+REST6, REST3, REST2 = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0)
+FOOT = (0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+def sword_idle(tick, m):
+    """The idle with the sword: the weight sways from foot to foot once a loop, the tail after it, and the head drifts."""
+    phase = TAU * tick / IDLE_FRAMES
+    sway, drift = math.sin(phase), math.sin(2 * phase)
+    wield(tick, m, {"hips": (0.035 * sway, 0.0, 0.0, 0.0, 0.8 * sway, 0.6 * sway), "chest": (0.0, -0.8 * sway, 0.4 * sway),
+                    "tail": lambda t: (2.0 * math.sin(TAU * t / IDLE_FRAMES), 0.0),
+                    "aim": (IDLE_AIM[0] + 1.5 * drift, IDLE_AIM[1] + 0.8 * sway, IDLE_AIM[2] + 0.6 * drift)})
+
+
+# The first slice: a diagonal cut from high on the near side to low on the far side. It coils with the blade raised out
+# the near side and the chest wound back; whips the head across as the hips turn and the far foot steps through; and
+# holds low. Then the head swings back under the sword as it turns over, and the body settles.
+SLICE_1 = {
+    "aim": [(0, IDLE_AIM, smooth), (3, (24.0, 13.0, 4.0), smooth), (6.5, (-12.0, 38.0, -6.0), smooth),
+            (12, (108.0, -16.0, 20.0), smooth), (14, (110.0, -17.0, 20.0), eased_out), (16, (110.0, -17.0, 20.0), smooth),
+            (22, OTHER_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (3, (-0.1, -0.05, -0.04, 0, -3, 0), smooth), (7, (-0.3, -0.3, -0.1, -4, -14, -4), smooth),
+             (12, (0.3, 0.68, -0.24, 4, 24, 4), smooth), (14, (0.32, 0.71, -0.26, 4.5, 25, 4), eased_out),
+             (16, (0.32, 0.71, -0.26, 4.5, 25, 4), smooth), (22, (0.14, 0.4, -0.18, 3, 8, 1), smooth), (39, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (7, (-7, -16, -6), smooth), (12, (3, 26, 6), smooth), (14, (3.5, 27, 6), eased_out),
+              (16, (3.5, 27, 6), smooth), (22, (3, -6, 0), smooth), (39, REST3, smooth)],
+    "tail": [(0, REST2, smooth), (7, (4, 1), smooth), (11, (9, 3), smooth), (16, (-10, 5), smooth), (22, (3, 1), smooth),
+             (28, (-1.5, 0), smooth), (39, REST2, smooth)],
+    "neck": [(7, 4, smooth), (12, 6, smooth), (16, 6, smooth), (22, 0, smooth)],
+    "jaw": [(15, 0, smooth), (18, 22, smooth), (20, 22, smooth), (22, 0, smooth)],
+    "far": [(7, FOOT, smooth), (9, (0.15, 0.4, 0.35, 10, 0), smooth), (11, (0.3, 0.8, 0, 0, 0), faster),
+            (24, (0.3, 0.8, 0, 0, 0), smooth), (28, (0.15, 0.4, 0.3, 8, 0), smooth), (32, FOOT, smooth)],
+    "near": [(7, FOOT, smooth), (12, (0, 0, 0, 32, 0), smooth), (22, FOOT, smooth)],
+}
+
+
+def sword_slice_1(tick, m):
+    wield(tick, m, SLICE_1)
+
+
+# The back cut. It starts where the first slice is on its join tick, the blade just caught out the other side. A short
+# coil, then a shallower and faster cut at chest height as the far foot passes the near one.
+SLICE_2 = carried(SLICE_1, 22, {
+    "aim": [(3.5, (6.0, 16.0, -6.0), smooth), (8, (114.0, -9.0, 14.0), smooth), (10, (116.0, -10.0, 14.0), eased_out),
+            (11, (116.0, -10.0, 14.0), smooth), (17, OTHER_AIM, smooth)],
+    "hips": [(4, (-0.25, 0.3, -0.2, 0, -14, -3), smooth), (8, (0.2, 0.95, -0.3, 5, 24, 3), smooth),
+             (10, (0.21, 0.98, -0.31, 5, 25, 3), eased_out), (18, (0.1, 0.7, -0.2, 3, 8, 1), smooth), (35, REST6, smooth)],
+    "chest": [(4, (-4, -12, -4), smooth), (8, (6, 28, 6), smooth), (10, (6, 29, 6), eased_out), (18, (3, -4, 0), smooth),
+              (35, REST3, smooth)],
+    "tail": [(4, (3, 1), smooth), (7, (8, 3), smooth), (12, (-9, 4), smooth), (18, (3, 1), smooth), (24, (-1, 0), smooth),
+             (35, REST2, smooth)],
+    "jaw": [(10, 0, smooth), (13, 22, smooth), (15, 22, smooth), (17, 0, smooth)],
+    "far": [(4, (0, 0, 0, 12, 0), smooth), (6, (0.15, 0.7, 0.3, 10, 0), smooth), (8, (0.3, 1.3, 0, 0, 0), faster),
+            (26, (0.3, 1.3, 0, 0, 0), smooth), (30, (0.15, 0.6, 0.3, 8, 0), smooth), (34, FOOT, smooth)],
+    "near": [(4, (-0.3, 0.8, 0, 0, 0), smooth), (8, (-0.3, 0.8, 0, 16, 0), smooth), (18, (-0.3, 0.8, 0, 0, 0), smooth),
+             (22, (-0.15, 0.4, 0.3, 8, 0), smooth), (26, FOOT, smooth)],
+})
+
+
+def sword_slice_2(tick, m):
+    wield(tick, m, SLICE_2, base=22)
+
+
+# The finisher. It starts where the back cut is on its join tick. It rears with its feet wide and the blade standing over
+# it, hangs there a beat, then drops and lunges: the blade comes down and across into the ground as the far foot stamps.
+# It holds with the tip in the ground, wrenches it free as the sword turns over, and rises slowly.
+FINISH = carried(SLICE_2, 18, {
+    "aim": [(5, (30.0, 40.0, 10.0), smooth), (11, (14.0, 80.0, 20.0), smooth), (14, (15.0, 83.0, 22.0), smooth),
+            (20, (96.0, -10.0, 40.0), faster), (22, (97.0, -10.5, 41.0), eased_out), (27, (97.0, -10.5, 41.0), smooth),
+            (34, OTHER_AIM, smooth)],
+    "hips": [(5, (-0.1, 0.5, 0.0, -4, -6, -1), smooth), (11, (-0.1, 0.35, 0.16, -11, -4, 0), smooth),
+             (15, (-0.1, 0.3, 0.19, -12, -4, 0), smooth), (20, (0.15, 1.0, -0.38, 8, 14, 2), faster),
+             (22, (0.15, 1.03, -0.41, 8.5, 14, 2), eased_out), (27, (0.15, 1.03, -0.41, 8.5, 14, 2), smooth),
+             (34, (0.1, 0.8, -0.3, 5, 5, 0), smooth), (55, REST6, smooth)],
+    "chest": [(5, (-6, 0, 0), smooth), (11, (-16, -4, 0), smooth), (15, (-18, -4, 0), smooth), (20, (14, 16, 4), faster),
+              (22, (15, 16, 4), eased_out), (27, (15, 16, 4), smooth), (34, (6, -2, 0), smooth), (55, REST3, smooth)],
+    "tail": [(5, (0, -2), smooth), (12, (2, -5), smooth), (21, (-6, 6), smooth), (26, (2, 3), smooth), (55, REST2, smooth)],
+    "neck": [(11, 6, smooth), (15, 8, smooth), (20, 0, smooth)],
+    "jaw": [(27, 0, smooth), (30, 22, smooth), (32, 22, smooth), (34, 0, smooth)],
+    "far": [(2, (0.4, 0.8, 0.2, 0, 0), smooth), (5, (0.5, 0.7, 0, 0, 0), smooth), (15, (0.5, 0.7, 0, 0, 0), smooth),
+            (17, (0.5, 1.0, 0.45, 0, 0), smooth), (18, (0.5, 1.3, 0, 0, 0), faster), (37, (0.5, 1.3, 0, 0, 0), smooth),
+            (41, (0.25, 0.65, 0.3, 8, 0), smooth), (45, FOOT, smooth)],
+    "near": [(5, (-0.3, 1.3, 0, 0, 0), smooth), (7, (-0.4, 1.1, 0.2, 0, 0), smooth), (9, (-0.5, 0.9, 0, 0, 0), smooth),
+             (20, (-0.5, 0.9, 0, 18, 0), smooth), (45, (-0.5, 0.9, 0, 0, 0), smooth), (49, (-0.25, 0.45, 0.3, 8, 0), smooth),
+             (53, FOOT, smooth)],
+})
+
+
+def sword_finish(tick, m):
+    wield(tick, m, FINISH, base=40)
+
+
+# The wind-up for the sweep. The far foot goes back and the hips sink; the chest twists away so the blade lies back
+# and low out the near side; the tail curls round against it.
+WOUND_HIPS, WOUND_CHEST, WOUND_AIM, WOUND_TAIL = (-0.1, -0.26, -0.36, 2, -17, -3), (3, -30, -4), (-22.0, -5.0, 6.0), (6, 2)
+WOUND_FAR = (0.1, -0.6, 0, 0, 0)
+WIND = {
+    "aim": [(0, IDLE_AIM, smooth), (5, (30.0, 6.0, 3.0), smooth), (13, (-20.0, -4.0, 6.0), smooth), (17, WOUND_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (5, (0, -0.15, -0.2, 0, -4, 0), smooth), (13, (-0.1, -0.25, -0.34, 2, -16, -3), smooth),
+             (17, WOUND_HIPS, smooth)],
+    "chest": [(0, REST3, smooth), (5, (0, -4, 0), smooth), (13, (3, -28, -4), smooth), (17, WOUND_CHEST, smooth)],
+    "tail": [(0, REST2, smooth), (5, (1, 0), smooth), (13, (5, 2), smooth), (17, WOUND_TAIL, smooth)],
+    "far": [(0, FOOT, smooth), (2, (0, -0.3, 0.25, 6, 0), smooth), (5, WOUND_FAR, smooth)],
+}
+
+
+def sword_wind(tick, m):
+    wield(tick, m, WIND)
+
+
+def sword_wound(tick, m):
+    """The coiled pose, held: it breathes once a turn and trembles five times a second."""
+    breath, tremble = math.sin(TAU * tick / 30), math.sin(TAU * tick / 6)
+    hips, chest, aimed = list(WOUND_HIPS), list(WOUND_CHEST), list(WOUND_AIM)
+    hips[2] += 0.02 * breath
+    chest[0] += 0.8 * breath
+    chest[1] += 0.5 * tremble
+    aimed[0] += 0.4 * tremble
+    wield(tick, m, {"hips": [(0, tuple(hips), smooth)], "chest": [(0, tuple(chest), smooth)], "aim": [(0, tuple(aimed), smooth)],
+                    "tail": [(0, WOUND_TAIL, smooth)], "far": [(0, WOUND_FAR, smooth)]}, base=17 - tick)
+
+
+# The sweep. It drives off the back foot and turns a whole round to the right on two pivot steps, the blade level out
+# ahead of the turn. Then the body brakes facing front, and the head and chest carry the blade across the front once
+# more. It holds wide and low, the sword turns over, and it settles.
+# Degrees the body has turned: 20 a tick from tick 4 to 20.
+SWEEP_TURN = [(0, WOUND_HIPS[4], smooth), (2, -14.0, smooth), (4, 16.0, faster), (20, 336.0, linear), (24, 378.0, eased_out),
+              (31, 378.0, smooth), (39, 366.0, smooth), (53, 360.0, smooth)]
+# Degrees the jaw is turned right of the body.
+SWEEP_HEAD = [(0, WOUND_AIM[0] - WOUND_HIPS[4], smooth), (4, 50.0, smooth), (8, 68.0, smooth), (21, 68.0, smooth),
+              (28, 90.0, smooth), (30, 92.0, eased_out), (32, 92.0, smooth), (39, OTHER_AIM[0] - 366.0 + 360.0, smooth),
+              (53, OTHER_AIM[0], smooth)]
+SWEEP_ROLL = [(0, (WOUND_AIM[1], WOUND_AIM[2]), smooth), (4, (0.0, -10.0), smooth), (21, (0.0, -10.0), smooth),
+              (28, (-2.5, -6.0), smooth), (32, (-2.5, -6.0), smooth), (39, (OTHER_AIM[1], OTHER_AIM[2]), smooth)]
+SWEEP = {
+    "aim": lambda tick: (track(tick, SWEEP_TURN) + track(tick, SWEEP_HEAD), *track(tick, SWEEP_ROLL)),
+    "hips": lambda tick: (*track(tick, [(0, WOUND_HIPS[:4], smooth), (4, (0, 0, -0.42, 7), smooth), (21, (0, 0, -0.42, 7), smooth),
+                                         (28, (0.1, 0.45, -0.46, 7), smooth), (31, (0.1, 0.45, -0.46, 7), smooth),
+                                         (39, (0.05, 0.2, -0.2, 3), smooth), (53, (0, 0, 0, 0), smooth)]),
+                          track(tick, SWEEP_TURN),
+                          track(tick, [(0, WOUND_HIPS[5], smooth), (5, 10.0, smooth), (20, 10.0, smooth), (26, 3.0, smooth),
+                                       (40, 0.0, smooth)])),
+    "chest": [(0, WOUND_CHEST, smooth), (4, (6, 6, 4), smooth), (21, (6, 10, 4), smooth), (28, (7, 24, 6), smooth),
+              (31, (7, 24, 6), smooth), (39, (3, -4, 0), smooth), (53, REST3, smooth)],
+    "tail": [(0, WOUND_TAIL, smooth), (5, (9, 3), smooth), (21, (8, 3), smooth), (27, (-11, 4), smooth), (33, (4, 2), smooth),
+             (40, (-2, 0), smooth), (53, REST2, smooth)],
+    "jaw": [(32, 0, smooth), (34, 22, smooth), (37, 22, smooth), (39, 0, smooth)],
+    "neck": [(21, 0, smooth), (28, 9, smooth), (32, 9, smooth), (39, 0, smooth)],
+    # The near foot plants a step ahead of the turn at tick 7 and sets at 19. The far foot drives, plants at 13 and sets
+    # at 25. A planted foot turns on its ball as the body comes round over it: the sixth number.
+    "near": [(0, FOOT + (0,), smooth), (3, FOOT + (0,), smooth), (5, (0, 0, 0.45, 10, 70, 0), smooth),
+             (7, (0, 0, 0, 0, 140, 0), smooth), (13, (0, 0, 0, 12, 140, 50), smooth), (16, (0, 0, 0.45, 10, 250, 10), smooth),
+             (19, (-0.3, 0, 0, 0, 360, 0), smooth), (40, (-0.3, 0, 0, 0, 360, 0), smooth),
+             (44, (-0.15, 0, 0.25, 0, 360, 0), smooth), (47, (0, 0, 0, 0, 360, 0), smooth)],
+    "far": [(0, WOUND_FAR + (0,), smooth), (3, (0.1, -0.6, 0, 20, 0, 15), smooth), (7, (0.1, -0.6, 0, 28, 0, 60), smooth),
+            (10, (0, -0.2, 0.45, 10, 160, 0), smooth), (13, (0, 0, 0, 0, 260, 0), smooth), (20, (0, 0, 0, 12, 260, 60), smooth),
+            (23, (0.2, 0.25, 0.4, 0, 335, 15), smooth), (25, (0.4, 0.5, 0, 0, 360, 0), smooth),
+            (46, (0.4, 0.5, 0, 0, 360, 0), smooth), (49, (0.2, 0.25, 0.25, 0, 360, 0), smooth), (52, (0, 0, 0, 0, 360, 0), smooth)],
+}
+
+
+def sword_sweep(tick, m):
+    wield(tick, m, SWEEP, base=17)
+
+
+# The toss. It dips, flicks the head up and lets go; the sword turns over in the air while the head swings across
+# beneath it; it catches the sword blade out the other side and dips under its weight.
+TOSS = {
+    "aim": [(0, IDLE_AIM, smooth), (6, (38.0, 2.0, 10.0), smooth), (9, (28.0, 24.0, -8.0), faster), (12, (10.0, 10.0, -14.0), smooth),
+            (16, (-10.0, -4.0, -12.0), smooth), (22, OTHER_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (6, (0, 0, -0.22, 3, 0, 0), smooth), (9, (0, 0.05, 0.1, -3, 0, 0), faster),
+             (16, (0, 0, 0.04, -2, 0, 0), smooth), (22, (0, 0, -0.05, 0, 0, 0), smooth), (24, (0, 0, -0.3, 3, 0, 0), eased_out),
+             (29, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (6, (5, 2, 0), smooth), (9, (-8, 0, 0), faster), (16, (-4, 0, 0), smooth), (22, REST3, smooth),
+              (24, (6, 0, 0), eased_out), (29, REST3, smooth)],
+    "tail": [(0, REST2, smooth), (6, (0, 3), smooth), (10, (0, -4), smooth), (24, (0, 3), smooth), (29, REST2, smooth)],
+    "jaw": [(7, 0, smooth), (9, 25, smooth), (20, 25, smooth), (22, 0, smooth)],
+}
+
+
+def sword_toss(tick, m):
+    wield(tick, m, TOSS)
+
+
+# The guard: bowed and braced, the head tucked to the far side, the blade a level bar across the front with its flat forward.
+GUARD_HIPS, GUARD_CHEST, GUARD_AIM, GUARD_NECK = (0.1, 0.0, -0.28, 0, 10, 0), (3, 14, 0), (6.0, 0.0, 62.0), 16.0
+
+
+def sword_guard(tick, m):
+    hips = list(GUARD_HIPS)
+    hips[2] += 0.015 * math.sin(TAU * tick / 30)
+    wield(tick, m, {"hips": [(0, tuple(hips), smooth)], "chest": [(0, GUARD_CHEST, smooth)], "aim": [(0, GUARD_AIM, smooth)],
+                    "tail": [(0, (0, 2), smooth)], "neck": GUARD_NECK}, base=-tick)
+
+
+# The parry: from the guard, a sharp flick of the bar up and out, held, then back to the guard.
+PARRY = {
+    "aim": [(0, GUARD_AIM, smooth), (2, (0.0, 8.0, 46.0), eased_out), (6, (0.0, 8.0, 46.0), smooth), (19, GUARD_AIM, smooth)],
+    "hips": [(0, GUARD_HIPS, smooth), (2, (0.1, 0.45, -0.12, -2, 10, 0), eased_out), (6, (0.1, 0.45, -0.12, -2, 10, 0), smooth),
+             (19, GUARD_HIPS, smooth)],
+    "chest": [(0, GUARD_CHEST, smooth), (2, (-4, 14, 0), eased_out), (6, (-4, 14, 0), smooth), (19, GUARD_CHEST, smooth)],
+    "tail": [(0, (0, 2), smooth), (3, (0, 6), smooth), (8, (0, 0), smooth), (19, (0, 2), smooth)],
+    "neck": [(0, GUARD_NECK, smooth), (2, 24.0, eased_out), (6, 24.0, smooth), (19, GUARD_NECK, smooth)],
+}
+
+
+def sword_parry(tick, m):
+    wield(tick, m, PARRY, base=-tick)
+
+
+# The recoil from a clash: the blade is knocked back the way it came, the Rex takes a step back and recovers.
+RECOIL = {
+    "aim": [(0, (80.0, -6.0, 20.0), smooth), (3, (4.0, 28.0, 2.0), eased_out), (7, (12.0, 20.0, 4.0), smooth), (19, IDLE_AIM, smooth)],
+    "hips": [(0, (0.15, 0.4, -0.3, 5, 12, 2), smooth), (3, (-0.2, -0.3, -0.05, -6, -8, -3), eased_out),
+             (8, (-0.15, -0.35, -0.15, -2, -5, 0), smooth), (19, REST6, smooth)],
+    "chest": [(0, (6, 18, 0), smooth), (3, (-10, -14, 0), eased_out), (8, (-3, -6, 0), smooth), (19, REST3, smooth)],
+    "tail": [(0, REST2, smooth), (3, (-4, 4), smooth), (8, (3, -2), smooth), (19, REST2, smooth)],
+    "far": [(0, FOOT, smooth), (2, (0, -0.25, 0.25, 0, 0), smooth), (5, (0, -0.5, 0, 0, 0), smooth), (12, (0, -0.5, 0, 0, 0), smooth),
+            (15, (0, -0.25, 0.2, 0, 0), smooth), (18, FOOT, smooth)],
+}
+
+
+def sword_recoil(tick, m):
+    wield(tick, m, RECOIL)
+
+
+# The stagger: the head is thrown back and aside, the near foot slips and plants again, and the Rex hangs low and off
+# balance before it recovers. The rules play its first 30 ticks for a reel, and hold its low pose for a throw.
+STAGGER = {
+    "aim": [(0, IDLE_AIM, smooth), (3, (-6.0, 34.0, -18.0), eased_out), (9, (10.0, 26.0, -8.0), smooth),
+            (15, (52.0, -9.0, 18.0), smooth), (22, (58.0, -10.0, 20.0), smooth), (30, (50.0, -8.0, 16.0), smooth),
+            (44, IDLE_AIM, smooth)],
+    "hips": [(0, REST6, smooth), (3, (0.25, -0.45, 0.05, -10, 8, 6), eased_out), (9, (0.3, -0.6, -0.15, -4, 10, 8), smooth),
+             (15, (0.2, -0.3, -0.5, 8, 6, 4), smooth), (22, (0.15, -0.25, -0.55, 10, 4, -3), smooth),
+             (30, (0.1, -0.2, -0.45, 8, 2, 2), smooth), (44, REST6, smooth)],
+    "chest": [(0, REST3, smooth), (3, (-14, 6, 4), eased_out), (9, (-6, 8, 6), smooth), (15, (12, 6, 3), smooth),
+              (22, (14, 2, -3), smooth), (30, (10, 0, 2), smooth), (44, REST3, smooth)],
+    "tail": [(0, REST2, smooth), (3, (6, -6), smooth), (9, (-8, 4), smooth), (15, (5, 6), smooth), (22, (-4, 3), smooth),
+             (30, (2, 2), smooth), (44, REST2, smooth)],
+    "near": [(4, FOOT, smooth), (7, (-0.5, -0.5, 0.04, 25, 0), smooth), (10, (-0.4, -0.7, 0.3, 0, 0), smooth),
+             (14, (-0.25, -0.45, 0, 0, 0), smooth), (34, (-0.25, -0.45, 0, 0, 0), smooth), (38, (-0.12, -0.2, 0.25, 0, 0), smooth),
+             (42, FOOT, smooth)],
+}
+
+
+def sword_stagger(tick, m):
+    wield(tick, m, STAGGER)
+
+
+def sided(name, last, pose, loop=False):
+    """Lists a sword clip for both sides. `pose` takes the tick and the sign."""
+    for side, m in (("l", 1), ("r", -1)):
+        (LOOPS if loop else SINGLES)[f"{name}_{side}"] = (last, lambda t, m=m: pose(t * last, m))
+
+
 # Clips whose body rests on the ground: lowered after they are written until the skin meets it.
 GROUNDED = {"torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death"}
 LOOPS = {"swim": (38, lambda t: swim(t, False)), "swim_idle": (72, lambda t: swim(t, True)), "fall": (40, fall),
@@ -446,6 +853,19 @@ SINGLES = {"idle_look": (81, idle_look), "idle_scent": (88, idle_scent), "startl
            "turn": (36, turn_in_place), "torpor_in": (58, torpor_in), "torpor_eat": (38, torpor_eat),
            "torpor_out": (72, torpor_out), "death": (66, death),
            "sword_hold": (2, sword_hold), "sword_chop": (CHOP, sword_chop), "sword_spin": (SPIN, sword_spin)}
+# Each sword clip's last tick: one less than its frames in content/creatures/rex-sword.ts. A loop is listed by its frames.
+sided("sword_idle", IDLE_FRAMES, sword_idle, loop=True)
+sided("sword_slice_1", 39, sword_slice_1)
+sided("sword_slice_2", 35, sword_slice_2)
+sided("sword_finish", 55, sword_finish)
+sided("sword_wind", 17, sword_wind)
+sided("sword_wound", 30, sword_wound, loop=True)
+sided("sword_sweep", 53, sword_sweep)
+sided("sword_toss", 29, sword_toss)
+sided("sword_guard", 30, sword_guard, loop=True)
+sided("sword_parry", 19, sword_parry)
+sided("sword_recoil", 19, sword_recoil)
+sided("sword_stagger", 44, sword_stagger)
 
 
 def build():
