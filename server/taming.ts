@@ -114,10 +114,21 @@ export interface Subject {
   torporMax: number;
   load: number;
   capacity: number;
-  /** Melee and speed as multiples of its species' base. `imprint` is 0 to 1. */
+  /** Melee and speed as multiples of its species' base. */
   melee: number;
   speed: number;
+  /**
+   * Its imprinting, 0 to 1, and the name of the survivor it is imprinted on. While young, what it wants next (a WANT_ of
+   * shared/sim/breeding.ts), the food item it names, the tick that is due (0 for none), whether imprinting is being lost
+   * for want of it, and how far a walk has gone, 0 to 1.
+   */
   imprint: number;
+  imprinter: string;
+  want: number;
+  wantItem: number;
+  careAt: number;
+  late: boolean;
+  walked: number;
   mutMat: number;
   mutPat: number;
   /** The parents' names, "" for one unnamed or gone. */
@@ -131,7 +142,7 @@ export interface Subject {
 const NO_STATS = new Uint8Array(STAT_COUNT);
 
 /** Used when no `bred` hook is set. It shows a grown creature. */
-const NO_BREEDING = { mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 };
+const NO_BREEDING = { mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0, imprint: 0, imprinter: "", want: 0, wantItem: 0, careAt: 0, late: false, walked: 0 };
 
 export class Taming {
   readonly limits: TameLimits;
@@ -751,8 +762,6 @@ export class Taming {
       capacity: rec.carryWeight?.[1] ?? 0,
       melee: statOf(world.reg, rec, STAT_MELEE, 1),
       speed: statOf(world.reg, rec, STAT_SPEED, 1),
-      // Imprinting is not built yet.
-      imprint: 0,
       mutMat: g ? g.mutMat : 0,
       mutPat: g ? g.mutPat : 0,
       mother: g ? parent(g.mother) : "",

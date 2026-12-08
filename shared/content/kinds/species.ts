@@ -509,14 +509,17 @@ function wildStatsOf(d: SpeciesDef): readonly number[] {
   return has.length === WILD_STATS.length || has.length === 0 ? WILD_STATS : has;
 }
 
-/** Ta and Tm count only above 0, each times its server multiplier at ARK's default; the tuning scales Ta and Tm from there. */
+/**
+ * Ta and Tm count only above 0, each times its server multiplier at ARK's default; the tuning scales Ta and Tm from there.
+ * Imprinting gives a flyer no speed, as in ARK.
+ */
 function tameTermsOf(d: SpeciesDef): TameTerms {
   const add = new Float64Array(STAT_COUNT), mult = new Float64Array(STAT_COUNT), imprint = new Float64Array(STAT_COUNT);
   STAT_NAMES.forEach((name, s) => {
     const [ta, tm] = d.tameBonus?.[name] ?? [0, 0];
     if (ta > 0) add[s] = ta * (TAMED_ADD[name] ?? 1);
     if (tm > 0) mult[s] = tm * (TAMED_AFFINITY[name] ?? 1);
-    imprint[s] = IMPRINT_GAIN[name] ?? 0;
+    imprint[s] = name === "speed" && d.fly ? 0 : (IMPRINT_GAIN[name] ?? 0);
   });
   return { add, mult, imprint, health: d.tamedHealth ?? 1 };
 }

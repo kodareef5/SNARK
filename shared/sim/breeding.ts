@@ -130,3 +130,21 @@ export function youngHunger(step: number): number {
 export function youngScale(birth: number, span: number, grown: number, tick: number): number {
   return birth + (1 - birth) * maturity(span, grown, tick);
 }
+
+/** What a young creature wants for its care (server/imprint.ts): nothing, a cuddle, a walk behind its carer, or a food it names. */
+export const WANT_NONE = 0;
+export const WANT_CUDDLE = 1;
+export const WANT_WALK = 2;
+export const WANT_FOOD = 3;
+/** ARK's eight hours between a young creature's wants, before BabyCuddleIntervalMultiplier. */
+export const CARE_SECONDS = 8 * 3600;
+/** Metres a young creature must walk behind its carer for a walk. Chosen: ARK publishes none. */
+export const WALK_METRES = 50;
+/** What full imprinting adds to the damage a tame deals and takes off the damage it is dealt, while its imprinter rides it. ARK's. */
+export const IMPRINT_RIDDEN = 0.3;
+
+/** Imprinting one want met adds: 1 over the whole wants that fit in growing up (`span` ticks), or 0 where none fits. */
+export function careShare(span: number, interval: number): number {
+  const wants = Math.floor(span / interval);
+  return wants >= 1 ? 1 / wants : 0;
+}

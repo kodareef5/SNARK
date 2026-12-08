@@ -10,8 +10,8 @@ marked "may change". An **after** event says what has happened, in values, and
 is delivered once a tick, before the commit. The module contract is in
 `server/api/module.ts`.
 
-There are 107 events: 91 raised today, 2 with a place in the code and not
-raised yet, and 14 that wait for a feature.
+There are 107 events: 92 raised today, 2 with a place in the code and not
+raised yet, and 13 that wait for a feature.
 
 The ARK column says what a plugin for ARK's unofficial server API hooks for the
 same purpose. ARK has no event API, so plugins hook the game's own functions.
@@ -148,7 +148,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | `breed.egg` | after | `mother`, `father`, `pid` |  |  | `server/breeding.ts` | wired |
 | `breed.hatch` | after | `pid`, `kind` |  | the baby's creation | `server/breeding.ts` | wired |
 | `breed.grown` | after | `pid` |  |  | `server/breeding.ts` | wired |
-| `imprint` | after | `pid`, `byPid`, `quality` |  | the imprint call | `server/breeding.ts` | planned: imprinting |
+| `imprint` | after | `pid`, `byPid`, `quality` |  | the imprint call | `server/imprint.ts` | wired |
 | `creature.unclaim` | after | `pid`, `team` |  | claim and unclaim | `server/taming.ts` | planned: decay |
 | `carry.allow` | before | `pid`, `byPid` |  | the can-carry question | `server/riding.ts` | planned: flyers |
 
@@ -162,7 +162,7 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **`breed.egg`.** An egg was laid, or a pregnancy began.
 - **`breed.hatch`.** A young one was born.
 - **`breed.grown`.** A young one is grown.
-- **`imprint`.** A young one was cared for.
+- **`imprint`.** A young one was cared for: `quality` is its imprinting after, 0 to 1.
 - **`creature.unclaim`.** A tame stopped being anybody's.
 - **`carry.allow`.** A creature is about to pick a body up.
 
@@ -334,7 +334,6 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 
 ## What waits for a feature
 
-- **Imprinting and baby care.** `imprint`.
 - **Structure limits, platforms, caves, and where building is prevented.** `zone.enter`, `zone.leave`, `limit.hit`.
 - **Decay in finer grain, and of tamed creatures; unclaiming.** `creature.unclaim`.
 - **Offline protection, PvP timers, and hardcore.** `protect.changed`.

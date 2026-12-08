@@ -281,6 +281,24 @@ export interface Subject {
   father: string;
   saddle: number;
   saddleQuality: number;
+  /** Who it is imprinted on, "" for none. */
+  imprinter: string;
+  /** Its care while young (careText in client/core/hud.ts says it). */
+  want: number;
+  wantItem: number;
+  careAt: number;
+  late: boolean;
+  walked: number;
+}
+
+/** A young creature's care as the look at it is told (OWN_OVERHEAD): a WANT_ of shared/sim/breeding.ts and its due tick. Shares are 0 to 1. */
+export interface LookedCare {
+  imprint: number;
+  want: number;
+  wantItem: number;
+  careAt: number;
+  late: boolean;
+  walked: number;
 }
 
 export interface SessionOptions {
@@ -884,13 +902,17 @@ export class ClientSession {
   /**
    * The creature whose inventory is open, or null when the open container is not a creature. Shares are 0 to 1. Its stats
    * follow (OWN_SUBJECT): points per stat in STAT_NAMES order, vitals as current and most, load and capacity in kilograms,
-   * melee and speed as multiples of the base, imprint 0 to 1, and the parents' names ("" for one unnamed or gone).
+   * melee and speed as multiples of the base, imprint 0 to 1, and the parents' names ("" for one unnamed or gone). Then who
+   * it is imprinted on and, while young, its want.
    */
   subject: Subject | null = null;
   /** The creature the survivor rides (OWN_RIDE), or null. Shares are 0 to 1; `xp` is the share of its level. */
   mount: { name: string; level: number; xp: number; health: number; food: number; weight: number } | null = null;
-  /** What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it tells nothing. */
-  looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string } | null = null;
+  /**
+   * What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it
+   * tells nothing. `care` is a young one's, told to its tribe, or null.
+   */
+  looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string; care: LookedCare | null } | null = null;
   inventory: Inventory | null = null;
   open: { name: string; inventory: Inventory; takeOnly: boolean; kind?: number } | null = null;
   /** The tames kept in the soul balls of the own inventory and of the open box, by slot (OWN_KEPT). */
@@ -2430,6 +2452,7 @@ export class ClientSession {
             foodNow: r.f32(), foodMax: r.f32(), torporNow: r.f32(), torporMax: r.f32(), load: r.f32(), capacity: r.f32(),
             melee: r.u16() / 1000, speed: r.u16() / 1000, imprint: r.u8() / 100, mutMat: r.u16(), mutPat: r.u16(),
             mother: r.string(MAX_NAME_BYTES * 3), father: r.string(MAX_NAME_BYTES * 3), saddle: r.u16(), saddleQuality: r.u8(),
+            imprinter: r.string(MAX_NAME_BYTES * 3), want: r.u8(), wantItem: r.u16(), careAt: r.u32(), late: r.bool(), walked: r.bits(10) / 1000,
           };
           if (!r.overflow) s.subject = next;
         }
@@ -2458,7 +2481,13 @@ export class ClientSession {
           const te = tamed ? r.bits(10) / 1000 : -1;
           const mating = share();
           const tribe = r.bool() ? r.string(MAX_NAME_BYTES * 3) : "";
-          if (!r.overflow) s.looked = { id, health, food, torpor, taming, te, mating, tribe };
+          let care: LookedCare | null = null;
+          if (r.bool()) {
+            const imprint = r.bits(10) / 1000;
+            const want = r.bits(2);
+            care = want === 0 ? { imprint, want, wantItem: 0, careAt: 0, late: false, walked: 0 } : { imprint, want, wantItem: r.u16(), careAt: r.u32(), late: r.bool(), walked: r.bits(10) / 1000 };
+          }
+          if (!r.overflow) s.looked = { id, health, food, torpor, taming, te, mating, tribe, care };
         }
       },
     });

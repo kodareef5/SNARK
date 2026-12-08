@@ -6,7 +6,7 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
-import { STAGES, growthStep, maturity, stageOf, youngScale } from "../../shared/sim/breeding.ts";
+import { STAGES, WANT_CUDDLE, WANT_FOOD, WANT_NONE, WANT_WALK, growthStep, maturity, stageOf, youngScale } from "../../shared/sim/breeding.ts";
 import { sortU32 } from "../../shared/sort.ts";
 import { HIT_NONE, castWorld, lookDirection, rayBox, rayHit } from "../../shared/world/ray.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -212,8 +212,35 @@ function describe(m: OverheadModel, session: ClientSession, remote: RemoteSample
   addBar(m, BAR_FOOD, told.food);
   addBar(m, BAR_TORPOR, told.torpor);
   addBar(m, BAR_TAMING, told.taming);
+  if (told.care && told.care.imprint > 0) m.line += `  imprint ${pct(told.care.imprint)}`;
   if (told.te >= 0) m.note = `${pct(told.te)} effective`;
   else if (told.mating >= 0) m.note = `mating ${pct(told.mating)}`;
+  else if (told.care) m.note = careText(reg, told.care, remote.tick);
+}
+
+/** What a want of care asks for: "a cuddle", "a walk", or the food's name. */
+export function wantWords(reg: Registry, want: number, item: number): string {
+  if (want === WANT_CUDDLE) return "a cuddle";
+  if (want === WANT_WALK) return "a walk";
+  const def = want === WANT_FOOD ? reg.defs[item] : null;
+  if (!def) return "care";
+  return "label" in def && def.label ? def.label : def.id.slice(def.id.indexOf(":") + 1).replaceAll("_", " ");
+}
+
+/**
+ * A young creature's want as its mark says it at server tick `tick`: "Wants care in 3:12:05 (a cuddle)" until it is due,
+ * then "Wants a cuddle now", how far a walk has gone, or that imprinting is being lost. "" for no want.
+ */
+export function careText(reg: Registry, care: { want: number; wantItem: number; careAt: number; late: boolean; walked: number }, tick: number): string {
+  if (care.want === WANT_NONE) return "";
+  const what = wantWords(reg, care.want, care.wantItem);
+  const left = Math.ceil((care.careAt - tick) / TICK_RATE);
+  if (left > 0) {
+    const two = (n: number): string => String(n).padStart(2, "0");
+    return `Wants care in ${Math.floor(left / 3600)}:${two(Math.floor(left / 60) % 60)}:${two(left % 60)} (${what})`;
+  }
+  if (care.want === WANT_WALK) return `Wants a walk: ${pct(care.walked)} done`;
+  return care.late ? `Wants ${what}, losing imprint` : `Wants ${what} now`;
 }
 
 /**

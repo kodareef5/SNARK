@@ -53,6 +53,7 @@ const GAME = `[/script/shootergame.shootergamemode]
 EggHatchSpeedMultiplier=25
 MatingIntervalMultiplier=0.1
 BabyCuddleIntervalMultiplier=0.1
+LayEggIntervalMultiplier=0.1
 PerLevelStatsMultiplier_DinoTamed[0]=0.4
 PerLevelStatsMultiplier_DinoTamed[99]=1
 PerLevelStatsMultiplier_Player=2
@@ -89,14 +90,15 @@ test("the two files are read as ARK's are: each key in its own section of its ow
     ["MaxPlayers", gusAt("MaxPlayers")],
     ["EggHatchSpeedMultiplier", gameAt("EggHatch")],
     ["MatingIntervalMultiplier", gameAt("MatingInterval")],
+    ["BabyCuddleIntervalMultiplier", gameAt("BabyCuddle")],
     ["PerLevelStatsMultiplier_DinoTamed", gameAt("PerLevelStatsMultiplier_DinoTamed[0]")],
     ["OverridePlayerLevelEngramPoints", gameAt("OverridePlayerLevelEngramPoints")],
     ["PreventDinoTameClassNames", gameAt("PreventDinoTame")],
     ["OverrideNamedEngramEntries", gameAt("OverrideNamedEngramEntries")],
   ]);
   // A setting that waits for a feature is still read, checked and held.
-  expect([rules.num("XPMultiplier"), rules.on("serverPVE"), rules.text("ServerAdminPassword"), rules.num("DinoCountMultiplier"), rules.num("MaxTamedDinos"), rules.text("SessionName"), rules.num("Port"), rules.text("Message"), rules.num("Duration"), rules.num("MaxPlayers"), rules.num("BabyCuddleIntervalMultiplier")]).toEqual([2.5, true, "hunter2", 2, 5000, "The Proving Ground", 9000, "Welcome\\nBe kind", 30, 40, 0.1]);
-  expect(report.waiting.map((w) => w.row.name)).toEqual(["BabyCuddleIntervalMultiplier"]);
+  expect([rules.num("XPMultiplier"), rules.on("serverPVE"), rules.text("ServerAdminPassword"), rules.num("DinoCountMultiplier"), rules.num("MaxTamedDinos"), rules.text("SessionName"), rules.num("Port"), rules.text("Message"), rules.num("Duration"), rules.num("MaxPlayers"), rules.num("LayEggIntervalMultiplier")]).toEqual([2.5, true, "hunter2", 2, 5000, "The Proving Ground", 9000, "Welcome\\nBe kind", 30, 40, 0.1]);
+  expect(report.waiting.map((w) => w.row.name)).toEqual(["LayEggIntervalMultiplier"]);
   expect(report.nothing.map((x) => x.row.name)).toEqual(["ActiveMods"]);
   // An indexed setting changes only at its index. The 0.17 at index 8 is ARK's default.
   expect(rules.indexed("PerLevelStatsMultiplier_DinoTamed")).toEqual([0.4, 1, 1, 1, 1, 1, 1, 1, 0.17, 1, 1, 1]);
@@ -114,10 +116,10 @@ test("the two files are read as ARK's are: each key in its own section of its ow
     ["TamingSpeedMultiplier", gameAt("TamingSpeed"), "belongs in GameUserSettings.ini [ServerSettings]"],
   ]);
   const lines = formatReport(report, rules);
-  expect(lines[0]).toBe("settings: 17 applied, 1 not yet effective, 1 of no meaning here, 2 unknown, 7 refused");
+  expect(lines[0]).toBe("settings: 18 applied, 1 not yet effective, 1 of no meaning here, 2 unknown, 7 refused");
   expect(lines).toContain(`  applied   ServerAdminPassword=****  (${gusAt("ServerAdminPassword")})`);
   expect(lines).toContain(`  applied   TamingSpeedMultiplier=3  (${gusAt("TamingSpeedMultiplier=3")})`);
-  expect(lines).toContain(`  not yet   BabyCuddleIntervalMultiplier  (${gameAt("BabyCuddle")}): waits for: imprinting and baby care`);
+  expect(lines).toContain(`  not yet   LayEggIntervalMultiplier  (${gameAt("LayEgg")}): waits for: passive taming, mate boost, unfertilised eggs, and the clamp on taming effectiveness`);
   expect(lines).toContain(`  no use    ActiveMods  (${gusAt("ActiveMods")}): ARK's mods`);
   expect(lines).toContain(`  unknown   Gravity  (${gusAt("Gravity")})`);
   expect(lines).toContain(`  refused   a line  (${gameAt("this line")}): not a Key=Value line`);
@@ -224,7 +226,7 @@ test("ARK's single-player settings are its own fixed factors on top of what the 
   expect([r.num("TamingSpeedMultiplier"), r.num("EggHatchSpeedMultiplier"), r.num("BabyMatureSpeedMultiplier"), near(r.num("MatingIntervalMultiplier"))]).toEqual([10, 9, 35, 0.075]);
   // A tame's health per level is 2.125 times ARK's 0.2 and its melee 2.3529 times ARK's 0.17. The stat the file set stays as set.
   expect(r.indexed("PerLevelStatsMultiplier_DinoTamed").map(near)).toEqual([0.425, 3, 1, 1, 1, 1, 1, 1, 0.4, 1, 1, 1]);
-  // Corpses last six times as long. Factors that wait for a feature are held too.
+  // Corpses last six times as long, and the young want care more often. Factors that wait for a feature are held too.
   expect([r.num("UseCorpseLifeSpanMultiplier"), r.num("BabyCuddleIntervalMultiplier"), r.num("CropGrowthSpeedMultiplier"), near(r.indexed("PerLevelStatsMultiplier_DinoTamed_Add")[0]!)]).toEqual([6, 0.17, 4, 0.5]);
   // The factors do not change where a value is reported to come from.
   const lines = formatReport(made.report, r);

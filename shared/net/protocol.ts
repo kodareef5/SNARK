@@ -820,13 +820,19 @@ export const OWN_VOICE = ownKind();
  * in STAT_NAMES order wild, mutated and spent points (u8 each); current and maximum health, stamina, oxygen, food and torpor
  * (f32 each); load and carrying capacity in kilograms (f32 each); melee and speed (thousandths of the base, u16 each);
  * imprint u8 (percent); maternal and paternal mutations (u16 each); the mother's and the father's names (strings, empty
- * for one unnamed or gone); its saddle's item index u16 (0 for none) and the saddle's quality u8.
+ * for one unnamed or gone); its saddle's item index u16 (0 for none) and the saddle's quality u8. Then imprinting: the
+ * name of the survivor it is imprinted on (string, empty for none), what it wants u8 (a WANT_ of shared/sim/breeding.ts),
+ * the item it wants u16 (0 for none), the tick that is due u32 (0 for none), imprinting being lost for want of it 1 bit,
+ * and how far a walk has gone (thousandths, 10 bits).
  */
 export const OWN_SUBJECT = ownKind();
 /**
  * The creature the survivor looks at (server/overhead.ts): present 1 bit, then entity index u32, and each only where the viewer
  * is told it: health, food and torpor as shares (1 bit, then thousandths in 10 bits each), taming 1 bit then its progress and
- * effectiveness (10 bits each), its pair's mating progress (1 bit, 10 bits), its tribe's name (1 bit, string).
+ * effectiveness (10 bits each), its pair's mating progress (1 bit, 10 bits), its tribe's name (1 bit, string). Then a young
+ * one's care, to its tribe (1 bit): imprinting (thousandths, 10 bits), what it wants 2 bits (a WANT_ of
+ * shared/sim/breeding.ts), and for a want, the item u16 (0 for none), the tick it is due u32, imprinting being lost for want
+ * of it 1 bit, and how far a walk has gone (10 bits).
  */
 export const OWN_OVERHEAD = ownKind();
 /**

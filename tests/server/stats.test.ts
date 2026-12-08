@@ -4,11 +4,13 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { IMPRINT } from "../../server/imprint.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { ARK_STATS, MAP_DIFFICULTY, difficultyOf, wildLevel } from "../../server/settings/tune.ts";
 import { STAT_FOOD, STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_SPEED, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
+import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
 import { Genome, STAT_COUNT, STAT_NAMES, TAMED_ADD, TAMED_AFFINITY, TAMED_GAIN, WILD_STATS, breed, rollWild, type StatName } from "../../shared/sim/genome.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -220,6 +222,63 @@ test("setwild sets wild points on your own tame and refreshes its body", () => {
   ]);
   look(h, ada, h.host.records.entOf.get(wild.pid)!);
   expect(h.say(ada, "setwild health 40")).toEqual(["it is not yours"]);
+  h.host.shutdown();
+});
+
+test("imprinting adds a fifth of a tame's base in the stats ARK lets it, but no speed to a flyer; its setting scales that", () => {
+  // V = (B x (1 + Lw x Iw) x TBHM x (1 + IB x 0.2 x IBM) + Ta x TaM) x (1 + TE x Tm x TmM) x (1 + Ld x Id).
+  const near = (v: number): number => Math.round(v * 1000) / 1000;
+  const imprint = (h: Harness, r: EntityRecord, q: number): void => {
+    r.own(IMPRINT).quality = q;
+    h.host.refreshBody(r);
+  };
+  const para = served();
+  const others = (): number[] => [STAT_STAMINA, STAT_OXYGEN, STAT_SPEED].map((s) => para.stat(para.tame, s));
+  const was = others();
+  imprint(para.h, para.tame, 1);
+  expect(near(para.stat(para.tame, STAT_HEALTH))).toBe(near((200 * 1.2 + 0.5 * 0.14) * 1.54));
+  expect(para.tame.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(para.stat(para.tame, STAT_HEALTH), 3);
+  const now = others();
+  expect(now.slice(0, 2)).toEqual(was.slice(0, 2));
+  expect(now[2]).toBeGreaterThan(was[2]!);
+  // A pteranodon tamed at 50% gains health but keeps its speed of 1.35.
+  const ptera = served([], "pteranodon", 0.5);
+  imprint(ptera.h, ptera.tame, 1);
+  expect([ptera.stat(ptera.tame, STAT_SPEED), near(ptera.stat(ptera.tame, STAT_HEALTH))]).toEqual([1.35, near((210 * 0.9 * 1.2 + 0.5 * 0.14) * (1 + 10 * 0.03))]);
+  expect(ptera.h.world.ents.speedQ[ptera.h.host.records.entOf.get(ptera.tame.pid)!]).toBe(1350);
+  // Twice the scale, half the imprinting: the same health as full imprinting at 1.
+  const doubled = served(["BabyImprintingStatScaleMultiplier=2"]);
+  imprint(doubled.h, doubled.tame, 0.5);
+  expect(near(doubled.stat(doubled.tame, STAT_HEALTH))).toBe(near((200 * 1.2 + 0.5 * 0.14) * 1.54));
+  for (const s of [para, ptera, doubled]) s.h.host.shutdown();
+});
+
+test("a tame its imprinter rides deals 30% more damage and takes 30% less at full imprinting, unless the server turns it off", () => {
+  const { h, ada, me, tame } = served();
+  const c = h.client(ada)!;
+  const e = h.host.records.entOf.get(tame.pid)!;
+  h.host.creatures.mind.stay(e, 0xffffffff);
+  tame.saddle = id("saddle_parasaur");
+  Object.assign(tame.own(IMPRINT), { quality: 1, by: me.pid });
+  h.host.refreshBody(tame);
+  h.say(ada, "enablecheats");
+  h.say(ada, `tp ${h.world.ents.x[e]!.toFixed(3)} ${(h.world.ents.z[e]! - 3).toFixed(3)}`);
+  h.run(300);
+  const combat = h.host.combat;
+  const mods = (): number[] => [combat.damageModifier!(tame), combat.resistanceModifier!(tame)];
+  const plain = mods();
+  expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);
+  h.run(500);
+  expect(h.host.riding.riderOf(e)).toBe(me);
+  expect(mods()).toEqual([plain[0]! * 1.3, plain[1]! * 0.7]);
+  // Half imprinted, half the bonus; imprinted by someone else, none.
+  tame.own(IMPRINT).quality = 0.5;
+  expect(mods()).toEqual([plain[0]! * 1.15, plain[1]! * 0.85]);
+  tame.own(IMPRINT).by = me.pid + 1;
+  expect(mods()).toEqual(plain);
+  tame.own(IMPRINT).by = me.pid;
+  expect(h.host.setSetting("DisableImprintDinoBuff", "true")).toBe("");
+  expect(mods()).toEqual(plain);
   h.host.shutdown();
 });
 
