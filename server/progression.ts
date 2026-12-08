@@ -22,6 +22,8 @@ import type { ServerWorld } from "./world.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 
 const MAX_JOBS = 8;
+/** A job that hand crafts join holds at most this many units, the most one CMD_CRAFT asks for. */
+const MAX_JOIN = 100;
 const STAT_CRAFTING = STAT_NAMES.indexOf("crafting");
 
 /** Sources of experience. XP_GIVEN (a cheat) is not multiplied by any rule. */
@@ -218,12 +220,36 @@ export class Progression {
     return RESULT_OK;
   }
 
-  /** Made in the hands, from the survivor's own inventory. An item made at a station is refused. The first unit starts at once if nothing else is being made. */
+  /**
+   * Made in the hands, from the survivor's own inventory. An item made at a station is refused. The first unit starts at
+   * once if nothing else is being made. A count of 0 takes back the units of `item` queued in the hands and not yet begun.
+   */
   craft(rec: EntityRecord, item: number, count: number): number {
+    if (count === 0) return this.takeBack(rec, item);
     const craft = this.craftOf(item);
     if (!craft || !(count >= 1 && count <= 100)) return RESULT_INVALID;
     if (this.world.reg.craftAt[item] !== 0) return RESULT_DENIED;
     return this.queue(rec, rec, craft, item, count);
+  }
+
+  /** Takes back the units of `item` queued in the hands and not yet begun. Nothing is refunded: a unit's ingredients burn as it starts. */
+  private takeBack(rec: EntityRecord, item: number): number {
+    const jobs = rec.jobs, first = jobs[0];
+    let taken = 0;
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const job = jobs[i]!;
+      if (job.item !== item) continue;
+      const begun = i === 0 && (job.doneAt !== 0 || job.rest !== undefined) ? 1 : 0;
+      taken += job.left - begun;
+      if (begun) job.left = 1;
+      else jobs.splice(i, 1);
+    }
+    if (taken === 0) return RESULT_INVALID;
+    rec.progVersion++;
+    this.records.dirty.add(rec.pid);
+    // Where the first job went, the next starts now.
+    if (jobs[0] !== first) this.start(rec);
+    return RESULT_OK;
   }
 
   /**
@@ -272,7 +298,10 @@ export class Progression {
       this.onNotice?.(by.pid, "It needs fuel and must be on.");
       return RESULT_SHORT;
     }
-    if (on.jobs.length >= MAX_JOBS) return RESULT_FULL;
+    // A hand craft of what the last job makes joins it, so quick repeats do not fill the queue.
+    const last = on.jobs.at(-1);
+    const room = on === by && bp < 0 && last && last.item === item && last.bp === undefined && last.by === undefined ? MAX_JOIN - last.left : 0;
+    if (on.jobs.length >= MAX_JOBS && room <= 0) return RESULT_FULL;
     if (on.jobs.length === 0 && !this.canStart(on, craft, item, bp)) {
       const lacks = this.lacking(on, craft, bp);
       if (lacks) this.onNotice?.(by.pid, on === by ? `You need ${lacks} to make ${this.made(item)}.` : `It needs ${lacks} to make ${this.made(item)}.`);
@@ -283,6 +312,15 @@ export class Progression {
     if (this.bus.before(CRAFT_START, asked) !== "") return RESULT_DENIED;
     count = Math.floor(Number(asked.count));
     if (!(count >= 1 && count <= 100)) return RESULT_DENIED;
+    if (room > 0) {
+      const joined = Math.min(count, room);
+      last!.left += joined;
+      count -= joined;
+      on.progVersion++;
+      this.records.dirty.add(on.pid);
+      // What does not fit the last job is a job of its own, where the queue has room for one.
+      if (count === 0 || on.jobs.length >= MAX_JOBS) return RESULT_OK;
+    }
     const job: Job = on === by ? { item, left: count, doneAt: 0 } : { item, left: count, doneAt: 0, by: by.pid };
     if (bp >= 0) job.bp = bp;
     on.jobs.push(job);

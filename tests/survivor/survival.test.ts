@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
 import { SWING_TICKS } from "../../shared/sim/weapon.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { BOX_OPEN, BOX_SELF, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_USE, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_USE, RESULT_FULL, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_USE, MODE_SWIM } from "../../shared/sim/character.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
@@ -13,6 +13,7 @@ import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
 import { PROVING_POOL } from "../../shared/world/proving.ts";
 import { nodesOf, standFacing, swing, takeInHand } from "../fixtures/gather.ts";
 import { Harness } from "../fixtures/net.ts";
+import { camp, count, id as itemId, record, send, until } from "../kit/kit.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-life-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -191,4 +192,41 @@ test("a survivor gathers, crafts, eats, levels up, learns, swims, drowns, dies, 
   // The survivor, and its old body until it decays.
   expect(h2.host.records.byPid.size).toBe(2);
   h2.host.shutdown();
+});
+
+test("repeat hand crafts join the last job; count 0 takes back units not begun", () => {
+  const { h, ada } = camp({ items: { flint: 20, wood: 20, stone: 20, thatch: 100 } });
+  const torch = itemId("torch"), pick = itemId("pick");
+  const craft = (item: number, n: number): number => send(h, ada, CMD_CRAFT, (w) => (w.u16(item), w.u8(n)));
+  const jobs = (): number[][] => record(h, ada).jobs.map((j) => [j.item, j.left]);
+  expect(send(h, ada, CMD_LEARN, (w) => w.u16(itemId("engram-torch")))).toBe(RESULT_OK);
+  expect(send(h, ada, CMD_LEARN, (w) => w.u16(itemId("engram-pick")))).toBe(RESULT_OK);
+
+  // Nine taps, one more than the queue's eight jobs, make one job. The first unit started and burnt its flint.
+  for (let i = 0; i < 9; i++) expect(craft(torch, 1)).toBe(RESULT_OK);
+  expect(jobs()).toEqual([[torch, 9]]);
+  expect(count(h, ada, "flint")).toBe(19);
+  // Only the last job is joined, and only up to 100 units.
+  expect(craft(pick, 1)).toBe(RESULT_OK);
+  expect(craft(torch, 2)).toBe(RESULT_OK);
+  expect(craft(torch, 99)).toBe(RESULT_OK);
+  expect(jobs()).toEqual([[torch, 9], [pick, 1], [torch, 100], [torch, 1]]);
+
+  // Count 0 takes back every torch not begun and keeps the one under way. Nothing was spent on them, so nothing comes back.
+  expect(craft(torch, 0)).toBe(RESULT_OK);
+  expect(jobs()).toEqual([[torch, 1], [pick, 1]]);
+  expect(count(h, ada, "flint")).toBe(19);
+  expect(craft(pick, 0)).toBe(RESULT_OK);
+  expect(craft(pick, 0)).toBe(RESULT_INVALID);
+  expect(until(h, () => count(h, ada, "torch") === 1)).toBe(true);
+  expect([jobs(), count(h, ada, "pick"), count(h, ada, "flint")]).toEqual([[], 0, 19]);
+  h.run(200);
+  expect(ada.progress.jobs).toEqual([]);
+
+  // A full queue still joins its last job, and refuses any other item.
+  for (let i = 0; i < 8; i++) expect(craft(i % 2 === 0 ? torch : pick, 1)).toBe(RESULT_OK);
+  expect(craft(torch, 1)).toBe(RESULT_FULL);
+  expect(craft(pick, 1)).toBe(RESULT_OK);
+  expect(jobs().at(-1)).toEqual([pick, 2]);
+  expect(h.host.items.audit()).toEqual([]);
 });

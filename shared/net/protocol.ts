@@ -395,7 +395,10 @@ export const CMD_RESPAWN = command();
 export const CMD_SPEND = command();
 /** Engram content index u16. */
 export const CMD_LEARN = command();
-/** Recipe content index u16, count u8. */
+/**
+ * Recipe content index u16, count u8: 1 to 100 queues that many in the hands, joined to the last job if it makes the same;
+ * 0 takes back the units of it queued in the hands and not yet begun.
+ */
 export const CMD_CRAFT = command();
 
 /** A look, 72 bytes (shared/anim/look.ts). Accepted only in SESSION_CREATING. */
