@@ -233,7 +233,9 @@ export class TileGrid {
       inner = w - 2 * pad,
       left = x + pad;
     const list = this.found(reg, tiles);
-    if (!tiles.some((t) => t.what === this.chosen)) this.chosen = (tiles.find((t) => t.state === TILE_OPEN) ?? tiles[0])?.what ?? -1;
+    // The choice stays among what the search finds: the first that can be learned or made, else the first.
+    const pool = list.length ? list : tiles;
+    if (!pool.some((t) => t.what === this.chosen)) this.chosen = (pool.find((t) => t.state === (this.recipes ? TILE_DONE : TILE_OPEN)) ?? pool[0])?.what ?? -1;
     const shown = tiles.find((t) => t.what === this.hovered) ?? tiles.find((t) => t.what === this.chosen) ?? null;
     // The head's height: its title and level, the points and the search, then the details, which a recipe's inputs lengthen.
     const wide = inner >= 460 * u,

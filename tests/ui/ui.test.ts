@@ -889,6 +889,8 @@ test("the engram grid answers to a search, the arrows, Enter and E; the recipe g
   build();
   expect(tiles().length).toBeGreaterThan(0);
   expect(tiles().every((n) => n.label.toLowerCase().includes("hatchet"))).toBe(true);
+  // The choice moves to a tile the search finds.
+  expect(tiles().some((n) => engrams[(n.key - KEY_CHAR_ENGRAM) / 4] === screen.engrams.chosen)).toBe(true);
   // Down leaves the search for the chosen tile, and Enter learns it.
   press("ArrowDown");
   expect(screen.keyboard()).toBe(false);
