@@ -7,7 +7,7 @@ import { GAIN_LEAST, GAIN_MS, KEY_LEVEL, LEVEL, gainText, levelTable } from "../
 import { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
 import { CharacterScreen, KEY_CHAR_POINTS, KEY_CHAR_TITLE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_STATS } from "../../client/core/ui/character.ts";
-import { SHEET_CHAR, SHEET_PLUS } from "../../client/core/ui/stat-sheet.ts";
+import { SHEET_CHAR, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
 import { K_BAR, K_TEXT, UiFrame, lineHeight, textWidth, type UiNode } from "../../client/core/ui/nodes.ts";
 import { S_OXYGEN, S_STAMINA } from "../../client/core/ui/style.ts";
@@ -281,6 +281,17 @@ test("a stat's row says its value as the server has it and the points spent on i
   expect([plus("health"), plus("oxygen"), plus("speed"), plus("torpidity")]).toEqual(["A point into health: +10%", "A point into oxygen: +20%", "A point into speed: +1.5%", undefined]);
   // With no point to spend there is no "+".
   expect(sheet(30, 3, 0).find(SHEET_CHAR + SHEET_PLUS)).toBeNull();
+});
+
+test("on a phone on its side the stat rows come before the figure, so a point needs no scroll", () => {
+  const rowAbove = (height: number, aspect: number): boolean => {
+    const f = new UiFrame();
+    f.begin(aspect);
+    f.unit = height / f.height;
+    new CharacterScreen().draw(f, { ...survivor(30, 3, 2), inventory: { armor: 0, wardrobe: 5, item: [] } } as never, reg);
+    return f.find(SHEET_CHAR + SHEET_PLUS)!.y < f.find(SHEET_CHAR + SHEET_SLOT)!.y;
+  };
+  expect([rowAbove(390, 844 / 390), rowAbove(800, 16 / 10)]).toEqual([true, false]);
 });
 
 test("the + spends a point at once, and spending the last one turns to Engrams", () => {

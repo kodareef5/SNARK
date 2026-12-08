@@ -199,13 +199,13 @@ test("E goes back to the body; R recalls only within reach and in clear sight", 
   expect(recallReaches(full.s, full.r, full.world)).toBe(false);
 });
 
-/** The vitals of `s` filled and drawn, by keys and pad (`touch` false) or by touch. */
-function vitals(s: ClientSession, hud: HudModel, touch: boolean): UiFrame {
+/** The vitals of `s` filled and drawn, by keys and pad (`touch` false) or by touch, in a window of `shape`. */
+function vitals(s: ClientSession, hud: HudModel, touch: boolean, shape?: [number, number]): UiFrame {
   const fill = new HudFill();
   fill.session = s;
   fill.remote = new RemoteSample();
   VITALS.fill!(hud, fill);
-  const f = new UiFrame(), [width, height] = touch ? [844, 390] : [1280, 720], units = canvasHeight(width, height);
+  const f = new UiFrame(), [width, height] = shape ?? (touch ? [844, 390] : [1280, 720]), units = canvasHeight(width, height);
   f.begin(width / height, units);
   f.unit = height / units;
   buildHud(f, hud, undefined, !touch, false, touch ? touchPlan(f, false) : null);
@@ -265,6 +265,13 @@ test("riding, a bar after the vitals names the mount and its level and shows its
     // It stands after the row and inside the window.
     expect(bar(0).x).toBeGreaterThan(f.find(KEY_VITAL + 3)!.x);
     expect(bar(3).x + bar(3).w).toBeLessThanOrEqual(f.width - f.right);
+    // On desktop it stops short of the compass in the middle.
+    if (!touch) expect(bar(3).x + bar(3).w).toBeLessThan(f.width / 2 - 103);
+    // A narrow window by keys has no room beside the row: the bar stands under it.
+    if (!touch) {
+      f = vitals(s, hud, false, [390, 844]);
+      expect([bar(0).y > f.find(KEY_VITAL + 1)!.y + 20, bar(3).x + bar(3).w <= f.width - f.right]).toEqual([true, true]);
+    }
     // On foot, or playing the tame as its body, there is none.
     s.mount = null;
     f = vitals(s, hud, touch);

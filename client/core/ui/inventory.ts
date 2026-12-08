@@ -828,7 +828,8 @@ export class InventoryScreen implements Screen {
     const room = usable - 2 * (usable < 640 ? 12 : Math.min(80, usable * .04)) - 24;
     if (room < 1020) return null;
     if (three && room >= 1700) {
-      const pack = Math.max(600, Math.min(652, room * .36)), side = Math.min(620, (room - pack - 24) * .52);
+      // The pack keeps its whole width: its inspector's buttons crowd under 652 px.
+      const pack = 652, side = Math.min(620, (room - pack - 24) * .52);
       return { pack, side, mid: Math.min(560, room - pack - side - 24) };
     }
     const pack = Math.max(600, Math.min(652, room * .51));

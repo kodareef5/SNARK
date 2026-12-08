@@ -3,7 +3,7 @@
 import { JET_CAPACITY, MF_LADEN, STAMINA_UNITS } from "../../../shared/sim/character.ts";
 import { SUIT_STEP_DEFAULT } from "../../../shared/sim/suit-params.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../../../shared/sim/vitals.ts";
-import { K_BUTTON, K_PANEL, lineHeight, textWidth, type UiFrame } from "../ui/nodes.ts";
+import { K_BUTTON, K_PANEL, fitText, lineHeight, textWidth, type UiFrame } from "../ui/nodes.ts";
 import { S_HUD_HIT, S_HUD_COUNT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_WARNING, S_WARNING_LEFT } from "../ui/style.ts";
 import { filledVital } from "../ui/vitals.ts";
 import { kilograms } from "../ui/item-words.ts";
@@ -195,33 +195,43 @@ export const VITALS: HudWidget<VitalsModel> = {
       f.text(KEY_OVERWEIGHT, gx + pad, at.mapY + (rowH - lineHeight(S_WARNING_LEFT)) / 2, gw - 2 * pad, S_WARNING_LEFT, words);
       end = gx + gw;
     } else if (over) f.text(KEY_OVERWEIGHT, x0, y + size + 7 + (show ? 12 : 0), rowW - 12, S_WARNING_LEFT, words);
-    if (m.mount) mountBar(f, m.mount, end + (touch ? 4 / f.unit : 6), touch ? at.mapY : y - 6, rowH, y, small, size, touch ? at.mapX - 6 / f.unit : x0 + room, !!touch);
+    // On desktop it stops short of the compass's glass, which stands in the middle (client/core/hud/compass.ts).
+    const reach = touch ? at.mapX - 6 / f.unit : options.compass ? Math.min(x0 + room, f.width / 2 - 109) : x0 + room;
+    if (m.mount && !mountBar(f, m.mount, end + (touch ? 4 / f.unit : 6), touch ? at.mapY : y - 6, rowH, y, small, size, reach, !!touch) && !touch) {
+      // With no room beside the row, it stands under it.
+      const gy = y - 6 + rowH + 4;
+      mountBar(f, m.mount, x0 - 6, gy, size + 15, gy + 6, small, size, x0 + room, false);
+    }
   },
 };
 
 /** The tame ridden, after the vitals: its name and level, then its health, stamina, food and weight as the row shows its own. */
-function mountBar(f: UiFrame, m: NonNullable<VitalsModel["mount"]>, gx: number, gy: number, rowH: number, y: number, small: number, size: number, limit: number, touch: boolean): void {
-  const pad = 6, name = m.name || "Mount", level = `Level ${m.level}`;
-  let textW = Math.max(textWidth(name, S_LABEL), textWidth(level, S_LABEL)) + 6;
-  if (gx + 2 * pad + textW + 4 * small > limit) textW = 0;
-  const w = 2 * pad + textW + 4 * small;
-  if (gx + w > limit) return;
+function mountBar(f: UiFrame, m: NonNullable<VitalsModel["mount"]>, gx: number, gy: number, rowH: number, y: number, small: number, size: number, limit: number, touch: boolean): boolean {
+  const pad = 6, room = limit - gx - 2 * pad, level = `Level ${m.level}`;
+  let textW = Math.min(80, Math.max(textWidth(m.name || "Mount", S_LABEL), textWidth(level, S_LABEL)) + 6);
+  // The bars close up to fit before the name and level go; by touch they keep the finger's pitch.
+  const least = touch ? small : 21;
+  let pitch = Math.min(small, Math.floor((room - textW) / 4));
+  if (pitch < least) [textW, pitch] = [0, Math.min(small, Math.floor(room / 4))];
+  if (pitch < least) return false;
+  const w = 2 * pad + textW + 4 * pitch, name = fitText(m.name || "Mount", textW, S_LABEL);
   glass(f, KEY_MOUNT, gx, gy, w, rowH, touch ? .34 : .62);
   if (textW) {
     f.text(KEY_MOUNT + 1, gx + pad, y - 4, textW, S_LABEL, name);
     f.text(KEY_MOUNT + 2, gx + pad, y + 11, textW, S_LABEL, level);
   }
   MOUNT_BARS.forEach((id, i) => {
-    const x = gx + pad + textW + i * small, v = Math.max(0, Math.min(1, m[id])), key = KEY_MOUNT + 4 + i * 4;
+    const x = gx + pad + textW + i * pitch, v = Math.max(0, Math.min(1, m[id])), key = KEY_MOUNT + 4 + i * 4;
     const low = id === "weight" ? v >= HEAVY_SHARE : v < .2;
-    const icon = f.picture(key, x + (small - size) / 2, y, size, size, S_HUD_KEY, "ui:glass-" + id);
+    const icon = f.picture(key, x + (pitch - size) / 2, y, size, size, S_HUD_KEY, "ui:glass-" + id);
     if (icon && touch) icon.alpha = .85;
-    const hit = f.add(key + 1, K_BUTTON, x, y - 4, small, size + 11, S_HUD_HIT);
-    hit.label = `${name}: ${id} ${Math.round(v * 100)}%`; hit.value = v; hit.interactive = false;
+    const hit = f.add(key + 1, K_BUTTON, x, y - 4, pitch, size + 11, S_HUD_HIT);
+    hit.label = `${m.name || "Mount"}: ${id} ${Math.round(v * 100)}%`; hit.value = v; hit.interactive = false;
     const barY = y + size + (touch ? 5 / f.unit : 3);
-    f.add(key + 2, K_PANEL, x + 4, barY, small - 8, 2, S_ICE).alpha = .25;
-    if (v > 0) f.add(key + 3, K_PANEL, x + 4, barY, (small - 8) * v, 2, S_ICE).tint = low ? 0xffd28c : 0x91d4ee;
+    f.add(key + 2, K_PANEL, x + 4, barY, pitch - 8, 2, S_ICE).alpha = .25;
+    if (v > 0) f.add(key + 3, K_PANEL, x + 4, barY, (pitch - 8) * v, 2, S_ICE).tint = low ? 0xffd28c : 0x91d4ee;
   });
+  return true;
 }
 
 

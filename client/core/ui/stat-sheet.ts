@@ -270,65 +270,75 @@ export function sheetHead(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
 export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: number, w: number, u: number, touch: boolean): number {
   const pad = 16 * u, gap = 5 * u, left = x + pad, inner = w - 2 * pad, right = left + inner;
   let cy = y + 10 * u;
-  // The figure, with its slots in a column either side and a row below.
-  const beside = sheet.slots.length - sheet.under, rightCount = beside - sheet.left;
-  const cell = Math.min((touch ? 50 : 44) * u, (inner - 4 * gap) / 6);
-  const rows = Math.max(2, sheet.left, rightCount);
-  const figH = rows * cell + (rows - 1) * gap;
-  const figX = left + (sheet.left ? cell + gap : 0), figW = inner - (sheet.left ? cell + gap : 0) - (rightCount ? cell + gap : 0);
-  const fig = f.add(base + HEAD + 8, K_PANEL, figX, cy, figW, figH, S_LABEL);
-  fig.panelClass = "panel-slot";
-  const size = Math.min(figH - 12 * u, figW - 12 * u);
-  if (!f.picture(base + HEAD + 9, figX + (figW - size) / 2, cy + (figH - size) / 2, size, size, S_LABEL, sheet.figure)) {
-    const words = fitText(sheet.figureWords, figW - 16 * u, S_LABEL), ww = textWidth(words, S_LABEL) + 4;
-    panelWords(f, base + HEAD + 10, figX + (figW - ww) / 2, cy + figH / 2 - 11 * u, ww, words, "muted");
-  }
-  sheet.slots.forEach((slot, i) => {
-    const under = i >= beside, k = under ? i - beside : i < sheet.left ? i : i - sheet.left;
-    const sx = under ? left + k * (cell + gap) : i < sheet.left ? left : right - cell;
-    const sy = under ? cy + figH + gap : cy + k * (cell + gap);
-    const filled = slot.picture !== "";
-    const b = panelButton(f, slot.key, sx, sy, cell, cell, "", filled);
-    b.panelClass = "panel-slot";
-    b.label = `${slot.label}: ${filled ? "take off" : "empty"}`;
-    b.alpha = filled ? 1 : .6;
-    if (!filled || !f.picture(base + SLOT_PARTS + i * 2, sx + 4 * u, sy + 4 * u, cell - 8 * u, cell - 8 * u, S_LABEL, slot.picture)) {
-      const words = fitText(slot.label, cell - 6 * u, S_MENU_NOTE);
-      panelWords(f, base + SLOT_PARTS + i * 2 + 1, sx + 3 * u, sy + (cell - 22 * u) / 2, cell - 6 * u, words, "muted");
+  const figure = (cy: number): number => {
+    // The figure, with its slots in a column either side and a row below.
+    const beside = sheet.slots.length - sheet.under, rightCount = beside - sheet.left;
+    const cell = Math.min((touch ? 60 : 56) * u, (inner - 4 * gap) / 6);
+    let rows = Math.max(2, sheet.left, rightCount);
+    let figH = rows * cell + (rows - 1) * gap;
+    const figX = left + (sheet.left ? cell + gap : 0), figW = inner - (sheet.left ? cell + gap : 0) - (rightCount ? cell + gap : 0);
+    const fig = f.add(base + HEAD + 8, K_PANEL, figX, cy, figW, figH, S_LABEL);
+    fig.panelClass = "panel-slot";
+    const size = Math.min(figH - 12 * u, figW - 12 * u);
+    if (!f.picture(base + HEAD + 9, figX + (figW - size) / 2, cy + (figH - size) / 2, size, size, S_LABEL, sheet.figure)) {
+      // With no picture the figure is a line of words, as tall as the slots beside it.
+      rows = Math.max(1, sheet.left, rightCount);
+      fig.h = figH = rows * cell + (rows - 1) * gap;
+      const words = fitText(sheet.figureWords, figW - 16 * u, S_LABEL), ww = textWidth(words, S_LABEL) + 4;
+      panelWords(f, base + HEAD + 10, figX + (figW - ww) / 2, cy + figH / 2 - 11 * u, ww, words, "muted");
     }
-  });
-  cy += figH + (sheet.under ? gap + cell : 0) + 8 * u;
-  // A row a stat: its icon and name, its value, its points, and a "+" while points wait. Where the points do not fit
-  // beside the value they take a second line.
-  const plusW = 40 * u, icon = 18 * u, nameX = left + 8 * u + icon + 6 * u;
-  const nameW = Math.max(...sheet.stats.map((s) => textWidth(statWord(s.stat), S_LABEL))) + 8;
-  const valueX = nameX + nameW, room = right - plusW - 6 * u - valueX;
-  const valueW = Math.max(...sheet.stats.map((s) => textWidth(statText(s), S_LABEL))) + 6;
-  const splitW = Math.max(0, ...sheet.stats.map((s) => (s.split ? textWidth(s.split, S_MENU_NOTE) + 4 : 0)));
-  const twoLines = splitW > 0 && valueW + 6 * u + splitW > room;
-  const rh = (touch || twoLines ? 44 : 30) * u;
-  for (const s of sheet.stats) {
-    const key = base + ROW + s.stat * 5;
-    const back = f.add(key, K_PANEL, left, cy, inner, rh - 3 * u, S_LABEL);
-    back.panelClass = "panel-slot";
-    const ty = twoLines ? cy + 2 * u : cy + (rh - 3 * u - 22 * u) / 2;
-    if (STAT_ICONS[s.stat]) f.picture(key + 4, left + 8 * u, ty + 2 * u, icon, icon, S_LABEL, "ui:glass-" + STAT_ICONS[s.stat]);
-    panelWords(f, key + 1, nameX, ty, Math.min(nameW, right - nameX), fitText(statWord(s.stat), right - nameX, S_LABEL), "muted");
-    const value = fitText(statText(s), room, S_LABEL);
-    panelWords(f, key + 2, valueX, ty, Math.min(room, textWidth(value, S_LABEL) + 6), value);
-    if (s.split) {
-      const width = twoLines ? right - plusW - 6 * u - nameX : room - valueW - 6 * u;
-      const text = fitText(s.split, width, S_MENU_NOTE), sw = textWidth(text, S_MENU_NOTE) + 4;
-      const words = panelWords(f, key + 3, twoLines ? nameX : right - plusW - 6 * u - sw, twoLines ? cy + 20 * u : ty, sw, text, "muted");
-      words.label = `${statWord(s.stat)} points: ${s.split}`;
+    sheet.slots.forEach((slot, i) => {
+      const under = i >= beside, k = under ? i - beside : i < sheet.left ? i : i - sheet.left;
+      const sx = under ? left + k * (cell + gap) : i < sheet.left ? left : right - cell;
+      const sy = under ? cy + figH + gap : cy + k * (cell + gap);
+      const filled = slot.picture !== "";
+      const b = panelButton(f, slot.key, sx, sy, cell, cell, "", filled);
+      b.panelClass = "panel-slot";
+      b.label = `${slot.label}: ${filled ? "take off" : "empty"}`;
+      b.alpha = filled ? 1 : .6;
+      if (!filled || !f.picture(base + SLOT_PARTS + i * 2, sx + 4 * u, sy + 4 * u, cell - 8 * u, cell - 8 * u, S_LABEL, slot.picture)) {
+        const words = fitText(slot.label, cell - 6 * u, S_MENU_NOTE);
+        panelWords(f, base + SLOT_PARTS + i * 2 + 1, sx + 3 * u, sy + (cell - 22 * u) / 2, cell - 6 * u, words, "muted");
+      }
+    });
+    return cy + figH + (sheet.under ? gap + cell : 0) + 8 * u;
+  };
+  const statRows = (cy: number): number => {
+    // A row a stat: its icon and name, its value, its points, and a "+" while points wait. Where the points do not fit
+    // beside the value they take a second line.
+    const plusW = 40 * u, icon = 18 * u, nameX = left + 8 * u + icon + 6 * u;
+    const nameW = Math.max(...sheet.stats.map((s) => textWidth(statWord(s.stat), S_LABEL))) + 8;
+    const valueX = nameX + nameW, room = right - plusW - 6 * u - valueX;
+    const valueW = Math.max(...sheet.stats.map((s) => textWidth(statText(s), S_LABEL))) + 6;
+    const splitW = Math.max(0, ...sheet.stats.map((s) => (s.split ? textWidth(s.split, S_MENU_NOTE) + 4 : 0)));
+    const twoLines = splitW > 0 && valueW + 6 * u + splitW > room;
+    const rh = (touch || twoLines ? 44 : 30) * u;
+    for (const s of sheet.stats) {
+      const key = base + ROW + s.stat * 5;
+      const back = f.add(key, K_PANEL, left, cy, inner, rh - 3 * u, S_LABEL);
+      back.panelClass = "panel-slot";
+      const ty = twoLines ? cy + 2 * u : cy + (rh - 3 * u - 22 * u) / 2;
+      if (STAT_ICONS[s.stat]) f.picture(key + 4, left + 8 * u, ty + 2 * u, icon, icon, S_LABEL, "ui:glass-" + STAT_ICONS[s.stat]);
+      panelWords(f, key + 1, nameX, ty, Math.min(nameW, right - nameX), fitText(statWord(s.stat), right - nameX, S_LABEL), "muted");
+      const value = fitText(statText(s), room, S_LABEL);
+      panelWords(f, key + 2, valueX, ty, Math.min(room, textWidth(value, S_LABEL) + 6), value);
+      if (s.split) {
+        const width = twoLines ? right - plusW - 6 * u - nameX : room - valueW - 6 * u;
+        const text = fitText(s.split, width, S_MENU_NOTE), sw = textWidth(text, S_MENU_NOTE) + 4;
+        const words = panelWords(f, key + 3, twoLines ? nameX : right - plusW - 6 * u - sw, twoLines ? cy + 20 * u : ty, sw, text, "muted");
+        words.label = `${statWord(s.stat)} points: ${s.split}`;
+      }
+      if (s.plus) {
+        const plus = panelButton(f, base + SHEET_PLUS + s.stat, right - plusW, cy + 2 * u, plusW, rh - 7 * u, "+");
+        plus.panelClass += " panel-advance";
+        plus.label = `A ${sheet.pointWord} into ${statWord(s.stat).toLowerCase()}${s.gain ? `: ${s.gain}` : ""}`;
+      }
+      cy += rh;
     }
-    if (s.plus) {
-      const plus = panelButton(f, base + SHEET_PLUS + s.stat, right - plusW, cy + 2 * u, plusW, rh - 7 * u, "+");
-      plus.panelClass += " panel-advance";
-      plus.label = `A ${sheet.pointWord} into ${statWord(s.stat).toLowerCase()}${s.gain ? `: ${s.gain}` : ""}`;
-    }
-    cy += rh;
-  }
+    return cy;
+  };
+  // In a short window, a phone on its side, the stats come before the figure, so a point is spent without scrolling.
+  cy = f.height / u < 520 ? figure(statRows(cy) + 8 * u) : statRows(figure(cy));
   // Facts, a line each: the label muted, the value after it.
   if (sheet.facts.length) cy += 6 * u;
   const labelW = Math.min(inner * .45, Math.max(0, ...sheet.facts.map(([label]) => textWidth(label, S_MENU_NOTE))) + 12);
@@ -337,10 +347,10 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
     panelWords(f, base + FACT + i * 2 + 1, left + labelW, cy, inner - labelW, fitText(value, inner - labelW, S_LABEL));
     cy += 24 * u;
   });
-  // The actions, three to a row, two where the column is narrow.
+  // The actions, four to a row in a wide column, three in a middling one and two in a narrow one.
   if (sheet.actions.length) {
     cy += 6 * u;
-    const across = Math.min(sheet.actions.length, inner < 360 * u ? 2 : 3), bw = (inner - gap * (across - 1)) / across;
+    const across = Math.min(sheet.actions.length, inner < 360 * u ? 2 : inner < 540 * u ? 3 : 4), bw = (inner - gap * (across - 1)) / across;
     sheet.actions.forEach((a, i) => {
       const bx = left + (i % across) * (bw + gap), by = cy + Math.floor(i / across) * (44 * u + gap);
       panelButton(f, a.key, bx, by, bw, 44 * u, fitText(a.text, bw - 8 * u, S_HUD_HIT), true, !!a.lit).label = a.text;
