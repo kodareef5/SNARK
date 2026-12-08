@@ -36,6 +36,7 @@ import { HudModel, fillHud, fillOverhead, fillSpeech, type VehicleTelemetry } fr
 import { HudFill } from "./hud/widget.ts";
 import { AppFrame, type FramePart, type PartRow } from "./frame.ts";
 import { JET_CODE } from "./jet-load.ts";
+import { IMAGE_FIGURE, askFigure } from "./figure-load.ts";
 import type { Probe } from "./probe.ts";
 import { GLIDER_KEY_TICKS, Prompts } from "./prompts.ts";
 import { Shimmer } from "./shimmer.ts";
@@ -1386,7 +1387,10 @@ export class GameApp {
     scene.wants = this.texgen?.wants ?? null;
     scene.roadLighting.distant = session.roadLights;
     scene.roadLighting.clock = session.renderClock;
+    // A stat sheet's figure as the interface asked for it last frame, drawn on its own stage and read back into its image.
+    if ((scene.figure = this.ui.frame.figure)) askFigure(session, this.unit * Math.min(this.dpr, 1.5));
     f.packet = scene.build(this.cam, this.remote);
+    this.ui.frame.images[IMAGE_FIGURE] = f.packet.figure?.image ?? null;
     player?.upload(f.packet, scene.orbDrawn, this.cam.fovY / Math.max(1, scene.canvasHeight));
     session.requestCorpseMotions(scene.characters.corpseCheckpointRequests);
   }

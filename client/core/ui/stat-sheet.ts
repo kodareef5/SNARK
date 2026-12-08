@@ -10,6 +10,7 @@ import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../../../shared/s
 import { careText } from "../hud.ts";
 import { levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession, Subject } from "../session.ts";
+import { FIGURE_DIAL, FIGURE_KEY, figureBox } from "./figure-box.ts";
 import { itemLabel, waitWords } from "./item-words.ts";
 import { K_BAR, K_BUTTON, K_INPUT, K_PANEL, fitText, textWidth, type UiFrame } from "./nodes.ts";
 import { panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -308,6 +309,25 @@ export function sheetHead(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
 }
 
 /**
+ * The figure's rect at x, y, `w` wide and at least `beside` slot rows tall, and never under three: the live figure
+ * (figure-box.ts), the survivor's or a tame's, which shows its picture, or else its words, until the figure comes. A
+ * tame's sheet is told by its species' inspect picture. Returns its height.
+ */
+function figureRect(f: UiFrame, sheet: Sheet, base: number, x: number, y: number, w: number, beside: number, cell: number, gap: number, u: number, touch: boolean): number {
+  const rows = Math.max(3, beside), h = rows * cell + (rows - 1) * gap;
+  const fig = f.add(base + HEAD + 8, K_PANEL, x, y, w, h, S_LABEL);
+  fig.panelClass = "panel-slot";
+  const size = Math.min(h - 12 * u, w - 12 * u);
+  const stand = (): void => {
+    if (f.picture(base + HEAD + 9, x + (w - size) / 2, y + (h - size) / 2, size, size, S_LABEL, sheet.figure)) return;
+    const text = fitText(sheet.figureWords, w - 16 * u, S_LABEL), ww = textWidth(text, S_LABEL) + 4;
+    panelWords(f, base + HEAD + 10, x + (w - ww) / 2, y + h / 2 - 11 * u, ww, text, "muted");
+  };
+  figureBox(f, base + FIGURE_KEY, base + FIGURE_DIAL, x, y, w, h, sheet.figure.startsWith("ui:inspect/"), sheet.figure + sheet.name, touch, stand);
+  return h;
+}
+
+/**
  * The sheet's body from `y`, inside a panel the caller draws: the figure and its slots, the stats with their "+", the
  * facts and the row of actions. Returns its bottom.
  */
@@ -318,19 +338,8 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
     // The figure, with its slots in a column either side and a row below.
     const beside = sheet.slots.length - sheet.under, rightCount = beside - sheet.left;
     const cell = Math.min((touch ? 60 : 56) * u, (inner - 4 * gap) / 6);
-    let rows = Math.max(2, sheet.left, rightCount);
-    let figH = rows * cell + (rows - 1) * gap;
     const figX = left + (sheet.left ? cell + gap : 0), figW = inner - (sheet.left ? cell + gap : 0) - (rightCount ? cell + gap : 0);
-    const fig = f.add(base + HEAD + 8, K_PANEL, figX, cy, figW, figH, S_LABEL);
-    fig.panelClass = "panel-slot";
-    const size = Math.min(figH - 12 * u, figW - 12 * u);
-    if (!f.picture(base + HEAD + 9, figX + (figW - size) / 2, cy + (figH - size) / 2, size, size, S_LABEL, sheet.figure)) {
-      // With no picture the figure is a line of words, as tall as the slots beside it.
-      rows = Math.max(1, sheet.left, rightCount);
-      fig.h = figH = rows * cell + (rows - 1) * gap;
-      const words = fitText(sheet.figureWords, figW - 16 * u, S_LABEL), ww = textWidth(words, S_LABEL) + 4;
-      panelWords(f, base + HEAD + 10, figX + (figW - ww) / 2, cy + figH / 2 - 11 * u, ww, words, "muted");
-    }
+    const figH = figureRect(f, sheet, base, figX, cy, figW, Math.max(sheet.left, rightCount), cell, gap, u, touch);
     sheet.slots.forEach((slot, i) => {
       const under = i >= beside, k = under ? i - beside : i < sheet.left ? i : i - sheet.left;
       const sx = under ? left + k * (cell + gap) : i < sheet.left ? left : right - cell;

@@ -191,8 +191,37 @@ export interface UiIcons {
   place(n: UiNode, owner: string): boolean;
 }
 
+/** A figure's subject (FigureAsk): the survivor, or the tame whose box is open (ClientSession.subject). */
+export const FIGURE_SURVIVOR = -1, FIGURE_TAME = -2;
+
+/** What turns a figure: a drag along it, as a screen's pointer kinds (0 press, 1 release, 2 move, 3 cancel), and an arrow's step. */
+export interface FigureTurner {
+  pointer(kind: number, x: number): void;
+  nudge(by: number): void;
+}
+
+/** What a stat sheet asks the scene to draw in its figure box (figure-box.ts): the survivor or a tame, turned. */
+export interface FigureAsk {
+  /** FIGURE_SURVIVOR or FIGURE_TAME. */
+  subject: number;
+  /** The figure box's image node, and the dial over it that turns it. */
+  key: number;
+  dial: number;
+  /** The image's size, in units. */
+  w: number;
+  h: number;
+  /** Whole turns from facing the viewer. */
+  turn: number;
+  /** A still, as a phone shows: drawn until it settles, then again only when it changes. */
+  still: boolean;
+  /** What the interface hands a drag on the dial and the arrows to while the dial has the focus (game-ui.ts). */
+  turner: FigureTurner | null;
+}
+
 export class UiFrame {
   panelPage: PanelPage | null = null;
+  /** The figure a sheet asks for this frame, or null. The scene draws it a frame later (game-app.ts). */
+  figure: FigureAsk | null = null;
   diagnosticPage: PanelPage | null = null;
   /** A second column that scrolls on its own beside panelPage, such as an open box beside the bag. Non-modal. */
   sidePage: PanelPage | null = null;
@@ -233,7 +262,7 @@ export class UiFrame {
     // Never narrower than the narrowest layout, which a canvas taller than 720 reaches at less than 9 to 16.
     this.width = Math.max(MIN_WIDTH, Math.round(height * Math.min(aspect, MAX_ASPECT)));
     this.count = 0;
-    this.panelPage = this.diagnosticPage = this.sidePage = this.midPage = null;
+    this.panelPage = this.diagnosticPage = this.sidePage = this.midPage = this.figure = null;
   }
 
   add(key: number, kind: number, x: number, y: number, w: number, h: number, style: number): UiNode {

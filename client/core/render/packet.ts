@@ -779,7 +779,34 @@ export interface TextureUpload {
 const NO_ROWS = new Uint16Array(0);
 const NO_OPEN = new Uint8Array(0);
 
+/**
+ * A stat sheet's figure (figure-late.ts): its draws come after the frame's, from `from` to `to`, and are drawn on a stage
+ * of their own after the finish (client/shell/figure-target.ts), with their own view and light. `to` is `from` on a frame
+ * that keeps the last picture.
+ */
+export interface FigureDraw {
+  from: number;
+  to: number;
+  /** The picture's size in pixels. */
+  width: number;
+  height: number;
+  triangles: number;
+  readonly viewProj: Float32Array<ArrayBuffer>;
+  /** The frame block it is lit by, and what low poly lights it by: the sun's way and the daylight. */
+  readonly frame: Float32Array;
+  readonly sun: Float32Array;
+  light: number;
+  /** This picture's number, which goes up with each drawn. */
+  stamp: number;
+  /** What the shell reads it back into, which the sheet shows. Its version goes up with each picture that lands, and its stamp is the one drawn. */
+  readonly image: { width: number; height: number; data: Uint8ClampedArray; version: number; stamp: number; smooth: boolean };
+  /** The shell's average time to copy a picture in, in milliseconds. */
+  copyMs: number;
+}
+
 export class FramePacket {
+  /** The stat sheet's figure this frame, or null where no sheet shows one. */
+  figure: FigureDraw | null = null;
   previousStreet: import("./street-finish.ts").StreetImage | null = null;
   street: import("./street-finish.ts").StreetImage | null = null;
   readonly viewProj = new Float32Array(16);

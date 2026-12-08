@@ -370,6 +370,12 @@ export class GameUi {
   /** Returns true if the interface used the key. The shell must then suppress the browser's own handling. */
   key(code: string, down: boolean, repeat: boolean, session: ClientSession | null): boolean {
     this.join(session);
+    // Left and right turn a sheet's figure while its dial has the focus (figure-box.ts).
+    const figure = this.frame.figure;
+    if (figure?.turner && this.menuFocus === figure.dial && (code === "ArrowLeft" || code === "ArrowRight")) {
+      if (down) figure.turner.nudge(code === "ArrowLeft" ? -1 : 1);
+      return true;
+    }
     if (this.rail && screenRail.code?.key(this, this.rail, code, down, repeat, this.at(session))) return true;
     // A screen that takes every key has them first, and adjusts its focused control through the ctx.
     const top = this.takingAll();
@@ -490,6 +496,13 @@ export class GameUi {
     if (key === KEY_CONSOLE_DONE) { if (kind === 0) this.console.open = false; return; }
     if (key === KEY_UNMUTE) { if (kind === 0 && button === 0) { this.settings.muted = false; this.settings.changed(); } return; }
     if(this.frame.find(key)?.kind===K_SLIDER) { if(kind===0 && button===0)this.focusTo(key); return; }
+    // A drag along a sheet's figure turns it, whichever screen drew the sheet (figure-box.ts).
+    const figure = this.frame.figure;
+    if (figure?.turner && key === figure.dial) {
+      if (kind !== 0 || button === 0) figure.turner.pointer(kind, x);
+      if (kind === 0 && button === 0) this.focusTo(key);
+      return;
+    }
     if (this.rail && screenRail.code?.press(this, this.rail, kind, key, button, this.at(session))) return;
     const top = this.takingAll();
     if (top) return void top.pointer?.(kind, key, x, y, button, this.at(session));
