@@ -22,7 +22,7 @@ const MARKS = 6;
 const SPANS = (SWORD_KEYS - MARKS) / 4;
 
 /** What a word beside the move's name says of the rider's timing. */
-export const TONE_PLAIN = 0, TONE_GOOD = 1, TONE_BAD = 2;
+const TONE_PLAIN = 0, TONE_GOOD = 1, TONE_BAD = 2;
 const GOOD = 0x9cf29a, BAD = 0xf2a477, WHITE = 0xffffff;
 /** A word set to the right in the good ink, and one in the warning's. */
 const S_GOOD = addStyles([
@@ -77,8 +77,8 @@ function mark(sw: SwordModel, from: number, to: number): void {
 }
 
 /**
- * Fills what the rider of a mount with `c`, its wield's actions, sees. False where the wield has no moves: then the
- * widget's own lines stand. A press or a release is seen on the tick after the one drawn, so a window is marked a tick
+ * Fills what the rider of a mount sees, from `c`, its wield's actions. False where the wield has no moves: the widget's
+ * own lines stand then. A press or a release is seen on the tick after the one drawn, so each window is marked a tick
  * early: the rider is in time while the bar's end is inside the mark.
  */
 function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGroundActions): boolean {
@@ -99,8 +99,9 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
   const sweep = w.sweep, cut = act === ACT_SWING ? w.string[step - 1] : undefined;
   if (cut) {
     const press = w.string[step] ? cut.timing.press : undefined, ticks = cut.ticks;
+    // A new cut: another step, or its ticks begun again. A correction may take a tick or two back.
     if (step !== sw.step || t < sw.ticks - 2) {
-      // A cut that began on the join tick was chained in time. Its own word says so until a press of its own is judged.
+      // One that began on the join tick was chained in time, and says so until a press of its own is judged.
       sw.earned = height !== CUT_JOINED ? NONE : cut.perfect !== undefined && p & POWER_PERFECT ? PERFECT : TIMED;
       sw.at = -1;
       sw.flags = sw.head = 0;
