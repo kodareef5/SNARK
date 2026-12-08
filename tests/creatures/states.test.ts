@@ -2,15 +2,16 @@
 // (tests/fixtures/bird.ts), and the fallback on the stand-ins that lack them. A pose is a function of the state and the tick.
 import { expect } from "bun:test";
 import { Pose, blendPose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
-import { CreatureAnim, FADE, advanceCreature, creaturePose, idleOf, layer, rayCreature } from "../../shared/anim/creature.ts";
+import { CreatureAnim, FADE, advanceCreature, creaturePose, idleOf, layer, rayCreature, speciesAnim } from "../../shared/anim/creature.ts";
 import { Gait, tickPhase } from "../../shared/anim/gait.ts";
 import { ZONE_HEAD } from "../../shared/anim/human.ts";
 import { PI } from "../../shared/math/scalar.ts";
-import { AnimState, CUE_LAND, CUE_NONE, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, TURN_STEPS } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, TURN_STEPS } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
-import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
+import { ACT_RELOAD, ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { birdAnim } from "../fixtures/bird.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -440,4 +441,87 @@ test("knocked out, a dodo is hit where it lies: a ray at its head as drawn lying
   const skull = DODO.rig.names.indexOf("skull");
   const ray = (p: Float32Array): number => rayCreature(DODO, out, START + 40, 0, 0, 0, 0, p[skull * 3]! - 5, p[skull * 3 + 1]! + 0.03, p[skull * 3 + 2]! + 0.03, 1, 0, 0, 10);
   expect([ray(lying), ray(up) === ZONE_HEAD]).toEqual([ZONE_HEAD, false]);
+});
+
+/** The Rex with its wield, as the game makes it. */
+const REX = fromArt(() => speciesAnim(reg, reg.index.get("core:rex")!, rigs.get("core:rex")!));
+
+/** The most any bone's turn differs between two poses, leaving out `but`. */
+function apart(p: readonly number[], q: readonly number[], but: ReadonlySet<number> = new Set()): number {
+  let most = 0;
+  for (let k = 0; k < p.length; k++) if (!but.has(k >> 2)) most = Math.max(most, Math.abs(p[k]! - q[k]!));
+  return most;
+}
+
+test("a Rex holding a sword plays none of its idles", () => {
+  const a = REX, seed = 7, jaw = a.rig.names.indexOf("jaw");
+  const shut = [...a.wieldHold!.rot.subarray(jaw * 4, jaw * 4 + 4)], jawOf = (p: readonly number[]) => p.slice(jaw * 4, jaw * 4 + 4);
+  const plain = standing(seed), held = standing(seed);
+  held.action = HOLD_WIELD << 3;
+  expect(a.idles.map((c) => c.id.slice(c.id.indexOf("/") + 1))).toContain("call");
+  for (let which = 0; which < a.idles.length; which++) {
+    // A turn of its idle in which it would look about or call: with the sword it stands in its idle, its jaw shut on the grip.
+    const at = standingIn(a, seed, which), idle = frame(a, a.idle!, at + seed);
+    expect([which, apart(drawn(a, plain, at), idle) > 0.01]).toEqual([which, true]);
+    expect([which, apart(drawn(a, held, at), idle, new Set([jaw]))]).toEqual([which, 0]);
+    expect(jawOf(drawn(a, held, at))).toEqual(shut);
+    // Dragging one in its mouth it stands in its idle too. Its jaw is closed where its head is turned (dragAside).
+    creaturePose(a, plain, at, a.rig.a, null, 1, 0, true);
+    expect([which, apart([...a.rig.a.rot, ...a.rig.a.root], idle)]).toEqual([which, 0]);
+  }
+  // It makes no roar, and a flinch does not open its jaw.
+  const at = standingIn(a, seed, -1), idle = frame(a, a.idle!, at + seed);
+  for (const st of [plain, held]) {
+    st.cue = CUE_ROAR;
+    st.cueStart = (at - 12) & 255;
+  }
+  expect(apart(drawn(a, plain, at), idle)).toBeGreaterThan(0.01);
+  expect(apart(drawn(a, held, at), idle, new Set([jaw]))).toBe(0);
+  plain.cue = held.cue = CUE_NONE;
+  for (const st of [plain, held]) {
+    st.layer = LAYER_FLINCH;
+    st.layerStart = (at - 3) & 255;
+  }
+  expect(apart(jawOf(drawn(a, plain, at)), jawOf(idle))).toBeGreaterThan(0.001);
+  expect(jawOf(drawn(a, held, at))).toEqual(shut);
+});
+
+test("a Rex turning on the spot with a sword keeps its head still, and does not jump as its turn clip comes round", () => {
+  const a = REX, seed = 7, at = standingIn(a, seed, -1), held = standing(seed);
+  held.action = HOLD_WIELD << 3;
+  const g = new Gait(), neck = new Set(a.neck), jaw = a.rig.names.indexOf("jaw");
+  g.spin = a.spinAt;
+  const turnedBy = (quarters: number, tick = at): number[] => {
+    g.turned = (quarters * PI) / 2;
+    creaturePose(a, held, tick, a.rig.a, g);
+    return [...a.rig.a.rot, ...a.rig.a.root];
+  };
+  // Its neck and head are where its idle has them, to either side, while its body turns.
+  const idle = frame(a, a.idle!, at + seed);
+  for (const quarters of [0.3, -0.3, 0.7, -0.7]) {
+    const p = turnedBy(quarters);
+    for (const b of neck) if (b !== jaw) expect([quarters, b, apart(p.slice(b * 4, b * 4 + 4), idle.slice(b * 4, b * 4 + 4))]).toEqual([quarters, b, 0]);
+    expect([quarters, apart(p, idle) > 0.01]).toEqual([quarters, true]);
+  }
+  // Across the end of one turn of the clip and the start of the next, a frame's worth of turning moves it no more than a frame's worth before.
+  const step = 0.009;
+  for (const side of [1, -1]) {
+    const before = apart(turnedBy(side * (0.95 - step)), turnedBy(side * 0.95));
+    const across = apart(turnedBy(side * (1 - step / 2)), turnedBy(side * (1 + step / 2)));
+    expect([side, across < Math.max(2 * before, 0.002)]).toEqual([side, true]);
+  }
+});
+
+test("a Rex's sword attack goes out into its idle over its last ticks, so its end is no jump", () => {
+  const a = REX, seed = 7, at = standingIn(a, seed, -1), held = standing(seed), jaw = new Set([a.rig.names.indexOf("jaw")]);
+  for (const [act, attack] of [[ACT_SWING, a.wield!.primary!], [ACT_RELOAD, a.wield!.secondary!]] as const) {
+    held.action = (HOLD_WIELD << 3) | act;
+    held.actionStart = at & 255;
+    const clip = a.rig.clips.get(attack.clip)!, end = at + attack.ticks;
+    // Before its last ticks it is its clip. Then it nears the idle, and at its last moment it is the idle.
+    expect([attack.clip, apart(drawn(a, held, end - FADE - 1), frame(a, clip, attack.ticks - FADE - 1), jaw)]).toEqual([attack.clip, 0]);
+    const off = [FADE / 2, 0.01].map((left) => apart(drawn(a, held, end - left), frame(a, a.idle!, end - left + seed), jaw));
+    const whole = apart(frame(a, clip, attack.ticks - FADE / 2), frame(a, a.idle!, end - FADE / 2 + seed), jaw);
+    expect([attack.clip, whole > 0.02, off[0]! < whole * 0.7, off[1]! < 0.001]).toEqual([attack.clip, true, true, true]);
+  }
 });
