@@ -258,7 +258,7 @@ test("code a page needs only after its first frame is not in the script the firs
   expect(fetchedBy("shell/main.ts")).toContain("./screen-faces.ts");
   expect(fetchedBy("core/game-app.ts")).toEqual(expect.arrayContaining(["./ui/storage.ts", "./debug/debug.ts", "./sound-late.ts"]));
   expect(fetchedBy("core/ui/bag-load.ts")).toContain("./bag-panels.ts");
-  expect(fetchedBy("core/ui/screens-load.ts")).toEqual(["./menu-pages.ts", "./rise-screens.ts", "./play-screens.ts"]);
+  expect(fetchedBy("core/ui/screens-load.ts")).toEqual(["./menu-pages.ts", "./rise-screens.ts", "./play-screens.ts", "./screen-rail.ts"]);
 });
 
 test("the browser requests city rendering after it draws the first world frame", () => {
