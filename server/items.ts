@@ -618,6 +618,16 @@ export class Items {
     return true;
   }
 
+  /** Burns one of `item`: from slot `first` if it holds one, else from the bag, last slots first, else from the hotbar. Never a blueprint. */
+  burnOne(rec: EntityRecord, item: number, first: number): boolean {
+    const inv = this.inv(rec);
+    const holds = (s: number): boolean => inv.item[s] === item && inv.count[s]! > 0 && (inv.flags[s]! & FLAG_BLUEPRINT) === 0;
+    let slot = first >= 0 && holds(first) ? first : -1;
+    for (let s = inv.bag - 1; slot < 0 && s >= 0; s--) if (holds(s)) slot = s;
+    for (let s = inv.bag; slot < 0 && s < inv.cap; s++) if (holds(s)) slot = s;
+    return slot >= 0 && this.burn(rec, slot, 1);
+  }
+
   burnAll(rec: EntityRecord): void {
     const inv = this.inv(rec);
     for (let s = 0; s < inv.cap; s++) if (inv.item[s] !== 0) this.burn(rec, s, inv.count[s]!, true);

@@ -4,7 +4,7 @@
 import { G_BUILD, type KeyContext, type KeyRow } from "./key-row.ts";
 import { T_CANCEL, T_FOLLOW_ONE, T_LOWER, T_RAISE, T_RELOAD, T_SNAP } from "./touch.ts";
 
-/** With a piece in hand and on foot, in play: when building's rows apply. */
+/** Building on foot, in play: when building's rows apply. */
 const building = (c: KeyContext): boolean => (c.builder?.active ?? false) && c.session.driving < 0 && c.ui.wantsPointerLock;
 
 // Before any screen has the key: Z takes the last piece back, where it else opens the emotes; and a finger's Cancel, which
@@ -21,7 +21,7 @@ export const BUILD_FIRST_KEYS: readonly KeyRow[] = [{
       return true;
     }
     if (source !== 2) return undefined;
-    if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session, c.nowMs);
+    if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session);
     return true;
   },
 }];
@@ -37,19 +37,19 @@ export const BUILD_KEYS: readonly KeyRow[] = [{
     { code: "KeyQ", group: G_BUILD, title: "Next snap point", detail: "Tap to cycle snaps. Hold to toggle free placement.", sheet: G_BUILD },
     { code: "KeyR", group: G_BUILD, title: "Rotate", detail: "Rotate the active building preview. The mouse wheel turns it either way.", sheet: G_BUILD },
     { code: "KeyT", group: G_BUILD, title: "Next form / form wheel", detail: "Tap for the next form of the piece in hand: wall, doorframe, windowframe. Hold for a wheel of them, move the look or scroll to one, and let go.", sheet: G_BUILD },
-    { code: "KeyX", group: G_BUILD, title: "Put away", detail: "Put the piece in hand away. The right mouse button does too.", sheet: G_BUILD },
+    { code: "KeyX", group: G_BUILD, title: "Put away", detail: "Stop building, and put away the piece in hand. The right mouse button does too.", sheet: G_BUILD },
     { code: "KeyE", group: G_BUILD, title: "Use / piece menu", detail: "Tap to use what you look at. Hold on a built piece to mend it, take it back or take it down.", sheet: G_BUILD },
     { code: "ArrowUp", group: G_BUILD, title: "Raise preview", sheet: G_BUILD },
     { code: "ArrowDown", group: G_BUILD, title: "Lower preview", sheet: G_BUILD },
     { code: "Mouse0", group: G_BUILD, title: "Place / drag a row", detail: "Click to set the piece down. Hold and sweep the look to lay floors, foundations or walls in a row of up to 32, set down when you let go. X or the right button gives the row up.", sheet: G_BUILD },
-    { code: "Mouse1", group: G_BUILD, title: "Pick piece", detail: "Take in hand the piece that builds what you look at, if you carry one.", sheet: G_BUILD },
+    { code: "Mouse1", group: G_BUILD, title: "Pick piece", detail: "Build the piece you look at, in its form, if you carry one.", sheet: G_BUILD },
     { code: "Mouse2", group: G_BUILD, title: "Put away", sheet: G_BUILD },
   ],
   when: (c) => building(c),
   press(c, code, down, repeat) {
     if (code !== "KeyX") return c.builder!.key(code, down, repeat, c.nowMs, c.reg) || undefined;
     // A row being dragged is given up; with none, the piece is put away.
-    if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session, c.nowMs);
+    if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session);
     return true;
   },
 }];

@@ -1,5 +1,5 @@
-// Works out each frame where the building piece in hand would go (shared/world/lattice/place.ts) and whether it may,
-// so a ghost can show it. The server checks all of it again when asked.
+// Works out each frame where the building piece chosen (build-choice.ts) would go (shared/world/lattice/place.ts) and
+// whether it may, so a ghost can show it. The server checks all of it again when asked.
 
 import type { StructureDef } from "../../shared/content/defs.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -7,8 +7,7 @@ import { STRUCT_UNITS, YAW_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { PLACE_HANG, PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, PLACE_RUN_MOST, writeFill, writeHang, writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
-import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_SELECT, PLACED_COUNTS, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_WAIT } from "../../shared/net/protocol.ts";
-import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { CMD_PLACE, CMD_SELECT, PLACED_COUNTS, PLACED_METRES, PLACED_NONE, PLACED_STRUCTURE, RESULT_LIMIT, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { capsuleKind, type CollisionWorld } from "../../shared/world/collide.ts";
 import { dirVector, levelY, twOf, worldOf, yawOf } from "../../shared/world/lattice/basis.ts";
 import { FORM_LAYERS, HALF_SIDE_M } from "../../shared/world/lattice/forms.ts";
@@ -21,6 +20,7 @@ import { STABILITY, Support } from "../../shared/world/support.ts";
 import { limitWords } from "../../shared/net/limit-words.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { askBuildPreview, previewLimit } from "./build-limits.ts";
+import { chooseBuild, makeBuildChoice, type BuildChoice } from "./build-choice.ts";
 import { BuildView, type Overlaid } from "./build-view.ts";
 import { ASKED, PREDICT_MOST, PROVISIONAL, type Asking, type PredictBuild } from "./predict-build.ts";
 import type { ClientSession } from "./session.ts";
@@ -30,8 +30,6 @@ import { BODY_SLACK, BUILD_REASONS, ENEMY_FOUNDATION, ENEMY_PILLAR, FALL_FADE, F
 export { PLACE_REACH, BUILD_REASONS, ENEMY_FOUNDATION, ENEMY_PILLAR, FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, GHOST_WARN, OTHERS_FADE, buildReason, type Blocker };
 /** Holding Q this long toggles free placement. */
 const HOLD_MS = 350;
-/** A piece put away is hidden at once, and shown again if the server has not agreed by then. */
-const AWAY_MS = 1000;
 /** The view of the rows is let go this long after the piece was put away. */
 const VIEW_IDLE_MS = 10000;
 /** Metres round the builder that the view must hold whole before the preview asks it. */
@@ -116,8 +114,10 @@ interface Asked {
 const NO_PIECES: readonly never[] = [];
 
 export class Builder {
-  /** A building piece is in hand. */
+  /** A building piece is chosen and carried. */
   active = false;
+  /** What is built: the app's, which its keys and menus set too. */
+  choice: BuildChoice = makeBuildChoice();
   /** The structure kind the piece would become, and its pose. problem is 0 if it may go there, else a RESULT_ code. */
   kind = 0;
   readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -151,7 +151,7 @@ export class Builder {
   private planId = 0;
   private planIndex = 0;
   private aimFrame = 0;
-  /** The item in hand that places a piece, or 0. */
+  /** The item that places the piece built, or 0. */
   get inHand(): number { return this.item; }
   /** The palette colour the piece is shown in: fine, at the last step that stands or waiting, or refused. */
   get color(): number {
@@ -237,10 +237,10 @@ export class Builder {
   private qDownAt = -1;
   /** The structure the look is on within BUILD_REACH, or -1: what a pick takes. */
   looked = -1;
-  /** The hotbar slot put away and when, until the server agrees. */
-  private awaySlot = -1;
-  private awayAt = 0;
-  /** The form a pick asked for, taken once its item is in hand. */
+  /** The hand as last seen settled: its slot and item. */
+  private heldWas = -2;
+  private handWas = 0;
+  /** The form a pick asked for, taken once its item is built. */
   private wantItem = 0;
   private wantVariant = 0;
   /** Wheel travel not yet a whole notch. */
@@ -332,12 +332,21 @@ export class Builder {
 
   /** The eye is at (ox, oy, oz), looking along the unit direction (dx, dy, dz). `yaw` is the body's facing in radians. */
   update(session: ClientSession, world: CollisionWorld, reg: Registry, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, yaw: number, nowMs: number): void {
-    const inv = session.inventory;
-    const slot = inv && inv.hotbar >= 0 && session.held >= 0 ? inv.hotbar + session.held : -1;
-    const item = slot >= 0 && inv!.count[slot]! > 0 ? inv!.item[slot]! : 0;
-    if (this.awaySlot >= 0 && (session.held !== this.awaySlot || nowMs - this.awayAt >= AWAY_MS)) this.awaySlot = -1;
-    // While the hand is changing the slot in it is the one being left: nothing is shown or set down by it.
-    const forms = this.awaySlot >= 0 || session.handChanging ? null : (reg.places[item] ?? null);
+    const inv = session.inventory, choice = this.choice;
+    // A piece taken in hand is built. Anything else taken in hand, or the piece built put away, ends build mode.
+    if (!session.handChanging) {
+      const held = session.held, hand = inv && inv.hotbar >= 0 && held >= 0 ? inv.item[inv.hotbar + held]! : 0;
+      if (held !== this.heldWas || hand !== this.handWas) {
+        if (reg.places[hand]) chooseBuild(choice, session, hand);
+        else if (hand !== 0 || (held < 0 && choice.item === this.handWas)) choice.item = 0;
+        [this.heldWas, this.handWas] = [held, hand];
+      }
+    }
+    // Build mode ends once none is carried, as it did when the last piece in hand was set down.
+    const carried = choice.item !== 0 && inv ? inv.total(choice.item) : 0;
+    if (carried === 0) choice.item = 0;
+    const item = choice.item;
+    const forms = reg.places[item] ?? null;
     this.active = forms !== null;
     if (!forms) {
       this.item = 0;
@@ -377,7 +386,7 @@ export class Builder {
     this.reg = reg;
     const team = session.tribe.team;
     const seen = (this.seen = this.look(world, reg, ox, oz, team));
-    const have = inv!.count[slot]! - (this.predict ? this.predict.pending(item) : (this.pending?.(item) ?? 0));
+    const have = carried - (this.predict ? this.predict.pending(item) : (this.pending?.(item) ?? 0));
     const r = this.row;
     if (r.on && (r.item !== item || r.kind !== kind)) this.cancel();
     if (r.on) {
@@ -581,7 +590,7 @@ export class Builder {
     }
     const held = r.fr >= PROVISIONAL;
     const { variant, fr, k0, k1, ok, dir } = r;
-    const seq = held ? 0 : (this.asked = session.command(CMD_PLACE, (w: BitWriter) => writeJoin(w, variant, fr, k0, k1, ok, dir)));
+    const seq = held ? 0 : (this.asked = session.command(CMD_PLACE, (w: BitWriter) => writeJoin(w, variant, fr, k0, k1, ok, dir, r.item)));
     if (!held && seq === 0) return 0;
     for (let i = 0; i < ok; i++) {
       const at: Asking = { mode: PLACE_JOIN, variant, fr, k0: r.k0s[i]!, k1: r.k1s[i]!, on: this.rowOn, index: i, count: ok, step: dir, tw: r.tw[i]! };
@@ -865,23 +874,19 @@ export class Builder {
     this.rotate(steps, reg);
   }
 
-  /** Puts the piece in hand away, as the held slot's own key does. */
-  putAway(session: ClientSession, nowMs: number): void {
-    if (!this.active || session.held < 0) return;
-    if (session.command(CMD_SELECT, (w: BitWriter) => w.u8(255)) === 0) return;
-    this.awaySlot = session.held;
-    this.awayAt = nowMs;
+  /** Leaves build mode, and puts away a piece in hand, as the held slot's own key does. */
+  putAway(session: ClientSession): void {
+    if (!this.active) return;
+    this.choice.item = 0;
     this.active = false;
+    if (session.held >= 0) session.command(CMD_SELECT, (w: BitWriter) => w.u8(255));
   }
 
-  /**
-   * Takes in hand the item that places the built piece `ref`, in that piece's form: from the hotbar, else from the bag
-   * into the held slot. False if it is no piece or none is carried.
-   */
+  /** Builds the piece `ref` in the form it was set down in, if its item is carried. False if it is no piece or none is. */
   pick(session: ClientSession, reg: Registry, ref = this.looked): boolean {
     const inv = session.inventory;
     const t = ref >= 0 ? session.world?.structs.chunks[Math.floor(ref / 65536)] : undefined;
-    if (!this.active || !inv || !t || inv.hotbar < 0 || session.held < 0) return false;
+    if (!this.active || !inv || !t) return false;
     // A piece standing in another state than it was set down in, a door opened, is picked as the form that was set down.
     const stands = t.kind[ref & 0xffff]!;
     const item = reg.pieceItem[stands]!;
@@ -892,15 +897,8 @@ export class Builder {
       [this.variant, this.turn] = [variant, 0];
       return true;
     }
-    const held = inv.hotbar + session.held;
-    let from = -1;
-    for (let k = 0; k < inv.cap && from < 0; k++) if (inv.item[k] === item && inv.count[k]! > 0 && k >= inv.hotbar && k < inv.hotbar + HOTBAR_SLOTS) from = k;
-    if (from >= 0) session.command(CMD_SELECT, (w: BitWriter) => w.u8(from - inv.hotbar));
-    else {
-      for (let k = 0; k < inv.cap && from < 0; k++) if (inv.item[k] === item && inv.count[k]! > 0) from = k;
-      if (from < 0) return false;
-      session.command(CMD_MOVE, (w: BitWriter) => (w.bits(BOX_SELF, 1), w.varint(from), w.bits(BOX_SELF, 1), w.varint(held), w.u16(0), w.u16(item)));
-    }
+    if (inv.total(item) < 1) return false;
+    chooseBuild(this.choice, session, item);
     [this.wantItem, this.wantVariant] = [item, variant];
     return true;
   }
@@ -936,16 +934,16 @@ export class Builder {
     if (!this.active || this.mode < 0 || this.problem === RESULT_NO_SNAP || this.problem === RESULT_SHORT || this.problem === RESULT_WAIT) return 0;
     // A base the server has not answered for has no frame a command can name.
     if (this.mode === PLACE_JOIN && this.slot.fr >= PROVISIONAL) return 0;
-    const variant = this.variant % reg.places[this.item]!.length;
-    const mode = this.mode;
+    const { item, mode } = this;
+    const variant = this.variant % reg.places[item]!.length;
     const { fr, k0 } = this.slot;
     const k1 = this.keyed(reg);
     this.asked = session.command(CMD_PLACE, (w: BitWriter) => {
       if (mode === PLACE_PLAN) writeFill(w, this.planId, this.planIndex);
-      else if (mode === PLACE_JOIN) writeJoin(w, variant, fr, k0, k1);
-      else if (mode === PLACE_HANG) writeHang(w, variant, this.floor, this.freeX, this.freeY, this.freeZ);
-      else if (mode === PLACE_REST) writeRest(w, variant, this.floor, this.freeX, this.freeZ, this.freeYaw);
-      else writeNew(w, variant, this.freeX, this.freeZ, this.freeYaw, this.lift);
+      else if (mode === PLACE_JOIN) writeJoin(w, variant, fr, k0, k1, 1, 0, item);
+      else if (mode === PLACE_HANG) writeHang(w, variant, this.floor, this.freeX, this.freeY, this.freeZ, item);
+      else if (mode === PLACE_REST) writeRest(w, variant, this.floor, this.freeX, this.freeZ, this.freeYaw, item);
+      else writeNew(w, variant, this.freeX, this.freeZ, this.freeYaw, this.lift, item);
     });
     return this.asked;
   }

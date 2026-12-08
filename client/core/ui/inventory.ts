@@ -13,6 +13,7 @@ import { itemLabel, waitWords } from "./item-words.ts";
 import { isSkateboard } from "../../../shared/sim/vehicle.ts";
 import { jetSpoolAt } from "../../../shared/sim/jet-gauge.ts";
 import { ballInfo } from "../balls.ts";
+import { takeInHand, useLabel } from "../hand.ts";
 import { CUE_HURT_SHIFT } from "../../../shared/anim/pose.ts";
 import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
@@ -127,6 +128,8 @@ export class InventoryScreen implements Screen {
   touch = false;
   /** The app starts the world preview; the inventory never creates a vehicle directly. */
   onDeploy: ((slot: number) => void) | null = null;
+  /** The context of the last build or press, which Place starts building through. */
+  private at: ScreenCtx | null = null;
   private readonly vehicleSample = new RemoteSample();
   private vehicleBag = false;
   private serviceSeq = 0;
@@ -191,6 +194,7 @@ export class InventoryScreen implements Screen {
   }
 
   pointer(kind: number, key: number, _x: number, y: number, button: number, c: ScreenCtx): boolean {
+    this.at = c;
     if (!c.session) return false;
     if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
       if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }
@@ -515,15 +519,22 @@ export class InventoryScreen implements Screen {
     this.held = -1;
   }
 
-  /** Uses what is in `slot` of `box`: a right click, or by touch the Use button on a stack picked up. */
+  /** Uses what is in `slot` of `box`, as its action button says (useLabel): a right click, or the button itself. */
   private use(box: number, slot: number, inv: Inventory, session: ClientSession): void {
+    const reg = this.registry, item = inv.item[slot]!;
     // Only a carried item can be used, but in an open creature's inventory a torpor dose is fed to it and a saddle put on.
-    const onCreature = (this.registry?.doseTorpor[inv.item[slot]!] ?? 0) > 0 || (this.registry?.saddleFits[inv.item[slot]!] ?? 0) !== 0;
-    if (box === BOX_SELF && this.registry?.vehicleDeploy[inv.item[slot]!] && !(inv.flags[slot]! & FLAG_BLUEPRINT)) {
-      this.onDeploy?.(slot); if (this.onDeploy) this.shut(session);
-    } else if (box === BOX_SELF && inv.item[slot] !== 0) session.command(CMD_USE, (w) => (w.varint(slot), w.u16(inv.item[slot]!)));
-    else if (box === BOX_OPEN && session.subject && inv.item[slot] !== 0 && onCreature) session.command(CMD_FEED, (w) => (w.varint(slot), w.u16(inv.item[slot]!)));
+    const onCreature = (reg?.doseTorpor[item] ?? 0) > 0 || (reg?.saddleFits[item] ?? 0) !== 0;
+    const does = box === BOX_SELF && reg && item !== 0 ? useLabel(reg, inv, slot) : "";
     this.held = -1;
+    if (does === "Assemble") {
+      this.onDeploy?.(slot); if (this.onDeploy) this.shut(session);
+    } else if (does === "Place") {
+      this.at?.startBuilding(item);
+      this.shut(session);
+    } else if (does === "Hold") takeInHand(session, reg!, box, slot);
+    else if (does === "Craft") session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(box, 1), w.varint(slot), w.u8(1)));
+    else if (does) session.command(CMD_USE, (w) => (w.varint(slot), w.u16(item)));
+    else if (box === BOX_OPEN && session.subject && item !== 0 && onCreature) session.command(CMD_FEED, (w) => (w.varint(slot), w.u16(item)));
   }
 
   /** A container the server has just opened brings the screen up with it. True on the frame it does. */
@@ -545,6 +556,7 @@ export class InventoryScreen implements Screen {
 
   build(f: UiFrame, c: ScreenCtx): void {
     const session = c.session;
+    this.at = c;
     const stationBox = this.visit.visible(session?.open ?? null);
     if (this.open && session?.station && session.inventory && stationBox && c.registry) {
       this.work.bind(stationBox);
@@ -865,8 +877,8 @@ export class InventoryScreen implements Screen {
       const bw = (w - PAD * 2 - GAP * (across - 1)) / across;
       for (let i = 0; i < extra; i++) {
         const b = f.add(i === 0 ? KEY_INV_USE : KEY_INV_HALF, K_BUTTON, x0 + PAD + i * (bw + GAP), top, bw, 24, this.held >= 0 && i === 1 && this.half ? S_SLOT_HELD : S_BUTTON);
-        b.text = i === 0 ? "Use" : "Half";
-        b.label = i === 0 ? "Use the stack picked up" : this.half ? "Half of the stack will be put down" : "Put down half of the stack picked up";
+        b.text = i > 0 ? "Half" : this.held >= 0 && this.heldBox === BOX_SELF && heldInv ? useLabel(reg, heldInv, this.held) : "Use";
+        b.label = i === 0 ? b.text + ": the stack picked up" : this.half ? "Half of the stack will be put down" : "Put down half of the stack picked up";
         b.interactive = true;
       }
       ACTIONS.forEach((label, i) => {

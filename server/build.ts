@@ -185,8 +185,6 @@ export class Build {
   private team = 0;
   /** The session whose piece is being judged, for the fields it may build in. */
   private builder: Client | null = null;
-  /** Whether `set` last found no piece in the builder's hand. */
-  private bare = false;
   /** Per session, the pieces it may still set down and the tick that was counted at. */
   private readonly budget = new WeakMap<Client, { left: number; tick: number }>();
 
@@ -967,8 +965,6 @@ export class Build {
       if (!this.spend(c)) code = RESULT_RATE;
       else if (i > 0 && !runKey(req.k0, req.k1, req.step, i, this.slot)) code = RESULT_NO_SNAP;
       else code = i === 0 ? this.set(c, req) : this.set(c, req, this.slot.k0, this.slot.k1);
-      // The row used the last piece in hand.
-      if (i > 0 && this.bare) code = RESULT_SHORT;
       if (code === RESULT_OK) {
         this.placed++;
         if (answer.refs.length < PLACED_MOST) answer.refs.push(this.last);
@@ -1032,8 +1028,8 @@ export class Build {
   }
 
   /**
-   * Checks a decoded place request, its key (k0, k1) if it joins a base. If it passes, builds the piece and takes one from
-   * the builder's hand. Returns a RESULT code, and leaves what stood in the way in the answer.
+   * Checks a decoded place request, its key (k0, k1) if it joins a base. If it passes, builds the piece and takes one of its
+   * item from the builder (Items.burnOne). Returns a RESULT code, and leaves what stood in the way in the answer.
    */
   set(c: Client, req: PlaceRequest, k0 = req.k0, k1 = req.k1): number {
     const { world, records, items, tribes } = this.ctx;
@@ -1048,12 +1044,13 @@ export class Build {
     const slot = rec.held >= 0 ? inv.hotbar + rec.held : -1;
     // A plan's piece is the plan's to name, and is paid for from wherever the builder carries it.
     const planned = req.mode === PLACE_PLAN ? (this.plans?.picked ?? null) : null;
-    const forms = planned ? null : slot >= 0 && inv.count[slot]! > 0 ? reg.places[inv.item[slot]!] : null;
-    this.bare = !forms && !planned;
+    // A request that names no item names the one in hand, for the rest of its row too.
+    if (!planned && req.item === 0 && slot >= 0) req.item = inv.item[slot]!;
+    const forms = planned ? null : (reg.places[req.item] ?? null);
     if (!planned && (req.mode === PLACE_PLAN || !forms || req.variant >= forms.length)) return RESULT_INVALID;
     const kind = planned ? planned.kind : forms![req.variant]!;
     if ((req.mode === PLACE_HANG) !== (reg.hangs[kind] === 1)) return RESULT_NO_SNAP;
-    if (planned && inv.total(reg.pieceItem[kind]!) < 1) return RESULT_SHORT;
+    if (inv.total(planned ? reg.pieceItem[kind]! : req.item) < 1) return RESULT_SHORT;
     const structs = world.structs;
     const pose = this.pose;
     // Reach is measured from the server's eye position, not the client's.
@@ -1133,7 +1130,7 @@ export class Build {
     }
     if (onHost && frame) structs.putOnDeck(ref, frame, req.mode === PLACE_HANG ? req.floor : -1);
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
-    else items.burn(rec, slot, 1);
+    else items.burnOne(rec, req.item, slot);
     this.last = ref;
     this.plans?.landed(ref);
     // A bed or a device gets its fixture record at once, so it is found among the fixtures.

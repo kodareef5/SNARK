@@ -10,4 +10,4 @@ async function freshPage(scenario: string): Promise<void> {
 
 test("a fresh page queues plan messages and replays them in order", () => freshPage("plans"));
 
-test("the first hotbar piece loads the editor and keeps a pending click", () => freshPage("placement"));
+test("a piece only in the bag loads the editor, and Build keeps a click made while it comes", () => freshPage("placement"));

@@ -48,6 +48,8 @@ export interface ScreenCtx {
   pressKey(code: string): void;
   /** Holds a key down or lets it go, as a finger on a control that stands for it. */
   holdKey(code: string, down: boolean): void;
+  /** Builds `item`, or with 0 the last piece built or the first carried (GameApp.startBuilding). The caller closes its menu. */
+  startBuilding(item: number): void;
   /** Every screen of the list, in its order. */
   readonly screens: readonly Screen[];
   /** The view rests on something that can be attacked. */

@@ -112,10 +112,11 @@ export interface RimLeaf {
   readonly setting?: boolean;
 }
 
-/** A leaf's picture, `size` across about `x`, `y`, in CSS pixels. Null where the build has none. */
+/** A leaf's picture, `size` across about `x`, `y`, in CSS pixels; its label where the build has none. */
 function leafArt(f: UiFrame, key: number, leaf: RimLeaf, x: number, y: number, size: number): UiNode | null {
   const u = f.unit;
-  if (!leaf.art.startsWith("glyph-")) return f.picture(key, (x - size / 2) / u, (y - size / 2) / u, size / u, size / u, S_LABEL, "ui:glass-" + leaf.art);
+  if (!leaf.art.startsWith("glyph-")) return f.picture(key, (x - size / 2) / u, (y - size / 2) / u, size / u, size / u, S_LABEL, "ui:glass-" + leaf.art)
+    ?? f.text(key, (x - size / 2) / u, (y - 8) / u, size / u, S_HUD_KEY, fitText(leaf.label, size / u, S_HUD_KEY));
   return glyph(f, key, Number(leaf.art.slice(6)), x, y, size);
 }
 

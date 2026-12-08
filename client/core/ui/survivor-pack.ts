@@ -1,6 +1,7 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_SELF, CMD_MOVE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL } from "../../../shared/sim/items.ts";
+import { useLabel } from "../hand.ts";
 import type { ClientSession } from "../session.ts";
 import { CARD } from "./equipment-card.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_TITLE, KEY_INV_USE } from "./inventory.ts";
@@ -140,7 +141,7 @@ export class SurvivorPack {
       panelButton(f,CARD,colX+bw+gap,ay,bw,bh,"Inspect");
       panelButton(f,PACK_ARRANGE,colX+2*(bw+gap),ay,bw,bh,this.arranging?"Cancel":"Move",true,this.arranging);
       const actionW=(colW-gap*2)/3;
-      panelButton(f,KEY_INV_USE,colX,ay+bh+gap,actionW,bh,"Use");
+      panelButton(f,KEY_INV_USE,colX,ay+bh+gap,actionW,bh,useLabel(reg,inv,this.selected));
       panelButton(f,KEY_INV_HALF,colX+actionW+gap,ay+bh+gap,actionW,bh,"Split",qty>1 && inv.free()>=0);
       panelButton(f,KEY_INV_ACTION,colX+(actionW+gap)*2,ay+bh+gap,actionW,bh,"Drop");
     }

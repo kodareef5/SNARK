@@ -34,6 +34,7 @@ export class GameUi {
   /** Presses a key through the app's key rows: the app sets it. */
   pressKey: (code: string) => void = () => {};
   holdKey: (code: string, down: boolean) => void = () => {};
+  startBuilding: (item: number) => void = () => {};
   /** The view rests on something that can be attacked: the app sets it each frame. */
   aimed = false;
   /** Shift is held: the app's key rows set it. */
@@ -92,6 +93,7 @@ export class GameUi {
     adjust: (by, end) => this.adjustFocused(by, end),
     pressKey: (code) => this.pressKey(code),
     holdKey: (code, down) => this.holdKey(code, down),
+    startBuilding: (item) => this.startBuilding(item),
     screens: this.screens,
     aimed: false,
     shift: false,

@@ -1,4 +1,4 @@
-// A builder holding a piece hears which limit its next piece would meet.
+// A builder hears which limit its next piece would meet, while it holds the piece or the hammer, or aims a piece it carries.
 
 import { STRUCT_UNITS, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import { makeBuildPreview, writeBuildPreview } from "../shared/net/build-preview.ts";
@@ -29,12 +29,14 @@ export function registerBuildPreview(ctx: BuildContext, limits: BuildLimits): vo
     kind: OWN_STRUCTURES,
     version(c, rec) {
       const inv = ctx.items.inv(rec);
-      const item = rec.held < 0 ? 0 : inv.item[inv.hotbar + rec.held]!;
-      if (c.ent < 0 || rec.out || c.state !== SESSION_ALIVE || !item || (!world.reg.places[item] && item !== hammer)) return undefined;
+      const aim = aims.get(c);
+      const held = rec.held < 0 ? 0 : inv.item[inv.hotbar + rec.held]!;
+      // The piece aimed with may be built from the bag.
+      const item = held === hammer || world.reg.places[held] ? held : aim ? world.reg.pieceItem[aim.kind]! : 0;
+      if (c.ent < 0 || rec.out || c.state !== SESSION_ALIVE || !item || (item !== held && inv.total(item) < 1)) return undefined;
       let t = told.get(c);
       if (!t || t.team !== rec.team) told.set(c, t = { team: rec.team, at: -TICK_RATE, version: "", sample: makeBuildPreview() });
       const p = t.sample;
-      const aim = aims.get(c);
       // A moving aim is counted at most four times a second. A steady aim is counted once a second.
       if (world.tick - t.at < (aim && aim.seq !== p.seq ? Math.ceil(TICK_RATE / 4) : TICK_RATE)) return t.version;
       t.at = world.tick;

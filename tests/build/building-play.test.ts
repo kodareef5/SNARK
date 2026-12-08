@@ -398,16 +398,20 @@ test("a row of 32 floors by one command stops at the first refusal and is rate l
   expect([stopped.code, stopped.refs.length, stopped.detail, stopped.a, results[results.length - 1]]).toEqual([RESULT_OBSTRUCTED, 4, PLACED_STRUCTURE, box, RESULT_OBSTRUCTED]);
   expect(structs.count - before).toBe(32 + 1 + 4);
   // A row off the lattice's end, and one that is not a row at all.
-  expect(send((w) => (w.u8(0), w.bits(0, 2), w.varint(fr), w.u32(cell(1, 2)[0]), w.u32(cell(1, 2)[1]), w.bool(true), w.bits(13, 4), w.bits(3, 5))).code).toBe(RESULT_INVALID);
+  expect(send((w) => (w.u8(0), w.u16(0), w.bits(0, 3), w.varint(fr), w.u32(cell(1, 2)[0]), w.u32(cell(1, 2)[1]), w.bool(true), w.bits(13, 4), w.bits(3, 5))).code).toBe(RESULT_INVALID);
 
-  // A row that uses the last piece in hand stops there, short.
-  const left = h.host.items.inv(rec).count[h.host.items.inv(rec).hotbar]!;
+  // A row goes on from the bag when the hand runs out, and stops short at the last piece carried.
+  const stock = h.host.items.inv(rec), piece = id("piece_foundation_wood"), kept = stock.item.indexOf(piece);
+  for (let k = 0; k < stock.hotbar; k++) if (stock.item[k] === piece) h.host.items.burn(rec, k, stock.count[k]! - (k === kept ? 5 : 0));
+  h.run(200);
+  const left = stock.total(piece);
+  expect(left).toBe(stock.count[stock.hotbar]! + 5);
   expect(left).toBeLessThan(32);
   const short = send((w) => writeJoin(w, 0, fr, ...cell(1, 2), 32, 0), 600);
-  expect([short.code, short.refs.length]).toEqual([RESULT_SHORT, left]);
+  expect([short.code, short.refs.length, stock.total(piece)]).toEqual([RESULT_SHORT, left, 0]);
   const restock = (): void => {
-    const stock = h.host.items.inv(rec);
-    for (let k = 0; k < stock.hotbar; k++) if (stock.item[k] === id("piece_foundation_wood")) h.host.items.move(rec, k, rec, stock.hotbar, 0);
+    h.host.items.mint(rec, piece, 240);
+    for (let k = 0; k < stock.hotbar; k++) if (stock.item[k] === piece) h.host.items.move(rec, k, rec, stock.hotbar, 0);
     h.run(300);
     hold(s, "foundation");
   };

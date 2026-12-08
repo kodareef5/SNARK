@@ -9,6 +9,7 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { DOG_HELP, DOG_RECALL, DOG_STATUS } from "../../../shared/pitbull.ts";
 import { CMD_COMPANION, CMD_SELECT, CMD_USE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
+import { firstPiece } from "../build-choice.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 import { badge, fieldHint, fieldTray } from "./field-tray.ts";
 import { line, tile } from "./dock-visual.ts";
@@ -57,6 +58,9 @@ const move = (id: string, label: string, glyph: number, code: string, held = fal
 const EMBLEM = page("emblem", "Field menus", "emblem");
 const ACTIONS = page("actions", "Actions", "gestures");
 const RADIO: Leaf & DockEntry = { id: "radio", label: "Radio", art: "radio", rank: 50, open: (c) => c.pressKey("Enter"), run: (c) => c.pressKey("Enter") };
+// First, so F2 and Enter build: the last piece built, or the first carried. Its picture is the word until its art comes.
+const build = (c: ScreenCtx): void => c.startBuilding(0);
+const BUILD: Leaf & DockEntry = { id: "build", label: "Build", art: "build", rank: 5, open: build, run: build };
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;
 const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes") as EmoteBase;
 
@@ -171,7 +175,7 @@ export class FieldDock implements Screen {
     if (p === "whistles" && !c.session?.hasCompanion) return BASE_WHISTLES;
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
-      const entries: (Leaf & DockEntry)[] = [RADIO];
+      const entries: (Leaf & DockEntry)[] = [RADIO, BUILD];
       for (const s of c.screens) for (const e of s.dock ?? []) entries.push({ ...e, run: e.open });
       this.menu = entries.sort((a, b) => a.rank - b.rank);
     }
@@ -197,12 +201,13 @@ export class FieldDock implements Screen {
     if (l.touchOnly && !this.touch) return false;
     if (l.id === "attack-target") return c.aimed;
     if (l.emote !== undefined) return gestureMenu(c).has(l.emote);
-    if (!(SUPPLIES as readonly string[]).includes(l.id)) return true;
+    if (!(SUPPLIES as readonly string[]).includes(l.id) && l !== BUILD) return true;
     const inv = c.session?.inventory ?? null;
     if (this.supplyInv !== inv || this.supplyVersion !== (inv?.version ?? -1)) {
       this.supplyInv = inv; this.supplyVersion = inv?.version ?? -1;
       this.supplies.clear();
       for (const id of SUPPLIES) if (supplySlot(id, inv, c.registry) >= 0) this.supplies.add(id);
+      if (c.registry && firstPiece(c.registry, inv)) this.supplies.add("build");
     }
     return this.supplies.has(l.id);
   }

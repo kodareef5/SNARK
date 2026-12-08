@@ -250,14 +250,19 @@ const VOICE: KeyRow = {
 };
 
 const DIGITS = ["Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9"];
-// Keys 1 to 9 then 0 are slots 0 to 9. The key of the held slot puts it away (255).
+// Keys 1 to 9 then 0 are slots 0 to 9. The key of the held slot puts it away (255). A piece slot's key builds that piece,
+// and any other ends build mode.
 const HOTBAR: KeyRow = {
   name: "hotbar",
   keys: DIGITS,
   guide: DIGITS.map((code, i) => ({ code, group: G_WORLD, title: `Hotbar ${i}`, detail: "Select this slot; press again to put it away." })),
   press(c, code, down, repeat) {
-    const slot = (DIGITS.indexOf(code) + 9) % 10;
-    if (down && !repeat) c.session.command(CMD_SELECT, (w) => w.u8(c.session.held === slot ? 255 : slot));
+    const slot = (DIGITS.indexOf(code) + 9) % 10, s = c.session, inv = s.inventory;
+    const item = inv && inv.hotbar >= 0 ? inv.item[inv.hotbar + slot]! : 0;
+    if (down && !repeat) {
+      s.command(CMD_SELECT, (w) => w.u8(s.held === slot ? 255 : slot));
+      c.choice.item = s.held !== slot && c.reg.places[item] ? item : 0;
+    }
     return true;
   },
 };

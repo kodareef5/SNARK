@@ -16,6 +16,7 @@ export function fieldHint(id: string, enabled: boolean): string {
     case "drink": return enabled ? "Filled vessel" : "Needs a filled vessel";
     case "eat": return enabled ? "Berries in pack" : "Needs berries";
     case "spyglass": return enabled ? "On your hotbar" : "Needs a hotbar spyglass";
+    case "build": return enabled ? "" : "Needs a building piece";
     case "attack-target": return enabled ? "Tames in whistle range" : "Aim at a target";
     case "follow": case "stay": return "Tames in whistle range";
     case "wave": case "point": case "salute": return enabled ? "" : "Gesture unavailable";

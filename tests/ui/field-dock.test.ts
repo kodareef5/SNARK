@@ -214,8 +214,8 @@ test("The field menu lists each screen that names a way in, in rank order", () =
     for (let i = 0; i < 20; i++) { const n = app.ui.frame.find(KEY_FIELD_LEAF + i); if (n) out.push(n.label); }
     return out;
   };
-  expect(labels(false)).toEqual(["Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings"]);
-  expect(labels(true)).toEqual(["Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings", "Menu"]);
+  expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings"]);
+  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Map", "Radio", "Tribe", "Settings", "Menu"]);
 });
 
 test("A press on the world shuts the dock, by mouse and by finger", () => {

@@ -257,13 +257,12 @@ export class PredictBuild {
       const t = structs?.chunks[Math.floor(q.ref / 65536)];
       if (!t || t.kind[q.ref & 0xffff] === 0 || nowMs - q.atMs >= ROW_MS) this.untake(i);
     }
-    // A command held back goes once its frame is the server's, if the piece it names is still the one in hand.
+    // A command held back goes once its frame is the server's, if its piece is still carried.
     const inv = session.inventory;
-    const hand = inv && inv.hotbar >= 0 && session.held >= 0 && !session.handChanging ? inv.item[inv.hotbar + session.held]! : 0;
     for (const e of list) {
       if (e.seq !== 0 || e.state !== ASKED || e.group !== e.id || e.over.fr >= PROVISIONAL) continue;
-      const { variant, count, step, over } = e;
-      const seq = hand === e.item ? session.command(CMD_PLACE, (w: BitWriter) => writeJoin(w, variant, over.fr, over.k0, over.k1, count, step)) : 0;
+      const { variant, count, step, over, item } = e;
+      const seq = inv?.total(item) ? session.command(CMD_PLACE, (w: BitWriter) => writeJoin(w, variant, over.fr, over.k0, over.k1, count, step, item)) : 0;
       for (const q of list) {
         if (q.group !== e.id || q.state !== ASKED) continue;
         if (seq === 0) this.refuse(q, nowMs);

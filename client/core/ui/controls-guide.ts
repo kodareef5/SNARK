@@ -62,7 +62,7 @@ const PAD_DEFAULT:Readonly<Record<number,Binding>>={0:b(0,"Jump"),1:b(2,"Invento
     12:b(2,"Hotbar 1 / 5","Hold LB / L1 for slot 5."),15:b(2,"Hotbar 2 / 6","Hold LB / L1 for slot 6."),13:b(2,"Hotbar 3 / 7","Hold LB / L1 for slot 7."),14:b(2,"Hotbar 4 / 8","Hold LB / L1 for slot 8.") };
 const PAD_FLIGHT:Readonly<Record<number,Binding>>={11:b(4,"Look / roll / brake","Look with the right stick. Hold its button to roll; hold LB / L1 first to brake."),0:b(4,"Take off / land")};
 const PAD_BUILD:Readonly<Record<number,Binding>>={7:b(3,"Place preview"),1:b(3,"Put away"),5:b(3,"Rotate preview"),4:b(3,"Rotate preview back"),3:b(3,"Next form","Cycle the piece through wall, doorframe and windowframe."),2:b(3,"Use / piece menu","Tap to use. Hold on a built piece to mend it, take it back, take it down or undo your last piece."),
-  14:b(3,"Next snap point","Tap to cycle snaps. Hold to toggle free placement."),12:b(3,"Raise preview"),13:b(3,"Lower preview"),15:b(3,"Pick piece","Take in hand the piece that builds what you look at.")};
+  14:b(3,"Next snap point","Tap to cycle snaps. Hold to toggle free placement."),12:b(3,"Raise preview"),13:b(3,"Lower preview"),15:b(3,"Pick piece","Build the piece you look at, if you carry one.")};
 const PAD_SKATE:Readonly<Record<number,Binding>>={0:b(6,"Crouch / ollie","Hold to crouch and let go to pop."),7:b(6,"Flip","Tap to pop and flip. The stick picks the trick."),5:b(6,"Grab","Hold while crouched or in the air. The stick picks the grab."),
   4:b(6,"Manual","Hold rolling."),2:b(6,"Revert","Just after landing."),6:b(6,"Special","In the air with the meter full."),10:b(6,"Catch an edge","Hold coming down onto an edge."),
   3:b(6,"Step off"),8:b(6,"Trick list","Hold for every trick.")};

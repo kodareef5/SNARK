@@ -73,8 +73,8 @@ import { Lasers } from "./render/laser.ts";
 import { Viewpoint } from "./viewpoint.ts";
 import { Orbit } from "./orbit.ts";
 import { CLOSED_BAD_CONTENT, CLOSED_BAD_VERSION, RemoteSample, type ClientSession } from "./session.ts";
-import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import type { Builder } from "./build.ts";
+import { chooseBuild, firstPiece, makeBuildChoice } from "./build-choice.ts";
 import { FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, OTHERS_FADE, buildReason } from "./build-words.ts";
 import { askEditor, editorNow, editsWith, plansWaiting, readHeldPlans, type EditorCode } from "./editor-load.ts";
 import { MapEventPart } from "./mapevent/part.ts";
@@ -338,6 +338,7 @@ export class GameApp {
     this.ui.registry = reg;
     this.ui.palette = pack.palette;
     this.ui.touchPlay = this.touch;
+    this.ui.startBuilding = (item) => this.startBuilding(item);
     this.ui.pressKey = (code) => { this.key(code, true, false, this.ui.inputDevice); this.key(code, false, false, this.ui.inputDevice); };
     this.ui.holdKey = (code, down) => { this.key(code, down, false, this.ui.inputDevice); };
     const app = this;
@@ -434,8 +435,9 @@ export class GameApp {
     if (editor) this.takeEditor(editor);
   }
 
-  /** Build mode, once the editor's code has come (editor-load.ts). */
+  /** Build mode, once the editor's code has come (editor-load.ts), and the piece it builds. */
   builder: Builder | null = null;
+  readonly choice = makeBuildChoice();
   /** The template hammer, with the editor: templates copied and kept, the one being set down, and the plans being filled (hammer.ts). */
   hammer: Hammer | null = null;
   /** The templates kept on this device, which the hammer is given when it comes, and how it gives one out. */
@@ -449,22 +451,31 @@ export class GameApp {
   private earlySource = 0;
 
   /**
-   * Asks for the editor's code once the hotbar holds a piece or the hammer, so it has mostly come by the time one is
-   * taken in hand, or once a plan has been sent.
+   * Asks for the editor's code once a piece or the hammer is carried, so it has mostly come by the time one is built, or
+   * once a piece is chosen or a plan has been sent. The inventory is looked through again only when it changes.
    */
   private wantEditor(session: ClientSession): void {
-    if (this.editorAsked) return;
     const inv = session.inventory;
-    let wanted = plansWaiting(session);
-    for (let i = 0; inv && inv.hotbar >= 0 && !wanted && i < HOTBAR_SLOTS; i++) {
-      const slot = inv.hotbar + i;
-      wanted = slot < inv.cap && inv.count[slot]! > 0 && editsWith(this.reg, inv.item[slot]!);
-    }
+    let wanted = plansWaiting(session) || this.choice.item !== 0;
+    if (this.editorAsked || (!wanted && (!inv || (inv === this.seenInv && inv.version === this.seenVersion)))) return;
+    [this.seenInv, this.seenVersion] = [inv, inv?.version ?? 0];
+    for (let s = 0; inv && !wanted && s < inv.cap; s++) wanted = inv.count[s]! > 0 && editsWith(this.reg, inv.item[s]!);
     if (!wanted) return;
     this.editorAsked = true;
-    void askEditor().then((code) => this.takeEditor(code), () => (this.editorAsked = false));
+    void askEditor().then((code) => this.takeEditor(code), () => (this.editorAsked = false, this.seenInv = null));
   }
   private editorAsked = false;
+  private seenInv: ClientSession["inventory"] = null;
+  private seenVersion = 0;
+
+  /** Builds `item`, or with 0 the last piece chosen that is still carried, else the first carried. A menu that calls it closes itself. */
+  startBuilding(item: number): void {
+    const inv = this.session.inventory, last = this.choice.recent[0];
+    item ||= last && inv?.total(last) ? last : firstPiece(this.reg, inv);
+    if (!this.reg.places[item]) return;
+    chooseBuild(this.choice, this.session, item);
+    this.wantEditor(this.session);
+  }
 
   /** The builder and hammer, made from the editor's code and joined to the rest of the app. */
   takeEditor(code: EditorCode): void {
@@ -472,6 +483,7 @@ export class GameApp {
     const session = this.session, builder = new code.Builder(), hammer = new code.Hammer();
     builder.predict = this.predict;
     builder.planSlot = (forms, team, ox, oy, oz, dx, dy, dz, reach) => (session.world ? hammer.slots.find(session, session.world, this.reg, forms, team, ox, oy, oz, dx, dy, dz, reach) : null);
+    builder.choice = this.choice;
     hammer.copyText = (text) => this.copyText(text);
     try { hammer.templates.restore(this.savedTemplates, code.pieceBook(this.reg)); } catch {}
     this.builder = builder;
@@ -481,11 +493,11 @@ export class GameApp {
     readHeldPlans(session);
   }
 
-  /** Whether the first button, pressed now, is the editor's: its piece or hammer is in hand and its code is on its way. */
+  /** Whether the first button, pressed now, is the editor's: a piece is chosen, or a piece or the hammer is in hand, and its code is on its way. */
   private editorComing(): boolean {
     if (this.builder || this.session.driving >= 0 || !this.ui.wantsPointerLock) return false;
     const inv = this.session.inventory, slot = inv && inv.hotbar >= 0 && this.session.held >= 0 ? inv.hotbar + this.session.held : -1;
-    return slot >= 0 && inv!.count[slot]! > 0 && editsWith(this.reg, inv!.item[slot]!);
+    return this.choice.item !== 0 || (slot >= 0 && inv!.count[slot]! > 0 && editsWith(this.reg, inv!.item[slot]!));
   }
   /** The pieces set down that the server has not yet sent as rows (predict-build.ts). */
   readonly predict = new PredictBuild();
@@ -613,7 +625,7 @@ export class GameApp {
     // The mouse's own secondary button puts the piece in hand away. A pad's aim and a finger's do not.
     if (button === 2 && building && source === 0) {
       // A row being dragged is given up; with none, the piece is put away.
-      if (down && !builder!.cancel()) builder!.putAway(this.session, this.nowMs);
+      if (down && !builder!.cancel()) builder!.putAway(this.session);
       return;
     }
     if (!field) { if (!down) this.controls.mouseButton(button, false, source); return; }
@@ -1452,6 +1464,7 @@ export class GameApp {
       if (h) h.active = false;
       v.active = false;
       this.earlyTap = 0;
+      if (!f.alive) this.choice.item = 0;
     }
     h?.holograms(marks, session, this.pack.palette, this.cam.x, this.cam.y, this.cam.z, nowMs);
     const predict = this.predict;

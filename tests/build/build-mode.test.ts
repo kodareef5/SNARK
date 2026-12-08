@@ -20,7 +20,11 @@ import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import { makeBuildPreview, readBuildPreview, writeBuildPreview } from "../../shared/net/build-preview.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { makePlaced, readPlaced, writePlaced } from "../../shared/net/placed.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SELECT, PLACED_CHUNK, PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_NONE, PLACED_SLOTS, PLACED_SMALL, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_SELECT, PLACED_CHUNK, PLACED_COUNTS, PLACED_ENTITY, PLACED_METRES, PLACED_NONE, PLACED_SLOTS, PLACED_SMALL, PLACED_STRUCTURE, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_INVALID, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { writeJoin, writeNew } from "../../shared/net/place.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { CLS_SQUARE, key0, key1 } from "../../shared/world/lattice/module.ts";
+import { send } from "../kit/kit.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
@@ -34,7 +38,7 @@ import { PANEL, sceneWorld } from "../fixtures/sceneworld.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import type { StructMenu } from "../../client/core/ui/structure.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
-import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 
 /** What a server waits before a harmed piece may be mended, as its settings have it unless changed. */
@@ -94,6 +98,57 @@ function client(pieces: readonly string[], latencyMs = 0, give = 3) {
   };
   return { h, app, s, rec, run, look, built, click, tap, team: rec.team };
 }
+
+/** A survivor with cheats on level ground and no app, and a foundation set down at place `i` of a row ahead, by its item. */
+function ground() {
+  const h = new Harness({}, 1, 60, { dev: true });
+  const s = h.join("ada");
+  h.run(600);
+  const g = flatGround(h, 30, 14);
+  h.say(s, "enablecheats");
+  h.say(s, `tp ${(g.x + 15).toFixed(3)} ${(g.z + 2).toFixed(3)}`);
+  const rec = h.host.records.byPid.get(h.client(s)!.pid)!;
+  const place = (item: number, i: number): number => send(h, s, CMD_PLACE, (w) => writeNew(w, 0, Math.round((g.x + 7 + 4 * i) * U), Math.round((g.z + 7) * U), 0, 0, item));
+  return { h, s, rec, items: h.host.items, inv: h.host.items.inv(rec), place };
+}
+
+test("placing names its item: the held slot first, then the bag, then the hotbar, never a blueprint", () => {
+  const { h, s, rec, items, inv, place } = ground();
+  const piece = id("piece_foundation_wood");
+  items.mint(rec, piece, 3);
+  const bag = inv.item.indexOf(piece);
+  items.move(rec, bag, rec, inv.hotbar, 1);
+  items.move(rec, bag, rec, inv.hotbar + 2, 1);
+  expect(send(h, s, CMD_SELECT, (w) => w.u8(0))).toBe(RESULT_OK);
+  const left = (): number[] => [inv.count[inv.hotbar]!, inv.count[bag]!, inv.count[inv.hotbar + 2]!];
+  expect(left()).toEqual([1, 1, 1]);
+  const after: number[][] = [];
+  for (let i = 0; i < 3; i++) after.push([place(piece, i), ...left()]);
+  expect(after).toEqual([[RESULT_OK, 0, 1, 1], [RESULT_OK, 0, 0, 1], [RESULT_OK, 0, 0, 0]]);
+  // A blueprint of it is carried, and is never spent.
+  expect(items.mint(rec, piece, 1, 0, 0, -1, "", FLAG_BLUEPRINT)).toBe(1);
+  expect([place(piece, 3), inv.count[inv.item.indexOf(piece)]]).toEqual([RESULT_SHORT, 1]);
+  // An item that places nothing, and no item named with an empty hand.
+  expect([place(id("wood"), 3), place(0, 3), h.host.build.placed]).toEqual([RESULT_INVALID, RESULT_INVALID, 3]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a piece only in the bag is placed with an empty hand, and a row runs on across two stacks", () => {
+  const { h, s, rec, items, inv, place } = ground();
+  const piece = id("piece_foundation_wood"), at = { fr: 0, k0: 0, k1: 0 };
+  items.mint(rec, piece, 3);
+  expect([s.held, inv.item.indexOf(piece) < inv.hotbar]).toEqual([-1, true]);
+  expect(place(piece, 1)).toBe(RESULT_OK);
+  expect(h.world.structs.keyAt(h.host.build.last, at)).toBe(true);
+  // One of the two left goes to an unheld hotbar slot, and one more joins the bag's: a row of three takes both stacks.
+  items.move(rec, inv.item.indexOf(piece), rec, inv.hotbar + 4, 1);
+  items.mint(rec, piece, 1);
+  const row = (n: number): number => send(h, s, CMD_PLACE, (w) => writeJoin(w, 0, at.fr, key0(CLS_SQUARE, 2, 0, 0), key1(0, 0, 0, 0, 0, 0), n, 0, piece));
+  expect([row(3), h.host.build.placed, inv.total(piece)]).toEqual([RESULT_OK, 4, 0]);
+  // None is left, so the next is refused as short.
+  expect([place(piece, 3), h.host.build.placed]).toEqual([RESULT_SHORT, 4]);
+  expect(items.audit()).toEqual([]);
+});
 
 test("the placement's answer is read as it was written, with each kind of cause", () => {
   const w = new BitWriter(64), r = new BitReader(), out = makePlaced();
@@ -331,8 +386,7 @@ test("2,000 seeded placements under loss: the client's rows end as the server's,
     }
     if (rng.int(10) === 0) b.free = !b.free;
     preview(h, s, pilot, b, h.now);
-    // While the hand is changing nothing is shown, so nothing is set down as the piece being put away.
-    if (s.handChanging) expect(b.active).toBe(false);
+    // While the hand is changing the piece chosen before is still built: its command names its item.
     if (!b.active) continue;
     const before = predict.entries.length, seq = b.setDown(s, h.reg, h.now);
     counts.asked += seq !== 0 ? 1 : 0;
@@ -508,17 +562,20 @@ test("in the whole client each build key does its action, E uses, cancel puts th
   run(200);
   expect(app.ui.wantsPointerLock).toBe(true);
 
-  // The middle button on a built piece takes its item in hand, in its form: the doorframe from the pillar.
+  // The middle button on a built piece builds its item, in its form: the doorframe from the pillar. The hand is emptied
+  // and the hotbar keeps its order.
   app.key("Digit3", true);
   look(5);
   run(300);
   expect(ghost.kind).toBe(id("pillar_wood"));
   expect(b.looked).toBeGreaterThanOrEqual(0);
+  const belt = (): number[] => Array.from(s.inventory!.item.subarray(s.inventory!.hotbar, s.inventory!.hotbar + 3));
+  const order = belt();
   b.looked = door;
   app.mouseButton(1, true);
   app.mouseButton(1, false);
   run(300);
-  expect([s.held, b.kind]).toEqual([1, id("doorframe_wood")]);
+  expect([s.held, b.kind, belt()]).toEqual([-1, id("doorframe_wood"), order]);
 
   // X puts the piece away, and so does the right button; neither lies the body down or raises a sight.
   expect(tap("KeyX")).toBe(true);
@@ -582,7 +639,7 @@ test("in the whole client each build key does its action, E uses, cancel puts th
   run(LONG_MS + 100);
   app.pointer(1, KEY_ZONE_LOOK, fx, fy, 0, 1);
   run(300);
-  expect([s.held, b.kind]).toEqual([1, id("doorframe_wood")]);
+  expect([s.held, b.kind]).toEqual([-1, id("doorframe_wood")]);
   const cancel = app.ui.frame.find(KEY_TOUCH_BUTTON + T_CANCEL)!;
   app.pointer(0, cancel.key, cancel.x + cancel.w / 2, cancel.y + cancel.h / 2, 0, 1);
   app.pointer(1, cancel.key, cancel.x + cancel.w / 2, cancel.y + cancel.h / 2, 0, 1);
@@ -590,6 +647,77 @@ test("in the whole client each build key does its action, E uses, cancel puts th
   expect([s.held, app.ui.screen<MenuScreen>("menu").menu]).toEqual([-1, false]);
   expect(BUILD_REASONS[RESULT_SHORT]).toBe("You have none left");
   expect(built(run(50), id("foundation_wood"))).toBe(1);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a piece in the bag is built and the hotbar keeps its order: Build in the field menu, Place, digits and Hold", () => {
+  const { h, app, s, rec, run, look, click, tap } = client(["piece_wall_wood"]);
+  const b = app.builder!, ghost = app.scene!.ghost, choice = app.choice;
+  const wall = id("piece_wall_wood"), foundation = id("piece_foundation_wood"), pick = id("pick");
+  h.host.items.mint(rec, foundation, 3);
+  h.host.items.mint(rec, pick, 1);
+  run(300);
+  const inv = () => s.inventory!;
+  const belt = (): number[] => Array.from(inv().item.subarray(inv().hotbar, inv().hotbar + HOTBAR_SLOTS));
+  const order = belt();
+  look(5);
+
+  // F2 then Enter: Build stands first in the field menu, and builds the first piece carried, from the bag.
+  tap("F2");
+  tap("Enter");
+  run(300);
+  expect([choice.item, b.active, ghost.kind, s.held, belt()]).toEqual([foundation, true, id("foundation_wood"), -1, order]);
+  click();
+  run(300);
+  expect([h.host.build.placed, inv().total(foundation), belt()]).toEqual([1, 2, order]);
+
+  // A piece slot's digit builds that piece in hand; the held slot's digit puts it away and leaves build mode.
+  tap("Digit1");
+  expect(choice.item).toBe(wall);
+  run(300);
+  expect([s.held, b.kind, choice.recent]).toEqual([0, id("wall_wood"), [wall, foundation]]);
+  tap("Digit1");
+  run(300);
+  expect([choice.item, b.active, s.held]).toEqual([0, false, -1]);
+
+  // Place on a stack in the bag shuts the bag and builds it, with the hand and the hotbar as they were.
+  const inventory = app.ui.screen<InventoryScreen>("inventory");
+  const press = (key: number): void => {
+    const n = app.ui.frame.find(key)!;
+    app.pointer(0, key, n.x + n.w / 2, n.y + n.h / 2, 0);
+    app.pointer(1, key, n.x + n.w / 2, n.y + n.h / 2, 0);
+    run(50);
+  };
+  tap("KeyI");
+  run(100);
+  press(KEY_INV_SLOT + 3 * inv().item.indexOf(foundation));
+  expect(app.ui.frame.find(KEY_INV_USE)!.text).toBe("Place");
+  press(KEY_INV_USE);
+  run(300);
+  expect([inventory.open, choice.item, b.active, s.held, belt()]).toEqual([false, foundation, true, -1, order]);
+  // Another slot's digit, an empty one here, leaves build mode.
+  tap("Digit3");
+  run(300);
+  expect([choice.item, b.active]).toEqual([0, false]);
+
+  // Hold on a tool in the bag moves it to the first empty hotbar slot, then takes it in hand: the move goes first.
+  const sent: number[] = [], command = s.command.bind(s);
+  s.command = ((op, write) => (sent.push(op), command(op, write))) as typeof s.command;
+  tap("KeyI");
+  run(100);
+  press(KEY_INV_SLOT + 3 * inv().item.indexOf(pick));
+  expect(app.ui.frame.find(KEY_INV_USE)!.text).toBe("Hold");
+  press(KEY_INV_USE);
+  run(300);
+  expect([sent.filter((op) => op === CMD_MOVE || op === CMD_SELECT), s.held, inv().item[inv().hotbar + 1]]).toEqual([[CMD_MOVE, CMD_SELECT], 1, pick]);
+  s.command = command;
+  tap("Escape");
+  run(100);
+
+  // With none named, Build takes up the last piece chosen, and empties a hand that holds anything else.
+  app.ui.startBuilding(0);
+  run(300);
+  expect([choice.item, b.active, s.held, choice.recent]).toEqual([foundation, true, -1, [foundation, wall]]);
   expect(h.host.items.audit()).toEqual([]);
 });
 
