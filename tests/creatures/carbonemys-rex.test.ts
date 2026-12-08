@@ -107,8 +107,8 @@ test("the Carbonemys rider can dive and surface with the turtle, with independen
     const surface = ents.y[e]!;
     pilot.buttons = 0; pilot.pitch = -1; pilot.moveZ = 1; h.run(2000);
     expect(ents.y[e]!).toBeLessThan(surface - 2.5);
-    expect(h.host.survival.value(f.rec, V_OXYGEN)).toBe(0);
     expect(h.host.survival.value(f.owner, V_OXYGEN)).toBeLessThan(100);
+    expect(h.host.survival.value(f.rec, V_OXYGEN)).toBeGreaterThan(h.host.survival.value(f.owner, V_OXYGEN));
     expect(h.host.survival.value(f.rec, V_HEALTH)).toBe(health);
     const deep = ents.y[e]!;
     pilot.moveZ = 0; pilot.buttons = BTN_JUMP; h.run(3200);

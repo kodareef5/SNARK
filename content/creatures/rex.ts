@@ -45,6 +45,8 @@ export const REX: readonly Def[] = [
     size: "apex",
     drops: [{ item: "core:meat", min: 1, max: 3, weight: 6, favoured: "stone" }, { item: "core:hide", min: 1, max: 2, weight: 4, favoured: "wood" }, { item: "core:meat_prime", min: 1, max: 1, weight: 1, favoured: "stone" }],
     stats: { health: [1100, .2, .054], stamina: [420, .1, .1], oxygen: [150, .1, .1], food: [3000, .1, .1], weight: [500, .02, .04], melee: [1, .05, .017], speed: [1, 0, .01], torpidity: [1550, .06, 0] },
+    // ARK's taming bonuses (Ta, Tm).
+    tameBonus: { health: [.5, 0], melee: [.5, .4], torpidity: [.5, 0] },
   },
   ...eggs("rex", "xl", color, .18, .48, 15, 80),
   { type: "item", class: "saddle", id: "core:saddle_rex", label: "Rex saddle", color: 3, stack: 1, weight: 20,

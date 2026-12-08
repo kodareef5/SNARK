@@ -1,6 +1,9 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { crafting } from "../craft.ts";
 
+/** ARK's Ta for speed: what a tame's speed stat starts above 1. */
+const SPEED_TA = 0.2;
+
 export const RAPTOR: readonly Def[] = [
   {
     type: "species", class: "creature",
@@ -16,6 +19,7 @@ export const RAPTOR: readonly Def[] = [
     mass: 150,
     eyeHeight: 1.3,
     walkSpeed: 3.2,
+    tamedWalkSpeed: 3.2 / (1 + SPEED_TA),
     sprintMul: 2.6,
     jumpSpeed: 6,
     turn: 240,
@@ -43,7 +47,9 @@ export const RAPTOR: readonly Def[] = [
     zones: { head: 3 },
     killXp: 8,
     torporDrain: 0.3,
-    stats: { health: [200, 0.2, 0.054], stamina: [150, 0.1, 0.1], oxygen: [150, 0.1, 0.1], food: [1200, 0.1, 0.1], weight: [140, 0.02, 0.04], melee: [1, 0.05, 0.017], speed: [1, 0, 0.01], torpidity: [180, 0.06, 0] },
+    stats: { health: [200, 0.2, 0.054], stamina: [150, 0.1, 0.1], oxygen: [150, 0.1, 0.1], food: [1200, 0.1, 0.1], weight: [140, 0.02, 0.04], melee: [1, 0.05, 0.017], speed: [1, 0, 0.015], torpidity: [180, 0.06, 0] },
+    // ARK's taming bonuses (Ta, Tm). Its tamed walking base is its chosen speed over the speed stat a tame starts at.
+    tameBonus: { health: [0.5, 0], melee: [0.5, 0.4], speed: [SPEED_TA, 0], torpidity: [0.5, 0] },
   },
   // ARK's Raptor Egg, as the wiki gives it: a small egg of 7, eaten as 35 food and 35 health, that spoils in 8 hours.
   { type: "prop", class: "egg", id: "core:egg_raptor", mesh: "core:egg_s", color: 5, radius: 0.06, height: 0.16, item: "core:raptor_egg", fertile: "core:raptor_egg_fertile" },

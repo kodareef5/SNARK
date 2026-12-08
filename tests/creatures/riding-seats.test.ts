@@ -210,8 +210,8 @@ artTest("a saddle of three seats: one steers and two ride behind, pinned where t
   const combat = h.host.combat;
   expect(combat.castBodies(e, ents.x[e]!, ents.y[e]! + 3.2, ents.z[e]! + 3, 0, 0, -1, 6)).not.toBe(ada.ent);
   expect([bob.ent, cy.ent, e]).not.toContain(combat.castBodies(bob.ent, ents.x[bob.ent]!, ents.y[bob.ent]! + 1.2, ents.z[bob.ent]!, 0, -1, 0, 4));
-  // Bob's 300 kg on its 255 roots it, and off it, it is free.
-  h.host.items.mint(recs[1]!, id(reg, "stone"), 600);
+  // Bob's 600 kg on its 480 roots it, and off it, it is free.
+  h.host.items.mint(recs[1]!, id(reg, "stone"), 1200);
   h.run(200);
   expect(ents.mflags[e]! & MF_ROOTED).toBe(MF_ROOTED);
   riding.dismount(bob);

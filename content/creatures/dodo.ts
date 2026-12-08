@@ -127,6 +127,9 @@ export const DODO: readonly Def[] = [
     // Gains for a tame are the raw gain times ARK's default (index.ts). Speed is 1% a level as ARK Smart Breeding and
     // Ascended have it; the Dodo page says 3% and its data module 2.5%.
     stats: { health: [40, 0.2, 0.054], stamina: [100, 0.1, 0.1], oxygen: [150, 0.1, 0.1], food: [450, 0.1, 0.1], weight: [50, 0.02, 0.04], melee: [1, 0.05, 0.017], speed: [1, 0, 0.01], torpidity: [30, 0.06, 0] },
+    // ARK's taming bonuses (Ta, Tm). Its speeds above are ARK's bases, which a tame's speed stat multiplies: a fresh tame
+    // walks and runs at three times them.
+    tameBonus: { health: [0.5, 0], food: [0, 0.15], melee: [1, 0.4], speed: [2, 0], torpidity: [0.5, 0] },
   },
   // ARK's is an extra small egg, off-white, and no measure is given: the extra small mesh, 11 cm tall.
   { type: "prop", class: "egg", id: "core:egg_dodo", mesh: "core:egg_xs", color: tone(0xe6e3dc), radius: 0.04, height: 0.11, item: "core:dodo_egg", fertile: "core:dodo_egg_fertile" },

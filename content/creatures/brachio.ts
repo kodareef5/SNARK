@@ -103,6 +103,8 @@ export const BRACHIO: readonly Def[] = [
       speed: [1, 0, 0.01],
       torpidity: [850, 0.06, 0],
     },
+    // These stats are our own, not ARK's Brontosaurus; only the taming bonuses are its.
+    tameBonus: { health: [0.5, 0], melee: [0.5, 0.4], torpidity: [0.5, 0] },
   },
   ...eggs("brachio", "xl", egg, 0.18, 0.48, 12, 80),
   {

@@ -37,6 +37,7 @@ export const GREAT_WHITE_SHARK: readonly Def[] = [
     eats: [{ item: "core:meat_prime", food: 50, affinity: 150 }, { item: "core:meat", food: 50, affinity: 50 }],
     corpse: { health: 350, roll: 12 },
     drops: [{ item: "core:meat", min: 2, max: 4, weight: 6 }, { item: "core:hide", min: 1, max: 2, weight: 4 }],
+    // These stats are our own: ARK has no great white shark to take them from.
     stats: { health: [540, .2, .054], stamina: [280, .1, .1], oxygen: [150, .1, .1], food: [2000, .1, .1],
       weight: [300, .02, .04], melee: [1, .05, .017], speed: [1, 0, .01], torpidity: [650, .06, 0] },
   },

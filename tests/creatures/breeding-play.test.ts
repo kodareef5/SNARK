@@ -185,9 +185,9 @@ test("no pair of two of one sex, of two tribes, too far apart, or with one that 
   parts("following", () => expect(order(h, ada, m.e, ORDER_FOLLOW)).toBe(RESULT_OK), () => expect(order(h, ada, m.e, ORDER_STAY)).toBe(RESULT_OK));
   parts("another tribe's", () => ((m.rec.team = 9999), h.host.refreshBody(m.rec)), () => ((m.rec.team = me.team), h.host.refreshBody(m.rec)));
   parts("unconscious", () => survival.add(f.rec, V_TORPOR, f.rec.vitals!.max[V_TORPOR]! / 1e6 + 1), () => survival.add(f.rec, V_TORPOR, -1e9));
-  // 450 stone is over 85% of his weight limit, which makes him too heavy to mate.
+  // 1,000 stone, 500 kg, is over 85% of his weight limit, which makes him too heavy to mate.
   const stone = id("stone");
-  parts("overloaded", () => (h.host.items.mint(m.rec, stone, 450), h.host.refreshBody(m.rec)), () => (h.host.items.burnItem(m.rec, stone, 450), h.host.refreshBody(m.rec)));
+  parts("overloaded", () => (h.host.items.mint(m.rec, stone, 1000), h.host.refreshBody(m.rec)), () => (h.host.items.burnItem(m.rec, stone, 1000), h.host.refreshBody(m.rec)));
   parts("unwilling", () => expect(order(h, ada, m.e, ORDER_UNMATE)).toBe(RESULT_OK), () => expect(order(h, ada, m.e, ORDER_MATE)).toBe(RESULT_OK));
   // Each parting reset the progress, so the egg comes 30 s after the last beginning, not the first.
   const last = h.world.tick;

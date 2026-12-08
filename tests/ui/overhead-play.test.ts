@@ -231,7 +231,8 @@ test("each mark shows to the viewer ARK shows it to: a tame's health and food to
   for (const s of [ada, cara]) {
     const o = look(s, pip.e);
     expect([o.look, o.owner, o.title, o.line, o.tribe, bars(o)]).toEqual([true, OWNER_TRIBE, "Pip", `dodo  level ${pip.rec.genome!.level}`, "", [BAR_HEALTH, BAR_FOOD]]);
-    expect([s.looked!.health, s.looked!.food]).toEqual([1, 1]);
+    // Taming raised its most food by its 15% bonus, which it has yet to eat.
+    expect([s.looked!.health, s.looked!.food]).toEqual([1, 0.87]);
   }
   // Pip to Bob: its name, its level, and whose it is. Nothing of how it is.
   let o = look(bob, pip.e);

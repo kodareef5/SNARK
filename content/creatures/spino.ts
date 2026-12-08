@@ -93,6 +93,8 @@ export const SPINO: readonly Def[] = [
       speed: [1, 0, 0.01],
       torpidity: [850, 0.06, 0],
     },
+    // ARK's taming bonuses (Ta, Tm).
+    tameBonus: { health: [0.5, 0], melee: [0.5, 0.4], torpidity: [0.5, 0] },
   },
   ...eggs("spino", "l", egg, 0.12, 0.33, 12, 80),
   {

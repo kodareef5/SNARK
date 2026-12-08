@@ -17,6 +17,9 @@ const REGIONS = [
 ];
 export const TRIKE_DYES: readonly number[] = REGIONS.map(r => r.colors[0]![0]);
 
+/** ARK's Ta for speed: what a tame's speed stat starts above 1. */
+const SPEED_TA = 1.2;
+
 export const TRIKE: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:trike", tag: "trike", mesh: "core:trike", skeleton: "trike", color: TRIKE_DYES[0]!,
@@ -27,7 +30,7 @@ export const TRIKE: readonly Def[] = [
     footprint: { back: -2.0, front: 2.6, radius: 1.15, head: { ahead: 2.9, up: 2.0, radius: 0.75 } },
     // ASE community table: 1.5m/s walk, 6.075 wild sprint, 3m/s swim.
     // Owned sprint is deliberately 6m/s; edition/multiplier reports conflict.
-    walkSpeed: 1.5, sprintMul: 4.05, tamedSprintMul: 4, swimSpeed: 3,
+    walkSpeed: 1.5, sprintMul: 4.05, tamedWalkSpeed: 1.5 / (1 + SPEED_TA), tamedSprintMul: 4, swimSpeed: 3,
     // Paired lower nostril openings reach at least1.68035m in both water loops.
     swimDepth: 1.48, swimEyeHeight: 1.68, jumpSpeed: 0, turn: 72, strafe: false,
     stamina: { sprint: 14, regen: 12, jump: 10, walk: .025 },
@@ -51,6 +54,8 @@ export const TRIKE: readonly Def[] = [
     zones: { head: .2 }, killXp: 4, torporDrain: .3,
     stats: { health: [375, .2, .054], stamina: [150, .1, .1], oxygen: [150, .1, .1], food: [3000, .1, .1],
       weight: [365, .02, .04], melee: [1, .05, .017], speed: [1, 0, .015], torpidity: [250, .06, 0] },
+    // ARK's taming bonuses (Ta, Tm). Its tamed walking base is its chosen speed over the speed stat a tame starts at.
+    tameBonus: { health: [.5, 0], melee: [.5, .4], speed: [SPEED_TA, 0], torpidity: [.5, 0] },
     regions: REGIONS,
     camera: { height: 4.9, distance: 9, forward: 1.0, avoidBody: true },
     combat: {

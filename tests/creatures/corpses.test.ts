@@ -20,7 +20,7 @@ import { BitReader, type BitWriter } from "../../shared/net/codec.ts";
 import { BOX_OPEN, BOX_SELF, CARRY_PICK_UP, CARRY_THROW, CMD_CARRY, CMD_FEED, CMD_MOVE, CMD_OPEN, CMD_ORDER, CMD_TAKE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_MATE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_USE, MF_OUT, MF_ROOTED, MODE_FLYER, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
-import { rollWild } from "../../shared/sim/genome.ts";
+import { STAT_NAMES, rollWild } from "../../shared/sim/genome.ts";
 import { Rng } from "../../shared/rng.ts";
 import { V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { PROVING_POOL } from "../../shared/world/proving.ts";
@@ -786,7 +786,7 @@ function landings(h: Harness, rec: EntityRecord): [number, number][] {
 /** D385: a creature lands unhurt below 16 m/s, and loses 7 x 2/3 health for each metre a second over. */
 const creatureFall = (speed: number): number => (speed - 16) * 7 * (2 / 3);
 
-test("a ridden stand-in knocked out 100 m up puts its rider off, falls, lands at the step's 60 m/s, is hurt for D385's 205 of its 210, and wakes where it landed; she falls to her death", () => {
+test("a ridden stand-in knocked out 100 m up puts its rider off, falls, lands at the step's 60 m/s, is hurt for D385's 205 of its 226.87, and wakes where it landed; she falls to her death", () => {
   const { h, ada, at, me, id } = camp();
   const ents = h.world.ents;
   const sv = h.host.survival;
@@ -797,9 +797,14 @@ test("a ridden stand-in knocked out 100 m up puts its rider off, falls, lands at
   const rec = h.host.records.byPid.get(ents.pid[e]!)!;
   rec.team = me.team;
   rec.saddle = id("core:saddle_pteranodon");
+  // A tame's base health is 0.9 of a wild one's: a wild level in health keeps it above the 205 the landing costs.
+  rec.genome!.wild[STAT_NAMES.indexOf("health")] = 1;
   h.host.refreshBody(rec);
+  sv.add(rec, V_HEALTH, 1e6);
   h.run(300);
-  expect([h.host.riding.mount(c, e), sv.value(rec, V_HEALTH)]).toEqual([RESULT_OK, 210]);
+  const full = 210 * 1.2 * 0.9 + 0.5 * 0.14;
+  expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);
+  expect(sv.value(rec, V_HEALTH)).toBeCloseTo(full, 6);
   h.run(500);
   const seen = landings(h, rec);
   const hers = landings(h, me);
@@ -816,7 +821,7 @@ test("a ridden stand-in knocked out 100 m up puts its rider off, falls, lands at
   expect(speed).toBeCloseTo(60, 3);
   expect(lost).toBeCloseTo(creatureFall(speed), 4);
   expect([rec.out, h.host.records.byPid.has(rec.pid), Math.abs(ents.y[e]! - ground) < 0.01, Math.hypot(ents.x[e]! - x, ents.z[e]! - z) < 1e-3]).toEqual([true, true, true, true]);
-  expect(sv.value(rec, V_HEALTH)).toBeCloseTo(210 - creatureFall(60), 1);
+  expect(sv.value(rec, V_HEALTH)).toBeCloseTo(full - creatureFall(60), 1);
   // A survivor lands unhurt below 12 m/s and loses 7 for each metre a second over: 336 at 60, and she has 100.
   expect([hers.length, hers[0]![0]]).toEqual([1, seen[0]![0]]);
   expect(me.dead).toBe(true);
@@ -863,6 +868,8 @@ test("a ridden stand-in bola'd 100 m up comes down where it was caught with its 
   const rec = h.host.records.byPid.get(ents.pid[e]!)!;
   rec.team = me.team;
   rec.saddle = id("core:saddle_pteranodon");
+  // A tame's base health is 0.9 of a wild one's: a wild level in health keeps it above what the landing costs.
+  rec.genome!.wild[STAT_NAMES.indexOf("health")] = 1;
   h.host.refreshBody(rec);
   h.run(300);
   expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);

@@ -237,7 +237,8 @@ test("out cold under water a dodo's 150 oxygen lasts 50 seconds, then it drowns;
   expect(me.dead).toBe(false);
 });
 
-test("a tame runs at 95.55 units a second where a wild dodo runs at 136.5, led or driven, and her prediction of the one she drives needs no correction", () => {
+test("a tame dodo runs at 3 x 95.55 u/s, led or driven, with no correction", () => {
+  // ARK's tamed base of 95.55 units a second, times the speed stat its taming bonus of 2 starts at.
   const { h, ada, g, me } = camp();
   const ents = h.world.ents;
   const pilot = h.pilots[0]!;
@@ -248,7 +249,7 @@ test("a tame runs at 95.55 units a second where a wild dodo runs at 136.5, led o
   h.run(3000);
   const [lx, lz] = [ents.x[led.e]!, ents.z[led.e]!];
   h.run(1000);
-  expect(Math.hypot(ents.x[led.e]! - lx, ents.z[led.e]! - lz)).toBeCloseTo(0.9555, 2);
+  expect(Math.hypot(ents.x[led.e]! - lx, ents.z[led.e]! - lz)).toBeCloseTo(0.9555 * 3, 2);
 
   // Driven: the server and her client step it with the same tamed numbers.
   const t = tame(h, me, g.x + 6, g.z + 4);
@@ -263,7 +264,7 @@ test("a tame runs at 95.55 units a second where a wild dodo runs at 136.5, led o
   h.run(2500);
   const [x, z] = [ents.x[t.e]!, ents.z[t.e]!];
   h.run(1000);
-  expect(Math.hypot(ents.x[t.e]! - x, ents.z[t.e]! - z)).toBeCloseTo(0.9555, 2);
+  expect(Math.hypot(ents.x[t.e]! - x, ents.z[t.e]! - z)).toBeCloseTo(0.9555 * 3, 2);
   pilot.moveZ = 0;
   pilot.buttons = 0;
   h.run(500);

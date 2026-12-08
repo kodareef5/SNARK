@@ -12,6 +12,9 @@ const REGIONS = [
 
 export const PARASAUR_DYES: readonly number[] = REGIONS.map((r) => r.colors[0]![0]);
 
+/** ARK's Ta for speed: what a tame's speed stat starts above 1. */
+const SPEED_TA = 0.67;
+
 export const PARASAUR: readonly Def[] = [
   {
     type: "species", class: "creature",
@@ -29,6 +32,7 @@ export const PARASAUR: readonly Def[] = [
     mass: 900,
     eyeHeight: 2.4,
     walkSpeed: 2.6,
+    tamedWalkSpeed: 2.6 / (1 + SPEED_TA),
     sprintMul: 2.4,
     jumpSpeed: 4,
     turn: 110,
@@ -57,7 +61,9 @@ export const PARASAUR: readonly Def[] = [
     zones: { head: 1.5 },
     killXp: 6,
     torporDrain: 0.3,
-    stats: { health: [200, 0.2, 0.054], stamina: [200, 0.1, 0.1], oxygen: [150, 0.1, 0.1], food: [1500, 0.1, 0.1], weight: [255, 0.02, 0.04], melee: [1, 0.05, 0.017], speed: [1, 0, 0.01], torpidity: [150, 0.06, 0] },
+    stats: { health: [200, 0.2, 0.054], stamina: [450, 0.1, 0.1], oxygen: [150, 0.1, 0.1], food: [1500, 0.1, 0.1], weight: [480, 0.02, 0.04], melee: [1, 0.05, 0.017], speed: [1, 0, 0.01], torpidity: [150, 0.06, 0] },
+    // ARK's taming bonuses (Ta, Tm). Its tamed walking base is its chosen speed over the speed stat a tame starts at.
+    tameBonus: { health: [0.5, 0], melee: [0.5, 0.4], speed: [SPEED_TA, 0], torpidity: [0.5, 0] },
   },
   // ARK's Parasaur Egg, as the wiki gives it: an extra small egg of 5, eaten as 25 food and 25 health, that spoils in 8 hours.
   { type: "prop", class: "egg", id: "core:egg_parasaur", mesh: "core:egg_xs", color: 9, radius: 0.04, height: 0.11, item: "core:parasaur_egg", fertile: "core:parasaur_egg_fertile" },

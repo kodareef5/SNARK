@@ -57,11 +57,13 @@ test("ARK's order of stats is not this engine's: its indexed settings are matche
 test("what a level is worth is the server's: a wild creature's, a tamed one's and a survivor's, each stat by its own number; and where a survivor's stats begin", () => {
   const plain = served();
   // At ARK's defaults content is as written. A parasaur's health starts at 200. Ten wild levels add 20% each and ten
-  // tamed levels 5.4% each (27% times ARK's 0.2). Its melee gains 5% and 1.7% (10% times ARK's 0.17). A survivor's
-  // health starts at 100 and gains 10% a level, and her weight likewise.
+  // tamed levels 5.4% each (27% times ARK's 0.2). Its melee gains 5% and 1.7% (10% times ARK's 0.17). Taming adds
+  // 0.5 x 0.14 health, and melee's 0.5 x 0.14 and 0.4 x 0.44 at full effectiveness. A survivor's health starts at 100
+  // and gains 10% a level, and her weight likewise.
   expect(plain.h.world.reg === plain.h.reg).toBe(true);
   const near = (v: number): number => Math.round(v * 1000) / 1000;
-  expect([plain.stat(plain.wild, STAT_HEALTH), plain.stat(plain.tame, STAT_HEALTH), plain.stat(plain.wild, STAT_MELEE), plain.stat(plain.tame, STAT_MELEE), plain.stat(plain.me, STAT_HEALTH), plain.stat(plain.me, STAT_WEIGHT)].map(near)).toEqual([600, 308, 1.5, 1.17, 200, 200]);
+  const fresh = 200 + 0.5 * 0.14, bonus = (1 + 0.5 * 0.14) * (1 + 0.4 * 0.44);
+  expect([plain.stat(plain.wild, STAT_HEALTH), plain.stat(plain.tame, STAT_HEALTH), plain.stat(plain.wild, STAT_MELEE), plain.stat(plain.tame, STAT_MELEE), plain.stat(plain.me, STAT_HEALTH), plain.stat(plain.me, STAT_WEIGHT)].map(near)).toEqual([600, near(fresh * 1.54), 1.5, near(bonus * 1.17), 200, 200]);
 
   const tuned = served([
     // Tamed levels: twice ARK's 0.2 in health (index 0) and three times its 0.17 in melee (index 8).
@@ -82,9 +84,9 @@ test("what a level is worth is the server's: a wild creature's, a tamed one's an
   ]);
   const { stat } = tuned;
   // 0.4 is twice ARK's 0.2, so a tame's health gains 10.8% a level.
-  expect(near(stat(tuned.tame, STAT_HEALTH))).toBe(near(200 * (1 + 10 * 0.108)));
-  expect(near((stat(tuned.tame, STAT_HEALTH) / 200 - 1) / (plain.stat(plain.tame, STAT_HEALTH) / 200 - 1))).toBe(2);
-  expect(near(stat(tuned.tame, STAT_MELEE))).toBe(1.51);
+  expect(near(stat(tuned.tame, STAT_HEALTH))).toBe(near(fresh * (1 + 10 * 0.108)));
+  expect(near((stat(tuned.tame, STAT_HEALTH) / fresh - 1) / (plain.stat(plain.tame, STAT_HEALTH) / fresh - 1))).toBe(2);
+  expect(near(stat(tuned.tame, STAT_MELEE))).toBe(near(bonus * 1.51));
   // No setting names stamina, so it is unchanged.
   expect(stat(tuned.tame, STAT_STAMINA)).toBe(plain.stat(plain.tame, STAT_STAMINA));
   expect([stat(tuned.wild, STAT_HEALTH), stat(tuned.wild, STAT_OXYGEN) / plain.stat(plain.wild, STAT_OXYGEN), stat(tuned.wild, STAT_MELEE)].map(near)).toEqual([400, near((1 + 10 * 0.2) / (1 + 10 * 0.1)), 1.5]);
@@ -99,7 +101,7 @@ test("what a level is worth is the server's: a wild creature's, a tamed one's an
 
   // ARK reads a per-level multiplier of 0 as 1. For a tame's health that is five times ARK's 0.2, so 27% a level.
   const zero = served(["PerLevelStatsMultiplier_DinoTamed[0]=0"]);
-  expect(near(zero.stat(zero.tame, STAT_HEALTH))).toBe(near(200 * (1 + 10 * 0.27)));
+  expect(near(zero.stat(zero.tame, STAT_HEALTH))).toBe(near(fresh * (1 + 10 * 0.27)));
   expect(zero.stat(zero.me, STAT_HEALTH)).toBe(plain.stat(plain.me, STAT_HEALTH));
 });
 

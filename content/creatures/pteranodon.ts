@@ -137,7 +137,8 @@ export const PTERANODON: readonly Def[] = [
     // Gains for a tame are the raw gain times ARK's default (index.ts): health 0.15 x 0.2, melee 0.075 x 0.17. Flyers have no
     // speed levels (ASE 256.0).
     stats: { health: [210, 0.2, 0.03], stamina: [150, 0.05, 0.04], oxygen: [150, 0.1, 0.1], food: [1200, 0.1, 0.1], weight: [120, 0.02, 0.03], melee: [1, 0.05, 0.01275], speed: [1, 0, 0], torpidity: [120, 0.06, 0] },
-    // ARK's taming bonuses (Ta, Tm) and a tame's base health of 0.9.
+    // ARK's taming bonuses (Ta, Tm) and a tame's base health of 0.9. Its speeds above are ARK's bases, which a tame's speed
+    // stat multiplies: a fresh tame flies at 135% of them.
     tameBonus: { health: [0.5, 0], food: [0, 0.15], melee: [0.65, 0.4], speed: [0.35, 0], torpidity: [0.5, 0] },
     tamedHealth: 0.9,
   },

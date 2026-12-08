@@ -19,7 +19,8 @@ const modes: CreatureCombatFacet = { primary, switchTicks: 24, modes: [
 ] };
 function setup(c: CreatureCombatFacet = charging) {
   const w = flatWorld(), b = new Body(), p = w.reg.tamedMove[w.kind("core:parasaur")]!;
-  b.x = 64; b.z = 20; b.grounded = true; b.stamina = 100000;
+  // A fresh tame's speed stat: its 0.67 taming bonus on the tamed base.
+  b.x = 64; b.z = 20; b.grounded = true; b.stamina = 100000; b.speedQ = 1670;
   let previous = 0;
   const tick = (buttons = 0, quiet = false) => { stepCreature(w, b, 0, 127, 0, 0, buttons, buttons & ~previous, p, c, TICK_DT, true, quiet); previous = buttons; };
   return { w, b, p, tick };
