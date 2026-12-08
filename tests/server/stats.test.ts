@@ -7,10 +7,10 @@ import { join } from "node:path";
 import type { EntityRecord } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { ARK_STATS, MAP_DIFFICULTY, difficultyOf, wildLevel } from "../../server/settings/tune.ts";
-import { STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_SPEED, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
+import { STAT_FOOD, STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_SPEED, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
 import { Rng } from "../../shared/rng.ts";
-import { STAT_COUNT, STAT_NAMES, TAMED_GAIN, WILD_STATS, breed, rollWild } from "../../shared/sim/genome.ts";
+import { Genome, STAT_COUNT, STAT_NAMES, TAMED_ADD, TAMED_AFFINITY, TAMED_GAIN, WILD_STATS, breed, rollWild, type StatName } from "../../shared/sim/genome.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { look } from "../kit/kit.ts";
@@ -126,6 +126,84 @@ test("taming bonuses follow the _Add and _Affinity settings over ARK's defaults"
   expect([...tuned.ada.registry.tameTerms[ptera]!.mult]).toEqual([...tuned.h.world.reg.tameTerms[ptera]!.mult]);
   plain.h.host.shutdown();
   tuned.h.host.shutdown();
+});
+
+test("a tame's stats follow ARK's formula with TE, Ta, Tm and TBHM", () => {
+  // V = (B x (1 + Lw x Iw) x TBHM + Ta x TaM) x (1 + TE x Tm x TmM) x (1 + Ld x Id). Ta and Tm count only above 0.
+  // A pteranodon's [Ta, Tm, TaM, TmM, TBHM], with ARK's default TaM and TmM: 0.14 and 0.44 for health and melee.
+  const ptera = id("pteranodon");
+  const curves = (reg.defs[ptera] as SpeciesDef).stats!;
+  const terms = { health: [0.5, 0, 0.14, 0.44, 0.9], stamina: [0, 0, 1, 1, 1], food: [0, 0.15, 1, 1, 1], melee: [0.65, 0.4, 0.14, 0.44, 1], speed: [0.35, 0, 1, 1, 1] } as const;
+  for (const [lw, ld] of [[0, 0], [10, 5], [40, 30]] as const) {
+    const g = new Genome();
+    g.wild.fill(lw);
+    g.tamed.fill(ld);
+    for (const te of [0, 0.5, 1]) {
+      for (const [name, [ta, tm, taM, tmM, tbhm]] of Object.entries(terms)) {
+        const s = STAT_NAMES.indexOf(name as StatName);
+        const [b, iw, d] = curves[name as StatName]!;
+        const tamed = (b * (1 + lw * iw) * tbhm + (ta > 0 ? ta * taM : 0)) * (1 + (tm > 0 ? te * tm * tmM : 0)) * (1 + ld * d);
+        expect(statOf(reg, { kind: ptera, genome: g, team: 1, te }, s, 0)).toBeCloseTo(tamed, 9);
+        // A wild one of the same points has none of it.
+        expect(statOf(reg, { kind: ptera, genome: g, team: 0, te }, s, 0)).toBeCloseTo(b * (1 + lw * iw) * (1 + ld * d), 9);
+      }
+    }
+  }
+  // At 40 wild and 30 tamed points in each stat, tamed at 100%.
+  const g = new Genome();
+  g.wild.fill(40);
+  g.tamed.fill(30);
+  const at = (s: number) => Math.round(statOf(reg, { kind: ptera, genome: g, team: 1, te: 1 }, s, 0) * 1e6) / 1e6;
+  expect([at(STAT_HEALTH), at(STAT_MELEE), at(STAT_FOOD)]).toEqual([3232.033, 5.02541, 27600]);
+});
+
+/**
+ * ARK's [B, Iw, Id, Ta, Tm] for each stat and its TBHM, from ARK Smart Breeding's ASE values as the species audit has
+ * them. Ours is [B, Iw, Id x ARK's PerLevelStatsMultiplier_DinoTamed]. A flyer takes no tamed speed levels on ASE. The
+ * brachio's curves are our own; only its Ta and Tm are the Brontosaurus's.
+ */
+const ARK_SPECIES: Record<string, { tbhm: number; own?: true; stats: Partial<Record<StatName, readonly [number, number, number, number, number]>> }> = {
+  dodo: { tbhm: 1, stats: { health: [40, 0.2, 0.27, 0.5, 0], stamina: [100, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [450, 0.1, 0.1, 0, 0.15], weight: [50, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 1, 0.4], speed: [1, 0, 0.01, 2, 0], torpidity: [30, 0.06, 0, 0.5, 0] } },
+  raptor: { tbhm: 1, stats: { health: [200, 0.2, 0.27, 0.5, 0], stamina: [150, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [1200, 0.1, 0.1, 0, 0], weight: [140, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.015, 0.2, 0], torpidity: [180, 0.06, 0, 0.5, 0] } },
+  rex: { tbhm: 1, stats: { health: [1100, 0.2, 0.27, 0.5, 0], stamina: [420, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0], weight: [500, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0, 0], torpidity: [1550, 0.06, 0, 0.5, 0] } },
+  trike: { tbhm: 1, stats: { health: [375, 0.2, 0.27, 0.5, 0], stamina: [150, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0], weight: [365, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.015, 1.2, 0], torpidity: [250, 0.06, 0, 0.5, 0] } },
+  stego: { tbhm: 1, stats: { health: [650, 0.2, 0.27, 0.5, 0], stamina: [300, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [6000, 0.1, 0.1, 0, 0], weight: [500, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.02, 0.964, 0], torpidity: [500, 0.06, 0, 0.5, 0] } },
+  parasaur: { tbhm: 1, stats: { health: [200, 0.2, 0.27, 0.5, 0], stamina: [450, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [1500, 0.1, 0.1, 0, 0], weight: [480, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0.67, 0], torpidity: [150, 0.06, 0, 0.5, 0] } },
+  brachio: { tbhm: 0.9, own: true, stats: { health: [2070, 0.2, 0.1254, 0.5, 0], stamina: [240, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [10000, 0.1, 0.1, 0, 0], weight: [1600, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.02, 0, 0], torpidity: [2000, 0.06, 0, 0.5, 0] } },
+  pteranodon: { tbhm: 0.9, stats: { health: [210, 0.2, 0.15, 0.5, 0], stamina: [150, 0.05, 0.04, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [1200, 0.1, 0.1, 0, 0.15], weight: [120, 0.02, 0.03, 0, 0], melee: [1, 0.05, 0.075, 0.65, 0.4], speed: [1, 0, 0.02, 0.35, 0], torpidity: [120, 0.06, 0, 0.5, 0] } },
+  carbonemys: { tbhm: 0.9, stats: { health: [700, 0.2, 0.27, 0.5, 0], stamina: [200, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0], weight: [270, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0.7, 0], torpidity: [275, 0.06, 0, 0.5, 0] } },
+  spino: { tbhm: 1, stats: { health: [700, 0.2, 0.27, 0.5, 0], stamina: [350, 0.1, 0.1, 0, 0], oxygen: [650, 0.1, 0.1, 0, 0], food: [2600, 0.1, 0.1, 0, 0], weight: [350, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0, 0], torpidity: [850, 0.06, 0, 0.5, 0] } },
+  trilobite: { tbhm: 1, stats: { health: [160, 0.2, 0.27, 0.5, 0], stamina: [100, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [450, 0.1, 0.1, 0, 0], weight: [150, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0, 0], torpidity: [50, 0.06, 0, 0.5, 0] } },
+  tek_parasaur: { tbhm: 1, stats: { health: [200, 0.2, 0.27, 0.5, 0], stamina: [450, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [1500, 0.1, 0.1, 0, 0], weight: [480, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.01, 0.67, 0], torpidity: [150, 0.06, 0, 0.5, 0] } },
+  tek_stego: { tbhm: 1, stats: { health: [650, 0.2, 0.27, 0.5, 0], stamina: [300, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [6000, 0.1, 0.1, 0, 0], weight: [500, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.02, 0.964, 0], torpidity: [500, 0.06, 0, 0.5, 0] } },
+  tek_trike: { tbhm: 1, stats: { health: [375, 0.2, 0.27, 0.5, 0], stamina: [150, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0], weight: [365, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.015, 1.2, 0], torpidity: [250, 0.06, 0, 0.5, 0] } },
+  // ARK's Ankylosaurus: ASB has no Tek Ankylosaurus.
+  tek_anky: { tbhm: 1, stats: { health: [700, 0.2, 0.27, 0.5, 0], stamina: [175, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0.15], weight: [250, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 1, 0.4], speed: [1, 0, 0.02, 0.35, 0], torpidity: [420, 0.06, 0, 0.5, 0] } },
+};
+
+test("every ARK-modelled species has ARK's curves and taming bonuses", () => {
+  const near = (v: number): number => Math.round(v * 1e9) / 1e9;
+  for (const [name, ark] of Object.entries(ARK_SPECIES)) {
+    const kind = id(name);
+    const def = reg.defs[kind] as SpeciesDef;
+    const flyer = def.fly !== undefined;
+    const stats = Object.entries(ark.stats) as [StatName, readonly [number, number, number, number, number]][];
+    const curves = Object.fromEntries(stats.map(([s, [b, iw, d]]) => [s, [b, iw, s === "speed" && flyer ? 0 : near(d * (TAMED_GAIN[s as keyof typeof TAMED_GAIN] ?? 1))]]));
+    const bonus = Object.fromEntries(stats.filter(([, [, , , ta, tm]]) => ta > 0 || tm > 0).map(([s, [, , , ta, tm]]) => [s, [ta, tm]]));
+    if (!ark.own) {
+      const ours = Object.fromEntries(Object.entries(def.stats!).map(([s, c]) => [s, c!.map(near)]));
+      expect([name, ours]).toEqual([name, curves]);
+      expect([name, def.tamedHealth ?? 1]).toEqual([name, ark.tbhm]);
+    }
+    expect([name, def.tameBonus ?? {}]).toEqual([name, bonus]);
+    // The registry compiles them with ARK's default TaM and TmM.
+    const terms = reg.tameTerms[kind]!;
+    for (const [s, [, , , ta, tm]] of stats) {
+      const i = STAT_NAMES.indexOf(s);
+      expect([name, s, near(terms.add[i]!), near(terms.mult[i]!)]).toEqual([name, s, near(ta * (TAMED_ADD[s as keyof typeof TAMED_ADD] ?? 1)), near(tm * (TAMED_AFFINITY[s as keyof typeof TAMED_AFFINITY] ?? 1))]);
+    }
+    expect([name, terms.health]).toEqual([name, ark.own ? 1 : ark.tbhm]);
+  }
 });
 
 test("setwild sets wild points on your own tame and refreshes its body", () => {
