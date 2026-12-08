@@ -309,12 +309,12 @@ export function sheetHead(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
 }
 
 /**
- * The figure's rect at x, y, `w` wide and at least `beside` slot rows tall, and never under three: the live figure
+ * The figure's rect at x, y, `w` wide and at least `beside` slot rows tall, and never under six: the live figure
  * (figure-box.ts), the survivor's or a tame's, which shows its picture, or else its words, until the figure comes. A
  * tame's sheet is told by its species' inspect picture. Returns its height.
  */
 function figureRect(f: UiFrame, sheet: Sheet, base: number, x: number, y: number, w: number, beside: number, cell: number, gap: number, u: number, touch: boolean): number {
-  const rows = Math.max(3, beside), h = rows * cell + (rows - 1) * gap;
+  const rows = Math.max(6, beside), h = rows * cell + (rows - 1) * gap;
   const fig = f.add(base + HEAD + 8, K_PANEL, x, y, w, h, S_LABEL);
   fig.panelClass = "panel-slot";
   const size = Math.min(h - 12 * u, w - 12 * u);
@@ -336,14 +336,16 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
   let cy = y + 10 * u;
   const figure = (cy: number): number => {
     // The figure, with its slots in a column either side and a row below.
-    const beside = sheet.slots.length - sheet.under, rightCount = beside - sheet.left;
+    const beside = sheet.slots.length - sheet.under, rightCount = beside - sheet.left, most = Math.max(sheet.left, rightCount);
     const cell = Math.min((touch ? 60 : 56) * u, (inner - 4 * gap) / 6);
     const figX = left + (sheet.left ? cell + gap : 0), figW = inner - (sheet.left ? cell + gap : 0) - (rightCount ? cell + gap : 0);
-    const figH = figureRect(f, sheet, base, figX, cy, figW, Math.max(sheet.left, rightCount), cell, gap, u, touch);
+    const figH = figureRect(f, sheet, base, figX, cy, figW, most, cell, gap, u, touch);
+    // The side columns spread down the figure's height: the left from its top, the right to its foot, so feet meet feet.
+    const step = most > 1 ? (figH - cell) / (most - 1) : 0;
     sheet.slots.forEach((slot, i) => {
       const under = i >= beside, k = under ? i - beside : i < sheet.left ? i : i - sheet.left;
       const sx = under ? left + k * (cell + gap) : i < sheet.left ? left : right - cell;
-      const sy = under ? cy + figH + gap : cy + k * (cell + gap);
+      const sy = under ? cy + figH + gap : i < sheet.left ? cy + k * step : cy + figH - cell - (rightCount - 1 - k) * step;
       const filled = slot.picture !== "";
       const b = panelButton(f, slot.key, sx, sy, cell, cell, "", filled);
       b.panelClass = "panel-slot" + qualityClass(slot.quality ?? 0);
