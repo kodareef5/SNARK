@@ -242,7 +242,7 @@ test("the first slice carries the blade to the Rex's other side", () => {
   expect(c.metres).toBeLessThan(0.3);
 });
 
-test("the first slice from the right mirrors the left at the jaw, feet on the idle's stance", () => {
+test("the first slice's right clip mirrors its left at the jaw, on the idle's stance", () => {
   const gap = play.mirrorGap("sword_slice_1");
   expect(gap.jaw).toBeLessThan(0.005);
   expect(gap.jawTurn).toBeLessThan(0.05);
