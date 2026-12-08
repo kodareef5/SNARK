@@ -1,0 +1,4 @@
+Greatsword
+
+Tencent HY 3D generated this AI model from the project owner's concept picture.
+SNARK adapted its surface and textures: a longer grip, a mirrored close mesh and its baked maps.
