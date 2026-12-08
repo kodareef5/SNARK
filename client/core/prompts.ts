@@ -440,17 +440,19 @@ export class Prompts implements FramePart {
     const combat = reg.groundActions[s.bodyKind];
     const pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!];
     const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
+    // A tame ridden opens on F, as the hold of what is driven does (keys.ts); a tame played is the body itself.
+    const inv = mount?.type !== "species" || s.play.on || f.device === 2 ? "" : f.device === 1 ? "X inventory   " : "F inventory   ";
     if (reg.tamedMove[s.bodyKind]?.breach) {
       if (f.device === 2) return "E get off";
       const pad = f.device === 1;
       const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
-      return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${pad ? "Y" : "E"} get off`;
+      return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${inv}${pad ? "Y" : "E"} get off`;
     }
-    if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   E get off`;
-    if (pulse) return "LMB bite   RMB plasma pulse   E get off";
-    if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   E get off`;
+    if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   ${inv}E get off`;
+    if (pulse) return `LMB bite   RMB plasma pulse   ${inv}E get off`;
+    if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   ${inv}E get off`;
     if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
-    return roar ? "RMB  roar    E  get off" : "E  get off";
+    return `${roar ? "RMB  roar    " : ""}${inv}E  get off`;
   }
 
   /** Labels what the use button would act on, with the same ray the server casts. The server's answer is the one that counts. */

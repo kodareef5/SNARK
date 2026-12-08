@@ -4,7 +4,7 @@ import { JET_ARMS } from "../../content/vehicles/jet.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { afterAll, expect, test } from "bun:test";
 import { CARD } from "../../client/core/ui/equipment-card.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_WEIGHT } from "../../client/core/ui/survivor-pack.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_TRANSFER, PACK_WEIGHT } from "../../client/core/ui/survivor-pack.ts";
 import { kilograms } from "../../client/core/ui/item-words.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -570,7 +570,7 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   for (const [name, aspect] of [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]] as const) {
     app.ui.build(aspect, app.hud, s);
     fits(f, name);
-    for (const key of [PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_ARRANGE, CARD, KEY_INV_USE, KEY_INV_ACTION]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
+    for (const key of [PACK_BAG, PACK_BELT, PACK_TRANSFER, PACK_ARRANGE, CARD, KEY_INV_USE, KEY_INV_ACTION]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
     expect(f.find(cell(slotOf("rifle")))!.interactive).toBe(true);
   }
   // Each tile closes its name's line with its stack's weight.
@@ -716,7 +716,9 @@ function fits(f: UiFrame, where: string): void {
     expect(n.x, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.y, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.x + n.w, at).toBeLessThanOrEqual(f.width + 0.01);
-    expect(n.y + n.h, at).toBeLessThanOrEqual(f.height + 0.01);
+    // A page scrolls: what it holds may stand below the window, down to the page's foot.
+    const page = [f.panelPage, f.sidePage, f.midPage].find((p) => p && i >= p.start && i < p.end);
+    expect(n.y + n.h, at).toBeLessThanOrEqual((page?.bottom ?? f.height) + 0.01);
     if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), `${at} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
     for (let j = i + 1; j < f.count; j++) {
       const q = f.nodes[j]!;

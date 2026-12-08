@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
-import { KEY_BODY_CHIP, KEY_VITAL, VITALS } from "../../client/core/hud/vitals.ts";
+import { KEY_BODY_CHIP, KEY_MOUNT, KEY_VITAL, VITALS } from "../../client/core/hud/vitals.ts";
 import { HudFill } from "../../client/core/hud/widget.ts";
 import { pressKey, type KeyContext } from "../../client/core/key-row.ts";
 import { KEY_ROWS } from "../../client/core/keys.ts";
@@ -247,6 +247,32 @@ test("while playing the bars are the tame's and the body's health is a chip", ()
     expect(f.find(KEY_VITAL + 1)!.label).toBe("Health 70%");
     expect(f.find(KEY_VITAL + 7)).not.toBeNull();
     expect(f.find(KEY_BODY_CHIP)).toBeNull();
+  }
+});
+
+test("riding, a bar after the vitals names the mount and its level and shows its health, stamina, food and weight", () => {
+  for (const touch of [false, true]) {
+    const { s } = playing(4);
+    s.play.on = false;
+    s.own.stamina = 30000;
+    s.own.staminaMax = 120;
+    s.mount = { name: "Ember", level: 40, xp: 0.5, health: 0.8, food: 0.15, weight: 0.9 };
+    const hud = new HudModel();
+    let f = vitals(s, hud, touch);
+    const bar = (i: number) => f.find(KEY_MOUNT + 5 + i * 4)!;
+    expect([0, 1, 2, 3].map((i) => bar(i).label), `touch ${touch}`).toEqual(["Ember: health 80%", "Ember: stamina 25%", "Ember: food 15%", "Ember: weight 90%"]);
+    if (!touch) expect([f.find(KEY_MOUNT + 1)!.text, f.find(KEY_MOUNT + 2)!.text]).toEqual(["Ember", "Level 40"]);
+    // It stands after the row and inside the window.
+    expect(bar(0).x).toBeGreaterThan(f.find(KEY_VITAL + 3)!.x);
+    expect(bar(3).x + bar(3).w).toBeLessThanOrEqual(f.width - f.right);
+    // On foot, or playing the tame as its body, there is none.
+    s.mount = null;
+    f = vitals(s, hud, touch);
+    expect(f.find(KEY_MOUNT + 5)).toBeNull();
+    s.mount = { name: "Ember", level: 40, xp: 0, health: 1, food: 1, weight: 0 };
+    s.play.on = true;
+    f = vitals(s, hud, touch);
+    expect(f.find(KEY_MOUNT + 5)).toBeNull();
   }
 });
 

@@ -14,7 +14,7 @@ import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./pa
 import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
 
 export const PACK_KEYS = 10000000;
-export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
+export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1;
 export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4;
 /** With a box open beside the pack: the chosen stack into the box. */
 export const PACK_STORE = PACK_KEYS+5;
@@ -74,7 +74,7 @@ export class SurvivorPack {
     const inv = s.inventory!;
     const start = f.count;
     const compact = f.width*f.unit < 650;
-    const {x,y,w,u} = panelBox(f,width,false, Math.max(RAIL_BAND + 8, f.height*f.unit < 560 ? 12 : compact ? 62 : Math.min(150, f.height*f.unit*.16)));
+    const {x,y,w,u} = panelBox(f,width,true, Math.max(RAIL_BAND + 8, f.height*f.unit < 560 ? 12 : compact ? 62 : Math.min(150, f.height*f.unit*.16)));
     const belt = this.tab === PACK_BELT;
     const from = belt ? inv.hotbar : 0, end = belt ? from+HOTBAR_SLOTS : inv.bag;
     const slots: number[] = [];
@@ -105,8 +105,7 @@ export class SurvivorPack {
     const tabY = y+68*u, tabW = Math.min((w-2*pad)*.18,84*u);
     panelButton(f,PACK_BAG,x+pad,tabY,tabW,44*u,"Bag",true,!belt);
     panelButton(f,PACK_BELT,x+pad+tabW,tabY,tabW,44*u,"Hotbar",inv.hotbar>=0,belt);
-    panelButton(f,PACK_EQUIP,x+pad+tabW*2,tabY,tabW*1.12,44*u,"Gear",store<0);
-    const searchX = x+pad+tabW*3.12+gap;
+    const searchX = x+pad+tabW*2+gap;
     const search = f.add(PACK_SEARCH,K_INPUT,searchX,tabY,x+w-pad-searchX,44*u,S_INPUT);
     search.panelClass="panel-search"; search.label="Find an item"; search.text=this.filter; search.interactive=true;
     slots.forEach((slot,i)=>{

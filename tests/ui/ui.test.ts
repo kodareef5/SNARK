@@ -1,4 +1,4 @@
-import { BAG, CARRIED, DETAILS, EMPTY, STORED } from "../../client/core/ui/inventory-pages.ts";
+import { BAG, BOX_ALL, BOX_SEARCH, CARRIED, EMPTY, STORED } from "../../client/core/ui/inventory-pages.ts";
 import { placeRow } from "../../client/core/ui/choosing.ts";
 import { expect, test } from "bun:test";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
@@ -26,9 +26,10 @@ import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_PAGE, KEY_CHAR_PANEL, KEY_CHAR
 import { KEY_PIN_BUTTON, KEY_PIN_CLEAR, KEY_PIN_DIGITS, KEY_PIN_PANEL, KEY_STRUCT_BACK, KEY_STRUCT_BUTTON, KEY_STRUCT_HEALTH, KEY_STRUCT_NAME_INPUT, KEY_STRUCT_PANEL, actionsOf, type StructMenu } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_TEK_SOLID, STRUCT_TRAVEL, STRUCT_USE } from "../../shared/world/upkeep.ts";
-import { KEY_OPEN_LEVEL, KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, waitWords } from "../../client/core/ui/inventory.ts";
+import { KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, KEY_OPEN_WANDER, waitWords } from "../../client/core/ui/inventory.ts";
+import { SHEET_BAG, SHEET_CHAR, SHEET_NAME, SHEET_NAME_INPUT, SHEET_PLUS } from "../../client/core/ui/stat-sheet.ts";
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
-import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
+import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, MOVE_AUTO, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
@@ -101,6 +102,10 @@ function fakeSession(inv: Inventory) {
     tamed: [] as { handle: number; kind: number; level: number; te: number }[],
     subject: null,
     tribe: { team: 7, name: "", rank: 0, members: [], invite: "", inviteBy: "", version: 0 },
+    // What the survivor's sheet beside the bag reads.
+    name: "Ada", ownKind: reg.index.get("core:survivor")!, driving: -1, hasVitals: false, carryWeight: [40, 120],
+    own: { stamina: 80000, staminaMax: 100 },
+    progress: { xp: 0, level: 1, statPoints: 0, spent: [], melee: 1, speed: 1, crafting: 1, engramPoints: 0, engrams: [], jobs: [], version: 0 },
     chat(channel: number, words: string): number {
       said.push({ channel, words });
       return said.length;
@@ -119,6 +124,11 @@ function fullInventory(): Inventory {
   const inv = new Inventory(40);
   for (let s = 0; s < 40; s++) inv.set(s, s % 3 === 0 ? berry : stone, 100, 0, 0, s % 3 === 0 ? 99999 : 0);
   return inv;
+}
+
+/** The page node `i` scrolls with, or null: the main page, the column beside it, or the middle one of three. */
+function pageOf(f: UiFrame, i: number) {
+  return [f.panelPage, f.sidePage, f.midPage].find((p) => p && i >= p.start && i < p.end) ?? null;
 }
 
 function overlaps(f: UiFrame, a: number, b: number): boolean {
@@ -160,7 +170,7 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
         expect(n.x, where).toBeGreaterThanOrEqual(-0.01);
         expect(n.y, where).toBeGreaterThanOrEqual(-0.01);
         expect(n.x + n.w, where).toBeLessThanOrEqual(f.width + 0.01);
-        expect(n.y + n.h, where).toBeLessThanOrEqual((f.panelPage && i>=f.panelPage.start && i<f.panelPage.end ? f.panelPage.bottom : f.height) + 0.01);
+        expect(n.y + n.h, where).toBeLessThanOrEqual((pageOf(f, i)?.bottom ?? f.height) + 0.01);
         expect(n.w, where).toBeGreaterThan(0);
         expect(n.h, where).toBeGreaterThan(0);
         if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), where).toBeLessThanOrEqual(n.w + 0.01);
@@ -170,7 +180,7 @@ test("every screen fits every window shape: nothing off the canvas, no clipped t
         for (let b = a + 1; b < f.count; b++) {
           const p = f.nodes[a]!;
           const q = f.nodes[b]!;
-          if (f.panelPage && (a>=f.panelPage.start && a<f.panelPage.end)!==(b>=f.panelPage.start && b<f.panelPage.end)) continue;
+          if (pageOf(f, a) !== pageOf(f, b)) continue;
           if (p.interactive && q.interactive) expect(overlaps(f, a, b), `${name}: controls ${p.key} and ${q.key}`).toBe(false);
           // Open screens may cover HUD text. Each screen still has to fit its own text.
           const layer = (n: UiNode) => n.owner >= 0 && !n.inPlay ? n.owner + 2 : Number(n.key >= KEY_CONSOLE_PANEL && n.key < KEY_INV_PANEL);
@@ -783,15 +793,14 @@ test("the character screen fits every window shape on every tab and page, and it
     expect(f.find(KEY_CHAR_TITLE)!.text).toBe(`Level 20 · 99,999 / ${levelTable(reg)![20]!.toLocaleString("en-US")} xp`);
     expect(f.find(KEY_CHAR_POINTS)!.text).toBe("19 stat points  250 engram points");
     expect(f.find(KEY_CHAR_JOBS)!.text).toBe("making hatchet (3 to go)");
-    // A stat the species has a curve for has a line and, with points to spend, a button. A stat with no curve has neither.
+    // On the sheet a stat a point raises has a "+" while points wait, which says what a point adds. Torpidity has none.
     const speed = STAT_NAMES.indexOf("speed");
-    expect(f.find(KEY_CHAR_STAT + speed * 2)!.text).toBe("speed  +1.5% a point");
-    expect(f.find(KEY_CHAR_STAT + speed * 2 + 1)!.text).toBe("+");
-    expect(f.find(KEY_CHAR_STAT + STAT_NAMES.indexOf("torpidity") * 2)).toBeNull();
+    expect([f.find(SHEET_CHAR + SHEET_PLUS + speed)!.text, f.find(SHEET_CHAR + SHEET_PLUS + speed)!.label]).toEqual(["+", "A point into speed: +1.5%"]);
+    expect(f.find(SHEET_CHAR + SHEET_PLUS + STAT_NAMES.indexOf("torpidity"))).toBeNull();
     // The stats tab shows no engrams.
     expect(f.find(KEY_CHAR_ENGRAM)).toBeNull();
-    ui.pointer(0, KEY_CHAR_STAT + speed * 2 + 1, 0, 0, 0, session);
-    ui.pointer(0, KEY_CHAR_STAT + speed * 2, 0, 0, 0, session); // the line, not the button
+    ui.pointer(0, SHEET_CHAR + SHEET_PLUS + speed, 0, 0, 0, session);
+    ui.pointer(0, KEY_CHAR_POINTS, 0, 0, 0, session); // a line, not a button
 
     // Engrams come lowest level first. A known one says so and offers nothing, one within reach can be learned, and one too high cannot.
     ui.screen<CharacterScreen>("character").selectTab(1);
@@ -1244,6 +1253,13 @@ test("the full vault scrolls and its last slot moves the authoritative stack", (
 
 /** The breeding fields of a creature whose species does not breed. */
 const GROWN_ONE = { saddled: false, breeds: false, mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 };
+/** A tame's numbers as lane R's subject sends them: points wild, mutated and tamed, and its vitals now and at most. */
+const NUMBERS = {
+  xp: 0, nextXp: 0, levelCap: 0, wild: [4, 3, 2, 5, 0, 6, 1, 2, 0, 0, 0, 0], mutated: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tamed: [1, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0],
+  healthNow: 410, healthMax: 512.5, staminaNow: 150, staminaMax: 300, oxygenNow: 150, oxygenMax: 150, foodNow: 900, foodMax: 1000,
+  torporNow: 610, torporMax: 1000, load: 12, capacity: 160, melee: 1.25, speed: 1, imprint: 0, mutMat: 2, mutPat: 0, mother: "", father: "", saddle: 0, saddleQuality: 0,
+};
+const raptor = reg.index.get("core:raptor")!;
 
 test("a creature looked into says how its taming goes; one just tamed is asked a name for, and Enter sends it", () => {
   const narcotic = reg.index.get("core:narcotic")!;
@@ -1254,14 +1270,16 @@ test("a creature looked into says how its taming goes; one just tamed is asked a
     inside.set(2, narcotic, 3, 0, 0, 0);
     inside.set(3, stone, 1, 0, 0, 0);
     inside.set(4, saddle, 1, 0, 0, 0);
-    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "", inventory: inside }, subject: { taming: true, owned: false, level: 30, progress: 0.4, te: 0.946, torpor: 0.61, food: 0.9 } });
+    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "", inventory: inside, kind: raptor }, subject: { ...NUMBERS, taming: true, owned: false, level: 30, progress: 0.4, te: 0.946, torpor: 0.61, food: 0.9 } });
     const ui = newUi();
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
     const words = () => f.nodes.slice(0, f.count).map(n => n.text);
     expect((f.sidePage ?? f.panelPage)?.id,name).toBe("tame");
-    expect(words()).toEqual(expect.arrayContaining(["Taming","40%","Effectiveness","95%","61% / 90%"]));
+    // Its sheet: taming and how well, and its torpor as the server counts it, which has no "+".
+    expect(words()).toEqual(expect.arrayContaining(["Taming","40%","Effectiveness","95%","Torpidity","610.0 / 1,000.0"]));
+    expect(f.find(SHEET_BAG + SHEET_PLUS + 8)).toBeNull();
     // A right click on a narcotic in it feeds it, and on a saddle puts it on (the server says whether it fits). On
     // anything else in it, nothing happens.
     ui.pointer(0, STORED + 2 * 4, 0, 0, 2, session);
@@ -1270,9 +1288,9 @@ test("a creature looked into says how its taming goes; one just tamed is asked a
     const r = new BitReader(sent[0]!.bytes);
     const r2 = new BitReader(sent[1]!.bytes);
     expect([sent.length, sent[0]!.op, r.varint(), r.u16(), sent[1]!.op, r2.varint(), r2.u16()]).toEqual([2, CMD_FEED, 2, narcotic, CMD_FEED, 4, saddle]);
-    Object.assign(session, { subject: { taming: false, owned: true, level: 42, progress: 0, te: 0.81, torpor: 0, food: 0.5, ...GROWN_ONE } });
+    Object.assign(session, { subject: { ...NUMBERS, taming: false, owned: true, level: 42, progress: 0, te: 0.81, torpor: 0, food: 0.5, ...GROWN_ONE } });
     ui.build(aspect, fullHud(), session);
-    expect(words()).toEqual(expect.arrayContaining(["Level","42","0% / 50%"]));
+    expect(words()).toEqual(expect.arrayContaining(["Level 42","Raptor","Taming effectiveness","81%"]));
 
     // The naming panel opens over everything and takes the keyboard.
     ui.key("Escape", true, false, session);
@@ -1328,65 +1346,99 @@ test("a tame's name is cut to the 24 bytes the server takes, whatever the script
   }
 });
 
-test("a creature of one's own, looked into, is told to follow or stay, to change its stance, and where to put its levels, by buttons that fit every window", () => {
+test("one's own tame's sheet orders it, spends its levels with a +, and renames it; its buttons fit every window", () => {
   for (const [name, aspect] of ASPECTS) {
     const { session, sent } = fakeSession(fullInventory());
-    const subject = { taming: false, owned: true, level: 12, progress: 0, te: 0.8, torpor: 0, food: 0.7, id: 77, points: 2, stance: 1, following: false, ...GROWN_ONE };
-    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "Blue", inventory: new Inventory(20) }, subject });
+    const subject = { ...NUMBERS, taming: false, owned: true, level: 12, progress: 0, te: 0.8, torpor: 0, food: 0.7, id: 77, points: 2, stance: 1, following: false, wandering: false, ...GROWN_ONE };
+    // The view holds the tame, by its index and generation, so a rename can name it.
+    const sampleRemote = (out: { id: Int32Array; gen: Uint16Array; count: number }) => ((out.id[0] = 77), (out.gen[0] = 3), (out.count = 1));
+    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "Blue", inventory: new Inventory(20), kind: raptor }, subject, sampleRemote });
     const ui = newUi();
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    expect([f.find(KEY_OPEN_ORDER)!.text, f.find(KEY_OPEN_ORDER + 1)!.text, f.find(KEY_OPEN_LEVEL + 6) !== null], name).toEqual(["Follow", "Neutral", true]);
+    expect([f.find(KEY_OPEN_ORDER)!.text, f.find(KEY_OPEN_ORDER + 1)!.text, f.find(KEY_OPEN_WANDER)!.text, f.find(SHEET_BAG + SHEET_PLUS + 6) !== null], name).toEqual(["Follow", "Neutral", "Wander", true]);
+    // Its rows: health as now / most, its points wild + mutated + tamed, and melee as a percent.
+    const said = f.nodes.slice(0, f.count).map((n) => n.text);
+    expect(said, name).toEqual(expect.arrayContaining(["Health", "410.0 / 512.5", "4 + 2m + 1", "125.0%", "2 levels to spend", "12 / 160 kg · 0 / 20 slots"]));
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
-      if (n.key < KEY_OPEN_ORDER || n.key >= KEY_OPEN_LEVEL + 7) continue;
+      if (!n.interactive) continue;
       expect(n.x, `${name} ${n.key}`).toBeGreaterThanOrEqual(-0.01);
       expect(n.x + n.w, `${name} ${n.key}`).toBeLessThanOrEqual(f.width + 0.01);
-      expect(textWidth(n.text, n.style), `${name} ${n.key} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
-      for (let j = i + 1; j < f.count; j++) if (n.interactive && f.nodes[j]!.interactive) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
+      if (n.text) expect(textWidth(n.text, n.style), `${name} ${n.key} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
+      for (let j = i + 1; j < f.count; j++) if (f.nodes[j]!.interactive && pageOf(f, i) === pageOf(f, j)) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
     }
-    // Follow, the next stance, and a level into melee, the sixth stat a level can go in.
+    // Follow, the next stance, and a level into melee.
     ui.pointer(0, KEY_OPEN_ORDER, 0, 0, 0, session);
     ui.pointer(0, KEY_OPEN_ORDER + 1, 0, 0, 0, session);
-    ui.pointer(0, KEY_OPEN_LEVEL + 5, 0, 0, 0, session);
+    ui.pointer(0, SHEET_BAG + SHEET_PLUS + 6, 0, 0, 0, session);
     expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_FOLLOW], [CMD_ORDER, 77, ORDER_STANCE + 2], [CMD_ORDER, 77, ORDER_LEVEL + 6]]);
-    // While it follows, the button offers the other order. With no levels to spend there are no level buttons.
+    // While it follows, the button offers the other order. With no levels to spend there is no "+".
     Object.assign(subject, { following: true, points: 0, stance: 2 });
     ui.build(aspect, fullHud(), session);
-    expect([f.find(KEY_OPEN_ORDER)!.text, f.find(KEY_OPEN_ORDER + 1)!.text, f.find(KEY_OPEN_LEVEL)]).toEqual(["Stay", "Aggressive", null]);
+    expect([f.find(KEY_OPEN_ORDER)!.text, f.find(KEY_OPEN_ORDER + 1)!.text, f.find(SHEET_BAG + SHEET_PLUS + 6)]).toEqual(["Stay", "Aggressive", null]);
     ui.pointer(0, KEY_OPEN_ORDER, 0, 0, 0, session);
     expect(sent[3]!.bytes[4]).toBe(ORDER_STAY);
+    // A press on its name gives a field with the name in it; Enter sends the new one, by the tame's handle.
+    ui.pointer(0, SHEET_BAG + SHEET_NAME, 0, 0, 0, session);
+    ui.build(aspect, fullHud(), session);
+    expect([f.find(SHEET_BAG + SHEET_NAME_INPUT)?.text, ui.captureKeyboard], name).toEqual(["Blue", true]);
+    ui.input(SHEET_BAG + SHEET_NAME_INPUT, "Rexy");
+    expect(ui.key("Enter", true, false, session)).toBe(true);
+    const named = new BitReader(sent[4]!.bytes);
+    expect([sent[4]!.op, named.u32(), named.string(MAX_NAME_BYTES)]).toEqual([CMD_NAME, (3 << 20) | 77, "Rexy"]);
+    ui.build(aspect, fullHud(), session);
+    expect(f.find(SHEET_BAG + SHEET_NAME_INPUT)).toBeNull();
     // A wild creature being tamed has none of these.
     Object.assign(subject, { owned: false, taming: true });
     ui.build(aspect, fullHud(), session);
-    expect(f.find(KEY_OPEN_ORDER)).toBeNull();
+    expect([f.find(KEY_OPEN_ORDER), f.find(SHEET_BAG + SHEET_NAME)]).toEqual([null, null]);
   }
+});
+
+test("a tame's search finds its stacks by name, and Transfer all takes only what it found into the bag", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  const inside = new Inventory(20);
+  inside.set(0, berry, 5, 0, 0, 0);
+  inside.set(1, stone, 7, 0, 0, 0);
+  inside.set(3, berry, 2, 0, 0, 0);
+  Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "Blue", inventory: inside, kind: raptor }, subject: { ...NUMBERS, taming: false, owned: true, level: 3, progress: 0, te: 1, torpor: 0, food: 1, id: 9, points: 0, stance: 1, following: false, wandering: false, ...GROWN_ONE } });
+  const ui = newUi();
+  ui.registry = reg;
+  ui.build(16 / 9, fullHud(), session);
+  const f = ui.frame;
+  ui.pointer(0, BOX_SEARCH, 0, 0, 0, session);
+  expect(ui.captureKeyboard).toBe(true);
+  ui.input(BOX_SEARCH, "berr");
+  ui.build(16 / 9, fullHud(), session);
+  expect([f.find(STORED + 0 * 4) !== null, f.find(STORED + 1 * 4), f.find(STORED + 3 * 4) !== null]).toEqual([true, null, true]);
+  ui.pointer(0, BOX_ALL, 0, 0, 0, session);
+  const moved = sent.filter((c) => c.op === CMD_MOVE).map((c) => new BitReader(c.bytes)).map((r) => [r.bits(1), r.varint()]);
+  expect(moved).toEqual([[1, 0], [1, 3]]);
 });
 
 test("one that breeds says its sex and how its mating goes, and has a button for whether it may; a young one says how grown it is and has none; one taken as young is asked a name for", () => {
   expect([waitWords(45), waitWords(12 * 60 + 5), waitWords(5 * 3600 + 12 * 60 + 59)]).toEqual(["45s", "12m", "5h 12m"]);
   for (const [name, aspect] of ASPECTS) {
     const { session, sent } = fakeSession(fullInventory());
-    const subject = { taming: false, owned: true, level: 12, progress: 0, te: 0.8, torpor: 0, food: 0.7, id: 77, points: 0, stance: 1, following: false, saddled: true, breeds: true, mating: false, female: true, stage: 3, maturity: 1, mate: 0, wait: 0 };
-    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "Blue", inventory: new Inventory(20) }, subject });
+    const subject = { ...NUMBERS, taming: false, owned: true, level: 12, progress: 0, te: 0.8, torpor: 0, food: 0.7, id: 77, points: 0, stance: 1, following: false, wandering: false, saddled: true, breeds: true, mating: false, female: true, stage: 3, maturity: 1, mate: 0, wait: 0 };
+    Object.assign(session, { sessionState: SESSION_ALIVE, open: { name: "Blue", inventory: new Inventory(20), kind: raptor }, subject });
     const ui = newUi();
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    ui.pointer(0,DETAILS,0,0,0,session);
-    ui.build(aspect,fullHud(),session);
     const said = () => f.nodes.slice(0,f.count).map(n=>n.text);
-    expect((f.sidePage ?? f.panelPage)?.id,name).toBe("breeding");
-    expect(said()).toEqual(expect.arrayContaining(["Female","Adult · 100%","0% / 70%"]));
-    // Saddled and able to mate, it has five buttons in its row.
-    expect([f.find(KEY_OPEN_MATE)!.text, f.find(KEY_OPEN_UNSADDLE) !== null], name).toEqual(["Enable mating", true]);
+    expect((f.sidePage ?? f.panelPage)?.id,name).toBe("tame");
+    expect(said()).toEqual(expect.arrayContaining(["Female"]));
+    // Saddled and able to mate: its saddle has a slot by its figure, and mating a button among its orders.
+    expect([f.find(KEY_OPEN_MATE)!.text, f.find(KEY_OPEN_UNSADDLE)?.label], name).toEqual(["Enable mating", "Saddle: take off"]);
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
       if (!n.interactive) continue;
       expect(n.x + n.w, `${name} ${n.key}`).toBeLessThanOrEqual(f.width + 0.01);
-      if (n.key === KEY_OPEN_MATE || n.key === KEY_OPEN_UNSADDLE || n.key === KEY_OPEN_ORDER || n.key === KEY_OPEN_ORDER + 1) expect(textWidth(n.text, n.style), `${name} ${n.key} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
-      for (let j = i + 1; j < f.count; j++) if (f.nodes[j]!.interactive) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
+      if (n.key === KEY_OPEN_MATE || n.key === KEY_OPEN_ORDER || n.key === KEY_OPEN_ORDER + 1) expect(textWidth(n.text, n.style), `${name} ${n.key} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
+      for (let j = i + 1; j < f.count; j++) if (f.nodes[j]!.interactive && pageOf(f, i) === pageOf(f, j)) expect(overlaps(f, i, j), `${name} ${n.key} ${f.nodes[j]!.key}`).toBe(false);
     }
     // A press sends ORDER_MATE. Once the subject says it is mating the button says so, and a second press sends ORDER_UNMATE.
     ui.pointer(0, KEY_OPEN_MATE, 0, 0, 0, session);
@@ -1395,7 +1447,9 @@ test("one that breeds says its sex and how its mating goes, and has a button for
     expect(f.find(KEY_OPEN_MATE)!.text,name).toBe("Disable mating");
     expect(said()).toContain("43%");
     ui.pointer(0, KEY_OPEN_MATE, 0, 0, 0, session);
-    expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_MATE], [CMD_ORDER, 77, ORDER_UNMATE]]);
+    // A press on the saddle's slot takes it off.
+    ui.pointer(0, KEY_OPEN_UNSADDLE, 0, 0, 0, session);
+    expect(sent.map((c) => [c.op, new BitReader(c.bytes).u32(), c.bytes[4]])).toEqual([[CMD_ORDER, 77, ORDER_MATE], [CMD_ORDER, 77, ORDER_UNMATE], [CMD_ORDER, 77, ORDER_UNSADDLE]]);
     // After an egg she rests, and the line says for how long.
     Object.assign(subject, { mate: 0, wait: 5 * 3600 + 12 * 60 });
     ui.build(aspect, fullHud(), session);

@@ -4,7 +4,7 @@ import { JET_CAPACITY, MF_LADEN, STAMINA_UNITS } from "../../../shared/sim/chara
 import { SUIT_STEP_DEFAULT } from "../../../shared/sim/suit-params.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../../../shared/sim/vitals.ts";
 import { K_BUTTON, K_PANEL, lineHeight, textWidth, type UiFrame } from "../ui/nodes.ts";
-import { S_HUD_HIT, S_HUD_COUNT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_WARNING, S_WARNING_LEFT } from "../ui/style.ts";
+import { S_HUD_HIT, S_HUD_COUNT, S_HUD_KEY, S_ICE, S_KEY_SMALL, S_LABEL, S_WARNING, S_WARNING_LEFT } from "../ui/style.ts";
 import { filledVital } from "../ui/vitals.ts";
 import { kilograms } from "../ui/item-words.ts";
 import { glass } from "../ui/skin.ts";
@@ -20,6 +20,9 @@ const KEY_VITAL_ART = 9300;
 export const KEY_BODY_CHIP = KEY_VITAL_ART + 56;
 /** The line under the row that says the survivor is carrying too much, and what to do. */
 export const KEY_OVERWEIGHT = KEY_VITAL_ART + 64;
+/** The bar of the tame ridden: its glass, name and level, then four keys for each of its health, stamina, food and weight. */
+export const KEY_MOUNT = KEY_VITAL_ART + 70;
+const MOUNT_BARS = ["health", "stamina", "food", "weight"] as const;
 /** The share of its capacity from which a survivor is heavy: slower, and no sprint (server/survival.ts HEAVY). */
 export const HEAVY_SHARE = 0.85;
 /** Ticks the body's chip stays alert after its health falls. */
@@ -48,11 +51,13 @@ export interface VitalsModel {
   /** Over its capacity in greaves that walk it on the suit's reserve (MF_LADEN), and whether that reserve can pay. */
   hauls: boolean;
   haulReady: boolean;
+  /** The tame ridden (session.mount), its bars as shares, or null on foot. */
+  mount: { name: string; level: number; health: number; stamina: number; food: number; weight: number } | null;
 }
 
 export const VITALS: HudWidget<VitalsModel> = {
   name: "vitals",
-  bands: [band(KEY_VITAL, 14), band(KEY_VITAL_ART, 66)],
+  bands: [band(KEY_VITAL, 14), band(KEY_VITAL_ART, 90)],
   press(key, m, settings) {
     if (key < KEY_VITAL || key >= KEY_VITAL + m.vitals.length * 2) return false;
     settings.vitalLabels = !settings.vitalLabels;
@@ -67,6 +72,7 @@ export const VITALS: HudWidget<VitalsModel> = {
     most: 0,
     hauls: false,
     haulReady: true,
+    mount: null,
     vitals: [
       { id: "health", label: "Health", fraction: 1 },
       { id: "stamina", label: "Stamina", fraction: 1 },
@@ -103,6 +109,9 @@ export const VITALS: HudWidget<VitalsModel> = {
     model.most = !play.on && carry && carry[1] > 0 ? carry[1] : 0;
     model.kg = model.most > 0 ? carry![0] : 0;
     model.vitals[6]!.fraction = model.most > 0 ? model.kg / model.most : 0;
+    // Riding, the body's stamina is the mount's.
+    const ride = play.on ? null : session.mount;
+    model.mount = ride ? { name: ride.name, level: ride.level, health: ride.health, stamina: model.vitals[1]!.fraction, food: ride.food, weight: ride.weight } : null;
     model.hauls = (b.mflags & MF_LADEN) !== 0;
     const suit = session.registry.tamedMove[b.kind]?.suit ?? SUIT_STEP_DEFAULT;
     model.haulReady = b.jetSpent + suit.haulCost <= JET_CAPACITY;
@@ -178,13 +187,42 @@ export const VITALS: HudWidget<VitalsModel> = {
       x += slot;
     }
     if (playing) bodyChip(f, m, x + 4, y, small, size, !!touch, show);
+    // Where the row's glass ends, or the overweight line's beside it by touch: the mount's bar stands after it.
+    let end = touch ? touch.toolsX + rowW : x0 - 6 + rowW;
     if (over && touch) {
-      const pad = 8 / f.unit, gx = touch.toolsX + rowW + 4 / f.unit, gw = Math.min(textWidth(words, S_WARNING_LEFT) + 2 * pad, at.mapX - 6 / f.unit - gx);
+      const pad = 8 / f.unit, gx = end + 4 / f.unit, gw = Math.min(textWidth(words, S_WARNING_LEFT) + 2 * pad, at.mapX - 6 / f.unit - gx);
       glass(f, KEY_OVERWEIGHT + 1, gx, at.mapY, gw, rowH, .34);
       f.text(KEY_OVERWEIGHT, gx + pad, at.mapY + (rowH - lineHeight(S_WARNING_LEFT)) / 2, gw - 2 * pad, S_WARNING_LEFT, words);
+      end = gx + gw;
     } else if (over) f.text(KEY_OVERWEIGHT, x0, y + size + 7 + (show ? 12 : 0), rowW - 12, S_WARNING_LEFT, words);
+    if (m.mount) mountBar(f, m.mount, end + (touch ? 4 / f.unit : 6), touch ? at.mapY : y - 6, rowH, y, small, size, touch ? at.mapX - 6 / f.unit : x0 + room, !!touch);
   },
 };
+
+/** The tame ridden, after the vitals: its name and level, then its health, stamina, food and weight as the row shows its own. */
+function mountBar(f: UiFrame, m: NonNullable<VitalsModel["mount"]>, gx: number, gy: number, rowH: number, y: number, small: number, size: number, limit: number, touch: boolean): void {
+  const pad = 6, name = m.name || "Mount", level = `Level ${m.level}`;
+  let textW = Math.max(textWidth(name, S_LABEL), textWidth(level, S_LABEL)) + 6;
+  if (gx + 2 * pad + textW + 4 * small > limit) textW = 0;
+  const w = 2 * pad + textW + 4 * small;
+  if (gx + w > limit) return;
+  glass(f, KEY_MOUNT, gx, gy, w, rowH, touch ? .34 : .62);
+  if (textW) {
+    f.text(KEY_MOUNT + 1, gx + pad, y - 4, textW, S_LABEL, name);
+    f.text(KEY_MOUNT + 2, gx + pad, y + 11, textW, S_LABEL, level);
+  }
+  MOUNT_BARS.forEach((id, i) => {
+    const x = gx + pad + textW + i * small, v = Math.max(0, Math.min(1, m[id])), key = KEY_MOUNT + 4 + i * 4;
+    const low = id === "weight" ? v >= HEAVY_SHARE : v < .2;
+    const icon = f.picture(key, x + (small - size) / 2, y, size, size, S_HUD_KEY, "ui:glass-" + id);
+    if (icon && touch) icon.alpha = .85;
+    const hit = f.add(key + 1, K_BUTTON, x, y - 4, small, size + 11, S_HUD_HIT);
+    hit.label = `${name}: ${id} ${Math.round(v * 100)}%`; hit.value = v; hit.interactive = false;
+    const barY = y + size + (touch ? 5 / f.unit : 3);
+    f.add(key + 2, K_PANEL, x + 4, barY, small - 8, 2, S_ICE).alpha = .25;
+    if (v > 0) f.add(key + 3, K_PANEL, x + 4, barY, (small - 8) * v, 2, S_ICE).tint = low ? 0xffd28c : 0x91d4ee;
+  });
+}
 
 
 /** The survivor's own health while a tame is played: a small chip after the tame's vitals, alert for a while after it falls. */

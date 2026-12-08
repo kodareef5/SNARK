@@ -1,9 +1,9 @@
 // Every button sends a command, and every number shown is the server's. The whole card scrolls above the belt.
 
-import type { EngramDef, ItemDef, SpeciesDef } from "../../../shared/content/defs.ts";
+import type { EngramDef, ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { CMD_CRAFT, CMD_LEARN, CMD_SPEND } from "../../../shared/net/protocol.ts";
-import { STAT_NAMES } from "../../../shared/sim/genome.ts";
+import { BOX_SELF, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_SPEND, MOVE_AUTO } from "../../../shared/net/protocol.ts";
+import { ARMOR_SLOTS } from "../../../shared/sim/items.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
 import { SHIFT_TABS, TAB_ENGRAMS, TAB_STATS, characterDock } from "./bag-dock.ts";
@@ -14,6 +14,7 @@ import { CHARACTER_PARTS } from "./character-parts.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 import { PART_KEYS, PartKeys, partOf, type Screen, type ScreenCtx, type ScreenPart } from "./screen.ts";
 import { S_LABEL, S_OXYGEN, S_PANEL, S_TITLE } from "./style.ts";
+import { SHEET_CHAR, SHEET_SPAN, SpendCounter, plusOf, sheetBody, slotOf, survivorSheet } from "./stat-sheet.ts";
 
 export const KEY_CHAR_PANEL = 1100;
 export const KEY_CHAR_TITLE = 1101;
@@ -23,7 +24,7 @@ export const KEY_CHAR_JOBS = 1103;
 export const KEY_CHAR_TAB = 1104;
 /** Previous page, next page, and "page 2 of 5". */
 export const KEY_CHAR_PAGE = 1107;
-/** Per stat: its line, then its "+" button. */
+/** The backs of the Engrams and Make tabs' rows are from 11000000 + KEY_CHAR_STAT. The Stats tab is the survivor's sheet (stat-sheet.ts). */
 export const KEY_CHAR_STAT = 1110;
 /** The bar under the title: how far the level is toward the next. Past the stats' keys. */
 export const KEY_CHAR_XP = 1140;
@@ -74,7 +75,7 @@ export class CharacterScreen implements Screen {
   readonly hotkey = "KeyP";
   readonly shiftKeys = SHIFT_TABS;
   readonly dock = characterDock;
-  readonly bands = [{ from: KEY_CHAR_PANEL, count: KEY_CHAR_XP + 4 - KEY_CHAR_PANEL }, { from: KEY_CHAR_ENGRAM, count: 4 * LIST_KEYS }, { from: KEY_CHAR_PARTS, count: MAX_PARTS * PART_KEYS }, { from: 11000000+KEY_CHAR_STAT, count: KEY_CHAR_RECIPE+LIST_KEYS-KEY_CHAR_STAT }];
+  readonly bands = [{ from: KEY_CHAR_PANEL, count: KEY_CHAR_XP + 4 - KEY_CHAR_PANEL }, { from: KEY_CHAR_ENGRAM, count: 4 * LIST_KEYS }, { from: KEY_CHAR_PARTS, count: MAX_PARTS * PART_KEYS }, { from: 11000000+KEY_CHAR_STAT, count: KEY_CHAR_RECIPE+LIST_KEYS-KEY_CHAR_STAT }, { from: SHEET_CHAR, count: SHEET_SPAN }];
   /** Its tabs after its own, from other files (character-parts.ts). */
   readonly parts: ScreenPart[] = [...CHARACTER_PARTS];
   private readonly partKeys = new PartKeys();
@@ -83,6 +84,7 @@ export class CharacterScreen implements Screen {
   page = 0;
   /** As of the last build. */
   pages = 1;
+  private readonly spend = new SpendCounter();
 
   isOpen(): boolean {
     return this.open;
@@ -133,7 +135,6 @@ export class CharacterScreen implements Screen {
   /** `c` is wanted only for a tab of a part. */
   draw(f: UiFrame, session: ClientSession, reg: Registry, c: ScreenCtx | null = null): void {
     const p = session.progress;
-    const species = reg.defs[session.ownKind] as SpeciesDef | null;
     const start = f.count;
     const {x, y: top, w, u} = panelBox(f, 570, false, RAIL_BAND + (f.height * f.unit < 560 ? 6 : 12));
     const pad = 18 * u, inner = w - 2 * pad;
@@ -155,7 +156,8 @@ export class CharacterScreen implements Screen {
     }
     const body = panelField(f, KEY_CHAR_XP+2, x, top + header, w, 1);
     let y = top + header + 12*u;
-    panelWords(f, KEY_CHAR_POINTS, x + pad, y, inner, `${p.statPoints} stat points  ${p.engramPoints} engram points`);
+    const points = this.spend.left(p);
+    panelWords(f, KEY_CHAR_POINTS, x + pad, y, inner, `${points} stat points  ${p.engramPoints} engram points`);
     const job = p.jobs[0];
     const making = job ? `making ${itemLabel(reg, job.item)} (${p.jobs.reduce((n, j) => n + j.left, 0)} to go)` : "nothing being made";
     panelWords(f, KEY_CHAR_JOBS, x + pad, y + 25*u, inner, fitText(making, inner, S_LABEL), "muted");
@@ -174,14 +176,17 @@ export class CharacterScreen implements Screen {
     }
     // `button` is "" for a row without one. A row of the Engrams and Make tabs has the picture of what it makes at its left,
     // where there is one.
-    const rows: { key: number; text: string; button: string; picture?: { key: number; owner: string } }[] = [];
     if (this.tab === TAB_STATS) {
-      STAT_NAMES.forEach((name, i) => {
-        // Only stats a point can raise are listed. Torpidity is not one. A point adds its share of the stat as it began.
-        const curve = species?.stats?.[name];
-        if (curve && curve[2] > 0) rows.push({ key: KEY_CHAR_STAT + i * 2, text: `${name}  +${Math.round(curve[2] * 1000) / 10}% a point`, button: p.statPoints > 0 ? "+" : "" });
-      });
-    } else if (this.tab === TAB_ENGRAMS) {
+      // The survivor's sheet: its figure and worn slots, every stat as the server has it, and a "+" while points wait.
+      y = sheetBody(f, survivorSheet(session, reg, SHEET_CHAR, session.name, points, false), SHEET_CHAR, x, y - 10*u, w, u, c?.inputDevice === 2);
+      body.h = y - body.y + pad;
+      this.pages = 1;
+      this.page = 0;
+      finishPanel(f, id, pageTitle, start, body.y + body.h, c?.inputDevice === 2);
+      return;
+    }
+    const rows: { key: number; text: string; button: string; picture?: { key: number; owner: string } }[] = [];
+    if (this.tab === TAB_ENGRAMS) {
       engramOrder(reg, p.engrams).forEach((e, n) => {
         const def = reg.defs[e] as EngramDef;
         const known = p.engrams.includes(e);
@@ -231,9 +236,17 @@ export class CharacterScreen implements Screen {
       this.page = Math.max(0, Math.min(this.pages - 1, this.page + (key === KEY_CHAR_PAGE ? -1 : 1)));
       return true;
     }
-    if (key >= KEY_CHAR_STAT && key < KEY_CHAR_STAT + STAT_NAMES.length * 2 && (key - KEY_CHAR_STAT) % 2 === 1) {
-      const stat = (key - KEY_CHAR_STAT - 1) / 2;
+    const stat = plusOf(SHEET_CHAR, key);
+    if (stat >= 0) {
       session.command(CMD_SPEND, (w) => w.u8(stat));
+      // The last point spent shows what the next ones are for.
+      if (this.spend.ask(session.progress)) this.selectTab(TAB_ENGRAMS);
+      return true;
+    }
+    const slot = slotOf(SHEET_CHAR, key), own = session.inventory;
+    if (slot >= 0 && own && own.armor >= 0) {
+      const at = slot < ARMOR_SLOTS ? own.armor + slot : own.wardrobe + slot - ARMOR_SLOTS, item = own.item[at]!;
+      if (item) session.command(CMD_MOVE, (w) => (w.bits(BOX_SELF, 1), w.varint(at), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
       return true;
     }
     if (key >= KEY_CHAR_ENGRAM && key < KEY_CHAR_RECIPE && (key - KEY_CHAR_ENGRAM) % 2 === 1) {

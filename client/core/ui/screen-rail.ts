@@ -123,7 +123,7 @@ function key(ui: GameUi, over: Screen, code: string, down: boolean, repeat: bool
   // The settings page holds every key, the key rows' Shift too.
   if (code === "ShiftLeft" || code === "ShiftRight") ui.shift = down;
   // A key since the screen shut, before the next build, is play's.
-  if (!over.isOpen() || ui.console.open || ui.chat.open || typing(c)) return false;
+  if (!over.isOpen() || ui.console.open || ui.chat.open || typing(c) || over.keyFirst?.(code, c)) return false;
   const tabs = railTabs(c.screens), lit = litTab(tabs, over);
   const step = code === "BracketRight" ? 1 : code === "BracketLeft" ? tabs.length - 1 : 0;
   const to = step ? (lit + step) % tabs.length : tabs.findIndex((t) => bindings[t.entry.id] === named(code, ui.shift));

@@ -44,17 +44,17 @@ export class TakeAll {
   }
 
   /**
-   * A press: begins on everything the open box holds now. Pressed while a job runs, it takes up what has come to the box
-   * since, and asks nothing twice.
+   * A press: begins on everything the open box holds now, or what of it `only` keeps. Pressed while a job runs, it takes
+   * up what has come to the box since, and asks nothing twice.
    */
-  begin(session: ClientSession): void {
+  begin(session: ClientSession, only: (slot: number) => boolean = () => true): void {
     const other = session.open?.inventory;
     if (!other) return;
     if (!this.busy || session.open !== this.box) this.stop();
     this.box = session.open;
     const waiting = new Set([...this.asked.values()].map((m) => m.slot));
     this.todo = [];
-    for (let s = 0; s < other.cap; s++) if (other.item[s] !== 0 && !waiting.has(s)) this.todo.push(s);
+    for (let s = 0; s < other.cap; s++) if (other.item[s] !== 0 && !waiting.has(s) && only(s)) this.todo.push(s);
     this.update(session);
   }
 

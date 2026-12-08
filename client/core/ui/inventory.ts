@@ -1,5 +1,10 @@
-import { ARMOR, BAG, BOX_HALF, BOX_USE, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_USE, DETAILS, EMPTY, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, found, storedSlot, type TameView } from "./inventory-pages.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
+import { characterDock } from "./bag-dock.ts";
+import { panelBox } from "./panel-layout.ts";
+import { RAIL_BAND } from "./rail-band.ts";
+import { fitBytes } from "./tame.ts";
 import { ANY_SLOT, DropMap, ON_MAIN, ON_SCREEN, ON_SIDE } from "./drop-map.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
@@ -21,11 +26,11 @@ import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
 import { joins } from "../../../shared/sim/item-moves.ts";
-import { RemoteSample, type ClientSession } from "../session.ts";
+import { RemoteSample, type ClientSession, type Subject } from "../session.ts";
 import { K_BUTTON, K_PANEL, fitText, lineHeight, wrapText, type UiFrame } from "./nodes.ts";
 import { KEY_STATION_PANEL, KEY_STATION_SLOTS, KEY_STATION_VIEW, StationPanel } from "./station.ts";
 import { TakeAll } from "./take-all.ts";
@@ -46,18 +51,17 @@ export const KEY_OPEN_SLOT = 600;
 export const KEY_OPEN_PAGE = 296;
 /** The creature’s status or the contents of a loot container. */
 export const KEY_OPEN_SUBJECT = 299;
-/** For an owned creature: follow or stay, then its stance. KEY_OPEN_LEVEL is one button per stat a level can go into. */
+/** For an owned creature: follow or stay, then its stance. KEY_OPEN_UNSADDLE is its saddle's slot on its sheet. */
 export const KEY_OPEN_ORDER = 270;
-export const KEY_OPEN_LEVEL = 272;
 export const KEY_OPEN_UNSADDLE = 279;
 export const KEY_OPEN_MATE = 295;
 /** Wander, or stop wandering, which is staying. */
 export const KEY_OPEN_WANDER = 288;
 export const KEY_OPEN_SHELL = 289;
 export const shellOrderLabel = (shell: number): string => shell === 2 ? "Leave shell" : "Retract into shell";
-const LEVEL_STATS: readonly [stat: number, mark: string][] = [[0, "health"], [1, "stam"], [2, "oxy"], [3, "food"], [5, "weight"], [6, "melee"], [7, "speed"]];
 /** By stance, the last "attack your target", which takes ORDER_YOURS. */
 const STANCE_WORDS: readonly string[] = ["passive", "neutral", "aggressive", "attack your target"];
+const ORDER_WORDS: readonly string[] = ["Passive", "Neutral", "Aggressive", "Attack your target"];
 const STAGE_WORDS: readonly string[] = ["baby", "juvenile", "adolescent"];
 
 const SERVICE_REFUSAL: Readonly<Partial<Record<number, string>>> = {
@@ -121,7 +125,7 @@ export class InventoryScreen implements Screen {
   private readonly pack = new SurvivorPack();
   private readonly visit: ContainerVisit;
   private lastItem = -1;
-  readonly bands = [{ from: EQUIP_FROM, count: 65536 }, { from: STORED, count: STORE_END - STORED }, ...STATION_WORK_BANDS, { from: PACK_KEYS, count: 3200 }, { from: KEY_WRECK_HEADER, count: 9 }, { from: KEY_WRECK_STACK, count: 4 * 65536 }, { from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
+  readonly bands = [{ from: SHEET_BAG, count: SHEET_SPAN }, { from: STORED, count: STORE_END - STORED }, ...STATION_WORK_BANDS, { from: PACK_KEYS, count: 3200 }, { from: KEY_WRECK_HEADER, count: 9 }, { from: KEY_WRECK_STACK, count: 4 * 65536 }, { from: CARD, count: 100 }, { from: KEY_OPEN_ORDER, count: KEY_OPEN_SLOT + 300 - KEY_OPEN_ORDER }, { from: KEY_STATION_PANEL, count: KEY_STATION_SLOTS + 100 - KEY_STATION_PANEL }, { from: KEY_VEHICLE_SERVICE, count: KEY_INV_DYE + 3 * WARDROBE_SLOTS - KEY_VEHICLE_SERVICE }];
   open = false;
   /** Take all, while it is still asking for stacks. */
   readonly taking = new TakeAll();
@@ -148,6 +152,13 @@ export class InventoryScreen implements Screen {
   clock: () => number = Date.now;
   /** A mouse is the pointer: keys act over the cards and the inspector shows them. */
   private mouse = false;
+  /** The open tame's new name while it is typed, else null. */
+  private typed: string | null = null;
+  /** The tame's search field has the keyboard. */
+  private searching = false;
+  /** Ctrl is held: T moves one, and a digit empties its hotbar slot. */
+  private ctrl = false;
+  private readonly spend = new SpendCounter();
 
   /** Keep the container and its close state if the screen arrived after the server opened it. */
   constructor(open = false, visit = new ContainerVisit()) {
@@ -169,39 +180,53 @@ export class InventoryScreen implements Screen {
     this.answer(seq, code, c.session?.tickClock ?? 0);
   }
 
-  key(code: string, down: boolean, repeat: boolean): boolean {
+  key(code: string, down: boolean, repeat: boolean, c?: ScreenCtx): boolean {
+    if (code === "ControlLeft" || code === "ControlRight") {
+      this.ctrl = down;
+      return false;
+    }
     const session = this.at?.session;
-    if (this.open && this.mouse && !this.pack.editing && !this.card.depth && session && code !== "Escape") {
-      if (down && !repeat) return this.keyAct(code, session);
-      return /^(Key[ETQ]|Digit\d)$/.test(code) && this.keyTarget(session) >= 0;
-    }
-    if (code === "Escape" && this.pack.editing) {
-      if (down && !repeat) this.pack.editing = false;
+    // While a tame's new name is typed, Enter sends it and Escape lets it be; every other key is typing.
+    if (this.typed !== null) {
+      if (code !== "Enter" && code !== "NumpadEnter" && code !== "Escape") return false;
+      if (down && !repeat) {
+        if (code === "Escape" || !session) this.typed = null;
+        else this.rename(session);
+      }
       return true;
     }
-    if (code === "Escape" && !this.card.depth && this.pack.tab === PACK_EQUIP) {
-      if (down && !repeat) this.pack.tab = PACK_BAG;
+    if (code === "Escape" && (this.pack.editing || this.searching)) {
+      if (down && !repeat) this.pack.editing = this.searching = false;
       return true;
+    }
+    if (this.open && this.mouse && !this.pack.editing && !this.searching && !this.card.depth && session && code !== "Escape") {
+      if (down && !repeat) return this.keyAct(code, session, c?.shift ?? false);
+      return (/^Digit\d$/.test(code) && this.ctrl) || (/^(Key[ETQO]|Digit\d)$/.test(code) && this.keyTarget(session) >= 0);
     }
     if (code !== "Escape" || !this.card.depth) return false;
     if (down && !repeat) this.card.back();
     return true;
   }
 
+  /** O over a stack drops it, as in ARK, before the rail's O opens Settings. */
+  keyFirst(code: string, c: ScreenCtx): boolean {
+    return code === "KeyO" && this.open && this.mouse && !this.keyboard() && !this.card.depth && !!c.session && this.keyTarget(c.session) >= 0;
+  }
+
   dismiss(c: ScreenCtx): void {
     if (this.card.back()) return;
     if (this.work.storage && c.session?.station) this.work.storage = false;
-    else if (!this.visit.visible(c.session?.open ?? null) && this.pack.tab === PACK_EQUIP) {
-      this.pack.tab = PACK_BAG;
-      this.held = -1;
-    } else this.close(c);
+    else this.close(c);
   }
 
-  keyboard(): boolean { return this.pack.editing; }
-  typing(): boolean { return this.pack.editing; }
+  keyboard(): boolean { return this.pack.editing || this.searching || this.typed !== null; }
+  typing(): boolean { return this.keyboard(); }
   text(key: number, value: string): boolean {
-    if (key !== PACK_SEARCH || !this.open) return false;
-    this.pack.filter = value;
+    if (!this.open) return false;
+    if (key === PACK_SEARCH) this.pack.filter = value;
+    else if (key === BOX_SEARCH) this.scope.filter = value;
+    else if (key === SHEET_BAG + SHEET_NAME_INPUT && this.typed !== null) this.typed = fitBytes(value, MAX_NAME_BYTES);
+    else return false;
     return true;
   }
 
@@ -209,6 +234,56 @@ export class InventoryScreen implements Screen {
     if (this.heldBox === BOX_SELF && this.held >= 0 && inv.item[this.held]) return this.held;
     if (this.lastItem >= 0 && inv.item[this.lastItem]) return this.lastItem;
     return inv.item.findIndex(id => id !== 0);
+  }
+
+  /** The open tame's handle, which a rename names it by, or 0 where the view does not hold it. */
+  private tameHandle(session: ClientSession): number {
+    const id = session.subject?.id ?? -1;
+    if (id < 0 || typeof session.sampleRemote !== "function") return 0;
+    session.sampleRemote(this.vehicleSample);
+    const r = this.vehicleSample, i = r.id.subarray(0, r.count).indexOf(id);
+    return i < 0 ? 0 : makeHandle(id, r.gen[i]!);
+  }
+
+  /** Sends the typed name for the open tame, and stops typing. */
+  private rename(session: ClientSession): void {
+    const handle = this.tameHandle(session), name = (this.typed ?? "").trim();
+    this.typed = null;
+    if (handle && name) session.command(CMD_NAME, (w) => (w.u32(handle), w.string(name)));
+  }
+
+  /** A press on a stat sheet's own parts: a "+", a worn slot, the tame's name. True if it was one. */
+  private sheetPress(key: number, c: ScreenCtx): boolean {
+    const session = c.session!, subject = session.subject, own = session.inventory;
+    const tame = !!subject && !!this.visit.visible(session.open);
+    if (key === SHEET_BAG + SHEET_NAME && tame && subject.owned) {
+      this.typed = session.open?.name ?? "";
+      c.focusTo(SHEET_BAG + SHEET_NAME_INPUT);
+      return true;
+    }
+    if (key === SHEET_BAG + SHEET_NAME_SAVE) {
+      this.rename(session);
+      return true;
+    }
+    if (key === SHEET_BAG + SHEET_NAME_INPUT) return true;
+    const stat = plusOf(SHEET_BAG, key);
+    if (stat >= 0 && tame) {
+      if (subject.owned && subject.id >= 0) session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(ORDER_LEVEL + stat)));
+      return true;
+    }
+    if (stat >= 0) {
+      session.command(CMD_SPEND, (w) => w.u8(stat));
+      // The last point spent shows what the next ones are for: the engrams.
+      if (this.spend.ask(session.progress)) characterDock.find((d) => d.id === "engrams")?.open(c);
+      return true;
+    }
+    const slot = slotOf(SHEET_BAG, key);
+    if (slot >= 0 && own && own.armor >= 0) {
+      const at = slot < ARMOR_SLOTS ? own.armor + slot : own.wardrobe + slot - ARMOR_SLOTS, item = own.item[at]!;
+      if (item) session.command(CMD_MOVE, (w) => (w.bits(BOX_SELF, 1), w.varint(at), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+      return true;
+    }
+    return key >= SHEET_BAG && key < SHEET_BAG + SHEET_SPAN;
   }
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
@@ -219,25 +294,28 @@ export class InventoryScreen implements Screen {
       if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }
       if (this.work.click(key, c.session, c.registry, this.taking, () => this.station.rows(c.session!, c.registry!))) return true;
     }
+    if (kind === 0 && button === 0) {
+      // A press anywhere but the field typed in ends the typing.
+      if (key !== BOX_SEARCH) this.searching = false;
+      if (this.typed !== null && key !== SHEET_BAG + SHEET_NAME_INPUT && key !== SHEET_BAG + SHEET_NAME_SAVE) this.typed = null;
+      if (!this.card.depth && this.sheetPress(key, c)) return true;
+    }
     const box = this.visit.visible(c.session.open);
-    const gear = !box && this.pack.tab === PACK_EQUIP;
-    if (kind === 0 && button === 0 && (box || gear) && !this.card.depth) {
-      if (gear && key === LEAVE) {
-        this.dismiss(c);
-        return true;
-      }
-      if (key === ARMOR || key === CLOTHES) { this.scope.wardrobe = key === CLOTHES; this.held = -1; return true; }
+    if (kind === 0 && button === 0 && box && !this.card.depth) {
       if (key === SOURCE || key === BAG || key === DETAILS) {
         this.scope.side = key === BAG ? BOX_SELF : BOX_OPEN;
         this.scope.details = key === DETAILS;
-        this.scope.breeding = key === DETAILS;
         return true;
       }
-      if (gear && key>=EQUIP_FROM && key<EQUIP_FROM+(c.session.inventory?.bag ?? 0)) {
-        const slot=key-EQUIP_FROM, own=c.session.inventory!, id=own.item[slot]!, d=c.registry?.defs[id];
-        if (d?.type==="item" && !(own.flags[slot]!&FLAG_BLUEPRINT) && (this.scope.wardrobe ? d.garment : d.wear)) {
-          c.session.command(CMD_USE,w=>{w.varint(slot);w.u16(id);});
-        }
+      if (key === BOX_SEARCH) {
+        this.searching = true;
+        c.focusTo(key);
+        return true;
+      }
+      if (key === BOX_ALL) {
+        const term = this.scope.filter.toLowerCase().trim(), reg = c.registry;
+        this.taking.begin(c.session, (slot) => !reg || found(reg, box.inventory.item[slot]!, term));
+        this.held = -1;
         return true;
       }
       if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
@@ -247,24 +325,24 @@ export class InventoryScreen implements Screen {
         if (this.held >= 0 && inv) this.use(this.heldBox, this.held, inv, c.session);
         return true;
       }
-      if ((key === TRANSFER || (gear && key === KEY_INV_USE)) && this.held >= 0) {
-        const destBox = gear || this.heldBox === BOX_OPEN ? BOX_SELF : BOX_OPEN;
+      if (key === TRANSFER && this.held >= 0) {
+        const destBox = this.heldBox === BOX_OPEN ? BOX_SELF : BOX_OPEN;
         const fromBox = this.heldBox, from = this.held, src = this.box(c.session, fromBox), item = src?.item[from] ?? 0;
-        if (item === 0 || (destBox === BOX_OPEN && box?.takeOnly)) return true;
+        if (item === 0 || (destBox === BOX_OPEN && box.takeOnly)) return true;
         const count = this.half ? Math.max(1, src!.count[from]! >> 1) : 0;
         c.session.command(CMD_MOVE, w => (w.bits(fromBox, 1), w.varint(from), w.bits(destBox, 1), w.varint(MOVE_AUTO), w.u16(count), w.u16(item)));
         this.held = -1;
         return true;
       }
     }
-    if (c.session.inventory && (!this.visit.visible(c.session.open) || this.beside) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
+    if (c.session.inventory && (!box || this.beside) && !this.card.depth) {
       if (kind === 0 && button === 0) {
         if (key === PACK_STORE) {
           if (this.pack.valid(c.session)) this.across(BOX_SELF, this.pack.selected, c.session);
           return true;
         }
         this.pack.editing = key === PACK_SEARCH;
-        if (key === PACK_BAG || key === PACK_BELT || key === PACK_EQUIP) {
+        if (key === PACK_BAG || key === PACK_BELT) {
           this.pack.arranging = false;
           this.pack.tab = key;
           this.pack.filter = "";
@@ -307,7 +385,7 @@ export class InventoryScreen implements Screen {
       }
       if (key === CARD && this.pack.valid(c.session)) this.lastItem = this.pack.selected;
     }
-    if (c.session.inventory && !this.visit.visible(c.session.open) && key >= CARD && key < CARD + 100) {
+    if (c.session.inventory && !box && key >= CARD && key < CARD + 100) {
       if (kind !== 0 || button === 0) this.card.input(kind, key, y, c.finger, this.inspectSlot(c.session.inventory), c.session);
       return true;
     }
@@ -376,8 +454,11 @@ export class InventoryScreen implements Screen {
     if (!this.refuses(session, fromBox, from, box, slot)) this.place(fromBox, from, box, slot, false, session);
   }
 
-  /** Sends the stack across: out of the box into the bag, out of the bag into the open box, or with none open onto the hotbar. */
-  private across(box: number, slot: number, session: ClientSession): void {
+  /**
+   * Sends the stack across: out of the box into the bag, out of the bag into the open box, or with none open onto the
+   * hotbar. `count` 0 sends it whole.
+   */
+  private across(box: number, slot: number, session: ClientSession, count = 0): void {
     const src = this.box(session, box), item = src?.item[slot] ?? 0;
     const open = this.visit.visible(session.open);
     if (!item) return;
@@ -388,30 +469,39 @@ export class InventoryScreen implements Screen {
     }
     if (box === BOX_SELF && open?.takeOnly) return;
     const to = box === BOX_SELF ? BOX_OPEN : BOX_SELF;
-    session.command(CMD_MOVE, (w) => (w.bits(box, 1), w.varint(slot), w.bits(to, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+    session.command(CMD_MOVE, (w) => (w.bits(box, 1), w.varint(slot), w.bits(to, 1), w.varint(MOVE_AUTO), w.u16(count), w.u16(item)));
   }
 
   /** The stack the keys act on: the card under the pointer, else the chosen one. Box * 1000 + slot, or -1. */
   private keyTarget(session: ClientSession): number {
     if (this.hover >= 0 && this.box(session, this.hoverBox)?.item[this.hover]) return this.hoverBox * 1000 + this.hover;
     if (this.held >= 0 && this.box(session, this.heldBox)?.item[this.held]) return this.heldBox * 1000 + this.held;
-    const packShown = !this.card.depth && this.pack.tab !== PACK_EQUIP && (this.beside || !this.visit.visible(session.open));
+    const packShown = !this.card.depth && (this.beside || !this.visit.visible(session.open));
     return packShown && this.pack.valid(session) ? BOX_SELF * 1000 + this.pack.selected : -1;
   }
 
-  /** E uses, T sends across, Q drops and 1 to 0 put on the hotbar the stack under the pointer or chosen; true if one did. */
-  private keyAct(code: string, session: ClientSession): boolean {
+  /**
+   * The keys over the stack under the pointer or chosen, ARK's beside ours: E uses; T sends across, Shift+T half of it
+   * and Ctrl+T one; Q or O drops; 1 to 0, with Shift or without, put it in that hotbar slot. Ctrl and a digit empty
+   * that hotbar slot into the bag. True if one did.
+   */
+  private keyAct(code: string, session: ClientSession, shift: boolean): boolean {
     const digit = /^Digit\d$/.test(code) ? (Number(code[5]) + 9) % 10 : -1;
-    if (code !== "KeyE" && code !== "KeyT" && code !== "KeyQ" && digit < 0) return false;
+    const own = session.inventory;
+    if (digit >= 0 && this.ctrl) {
+      const at = own && own.hotbar >= 0 ? own.hotbar + digit : -1, item = at >= 0 ? own!.item[at]! : 0;
+      if (item) session.command(CMD_MOVE, (w) => (w.bits(BOX_SELF, 1), w.varint(at), w.bits(BOX_SELF, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+      return at >= 0;
+    }
+    if (code !== "KeyE" && code !== "KeyT" && code !== "KeyQ" && code !== "KeyO" && digit < 0) return false;
     const at = this.keyTarget(session), box = Math.floor(at / 1000), slot = at % 1000, inv = at < 0 ? null : this.box(session, box);
     if (!inv) return false;
     if (code === "KeyE") this.use(box, slot, inv, session);
-    else if (code === "KeyT") this.across(box, slot, session);
-    else if (code === "KeyQ") {
+    else if (code === "KeyT") this.across(box, slot, session, this.ctrl ? 1 : shift ? Math.max(1, inv.count[slot]! >> 1) : 0);
+    else if (code === "KeyQ" || code === "KeyO") {
       if (box !== BOX_SELF) return false;
       session.command(CMD_DROP, (w) => (w.varint(slot), w.u16(0), w.u16(inv.item[slot]!)));
     } else {
-      const own = session.inventory;
       if (!own || own.hotbar < 0) return false;
       if (!this.refuses(session, box, slot, BOX_SELF, own.hotbar + digit)) this.place(box, slot, BOX_SELF, own.hotbar + digit, false, session);
     }
@@ -486,6 +576,8 @@ export class InventoryScreen implements Screen {
     this.held = -1;
     this.pack.reset();
     this.taking.stop();
+    this.typed = null;
+    this.searching = this.ctrl = false;
     if (session?.open) session.command(CMD_CLOSE);
   }
 
@@ -521,10 +613,11 @@ export class InventoryScreen implements Screen {
       this.onDeploy?.(this.held); if (this.onDeploy) this.shut(session); return;
     }
     const subject = this.service ? null : session.subject;
-    if (kind === 0 && subject?.owned && subject.id >= 0 && key >= KEY_OPEN_ORDER && key <= KEY_OPEN_UNSADDLE) {
-      // Orders to an owned creature: follow or stay, the next stance, saddle off, or a level into a stat.
+    if (kind === 0 && subject?.owned && subject.id >= 0 && (key === KEY_OPEN_ORDER || key === KEY_OPEN_ORDER + 1 || key === KEY_OPEN_UNSADDLE)) {
+      // Orders to an owned creature: follow or stay, the next stance, or its saddle off.
+      if (key === KEY_OPEN_UNSADDLE && !subject.saddled) return;
       const next = (subject.stance + 1) % STANCE_WORDS.length;
-      const what = key === KEY_OPEN_UNSADDLE ? ORDER_UNSADDLE : key === KEY_OPEN_ORDER ? (subject.following ? ORDER_STAY : ORDER_FOLLOW) : key === KEY_OPEN_ORDER + 1 ? (next === STANCE_WORDS.length - 1 ? ORDER_YOURS : ORDER_STANCE + next) : ORDER_LEVEL + LEVEL_STATS[key - KEY_OPEN_LEVEL]![0];
+      const what = key === KEY_OPEN_UNSADDLE ? ORDER_UNSADDLE : key === KEY_OPEN_ORDER ? (subject.following ? ORDER_STAY : ORDER_FOLLOW) : next === STANCE_WORDS.length - 1 ? ORDER_YOURS : ORDER_STANCE + next;
       session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(what)));
       return;
     }
@@ -711,11 +804,14 @@ export class InventoryScreen implements Screen {
       }
     }
     this.mouse = c.inputDevice === 0;
-    if (this.open && session?.inventory && c.registry && !this.visit.visible(session.open) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
+    if (this.open && session?.inventory && c.registry && !this.visit.visible(session.open) && !this.card.depth) {
       this.registry = c.registry;
       this.beside = false;
       this.drops.clear();
-      this.pack.draw(f, session, c.registry, this.touch, this.drops, 652, -1, this.mouse);
+      // The bag, and where there is room the survivor's sheet beside it.
+      const cols = this.columns(f, false);
+      this.pack.draw(f, session, c.registry, this.touch, this.drops, cols?.pack ?? 652, -1, this.mouse);
+      if (cols) this.survivorColumn(f, session, c.registry, cols.side);
       this.finishDrops(f, session, c.registry);
       return;
     }
@@ -723,15 +819,60 @@ export class InventoryScreen implements Screen {
   }
 
   /**
-   * The pack's and the box's widths in CSS pixels where both fit side by side, each its own column, or null. The pack
-   * keeps the width its inspector needs and the box takes the rest, to its own width.
+   * The columns' widths in CSS pixels where more than one fits side by side, or null. The pack keeps the width its
+   * inspector needs and the other column takes the rest, to its own width; with `three` and room for them, a tame's
+   * sheet stands between the two.
    */
-  private besideWidths(f: UiFrame): [number, number] | null {
+  private columns(f: UiFrame, three: boolean): { pack: number; side: number; mid: number } | null {
     const unit = f.unit || 1, usable = (f.width - f.left - f.right) * unit;
     const room = usable - 2 * (usable < 640 ? 12 : Math.min(80, usable * .04)) - 24;
     if (room < 1020) return null;
+    if (three && room >= 1700) {
+      const pack = Math.max(600, Math.min(652, room * .36)), side = Math.min(620, (room - pack - 24) * .52);
+      return { pack, side, mid: Math.min(560, room - pack - side - 24) };
+    }
     const pack = Math.max(600, Math.min(652, room * .51));
-    return [pack, Math.min(620, room - pack)];
+    return { pack, side: Math.min(620, room - pack), mid: 0 };
+  }
+
+  /** The survivor's sheet as the column beside the bag; its worn slots take a stack dragged onto them. */
+  private survivorColumn(f: UiFrame, session: ClientSession, reg: Registry, width: number): void {
+    const { x, y, w, u } = panelBox(f, width, false, Math.max(RAIL_BAND + 8, f.height * f.unit < 560 ? 12 : Math.min(150, f.height * f.unit * .16)));
+    const sheet = survivorSheet(session, reg, SHEET_BAG, session.name, this.spend.left(session.progress));
+    sheetPage(f, "sidePage", "survivor", sheet, SHEET_BAG, x, y, w, u, this.touch, null);
+    const own = session.inventory!;
+    if (own.armor < 0) return;
+    for (let k = 0; k < ARMOR_SLOTS + WARDROBE_SLOTS; k++) {
+      const n = f.find(SHEET_BAG + SHEET_SLOT + k);
+      if (n) this.drops.card(BOX_SELF, k < ARMOR_SLOTS ? own.armor + k : own.wardrobe + k - ARMOR_SLOTS, n.x, n.y, n.w, n.h, ON_SIDE);
+    }
+  }
+
+  /** The row of orders on an owned tame's sheet. */
+  private orders(subject: Subject): { key: number; text: string; lit?: boolean }[] {
+    if (!subject.owned || subject.taming) return [];
+    const out = [
+      { key: KEY_OPEN_ORDER, text: subject.following ? "Stay" : "Follow" },
+      { key: KEY_OPEN_ORDER + 1, text: ORDER_WORDS[subject.stance] ?? "Stance" },
+      { key: KEY_OPEN_WANDER, text: subject.wandering ? "Stop wandering" : "Wander", lit: subject.wandering },
+    ];
+    if (subject.breeds && subject.stage >= 3) out.push({ key: KEY_OPEN_MATE, text: subject.mating ? "Disable mating" : "Enable mating", lit: subject.mating });
+    if (subject.shell) out.push({ key: KEY_OPEN_SHELL, text: shellOrderLabel(subject.shell) });
+    return out;
+  }
+
+  /** An open tame's sheet and where it stands: in the middle column where `cols` has one. */
+  private tameView(f: UiFrame, session: ClientSession, reg: Registry, subject: Subject, cols: { pack: number; side: number; mid: number } | null): TameView {
+    const open = session.open!;
+    const sheet = tameSheet(subject, reg, open.kind ?? 0, open.name, KEY_OPEN_UNSADDLE);
+    sheet.rename &&= this.tameHandle(session) !== 0;
+    sheet.actions = this.orders(subject);
+    let mid: TameView["mid"] = null;
+    if (cols?.mid) {
+      const a = panelBox(f, cols.pack, true, 0), b = panelBox(f, cols.side, false, 0), w = cols.mid / (f.unit || 1);
+      mid = { x: a.x + a.w + (b.x - a.x - a.w - w) / 2, w };
+    }
+    return { sheet, typed: this.typed, mid };
   }
 
   /** After the panels: their scroll for the drops, the hotbar as a target, and a dragged stack's picture under the pointer. */
@@ -742,6 +883,7 @@ export class InventoryScreen implements Screen {
     drops.pageBottom = f.height - foot;
     if (f.panelPage) Object.assign(f.panelPage, { foot, onScroll: (o: number) => { drops.mainScroll = o; } });
     if (f.sidePage) Object.assign(f.sidePage, { foot, onScroll: (o: number) => { drops.sideScroll = o; } });
+    if (f.midPage) f.midPage.foot = foot;
     if (own && own.hotbar >= 0) {
       const cell = hotbarCell(f, HOTBAR_SLOTS), left = hotbarLeft(f, HOTBAR_SLOTS), top = hotbarTop(f, HOTBAR_SLOTS);
       for (let i = 0; i < HOTBAR_SLOTS; i++) drops.card(BOX_SELF, own.hotbar + i, left + i * (cell + 3), top, cell, cell, ON_SCREEN);
@@ -831,21 +973,20 @@ export class InventoryScreen implements Screen {
         for (const line of lines) wrapText(line, w - PAD * 2, S_LABEL, this.service.lines);
       }
     }
-    if (live && (container || this.pack.tab === PACK_EQUIP)) {
+    if (live && container) {
       this.drops.clear();
-      const widths = container ? this.besideWidths(f) : null;
-      this.beside = !!widths;
-      if (widths) {
-        if (this.pack.tab === PACK_EQUIP) this.pack.tab = PACK_BAG;
-        this.pack.draw(f, session, reg, this.touch, this.drops, widths[0], container!.takeOnly ? 0 : 1, this.mouse);
-      }
-      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, !container, palette, this.drops, widths ? widths[1] : 0);
+      const tame = subject && !this.service && !boardHealth ? subject : null;
+      const cols = this.columns(f, !!tame);
+      this.beside = !!cols;
+      if (cols) this.pack.draw(f, session, reg, this.touch, this.drops, cols.pack, container.takeOnly ? 0 : 1, this.mouse);
+      const view = tame ? this.tameView(f, session, reg, tame, cols) : null;
+      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, palette, this.drops, cols?.side ?? 0, view);
       this.finishDrops(f, session, reg);
       return;
     }
     this.beside = false;
-    // An owned one has a row of buttons under that, and a second row when it has levels to spend.
-    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) + (subject.shell ? 28 : 0) : 0;
+    // An owned one has a row of buttons under that, and a second for its shell.
+    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.shell ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;
     const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject || loot ? infoH + 2 + orderH : 0;
     if (this.service && other) {
@@ -1016,14 +1157,6 @@ export class InventoryScreen implements Screen {
             const b = f.add(KEY_OPEN_SHELL, K_BUTTON, x0 + PAD, top + 28, w - PAD * 2, 24, S_BUTTON);
             b.text = shellOrderLabel(subject.shell);
             b.interactive = true;
-          }
-          if (subject.points > 0) {
-            const each = (w - PAD * 2 - GAP * (LEVEL_STATS.length - 1)) / LEVEL_STATS.length;
-            LEVEL_STATS.forEach(([, mark], n) => {
-              const b = f.add(KEY_OPEN_LEVEL + n, K_BUTTON, x0 + PAD + n * (each + GAP), top + (subject.shell ? 56 : 28), each, 24, S_BUTTON);
-              b.text = `+${mark}`.slice(0, Math.max(2, Math.floor((each - 6) / 8.4)));
-              b.interactive = true;
-            });
           }
         }
       }

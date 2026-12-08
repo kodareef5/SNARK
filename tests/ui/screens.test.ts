@@ -16,7 +16,7 @@ import { KEY_TRAVEL_BUTTON, type TravelScreen } from "../../client/core/ui/trave
 import { Ui } from "../../client/core/ui/ui.ts";
 import { cueKey } from "../../shared/sound/cues.ts";
 import { SESSION_SCREENS } from "../../client/core/ui/screen-rows.ts";
-import { K_BUTTON, K_INPUT, K_SLIDER, baseKey } from "../../client/core/ui/nodes.ts";
+import { K_BUTTON, K_INPUT, K_SLIDER, baseKey, type UiNode } from "../../client/core/ui/nodes.ts";
 import { KEY_SETTINGS_PARTS, KEY_SETTINGS_TAB, SETTING_GROUPS, type SettingsTab } from "../../client/core/ui/settings.ts";
 import { INPUT_SETTINGS } from "../../client/core/ui/settings-input.ts";
 import { Chart } from "../../client/core/tactical.ts";
@@ -253,7 +253,9 @@ test("each open screen frees the pointer, draws inside its bands and owns what i
     if (!PLAY_ONLY.has(name)) expect(ui.wantsPointerLock, name).toBe(false);
     expect(nodes.length, name).toBeGreaterThan(0);
     for (const n of nodes) expect(inBands(s, n.key), `${name} drew key ${n.key}`).toBe(true);
-    for (const n of nodes) expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= ui.frame.width && n.y + n.h <= (ui.frame.panelPage?.bottom ?? ui.frame.height) + .01, `${name} ${n.key} on the canvas`).toBe(true);
+    // A node on a page that scrolls may stand below the window, down to the page's foot.
+    const f = ui.frame, foot = (n: UiNode) => [f.panelPage, f.sidePage, f.midPage].find((p) => p && f.nodes.indexOf(n) >= p.start && f.nodes.indexOf(n) < p.end)?.bottom ?? f.height;
+    for (const n of nodes) expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= f.width && n.y + n.h <= Math.max(foot(n), f.panelPage?.bottom ?? 0) + .01, `${name} ${n.key} on the canvas`).toBe(true);
   }
 });
 

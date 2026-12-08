@@ -6,7 +6,9 @@ import { expect, test } from "bun:test";
 import { GAIN_LEAST, GAIN_MS, KEY_LEVEL, LEVEL, gainText, levelTable } from "../../client/core/hud/level.ts";
 import { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
-import { CharacterScreen, KEY_CHAR_STAT, KEY_CHAR_TITLE, KEY_CHAR_XP } from "../../client/core/ui/character.ts";
+import { CharacterScreen, KEY_CHAR_POINTS, KEY_CHAR_TITLE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_STATS } from "../../client/core/ui/character.ts";
+import { SHEET_CHAR, SHEET_PLUS } from "../../client/core/ui/stat-sheet.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
 import { K_BAR, K_TEXT, UiFrame, lineHeight, textWidth, type UiNode } from "../../client/core/ui/nodes.ts";
 import { S_OXYGEN, S_STAMINA } from "../../client/core/ui/style.ts";
 import { CMD_SPEND, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
@@ -242,9 +244,15 @@ test("a level gain clears the touch dock and fits every phone and tablet", () =>
 function sheet(xp: number, level: number, points = 0): UiFrame {
   const f = new UiFrame();
   f.begin(16 / 9);
-  const progress = { xp, level, statPoints: points, engramPoints: 0, engrams: [], jobs: [], version: 1 };
-  new CharacterScreen().draw(f, { progress, ownKind: reg.index.get("core:survivor")! } as never, reg);
+  new CharacterScreen().draw(f, survivor(xp, level, points) as never, reg);
   return f;
+}
+
+/** What the survivor's sheet reads of a session: progress, stamina and the load carried. */
+function survivor(xp: number, level: number, points: number) {
+  const spent = STAT_NAMES.map((name) => (name === "weight" ? 3 : 0));
+  const progress = { xp, level, statPoints: points, spent, melee: 1.25, speed: 1, crafting: 1, engramPoints: 0, engrams: [], jobs: [], version: 1 };
+  return { progress, ownKind: reg.index.get("core:survivor")!, own: { stamina: 75000, staminaMax: 100 }, driving: -1, hasVitals: false, carryWeight: [42.5, 120] };
 }
 
 test("the character screen's title and bar say how far the next level is", () => {
@@ -265,8 +273,27 @@ test("at the last level the character screen's title drops the next threshold", 
   expect(f.find(KEY_CHAR_XP)!.value).toBe(1);
 });
 
-test("a stat's row says what a point adds to it", () => {
+test("a stat's row says its value as the server has it and the points spent on it; its + says what a point adds", () => {
   const f = sheet(30, 3, 2);
-  const row = (name: string): string | undefined => f.find(KEY_CHAR_STAT + STAT_NAMES.indexOf(name as never) * 2)?.text;
-  expect([row("health"), row("oxygen"), row("speed"), row("torpidity")]).toEqual(["health  +10% a point", "oxygen  +20% a point", "speed  +1.5% a point", undefined]);
+  const said = f.nodes.slice(0, f.count).map((n) => n.text);
+  expect(said).toEqual(expect.arrayContaining(["Stamina", "75.0 / 100.0", "Weight", "42.5 / 120.0", "3 spent", "Melee", "125.0%", "Torpidity"]));
+  const plus = (name: string): string | undefined => f.find(SHEET_CHAR + SHEET_PLUS + STAT_NAMES.indexOf(name as never))?.label;
+  expect([plus("health"), plus("oxygen"), plus("speed"), plus("torpidity")]).toEqual(["A point into health: +10%", "A point into oxygen: +20%", "A point into speed: +1.5%", undefined]);
+  // With no point to spend there is no "+".
+  expect(sheet(30, 3, 0).find(SHEET_CHAR + SHEET_PLUS)).toBeNull();
+});
+
+test("the + spends a point at once, and spending the last one turns to Engrams", () => {
+  const screen = new CharacterScreen(), sent: number[][] = [];
+  const s = { ...survivor(30, 3, 2), command: (op: number, args: (w: BitWriter) => void) => { const w = new BitWriter(8); args(w); sent.push([op, ...w.bytes()]); return sent.length; } };
+  const f = new UiFrame();
+  f.begin(16 / 9);
+  screen.draw(f, s as never, reg);
+  screen.click(SHEET_CHAR + SHEET_PLUS, s as never, reg);
+  f.begin(16 / 9);
+  screen.draw(f, s as never, reg);
+  // The server has not answered; the sheet counts the point as spent.
+  expect([screen.tab, f.find(KEY_CHAR_POINTS)!.text.startsWith("1 stat points")]).toEqual([TAB_STATS, true]);
+  screen.click(SHEET_CHAR + SHEET_PLUS + 5, s as never, reg);
+  expect([screen.tab, sent]).toEqual([TAB_ENGRAMS, [[CMD_SPEND, 0], [CMD_SPEND, 5]]]);
 });

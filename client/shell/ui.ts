@@ -60,6 +60,7 @@ export class UiView {
   private readonly page: PanelSurface;
   private diagnostics?: PanelSurface;
   private side?: PanelSurface;
+  private mid?: PanelSurface;
   /** The shelves and drags (shelf.ts): null once asked for, till they come. */
   private shelves?: import("./shelf.ts").Shelves | null;
   private readonly bound = new Map<number, Bound>();
@@ -177,6 +178,8 @@ export class UiView {
     this.diagnostics?.apply(f.diagnosticPage, scale);
     if (f.sidePage) this.side ??= new PanelSurface(this.root, this.events.dismissPanel);
     this.side?.apply(f.sidePage, scale);
+    if (f.midPage) this.mid ??= new PanelSurface(this.root, this.events.dismissPanel);
+    this.mid?.apply(f.midPage, scale);
     if (document.activeElement === this.lure && !this.events.typing?.()) this.lure.blur();
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
@@ -200,7 +203,8 @@ export class UiView {
       const x = shelf ? n.x - box!.x : n.x, y = shelf ? n.y - box!.y : n.y;
       const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
       const side = f.sidePage && i >= f.sidePage.start && i < f.sidePage.end;
-      const parent = shelf ? shelf.content : diagnostic ? this.diagnostics!.content : side ? this.side!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
+      const mid = f.midPage && i >= f.midPage.start && i < f.midPage.end;
+      const parent = shelf ? shelf.content : diagnostic ? this.diagnostics!.content : side ? this.side!.content : mid ? this.mid!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
       if (b.el.className !== (n.panelClass ?? "")) {
         b.el.className = n.panelClass ?? "";

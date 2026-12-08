@@ -196,6 +196,8 @@ export class UiFrame {
   diagnosticPage: PanelPage | null = null;
   /** A second column that scrolls on its own beside panelPage, such as an open box beside the bag. Non-modal. */
   sidePage: PanelPage | null = null;
+  /** A third column between the two, such as a tame's stat sheet between the bag and its contents. Non-modal. */
+  midPage: PanelPage | null = null;
   width = 1280;
   height = CANVAS_HEIGHT;
   /** What the screen's edges take from each side (a notch, a home bar), in units: anchored things stay inside. */
@@ -231,7 +233,7 @@ export class UiFrame {
     // Never narrower than the narrowest layout, which a canvas taller than 720 reaches at less than 9 to 16.
     this.width = Math.max(MIN_WIDTH, Math.round(height * Math.min(aspect, MAX_ASPECT)));
     this.count = 0;
-    this.panelPage = this.diagnosticPage = this.sidePage = null;
+    this.panelPage = this.diagnosticPage = this.sidePage = this.midPage = null;
   }
 
   add(key: number, kind: number, x: number, y: number, w: number, h: number, style: number): UiNode {

@@ -140,6 +140,8 @@ export interface Screen {
   adjust?(key: number, by: number, end: boolean, c: ScreenCtx): boolean | undefined;
   /** A key while open. True if the screen used it. */
   key?(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean;
+  /** Whether a key that is also a tab's on the rail is the screen's for now, as the inventory's O over a stack. */
+  keyFirst?(code: string, c: ScreenCtx): boolean;
   /** A key while the body is played and no screen has the pointer, open or not. True if the screen used it. */
   playKey?(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean;
   /** What the controls guide says of its keys. */
