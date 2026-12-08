@@ -1,6 +1,17 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+// The editor's code at once, as a page has it once it has come (client/core/editor-load.ts).
+import "../../client/core/editor.ts";
+import { Builder } from "../../client/core/build.ts";
+import { GROUP_WALLS, buildCatalog } from "../../client/core/build-catalog.ts";
+import { KEY_HOTBAR } from "../../client/core/hud/hotbar.ts";
+import { KEY_STRIP, KEY_STRIP_GROUP, KEY_STRIP_MAKE, KEY_STRIP_TILE, MAKE_ONE } from "../../client/core/ui/strip.ts";
+import type { StripBase } from "../../client/core/ui/strip-base.ts";
+import type { BitWriter } from "../../shared/net/codec.ts";
+import { CMD_CRAFT } from "../../shared/net/protocol.ts";
+import { Inventory } from "../../shared/sim/items.ts";
+import { direct } from "../kit/screen.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
@@ -260,4 +271,78 @@ test("a ball puts throw and grip change on the default touch controls", async ()
   const label = (button: number) => f.nodes.slice(0, f.count).find(n => n.key === KEY_TOUCH_BUTTON + button)?.label;
   expect(label(T_ATTACK)).toContain("Hold to throw");
   expect(label(T_RELOAD)).toContain("Chest pass");
+});
+
+test("the build strip's row by touch: 44 px targets, clear of the stick, the cluster and the belt, dimmed under a lifted belt", () => {
+  const sizes: [number, number, number[]][] = [[390, 844, [0, 47, 0, 34]], [844, 390, [47, 0, 47, 21]], [375, 667, [0, 20, 0, 0]], [1024, 768, [0, 24, 0, 20]]];
+  for (const [width, height, insets] of sizes) {
+    const where = `${width} by ${height}`, d = direct(width, height, insets, { finger: true, bare: true }), reg = d.ui.registry!;
+    const builder = new Builder(), session = d.session, inv = new Inventory(50, 40), cat = buildCatalog(reg);
+    // Twelve walls and a foundation carried, the wooden wall learned and chosen, and what makes it.
+    cat.entries.slice(cat.groupStart[GROUP_WALLS], cat.groupStart[GROUP_WALLS]! + 12).forEach((e, i) => inv.set(i, e.item, 2, 0, 0, 0));
+    inv.set(12, reg.index.get("core:piece_foundation_wood")!, 1, 0, 0, 0);
+    const wall = reg.index.get("core:piece_wall_wood")!;
+    for (const [i, name] of ["wood", "thatch", "fiber"].entries()) inv.set(20 + i, reg.index.get(`core:${name}`)!, 200, 0, 0, 0);
+    session.inventory = inv;
+    session.progress.engrams.push(reg.index.get("core:engram-piece_wall_wood")!);
+    session.progress.version++;
+    Object.assign(builder, { active: true });
+    builder.choice.item = wall;
+    builder.strip.update(session, reg, true, null, 0);
+    d.ui.screen<StripBase>("strip").builder = builder;
+    d.ui.building = true;
+    const f = d.build(), u = f.unit, all = (): typeof f.nodes => f.nodes.slice(0, f.count);
+    const ours = all().filter((n) => n.key >= KEY_STRIP && n.key < KEY_STRIP + 500), rail = ours.find((n) => n.key === KEY_STRIP)!;
+    expect(rail, where).toBeDefined();
+    // Every target is 44 px or more each way; tiles are 46 px on a 50 px pitch.
+    for (const n of ours) if (n.interactive) expect([n.key, n.w * u >= 44 - 1e-6, n.h * u >= 44 - 1e-6], where).toEqual([n.key, true, true]);
+    const tiles = ours.filter((n) => n.key >= KEY_STRIP_TILE && (n.key - KEY_STRIP_TILE) % 8 === 0);
+    expect(tiles.length, where).toBeGreaterThanOrEqual(4);
+    expect([Math.round(tiles[0]!.w * u), Math.round((tiles[1]!.x - tiles[0]!.x) * u)], where).toEqual([46, 50]);
+    // The fixed stick's ring stands clear, upright above the row and on its side left of it; the cluster stands above it.
+    const t = d.ui.touchPlay!, r = t.padRadius / u;
+    if (height > width) expect(t.stickY + r + 4 / u, where).toBeLessThanOrEqual(rail.y + 1e-6);
+    else expect(t.stickX + r, where).toBeLessThanOrEqual(rail.x);
+    const cluster = all().filter((n) => n.key >= KEY_TOUCH_BUTTON && n.key < KEY_TOUCH_BUTTON + T_COUNT && n.interactive);
+    expect(cluster.length, where).toBeGreaterThan(3);
+    for (const n of cluster) expect([n.key, n.y + n.h <= rail.y + 1e-6], where).toEqual([n.key, true]);
+    // The belt's slots stand under it, and nothing else that is pressed meets it but the zones under the HUD.
+    for (let i = 0; i < 10; i++) {
+      const slot = f.find(KEY_HOTBAR + i * 3);
+      if (slot) expect(slot.y, where).toBeGreaterThanOrEqual(rail.y + rail.h);
+    }
+    const meets = all().filter((n) => n.interactive && n.key !== KEY_ZONE_MOVE && n.key !== KEY_ZONE_LOOK && !ours.includes(n) &&
+      n.x < rail.x + rail.w && rail.x < n.x + n.w && n.y < rail.y + rail.h && rail.y < n.y + n.h);
+    expect(meets.map((n) => n.key), where).toEqual([]);
+    // The chosen tile tapped again turns the row into make buttons; Make 1 sends one craft.
+    const sent: number[][] = [];
+    session.command = ((op: number, write?: (w: BitWriter) => void) => {
+      const args = [op];
+      write?.({ u8: (v: number) => args.push(v), u16: (v: number) => args.push(v) } as unknown as BitWriter);
+      sent.push(args);
+      return sent.length;
+    }) as typeof session.command;
+    const tap = (key: number): void => {
+      const n = f.find(key)!;
+      d.ui.pointer(0, key, n.x + 1, n.y + 1, 0, session, 7);
+      d.ui.pointer(1, key, n.x + 1, n.y + 1, 0, session, 7);
+      builder.strip.update(session, reg, true, null, 0);
+      d.build();
+    };
+    const drawn = d.ui.screen<StripBase>("strip").drawn!;
+    tap(tiles.find((n) => drawn.slotItem[(n.key - KEY_STRIP_TILE) / 8] === wall)!.key);
+    const make = all().filter((n) => n.key >= KEY_STRIP_MAKE && n.key < KEY_STRIP_MAKE + 5);
+    expect(make.map((n) => n.text), where).toEqual(["‹ Back", "Make 1", "Make 5", "All", "Stop"]);
+    for (const n of make) expect([n.w * u >= 44, n.h * u >= 44], where).toEqual([true, true]);
+    tap(KEY_STRIP_MAKE + MAKE_ONE);
+    expect(sent, where).toEqual([[CMD_CRAFT, wall, 1]]);
+    // A tap on the group button goes to the next group; under a lifted belt the row is dim and takes nothing.
+    tap(KEY_STRIP_MAKE);
+    const group = builder.strip.group;
+    tap(KEY_STRIP_GROUP);
+    expect(builder.strip.group, where).not.toBe(group);
+    d.hud.dockBelt = { phase: 0, lift: 1, focus: null, preview: -1, dim: false } as unknown as typeof d.hud.dockBelt;
+    d.build();
+    expect(all().filter((n) => n.key >= KEY_STRIP && n.key < KEY_STRIP + 500 && n.interactive).length, where).toBe(0);
+  }
 });

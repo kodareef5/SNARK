@@ -126,13 +126,15 @@ export function chatTop(f: UiFrame, touch: TouchPlan): { top: number; bottom: nu
   return { top: Math.max(f.top, bottom - 113), bottom };
 }
 
-/** The two zones, under everything else the HUD draws: call before it. */
-export function touchZones(f: UiFrame, t: TouchPlay): void {
+/** The two zones, under everything else the HUD draws: call before it. While `building` a fixed stick's ring stays over the build strip. */
+export function touchZones(f: UiFrame, t: TouchPlay, building = false): void {
   if (!t.floatingPad) {
     const portrait = f.height > f.width;
     const radius = t.padRadius / f.unit;
     t.stickX = Math.min(f.width * MOVE_SHARE - radius, f.left + (portrait ? 84 : 128) / f.unit);
     t.stickY = f.height - f.bottom - (portrait ? 128 : 84) / f.unit;
+    // Upright the build strip runs under the stick; on its side it starts right of it. A held stick does not move.
+    if (portrait && building && !t.stick) t.stickY = Math.min(t.stickY, touchDock.stripRow(f, t.padRadius).y - radius - 4 / f.unit);
   }
   const split = Math.round(f.width * MOVE_SHARE);
   const move = f.add(KEY_ZONE_MOVE, K_HOLD, 0, 0, split, f.height, S_KEY);
@@ -205,6 +207,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   let bottom = f.height - f.bottom - MARGIN;
   // Above the hotbar and the line over it that says what is loaded, where the cluster would reach them.
   if (hotbarRight + GAP > right - CLUSTER_W) bottom = hotbarTop - GAP - 22;
+  // And above the build strip.
+  if (situation === "building") bottom = Math.min(bottom, touchDock.stripRow(f, t.padRadius).y - GAP);
   t.rim = !driving;
   t.aloft = !driving && m.jetGear !== 0 && !m.jetGrounded;
   t.worldAction = !driving;

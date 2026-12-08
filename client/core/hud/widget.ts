@@ -99,6 +99,8 @@ export interface HudFrame {
   buildSays: string;
   buildTitle?: string;
   buildStatus?: string;
+  buildStock?: string;
+  buildMaking?: string;
   /** The wheel of the forms of the piece in hand: whether it is open, the form it is on, and the forms' names. */
   formsOpen: boolean;
   formAt: number;

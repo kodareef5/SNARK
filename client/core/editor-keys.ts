@@ -29,25 +29,29 @@ export const BUILD_FIRST_KEYS: readonly KeyRow[] = [{
 // While a piece is being placed its keys are the builder's (Builder.key). The guide's Build tab is these words.
 export const BUILD_KEYS: readonly KeyRow[] = [{
   name: "build",
-  keys: ["KeyQ", "KeyR", "KeyT", "KeyX", "ArrowUp", "ArrowDown"],
+  keys: ["KeyQ", "KeyR", "KeyT", "KeyX", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyG", "Backspace"],
   touch: { KeyR: T_RELOAD, KeyT: T_FOLLOW_ONE, KeyQ: T_SNAP, ArrowUp: T_RAISE, ArrowDown: T_LOWER },
   pad: { KeyX: 1, KeyT: 3, KeyQ: 14, ArrowUp: 12, ArrowDown: 13 },
   guide: [
     { code: "KeyQ", group: G_BUILD, title: "Next snap point / thruster flip", detail: "Tap to cycle snaps. Hold to toggle free placement. At the wheel of a thruster car (the Zephyr), on or just off the ground, flip: hold W for a front flip, S for a back flip, A or D for a barrel roll, or nothing for a kickflip; its nozzles catch it on its wheels. G flips too." },
     { code: "KeyQ", group: G_BUILD, title: "Next snap point", detail: "Tap to cycle snaps. Hold to toggle free placement.", sheet: G_BUILD },
-    { code: "KeyR", group: G_BUILD, title: "Rotate", detail: "Rotate the active building preview. The mouse wheel turns it either way.", sheet: G_BUILD },
+    { code: "KeyR", group: G_BUILD, title: "Rotate", detail: "Rotate the active building preview. Shift+R turns it back.", sheet: G_BUILD },
     { code: "KeyT", group: G_BUILD, title: "Next form / form wheel", detail: "Tap for the next form of the piece in hand: wall, doorframe, windowframe. Hold for a wheel of them, move the look or scroll to one, and let go.", sheet: G_BUILD },
     { code: "KeyX", group: G_BUILD, title: "Put away", detail: "Stop building, and put away the piece in hand. The right mouse button does too.", sheet: G_BUILD },
     { code: "KeyE", group: G_BUILD, title: "Use / piece menu", detail: "Tap to use what you look at. Hold on a built piece to mend it, take it back or take it down.", sheet: G_BUILD },
     { code: "ArrowUp", group: G_BUILD, title: "Raise preview", sheet: G_BUILD },
     { code: "ArrowDown", group: G_BUILD, title: "Lower preview", sheet: G_BUILD },
+    { code: "ArrowLeft", group: G_BUILD, title: "Previous piece", detail: "Choose the piece before on the strip over the hotbar. The mouse wheel steps through them too. With Shift, or a sideways swipe, the group before.", sheet: G_BUILD },
+    { code: "ArrowRight", group: G_BUILD, title: "Next piece", detail: "Choose the next piece on the strip. With Shift, the next group: Recent, Foundations, Walls, Roofs, Doors, Stairs, Crafting, Other.", sheet: G_BUILD },
+    { code: "KeyG", group: G_BUILD, title: "Make the piece", detail: "Make one of the chosen piece in your hands. Shift+G makes five. Hold G to make all you can.", sheet: G_BUILD },
+    { code: "Backspace", group: G_BUILD, title: "Stop making", detail: "Take back the pieces you asked for that have not begun.", sheet: G_BUILD },
     { code: "Mouse0", group: G_BUILD, title: "Place / drag a row", detail: "Click to set the piece down. Hold and sweep the look to lay floors, foundations or walls in a row of up to 32, set down when you let go. X or the right button gives the row up.", sheet: G_BUILD },
     { code: "Mouse1", group: G_BUILD, title: "Pick piece", detail: "Build the piece you look at, in its form, if you carry one.", sheet: G_BUILD },
     { code: "Mouse2", group: G_BUILD, title: "Put away", sheet: G_BUILD },
   ],
   when: (c) => building(c),
   press(c, code, down, repeat) {
-    if (code !== "KeyX") return c.builder!.key(code, down, repeat, c.nowMs, c.reg) || undefined;
+    if (code !== "KeyX") return c.builder!.key(code, down, repeat, c.nowMs, c.reg, c.shift) || undefined;
     // A row being dragged is given up; with none, the piece is put away.
     if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session);
     return true;

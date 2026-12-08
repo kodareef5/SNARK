@@ -102,6 +102,7 @@ import { canvasHeight, textWidth, wrapText } from "./ui/nodes.ts";
 import { glass } from "./ui/skin.ts";
 import type { EmoteBase } from "./ui/emote-base.ts";
 import type { HammerBase } from "./ui/hammer-base.ts";
+import type { StripBase } from "./ui/strip-base.ts";
 import type { AirRadio } from "./ui/air-support.ts";
 import type { InventoryScreen } from "./ui/inventory.ts";
 import type { FieldDock } from "./ui/field-dock.ts";
@@ -490,6 +491,7 @@ export class GameApp {
     this.hammer = hammer;
     this.prompts.builder = builder;
     this.ui.screen<HammerBase>("hammer").hammer = hammer;
+    this.ui.screen<StripBase>("strip").builder = builder;
     readHeldPlans(session);
   }
 
@@ -686,9 +688,9 @@ export class GameApp {
   wheel(deltaY: number, mode = 0, deltaX = 0): boolean {
     if (!this.ui.wantsPointerLock) return false;
     const notches = wheelNotches(deltaY, mode);
-    // With a piece in hand the wheel turns it, and is no sight's zoom.
+    // While building the wheel chooses the piece, and is no sight's zoom.
     if (this.builder?.active && this.session.driving < 0) {
-      this.builder.scroll(notches, this.reg);
+      this.builder.scroll(notches, wheelNotches(deltaX, mode), this.shift, this.nowMs);
       return true;
     }
     if (this.hammer?.active && this.hammer.chosen >= 0 && this.session.driving < 0) {
@@ -718,6 +720,7 @@ export class GameApp {
     this.controls.release();
     this.ui.cancelPresses();
     this.touch.reset();
+    this.builder?.strip.letGo();
     this.prompts.release();
     this.alt = this.shift = this.ui.shift = false;
     if (!this.ui.settings.toggleTalk) this.talk(false);
@@ -1387,6 +1390,8 @@ export class GameApp {
     f.buildSays = b?.active ? b.says() : "";
     f.buildTitle = b?.active ? structName(this.reg,b.kind) : "";
     f.buildStatus = b?.active ? b.notice || (b.problem ? "Position unavailable" : "Ready to place") : "";
+    if (b) b.strip.touch = this.ui.inputDevice === 2;
+    f.buildStock = b?.active ? b.strip.stock : ""; f.buildMaking = b?.active ? b.strip.making : "";
     f.formsOpen = !!b?.active && b.wheelOpen; f.formAt = b?.wheelAt ?? 0; f.formNames = b?.wheelNames ?? NO_NAMES;
     f.steady = this.governor.level > 0 ? ` (${this.governor.level} down: ${this.governor.name})` : "";
     fill.session = session; fill.remote = this.remote; fill.fps = this.fps; fill.scale = this.unit; fill.nowMs = nowMs; fill.frame = f;

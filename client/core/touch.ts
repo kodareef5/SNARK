@@ -59,6 +59,9 @@ export function touchKey(button: number): string | undefined {
   return HELD[button] ?? TAPS[button];
 }
 
+/** Px the fixed stick's ring reaches past the knob's travel. */
+export const PAD_RIM = 19;
+
 export class TouchPlay {
   /** The finger on each zone, as the shell numbers it plus one; 0 for none. */
   private moveFinger = 0;
@@ -69,7 +72,7 @@ export class TouchPlay {
   private stickMoved = false;
   floatingPad = false;
   padTravel = STICK_REACH;
-  get padRadius(): number { return this.padTravel + 19; }
+  get padRadius(): number { return this.padTravel + PAD_RIM; }
   onPad(x: number, y: number, unit: number): boolean {
     return Math.hypot(x - this.stickX, y - this.stickY) * unit <= this.padRadius;
   }

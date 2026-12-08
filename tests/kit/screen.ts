@@ -167,12 +167,13 @@ let arrows: UiImage | null = null;
 
 /**
  * The interface of a survivor standing in the world, from models alone. `finger` plays it by touch, with the touch
- * layer's layout at hand.
+ * layer's layout at hand. `bare` leaves out the minimap and the art pack's palette, which take seconds to make.
  */
-export function direct(width: number, height: number, insets: readonly number[] = [0, 0, 0, 0], opts: { finger?: boolean; as?: Stood } = {}): Direct {
-  const ui = new Ui(), hud = new HudModel(), reg = coreRegistry(), pack = corePack(), as = opts.as ?? STOOD;
+export function direct(width: number, height: number, insets: readonly number[] = [0, 0, 0, 0], opts: { finger?: boolean; as?: Stood; bare?: boolean } = {}): Direct {
+  const ui = new Ui(), hud = new HudModel(), reg = coreRegistry(), as = opts.as ?? STOOD;
+  const pack = opts.bare ? null : corePack();
   ui.registry = reg;
-  ui.palette = pack.palette;
+  ui.palette = pack?.palette ?? new Uint8Array(1024);
   ui.touchPlay = new TouchPlay();
   if (opts.finger) { ui.inputDevice = 2; ui.layer = touchLayout; }
   hud.readout.splice(0, Infinity, ...as.readout);
@@ -183,9 +184,11 @@ export function direct(width: number, height: number, insets: readonly number[] 
   hud.behind = as.behind;
   for (let i = 0; i < as.slots; i++) hud.hotbar.push({ label: "", tint: -1, number: "", id: "" });
   hud.markers.push(...as.markers.map((k) => ({ ...k })));
-  const chart = (hud.chart = new Chart((flat ??= flatWorld()).hf, pack.palette)), self = as.markers[0]!;
-  ui.frame.images[IMAGE_MINIMAP] = chart.mini.image;
-  ui.frame.images[IMAGE_MAP] = chart.full.image;
+  const chart = pack ? (hud.chart = new Chart((flat ??= flatWorld()).hf, pack.palette)) : null, self = as.markers[0]!;
+  if (chart) {
+    ui.frame.images[IMAGE_MINIMAP] = chart.mini.image;
+    ui.frame.images[IMAGE_MAP] = chart.full.image;
+  } else ui.settings.minimap = false;
   ui.frame.images[IMAGE_ARROW] = arrows ??= arrowSheet();
   const session = new ClientSession(new LoopbackNet().connect(), { name: "nobody", key: testKey("nobody"), registry: reg, resolveMap: () => null });
   const view: Direct = {
@@ -195,7 +198,7 @@ export function direct(width: number, height: number, insets: readonly number[] 
       ui.canvasHeight = units;
       f.unit = unit;
       f.left = view.insets[0]! / unit; f.top = view.insets[1]! / unit; f.right = view.insets[2]! / unit; f.bottom = view.insets[3]! / unit;
-      chart.drawMini(null, 0, self.u, self.v, Math.max(64, Math.min(512, Math.round(MINIMAP_SIZE * unit))), true);
+      chart?.drawMini(null, 0, self.u, self.v, Math.max(64, Math.min(512, Math.round(MINIMAP_SIZE * unit))), true);
       ui.build(view.width / Math.max(view.height, 1), hud, session);
       return f;
     },

@@ -25,7 +25,7 @@ export const ACTION_PULL = 3;
 export const ACTION_PULLED = 4;
 
 /** What the hotbar's line says with a piece in hand: the builder's keys, and a pad's buttons. A finger's buttons say their own. */
-export const BUILD_HINT = "R turn   T form   Q next place   X put away   Z undo";
+export const BUILD_HINT = "Wheel piece   G make   R turn   T form   Q next place   X put away   Z undo";
 export const BUILD_HINT_PAD = "RB turn   Y form   D-pad left next place   B put away";
 
 export interface ActionModel {

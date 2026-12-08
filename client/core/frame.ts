@@ -141,6 +141,8 @@ export class AppFrame implements HudFrame {
   buildSays = "";
   buildTitle = "";
   buildStatus = "";
+  buildStock = "";
+  buildMaking = "";
   /** The forms' wheel of the piece in hand (Builder.wheelOpen): open, the form it is on, the forms' names. */
   formsOpen = false;
   formAt = 0;

@@ -15,6 +15,7 @@ import { MapBase } from "./map-base.ts";
 import { MenuScreen } from "./menu-screen.ts";
 import { NamePrompt } from "./tame.ts";
 import { StructBase } from "./structure-base.ts";
+import { StripBase } from "./strip-base.ts";
 import { TalkPanel } from "./talk.ts";
 import { TravelBase } from "./travel-base.ts";
 import { TribeBase } from "./tribe-base.ts";
@@ -38,6 +39,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new StructBase(),
     () => new LateScreen("device", PANEL_BANDS, PANEL_CODE),
     () => new HammerBase(),
+    () => new StripBase(),
     () => new AirRadio(),
     () => new FieldDock(),
     () => new LateScreen("sky", SKY_BANDS, SKY_CODE),

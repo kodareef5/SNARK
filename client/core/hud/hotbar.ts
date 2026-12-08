@@ -46,6 +46,9 @@ export interface HotbarModel {
   buildSays: string;
   buildTitle: string;
   buildStatus: string;
+  /** The card's lines of what is carried and can be made, and of what is being made (build-strip.ts). */
+  buildStock: string;
+  buildMaking: string;
   /** The slot under a thumb sliding along the dock, or -1: the dock sets it. Each slot grows toward it by touch. */
   dockPreview: number;
   /** By touch, how the shelf stands this frame: the dock's rims set it. */
@@ -92,13 +95,15 @@ export function fillHotbar(m: HotbarModel, inv: Inventory | null, held: number, 
 
 export const HOTBAR: HudWidget<HotbarModel> = {
   name: "hotbar",
-  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_PLACEMENT, 5), band(KEY_HOTBAR_RAIL, 60)],
-  make: () => ({ hotbar: [], held: -1, ammo: "", buildSays: "", buildTitle: "", buildStatus: "", dockPreview: -1, dockBelt: null, hotbarNow: 0 }),
+  bands: [band(KEY_AMMO, 1), band(KEY_HOTBAR, 30), band(KEY_HOTBAR_LIT, 10), band(KEY_HOTBAR_NUMBER, 10), band(KEY_BUILD_SAYS, 1), band(KEY_PLACEMENT, 6), band(KEY_HOTBAR_RAIL, 60)],
+  make: () => ({ hotbar: [], held: -1, ammo: "", buildSays: "", buildTitle: "", buildStatus: "", buildStock: "", buildMaking: "", dockPreview: -1, dockBelt: null, hotbarNow: 0 }),
   fill(m, c) {
     m.hotbarNow = c.nowMs ?? m.hotbarNow;
     const a = c.frame;
     m.buildTitle = a?.buildTitle || "";
     m.buildStatus = a?.buildStatus || "";
+    m.buildStock = a?.buildStock || "";
+    m.buildMaking = a?.buildMaking || "";
     if (a) fillHotbar(m, a.alive ? c.session.inventory : null, c.session.held, a.reg, a.palette, a.spendItem, a.spend);
   },
   // The hotbar stays at the bottom even when a message, a vital or chat changes.
@@ -117,15 +122,17 @@ export const HOTBAR: HudWidget<HotbarModel> = {
         const title=m.buildTitle.charAt(0).toUpperCase()+m.buildTitle.slice(1);
         const lines:string[]=[];
         if(m.ammo) wrapText(m.ammo,w-2*pad,S_LABEL,lines);
-        const h=(86+(m.buildSays?20:0)+18*lines.length)*u;
+        const below=76+(m.buildStock?18:0)+(m.buildMaking?18:0), h=(below+10+(m.buildSays?20:0)+18*lines.length)*u;
         const glass=f.add(KEY_PLACEMENT,K_PANEL,x,y,w,h,S_HUD_HIT);
         glass.panelClass="instrument-glass placement-card";
         f.text(KEY_PLACEMENT+1,x+pad,y+7*u,w-2*pad,S_HUD_KEY,"STRUCTURE PLACEMENT").panelClass="instrument-title";
         f.text(KEY_PLACEMENT+2,x+pad,y+25*u,w-2*pad,S_MENU_HEADING,fitText(title,w-2*pad,S_MENU_HEADING)).panelClass="instrument-title";
         f.text(KEY_PLACEMENT+3,x+pad,y+56*u,w-2*pad,S_LABEL,fitText(m.buildStatus,w-2*pad,S_LABEL)).panelClass="instrument-title";
-        if(m.buildSays) f.text(KEY_BUILD_SAYS,x+pad,y+76*u,w-2*pad,S_LABEL,fitText(m.buildSays,w-2*pad,S_LABEL)).panelClass="instrument-title";
+        if(m.buildStock) f.text(KEY_PLACEMENT+4,x+pad,y+76*u,w-2*pad,S_LABEL,fitText(m.buildStock,w-2*pad,S_LABEL)).panelClass="instrument-title";
+        if(m.buildMaking) f.text(KEY_PLACEMENT+5,x+pad,y+(below-18)*u,w-2*pad,S_LABEL,fitText(m.buildMaking,w-2*pad,S_LABEL)).panelClass="instrument-title";
+        if(m.buildSays) f.text(KEY_BUILD_SAYS,x+pad,y+below*u,w-2*pad,S_LABEL,fitText(m.buildSays,w-2*pad,S_LABEL)).panelClass="instrument-title";
         if(m.ammo){
-          const hint=f.text(KEY_AMMO,x+pad,y+(m.buildSays ? 97 : 77)*u,w-2*pad,S_LABEL,m.ammo);
+          const hint=f.text(KEY_AMMO,x+pad,y+(below+(m.buildSays ? 21 : 1))*u,w-2*pad,S_LABEL,m.ammo);
           hint.panelClass="instrument-title placement-binding";hint.h=18*u*lines.length;
         }
       } else if (m.ammo !== "") {

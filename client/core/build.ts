@@ -20,7 +20,8 @@ import { STABILITY, Support } from "../../shared/world/support.ts";
 import { limitWords } from "../../shared/net/limit-words.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { askBuildPreview, previewLimit } from "./build-limits.ts";
-import { chooseBuild, makeBuildChoice, type BuildChoice } from "./build-choice.ts";
+import { chooseBuild, makeBuildChoice, remember, type BuildChoice } from "./build-choice.ts";
+import { BuildStrip } from "./build-strip.ts";
 import { BuildView, type Overlaid } from "./build-view.ts";
 import { ASKED, PREDICT_MOST, PROVISIONAL, type Asking, type PredictBuild } from "./predict-build.ts";
 import type { ClientSession } from "./session.ts";
@@ -118,6 +119,8 @@ export class Builder {
   active = false;
   /** What is built: the app's, which its keys and menus set too. */
   choice: BuildChoice = makeBuildChoice();
+  /** The strip of pieces over the hotbar, and making them (build-strip.ts). */
+  readonly strip = new BuildStrip(this);
   /** The structure kind the piece would become, and its pose. problem is 0 if it may go there, else a RESULT_ code. */
   kind = 0;
   readonly pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -155,7 +158,7 @@ export class Builder {
   get inHand(): number { return this.item; }
   /** The palette colour the piece is shown in: fine, at the last step that stands or waiting, or refused. */
   get color(): number {
-    if (this.problem === RESULT_WAIT) return GHOST_WARN;
+    if (this.problem === RESULT_WAIT || this.problem === RESULT_SHORT) return GHOST_WARN;
     if (this.problem !== 0) return GHOST_BAD;
     return this.stability >= 0 && this.stability < STABLE_FROM ? GHOST_WARN : GHOST_OK;
   }
@@ -342,9 +345,11 @@ export class Builder {
         [this.heldWas, this.handWas] = [held, hand];
       }
     }
-    // Build mode ends once none is carried, as it did when the last piece in hand was set down.
+    if (choice.item !== 0 && !this.active) this.strip.enter();
+    this.strip.update(session, reg, choice.item !== 0, this.predict, nowMs);
+    // With none carried build mode stays on a piece the strip lists, so G can make it; any other ends it.
     const carried = choice.item !== 0 && inv ? inv.total(choice.item) : 0;
-    if (carried === 0) choice.item = 0;
+    if (carried === 0 && !this.strip.lists(choice.item)) choice.item = 0;
     const item = choice.item;
     const forms = reg.places[item] ?? null;
     this.active = forms !== null;
@@ -592,6 +597,7 @@ export class Builder {
     const { variant, fr, k0, k1, ok, dir } = r;
     const seq = held ? 0 : (this.asked = session.command(CMD_PLACE, (w: BitWriter) => writeJoin(w, variant, fr, k0, k1, ok, dir, r.item)));
     if (!held && seq === 0) return 0;
+    remember(this.choice.recent, r.item);
     for (let i = 0; i < ok; i++) {
       const at: Asking = { mode: PLACE_JOIN, variant, fr, k0: r.k0s[i]!, k1: r.k1s[i]!, on: this.rowOn, index: i, count: ok, step: dir, tw: r.tw[i]! };
       predict.add(seq, r.kind, r.item, r.x[i]!, r.y[i]!, r.z[i]!, r.yaw[i]!, nowMs, at);
@@ -803,8 +809,9 @@ export class Builder {
   }
 
   /** Returns true if building took the key. */
-  key(code: string, down: boolean, repeat: boolean, nowMs: number, reg: Registry): boolean {
+  key(code: string, down: boolean, repeat: boolean, nowMs: number, reg: Registry, shift = false): boolean {
     if (!this.active) return false;
+    if (this.strip.key(code, down, repeat, shift, nowMs)) return true;
     if (code === "KeyQ") {
       if (down && !repeat) this.qDownAt = nowMs;
       // Released before it counted as held, so it steps to the next place offered.
@@ -826,7 +833,7 @@ export class Builder {
     }
     if (code !== "KeyR" && code !== "ArrowUp" && code !== "ArrowDown") return false;
     if (!down) return true;
-    if (code === "KeyR" && !repeat) this.rotate(1, reg);
+    if (code === "KeyR" && !repeat) this.rotate(shift ? -1 : 1, reg);
     else if (code === "KeyR") return true;
     else if (this.mode === PLACE_JOIN) this.raise += code === "ArrowUp" ? 1 : -1;
     else if (code === "ArrowUp") this.lift = Math.min(LIFT_MAX, this.lift + 1);
@@ -859,19 +866,29 @@ export class Builder {
     this.wheelAt = ((Math.round(turn) % n) + n) % n;
   }
 
-  /** The mouse wheel's notches, which turn the piece one step a whole notch, or with the forms' wheel open step through the forms. */
-  scroll(notches: number, reg: Registry): void {
+  /**
+   * The mouse wheel's notches, down and sideways, which step through the strip's pieces and groups (BuildStrip.wheel), or
+   * with the forms' wheel open step through the forms a whole notch at a time.
+   */
+  scroll(notches: number, dx = 0, shift = false, nowMs = 0): void {
+    if (!this.wheelOpen) {
+      this.wheel = 0;
+      this.strip.wheel(notches, dx, shift, nowMs);
+      return;
+    }
     this.wheel += notches;
     const steps = Math.trunc(this.wheel);
     if (steps === 0) return;
     this.wheel -= steps;
     const n = this.wheelNames.length;
-    if (this.wheelOpen && n > 0) {
-      this.wheelAt = (((this.wheelAt + steps) % n) + n) % n;
-      this.wheelX = this.wheelY = 0;
-      return;
-    }
-    this.rotate(steps, reg);
+    if (n === 0) return;
+    this.wheelAt = (((this.wheelAt + steps) % n) + n) % n;
+    this.wheelX = this.wheelY = 0;
+  }
+
+  /** The strip has emptied the hand: the piece that was in it is not one put away when the hand comes back empty. */
+  forgetHand(): void {
+    this.handWas = 0;
   }
 
   /** Leaves build mode, and puts away a piece in hand, as the held slot's own key does. */
@@ -914,6 +931,10 @@ export class Builder {
     const p = this.pose;
     const x = p.x / STRUCT_UNITS, y = p.y / STRUCT_UNITS, z = p.z / STRUCT_UNITS;
     if (!this.active || this.mode < 0 || (predict !== null && predict.covers(x, y, z))) return 0;
+    if (this.problem === RESULT_SHORT && this.strip.stock !== "") {
+      this.say(this.strip.stock, nowMs);
+      return 0;
+    }
     const view = this.view !== null && this.seen === this.view.world ? this.view : null;
     if (this.problem === RESULT_OBSTRUCTED && this.by.detail === PLACED_STRUCTURE && view !== null && view.idAt(this.by.a) !== 0) return 0;
     const fine = this.problem === 0;
@@ -921,6 +942,7 @@ export class Builder {
     if (held && (!fine || !predict)) return 0;
     const seq = held ? 0 : this.place(session, reg);
     if (!held && seq === 0) return 0;
+    remember(this.choice.recent, this.item);
     if (fine && predict) {
       const at: Asking = { mode: this.mode, variant: this.variant % reg.places[this.item]!.length, fr: this.slot.fr, k0: this.slot.k0, k1: this.keyed(reg), on: this.on, index: 0, count: 1, step: 0, tw: this.tw };
       // A plan's piece is drawn at once and no more: the view shows the preview a piece by its slot or its own pose.
@@ -950,6 +972,7 @@ export class Builder {
 
   /** A refusal of the piece last asked for shows its reason for a while. */
   result(seq: number, code: number, nowMs: number): void {
+    this.strip.result(seq, code);
     if (seq !== this.asked || seq === 0) return;
     this.asked = 0;
     if (code === RESULT_OK) {

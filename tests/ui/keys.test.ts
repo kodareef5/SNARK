@@ -78,6 +78,10 @@ test("rows that want the same key stand in the order the keys were always tried 
     ["build", "arms full", "KeyX"],
     ["build", "door or throw", "KeyQ"],
     ["build", "body", "KeyR"],
+    ["build", "hammer", "KeyG"],
+    ["build", "body", "KeyG"],
+    ["build", "body", "Backspace"],
+    ["build", "chart", "ArrowLeft"],
     ["shift", "body", "ShiftLeft"],
     ["take", "terminal", "KeyE"],
     ["terminal", "use", "KeyE"],
@@ -99,9 +103,11 @@ test("the body's buttons are the last row, so no row after it is shadowed", () =
   expect(KEY_ROWS[KEY_ROWS.length - 1]!.name).toBe("body");
 });
 
-test("with a piece in hand E still takes, opens and uses, and R turns the piece", () => {
+test("with a piece in hand E still takes, opens and uses, R turns the piece, and G, Backspace, Left and Right are the strip's", () => {
   const { app, press } = playing();
+  expect([press("KeyG"), press("Backspace"), press("ArrowLeft"), press("ArrowRight")].includes("build")).toBe(false);
   app.builder!.active = true;
+  expect([press("KeyG"), press("Backspace"), press("ArrowLeft"), press("ArrowRight"), press("ShiftLeft")]).toEqual(["build", "build", "build", "build", "body"]);
   app.eggAimed = 7;
   expect(press("KeyE")).toBe("take");
   app.eggAimed = -1;

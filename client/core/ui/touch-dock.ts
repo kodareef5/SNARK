@@ -169,6 +169,28 @@ const HOLD_AFTER = 80;
 const HOLD_INSET = 6;
 export const RIM_PADDING = 12;
 export const actionRimWidth = (unit: number): number => clamp(46 * unit, 44, 46);
+
+const row = { x: 0, y: 0, w: 0, h: 0 };
+
+/**
+ * Where the build strip's row stands (ui/strip.ts), 46 px tall and 4 px over the belt's slots, with the fixed stick's ring
+ * `padRadius` CSS px across: upright from gutter to gutter, on its side from the ring to the action rim's column, under
+ * the cluster. The same object each time.
+ */
+export function stripRow(f: UiFrame, padRadius: number): typeof row {
+  const u = f.unit, gutter = (f.width * u <= 600 ? 9 : 20) / u, r = padRadius / u;
+  row.h = 46 / u;
+  row.y = f.height - f.bottom - 94 / u;
+  if (f.width > f.height) {
+    // The ring's middle is touchZones' (touch.ts), the column's edge touchControls'.
+    row.x = Math.min(f.width / 2 - r, f.left + 128 / u) + r + 8 / u;
+    row.w = f.width - f.right - Math.max(47, (actionRimWidth(u) + RIM_PADDING) / u) - row.x;
+  } else {
+    row.x = Math.max(f.left, gutter);
+    row.w = f.width - Math.max(f.right, gutter) - row.x;
+  }
+  return row;
+}
 const KEY_EDGE = 6, KEY_DISC = 7, KEY_FACE = 8, KEY_FAMILY = 10;
 
 export class TouchRims {

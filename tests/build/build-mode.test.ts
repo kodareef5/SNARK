@@ -448,7 +448,7 @@ test("in the whole client each build key does its action, E uses, cancel puts th
   expect([tap("KeyT"), tap("KeyQ")]).toEqual([true, false]);
   expect(b.variant).toBe(0);
 
-  // A foundation on open ground: the wheel and R turn it by quarters, the arrows lift it, Q held lets go of other pieces.
+  // A foundation on open ground: R turns it by quarters and Shift+R back, the arrows lift it, Q held lets go of other pieces.
   app.key("Digit1", true);
   look(5);
   run(300);
@@ -458,16 +458,26 @@ test("in the whole client each build key does its action, E uses, cancel puts th
   run(50);
   expect(text(KEY_PROMPT)).toBe("Nothing to undo");
   const yaw = ghost.yaw, y = ghost.y;
-  expect(app.wheel(100)).toBe(true);
-  run(50);
-  expect(ghost.yaw).toBe((yaw + 16384) & 0xffff);
-  app.wheel(-100);
-  app.wheel(-100);
-  run(50);
-  expect(ghost.yaw).toBe((yaw - 16384) & 0xffff);
   expect(tap("KeyR")).toBe(true);
   run(50);
+  expect(ghost.yaw).toBe((yaw + 16384) & 0xffff);
+  app.key("ShiftLeft", true);
+  tap("KeyR");
+  tap("KeyR");
+  app.key("ShiftLeft", false);
+  run(50);
+  expect(ghost.yaw).toBe((yaw - 16384) & 0xffff);
+  tap("KeyR");
+  run(50);
   expect(ghost.yaw).toBe(yaw);
+  // The wheel chooses the next piece on the strip, the wall, which empties the hand; and back. It turns nothing.
+  const foundation = app.choice.item;
+  expect(app.wheel(100)).toBe(true);
+  run(300);
+  expect([app.choice.item, b.kind, s.held]).toEqual([id("piece_wall_wood"), id("wall_wood"), -1]);
+  app.wheel(-100);
+  run(300);
+  expect([app.choice.item, ghost.kind, ghost.yaw]).toEqual([foundation, id("foundation_wood"), yaw]);
   expect([tap("ArrowUp"), tap("ArrowUp"), tap("ArrowDown")]).toEqual([true, true, true]);
   run(50);
   expect(ghost.y).toBeCloseTo(y + 1 / 8, 5);

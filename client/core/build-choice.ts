@@ -6,21 +6,27 @@ import { CMD_SELECT } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, type Inventory } from "../../shared/sim/items.ts";
 import type { ClientSession } from "./session.ts";
 
-/** The item being built, 0 for none, and the pieces chosen this session, newest first, six at most. */
+/** The item being built, 0 for none, the pieces chosen or set down this session, newest first, six at most, and per group of the strip (build-catalog.ts) the item last chosen in it. */
 export interface BuildChoice {
   item: number;
   readonly recent: number[];
+  readonly last: number[];
 }
 
-export const makeBuildChoice = (): BuildChoice => ({ item: 0, recent: [] });
+export const makeBuildChoice = (): BuildChoice => ({ item: 0, recent: [], last: [] });
+
+/** Puts `item` first in a recent list. Out comes the same piece, or past six the oldest. */
+export function remember(recent: number[], item: number): void {
+  const at = recent.indexOf(item);
+  recent.splice(at < 0 ? 5 : at, 1);
+  recent.unshift(item);
+}
 
 /** Builds `item` from now. A hand that holds anything else is emptied, so the hotbar lights no other piece. */
 export function chooseBuild(choice: BuildChoice, session: ClientSession, item: number): void {
-  const r = choice.recent, at = r.indexOf(item), inv = session.inventory;
+  const inv = session.inventory;
   choice.item = item;
-  // Out comes the same piece, or past six the oldest.
-  r.splice(at < 0 ? 5 : at, 1);
-  r.unshift(item);
+  remember(choice.recent, item);
   if (inv && session.held >= 0 && inv.item[inv.hotbar + session.held] !== item) session.command(CMD_SELECT, (w) => w.u8(255));
 }
 

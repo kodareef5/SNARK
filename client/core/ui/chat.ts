@@ -42,6 +42,7 @@ const HELP: readonly string[] = [
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
   "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",
+  "Building: the wheel or Left/Right chooses the piece on the strip, Shift with them the group. R turns, Shift+R back. G makes one, Shift+G five, hold G all; Backspace stops.",
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
   "In Tribe, Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",
   "E talks to a person in the street: 1 to 4 answer, and E or Escape says goodbye.",

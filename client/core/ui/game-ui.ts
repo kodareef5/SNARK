@@ -567,7 +567,7 @@ export class GameUi {
       if (play) {
         this.touchPlay!.floatingPad = this.settings.floatingPad;
         this.touchPlay!.padTravel = this.settings.padTravel;
-        layer!.touchZones(f, this.touchPlay!);
+        layer!.touchZones(f, this.touchPlay!, this.building);
       }
       if (session?.airSupport.flight && controls && !this.dead) {
         // The drone's feed and its tracking boxes stand in for the HUD (hud/air-feed.ts).

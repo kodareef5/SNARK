@@ -10,6 +10,7 @@ import type { PieceBook } from "../../shared/world/plan.ts";
 import type { Builder } from "./build.ts";
 import type { Hammer } from "./hammer.ts";
 import type { HammerPanel } from "./ui/hammer.ts";
+import type { StripPanel } from "./ui/strip.ts";
 import { messages } from "./readers.ts";
 import type { ClientSession } from "./session.ts";
 
@@ -21,6 +22,7 @@ export interface EditorCode {
   Builder: typeof Builder;
   Hammer: typeof Hammer;
   HammerPanel: typeof HammerPanel;
+  StripPanel: typeof StripPanel;
   pieceBook(reg: Registry): PieceBook;
 }
 
