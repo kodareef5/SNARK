@@ -427,7 +427,10 @@ export class Body {
   glideGear = 0;
   glide = 0;
   glideKeys = 0;
-  /** Ground creature mode, secondary cooldown, and charge strength, predicted with its action. */
+  /**
+   * Ground creature mode, secondary cooldown, and charge strength, predicted with its action. For a wielder with moves
+   * the cooldowns, the power and the side are its sword play's instead (shared/sim/wield.ts).
+   */
   creatureMode = 0;
   creatureCooldown = 0;
   creaturePrimaryCooldown = 0;

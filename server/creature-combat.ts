@@ -7,7 +7,8 @@ import { CHUNK_SIZE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { RECOVER_RECOIL } from "../shared/sim/wield.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
 import { heldIn, heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
@@ -33,6 +34,8 @@ interface Blow {
   /** Each point's way, six numbers a point: where it was, then where it is. */
   ways: Float64Array;
   radius: number; size: number; origin: Point; power: number;
+  /** Its wield has moves: a clash sends it to its recoil, not to rest. */
+  recoils: boolean;
 }
 export interface CreatureContactContext {
   world: ServerWorld;
@@ -116,7 +119,7 @@ export class CreatureContacts {
           ways.set(this.from.subarray(k * 3, k * 3 + 3), k * 6);
           ways.set(this.at.subarray(k * 3, k * 3 + 3), k * 6 + 3);
         }
-        this.blows.push({ e, rec, attack, mode, swing, ways, radius, size, origin, power });
+        this.blows.push({ e, rec, attack, mode, swing, ways, radius, size, origin, power, recoils: !!c.wield });
         continue;
       }
       this.sweep(e, rec, attack, mode, swing, [this.from[0]!, this.from[1]!, this.from[2]!], [this.at[0]!, this.at[1]!, this.at[2]!], radius, size, origin, power);
@@ -195,7 +198,8 @@ export class CreatureContacts {
 
   /**
    * The held blades' blows of this tick. Two whose ways come within both radii of each other clash: neither lands, both
-   * acts stop, and each body is pushed back from the other. The rest sweep point by point.
+   * acts stop, and each body is pushed back from the other. A wielder with moves recoils (shared/sim/wield.ts), which
+   * reaches its rider as a correction. The rest sweep point by point.
    */
   private swingBlades(): void {
     const blows = this.blows, ents = this.ctx.world.ents, tick = this.ctx.world.tick;
@@ -205,8 +209,9 @@ export class CreatureContacts {
         if (p.swing.act === ACT_NONE || q.swing.act === ACT_NONE || !this.crossed(p, q)) continue;
         for (const [one, other] of [[p, q], [q, p]] as const) {
           one.swing.act = ACT_NONE;
-          ents.act[one.e] = ACT_NONE;
+          ents.act[one.e] = one.recoils ? ACT_COOL : ACT_NONE;
           ents.actTicks[one.e] = 0;
+          if (one.recoils) ents.creaturePower[one.e] = RECOVER_RECOIL;
           ents.pose(one.e, tick);
           const dx = ents.x[one.e]! - ents.x[other.e]!, dz = ents.z[one.e]! - ents.z[other.e]!, d = Math.hypot(dx, dz);
           if (d > .001) {

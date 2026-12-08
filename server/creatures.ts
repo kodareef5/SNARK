@@ -634,8 +634,9 @@ export class Creatures {
     const bearing = Math.round(primary.bearing / 360 * 65536);
     // The primary clip strikes to negative (left) bearing; alternateClip mirrors to positive (right).
     const left = (aim + bearing) & 65535, right = (aim - bearing) & 65535;
-    const mirrored = !!combat.primary.alternateClip && Math.abs(angleDelta(right, ents.yaw[e]!)) < Math.abs(angleDelta(left, ents.yaw[e]!));
-    input.yaw = mirrored ? right : left; input.side = mirrored ? 1 : 0;
+    // A wield with moves keeps its own side: its alternate clip is the cut from the blade's right, not a mirrored strike.
+    const mirrored = !combat.wield && !!combat.primary.alternateClip && Math.abs(angleDelta(right, ents.yaw[e]!)) < Math.abs(angleDelta(left, ents.yaw[e]!));
+    input.yaw = mirrored ? right : left; input.side = combat.wield ? -1 : mirrored ? 1 : 0;
     if (grounded && Math.abs(angleDelta(input.yaw, ents.yaw[e]!)) <= primary.arc / 360 * 65536
       && Math.hypot(ents.vx[e]!, ents.vz[e]!) <= .35 && Math.abs(ents.y[target]! - ents.y[e]!) <= p.height) {
       input.buttons = input.pressed = BTN_PRIMARY;
