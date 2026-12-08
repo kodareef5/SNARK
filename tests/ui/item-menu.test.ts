@@ -2,7 +2,7 @@
 // lift and amount, refused targets, Take all under a search, a reverted move, and a vault drawn a window at a time.
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
-import { ACT_MOVE, InventoryScreen, KEY_AMOUNT, KEY_BOX_SEARCH, KEY_DETAILS, KEY_INV_INFO, KEY_OPEN_ORDER, KEY_OPEN_TAKE_ALL, KEY_SEAM_ACT, KEY_STORE_ALL, boxCell, ownCell } from "../../client/core/ui/inventory.ts";
+import { ACT_MOVE, InventoryScreen, KEY_AMOUNT, KEY_BOX_SEARCH, KEY_DETAILS, KEY_INV_INFO, KEY_OPEN_ORDER, KEY_OPEN_TAKE_ALL, KEY_SEAM_ACT, KEY_SEAM_REST, KEY_STORE_ALL, boxCell, ownCell } from "../../client/core/ui/inventory.ts";
 import { PRESS_LIFT, PRESS_SCROLL, pressTurn } from "../../client/core/ui/shelf-math.ts";
 import { MOD_ALT, MOD_SHIFT } from "../../client/core/ui/events.ts";
 import { BOX_OPEN, BOX_SELF, CMD_DROP, CMD_MOVE, MOVE_AUTO, RESULT_DENIED } from "../../shared/net/protocol.ts";
@@ -175,6 +175,8 @@ test("by touch the cells are a finger wide, a lift is a drag, a tap chooses, and
       const n = d.node(key)!;
       expect(Math.min(n.w, n.h) * d.f.unit, `${w.width} ${key}`).toBeGreaterThanOrEqual(44);
     }
+    // With nothing chosen the hint is whole, on a second line where it needs one.
+    expect([d.node(KEY_INV_INFO)!.text, d.node(KEY_SEAM_REST)?.text ?? ""].join(" ").trim(), `${w.width}`).toBe(d.node(KEY_INV_INFO)!.label);
     d.click(ownCell(0)).build();
     expect(screen.held).toBe(0);
     expect(d.node(KEY_SEAM_ACT + ACT_MOVE)!.text).toBe("Store");

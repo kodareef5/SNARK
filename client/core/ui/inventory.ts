@@ -27,7 +27,7 @@ import type { Screen, ScreenCtx } from "./screen.ts";
 import { shelf } from "./shelf-math.ts";
 import { KEY_STATION_VIEW, StationPanel } from "./station.ts";
 import { STATION_WORK_BANDS, StationWork } from "./station-work.ts";
-import { S_BUTTON, S_HUD_COUNT, S_HUD_KEY, S_INPUT, S_LABEL, S_PANEL, S_SLOT_TEXT, S_TITLE, S_WARNING_LEFT } from "./style.ts";
+import { S_BUTTON, S_HUD_COUNT, S_HUD_KEY, S_LABEL, S_PANEL, S_SLOT_TEXT, S_TITLE, S_WARNING_LEFT, addStyles } from "./style.ts";
 import { Transfer } from "./transfer.ts";
 
 export { itemLabel, waitWords } from "./item-words.ts";
@@ -53,6 +53,8 @@ const KEY_BAG_SLOTS = K + 1, KEY_BAG_WEIGHT = K + 2, KEY_BOX_SLOTS = K + 5, KEY_
 const KEY_SEAM = K + 20, KEY_SEAM_PICTURE = K + 21, KEY_BOX_SHELF = K + 30, KEY_BAG_SHELF = K + 31;
 /** The seam's buttons, by action (ACT_), for the chosen stack; each key's badge is its key + 500 and + 600. */
 export const KEY_SEAM_ACT = K + 100;
+/** The seam's second line of words, on a narrow touch screen with no buttons. */
+export const KEY_SEAM_REST = K + 22;
 export const ACT_USE = 0, ACT_MOVE = 1, ACT_HALF = 2, ACT_ONE = 3, ACT_HOTBAR = 4, ACT_DROP = 5, ACT_REPAIR = 6, ACT_UNLOAD = 7, ACT_DETACH = 8, ACT_MORE = 9;
 /** By touch, what a drag carries: + 0 all, + 1 half, + 2 one. */
 export const KEY_AMOUNT = K + 120;
@@ -73,6 +75,8 @@ const ACT_KEYS: readonly string[] = ["E", "T", "⇧T", "⌥T", "1–0", "Q", "",
 const AMOUNT_WORDS: readonly string[] = ["All", "Half", "1"];
 const AMOUNT_LABELS: readonly string[] = ["A drag moves the stack", "A drag moves half", "A drag moves one"];
 const DIGITS: readonly string[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+/** The search fields, in the interface face rather than the console's. */
+const S_SEARCH = addStyles([{ fill: 0x0c2b45cc, ink: 0xffffff, font: 14, align: 0, shadow: false, sans: true }]);
 /** Where a drag would land: nowhere, a slot, wherever the stack fits, or the ground. */
 const T_NONE = 0, T_SLOT = 1, T_AUTO = 2, T_DROP = 3;
 
@@ -234,6 +238,8 @@ export class InventoryScreen implements Screen {
   private saidWords = "";
   private saidRoom = -1;
   private saidFit = "";
+  private saidSpill = -1;
+  private saidRest = "";
   /** The open box's title, made again when its name or kind changes. */
   private titleName = "\0";
   private titleKind = -1;
@@ -536,7 +542,7 @@ export class InventoryScreen implements Screen {
     const bw = button ? Math.min(this.touch ? 96 : 84, mw * 0.4) : 0, cw = chip ? Math.min(this.touch ? 84 : 64, mw * 0.3) : 0;
     const searchKey = own ? KEY_BAG_SEARCH : KEY_BOX_SEARCH;
     const sw = stacked ? mw : mw - bw - cw - (bw ? 4 : 0) - (cw ? 4 : 0);
-    const search = f.add(searchKey, K_INPUT, mx, ty, sw, ctl, S_INPUT);
+    const search = f.add(searchKey, K_INPUT, mx, ty, sw, ctl, S_SEARCH);
     search.text = own ? this.bagQuery : this.boxQuery;
     search.label = own ? (this.touch ? "Search the bag" : "Search the bag  ( / )") : "Search the box";
     search.panelClass = "panel-search";
@@ -746,13 +752,27 @@ export class InventoryScreen implements Screen {
     if (pictured) f.picture(KEY_SEAM_PICTURE, L, y + 2, h - 4, h - 4, S_SLOT_TEXT, reg.ids[inv.item[slot]!]!);
     const lineY = touch && narrow ? y + 4 + (ctl - lineHeight(S_LABEL)) / 2 : y + (h - lineHeight(S_LABEL)) / 2;
     const say = this.seamWords(c, s, reg, inv, which, slot), room = Math.max(0, textR - textX);
-    if (say !== this.saidWords || room !== this.saidRoom) {
+    // On a narrow touch screen with no buttons, the words run on into the empty second row.
+    const spill = touch && narrow && n === 0 ? Math.max(0, L + W - 4 - textX) : 0;
+    if (say !== this.saidWords || room !== this.saidRoom || spill !== this.saidSpill) {
       this.saidWords = say;
       this.saidRoom = room;
+      this.saidSpill = spill;
       this.saidFit = fitText(say, room, S_LABEL);
+      this.saidRest = "";
+      if (spill > 0 && this.saidFit !== say) {
+        let cut = 0;
+        for (let i = say.indexOf(" "); i > 0 && textWidth(say.slice(0, i), S_LABEL) <= room; i = say.indexOf(" ", i + 1)) cut = i;
+        if (cut > 0) {
+          this.saidFit = say.slice(0, cut);
+          this.saidRest = fitText(say.slice(cut + 1), spill, S_LABEL);
+        }
+      }
     }
-    const said = f.text(KEY_INV_INFO, textX, lineY, room, this.now - this.noteAt < 2500 ? S_WARNING_LEFT : S_LABEL, this.saidFit);
+    const look = this.now - this.noteAt < 2500 ? S_WARNING_LEFT : S_LABEL;
+    const said = f.text(KEY_INV_INFO, textX, lineY, room, look, this.saidFit);
     said.label = say;
+    if (this.saidRest) f.text(KEY_SEAM_REST, textX, rowY + (ctl - lineHeight(S_LABEL)) / 2, spill, look, this.saidRest);
   }
 
   /** Repair, Unload and Detach, where they apply to own slot `slot`. */
