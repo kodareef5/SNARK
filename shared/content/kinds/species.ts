@@ -13,7 +13,7 @@ import type { TameParams } from "../../sim/taming.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
-import { creatureCombatFaults, groundActionsOf } from "../creature-combat.ts";
+import { creatureCombatFaults, groundActionsOf, wieldOf, type WieldFacet } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
 
@@ -128,6 +128,8 @@ export interface SpeciesDef extends Named {
   readonly bite?: { readonly secondary?: CreatureAttackDef & { readonly rear?: RearAttackRange }; readonly harvest?: "berries" | "carrion"; readonly reach: number; readonly ticks?: number; readonly lands?: number; readonly stamina?: number };
   /** Ground combat, with a primary attack and a secondary attack or a held charge. */
   readonly combat?: CreatureCombatFacet;
+  /** Heavy items it lifts in its jaws and fights with (server/heavy.ts). Any other species only drags them. At most one. */
+  readonly wields?: readonly CreatureWieldDef[];
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
   readonly camera?: { readonly height: number; readonly distance: number; readonly forward?: number; readonly avoidBody?: boolean };
   readonly knockable?: boolean;
@@ -335,6 +337,25 @@ export interface CreatureGroundActions {
   };
 }
 
+/**
+ * A heavy item (ItemDef.heavy) a creature lifts by its grip and fights with. While it holds one, its primary and secondary
+ * replace its own attacks, its bite and its roar. Each attack's socket is the grip's, and its blows land along the
+ * item's blade (HeavyFacet.blade).
+ */
+export interface CreatureWieldDef {
+  readonly item: string;
+  /** Where the grip's centre sits. */
+  readonly socket: string;
+  /** The item's length (+Z) and spine (+Y) in the creature's model space in its held idle: its idle's first frame, with `hold`. */
+  readonly along: readonly [number, number, number];
+  readonly spine: readonly [number, number, number];
+  /** An additive clip that closes the jaw on the grip while it is held, over these bones. */
+  readonly hold?: { readonly clip: string; readonly bones: readonly string[] };
+  readonly primary: CreatureAttackDef;
+  readonly secondary: CreatureAttackDef;
+  readonly ai?: CreatureGroundActions["ai"];
+}
+
 /** A species' own flight (SpeciesDef.fly), compiled into the flight fields of its MoveParams (shared/sim/character.ts). */
 export interface FlyFacet {
   /** Metres per second flying. Hovering is flying with no way given. */
@@ -400,6 +421,7 @@ const FIELDS = {
   leash: f("number"),
   bite: f("facet", "AttackInfos"),
   combat: f("facet", "ground attacks, charge and plate modes"),
+  wields: f("list", "none: ARK's creatures carry no weapons", { refs: { "[].item": "item/heavy" } }),
   camera: f("facet", "the mounted view measured against the saddle"),
   roar: f("facet", "mounted roar range and interruption"),
   taming: f("facet", "RequiredTameAffinity"),
@@ -636,6 +658,8 @@ const columns = (n: number) => ({
   alarm: f32(n),
   combat: list<CreatureCombatFacet>(n),
   groundActions: list<CreatureGroundActions>(n),
+  /** Per species: what it lifts in its jaws and fights with (SpeciesDef.wields), or null. */
+  wield: list<WieldFacet>(n),
   tamedMove: list<MoveParams>(n),
   drag: f32(n),
   mass: f32(n),
@@ -677,7 +701,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -804,6 +828,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.move[i] = moveParams(d);
     reg.combat[i] = d.combat ?? null;
     reg.groundActions[i] = groundActionsOf(d) ?? null;
+    reg.wield[i] = wieldOf(d, reg.index);
     reg.vehicle[i] = d.vehicle ?? null;
     // A survivor's tamed numbers are its own. A creature once tamed stands on steeper ground, and may run at another
     // speed, on the ground and in the air.

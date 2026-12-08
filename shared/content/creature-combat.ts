@@ -1,10 +1,23 @@
 // Validation of the ground creature contracts, before any controller or contact evaluator sees them.
-import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, Def, SpeciesDef } from "./defs.ts";
+import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, CreatureWieldDef, Def, SpeciesDef } from "./defs.ts";
 import { DAMAGE_TYPES } from "../sim/damage.ts";
 
 export function groundActionsOf(d: SpeciesDef): CreatureGroundActions | undefined {
   const secondary = d.bite?.secondary;
   return d.combat ?? (secondary && { secondary, ai: secondary.rear && { rear: secondary.rear } });
+}
+
+/** A species' wield as the registry keeps it (Registry.wield): its item's content index, and its attacks as ground actions. */
+export interface WieldFacet {
+  readonly item: number;
+  readonly def: CreatureWieldDef;
+  readonly actions: CreatureGroundActions;
+}
+
+export function wieldOf(d: SpeciesDef, index: ReadonlyMap<string, number>): WieldFacet | null {
+  const w = d.wields?.[0];
+  if (!w) return null;
+  return { item: index.get(w.item) ?? 0, def: w, actions: w.ai ? { primary: w.primary, secondary: w.secondary, ai: w.ai } : { primary: w.primary, secondary: w.secondary } };
 }
 
 export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): string[] {
@@ -48,6 +61,20 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       finite("impale.damagePerSecond", a.impale.damagePerSecond, 0, 1e5);
     }
   };
+  const ai = (c: CreatureGroundActions): void => {
+    if (c.ai?.primary) {
+      if (!c.primary) errors.push(`${d.id}: primary AI needs a primary contact`);
+      finite("ai.primary.bearing", c.ai.primary.bearing, 0, 180);
+      finite("ai.primary.distance", c.ai.primary.distance, .1, c.primary?.reach ?? 32);
+      finite("ai.primary.arc", c.ai.primary.arc, 1, 90);
+    }
+    if (c.ai?.rear) {
+      if (!c.secondary) errors.push(`${d.id}: rear AI needs a secondary attack`);
+      finite("ai.rear.minDistance", c.ai.rear.minDistance, 0, c.secondary?.reach ?? 32);
+      finite("ai.rear.maxDistance", c.ai.rear.maxDistance, c.ai.rear.minDistance + .01, c.secondary?.reach ?? 32);
+      finite("ai.rear.arc", c.ai.rear.arc, 1, 90);
+    }
+  };
   const c = groundActionsOf(d);
   if (c) {
     if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: combat is for a ground creature`);
@@ -63,18 +90,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       finite("charge.turn", q.turn, 1, 180); finite("charge.stamina", q.stamina, 0, 1e5);
       finite("charge.staminaPerSecond", q.staminaPerSecond, 0, 1e5); attack(q.attack);
     }
-    if (c.ai?.primary) {
-      if (!c.primary) errors.push(`${d.id}: primary AI needs a primary contact`);
-      finite("ai.primary.bearing", c.ai.primary.bearing, 0, 180);
-      finite("ai.primary.distance", c.ai.primary.distance, .1, c.primary?.reach ?? 32);
-      finite("ai.primary.arc", c.ai.primary.arc, 1, 90);
-    }
-    if (c.ai?.rear) {
-      if (!c.secondary) errors.push(`${d.id}: rear AI needs a secondary attack`);
-      finite("ai.rear.minDistance", c.ai.rear.minDistance, 0, c.secondary?.reach ?? 32);
-      finite("ai.rear.maxDistance", c.ai.rear.maxDistance, c.ai.rear.minDistance + .01, c.secondary?.reach ?? 32);
-      finite("ai.rear.arc", c.ai.rear.arc, 1, 90);
-    }
+    ai(c);
     if (c.ai?.charge) {
       if (!c.charge) errors.push(`${d.id}: charge AI needs a charge ability`);
       finite("ai.charge.minDistance", c.ai.charge.minDistance, 1, 64);
@@ -97,10 +113,40 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       if (c.rivalry.signalRegion !== undefined) finite("rivalry.signalRegion", c.rivalry.signalRegion, 0, 5, true);
     }
   }
+  if (d.wields !== undefined) wieldFaults(d, defs, errors, attack, ai);
   if (d.camera) {
     finite("camera.height", d.camera.height, 0.1, 16); finite("camera.distance", d.camera.distance, 1, 32);
     if (d.camera.forward !== undefined) finite("camera.forward", d.camera.forward, -16, 16);
     if (d.camera.avoidBody !== undefined && typeof d.camera.avoidBody !== "boolean") errors.push(`${d.id}: camera.avoidBody must be a boolean`);
   }
   return errors;
+}
+
+/** One wield at most: the pose word says only whether it holds one (HOLD_WIELD in shared/sim/creature-actions.ts). */
+function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], attack: (a: CreatureAttackDef | undefined) => void, ai: (c: CreatureGroundActions) => void): void {
+  const list = d.wields;
+  if (!Array.isArray(list) || list.length > 1) { errors.push(`${d.id}: wields lists at most one item`); return; }
+  if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: wields is for a ground creature`);
+  if (d.combat?.modes || d.combat?.charge) errors.push(`${d.id}: a creature that wields has no plate modes and no charge`);
+  const unit = (name: string, v: readonly number[] | undefined): number[] | null => {
+    const ok = Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && Math.hypot(...v) > .5 && Math.hypot(...v) < 2;
+    if (!ok) errors.push(`${d.id}: wields ${name} must be a direction [x, y, z] of about unit length`);
+    return ok ? v.map(x => x / Math.hypot(...v)) : null;
+  };
+  for (const w of list) {
+    const item = defs.find(x => x.id === w.item);
+    if (item?.type !== "item" || !item.heavy) errors.push(`${d.id}: wields item ${w.item} must be a heavy item`);
+    else if (!item.heavy.blade) errors.push(`${d.id}: ${w.item} needs its heavy.blade to be wielded`);
+    if (typeof w.socket !== "string" || !w.socket) errors.push(`${d.id}: wields needs the socket its grip sits at`);
+    const along = unit("along", w.along), spine = unit("spine", w.spine);
+    if (along && spine && Math.abs(along[0]! * spine[0]! + along[1]! * spine[1]! + along[2]! * spine[2]!) > .05) errors.push(`${d.id}: wields along and spine must be square to each other`);
+    if (w.hold && (!w.hold.clip || !Array.isArray(w.hold.bones) || w.hold.bones.length === 0 || w.hold.bones.some((x: unknown) => typeof x !== "string" || !x))) errors.push(`${d.id}: wields hold needs its clip and the bones it closes`);
+    attack(w.primary);
+    attack(w.secondary);
+    for (const a of [w.primary, w.secondary]) {
+      if (a && (a.alternateClip || a.bones || a.impale)) errors.push(`${d.id}: a wielded attack moves the whole body, with one clip and no impale`);
+      if (a && a.socket !== w.socket) errors.push(`${d.id}: a wielded attack's socket is the grip's`);
+    }
+    ai({ primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
+  }
 }

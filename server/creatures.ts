@@ -4,7 +4,7 @@ import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
 import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
-import { creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
+import { actionsOf, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import type { CreatureGroundActions } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
 // Creatures in sleeping chunks are not stepped or iterated. Slow quantities such as hunger are lazy and belong to server/survival.ts.
@@ -424,7 +424,7 @@ export class Creatures {
       }
       const kind = ents.kind[e]!;
       const flown = this.flight !== null ? this.flight.keysFor(e) : null;
-      const combat = flown ? undefined : world.reg.groundActions[kind];
+      const combat = flown ? undefined : actionsOf(world.reg, kind, ents.hold[e]!);
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.
       if (ents.team[e] !== 0 && mind.goalPace[e] === GOAL_NONE && mind.leader[e]! < 0 && (tick + e) % 30 === 0) this.relink(e);
       const guarded = shellBusy(world.reg.ids[kind], ents.creatureMode[e]!, ents.cue[e]!);
@@ -521,7 +521,7 @@ export class Creatures {
       stepped++;
       // Walking into a sleeping chunk puts the creature to sleep there.
       const crossed = ents.storeBody(e, b);
-      if (combat) ents.hold[e] = creatureHold(b);
+      if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);
       ents.pitch[e] = input.pitch;
       // A suit the server flies shows its coast as a player's does.
       ents.coast[e] = flown !== null && suitCoasting(b) ? 1 : 0;

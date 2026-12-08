@@ -22,6 +22,7 @@ import { PI, TAU, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
+import { HOLD_WIELD } from "../sim/creature-actions.ts";
 import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN } from "./human.ts";
@@ -179,6 +180,10 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly neck: Uint8Array;
 
   readonly combat: C | null;
+  /** Its attacks while it holds an item in its jaws (SpeciesDef.wields), and the layer that closes its jaw on the grip. */
+  wield: CreatureGroundActions | null = null;
+  wieldHold: Clip | null = null;
+  wieldBones: Uint8Array = new Uint8Array(0);
   /** Whether it goes only forward or backward, its direction bits carrying its turn (TURN_STEPS); then its carriage in a turn. */
   readonly turns: boolean;
   readonly aquatic: boolean;
@@ -332,6 +337,13 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
       this.pivot[1]! += rig.rest[b * 3 + 1]! / rig.bones;
       this.pivot[2]! += rig.rest[b * 3 + 2]! / rig.bones;
     }
+  }
+
+  /** Gives it a wield's attacks, and its `hold` clip over `bones` while it holds the item. */
+  arm(actions: CreatureGroundActions, hold: string | undefined, bones: readonly string[]): void {
+    this.wield = actions;
+    this.wieldHold = hold ? this.rig.clips.get(hold) ?? null : null;
+    this.wieldBones = Uint8Array.from(bones.map((n) => this.rig.names.indexOf(n)).filter((n) => n >= 0));
   }
 }
 
@@ -582,13 +594,13 @@ export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: num
   if (a.retract && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) return FOOTFALL_NONE;
   if (a.sit && st.rivalry && st.speed === 0) return FOOTFALL_NONE;
   if (a.heavyTurns && st.speed === 0 && turnOf(st.dir) !== 0) return FOOTFALL_NONE;
-  const act = st.action & 7, s = since(tick, st.actionStart), c = a.combat;
+  const act = st.action & 7, s = since(tick, st.actionStart), c = combatOf(a, st);
   // Legacy strike intentionally uses its original unsigned elapsed tick, including just-before-start snapshots.
   const strikeAge = (((Math.floor(tick) & 255) - st.actionStart) & 255) + (tick - Math.floor(tick));
   const clip = c && (c.primary || act !== ACT_SWING) ? groundClip(a, st) : act === ACT_SWING && a.attack && strikeAge < a.attack.frames - 1 ? a.attack : null;
   let charge = false;
   if (clip) {
-    const bones = c ? groundMask(a, act) : null;
+    const bones = c ? groundMask(a, c, act) : null;
     charge = !!(c?.charge && act === ACT_HOLD && a.chargeGait);
     if (!charge && (bones ? movesFeet(a, clip, bones) : !c || act === ACT_HOLD || s < clip.frames - 1 + FADE)) return FOOTFALL_NONE;
   } else {
@@ -962,25 +974,31 @@ function strike(a: CreatureAnim, st: AnimState, tick: number, out: Pose): boolea
   return true;
 }
 
+/** The attacks it poses: its wield's while it holds its item (HOLD_WIELD), else its own. */
+function combatOf(a: CreatureAnim, st: AnimState): CreatureGroundActions | null {
+  return a.wield && (st.action >>> 3) === HOLD_WIELD ? a.wield : a.combat;
+}
+
 /** Ground action selection shared by posing and contact eligibility. */
 function groundClip(a: CreatureAnim, st: AnimState): Clip | null {
-  const c = a.combat!, act = st.action & 7, side = (st.action >> 3) & 1;
+  const c = combatOf(a, st)!, act = st.action & 7, side = (st.action >> 3) & 1;
   const name = act === ACT_SWING ? (side && c.primary?.alternateClip ? c.primary.alternateClip : c.primary?.clip)
     : act === ACT_RELOAD ? c.secondary?.clip : act === ACT_DRAW ? "charge_windup"
     : act === ACT_HOLD ? (c.charge ? "charge" : "impale_hold")
     : act === ACT_COOL ? (c.charge ? "charge_stop" : "impale_out") : act === ACT_EQUIP ? "plate_switch" : undefined;
   return name ? a.rig.clips.get(name) ?? null : null;
 }
-function groundMask(a: CreatureAnim, act: number): Uint8Array | null {
+function groundMask(a: CreatureAnim, c: CreatureGroundActions, act: number): Uint8Array | null {
+  if (c !== a.combat) return null;
   return act === ACT_SWING ? a.primaryBones : !a.combat!.charge && (act === ACT_RELOAD || act === ACT_HOLD || act === ACT_COOL) ? a.secondaryBones : null;
 }
 
 /** Ground action names are content; action/hold/start are the same words on authority and observers. */
 function groundAction(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null, distanceScale = 1): boolean {
-  const c = a.combat!, act = st.action & 7, s = since(tick, st.actionStart), clip = groundClip(a, st);
+  const c = combatOf(a, st)!, act = st.action & 7, s = since(tick, st.actionStart), clip = groundClip(a, st);
   if (act === ACT_SWING && !c.primary) return strike(a, st, tick, out);
   if (!clip) return false;
-  const bones = groundMask(a, act);
+  const bones = groundMask(a, c, act);
   if (act === ACT_HOLD && c.charge && a.chargeGait) {
     const phase = gait ? gait.phase : tickPhase(tick + st.seed, st.speed * SPEED_STEP * distanceScale, a.chargeGait.stride);
     single[0] = a.chargeGait;
@@ -1064,7 +1082,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
         }
       }
       biteAloft(a, st, tick, out);
-    } else if (!(a.combat ? groundAction(a, st, tick, out, gait, distanceScale) : strike(a, st, tick, out))) {
+    } else if (!(combatOf(a, st) ? groundAction(a, st, tick, out, gait, distanceScale) : strike(a, st, tick, out))) {
       if (st.cue === CUE_TORPOR) gettingUp(a, st, tick, out);
       else if (st.cue === CUE_ROAR && a.call) {
         const elapsed = since(tick, st.cueStart);
@@ -1102,6 +1120,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
     talons(a, st, tick, out);
   }
   if (a.combat && !st.out && !st.held) plateMode(a, st, tick, out);
+  if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) layer(out, a.wieldHold, 0, a.wieldBones);
   // Turning on its feet, it bends, leads and leans into the turn.
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
   if (a.aquatic && !st.dead && !st.held && !st.out) {
@@ -1303,7 +1322,10 @@ function turnAside(rig: Rig, pose: Pose, solved: Solved, world: CollisionWorld, 
 
 /** What species `i` of `reg` plays on `rig`: one way for the server and every client. */
 export function speciesAnim(reg: Registry, i: number, rig: Rig): CreatureAnim {
-  return new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.groundActions[i], reg.move[i]?.strafe === false, reg.move[i]?.aquatic === true);
+  const a = new CreatureAnim(rig, reg.runAt[i]!, reg.move[i]?.swimSpeed ?? 0, reg.groundActions[i], reg.move[i]?.strafe === false, reg.move[i]?.aquatic === true);
+  const w = reg.wield[i];
+  if (w) a.arm(w.actions, w.def.hold?.clip, w.def.hold?.bones ?? []);
+  return a;
 }
 
 /** What each species of `reg` drawn on a rig of its own plays, by content index. `rigOf` finds a species' rig. */
