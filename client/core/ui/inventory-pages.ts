@@ -231,8 +231,9 @@ export class InventoryPages {
       const load = creature && !self ? (subject!.capacity > 0 ? `${kilograms(subject!.load)} / ${kilograms(subject!.capacity)} kg · ` : `${kilograms(inv.weight(reg))} kg · `) : "";
       line(name, `${load}${count} / ${inv.bag} slots`);
       // The search, then the sort and Take all or Store all, which move what the search finds: one row where it is wide.
+      // Narrow, the two buttons take the row in halves, as the pair under them does.
       const wide = inner >= 480 * u,
-        tool = Math.min(150 * u, (inner - gap) / 2),
+        tool = wide ? Math.min(150 * u, (inner - gap) / 2) : (inner - gap) / 2,
         searchW = wide ? inner - 2 * (tool + gap) : inner;
       const search = f.add(BOX_SEARCH, K_INPUT, left, cy, searchW, 44 * u, S_INPUT);
       search.panelClass = "panel-search";

@@ -240,7 +240,7 @@ export class TileGrid {
     // The head's height: its title and level, the points and the search, then the details, which a recipe's inputs lengthen.
     const wide = inner >= 460 * u,
       textW = wide ? inner - 134 * u : inner,
-      inCols = textW >= 360 * u ? 2 : 1;
+      inCols = textW >= 280 * u ? 2 : 1;
     const most = this.recipes ? tiles.reduce((m, t) => Math.max(m, (reg.recipeOf[t.item]?.length ?? 0) / 2), 0) : 0;
     const titleH = short ? 44 * u : 90 * u,
       rowY = top + titleH,
