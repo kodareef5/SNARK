@@ -7,6 +7,7 @@ import { STAT_NAMES } from "../../../shared/sim/genome.ts";
 import { STAMINA_UNITS } from "../../../shared/sim/character.ts";
 import { ARMOR_SLOTS, WARDROBE_NAMES, WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER } from "../../../shared/sim/vitals.ts";
+import { careText } from "../hud.ts";
 import { levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession, Subject } from "../session.ts";
 import { itemLabel, waitWords } from "./item-words.ts";
@@ -174,7 +175,7 @@ export function survivorSheet(s: ClientSession, reg: Registry, base: number, nam
  * A tame's sheet, or one being tamed. `kind` is its species, `name` what it is called; `saddleKey` the key its saddle's
  * slot takes. Without the newer numbers (an older subject) its rows show 0.
  */
-export function tameSheet(subject: Subject, reg: Registry, kind: number, name: string, saddleKey: number): Sheet {
+export function tameSheet(subject: Subject, reg: Registry, kind: number, name: string, saddleKey: number, tick: number): Sheet {
   const species = itemLabel(reg, kind);
   const grown = subject.stage >= 3;
   const tags = subject.breeds ? (subject.female ? "Female" : "Male") : "";
@@ -202,7 +203,10 @@ export function tameSheet(subject: Subject, reg: Registry, kind: number, name: s
   else {
     if (!grown) facts.push(["Maturity", `${STAGE_WORDS[subject.stage] ?? ""} · ${percent(subject.maturity)}`]);
     if (subject.mating) facts.push(["Mating", subject.wait ? "Ready in " + waitWords(subject.wait) : percent(subject.mate)]);
-    facts.push(["Taming effectiveness", percent(subject.te)], ["Imprint", percent(subject.imprint ?? 0)]);
+    const on = subject.imprinter ? ` on ${subject.imprinter}` : "";
+    facts.push(["Taming effectiveness", percent(subject.te)], ["Imprint", percent(subject.imprint ?? 0) + on]);
+    const care = !grown && subject.want ? careText(reg, subject, tick) : "";
+    if (care) facts.push(["Care", care]);
     facts.push(["Mutations", `${subject.mutMat ?? 0} mother's side · ${subject.mutPat ?? 0} father's side`]);
     if (subject.mother || subject.father) facts.push(["Parents", `${subject.mother || "unknown"} and ${subject.father || "unknown"}`]);
   }

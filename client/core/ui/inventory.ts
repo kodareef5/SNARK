@@ -864,7 +864,7 @@ export class InventoryScreen implements Screen {
   /** An open tame's sheet and where it stands: in the middle column where `cols` has one. */
   private tameView(f: UiFrame, session: ClientSession, reg: Registry, subject: Subject, cols: { pack: number; side: number; mid: number } | null): TameView {
     const open = session.open!;
-    const sheet = tameSheet(subject, reg, open.kind ?? 0, open.name, KEY_OPEN_UNSADDLE);
+    const sheet = tameSheet(subject, reg, open.kind ?? 0, open.name, KEY_OPEN_UNSADDLE, session.serverTick ?? 0);
     sheet.rename &&= this.tameHandle(session) !== 0;
     sheet.actions = this.orders(subject);
     let mid: TameView["mid"] = null;

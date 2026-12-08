@@ -17,7 +17,7 @@ import { handleIndex, makeHandle } from "../../shared/ids.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
 import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
-import { youngScale } from "../../shared/sim/breeding.ts";
+import { WANT_CUDDLE, WANT_FOOD, WANT_WALK, youngScale } from "../../shared/sim/breeding.ts";
 import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { motionProgress, motionTicks } from "../../shared/sim/motion.ts";
@@ -110,6 +110,14 @@ function taken(r: RemoteSample, host: number, k: number): boolean {
 }
 
 /** The species' name of `kind` as its id says it. */
+/** The looked-at young one `id` wants care now, and the survivor can give it: a cuddle, a walk done, or the food in the bag. */
+function careMet(s: ClientSession, id: number): boolean {
+  const care = s.looked?.id === id ? s.looked.care : null;
+  if (!care || care.careAt > s.serverTick) return false;
+  if (care.want === WANT_FOOD) return (s.inventory?.total(care.wantItem) ?? 0) > 0;
+  return care.want === WANT_CUDDLE || (care.want === WANT_WALK && care.walked >= 1);
+}
+
 function speciesOf(reg: Registry, kind: number): string {
   const id = reg.ids[kind] ?? "";
   return id.slice(id.indexOf(":") + 1);
@@ -539,6 +547,7 @@ export class Prompts implements FramePart {
         return r.team[hit] === 0 ? "E  offer meat / pet the stray" : "E  greet / answer dog    F  inventory";
       }
       if (r.team[hit] === 0 && r.grown[hit] !== 0) return `E  take the young ${speciesOf(reg, r.kind[hit]!)}`;
+      if (r.grown[hit] !== 0 && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && careMet(s, r.id[hit]!)) return "E  care";
       // A small creature, wild or the tribe's, awake, is picked up. F still opens it.
       if (reg.carriable[r.kind[hit]!] === 1 && (r.team[hit] === 0 || (s.tribe.team !== 0 && r.team[hit] === s.tribe.team)) && (r.cue[hit]! & CUE_OUT) === 0) {
         return `E  pick up ${r.name[hit] || `the ${speciesOf(reg, r.kind[hit]!)}`}`;

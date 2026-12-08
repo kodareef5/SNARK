@@ -36,6 +36,8 @@ import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { Inventory } from "../../shared/sim/items.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { WANT_CUDDLE } from "../../shared/sim/breeding.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
@@ -1458,6 +1460,10 @@ test("one that breeds says its sex and how its mating goes, and has a button for
     ui.build(aspect, fullHud(), session);
     expect(said(),name).toContain("Juvenile · 34%");
     expect([f.find(KEY_OPEN_MATE),f.find(KEY_OPEN_ORDER)!.text]).toEqual([null,"Follow"]);
+    // Its care: whom it is imprinted on, and what it wants and when, in the overhead's words.
+    Object.assign(subject, { imprint: 0.45, imprinter: "Ada", want: WANT_CUDDLE, wantItem: 0, careAt: 1000 + 3 * 3600 * TICK_RATE, late: false, walked: 0 });
+    ui.build(aspect, fullHud(), session);
+    expect(said(), name).toEqual(expect.arrayContaining(["45% on Ada", "Care", "Wants care in 3:00:00 (a cuddle)"]));
 
     ui.key("Escape", true, false, session);
     Object.assign(session, { open: null, subject: null });
