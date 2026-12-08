@@ -4,13 +4,14 @@
 
 import { readFileSync } from "node:fs";
 import { REX_SWORD, type RexSwordClip } from "../../content/creatures/rex-sword.ts";
-import { Pose, blendPose, type Clip } from "../../shared/anim/clip.ts";
+import { Pose, blendPose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { creaturePose, speciesAnim } from "../../shared/anim/creature.ts";
 import type { Gait } from "../../shared/anim/gait.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { leanWeight, wieldIn, wieldNow, wieldPose, type Lean, type SwordTiming } from "../../shared/anim/wielded.ts";
+import type { WieldMovesDef } from "../../shared/content/defs.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { heldOf } from "../../shared/sim/heavy.ts";
@@ -61,8 +62,8 @@ export const crosses = (p: Played): boolean => !!(REX_SWORD[p.clip] as SwordTimi
 
 export type SwordPose = ReturnType<typeof swordPose>;
 
-export function swordPose() {
-  const reg = movesRegistry(), kind = reg.index.get("core:rex")!, wield = reg.wield[kind]!, moves = wield.actions.wield!;
+export function swordPose(given: WieldMovesDef = REX_MOVES) {
+  const reg = movesRegistry(given), kind = reg.index.get("core:rex")!, wield = reg.wield[kind]!, moves = wield.actions.wield!;
   const pack = parsePack(new Uint8Array(readFileSync("assets/source/core/creatures/rex/rex.snpk")));
   const rig = buildRigs(pack.header.rigs, pack.clips).get("core:rex")!, anim = speciesAnim(reg, kind, rig), held = heldOf(anim, wield.def)!;
   const made = new AnimState(), st = new AnimState(), pose = new Pose(rig.bones), want = new Pose(rig.bones), solved = new Solved(rig.bones);
@@ -112,6 +113,12 @@ export function swordPose() {
     return [...m];
   };
 
+  /** Frame `frame` of `clip` alone: no clamp of the jaw and no lean. */
+  const sampled = (clip: Clip, frame: number): number[] => {
+    sampleClip(clip, frame, want);
+    return [...want.rot, ...want.root];
+  };
+
   /** Pose `p` gone the share `t` of the way to pose `q`, as a fade blends them. */
   const mixed = (p: readonly number[], q: readonly number[], t: number): number[] => {
     const a = new Pose(rig.bones), b = new Pose(rig.bones), n = rig.bones * 4;
@@ -126,7 +133,7 @@ export function swordPose() {
   /** The jaw's turn in a pose from `drawn` or `clipped`. */
   const jawOf = (p: readonly number[]): number[] => p.slice(jaw * 4, jaw * 4 + 4);
 
-  return { reg, rig, anim, moves, held, jaw, clipOf, wielder, drawn, sword, clipped, flown, mixed, jawOf };
+  return { reg, rig, anim, wield, moves, held, jaw, clipOf, wielder, drawn, sword, clipped, flown, sampled, mixed, jawOf };
 }
 
 /** The share a fade has come by `u` of its way, as the pose eases it. */

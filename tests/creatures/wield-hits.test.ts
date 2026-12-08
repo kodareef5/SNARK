@@ -14,12 +14,12 @@ import { BTN_CROUCH, BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { heldIn, heldOf, heldWorld } from "../../shared/sim/heavy.ts";
-import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_STEP, RECOVER_REEL } from "../../shared/sim/wield.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import { test } from "../fixtures/needs-art.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { REX_MOVES, movesRegistry } from "../fixtures/sword-moves.ts";
+import { REX_MOVES, REX_SLICES, movesRegistry } from "../fixtures/sword-moves.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { camp, creature, pilot, pos, until, type Body } from "../kit/kit.ts";
 
@@ -29,8 +29,8 @@ const JOINED = CUT_JOINED << POWER_HEIGHT_SHIFT;
 const [SLICED, BACKED, FINISHED] = REX_MOVES.string.map((c) => c.name);
 
 /** A ridden Rex with moves and the sword in its jaws, at rest with the blade out its left. */
-function wielding() {
-  const { h, ada } = camp({ registry: movesRegistry() });
+function wielding(moves = REX_MOVES) {
+  const { h, ada } = camp({ registry: movesRegistry(moves) });
   const { rex } = lifted(h, ada), ents = h.world.ents;
   expect([ents.hold[rex.e], ents.creatureSide[rex.e], ents.act[rex.e]]).toEqual([HOLD_WIELD, LEFT, ACT_NONE]);
   return { h, ada, rex, ents, at: pos(h, rex.e) };
@@ -235,4 +235,21 @@ test("a tame with moves chains its string at what is ahead, and never tosses or 
   const names = struck.filter((b) => b.pid === prey.rec.pid).map((b) => b.attack.name);
   expect(names.slice(0, 3)).toEqual([SLICED, BACKED, FINISHED]);
   expect(struck.every((b) => b.power <= 1)).toBe(true);
+});
+
+test("a tame whose moves have no sweep spins at what is behind it, as before", () => {
+  const { h, ada, rex, ents, at } = wielding(REX_SLICES), e = rex.e, spin = h.reg.wield[rex.rec.kind]!.def.secondary;
+  h.host.riding.dismount(h.client(ada)!);
+  expect(until(h, () => ada.driving < 0, 3)).toBe(true);
+  const prey = creature(h, "brachio", { x: at.x, z: at.z - 7 }, 150), struck = blows(h), acts = new Set<number>();
+  h.host.creatures.mind.attack(e, prey.e);
+  let spun = false;
+  for (let k = 0; k < 10 * TICK_RATE && !(spun && ents.act[e] !== ACT_RELOAD); k++) {
+    h.run(TICK_MS);
+    acts.add(ents.act[e]!);
+    spun ||= ents.act[e] === ACT_RELOAD;
+  }
+  // The wield's own second attack, with no wind-up, struck it once.
+  expect([spun, acts.has(ACT_DRAW)]).toEqual([true, false]);
+  expect(struck.filter((b) => b.pid === prey.rec.pid && b.attack === spin).length).toBe(1);
 });

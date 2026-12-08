@@ -13,7 +13,7 @@ import { PI } from "../../shared/math/scalar.ts";
 import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_HEIGHT_SHIFT, RECOVER_LOWER } from "../../shared/sim/wield.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
-import { REX_MOVES } from "../fixtures/sword-moves.ts";
+import { REX_MOVES, REX_SLICES } from "../fixtures/sword-moves.ts";
 import { JOINED, LEFT, PLAYED, RIGHT, SEED, SIDES, START, apart, crosses, eased, swordPose } from "../fixtures/sword-pose.ts";
 
 const rex = fromArt(swordPose);
@@ -183,4 +183,20 @@ test("a lowered guard comes down from the guard into the rest", () => {
   // The guard itself comes up from the rest over FADE_IN ticks, then holds.
   expect(apart(rex.drawn(rex.wielder(ACT_HOLD, LEFT), START), rested(0))).toBe(0);
   expect(apart(rex.drawn(rex.wielder(ACT_HOLD, LEFT), START + FADE_IN), rex.clipped("sword_guard", LEFT, FADE_IN))).toBe(0);
+});
+
+test("with a string and no sweep, the wield's own second attack is posed as before, over the sword idle", () => {
+  const slices = swordPose(REX_SLICES), spin = slices.wield.def.secondary, clip = slices.rig.clips.get(spin.clip)!, last = spin.ticks - 1;
+  expect(slices.moves.sweep).toBeUndefined();
+  for (const side of SIDES) {
+    // Its one clip plays whichever side the blade is on, and the moves name no clip for it.
+    const state = (): ReturnType<typeof slices.wielder> => slices.wielder(ACT_RELOAD, side), got = slices.drawn(state(), START + 40);
+    expect([side, apart(got, slices.sampled(clip, 40), JAW)]).toEqual([side, 0]);
+    expect(playing(slices.anim, state(), START + 40).clip).toBeNull();
+    // Its jaw is shut on the grip as the sword idle has it, and its last tick is all but the sword idle of its own side.
+    expect(slices.jawOf(got)).toEqual(slices.jawOf(slices.clipped("sword_idle", side, 0)));
+    expect(apart(slices.drawn(state(), START + last), slices.drawn(slices.wielder(ACT_NONE, side), START + last))).toBeLessThan(0.03);
+  }
+  // The string's cuts are their clips all the same.
+  expect(apart(slices.drawn(slices.wielder(ACT_SWING, RIGHT, 1), START + 10), slices.clipped("sword_slice_1", RIGHT, 10))).toBe(0);
 });

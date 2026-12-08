@@ -36,6 +36,9 @@ export const REX_MOVES: WieldMovesDef = {
   ],
 };
 
+/** The moves a first stage may ship: the string and no sweep, toss or guard. Secondary is then the wield's own second attack. */
+export const REX_SLICES: WieldMovesDef = { rest: REX_MOVES.rest, string: REX_MOVES.string, recover: REX_MOVES.recover };
+
 /** The core content with `moves` on the Rex's wield, as a later lane will write them. */
 export function withMoves(moves: WieldMovesDef = REX_MOVES): Def[] {
   return CORE_CONTENT.map((d) => (d.type === "species" && d.id === "core:rex" && d.wields ? { ...d, wields: [{ ...d.wields[0]!, moves }] } : d));
