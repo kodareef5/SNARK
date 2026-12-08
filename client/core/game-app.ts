@@ -704,7 +704,7 @@ export class GameApp {
     this.ui.cancelPresses();
     this.touch.reset();
     this.prompts.release();
-    this.alt = this.shift = false;
+    this.alt = this.shift = this.ui.shift = false;
     if (!this.ui.settings.toggleTalk) this.talk(false);
   }
 

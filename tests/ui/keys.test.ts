@@ -10,6 +10,7 @@ import type { TravelScreen } from "../../client/core/ui/travel.ts";
 import type { MapScreen } from "../../client/core/ui/screens.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import { keyBinding } from "../../client/core/ui/controls-guide.ts";
+import { TAB_ENGRAMS, TAB_MAKE, TAB_STATS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { BTN_MOD, BTN_PRONE } from "../../shared/sim/character.ts";
 import type { OpticFacet } from "../../shared/content/defs.ts";
@@ -242,6 +243,33 @@ test("the controls guide shows a row's words for its key", () => {
 test("The Menus guide shows the field, diagnostics, action and tribe shortcuts", () => {
   expect(["F2", "F3", "F4", "Backslash"].map(code => keyBinding(code, 5)?.title))
     .toEqual(["Field menus", "Diagnostics", "Action menus", "Tribe"]);
+});
+
+test("Shift+I opens Craft and Shift+P Engrams, and a key whose tab is up closes it", () => {
+  const { app } = playing();
+  const survivor = app.ui.screen<CharacterScreen>("character");
+  const tap = (code: string) => { app.key(code, true); app.key(code, false); };
+  const shown = () => survivor.isOpen() ? survivor.tab : -1;
+  app.key("ShiftLeft", true);
+  tap("KeyI");
+  expect([shown(), app.ui.opened("inventory")]).toEqual([TAB_MAKE, false]);
+  tap("KeyP");
+  expect(shown()).toBe(TAB_ENGRAMS);
+  tap("KeyP");
+  expect(shown()).toBe(-1);
+  app.key("ShiftLeft", false);
+  tap("KeyP");
+  expect(shown()).toBe(TAB_STATS);
+  // A Shift held as the window lost focus is let go.
+  app.key("ShiftLeft", true); app.blur();
+  tap("KeyI");
+  expect([shown(), app.ui.opened("inventory")]).toEqual([-1, true]);
+});
+
+test("the guide names P's screen Survivor and gives the Shift keys and the action digits", () => {
+  expect([keyBinding("KeyI", 2), keyBinding("KeyP", 2)].map((b) => `${b?.title}: ${b?.detail}`))
+    .toEqual(["Inventory: Shift+I opens Craft.", "Survivor: Stats and level. Shift+P opens Engrams."]);
+  expect(keyBinding("Semicolon", 5)?.detail).toContain("; then 2 the field kit");
 });
 
 test("a mouse tap and a pad grip press survive between simulation ticks", () => {

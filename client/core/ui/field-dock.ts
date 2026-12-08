@@ -1,7 +1,7 @@
-// The field dock: the hotbar's slots, and the menus beside them. A mouse clicks or browses with F2, F4, the arrows and
-// Enter; a finger has the rims instead (touch-dock.ts): a wheel at each edge and a shelf it slides along. It is a screen
-// of the list (screens-list.ts) that draws with the HUD, and its field menu offers every screen that names a way in
-// (Screen.dock). One contact browses it at a time, so the other thumb keeps moving or acting.
+// The field dock: the hotbar's slots, and the menus beside them. A mouse clicks or browses with F2, F4, the arrows, the
+// digits and Enter; a finger has the rims instead (touch-dock.ts): a wheel at each edge and a shelf it slides along. It
+// is a screen of the list (screens-list.ts) that draws with the HUD, and its field menu offers every screen that names a
+// way in (Screen.dock). One contact browses it at a time, so the other thumb keeps moving or acting.
 
 import { EMOTE_NUMBER } from "../../../shared/anim/emotes.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
@@ -10,7 +10,7 @@ import { DOG_HELP, DOG_RECALL, DOG_STATUS } from "../../../shared/pitbull.ts";
 import { CMD_COMPANION, CMD_SELECT, CMD_USE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
-import { fieldHint, fieldTray } from "./field-tray.ts";
+import { badge, fieldHint, fieldTray } from "./field-tray.ts";
 import { line, tile } from "./dock-visual.ts";
 import type { EmoteBase } from "./emote-base.ts";
 import { K_BUTTON, type UiFrame } from "./nodes.ts";
@@ -18,7 +18,7 @@ import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
 import type { RimHost, TouchRims } from "./touch-dock.ts";
 import { S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
 
-/** The dock's keys: hubs, then a page's leaves, then the slots, then the rims, each with parts at +100 to +400. */
+/** The dock's keys: hubs, then a page's leaves, then the slots, then the rims, each with parts at +100 to +600. */
 export const KEY_DOCK = 48000;
 export const KEY_FIELD_HUB = KEY_DOCK;
 export const KEY_FIELD_LEAF = KEY_DOCK + 20;
@@ -84,9 +84,10 @@ const SPORT_MOVES = OWN.moves.map((l) => l.id === "reload" ? { ...l, label: "Cha
 const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.actions[1]!, OWN.actions[0]!, OWN.actions[2]!];
 
 /** The desktop's hubs beside the hotbar, left then right, as leaves of the field menu or the action families. */
-const LEFT_HUBS = ["emblem", "bag", "craft"];
+const HUBS = ["emblem", "bag", "craft", "whistles", "kit", "gestures"];
+/** The hubs' keys from play, as their badges show them: ";" then 1 opens the whistles, Z the gestures' screen. */
+const HUB_KEYS = [",", "I", "⇧I", ";1", ";2", "Z"];
 const BASE_WHISTLES = OWN.whistles.filter(l => !l.id.startsWith("dog-"));
-const RIGHT_HUBS = ["whistles", "kit", "gestures"];
 
 /** The first slot of the stack each field kit leaf uses, or -1. */
 export function supplySlot(id: string, inv: Inventory | null, reg: Registry | null): number {
@@ -111,7 +112,7 @@ export class FieldDock implements Screen {
   readonly quiet = true;
   readonly keepsField = true;
   readonly coversThumbs = true;
-  readonly bands = [{ from: KEY_DOCK, count: 100 + 4 * 100 }];
+  readonly bands = [{ from: KEY_DOCK, count: 100 + 6 * 100 }];
   page: DockPage | null = null;
   private focus = 0;
   private familyParent = false;
@@ -246,7 +247,7 @@ export class FieldDock implements Screen {
     else this.reset();
   }
 
-  /** F2 or Comma opens the field menu, F4 or Semicolon the actions: a laptop's F keys may need Fn. */
+  /** F2 or Comma opens the field menu, F4 or Semicolon the actions, whose digits then pick a family: a laptop's F keys may need Fn. */
   playKey(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
     const menu = code === "F2" || code === "Comma", actions = code === "F4" || code === "Semicolon";
     if (this.touch || (!menu && !actions)) return false;
@@ -258,12 +259,14 @@ export class FieldDock implements Screen {
     if (!this.page) return false;
     if (code === "Escape" || code === "Backspace") { if (down && !repeat) this.back(c); return true; }
     const entries = this.list(c);
-    if (code === "Enter" || code === "Space" || code === "NumpadEnter") {
-      if (down && !repeat) this.choose(entries[this.focus], c);
+    // A digit picks the page's leaf of that number, 1 the first and 0 the tenth.
+    const digit = code.startsWith("Digit") ? (+code[5]! + 9) % 10 : -1;
+    if (code === "Enter" || code === "Space" || code === "NumpadEnter" || (digit >= 0 && digit < entries.length)) {
+      if (down && !repeat) this.choose(entries[digit < 0 ? this.focus : digit], c);
       return true;
     }
     if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Home", "End"].includes(code)) {
-      // A key that opens a screen or picks a slot shuts the dock and goes on to do so.
+      // A key that opens a screen or picks a slot past the page's leaves shuts the dock and goes on to do so.
       if (down && !repeat && /^(Digit[0-9]|Key[IMPO]|Tab|Slash|Insert)$/.test(code)) this.reset();
       return false;
     }
@@ -282,7 +285,7 @@ export class FieldDock implements Screen {
   private hub(key: number, c: ScreenCtx): Leaf | undefined {
     const index = key - KEY_FIELD_HUB;
     if (index < 0 || index >= 6) return undefined;
-    return this.find(index < 3 ? LEFT_HUBS[index]! : RIGHT_HUBS[index - 3]!, c);
+    return this.find(HUBS[index]!, c);
   }
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
@@ -357,14 +360,15 @@ export class FieldDock implements Screen {
     const left = narrow ? x : x - size * 3 - 10;
     const right = narrow ? end - size * 3 : end + 10;
     const cell = hotbarCell(f, HOTBAR_SLOTS);
-    const cy = bottom - (narrow ? cell + size / 2 + 6 : size / 2);
-    for (let i = 0; i < 3; i++) {
-      this.tile(f, KEY_FIELD_HUB + i, this.find(LEFT_HUBS[i]!, c), left + i * size, cy - size / 2, size, c);
-      this.tile(f, KEY_FIELD_HUB + 3 + i, this.find(RIGHT_HUBS[i]!, c), right + i * size, cy - size / 2, size, c);
+    const cy = bottom - (narrow ? cell + size / 2 + 6 : size / 2), keys = c.inputDevice === 0;
+    for (let i = 0; i < 6; i++) {
+      const tx = (i < 3 ? left : right - 3 * size) + i * size, ty = cy - size / 2;
+      this.tile(f, KEY_FIELD_HUB + i, this.find(HUBS[i]!, c), tx, ty, size, c);
+      if (keys) badge(f, KEY_FIELD_HUB + i, tx + size - 2, ty + 2, HUB_KEYS[i]!);
     }
     if (!this.page) return;
     fieldTray(f, this.page, this.list(c), this.focus, KEY_FIELD_LEAF, KEY_RIM, this.page === "emblem" ? left : right + size * 3,
-      Math.min(cy - size / 2, bottom - cell) - 8, (l) => this.available(l, c));
+      Math.min(cy - size / 2, bottom - cell) - 8, (l) => this.available(l, c), keys);
   }
 
   private tile(f: UiFrame, key: number, leaf: Leaf | undefined, x: number, y: number, size: number, c: ScreenCtx): void {

@@ -6,7 +6,7 @@ import { CMD_CRAFT, CMD_LEARN, CMD_SPEND } from "../../../shared/net/protocol.ts
 import { STAT_NAMES } from "../../../shared/sim/genome.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
-import { TAB_ENGRAMS, TAB_STATS, characterDock } from "./bag-dock.ts";
+import { SHIFT_TABS, TAB_ENGRAMS, TAB_STATS, characterDock } from "./bag-dock.ts";
 import { itemLabel } from "./item-words.ts";
 import { K_BAR, K_PANEL, fitText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -40,7 +40,7 @@ export const KEY_CHAR_ENGRAM_PICTURE = KEY_CHAR_RECIPE_PICTURE + LIST_KEYS;
 export const KEY_CHAR_PARTS = 900000;
 const MAX_PARTS = 64;
 export { TAB_STATS, TAB_ENGRAMS, TAB_MAKE } from "./bag-dock.ts";
-const TABS: readonly string[] = ["Stats", "Engrams", "Make"];
+const TABS: readonly string[] = ["Stats", "Engrams", "Craft"];
 const TITLES = ["Survivor stats", "Engrams", "Hand crafting"];
 const ROUTES = ["stats", "engrams", "hand-crafting"];
 
@@ -70,6 +70,7 @@ export class CharacterScreen implements Screen {
   readonly layer = "modal";
   readonly group = "bag";
   readonly hotkey = "KeyP";
+  readonly shiftKeys = SHIFT_TABS;
   readonly dock = characterDock;
   readonly bands = [{ from: KEY_CHAR_PANEL, count: KEY_CHAR_XP + 4 - KEY_CHAR_PANEL }, { from: KEY_CHAR_ENGRAM, count: 4 * LIST_KEYS }, { from: KEY_CHAR_PARTS, count: MAX_PARTS * PART_KEYS }, { from: 11000000+KEY_CHAR_STAT, count: KEY_CHAR_RECIPE+LIST_KEYS-KEY_CHAR_STAT }];
   /** Its tabs after its own, from other files (character-parts.ts). */

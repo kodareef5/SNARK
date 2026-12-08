@@ -489,3 +489,50 @@ test("The moves' glyphs are the touch sheet's own", () => {
   for (const which of [I_JUMP, I_CROUCH, I_VIEW]) expect(drawn.has(cell(which))).toBe(true);
   expect([I_PRONE, I_RELOAD, I_MELEE].every(which => which > 0 && which < 48)).toBe(true);
 });
+
+test("Hubs and tray leaves show their keys in a corner on desktop, not by touch or pad", () => {
+  const badges = (keys: number[], app: App) => keys.map((k) => app.ui.frame.find(k + 600)?.text ?? "");
+  const hubs = [0, 1, 2, 3, 4, 5].map((i) => KEY_FIELD_HUB + i);
+  const { app, run } = survivor();
+  expect(badges(hubs, app)).toEqual([",", "I", "⇧I", ";1", ";2", "Z"]);
+  for (const k of hubs) {
+    const hub = app.ui.frame.find(k)!, plate = app.ui.frame.find(k + 500)!;
+    expect(plate.x + plate.w).toBeLessThanOrEqual(hub.x + hub.w);
+    expect(plate.y).toBeGreaterThanOrEqual(hub.y);
+    expect(plate.x).toBeGreaterThan(hub.x + hub.w / 3);
+  }
+  const leaves = [0, 1, 2].map((i) => KEY_FIELD_LEAF + i);
+  app.key("Semicolon", true); app.key("Semicolon", false); run();
+  expect(badges(leaves, app)).toEqual(["1", "2", "3"]);
+  app.key("Digit1", true); app.key("Digit1", false); run();
+  expect(badges(leaves, app)).toEqual(["J", "U", "."]);
+  const words = app.ui.frame.find(KEY_FIELD_LEAF + 400)!;
+  expect(words.x + words.w).toBeLessThanOrEqual(app.ui.frame.find(KEY_FIELD_LEAF + 500)!.x);
+  for (const device of [1, 2]) {
+    app.ui.inputDevice = device; run();
+    expect(app.ui.frame.nodes.slice(0, app.ui.frame.count).some((n) => n.key >= KEY_FIELD_HUB + 500 && n.key < KEY_FIELD_HUB + 700)).toBe(false);
+  }
+});
+
+test("; then 2 opens the field kit, a digit picks a tray's leaf, and one past them picks a slot", () => {
+  const { app, run, dock, pressed } = survivor();
+  const key = (code: string) => { app.key(code, true); app.key(code, false); run(); };
+  const selects: number[] = [], command = app.session.command.bind(app.session);
+  app.session.command = ((op, write) => {
+    if (op === CMD_SELECT) write?.({ u8: (v: number) => selects.push(v) } as never);
+    return command(op, write);
+  }) as typeof app.session.command;
+  key("Semicolon"); key("Digit2");
+  expect(dock.page).toBe("kit");
+  key("Escape");
+  expect(dock.page).toBe("actions");
+  key("Digit1"); key("Digit2");
+  expect(pressed).toEqual(["KeyU"]);
+  expect(dock.isOpen()).toBe(false);
+  key("Semicolon"); key("Digit1"); key("Digit7");
+  expect(dock.isOpen()).toBe(false);
+  expect(selects).toEqual([6]);
+  key("Comma"); key("Digit2");
+  expect(app.ui.opened("character")).toBe(true);
+  expect(app.ui.screen<CharacterScreen>("character").tab).toBe(TAB_MAKE);
+});

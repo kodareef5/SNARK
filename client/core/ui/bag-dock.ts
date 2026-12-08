@@ -3,6 +3,8 @@ import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
 export const TAB_STATS = 0;
 export const TAB_ENGRAMS = 1;
 export const TAB_MAKE = 2;
+/** Shift+I opens Craft and Shift+P Engrams. */
+export const SHIFT_TABS = { KeyI: TAB_MAKE, KeyP: TAB_ENGRAMS };
 
 export const inventoryDock: readonly DockEntry[] = [
   { id: "bag", label: "Inventory", art: "bag", rank: 10, open: (c) => c.pressKey("KeyI") },

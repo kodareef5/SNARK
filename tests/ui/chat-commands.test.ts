@@ -22,7 +22,8 @@ test("a chat line that begins with a slash is a command: /help says the keys the
   expect(chat.lines.length).toBeGreaterThan(1);
   expect(chat.lines.every((l) => l.channel === TEXT_NOTICE && l.text.length > 0 && l.hold >= 10 * 30)).toBe(true);
   expect(chat.lines.some((l) => l.text.includes("/"))).toBe(true);
-  expect(chat.lines.some(l => l.text.includes("\\ opens Tribe") && l.text.includes("Enter"))).toBe(true);
+  const keys = ["I opens the inventory", "Shift+I Craft", "P Survivor", "Shift+P Engrams", "\\ Tribe", "; the actions: 1 whistles, 2 kit", "a digit picks"];
+  expect(keys.filter((k) => !chat.lines.some((l) => l.text.includes(k)))).toEqual([]);
   const guide = chat.lines.length;
 
   // Any other is the console's line without the slash, and what the console answers shows in the box, a line a row.

@@ -205,7 +205,7 @@ test("the session bun run snap -- --ui draws the interface from builds the bag, 
     return ui;
   };
   expect(built(true, 0).frame.find(KEY_INV_SLOT + 1)?.text).toBe("berr");
-  for (const tab of [0, TAB_ENGRAMS, TAB_MAKE]) expect(built(false, tab).frame.find(KEY_CHAR_TAB + tab)?.text).toBe(["Stats", "Engrams", "Make"][tab]);
+  for (const tab of [0, TAB_ENGRAMS, TAB_MAKE]) expect(built(false, tab).frame.find(KEY_CHAR_TAB + tab)?.text).toBe(["Stats", "Engrams", "Craft"][tab]);
   const chat = new Ui();
   chat.chat.begin(TEXT_TRIBE, session);
   chat.chat.edit("on my way");

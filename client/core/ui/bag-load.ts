@@ -2,7 +2,7 @@
 
 import { CMD_CLOSE } from "../../../shared/net/protocol.ts";
 import { ContainerVisit } from "./container-visit.ts";
-import { TAB_STATS, characterDock, inventoryDock } from "./bag-dock.ts";
+import { SHIFT_TABS, TAB_STATS, characterDock, inventoryDock } from "./bag-dock.ts";
 import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { SESSION_SCREENS, screenRows } from "./screen-rows.ts";
@@ -72,6 +72,7 @@ class WaitingInventory extends WaitingPanel {
 class WaitingCharacter extends WaitingPanel {
   tab = TAB_STATS;
   readonly dock = characterDock;
+  readonly shiftKeys = SHIFT_TABS;
 
   selectTab(tab: number): void { this.tab = tab; }
 

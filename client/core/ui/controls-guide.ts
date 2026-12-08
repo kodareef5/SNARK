@@ -7,11 +7,11 @@ export interface Binding { title: string; detail: string; group: number }
 const b=(group:number,title:string,detail=""):Binding=>({group,title,detail});
 const FIELD_KEYS: Readonly<Record<string,Binding>>={
   Backslash:b(5,"Tribe","Open the roster, alliances and log. Tab or arrows move, Enter selects or saves, and Escape backs out."),
-  F2:b(5,"Field menus","Browse destinations with the arrow keys and open one with Enter. Comma does the same."),
+  F2:b(5,"Field menus","Browse destinations with the arrow keys and open one with Enter or its digit. Comma does the same."),
   Comma:b(5,"Field menus","As F2, where the F keys need Fn."),
   F3:b(5,"Diagnostics","Show frame rate and coordinates. Shift+F3 opens the debug drawer."),
-  F4:b(5,"Action menus","Choose a family and command with the arrows and Enter. Escape returns. Semicolon does the same."),
-  Semicolon:b(5,"Action menus","As F4, where the F keys need Fn."),
+  F4:b(5,"Action menus","Choose a family and command with the arrows and Enter, or with digits: 1 whistles, 2 field kit, 3 gestures, 4 moves, then a digit in the tray. Escape returns. Semicolon does the same."),
+  Semicolon:b(5,"Action menus","As F4, where the F keys need Fn: ; then 1 opens the whistles, ; then 2 the field kit."),
 };
 const KEYS: Readonly<Record<string,Binding>>={
   ...FIELD_KEYS,
@@ -19,7 +19,7 @@ const KEYS: Readonly<Record<string,Binding>>={
   Space:b(0,"Jump","From crouch or prone, press to stand. With a Meridian cuirass, hold to climb, add Sprint to hover level, which also brakes a boost or a coast, or double-tap Jump to burst upward. Carrying a glider and out of the cuirass, press in the air to throw it open, and again to fold it."),KeyC:b(0,"Crouch / glider / surge","On a great white, hold to surge along your look. Pull up at speed to breach, aim in the air, and point down for a clean entry. On foot, press again to stand. Carrying a glider, press in the air to throw it open, and again to fold it."),KeyX:b(0,"Prone","Press again to stand."),
   Mouse0:b(1,"Attack","Hold to use the equipped weapon. While building, place the preview. With a soul ball in hand, click one of your tribe's creatures to keep it in the ball, and click again to let it out where you look. A survivor comes to life with one in its first hotbar slot (key 1) that holds a saddled pteranodon of its own, unless the server gives none."),Mouse2:b(1,"Aim / alternate attack"),MouseMove:b(0,"Look","Move the mouse to aim and steer the camera."),
   KeyR:b(1,"Reload / change throw","With a sports ball in hand, cycle through its throw styles. With a full soul ball of a creature you may play as, switch its throw between loose and play. Playing as it, near your body, return it to its ball."),KeyG:b(1,"Melee / lower bow","Airborne with Meridian gloves, cuirass and an empty hand, hold to wind a punch and let go to lunge along your aim: the longer it is held, the faster and harder."),KeyN:b(0,"Movement modifier","Used by movement and mount abilities."),
-  KeyI:b(2,"Inventory"),KeyP:b(2,"Character","Stats, engrams and crafting."),KeyM:b(2,"Map"),KeyL:b(2,"Minimap","Toggle visibility."),KeyH:b(2,"Inspect HUD","Hold for values, the heading in degrees and minimap controls. Release to return to play."),
+  KeyI:b(2,"Inventory","Shift+I opens Craft."),KeyP:b(2,"Survivor","Stats and level. Shift+P opens Engrams."),KeyM:b(2,"Map"),KeyL:b(2,"Minimap","Toggle visibility."),KeyH:b(2,"Inspect HUD","Hold for values, the heading in degrees and minimap controls. Release to return to play."),
   KeyO:b(2,"Settings"),Escape:b(5,"Release mouse / menu","Press once to free the mouse. Press again to open the menu, or click the world to look around."),Tab:b(2,"Console"),Slash:b(2,"Command"),Backquote:b(2,"Console"),Enter:b(2,"Chat"),
   KeyZ:b(2,"Emotes","Gestures, dances and moves for two: 1-9 plays one, the arrows turn the pages. A move for two goes to whoever you look at, and begins when they answer with it back."),
 };

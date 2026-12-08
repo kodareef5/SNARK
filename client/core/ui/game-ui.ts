@@ -421,17 +421,19 @@ export class GameUi {
         return true;
       }
       // Screens leave the keyboard to the body, so the survivor can keep walking with one open.
-      const hot = this.hotkeyed("bag", code);
+      const shifted = this.shift ? this.screens.find((s) => s.shiftKeys?.[code] !== undefined) : undefined;
+      const hot = shifted ?? this.hotkeyed("bag", code), tab = shifted?.shiftKeys![code] ?? 0;
       if (hot || (code === "Escape" && this.openIn("bag"))) {
         if (down && !repeat) {
-          // Opening one screen closes the others.
-          const listed = hot && !hot.isOpen() ? hot : null;
+          // Opening one screen closes the others. A key whose tab is up closes it, and else shows its tab.
+          const listed = hot && !(hot.isOpen() && (hot.tab ?? 0) === tab) ? hot : null;
           const opened = listed ? listed.sound ?? listed.name : "";
           const shut = this.openNameIn("bag");
           this.hear?.(opened !== "" ? `screen/${opened}/open` : `screen/${shut || "inventory"}/close`);
           this.inspect = false;
           this.closeModals(this.at(session));
           listed?.show?.(this.at(session));
+          listed?.selectTab?.(tab);
         }
         return true;
       }

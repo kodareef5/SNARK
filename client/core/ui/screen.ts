@@ -81,6 +81,11 @@ export interface Screen {
   readonly group?: string;
   /** The key that opens and closes it from play, with the others of its group shut. */
   readonly hotkey?: string;
+  /** Keys that with Shift open it at a tab: the code, then the tab. Its hotkey alone opens tab 0. */
+  readonly shiftKeys?: Readonly<Record<string, number>>;
+  /** The tab it shows. */
+  readonly tab?: number;
+  selectTab?(tab: number): void;
   /** The name its open and close sounds go by, where not its own. */
   readonly sound?: string;
   /** The node keys it uses, each band from `from` for `count`: no two screens' bands may meet (tests/ui/screens.test.ts). */
