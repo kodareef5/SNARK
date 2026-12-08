@@ -489,50 +489,74 @@ test("over a poor link the rider's client and the server agree on side, step and
     ents.creatureSide[ada.driving] = RIGHT;
     ents.creaturePower[ada.driving] = 2 | POWER_QUEUED;
   });
-  expect([ents.hold[rex.e], ents.creatureSide[rex.e], ents.creaturePower[rex.e]]).toEqual([HOLD_WIELD, LEFT, 0]);
+  const e = rex.e;
+  expect([ents.hold[e], ents.creatureSide[e], ents.creaturePower[e]]).toEqual([HOLD_WIELD, LEFT, 0]);
   // The rider's client knows of the wield a round trip after the key.
   expect(until(h, () => ada.mountHold === HOLD_WIELD && ada.own.creatureSide === LEFT, 2)).toBe(true);
   h.run(300);
   const word = (act: number, side: number, power: number): number => act | (wieldBits(side, power) << 3);
-  const server = new Map<number, number>(), client = new Map<number, number>(), cuts: number[][] = [], watched = new Set<number>();
-  const corrected = ada.stats.corrections + ada.stats.stateCorrections;
-  const began = firsts();
-  let presses = 0;
-  p.buttons |= BTN_PRIMARY;
-  for (let k = 0; k < 190; k++) {
-    h.run(TICK_MS);
-    const e = rex.e, o = ada.own, step = o.creaturePower & POWER_STEP;
-    server.set(h.world.tick, word(ents.act[e]!, ents.creatureSide[e]!, ents.creaturePower[e]!));
-    client.set(ada.simTick, word(o.act, o.creatureSide, o.creaturePower));
-    // The server's pose carries the word with the act, for its hit pose and for whoever watches.
-    st.unpack(ents.anim[e]!, ents.cue[e]!);
-    expect(wieldWord(st)).toBe(wieldBits(ents.creatureSide[e]!, ents.creaturePower[e]!));
-    if (ents.act[e] === ACT_SWING && began(h.world.tick - ents.actTicks[e]!)) cuts.push([ents.creaturePower[e]! & POWER_STEP, ents.creatureSide[e]!, ents.creaturePower[e]! & POWER_PERFECT]);
-    ada.sampleRemote(view);
-    const i = view.id.subarray(0, view.count).indexOf(e);
-    if (i >= 0) {
-      st.unpack(view.anim[i]!, view.cue[i]!);
-      watched.add(wieldWord(st));
+  const server = new Map<number, number>(), client = new Map<number, number>(), acts: number[][] = [], watched = new Set<number>();
+  const corrected = ada.stats.corrections + ada.stats.stateCorrections, began = firsts();
+  /** Runs `ticks`, with the buttons `keys` gives each tick for what the rider's own screen shows, and notes both sides. */
+  const play = (ticks: number, keys: (own: Body) => number): void => {
+    for (let k = 0; k < ticks; k++) {
+      h.run(TICK_MS);
+      const o = ada.own;
+      server.set(h.world.tick, word(ents.act[e]!, ents.creatureSide[e]!, ents.creaturePower[e]!));
+      client.set(ada.simTick, word(o.act, o.creatureSide, o.creaturePower));
+      // The server's pose carries the word with the act, for its hit pose and for whoever watches.
+      st.unpack(ents.anim[e]!, ents.cue[e]!);
+      expect(wieldWord(st)).toBe(wieldBits(ents.creatureSide[e]!, ents.creaturePower[e]!));
+      if (ents.act[e] !== ACT_NONE && began(h.world.tick - ents.actTicks[e]!)) acts.push([ents.act[e]!, ents.creaturePower[e]!, ents.creatureSide[e]!]);
+      ada.sampleRemote(view);
+      const i = view.id.subarray(0, view.count).indexOf(e);
+      if (i >= 0) {
+        st.unpack(view.anim[i]!, view.cue[i]!);
+        watched.add(wieldWord(st));
+      }
+      p.buttons = keys(o);
     }
-    // The rider presses a tick or two into the window of the cut her own screen shows.
-    const window = step === 1 ? SLICE.press : step === 2 ? BACK.press : null;
+  };
+  // The string: a press to start it, then one a tick or two into the window of each cut her screen shows.
+  let presses = 0;
+  p.buttons = BTN_PRIMARY;
+  play(190, (o) => {
+    const step = o.creaturePower & POWER_STEP, window = step === 1 ? SLICE.press : step === 2 ? BACK.press : null;
     const timed = o.act === ACT_SWING && window !== null && presses < step && o.actTicks > window[0] && o.actTicks < window[0] + 3;
     if (timed) presses++;
-    p.buttons = timed ? p.buttons | BTN_PRIMARY : p.buttons & ~BTN_PRIMARY;
-  }
+    return timed ? BTN_PRIMARY : 0;
+  });
+  // A toss, then a sweep let go on the first glint with the look up.
+  p.buttons = BTN_RELOAD;
+  play(TOSS.frames + 15, () => 0);
+  const glint = WIND.frames + REX_SWORD.sword_wound.glints[0];
+  let wound = false;
+  p.pitch = 0.3;
+  p.buttons = BTN_SECONDARY;
+  play(glint + SWEEP.frames + 30, (o) => {
+    if (o.act === ACT_DRAW && o.actTicks > glint) wound = true;
+    return wound ? 0 : BTN_SECONDARY;
+  });
   // Tick for tick the client's first guess was the server's answer, and nothing was corrected.
   const both = [...server.keys()].filter((tick) => client.has(tick));
-  expect(both.length).toBeGreaterThan(120);
+  expect(both.length).toBeGreaterThan(200);
   expect(both.filter((tick) => client.get(tick) !== server.get(tick))).toEqual([]);
   expect(ada.stats.corrections + ada.stats.stateCorrections).toBe(corrected);
-  // The server ran the string from left, right, left, the back cut and the finisher perfect, and rests on the right.
-  expect(cuts).toEqual([[1, LEFT, 0], [2, RIGHT, POWER_PERFECT], [3, LEFT, POWER_PERFECT]]);
-  expect([ents.act[rex.e], ents.creatureSide[rex.e], ada.own.act, ada.own.creatureSide]).toEqual([ACT_NONE, RIGHT, ACT_NONE, RIGHT]);
+  // The server ran the string from left, right, left, the back cut and the finisher perfect; the toss from the right;
+  // the wind-up and the sweep from the left, full, perfect and high. It rests on the right.
+  expect(acts).toEqual([
+    [ACT_SWING, 1, LEFT], [ACT_SWING, 2 | POWER_PERFECT, RIGHT], [ACT_SWING, 3 | POWER_PERFECT, LEFT],
+    [ACT_EQUIP, 0, RIGHT], [ACT_DRAW, 0, LEFT], [ACT_RELOAD, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_FULL | POWER_PERFECT, LEFT],
+  ]);
+  expect([ents.act[e], ents.creatureSide[e], ada.own.act, ada.own.creatureSide]).toEqual([ACT_NONE, RIGHT, ACT_NONE, RIGHT]);
   // The rider's copy of its mount, as any watcher's, was sent each word.
-  for (const sent of [wieldBits(LEFT, 1), wieldBits(RIGHT, 2 | POWER_PERFECT), wieldBits(LEFT, 3 | POWER_PERFECT), wieldBits(RIGHT, 0)]) expect(watched.has(sent)).toBe(true);
+  for (const sent of [wieldBits(LEFT, 1), wieldBits(RIGHT, 2 | POWER_PERFECT), wieldBits(LEFT, 3 | POWER_PERFECT), wieldBits(RIGHT, 0), wieldBits(LEFT, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_PERFECT)]) {
+    expect(watched.has(sent)).toBe(true);
+  }
   // Let go, the side is the Rex's own again: none.
+  p.pitch = 0;
   press(h, ada, BTN_USE);
-  expect([ents.hold[rex.e], ents.creatureSide[rex.e], ents.creaturePower[rex.e]]).toEqual([0, 0, 0]);
+  expect([ents.hold[e], ents.creatureSide[e], ents.creaturePower[e]]).toEqual([0, 0, 0]);
   expect(until(h, () => ada.mountHold === 0 && ada.own.creatureSide === 0, 2)).toBe(true);
 });
 
