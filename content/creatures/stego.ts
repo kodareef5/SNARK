@@ -18,9 +18,8 @@ export const STEGO_REGIONS = [
 ];
 export const STEGO_DYES = STEGO_REGIONS.map(r => r.colors[0]![0]);
 const actionBones = [...Array.from({ length: 7 }, (_, i) => `tail_${i + 1}`), "neck_1", "neck_2", "neck_3", "skull", "jaw"];
-// tameBonus is still a shared stub. Fold only this verified movement addition
-// into the effective tame bases, before domestic speed/oxygen level modifiers.
-// When tameBonus becomes active these factors must move into that calculation.
+// A tame's speed stat carries the .964 speed addition of tameBonus. Swimming
+// reads the oxygen stat, not speed, so the addition stays folded in there.
 const freshTameSpeed = 1 + .964;
 const tamedWalkBase = .765, tamedRunBase = 2.104, tamedSwimBase = 1.35;
 const gather = (wood: number, thatch: number, berries: number) => ({ materials: ["wood", "plant"], power: 1, damage: 2,
@@ -34,7 +33,7 @@ export const STEGO: readonly Def[] = [
     footprint: { back: -2.6, front: 2.4, radius: 1.2, head: { ahead: 2.75, up: 1.25, radius: 0.4 } },
     // Keep wild, source tame bases and effective fresh-tame movement distinct.
     walkSpeed: 1.7, sprintMul: 6.077 / 1.7, swimSpeed: 3,
-    tamedWalkSpeed: tamedWalkBase * freshTameSpeed, tamedSprintMul: tamedRunBase / tamedWalkBase,
+    tamedWalkSpeed: tamedWalkBase, tamedSprintMul: tamedRunBase / tamedWalkBase,
     tamedSwimSpeed: tamedSwimBase * freshTameSpeed,
     jumpSpeed: 0, turn: 65, strafe: false,
     stamina: { sprint: 20, regen: 10, jump: 0 },

@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import type { EntityRecord } from "../../server/records.ts";
 import { STAT_HEALTH, statOf } from "../../server/survival.ts";
 import { ZONE_NONE, ZONE_TORSO } from "../../shared/anim/human.ts";
-import type { EngramDef, SpeciesDef } from "../../shared/content/defs.ts";
+import type { EngramDef } from "../../shared/content/defs.ts";
 import { RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { DMG_BULLET, DMG_EXPLOSIVE, DMG_MELEE } from "../../shared/sim/damage.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -67,7 +67,7 @@ test("a survivor who spent more than the level table gives keeps what it spent a
   me.genome!.tamed[STAT_HEALTH] = 99;
   me.engrams.push(...h.reg.defs.flatMap((d, k) => (d?.type === "engram" ? [k] : [])));
   const cost = me.engrams.reduce((sum, e) => sum + (h.reg.defs[e] as EngramDef).cost, 0);
-  const health = statOf(h.reg.defs[me.kind] as SpeciesDef, me.genome, STAT_HEALTH, 0);
+  const health = statOf(h.reg, me, STAT_HEALTH, 0);
   // Every engram costs more than level 78 gives since the blocked-out things brought theirs (content/items/blockouts.ts):
   // she is not short below nothing.
   expect([prog.level(me), prog.statPoints(me), prog.engramPoints(me), cost > 1884]).toEqual([78, 0, 0, true]);

@@ -67,16 +67,19 @@ test("Stego wild torpor growth and inherited colour regions match its species de
 
 test("fresh tame movement includes the source addition once while domestic points remain independent", () => {
   const ents = new EntityStore({ chunksX: 2, chunksZ: 2 }, 8);
-  const e = ents.create(kind, 32, 0, 32, F_GROUNDED), g = new Genome();
-  refreshMods(reg, ents, e, g);
+  const e = ents.create(kind, 32, 0, 32, F_GROUNDED), g = new Genome(), tame = { kind, genome: g, team: 1, te: 1 };
+  refreshMods(reg, ents, e, tame);
   const p = reg.tamedMove[kind]!;
-  expect([ents.speedQ[e], ents.swimQ[e]]).toEqual([1000, 1000]);
+  // The speed stat holds the .964 a tame adds; swimming reads oxygen.
+  expect([ents.speedQ[e], ents.swimQ[e]]).toEqual([1964, 1000]);
   expect(p.walkSpeed * ents.speedQ[e]! / 1000).toBeCloseTo(1.50246, 6);
   expect(p.walkSpeed * p.sprintMul * ents.speedQ[e]! / 1000).toBeCloseTo(4.132256, 6);
   expect(p.swimSpeed * ents.swimQ[e]! / 1000).toBeCloseTo(2.6514, 6);
   g.tamed[STAT_NAMES.indexOf("speed")] = 1;
-  refreshMods(reg, ents, e, g);
-  expect([ents.speedQ[e], ents.swimQ[e]]).toEqual([1020, 1000]);
+  refreshMods(reg, ents, e, tame);
+  expect([ents.speedQ[e], ents.swimQ[e]]).toEqual([Math.round(1964 * 1.02), 1000]);
+  refreshMods(reg, ents, e, { ...tame, team: 0 });
+  expect(ents.speedQ[e]).toBe(1020);
   expect([reg.move[kind]!.jumpSpeed, p.jumpSpeed, p.staminaJump]).toEqual([0, 0, 0]);
 });
 

@@ -27,7 +27,6 @@ import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { MIND_WANDER } from "../../server/behavior.ts";
 import { STAT_FOOD, STAT_HEALTH, statOf } from "../../server/survival.ts";
-import type { SpeciesDef } from "../../shared/content/defs.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -293,7 +292,6 @@ artTest("what hatches is nobody's and helpless until someone takes it; then it i
   const breeding = h.host.breeding;
   const survival = h.host.survival;
   const mind = h.host.creatures.mind;
-  const def = reg.defs[id("parasaur")] as SpeciesDef;
   // At 1000 times the growth speed, growing up takes 95 s.
   h.say(ada, "setting BabyMatureSpeedMultiplier 1000");
   h.say(bob, `tp ${(at.x + 200).toFixed(3)} ${(at.z + 200).toFixed(3)}`);
@@ -321,7 +319,7 @@ artTest("what hatches is nobody's and helpless until someone takes it; then it i
   }
 
   expect([baby.team, breeding.unclaimed(baby), baby.genome === first.genome, baby.span, ents.span[e], ents.grown[e], ents.team[e]]).toEqual([0, true, true, Math.ceil((95238 * TICK_RATE) / 1000), baby.span, baby.grown, 0]);
-  const full = (stat: number): number => statOf(def, baby.genome, stat, 0);
+  const full = (stat: number): number => statOf(reg, baby, stat, 0);
   /** Health and food limits and hunger follow its growth step: a tenth of an adult's limits at birth, and 510 times an adult's hunger. */
   const asItShouldBe = (): void => {
     const step = growthStep(baby.span, baby.grown, baby.vitals!.tick);
@@ -520,9 +518,9 @@ test("a development server reads a folder of its own, with taming, hatching and 
   rec.span = 100000;
   rec.grown = h.world.tick + 100000;
   h.host.refreshBody(rec);
-  expect(rec.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(statOf(reg.defs[rec.kind] as SpeciesDef, rec.genome, STAT_HEALTH, 0) * 0.1, 3);
+  expect(rec.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(statOf(reg, rec, STAT_HEALTH, 0) * 0.1, 3);
   expect([h.say(ada, "grow"), rec.grown, h.say(ada, "grow"), h.say(ada, "hatch"), h.say(ada, "hatch all")]).toEqual([["grown"], 0, ["nothing young there"], ["no egg there"], ["0 hatched"]]);
-  expect(rec.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(statOf(reg.defs[rec.kind] as SpeciesDef, rec.genome, STAT_HEALTH, 0), 3);
+  expect(rec.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(statOf(reg, rec, STAT_HEALTH, 0), 3);
 });
 
 test("a whole client, looking at an egg, is told when it will hatch and takes it up with the use key; set down, it hatches, and looking at what hatched, that it is there to take; and taking it with the use key, is asked its name", () => {

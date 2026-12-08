@@ -8,7 +8,7 @@ import { FLIGHT_TICKS_MAX, STAMINA_UNITS, type MoveParams } from "../../sim/char
 import { breachStep, type BreachShape, type BreachTuning } from "../../sim/breach-params.ts";
 import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../sim/suit-params.ts";
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
-import { COLOR_REGIONS, STAT_NAMES, WILD_STATS, type ColorSet, type StatCurve, type StatName } from "../../sim/genome.ts";
+import { COLOR_REGIONS, IMPRINT_GAIN, STAT_COUNT, STAT_NAMES, TAMED_ADD, TAMED_AFFINITY, WILD_STATS, type ColorSet, type StatCurve, type StatName, type TameTerms } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
@@ -204,10 +204,10 @@ export interface SpeciesDef extends Named {
   readonly structures?: number;
   /**
    * The taming bonuses of each stat, ARK's TamingMaxStatAdditions and TamingMaxStatMultipliers (Ta and Tm): what a tame
-   * gains over its wild value by how well it was tamed (the tameBonus feature). Where a stat is not given, both are 0.
+   * gains over its wild value, the second by how well it was tamed. Where a stat is not given, both are 0.
    */
   readonly tameBonus?: { readonly [S in StatName]?: readonly [add: number, mult: number] };
-  /** A tame's base health as a share of a wild one's (ARK's TamedBaseHealthMultiplier). 1 where not given (tameBonus). */
+  /** A tame's base health as a share of a wild one's (ARK's TamedBaseHealthMultiplier). 1 where not given. */
   readonly tamedHealth?: number;
   /** How big its body is, for the loot it holds (BODY_SIZES, shared/sim/loot.ts); medium where not given. */
   readonly size?: BodySize;
@@ -430,8 +430,8 @@ const FIELDS = {
   riderWeight: f("number", "PassengerWeightMultiplier"),
   missiles: stub("flyers", "number", "the flyers' damage from projectiles that are not bullets"),
   structures: stub("flyers", "number", "the flyers' damage to structures"),
-  tameBonus: stub("tameBonus", "facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
-  tamedHealth: stub("tameBonus", "number", "TamedBaseHealthMultiplier"),
+  tameBonus: f("facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
+  tamedHealth: f("number", "TamedBaseHealthMultiplier"),
   variant: stub("bosses", "text", "a child blueprint's kind"),
   family: f("facet", "a wild replacement, its chance and its level scale", { refs: { base: "species/creature" } }),
   attacks: stub("polish", "list", "AttackInfos"),
@@ -485,6 +485,18 @@ function flyerFaults(d: SpeciesDef): string[] {
 function wildStatsOf(d: SpeciesDef): readonly number[] {
   const has = WILD_STATS.filter((s) => d.stats?.[STAT_NAMES[s]!] !== undefined);
   return has.length === WILD_STATS.length || has.length === 0 ? WILD_STATS : has;
+}
+
+/** Ta and Tm count only above 0, each times its server multiplier at ARK's default; the tuning scales Ta and Tm from there. */
+function tameTermsOf(d: SpeciesDef): TameTerms {
+  const add = new Float64Array(STAT_COUNT), mult = new Float64Array(STAT_COUNT), imprint = new Float64Array(STAT_COUNT);
+  STAT_NAMES.forEach((name, s) => {
+    const [ta, tm] = d.tameBonus?.[name] ?? [0, 0];
+    if (ta > 0) add[s] = ta * (TAMED_ADD[name] ?? 1);
+    if (tm > 0) mult[s] = tm * (TAMED_AFFINITY[name] ?? 1);
+    imprint[s] = IMPRINT_GAIN[name] ?? 0;
+  });
+  return { add, mult, imprint, health: d.tamedHealth ?? 1 };
 }
 
 /** Each region's colours as pairs of palette index and weight, or null for a region that takes none. */
@@ -632,6 +644,8 @@ const columns = (n: number) => ({
   mutationColors: list<readonly number[]>(n),
   /** Per species: the WILD_STATS it has a curve for, which its wild levels, mutations and taming bonus levels go into. */
   wildStats: list<readonly number[]>(n),
+  /** Per creature: its terms of the stat formula once tamed. Null for every other species. */
+  tameTerms: list<TameTerms>(n),
   /** Per species: its temper (0 flees, 1 defends, 2 hunts), and its sight and leash in metres. */
   temper: u8(n),
   sight: f32(n),
@@ -868,6 +882,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.colorSet[i] = d.regions ? compileColors(d.regions.map((r) => r && r.colors)) : WILD_SET;
     reg.mutationColors[i] = d.mutations ?? MUTATION_COLORS;
     reg.wildStats[i] = wildStatsOf(d);
+    reg.tameTerms[i] = d.class === "creature" ? tameTermsOf(d) : null;
     // A bite is the species' melee weapon.
     if (d.bite) {
       reg.reach[i] = d.bite.reach;

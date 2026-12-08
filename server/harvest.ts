@@ -231,7 +231,7 @@ export class Harvest {
     if (kind === 0 || !this.field.store.chunks[chunk]) return false;
     const node = reg.defs[kind] as NodeDef;
     if (!node.material || !profile.materials.includes(node.material) || !(profile.damage > 0) || !Number.isFinite(profile.damage) || !(profile.power >= 0) || !Number.isFinite(profile.power)) return false;
-    const force = profile.damage * statOf(def, rec.genome, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
+    const force = profile.damage * statOf(reg, rec, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
     return this.gather(rec, chunk, index, profile.power, force, -1, profile);
   }
 

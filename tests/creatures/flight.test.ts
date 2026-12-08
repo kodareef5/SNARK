@@ -123,8 +123,8 @@ test("ridden on a 60 ms link, it takes off, flies a course round the blocks clim
     fastest = Math.max(fastest, Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!));
   };
   expect([flyTo(r, 262, 14, 320, BTN_SPRINT, pace, 4), flyTo(r, 262, 10, 262, 0, w.watch, 4)]).toEqual([true, true]);
-  // Tamed it sprints at 1,897.5 units a second.
-  expect(fastest).toBeCloseTo(p.flySpeed * p.flySprintMul, 1);
+  // Tamed it sprints at 1,897.5 units a second times its speed stat, which taming raised to 135%.
+  expect(fastest).toBeCloseTo(p.flySpeed * p.flySprintMul * 1.35, 1);
   // The brake holds it still in the air.
   pilot.buttons = BTN_JUMP | BTN_BRAKE;
   h.run(1000, w.watch);

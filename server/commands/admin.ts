@@ -1,5 +1,4 @@
 import { parseNumber } from "../../shared/console.ts";
-import type { SpeciesDef } from "../../shared/content/defs.ts";
 import { MODE_FLY, MODE_GHOST, MODE_WALK } from "../../shared/sim/character.ts";
 import { Genome, POINT_CAP, STAT_NAMES } from "../../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES } from "../../shared/sim/items.ts";
@@ -182,7 +181,7 @@ export function addAdminCommands(con: Console): void {
         ctx.host.records.dirty.add(rec.pid);
         const world = ctx.host.world;
         ctx.host.refreshBody(rec);
-        const value = statOf(world.reg.defs[rec.kind] as SpeciesDef, g, stat, 0);
+        const value = statOf(world.reg, rec, stat, 0);
         return `${STAT_NAMES[stat]}: ${points} points, value ${Number(value.toFixed(3))}`;
       },
     },

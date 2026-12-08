@@ -120,8 +120,8 @@ m.under("Stats")
   .x("PerLevelStatsMultiplier_DinoWild", twelve(1), "What a creature gains from each level it was born or found with.", live({ live: true }))
   .x("PerLevelStatsMultiplier_DinoTamed", butHealthAndMelee(0.2, 0.17), "What a tamed creature gains from each level its owner gives it.", live({ live: true }))
   .x("PlayerBaseStatMultipliers", [1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0], "What a new survivor's stats begin at. Those at 0 cannot be raised.", live({ live: true }))
-  .x("PerLevelStatsMultiplier_DinoTamed_Add", butHealthAndMelee(0.14, 0.14), "What taming adds to a stat, once.", plan("tameBonus"))
-  .x("PerLevelStatsMultiplier_DinoTamed_Affinity", butHealthAndMelee(0.44, 0.44), "What taming multiplies a stat by, for how well it was done.", plan("tameBonus"))
+  .x("PerLevelStatsMultiplier_DinoTamed_Add", butHealthAndMelee(0.14, 0.14), "What taming adds to a stat, once.", live({ live: true }))
+  .x("PerLevelStatsMultiplier_DinoTamed_Affinity", butHealthAndMelee(0.44, 0.44), "What taming multiplies a stat by, for how well it was done.", live({ live: true }))
   .x("MutagenLevelBoost", [5, 5, 0, 0, 0, 0, 0, 5, 5, 0, 0, 0], "Mutagen.", none("expansion"))
   .x("MutagenLevelBoost_Bred", [1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0], "Mutagen.", none("expansion"));
 

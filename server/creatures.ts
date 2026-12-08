@@ -319,7 +319,7 @@ export class Creatures {
     if (shell || this.world.reg.combat[rec.kind]) ents.hold[e] = ents.creatureMode[e]! << 1;
     if (shell && rec.creatureMode) ents.pose(e, this.world.tick);
     this.wet[e] = 0;
-    refreshMods(this.world.reg, ents, e, rec.genome, 0, 1, false, false, this.swimGain);
+    refreshMods(this.world.reg, ents, e, rec, 0, 1, false, false, this.swimGain);
     ents.setLook(e, rec.genome ? rec.genome.level : 1, rec.genome ? rec.genome.colors : null, rec.name);
     this.records.entOf.set(rec.pid, e);
     // One saved knocked out lies where it was, and does not fall again.

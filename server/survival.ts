@@ -11,7 +11,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { ARMOR_SLOTS, type Inventory } from "../shared/sim/items.ts";
 import type { EntityStore } from "../shared/sim/entities.ts";
-import { STAT_NAMES, points, statValue, type Genome, type StatName } from "../shared/sim/genome.ts";
+import { Genome, STAT_NAMES, points, statValue, type StatName, type TameTerms } from "../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS, MICRO } from "../shared/sim/lazy.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { V_COUNT, V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER, Vitals } from "../shared/sim/vitals.ts";
@@ -29,19 +29,37 @@ export const STAT_STAMINA = STAT_NAMES.indexOf("stamina");
 export const STAT_OXYGEN = STAT_NAMES.indexOf("oxygen");
 export const STAT_SPEED = STAT_NAMES.indexOf("speed");
 export const STAT_MELEE = STAT_NAMES.indexOf("melee");
+export const STAT_TORPOR = STAT_NAMES.indexOf("torpidity");
+export const STAT_CRAFTING = STAT_NAMES.indexOf("crafting");
+
+/** What a body's stats are made from. A record is one. A creature of a team is a tame; `imprint` is 0 to 1, and 0 where not given. */
+export interface StatBody {
+  readonly kind: number;
+  readonly genome: Genome | null;
+  readonly team: number;
+  readonly te: number;
+  readonly imprint?: number;
+}
+
+const NO_POINTS = new Genome();
+
+/** A tame's terms of the stat formula, or null for a body that is wild or no creature. */
+export function tameTermsOf(reg: Registry, body: StatBody): TameTerms | null {
+  return body.team !== 0 ? reg.tameTerms[body.kind] ?? null : null;
+}
 
 /** Returns `fallback` if the species has no curve for the stat. */
-export function statOf(def: SpeciesDef, g: Genome | null, stat: number, fallback: number): number {
-  const curve = def.stats?.[STAT_NAMES[stat] as StatName];
+export function statOf(reg: Registry, body: StatBody, stat: number, fallback: number): number {
+  const curve = (reg.defs[body.kind] as SpeciesDef).stats?.[STAT_NAMES[stat] as StatName];
   if (!curve) return fallback;
-  return g ? statValue(curve, g, stat) : curve[0];
+  return statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, body.imprint ?? 0);
 }
 
 /** A stat in thousandths of the species' base, clamped to what the wire carries. */
-function ratioQ(def: SpeciesDef, g: Genome | null, stat: number): number {
-  const curve = def.stats?.[STAT_NAMES[stat] as StatName];
-  if (!curve || !g) return 1000;
-  const q = Math.round((statValue(curve, g, stat) / curve[0]) * 1000);
+function ratioQ(reg: Registry, body: StatBody | null, stat: number): number {
+  const curve = body ? (reg.defs[body.kind] as SpeciesDef).stats?.[STAT_NAMES[stat] as StatName] : undefined;
+  if (!curve || !body) return 1000;
+  const q = Math.round((statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, body.imprint ?? 0) / curve[0]) * 1000);
   return q < 1 ? 1 : q > 4095 ? 4095 : q;
 }
 
@@ -54,12 +72,14 @@ export function wildLevels(g: Genome | null): number {
 }
 
 /**
- * No stat points go into torpor. Its maximum grows by the curve's second number (0.06 in ARK) for every wild
- * level in any stat. 0 for a species that cannot be knocked out.
+ * No stat points go into torpor. Its maximum grows by the curve's second number (0.06 in ARK) for every wild level in
+ * any stat, and a tame's takes its terms of the stat formula. 0 for a species that cannot be knocked out.
  */
-export function torporMax(def: SpeciesDef, g: Genome | null): number {
+export function torporMax(def: SpeciesDef, g: Genome | null, tame: TameTerms | null = null, te = 0, imprint = 0): number {
   const curve = def.stats?.torpidity;
-  return curve ? torporAt(curve[0], curve[1], wildLevels(g)) : 0;
+  if (!curve) return 0;
+  const v = torporAt(curve[0], curve[1], wildLevels(g));
+  return tame ? (v * (1 + imprint * tame.imprint[STAT_TORPOR]!) + tame.add[STAT_TORPOR]!) * (1 + te * tame.mult[STAT_TORPOR]!) : v;
 }
 
 /** Torpor lost per second (shared/content/wild.ts). */
@@ -75,13 +95,12 @@ const HEAVY_SPEED = 0.6;
  * Recomputes entity `e`'s movement modifiers from its stat points and load. Swim speed comes from oxygen, as in ARK.
  * Returns the full-grown carrying capacity used for movement. `swimGain` scales the swim speed each oxygen level gives.
  */
-export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Genome | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1, worn: WornCarry = NO_WORN_CARRY): number {
-  const def = reg.defs[ents.kind[e]!] as SpeciesDef;
-  const capacity = statOf(def, g, STAT_WEIGHT, Infinity) * worn.times;
+export function refreshMods(reg: Registry, ents: EntityStore, e: number, body: StatBody | null, carriedKg = 0, speedMul = 1, rooted = false, out = false, swimGain = 1, worn: WornCarry = NO_WORN_CARRY): number {
+  const capacity = (body ? statOf(reg, body, STAT_WEIGHT, Infinity) : Infinity) * worn.times;
   const load = carriedKg / capacity;
   let flags = (rooted ? MF_ROOTED | MF_NO_SPRINT : 0) | (out ? MF_OUT : 0);
   // Buffs (an injury, a stun) slow it through speedMul.
-  let speed = Math.max(1, Math.min(4095, Math.round(ratioQ(def, g, STAT_SPEED) * speedMul)));
+  let speed = Math.max(1, Math.min(4095, Math.round(ratioQ(reg, body, STAT_SPEED) * speedMul)));
   // Too heavy to move, a flyer cannot take off either, and in the air is put down as one out of stamina is, not felled as a
   // bola fells it (shared/sim/character.ts). Encumbered, it cannot sprint or roll.
   // Greaves that work walk it instead, Sprint held, on the suit's reserve (shared/sim/character.ts MF_LADEN).
@@ -91,9 +110,9 @@ export function refreshMods(reg: Registry, ents: EntityStore, e: number, g: Geno
     speed = Math.max(1, Math.round(speed * HEAVY_SPEED));
   }
   ents.speedQ[e] = speed;
-  const swim = Math.round(1000 + (ratioQ(def, g, STAT_OXYGEN) - 1000) * swimGain);
+  const swim = Math.round(1000 + (ratioQ(reg, body, STAT_OXYGEN) - 1000) * swimGain);
   ents.swimQ[e] = swim < 1 ? 1 : swim > 4095 ? 4095 : swim;
-  const max = Math.round(statOf(def, g, STAT_STAMINA, 100));
+  const max = Math.round(body ? statOf(reg, body, STAT_STAMINA, 100) : 100);
   ents.staminaMax[e] = max < 1 ? 1 : max > 65535 ? 65535 : max;
   if (ents.stamina[e]! > ents.staminaMax[e]! * STAMINA_UNITS) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
   // The server's flags are recomputed here. MF_WINDED belongs to the step and MF_DOWN to a fall (server/falls.ts): both are kept.
@@ -220,9 +239,10 @@ export class Survival {
 
   /** The maximum of each vital, or 0 for one the body does not have. A young body has a share of a grown one's health and food. */
   private maxima(def: SpeciesDef, rec: EntityRecord, health = 1): number[] {
-    const g = rec.genome;
+    const reg = this.world.reg, body: StatBody = rec;
     const share = youngShare(growthStep(rec.span, rec.grown, this.world.tick));
-    return [statOf(def, g, STAT_HEALTH, 0) * share * health, statOf(def, g, STAT_FOOD, def.food?.max ?? 0) * share, def.waterPerHour ? statOf(def, g, STAT_WATER, 100) : 0, statOf(def, g, STAT_OXYGEN, 0), torporMax(def, g)];
+    const torpor = torporMax(def, rec.genome, tameTermsOf(reg, rec), rec.te, body.imprint ?? 0);
+    return [statOf(reg, rec, STAT_HEALTH, 0) * share * health, statOf(reg, rec, STAT_FOOD, def.food?.max ?? 0) * share, def.waterPerHour ? statOf(reg, rec, STAT_WATER, 100) : 0, statOf(reg, rec, STAT_OXYGEN, 0), torpor];
   }
 
   private healthScale(rec: EntityRecord): number {

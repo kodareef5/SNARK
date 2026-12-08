@@ -6,6 +6,7 @@ import type { Rng } from "../rng.ts";
 export const STAT_NAMES = ["health", "stamina", "oxygen", "food", "water", "weight", "melee", "speed", "torpidity", "fortitude", "crafting", "temperature"] as const;
 export type StatName = (typeof STAT_NAMES)[number];
 export const STAT_COUNT = STAT_NAMES.length;
+const HEALTH = 0;
 export const COLOR_REGIONS = 6;
 export const POINT_CAP = 255;
 
@@ -26,6 +27,22 @@ export type StatCurve = readonly [base: number, perWild: number, perTamed: numbe
 
 /** The reference game's defaults of `PerLevelStatsMultiplier_DinoTamed`. Every other stat's is 1. */
 export const TAMED_GAIN: Readonly<Partial<Record<StatName, number>>> = { health: 0.2, melee: 0.17 };
+/** The reference game's defaults of `PerLevelStatsMultiplier_DinoTamed_Add` and `_Affinity` (TaM and TmM). Every other stat's is 1. */
+export const TAMED_ADD: Readonly<Partial<Record<StatName, number>>> = { health: 0.14, melee: 0.14 };
+export const TAMED_AFFINITY: Readonly<Partial<Record<StatName, number>>> = { health: 0.44, melee: 0.44 };
+/** What full imprinting adds to a stat, as a share. Stamina, oxygen and the rest take none. */
+export const IMPRINT_GAIN: Readonly<Partial<Record<StatName, number>>> = { health: 0.2, food: 0.2, water: 0.2, weight: 0.2, melee: 0.2, speed: 0.2, torpidity: 0.2 };
+
+/**
+ * A tamed species' terms of the stat formula, by stat, as the registry compiles them: Ta × TaM, Tm × TmM, the imprint
+ * gain, and TBHM, the share of its base health a tame has.
+ */
+export interface TameTerms {
+  readonly add: Float64Array;
+  readonly mult: Float64Array;
+  readonly imprint: Float64Array;
+  readonly health: number;
+}
 
 export class Genome {
   readonly wild = new Uint8Array(STAT_COUNT);
@@ -52,8 +69,17 @@ export function points(g: Genome, stat: number): number {
   return (g.wild[stat]! + g.mutated[stat]!) & 255;
 }
 
-export function statValue(curve: StatCurve, g: Genome, stat: number): number {
-  return curve[0] * (1 + points(g, stat) * curve[1]) * (1 + g.tamed[stat]! * curve[2]);
+/**
+ * ARK's stat formula, V = (B × (1 + P × Iw) × TBHM × (1 + IB × 0.2) + Ta × TaM) × (1 + TE × Tm × TmM) × (1 + Ld × Id).
+ * `tame` is null for a wild body; `te` is its taming effectiveness and `imprint` its imprinting, both 0 to 1.
+ */
+export function statValue(curve: StatCurve, g: Genome, stat: number, tame: TameTerms | null = null, te = 0, imprint = 0): number {
+  let v = curve[0] * (1 + points(g, stat) * curve[1]);
+  if (tame) {
+    if (stat === HEALTH) v *= tame.health;
+    v = (v * (1 + imprint * tame.imprint[stat]!) + tame.add[stat]!) * (1 + te * tame.mult[stat]!);
+  }
+  return v * (1 + g.tamed[stat]! * curve[2]);
 }
 
 /**

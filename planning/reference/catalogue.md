@@ -380,7 +380,6 @@ Each class below has a row and no content, and each field is declared and
 checked and read by nothing. They are filled in when the feature under them is
 built.
 
-- **Taming bonuses in a tame's stats, passive taming, mate boost, unfertilised eggs.** `species.tameBonus`, `species.tamedHealth`.
 - **Loot: supply crates, fishing, quality, item stat clamps, custom recipes.** `loot` (partly built).
 - **Flyers.** `species.grab`, `species.missiles`, `species.structures`.
 - **Small behaviours of things already built.** `damage` (partly built), `game`, `item.description`, `item.folder`, `species.attacks`, `species.saddle`, `species.buffs`, `engram.requires`, `buff.good`, `damage.label`, `damage.torpor`, `damage.trueShare`, `damage.melee`.

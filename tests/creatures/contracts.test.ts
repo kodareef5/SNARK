@@ -315,10 +315,10 @@ test("flight remains exclusive to the pteranodon while the Stego also defends eg
   ]);
 });
 
-test("the class table holds the flyers' fields as stubs, each waiting for its feature but `fly`, which the step reads, and `defendsEgg`, which the egg rule reads, and only a creature may declare them", () => {
+test("flyer fields: stubs wait, read ones and tame bonuses do not, creatures only", () => {
   const s = FIELDS.species;
   expect(["fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth"].map((k) => [k, s[k]!.waits])).toEqual([
-    ["fly", undefined], ["grab", "flyers"], ["defendsEgg", undefined], ["riderWeight", undefined], ["missiles", "flyers"], ["structures", "flyers"], ["tameBonus", "tameBonus"], ["tamedHealth", "tameBonus"],
+    ["fly", undefined], ["grab", "flyers"], ["defendsEgg", undefined], ["riderWeight", undefined], ["missiles", "flyers"], ["structures", "flyers"], ["tameBonus", undefined], ["tamedHealth", undefined],
   ]);
   // A ridden bite's stamina is spent (FL2).
   expect(s.bite!.stubs).toBeUndefined();

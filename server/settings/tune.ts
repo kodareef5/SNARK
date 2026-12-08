@@ -169,10 +169,12 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   // Creatures are the general case. The survivor settings replace the creatures' for survivors, even when left at their defaults.
   const wild = factors(rules, "PerLevelStatsMultiplier_DinoWild", true);
   const tamed = factors(rules, "PerLevelStatsMultiplier_DinoTamed", true);
+  const add = factors(rules, "PerLevelStatsMultiplier_DinoTamed_Add", true);
+  const affinity = factors(rules, "PerLevelStatsMultiplier_DinoTamed_Affinity", true);
   const spent = factors(rules, "PerLevelStatsMultiplier_Player", true);
   const base = factors(rules, "PlayerBaseStatMultipliers", false);
   const some = (o: Record<string, number>): boolean => Object.keys(o).length > 0;
-  const creatures = { ...(some(wild) ? { wild } : {}), ...(some(tamed) ? { tamed } : {}) };
+  const creatures = { ...(some(wild) ? { wild } : {}), ...(some(tamed) ? { tamed } : {}), ...(some(add) ? { add } : {}), ...(some(affinity) ? { affinity } : {}) };
   const people = { ...(some(spent) ? { tamed: spent } : {}), ...(some(base) ? { base } : {}) };
   const thrusterBoost = rules.num("ThrusterBoostCooldown"), thrusterFlip = rules.num("ThrusterFlipCooldown");
   // The jet's numbers, sent only where one differs from the content, so a server at the defaults changes nothing.
@@ -277,7 +279,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     ...(points.length > 0 ? { points: [...points] } : {}),
     stamina,
     ...(own !== stamina ? { staminaOf: { [SURVIVOR]: own } } : {}),
-    ...(some(wild) || some(tamed) ? { gains: creatures } : {}),
+    ...(Object.keys(creatures).length > 0 ? { gains: creatures } : {}),
     ...(some(wild) || some(tamed) || some(spent) || some(base) ? { gainsOf: { [SURVIVOR]: people } } : {}),
     spoil: rules.num("GlobalSpoilingTimeMultiplier"),
     fuel: rules.num("FuelConsumptionIntervalMultiplier"),

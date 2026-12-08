@@ -379,6 +379,8 @@ export class Breeding {
     }
     const rec = records.create(info.species);
     rec.genome = egg.genome;
+    // A bred creature counts as tamed at full effectiveness once claimed, as in ARK.
+    rec.te = 1;
     rec.x = x;
     rec.y = y;
     rec.z = z;

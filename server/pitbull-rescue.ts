@@ -1,6 +1,5 @@
 // A bonded dog's errand belongs to its record. Its body walks each leg and its inventory carries what it takes.
 import { CUE_ROAR, LAYER_EAT } from "../shared/anim/pose.ts";
-import type { SpeciesDef } from "../shared/content/defs.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { SESSION_ALIVE, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { F_AWAKE } from "../shared/sim/entities.ts";
@@ -254,7 +253,7 @@ export class PitbullRescue {
 
   private loadKit(dog: EntityRecord, cache: EntityRecord): number {
     const { items, world } = this.ctx, src = items.inv(cache), dst = items.inv(dog);
-    const limit = statOf(world.reg.defs[dog.kind] as SpeciesDef, dog.genome, STAT_WEIGHT, 0);
+    const limit = statOf(world.reg, dog, STAT_WEIGHT, 0);
     // At full capacity the movement controller roots the dog.
     let left = Math.max(0, limit - 1e-6 - dst.weight(items.table)), moved = 0;
     const hot = Math.min(src.cap, src.bag + HOTBAR_SLOTS);

@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 874 of them: 537 take effect,
-148 wait for a feature that is not built yet, and 189 have no meaning in this
+is listed here, 874 of them: 539 take effect,
+146 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -451,6 +451,8 @@ the admin's settings page may change a setting without a restart.
 | `PerLevelStatsMultiplier_DinoWild[n]` | 1 each | What a creature gains from each level it was born or found with. | yes |
 | `PerLevelStatsMultiplier_DinoTamed[n]` | 1 each; [0] 0.2, [8] 0.17 | What a tamed creature gains from each level its owner gives it. | yes |
 | `PlayerBaseStatMultipliers[n]` | 1 each; [6] 0, [8] 0, [9] 0, [10] 0, [11] 0 | What a new survivor's stats begin at. Those at 0 cannot be raised. | yes |
+| `PerLevelStatsMultiplier_DinoTamed_Add[n]` | 1 each; [0] 0.14, [8] 0.14 | What taming adds to a stat, once. | yes |
+| `PerLevelStatsMultiplier_DinoTamed_Affinity[n]` | 1 each; [0] 0.44, [8] 0.44 | What taming multiplies a stat by, for how well it was done. | yes |
 | `StructureDamageRepairCooldown` | 180 | Seconds after it is damaged before something built may be mended. 0 is at once. | yes |
 | `bDisableFriendlyFire` | False | On a server that is not PvE: nothing of a tribe's own can be harmed by its own, not even by their blasts. *Without it a tribe's own blows, arrows and shots already do its own no harm; only its blasts do. ARK's hosts describe this as the switch for PvP servers and the next as the one for PvE servers.* | yes |
 | `bPvEDisableFriendlyFire` | False | The same on a PvE server. | yes |
@@ -632,7 +634,7 @@ what is built next.
 | `BabyImprintAmountMultiplier` | 1 | Imprinting gained by each want met. Higher is more. | Game.ini |
 | `BabyImprintingStatScaleMultiplier` | 1 | What imprinting adds to stats. 0 is nothing. | Game.ini |
 
-### Taming bonuses in a tame's stats, passive taming, mate boost, unfertilised eggs
+### Passive taming, mate boost, unfertilised eggs, and the clamp on taming effectiveness
 
 | Setting | Default | What it does | Where |
 | --- | --- | --- | --- |
@@ -640,8 +642,6 @@ what is built next.
 | `-UseTameEffectivenessClamp` | not given | Taming effectiveness never above 100%. | Command line |
 | `LayEggIntervalMultiplier` | 1 | Time between eggs laid by a female alone. Higher is longer. | Game.ini |
 | `PassiveTameIntervalMultiplier` | 1 | How often a creature tamed by hand asks to be fed. *The reference does not say which way.* | Game.ini |
-| `PerLevelStatsMultiplier_DinoTamed_Add[n]` | 1 each; [0] 0.14, [8] 0.14 | What taming adds to a stat, once. | Game.ini |
-| `PerLevelStatsMultiplier_DinoTamed_Affinity[n]` | 1 each; [0] 0.44, [8] 0.44 | What taming multiplies a stat by, for how well it was done. | Game.ini |
 
 ### Defences: turrets, spikes, and explosives that are set
 

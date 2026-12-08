@@ -13,7 +13,7 @@ The corresponding [ASA data](https://raw.githubusercontent.com/cadon/ARKStatsExt
 | Health / stamina / oxygen / food / weight / torpor | 650 / 300 / 150 / 6000 / 500 / 500 | Matching bases |
 | Wild gains | .2 / .1 / .1 / .1 / .02 / .06 | Matching curves; torpor counts all wild levels |
 | Raw tame health / melee gain | .27 / .1 | .054 / .017 after existing default multipliers .2 / .17 |
-| Speed tame addition | .964 | Preserved as source metadata; effective tame movement includes it once |
+| Speed tame addition | .964 | The tame's speed stat carries it, so walking and running take it once |
 | Knockout affinity | 6000 + 300 × level | Exact source coefficients |
 | Food base × unconscious multiplier | .005341 × 208.0343 | 1.1111111963 food/s before server multipliers |
 | Taming ineffectiveness / base torpor drain | .1 / .3 per second | Exact source coefficients |
@@ -42,7 +42,7 @@ The seat is [0, 2.59, 1.17] m. Palm targets relative to it are [±.17, .31, .27]
 
 ## Open integration gaps
 
-- `tameBonus` is presently registered as a stub; `server/survival.ts` derives speed ratios from genome curves without adding .964. Source bases and the factor are named separately in content, and effective tame movement is 1.50246/4.132256/2.6514 before domestic level modifiers. A regression checks the actual movement values and fresh genome ratios together to catch double application when the global feature is implemented. Other tame-add/affinity stat bonuses remain unsupported; this registration does not activate them for unrelated species.
+- `tameBonus` is live: a tame's speed stat is 1.964 before domestic levels, so the tamed walking and running bases .765/2.104 give 1.50246/4.132256. Swimming reads the oxygen stat, not speed, so the content folds .964 into the tamed swimming base, 2.6514. A regression checks the movement values and the speed ratio together to catch the addition counted twice.
 - Ground eye1.32 m is unchanged. Measured `swimDepth:1.75` and awake-only `swimEyeHeight:1.95` follow raised lower nostrils at1.96364 m and a trunk-only displaced-volume check; paired `breath_l/r` witnesses are documented in `breath-landmarks.json`. Native tests cover blended water-specific startle/land/recovery poses. KO retains ordinary submersion rules.
 - No ambient spawn-table change is included. The combined native review course supplies deliberate test animals first.
 - Native source/rendered pack equality is re-established for this integration checkpoint. Actual gameplay, rider skin/soles/gear, material/anatomy quality and hurt/death/decay/effects playback remain gates. Cue sources and existing audio names are bound, but their actual audiovisual timing still needs review.

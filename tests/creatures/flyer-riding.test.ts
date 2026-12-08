@@ -8,6 +8,7 @@ import { AnimState, CUE_LAND, CUE_ROLL, CUE_TAKEOFF } from "../../shared/anim/po
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_ROLL, BTN_USE, MF_NO_JUMP, MF_NO_SPRINT, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { STAT_MELEE, statOf } from "../../server/survival.ts";
 import { PROVING_POOL } from "../../shared/world/proving.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -86,13 +87,14 @@ test("in the whole client on a 60 ms link, ARK's keys fly it: mounted on the gro
   app!.key("KeyW", true);
   run(4000);
   expect(ents.y[e]! - ground()).toBeGreaterThan(10);
-  // Level, sprinting: tamed, 1,897.5 units a second.
+  // Level, sprinting: tamed, 1,897.5 units a second times its speed stat, which taming raised to 135%.
   c.pitch = 0;
   app!.key("ShiftLeft", true);
   let fastest = 0;
   run(3000, () => void (fastest = Math.max(fastest, speed())));
   app!.key("ShiftLeft", false);
-  expect(fastest).toBeCloseTo(p.flySpeed * p.flySprintMul, 1);
+  expect(ents.speedQ[e]).toBe(1350);
+  expect(fastest).toBeCloseTo(p.flySpeed * p.flySprintMul * 1.35, 1);
   // X held brakes it to a stop where it is.
   app!.key("KeyX", true);
   run(1000);
@@ -191,7 +193,7 @@ test("a barrel roll does ARK's 50 once to each body it passes, by the damage rul
   run(2000);
   // Its burst carried it over the first, and the whole second of the roll hit it once.
   expect(ents.z[e]!).toBeLessThan(z - 3.5);
-  expect([combat.hits - hits, combat.last.by, combat.last.victim, combat.last.damage]).toEqual([1, rec.pid, a.pid, expect.closeTo(50, 4)]);
+  expect([combat.hits - hits, combat.last.by, combat.last.victim, combat.last.damage]).toEqual([1, rec.pid, a.pid, expect.closeTo(50 * statOf(h.world.reg, rec, STAT_MELEE, 1), 4)]);
   expect([r.health(a) < before[0]! - 45, r.health(b), r.health(me)]).toEqual([true, before[1], before[2]]);
 });
 

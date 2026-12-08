@@ -379,7 +379,7 @@ export class Progression {
    */
   craftingSkill(rec: EntityRecord | null): number {
     const def = rec ? this.world.reg.defs[rec.kind] : null;
-    return def?.type === "species" ? statOf(def, rec!.genome, STAT_CRAFTING, 1) : 1;
+    return def?.type === "species" ? statOf(this.world.reg, rec!, STAT_CRAFTING, 1) : 1;
   }
 
   /**

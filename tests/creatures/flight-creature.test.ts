@@ -121,7 +121,8 @@ test("flyto tames a pteranodon to the admin beside her and sends it where she lo
   const { h, ada, at } = camp({ god: true });
   const pilot = h.pilots[h.sessions.indexOf(ada)]!;
   pilot.yaw = 0;
-  pilot.pitch = -Math.atan2(1.6, 40);
+  // 36 m off, so that where it lands, past the point, is within the whistle's 40 m.
+  pilot.pitch = -Math.atan2(1.6, 36);
   h.run(500);
   const said = h.say(ada, "flyto")[0] ?? "";
   expect(said).toContain("1 flyer sent");

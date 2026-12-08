@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { EntityRecord } from "../../server/records.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { ARK_STATS, MAP_DIFFICULTY, difficultyOf, wildLevel } from "../../server/settings/tune.ts";
-import { STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
+import { STAT_HEALTH, STAT_MELEE, STAT_OXYGEN, STAT_SPEED, STAT_STAMINA, STAT_WEIGHT, statOf } from "../../server/survival.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
 import { Rng } from "../../shared/rng.ts";
 import { STAT_COUNT, STAT_NAMES, TAMED_GAIN, WILD_STATS, breed, rollWild } from "../../shared/sim/genome.ts";
@@ -25,17 +25,17 @@ function rulesOf(server: string[] = [], mode: string[] = []) {
   return made.rules;
 }
 
-/** A wild parasaur, a tamed one and ada, each with ten levels in health, stamina, oxygen, weight and melee. */
-function served(mode: string[] = []) {
+/** A wild creature, a tamed one and ada, each with ten levels in health, stamina, oxygen, weight and melee. */
+function served(mode: string[] = [], species = "parasaur", te = 1) {
   const h = new Harness({}, 1, 60, { dev: true, config: rulesOf([], mode) });
   const ada = h.join("ada");
   h.run(500);
   const me = h.host.records.byPid.get(h.client(ada)!.pid)!;
   const of = (e: number): EntityRecord => h.host.records.byPid.get(h.world.ents.pid[e]!)!;
   const g = flatGround(h, 30, 30);
-  const wild = of(h.host.spawnCreature("core:parasaur", g.x + 8, g.z + 15, 1));
-  const tame = of(h.host.spawnCreature("core:parasaur", g.x + 22, g.z + 15, 1));
-  h.host.taming.give(tame, me, 1);
+  const wild = of(h.host.spawnCreature(`core:${species}`, g.x + 8, g.z + 15, 1));
+  const tame = of(h.host.spawnCreature(`core:${species}`, g.x + 22, g.z + 15, 1));
+  h.host.taming.give(tame, me, te);
   for (const s of [STAT_HEALTH, STAT_STAMINA, STAT_OXYGEN, STAT_WEIGHT, STAT_MELEE]) {
     wild.genome!.wild[s] = 10;
     tame.genome!.tamed[s] = 10;
@@ -43,7 +43,7 @@ function served(mode: string[] = []) {
   }
   for (const r of [wild, tame, me]) h.host.refreshBody(r);
   /** Uses the server's tuned registry. */
-  const stat = (r: EntityRecord, s: number): number => statOf(h.world.reg.defs[r.kind] as SpeciesDef, r.genome, s, 0);
+  const stat = (r: EntityRecord, s: number): number => statOf(h.world.reg, r, s, 0);
   return { h, ada, me, wild, tame, stat };
 }
 
@@ -101,6 +101,28 @@ test("what a level is worth is the server's: a wild creature's, a tamed one's an
   const zero = served(["PerLevelStatsMultiplier_DinoTamed[0]=0"]);
   expect(near(zero.stat(zero.tame, STAT_HEALTH))).toBe(near(200 * (1 + 10 * 0.27)));
   expect(zero.stat(zero.me, STAT_HEALTH)).toBe(plain.stat(plain.me, STAT_HEALTH));
+});
+
+test("taming bonuses follow the _Add and _Affinity settings over ARK's defaults", () => {
+  // A pteranodon tamed at 50%: melee Ta 0.65 and Tm 0.4, speed Ta 0.35, health Ta 0.5 and a tame's base health of 0.9.
+  const plain = served([], "pteranodon", 0.5);
+  const near = (v: number): number => Math.round(v * 1e6) / 1e6;
+  const { stat, tame, wild, h } = plain;
+  expect(near(stat(tame, STAT_MELEE))).toBe(near((1 + 0.65 * 0.14) * (1 + 0.5 * 0.4 * 0.44) * (1 + 10 * 0.01275)));
+  expect(near(stat(tame, STAT_HEALTH))).toBe(near((210 * 0.9 + 0.5 * 0.14) * (1 + 10 * 0.03)));
+  expect([stat(tame, STAT_SPEED), stat(wild, STAT_SPEED), near(stat(wild, STAT_HEALTH))]).toEqual([1.35, 1, 630]);
+  expect(h.world.ents.speedQ[h.host.records.entOf.get(tame.pid)!]).toBe(1350);
+  // Twice ARK's 0.14 and 0.44 in melee (index 8), and 2 in speed (index 9) where ARK's is 1.
+  const tuned = served(["PerLevelStatsMultiplier_DinoTamed_Add[8]=0.28", "PerLevelStatsMultiplier_DinoTamed_Affinity[8]=0.88", "PerLevelStatsMultiplier_DinoTamed_Add[9]=2"], "pteranodon", 0.5);
+  expect(near(tuned.stat(tuned.tame, STAT_MELEE))).toBe(near((1 + 0.65 * 0.28) * (1 + 0.5 * 0.4 * 0.88) * (1 + 10 * 0.01275)));
+  expect([tuned.stat(tuned.tame, STAT_SPEED), near(tuned.stat(tuned.tame, STAT_HEALTH))]).toEqual([1.7, near(stat(tame, STAT_HEALTH))]);
+  expect(tuned.h.world.ents.speedQ[tuned.h.host.records.entOf.get(tuned.tame.pid)!]).toBe(1700);
+  // Her client compiles the same terms from the tuning it was sent.
+  const ptera = id("pteranodon");
+  expect([...tuned.ada.registry.tameTerms[ptera]!.add]).toEqual([...tuned.h.world.reg.tameTerms[ptera]!.add]);
+  expect([...tuned.ada.registry.tameTerms[ptera]!.mult]).toEqual([...tuned.h.world.reg.tameTerms[ptera]!.mult]);
+  plain.h.host.shutdown();
+  tuned.h.host.shutdown();
 });
 
 test("wild levels and mutations go only into stats the species has a curve for", () => {

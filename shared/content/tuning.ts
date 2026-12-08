@@ -37,8 +37,9 @@ export interface Tuning {
   readonly stamina?: number;
   readonly staminaOf?: Readonly<Record<string, number>>;
   /**
-   * Multipliers on a species' stat curves, by stat name: the base, the worth of a wild level, and the worth of a level
-   * given by its owner (or, for a survivor, by itself). `gains` is for every species and `gainsOf` replaces it for one.
+   * Multipliers on a species' stat curves, by stat name: the base, the worth of a wild level, the worth of a level given by
+   * its owner (or, for a survivor, by itself), and its taming bonuses. `gains` is for every species and `gainsOf` replaces
+   * it for one.
    */
   readonly gains?: Gains;
   readonly gainsOf?: Readonly<Record<string, Gains>>;
@@ -282,6 +283,9 @@ export interface Gains {
   readonly base?: Readonly<Record<string, number>>;
   readonly wild?: Readonly<Record<string, number>>;
   readonly tamed?: Readonly<Record<string, number>>;
+  /** Multipliers on a species' taming bonuses, Ta and Tm (SpeciesDef.tameBonus). */
+  readonly add?: Readonly<Record<string, number>>;
+  readonly affinity?: Readonly<Record<string, number>>;
 }
 
 const MULTIPLIERS: readonly (keyof Tuning)[] = ["stack", "stamina", "spoil", "fuel", "nodeHits", "vehicleSpeed", "vehicleGrip", "vehicleSteer"];
@@ -380,16 +384,21 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const gains = record<unknown>(t.gains);
   const gainsOf = record<unknown>(t.gainsOf);
   const burns = record<unknown>(t.burns);
+  const gain = (g: Readonly<Record<string, unknown>>, part: string, stat: string, least: number): number => {
+    const v = record<unknown>(g[part])[stat];
+    return isNumber(v) && v >= least ? v : 1;
+  };
   /** A base multiplier below 1e-6 is ignored, because no body can have a stat base of 0. */
   const curved = (curve: readonly [number, number, number], stat: string, g: Readonly<Record<string, unknown>>): readonly [number, number, number] => {
-    const of = (part: string, least: number): number => {
-      const v = record<unknown>(g[part])[stat];
-      return isNumber(v) && v >= least ? v : 1;
-    };
-    const base = of("base", 1e-6);
-    const wild = of("wild", 0);
-    const tamed = of("tamed", 0);
+    const base = gain(g, "base", stat, 1e-6);
+    const wild = gain(g, "wild", stat, 0);
+    const tamed = gain(g, "tamed", stat, 0);
     return base === 1 && wild === 1 && tamed === 1 ? curve : [curve[0] * base, curve[1] * wild, curve[2] * tamed];
+  };
+  const bonused = (pair: readonly [number, number], stat: string, g: Readonly<Record<string, unknown>>): readonly [number, number] => {
+    const add = gain(g, "add", stat, 0);
+    const affinity = gain(g, "affinity", stat, 0);
+    return add === 1 && affinity === 1 ? pair : [pair[0] * add, pair[1] * affinity];
   };
   const xp = levelTable(t.xp);
   const tameXp = levelTable(t.tameXp);
@@ -501,9 +510,19 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
         }
         if (changed) stats = next as NonNullable<SpeciesDef["stats"]>;
       }
-      if (m === 1 && stats === sp.stats) return sp;
+      let bonus = sp.tameBonus;
+      if (bonus) {
+        const next: Record<string, readonly [number, number]> = {};
+        let changed = false;
+        for (const [stat, pair] of Object.entries(bonus)) {
+          next[stat] = bonused(pair, stat, g);
+          if (next[stat] !== pair) changed = true;
+        }
+        if (changed) bonus = next as NonNullable<SpeciesDef["tameBonus"]>;
+      }
+      if (m === 1 && stats === sp.stats && bonus === sp.tameBonus) return sp;
       const s = sp.stamina ?? STAMINA_DEFAULT;
-      const out: SpeciesDef = { ...sp, ...(stats ? { stats } : {}), ...(m !== 1 ? { stamina: { ...s, sprint: s.sprint * m, jump: s.jump * m } } : {}) };
+      const out: SpeciesDef = { ...sp, ...(stats ? { stats } : {}), ...(bonus ? { tameBonus: bonus } : {}), ...(m !== 1 ? { stamina: { ...s, sprint: s.sprint * m, jump: s.jump * m } } : {}) };
       return out;
     }
     if (d.type === "structure") {

@@ -529,7 +529,7 @@ export class Combat {
     src.type = DMG_MELEE;
     src.quality = 1;
     src.draw = 1;
-    src.attack = statOf(reg.defs[kind] as SpeciesDef, roller.genome, STAT_MELEE, 1);
+    src.attack = statOf(reg, roller, STAT_MELEE, 1);
     src.torporInstant = src.torporOver = src.torporSeconds = 0;
     src.buff = 0;
     src.pierce = 0;
@@ -599,7 +599,7 @@ export class Combat {
   creatureContact(by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: readonly [number, number, number], zone: number, power: number, ongoing = false, base = attack.damage * power): void {
     const world = this.ctx.world, ents = world.ents;
     const src: Source = { by, x: by.x, z: by.z, item: 0, base, type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
-      attack: statOf(world.reg.defs[by.kind] as SpeciesDef, by.genome, STAT_MELEE, 1), torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0 };
+      attack: statOf(world.reg, by, STAT_MELEE, 1), torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0 };
     const e = this.ctx.records.entOf.get(by.pid);
     if (e === undefined) return;
     src.x = ents.x[e]!; src.z = ents.z[e]!;
@@ -617,7 +617,7 @@ export class Combat {
     if (this.fields.table.rows > 0 && this.walled(by, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!, point[0], point[1], point[2])) return;
     this.hitStructure({ by, x: world.ents.x[e]!, z: world.ents.z[e]!, item: 0, base: attack.damage * power,
       type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
-      attack: statOf(world.reg.defs[by.kind] as SpeciesDef, by.genome, STAT_MELEE, 1),
+      attack: statOf(world.reg, by, STAT_MELEE, 1),
       torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0,
     }, ref, point[0], point[1], point[2], 1, true);
   }
@@ -687,7 +687,7 @@ export class Combat {
     src.type = item !== 0 && !butt ? reg.damageType[item]! : DMG_MELEE;
     src.quality = inv && item !== 0 ? (QUALITY_MUL[inv.quality[slot]!] ?? 1) : 1;
     src.draw = 1;
-    src.attack = statOf(reg.defs[kind] as SpeciesDef, rec.genome, STAT_MELEE, 1);
+    src.attack = statOf(reg, rec, STAT_MELEE, 1);
     src.torporInstant = butt ? reg.blowTorpor[item]! : reg.meleeTorpor[item !== 0 ? item : kind]!;
     src.torporOver = src.torporSeconds = 0;
     src.buff = 0;
