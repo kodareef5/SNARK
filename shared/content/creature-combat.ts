@@ -1,5 +1,6 @@
 // Validation of the ground creature contracts, before any controller or contact evaluator sees them.
-import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, CreatureWieldDef, Def, SpeciesDef } from "./defs.ts";
+import type { SwordTiming } from "../anim/wielded.ts";
+import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, CreatureWieldDef, Def, SpeciesDef, WieldCut, WieldCutDef, WieldMoveDef, WieldMoves, WieldMovesDef } from "./defs.ts";
 import { DAMAGE_TYPES } from "../sim/damage.ts";
 
 export function groundActionsOf(d: SpeciesDef): CreatureGroundActions | undefined {
@@ -14,10 +15,21 @@ export interface WieldFacet {
   readonly actions: CreatureGroundActions;
 }
 
+/** A cut as an attack: its ticks and its blow are its timing's, and its socket the grip's. */
+function cutOf(w: CreatureWieldDef, c: WieldCutDef): WieldCut {
+  const t = c.timing;
+  return { ...c, socket: w.socket, ticks: t.frames, lands: t.hit?.[0] ?? 0, through: t.hit?.[1] ?? 0 };
+}
+
+/** With moves, primary is the first cut and secondary the sweep's, so the jaws never bite while they hold the item (usesBite). */
 export function wieldOf(d: SpeciesDef, index: ReadonlyMap<string, number>): WieldFacet | null {
   const w = d.wields?.[0];
   if (!w) return null;
-  return { item: index.get(w.item) ?? 0, def: w, actions: w.ai ? { primary: w.primary, secondary: w.secondary, ai: w.ai } : { primary: w.primary, secondary: w.secondary } };
+  const actions: CreatureGroundActions = { primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) };
+  if (!w.moves) return { item: index.get(w.item) ?? 0, def: w, actions };
+  const { sweep, ...m } = w.moves;
+  const wield: WieldMoves = { ...m, string: m.string.map(c => cutOf(w, c)), ...(sweep ? { sweep: { ...sweep, cut: cutOf(w, sweep.cut) } } : {}) };
+  return { item: index.get(w.item) ?? 0, def: w, actions: { ...actions, primary: wield.string[0]!, secondary: wield.sweep?.cut ?? w.secondary, wield } };
 }
 
 export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): string[] {
@@ -113,7 +125,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
       if (c.rivalry.signalRegion !== undefined) finite("rivalry.signalRegion", c.rivalry.signalRegion, 0, 5, true);
     }
   }
-  if (d.wields !== undefined) wieldFaults(d, defs, errors, attack, ai);
+  if (d.wields !== undefined) wieldFaults(d, defs, errors, attack, ai, finite);
   if (d.camera) {
     finite("camera.height", d.camera.height, 0.1, 16); finite("camera.distance", d.camera.distance, 1, 32);
     if (d.camera.forward !== undefined) finite("camera.forward", d.camera.forward, -16, 16);
@@ -123,10 +135,11 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
 }
 
 /** One wield at most: the pose word says only whether it holds one (HOLD_WIELD in shared/sim/creature-actions.ts). */
-function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], attack: (a: CreatureAttackDef | undefined) => void, ai: (c: CreatureGroundActions) => void): void {
+function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], attack: (a: CreatureAttackDef | undefined) => void, ai: (c: CreatureGroundActions) => void, finite: Finite): void {
   const list = d.wields;
   if (!Array.isArray(list) || list.length > 1) { errors.push(`${d.id}: wields lists at most one item`); return; }
-  if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: wields is for a ground creature`);
+  // A swimmer's and a flyer's poses read the look bits a wielder's word takes (EntityStore.pose).
+  if (d.class !== "creature" || d.fly || d.vehicle || d.aquatic) errors.push(`${d.id}: wields is for a ground creature`);
   if (d.combat?.modes || d.combat?.charge) errors.push(`${d.id}: a creature that wields has no plate modes and no charge`);
   const unit = (name: string, v: readonly number[] | undefined): number[] | null => {
     const ok = Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && Math.hypot(...v) > .5 && Math.hypot(...v) < 2;
@@ -148,5 +161,64 @@ function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], atta
       if (a && a.socket !== w.socket) errors.push(`${d.id}: a wielded attack's socket is the grip's`);
     }
     ai({ primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
+    if (w.moves) movesFaults(d, w, w.moves, errors, attack, finite);
   }
+}
+
+type Finite = (name: string, v: number | undefined, min: number, max: number, whole?: boolean) => void;
+
+/** Sword play: each move's clips and timings in order, and no more than the controller's bits hold (shared/sim/wield.ts). */
+function movesFaults(d: SpeciesDef, w: CreatureWieldDef, m: WieldMovesDef, errors: string[], attack: (a: CreatureAttackDef | undefined) => void, finite: Finite): void {
+  const bad = (what: string): void => { errors.push(`${d.id}: wield moves: ${what}`); };
+  // A move's clips and ticks. One that crosses re-grips by an odd count of half turns, after its blow and by its join.
+  const move = (name: string, v: WieldMoveDef | undefined, crosses = false): SwordTiming | null => {
+    const t = v?.timing, g = t?.regrip;
+    if (!v?.clip || !v.alternateClip || !t) { bad(`${name} needs a clip for each side and its timing`); return null; }
+    finite(`${name} frames`, t.frames, 2, 250, true);
+    if (crosses !== !!t.crosses || crosses !== !!(g && g.turns & 1)) bad(`${name} ${crosses ? "ends" : "must not end"} on the other side`);
+    if (g && !(g.from > (t.hit?.[1] ?? 0) && g.to > g.from && g.to <= (t.join ?? t.frames - 1))) bad(`${name} re-grips after its blow and by its join`);
+    return t;
+  };
+  // A cut's window lies after its blow and before its join. The last cut of a string and a sweep have none.
+  const cut = (name: string, c: WieldCutDef, chains: boolean): void => {
+    const t = move(name, c, true), p = t?.press, join = t?.join;
+    if (!t) return;
+    attack(cutOf(w, c));
+    if (!chains ? p || join !== undefined : !!p !== (join !== undefined)) bad(`${name} has a window and a join, or neither; the last cut none`);
+    else if (p && !(p[0] > (t.hit?.[1] ?? p[0]) && p[1] >= p[0] && join! > p[1] && join! < t.frames)) bad(`${name}'s window lies after its blow and before its join`);
+  };
+  if (!m.rest?.clip || !m.rest.alternateClip) bad("rest needs a clip for each side");
+  const string = Array.isArray(m.string) ? m.string : [];
+  if (string.length < 1 || string.length > 3) bad("string has one to three cuts");
+  string.forEach((c, i) => cut(`cut ${i + 1}`, c, i < string.length - 1));
+  const s = m.sweep;
+  if (s) {
+    cut("sweep", s.cut, false);
+    const full = move("wind", s.wind)?.frames ?? 0, first = move("wound", s.wound)?.glints?.[0] ?? 0;
+    finite("sweep.min", s.min, 1, full, true);
+    if (!(first > 0)) bad("the first glint comes after the wind-up");
+    finite("sweep.glint", s.glint, 1, 250, true);
+    finite("sweep.most", s.most, full + first + 1, 250, true);
+    finite("sweep.look.low", s.look?.low, -90, 90); finite("sweep.look.high", s.look?.high, s.look?.low, 90);
+    for (const lean of [s.lean?.low, s.lean?.high]) { finite("sweep.lean.pelvis", lean?.pelvis, -90, 90); finite("sweep.lean.neck", lean?.neck, -90, 90); }
+    finite("sweep.quick", s.quick, 0, 10); finite("sweep.perfect", s.perfect, 0, 10);
+    const c = s.crescent;
+    if (c) {
+      finite("crescent.at", c.at, 1, (s.cut?.timing?.frames ?? 2) - 1, true); finite("crescent.width", c.width, .1, 32); finite("crescent.radius", c.radius, .01, 8);
+      finite("crescent.speed", c.speed, 1, 100); finite("crescent.reach", c.reach, 1, 64); finite("crescent.damage", c.damage, 0, 1e6);
+      if (c.knockback !== undefined) finite("crescent.knockback", c.knockback, 0, 20);
+      if (!DAMAGE_TYPES.includes(c.type)) bad("crescent damage type is unknown");
+    }
+  }
+  if (m.toss) { move("toss", m.toss, true); finite("toss.stamina", m.toss.stamina, 0, 1e6); }
+  const g = m.guard;
+  if (g) {
+    move("guard", g);
+    finite("guard.min", g.min, 1, 250, true); finite("guard.most", g.most, g.min, 250, true);
+    finite("guard.staminaPerSecond", g.staminaPerSecond, 0, 1e5); finite("guard.staminaPerDamage", g.staminaPerDamage, 0, 1e5);
+    finite("guard.arc", g.arc, 1, 180); finite("guard.through", g.through, 0, 1);
+    if (g.parry) { move("parry", g.parry); finite("parry.ticks", g.parry.ticks, 1, 250, true); finite("parry.cooldown", g.parry.cooldown, 0, 1023, true); }
+  }
+  if (!Array.isArray(m.recover) || m.recover.length !== 4) bad("recover lists lower, recoil, reel and thrown");
+  else for (const r of m.recover) finite("recover.ticks", r?.ticks, 1, 250, true);
 }

@@ -13,6 +13,7 @@ import type { TameParams } from "../../sim/taming.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
+import type { Lean, SwordTiming } from "../../anim/wielded.ts";
 import { creatureCombatFaults, groundActionsOf, wieldOf, type WieldFacet } from "../creature-combat.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
@@ -335,7 +336,96 @@ export interface CreatureGroundActions {
     /** Optional dye region that flushes on a living animal when a qualifying threat is near. */
     readonly signalRegion?: number;
   };
+  /** A wield's moves (CreatureWieldDef.moves). With them shared/sim/wield.ts steps its acts, and `primary` is its first cut. */
+  readonly wield?: WieldMoves;
 }
+
+/** A wielded move's clips, with the blade out its left and out its right at the start, and their timings. */
+export interface WieldMoveDef {
+  readonly clip: string;
+  readonly alternateClip: string;
+  /** Its ticks, its blow, the window a press chains the next cut in and the tick that starts, and its re-grip. */
+  readonly timing: SwordTiming;
+}
+
+/** A cut as content writes it: an attack whose clips, ticks and blow are its move's. Its socket is the grip's. */
+export interface WieldCutDef extends WieldMoveDef, Omit<CreatureAttackDef, "clip" | "alternateClip" | "socket" | "ticks" | "lands" | "through" | "braced" | "bones" | "impale"> {
+  /** Reels a wielder it strikes that is not guarding. */
+  readonly stagger?: boolean;
+  /** Metres a second it throws what it strikes upward. */
+  readonly lift?: number;
+}
+
+/** A cut as the registry keeps it: also the attack the contacts land. */
+export type WieldCut = WieldCutDef & CreatureAttackDef;
+
+/** The wound-up sweep. Secondary is held to wind it up and let go to cut. */
+export interface WieldSweepOf<Cut> {
+  /** The wind-up, then the loop it is held wound in. The loop's glints are the moments a release is perfect. */
+  readonly wind: WieldMoveDef;
+  readonly wound: WieldMoveDef;
+  /** The tick a release may first cut. Before the wind-up's end it is a quick sweep. */
+  readonly min: number;
+  /** Ticks a glint lasts, and the tick the wind-up lets go by itself. */
+  readonly glint: number;
+  readonly most: number;
+  readonly cut: Cut;
+  /** Degrees of look above which it cuts high and below which it cuts low, and the lean of each (sweepTilt). */
+  readonly look: { readonly high: number; readonly low: number };
+  readonly lean: { readonly high: Lean; readonly low: Lean };
+  /** What a quick sweep's damage and a perfect one's are multiplied by. The wait before the next is the cut's cooldown. */
+  readonly quick: number;
+  readonly perfect: number;
+  /** The arc of energy a perfect sweep throws. */
+  readonly crescent?: {
+    /** The tick of the sweep it leaves on. */
+    readonly at: number;
+    /** Metres wide, the radius of each of its spheres, metres a second and metres it flies. */
+    readonly width: number;
+    readonly radius: number;
+    readonly speed: number;
+    readonly reach: number;
+    readonly damage: number;
+    readonly type: DamageType;
+    readonly knockback?: number;
+  };
+}
+
+/** What ACT_COOL's step says: the blade lowered, a clash's recoil, reeling from a heavy blow, thrown by a parry. */
+export interface WieldRecoveryDef {
+  readonly ticks: number;
+  readonly clip?: string;
+  readonly alternateClip?: string;
+}
+
+/** The moves of sword play (planning/workstreams/greatsword.md). Every cut carries the blade to the other side. */
+export interface WieldMovesOf<Cut> {
+  /** The clips it rests in, blade out each side. */
+  readonly rest: { readonly clip: string; readonly alternateClip: string };
+  /** One to three cuts on primary. The last is the finisher: nothing chains from it. */
+  readonly string: readonly Cut[];
+  readonly sweep?: WieldSweepOf<Cut>;
+  /** Reload throws the sword up and catches it blade out the other side. */
+  readonly toss?: WieldMoveDef & { readonly stamina: number };
+  /** Crouch holds the blade across the front. */
+  readonly guard?: WieldMoveDef & {
+    /** The least and the most ticks it is held. */
+    readonly min: number;
+    readonly most: number;
+    readonly staminaPerSecond: number;
+    /** Stamina for each point of damage it stops. */
+    readonly staminaPerDamage: number;
+    /** Degrees to each side of its facing it blocks from, and the share of a blocked blow that gets through. */
+    readonly arc: number;
+    readonly through: number;
+    /** A blade that lands within `ticks` of the guard's start is parried. `cooldown` ticks pass before the next. */
+    readonly parry?: WieldMoveDef & { readonly ticks: number; readonly cooldown: number };
+  };
+  /** By ACT_COOL's step (shared/sim/wield.ts RECOVER_): lower, recoil, reel, thrown. */
+  readonly recover: readonly [WieldRecoveryDef, WieldRecoveryDef, WieldRecoveryDef, WieldRecoveryDef];
+}
+export type WieldMovesDef = WieldMovesOf<WieldCutDef>;
+export type WieldMoves = WieldMovesOf<WieldCut>;
 
 /**
  * A heavy item (ItemDef.heavy) a creature lifts by its grip and fights with. While it holds one, its primary and secondary
@@ -354,6 +444,8 @@ export interface CreatureWieldDef {
   readonly primary: CreatureAttackDef;
   readonly secondary: CreatureAttackDef;
   readonly ai?: CreatureGroundActions["ai"];
+  /** Sword play. With it primary is the string's cuts and `primary` is not read; `secondary` is read only without a sweep. */
+  readonly moves?: WieldMovesDef;
 }
 
 /** A species' own flight (SpeciesDef.fly), compiled into the flight fields of its MoveParams (shared/sim/character.ts). */

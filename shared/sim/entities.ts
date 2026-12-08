@@ -8,6 +8,8 @@ import { HANDLE_GEN_MASK, HANDLE_INDEX_MASK, NULL_HANDLE, handleGen, handleIndex
 import { AnimState, CUE_DEAD, CUE_JET, sportCue, turnSteps } from "../anim/pose.ts";
 import { TAU } from "../math/scalar.ts";
 import { MODE_SWIM, MODE_WALK, STAMINA_UNITS, glidePhase, type Body, type MoveParams } from "./character.ts";
+import { HOLD_WIELD } from "./creature-actions.ts";
+import { wieldBits } from "./wield.ts";
 import { WARDROBE_SLOTS } from "./items.ts";
 import { HAIR_TICK, NO_CLOCK } from "../people/hair.ts";
 
@@ -153,6 +155,8 @@ export class EntityStore {
   /** By kind, carriageRate: how far a body that does not strafe turns a tick at most, 0 for one that strafes. */
   private readonly turning: ArrayLike<number>;
   private readonly aquatic: ArrayLike<boolean>;
+  /** By kind, set for one whose wield has moves (Registry.wield): its pose carries the wield word. */
+  private readonly wielding: ArrayLike<boolean>;
 
   /** Persistent id, or 0 for entities that are never saved. */
   pid: Float64Array;
@@ -275,9 +279,9 @@ export class EntityStore {
 
   /**
    * It starts with room for `cap` and may grow to `max`. With no `max` it never grows. `vehicular` is set for each kind that
-   * is a vehicle (Registry.vehicle), and `turning` is each kind's carriageRate.
+   * is a vehicle (Registry.vehicle), `turning` is each kind's carriageRate, and `wielding` is set where its wield has moves.
    */
-  constructor(dims: MapDims, cap: number, max = cap, vehicular: ArrayLike<unknown> = [], turning: ArrayLike<number> = [], aquatic: ArrayLike<boolean> = []) {
+  constructor(dims: MapDims, cap: number, max = cap, vehicular: ArrayLike<unknown> = [], turning: ArrayLike<number> = [], aquatic: ArrayLike<boolean> = [], wielding: ArrayLike<boolean> = []) {
     if (max > ENTITY_LIMIT) throw new Error("entity capacity exceeds handle index range");
     if (cap < 1 || cap > max) throw new Error("an entity store starts with at least one slot and no more than its limit");
     this.dims = dims;
@@ -286,7 +290,8 @@ export class EntityStore {
     this.vehicular = vehicular;
     this.turning = turning;
     this.aquatic = aquatic;
-    this.gen = new Uint16Array(cap).fill(1);
+    this.wielding = wielding;
+    this.gen =new Uint16Array(cap).fill(1);
     this.died = new Uint16Array(cap);
     this.flags = new Uint8Array(cap);
     this.kind = new Uint16Array(cap);
@@ -809,6 +814,8 @@ export class EntityStore {
     const aquatic = this.aquatic[this.kind[i]!];
     const pitch = aquatic && posed.mode !== MODE_SWIM ? this.tilt[i]! : this.pitch[i]!;
     posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, pitch * TAU / 65536, this.vy[i]!, aquatic, this.tilt[i]!);
+    // A wielder with moves sends its blade's side, cut, height and perfect in the look bits, and no look.
+    if (this.hold[i] === HOLD_WIELD && this.wielding[this.kind[i]!]) posed.pitch = wieldBits(this.creatureSide[i]!, this.creaturePower[i]!);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
     posed.setJet(this.jetThrust[i]!, this.jetGear[i]!);

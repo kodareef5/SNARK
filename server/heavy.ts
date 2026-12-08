@@ -483,8 +483,7 @@ export class Heavy {
     ents.cue[e] = ents.cue[e]! | CUE_HELD;
     world.history.cued(e);
     // A bite under way stops: its attacks are the wield's from here.
-    ents.act[body] = ACT_NONE;
-    ents.actTicks[body] = 0;
+    this.still(body);
     ents.hold[body] = HOLD_WIELD;
     ents.pose(body, world.tick);
     this.carry(hold, world.tick, false);
@@ -551,9 +550,17 @@ export class Heavy {
     if (fall && this.whole(hold)) this.carry(hold, this.ctx.world.tick, true);
     if (ents.hold[body] !== HOLD_WIELD) return;
     ents.hold[body] = 0;
+    this.still(body);
+    ents.pose(body, this.ctx.world.tick);
+  }
+
+  /** Stops creature `body`'s act. Its side and power are the blade's while it wields and its own otherwise, so both start at none. */
+  private still(body: number): void {
+    const ents = this.ctx.world.ents;
     ents.act[body] = ACT_NONE;
     ents.actTicks[body] = 0;
-    ents.pose(body, this.ctx.world.tick);
+    ents.creatureSide[body] = 0;
+    ents.creaturePower[body] = 0;
   }
 
   /** Per creature kind, the held item in its model space in its held idle; null where it wields nothing or has no rig. */
