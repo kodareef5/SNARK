@@ -16,6 +16,7 @@ import { GROUND_BUILT, GROUND_GRASS, GROUND_SAND, GROUND_WATER, groundAt } from 
 import type { AppFrame } from "./frame.ts";
 import type { Impacts } from "./impacts-late.ts";
 import { STRIDE } from "./stride.ts";
+import { WIELD } from "./wield-hooks.ts";
 
 const RUN = 3.5, RANGE = 35, MOTION_MS = 100, PUFFS = 8;
 
@@ -55,9 +56,11 @@ export class ContactDetails {
       const length = Math.hypot(dx, dy, dz) || 1;
       impacts.melee(e.struck, e.x, e.y, e.z, dx / length, dy / length, dz / length, f.sceneMs, true);
     }
+    WIELD.impacts = impacts;
     for (let i = 0; i < s.impacts.length; i++) {
       const h = s.impacts[i]!;
-      if (h.x === undefined) continue;
+      // A wielded blade's blow is thrown by its own code, as the blade is drawn to land.
+      if (h.x === undefined || WIELD.taken?.has(h)) continue;
       let x = f.bx, y = f.by, z = f.bz;
       if (h.id !== me || h.generation !== handleGen(s.ownHandle)) {
         let j = 0;

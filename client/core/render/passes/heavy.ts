@@ -14,6 +14,7 @@ import { HOLD_WIELD } from "../../../../shared/sim/creature-actions.ts";
 import { dragRest, dragSocket, groundPitch, heavyFrame, heldIn, heldOf, heldWorld, pitched } from "../../../../shared/sim/heavy.ts";
 import type { Assets } from "../../assets/assets.ts";
 import type { Characters } from "../characters.ts";
+import type { WieldShow } from "../../wield-late.ts";
 import { BONE_FLOATS, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 
@@ -79,6 +80,8 @@ export class HeavyPass implements Pass {
   readonly stats = { stale: 0, fellBack: 0, coarse: 0 };
   private readonly drags = new Map<number, Drag>();
   private frames = 0;
+  /** What shows a wielder's blows (wield-late.ts), told each sword drawn in a wielder's jaws; null draws them plain. */
+  show: WieldShow | null = null;
 
   constructor(reg: Registry, assets: Assets, characters: Characters) {
     this.reg = reg;
@@ -103,6 +106,12 @@ export class HeavyPass implements Pass {
   }
 
   draw(f: Frame): void {
+    this.show?.begin(f);
+    this.swords(f);
+    this.show?.end();
+  }
+
+  private swords(f: Frame): void {
     this.drawn = 0;
     this.lifted = 0;
     this.dragged = 0;
@@ -187,7 +196,7 @@ export class HeavyPass implements Pass {
     const r = f.remote!;
     if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
     const holder = r.seat[i]! - 1;
-    let kind = -1, hold = 0;
+    let kind = -1, hold = 0, row = -1;
     if (f.own && f.own.id === holder) {
       kind = f.own.kind;
       hold = f.own.state.action >>> 3;
@@ -196,6 +205,7 @@ export class HeavyPass implements Pass {
         if (r.id[j] !== holder) continue;
         kind = r.kind[j]!;
         hold = (r.anim[j]! >>> (ANIM_ACTION_SHIFT + 3)) & 7;
+        row = j;
         break;
       }
     }
@@ -203,11 +213,17 @@ export class HeavyPass implements Pass {
     const anim = wield?.item === item ? this.characters.creature(kind) : null;
     const h = anim && wield ? heldOf(anim, wield.def) : null;
     const solved = h ? this.characters.drawnPlace(holder, kind, this.place) : null;
-    if (!h || !solved) return false;
+    if (!anim || !wield || !h || !solved) return false;
     const at = this.place;
     if (this.characters.drawnAge(holder) > 0) this.stats.stale++;
     heldIn(solved, h, this.held);
     heldWorld(this.held, at[4]!, at[0]!, at[1]!, at[2]!, at[3]!, this.held);
+    const blade = this.facets[item]?.blade;
+    if (this.show && blade) {
+      // The blow its holder is drawn in, by the state and the tick that body is posed by.
+      if (row >= 0) r.pose(this.st, row);
+      this.show.drawn(f, holder, anim, wield, h, blade, row >= 0 ? this.st : f.own!.state, row >= 0 ? r.tick : f.own!.tick, row < 0, solved, this.held, at);
+    }
     return true;
   }
 

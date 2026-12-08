@@ -43,6 +43,7 @@ import { ZONE_NONE } from "../../../shared/anim/human.ts";
 import { EVENT_HIT } from "../../../shared/net/protocol.ts";
 import type { SupplyList } from "../../../shared/sim/supply.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
+import { WIELD } from "../wield-hooks.ts";
 
 interface Pending {
   sound: number;
@@ -343,6 +344,7 @@ export class Sounds {
     this.orbs.update(view?.orbs, ear.x, ear.y, ear.z, (id, key, x, y, z, level, on) => this.loop(id, this.orb, key, x, y, z, level, on, false));
     this.fields.update(view?.fields, ear.x, ear.y, ear.z, this.shield, this.hear, this.shieldLoop);
     for (let i = 0; i < this.producers.length; i++) this.producers[i]!.update(this.ear, this.ownerOf, this.hear, this.airLoop);
+    WIELD.hearing?.update(this.ear, this.ownerOf, this.hear, this.airLoop);
     this.actions.nowMs = nowMs;
     this.build.update(ear.x, ear.y, ear.z, this.hear, (id, owner, key, x, y, z, on) => this.loop(1000 + id, owner < 0 ? this.ui : owner, key, x, y, z, 1, on, false), view?.lit ?? null);
     for (const a of this.asked) {
