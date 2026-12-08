@@ -1,5 +1,6 @@
-import { BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_USE, DETAILS, EMPTY, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, found, storedSlot, type TameView } from "./inventory-pages.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { SORTS } from "./stack-tools.ts";
 import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
 import { characterDock } from "./bag-dock.ts";
 import { panelBox } from "./panel-layout.ts";
@@ -171,6 +172,7 @@ export class InventoryScreen implements Screen {
   constructor(open = false, visit = new ContainerVisit()) {
     this.open = open;
     this.visit = visit;
+    this.scope.bag = this.pack;
   }
 
   isOpen(): boolean {
@@ -231,6 +233,7 @@ export class InventoryScreen implements Screen {
   text(key: number, value: string): boolean {
     if (!this.open) return false;
     if (key === PACK_SEARCH) this.pack.filter = value;
+    else if (key === BOX_SEARCH && this.scope.side === BOX_SELF) this.pack.filter = value;
     else if (key === BOX_SEARCH) this.scope.filter = value;
     else if (key === SHEET_BAG + SHEET_NAME_INPUT && this.typed !== null) this.typed = fitBytes(value, MAX_NAME_BYTES);
     else return false;
@@ -338,9 +341,10 @@ export class InventoryScreen implements Screen {
     }
     const box = this.visit.visible(c.session.open);
     if (kind === 0 && button === 0 && box && !this.card.depth) {
-      if (key === SOURCE || key === BAG || key === DETAILS) {
-        this.scope.side = key === BAG ? BOX_SELF : BOX_OPEN;
+      if (key === SOURCE || key === BAG || key === DETAILS || key === GEAR) {
+        this.scope.side = key === BAG || key === GEAR ? BOX_SELF : BOX_OPEN;
         this.scope.details = key === DETAILS;
+        this.scope.gear = key === GEAR;
         return true;
       }
       if (key === BOX_SEARCH) {
@@ -348,10 +352,14 @@ export class InventoryScreen implements Screen {
         c.focusTo(key);
         return true;
       }
-      if (key === BOX_ALL) {
-        const term = this.scope.filter.toLowerCase().trim(), reg = c.registry;
-        this.taking.begin(c.session, (slot) => !reg || found(reg, box.inventory.item[slot]!, term));
-        this.held = -1;
+      const self = this.scope.side === BOX_SELF;
+      if (key === BOX_SORT) {
+        if (self) this.pack.sort = (this.pack.sort + 1) % SORTS.length;
+        else this.scope.sort = (this.scope.sort + 1) % SORTS.length;
+        return true;
+      }
+      if (key === BOX_ALL && c.registry) {
+        this.moveAll(c.session, self ? BOX_SELF : BOX_OPEN, this.scope.listed(c.registry, self ? c.session.inventory! : box.inventory, self));
         return true;
       }
       if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
@@ -375,6 +383,14 @@ export class InventoryScreen implements Screen {
       if (kind === 0 && button === 0) {
         if (key === PACK_STORE) {
           if (this.pack.valid(c.session)) this.across(BOX_SELF, this.pack.selected, c.session);
+          return true;
+        }
+        if (key === PACK_SORT) {
+          this.pack.sort = (this.pack.sort + 1) % SORTS.length;
+          return true;
+        }
+        if (key === PACK_STORE_ALL) {
+          if (box && !box.takeOnly && c.registry) this.moveAll(c.session, BOX_SELF, this.pack.listed(c.session, c.registry));
           return true;
         }
         this.pack.editing = key === PACK_SEARCH;
@@ -837,6 +853,18 @@ export class InventoryScreen implements Screen {
     this.held = -1;
   }
 
+  /**
+   * Take all, `from` BOX_OPEN, or Store all, BOX_SELF: the stacks in `slots`, asked for as Take all's are. The search
+   * that found them is cleared, as ARK clears it.
+   */
+  private moveAll(session: ClientSession, from: number, slots: readonly number[]): void {
+    const listed = new Set(slots);
+    this.taking.begin(session, (slot) => listed.has(slot), from);
+    this.held = -1;
+    if (from === BOX_SELF) this.pack.filter = "";
+    else this.scope.filter = "";
+  }
+
   /** Uses what is in `slot` of `box`, as its action button says (useLabel): a right click, or the button itself. */
   private use(box: number, slot: number, inv: Inventory, session: ClientSession): void {
     const reg = this.registry, item = inv.item[slot]!;
@@ -1103,7 +1131,9 @@ export class InventoryScreen implements Screen {
       const gear = mid ? null : (x: number, y: number, w: number) => this.gearBody(f, session, reg, x, y, w);
       if (cols) this.pack.draw(f, session, reg, this.touch, this.drops, cols.pack, container.takeOnly ? 0 : 1, this.mouse, gear, !!tame?.owned);
       const view = tame ? this.tameView(f, session, reg, tame, cols) : mid ? this.survivorView(f, session, reg, cols!) : null;
-      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, palette, this.drops, cols?.side ?? 0, view);
+      // One column has a Gear tab of its own, where a press on a worn slot takes the piece off.
+      const wear = !cols && own.armor >= 0 ? gear : null;
+      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, palette, this.drops, cols?.side ?? 0, view, wear);
       if (mid) this.wornDrops(f, session, SHEET_BAG, ON_MID);
       if (tame) this.saddleDrop(f, tame, view?.mid ? ON_MID : this.beside ? ON_SIDE : ON_MAIN);
       this.finishDrops(f, session, reg);

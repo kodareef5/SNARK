@@ -11,6 +11,7 @@ import { itemLabel, kilograms } from "./item-words.ts";
 import { fitText, K_BUTTON, K_INPUT, K_PANEL, lineHeight, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { qualityClass } from "./stat-sheet.ts";
+import { SORTS, SORT_SLOT, sortSlots, tileBar } from "./stack-tools.ts";
 import { S_HUD_CAPTION, S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
 
 export const PACK_KEYS = 10000000;
@@ -22,6 +23,10 @@ export const PACK_STORE = PACK_KEYS+5;
 /** A dragged stack's picture under the pointer, and the inspector buttons' keys, written under them, from PACK_BADGE. */
 export const PACK_GHOST = PACK_KEYS+3100, PACK_BADGE = PACK_KEYS+2000;
 export const PACK_ARRANGE = PACK_KEYS+16;
+/** The sort the bag's tiles are listed by, and with a box open Store all: the stacks the search finds, into the box. */
+export const PACK_SORT = PACK_KEYS+17, PACK_STORE_ALL = PACK_KEYS+18;
+/** Each slot's freshness or wear bar at the foot of its tile, by slot. */
+export const PACK_BAR = PACK_KEYS+2400;
 /** Each slot's stack weight on its tile, by slot, in the second half of the pack's keys (inventory.ts bands). */
 export const PACK_WEIGHT = PACK_KEYS+1600;
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -32,6 +37,8 @@ export class SurvivorPack {
   editing = false;
   arranging = false;
   selected = -1;
+  /** The sort the tiles are listed by (SORTS). It is kept when the screen shuts. */
+  sort = SORT_SLOT;
   private identity = 0;
 
   reset(): void {
@@ -67,6 +74,20 @@ export class SurvivorPack {
     }
   }
 
+  /** The slots the grid lists: the bag or the hotbar, those the search finds, in the sort's order. */
+  listed(s: ClientSession, reg: Registry): number[] {
+    const inv = s.inventory!, belt = this.tab === PACK_BELT;
+    const from = belt ? inv.hotbar : 0, end = belt ? from+HOTBAR_SLOTS : inv.bag;
+    const slots: number[] = [];
+    const term = this.filter.toLowerCase().trim();
+    for (let i = Math.max(0,from); i < end; i++) {
+      const item = inv.item[i]!;
+      if (this.arranging || (item && (!term || itemLabel(reg,item).toLowerCase().includes(term)))) slots.push(i);
+    }
+    // Choosing where a stack goes lists the slots as they lie.
+    return this.arranging ? slots : sortSlots(reg, inv, slots, this.sort);
+  }
+
   /**
    * `width` is the panel's in CSS pixels. `store` is -1 with no box open beside the pack, else whether the chosen stack
    * may go into it. `keys` shows each inspector button's key. The cards and the panel go into `map` for a drag. `gear`,
@@ -82,16 +103,11 @@ export class SurvivorPack {
     if (this.tab === PACK_GEAR && !gear) this.tab = PACK_BAG;
     if (this.tab === PACK_GEAR) return this.drawGear(f, s, reg, touch, map, x, y, w, u, gear!, start);
     const belt = this.tab === PACK_BELT;
-    const from = belt ? inv.hotbar : 0, end = belt ? from+HOTBAR_SLOTS : inv.bag;
-    const slots: number[] = [];
     const term = this.filter.toLowerCase().trim();
-    for (let i = Math.max(0,from); i < end; i++) {
-      const item = inv.item[i]!;
-      if (this.arranging || (item && (!term || itemLabel(reg,item).toLowerCase().includes(term)))) slots.push(i);
-    }
+    const slots = this.listed(s, reg);
     if (!slots.includes(this.selected) || !this.valid(s)) this.pick(slots[0] ?? -1,s);
     const item = this.identity;
-    const header = 118*u, pad = 14*u, gap = 5*u, cols = 3;
+    const header = 167*u, pad = 14*u, gap = 5*u, cols = 3;
     const gridW = compact ? w-pad*2 : w*.63-pad;
     const cellW = (gridW-gap*(cols-1))/cols, cellH = 99*u;
     const gy = y+header+pad;
@@ -101,7 +117,7 @@ export class SurvivorPack {
     const inspectorH = compact ? 82*u+rowsH+5*u : Math.max(339*u, 224*u+rowsH);
     const contentH = Math.max((compact && item ? inspectorH+gap : 0) + Math.max(1,Math.ceil(slots.length/cols))*(cellH+gap),compact ? 0 : inspectorH);
     const bottom = gy+contentH+pad;
-    this.head(f,s,reg,x,y,w,u,!!gear,bottom);
+    this.head(f,s,reg,x,y,w,u,!!gear,bottom,store);
     slots.forEach((slot,i)=>{
       const id=inv.item[slot]!, name=id ? titleCase(itemLabel(reg,id)) : "Empty slot", row=Math.floor(i/cols);
       const cx=x+pad+(i%cols)*(cellW+gap), cy=gy+row*(cellH+gap)+(compact && row>selectedRow ? inspectorH+gap : 0);
@@ -130,6 +146,7 @@ export class SurvivorPack {
       const kg = kilograms(reg.weight[id]!*inv.count[slot]!)+" kg", kgW = (kg.length*7.5+4)*u;
       panelWords(f,PACK_WEIGHT+slot,cx+cellW-6*u-kgW,cy+cellH-24*u,kgW,kg,"muted");
       panelWords(f,PACK_KEYS+80+slot,cx+6*u,cy+cellH-24*u,cellW-16*u-kgW,fitText(name,cellW-16*u-kgW,S_LABEL));
+      tileBar(f,PACK_BAR+slot,cx+6*u,cy+cellH-5*u,cellW-12*u,reg,inv,slot,s.serverTick);
     });
     if (!slots.length) panelWords(f,PACK_KEYS+11,x+pad,gy+10*u,gridW,term ? "No matching items" : belt ? "Hotbar empty" : "Bag empty");
     if (item) {
@@ -163,9 +180,12 @@ export class SurvivorPack {
     finishPanel(f,"bag","Survivor pack",start,bottom,touch);
   }
 
-  /** The pack's header from `y`: its name, the carried weight, the tabs and the search; then its body's field to `bottom`. */
-  private head(f: UiFrame, s: ClientSession, reg: Registry, x: number, y: number, w: number, u: number, gear: boolean, bottom: number): void {
-    const inv = s.inventory!, header = 118*u, pad = 14*u, gap = 5*u;
+  /**
+   * The pack's header from `y`: its name, the carried weight, the tabs and the search, then the sort and, with a box open
+   * (`store` not -1), Store all; then its body's field to `bottom`.
+   */
+  private head(f: UiFrame, s: ClientSession, reg: Registry, x: number, y: number, w: number, u: number, gear: boolean, bottom: number, store = -1): void {
+    const inv = s.inventory!, header = (this.tab === PACK_GEAR ? 118 : 167)*u, pad = 14*u, gap = 5*u;
     panelField(f,PACK_KEYS+6,x,y,w,header,true);
     panelField(f,PACK_KEYS+7,x,y+header,w,bottom-y-header);
     panelWords(f,PACK_KEYS+8,x+pad,y+3*u,w*.54,this.arranging ? "CHOOSE A DESTINATION SLOT" : "PERSONAL INVENTORY","muted");
@@ -183,6 +203,13 @@ export class SurvivorPack {
     if (this.tab === PACK_GEAR) return;
     const search = f.add(PACK_SEARCH,K_INPUT,searchX,tabY,x+w-pad-searchX,44*u,S_INPUT);
     search.panelClass="panel-search"; search.label="Find an item"; search.text=this.filter; search.interactive=true;
+    const rowY = tabY+49*u, sortW = Math.min(170*u, (w-2*pad-gap)/2);
+    const sort = panelButton(f,PACK_SORT,x+pad,rowY,sortW,44*u,"Sort: "+SORTS[this.sort]);
+    sort.label = "Sorted by "+SORTS[this.sort]!.toLowerCase()+": press for the next sort";
+    if (store < 0 || this.arranging) return;
+    const any = this.listed(s,reg).some(slot => inv.item[slot] !== 0);
+    const all = panelButton(f,PACK_STORE_ALL,x+w-pad-sortW,rowY,sortW,44*u,"Store all",store > 0 && any);
+    all.label = this.filter.trim() ? "Store every stack found in the box" : "Store every stack in the box";
   }
 
   /** The Gear tab: the header, then the worn gear `gear` draws, which a box's stack may be dragged onto. */

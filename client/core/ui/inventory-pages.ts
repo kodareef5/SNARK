@@ -1,6 +1,6 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_OPEN, BOX_SELF } from "../../../shared/net/protocol.ts";
-import { FLAG_BLUEPRINT, FLAG_ON } from "../../../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, FLAG_ON, type Inventory } from "../../../shared/sim/items.ts";
 import type { ClientSession } from "../session.ts";
 import { itemLabel, kilograms } from "./item-words.ts";
 import { K_INPUT, type UiFrame } from "./nodes.ts";
@@ -10,7 +10,6 @@ import { KEY_STATION_VIEW } from "./station.ts";
 import {
   KEY_INV_HALF,
   KEY_INV_USE,
-  KEY_OPEN_TAKE_ALL,
   KEY_VEHICLE_FLIP,
   KEY_VEHICLE_PULL,
   KEY_VEHICLE_RECOVER,
@@ -20,11 +19,14 @@ import {
 import { ON_MAIN, ON_SIDE, type DropMap } from "./drop-map.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 import { SHEET_BAG, qualityClass, sheetBody, sheetHead, sheetPage, type Sheet } from "./stat-sheet.ts";
+import { SORTS, SORT_SLOT, sortSlots, tileBar } from "./stack-tools.ts";
 
 export const STORED = 12700000,
   CARRIED = 13000000,
   STORE_KEYS = 13300000;
-export const STORE_END = STORE_KEYS + 1000;
+/** A tile's freshness or wear bar: from STORE_BAR, the box's by slot, then the bag's from STORE_BAR + 4096. */
+export const STORE_BAR = STORE_KEYS + 1000;
+export const STORE_END = STORE_BAR + 8192;
 export const TRANSFER = STORE_KEYS + 1,
   SOURCE = STORE_KEYS + 2,
   BAG = STORE_KEYS + 3,
@@ -33,9 +35,14 @@ export const EMPTY = STORE_KEYS + 7;
 /** Beside the pack, the box's own Half stack and Fit saddle / Feed dose: the pack has Split and Use on the old keys. */
 export const BOX_HALF = STORE_KEYS + 8,
   BOX_USE = STORE_KEYS + 9;
-/** A tame's contents: the field that finds a stack by name, and Transfer all, which takes what it finds into the bag. */
+/**
+ * Over the side shown: the field that finds a stack by name; Take all, which takes what it finds into the bag, or on the
+ * bag's side Store all; and the sort. GEAR is the worn gear's tab where one column shows.
+ */
 export const BOX_SEARCH = STORE_KEYS + 15,
-  BOX_ALL = STORE_KEYS + 16;
+  BOX_ALL = STORE_KEYS + 16,
+  BOX_SORT = STORE_KEYS + 17,
+  GEAR = STORE_KEYS + 18;
 const readable = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export interface Service {
@@ -67,8 +74,14 @@ export class InventoryPages {
   side = BOX_OPEN;
   details = true;
   empty = false;
-  /** What the tame's search field holds. */
+  /** Where one column shows, the worn gear in place of the bag. */
+  gear = false;
+  /** What the box's search field holds. */
   filter = "";
+  /** The box's sort (SORTS), kept from box to box. */
+  sort = SORT_SLOT;
+  /** The bag's search and sort, which are the pack's (survivor-pack.ts). */
+  bag: { filter: string; sort: number } = { filter: "", sort: SORT_SLOT };
   private visit: object | null = null;
 
   bind(source: object | null): void {
@@ -76,8 +89,16 @@ export class InventoryPages {
     this.visit = source;
     this.side = BOX_OPEN;
     this.details = true;
-    this.empty = false;
+    this.empty = this.gear = false;
     this.filter = "";
+  }
+
+  /** The bag slots of `inv`, the bag's with `self`, that its side's search finds, in its sort's order; with `empties` the empty ones too. */
+  listed(reg: Registry, inv: Inventory, self: boolean, empties = false): number[] {
+    const term = (self ? this.bag.filter : this.filter).toLowerCase().trim();
+    const slots: number[] = [];
+    for (let slot = 0; slot < inv.bag; slot++) if (inv.item[slot] ? found(reg, inv.item[slot]!, term) : empties && !term) slots.push(slot);
+    return sortSlots(reg, inv, slots, self ? this.bag.sort : this.sort);
   }
 
   draw(
@@ -95,6 +116,7 @@ export class InventoryPages {
     map: DropMap | null = null,
     beside = 0,
     tame: TameView | null = null,
+    gear: ((x: number, y: number, w: number) => number) | null = null,
   ): void {
     void palette;
     const source = s.open!,
@@ -105,6 +127,7 @@ export class InventoryPages {
     this.bind(source);
     // Beside the pack (`beside` is this panel's width), the box shows its own contents alone.
     if (beside) this.side = BOX_OPEN;
+    if (beside || !gear || this.side !== BOX_SELF) this.gear = false;
     const on = beside ? ON_SIDE : ON_MAIN;
     const creature = !!subject && !!tame && !service && !board,
       vehicle = !!service || !!board;
@@ -139,27 +162,30 @@ export class InventoryPages {
       field = panelField(f, STORE_KEYS + 11, x, head, w, 1);
       cy = head;
       if (!beside) {
-        // One column: the tame and the bag take turns in it.
-        const bw = (inner - gap) / 2;
-        panelButton(f, SOURCE, left, cy + 10 * u, bw, 44 * u, "Creature", true, this.side === BOX_OPEN);
-        panelButton(f, BAG, right - bw, cy + 10 * u, bw, 44 * u, "My bag", true, this.side === BOX_SELF);
+        // One column: the tame, the bag and the worn gear take turns in it.
+        const tabs: [number, string, boolean][] = [[SOURCE, "Creature", this.side === BOX_OPEN], [BAG, "My bag", this.side === BOX_SELF && !this.gear]];
+        if (gear) tabs.push([GEAR, "Gear", this.gear]);
+        const bw = (inner - gap * (tabs.length - 1)) / tabs.length;
+        tabs.forEach(([key, text, lit], i) => panelButton(f, key, left + i * (bw + gap), cy + 10 * u, bw, 44 * u, text, true, lit));
         cy += 54 * u;
       }
       if (this.side === BOX_OPEN && !tame.mid) cy = sheetBody(f, tame.sheet, SHEET_BAG, x, cy, w, u, touch);
       cy += 14 * u;
     } else {
-      panelField(f, STORE_KEYS + 10, x, y, w, 124 * u, true);
-      field = panelField(f, STORE_KEYS + 11, x, y + 124 * u, w, 1);
+      // The tabs: the contents, where one column shows the bag and the worn gear, and a station's crafting or a vehicle's
+      // service. Beside the pack a plain box has none.
+      const tabs: [number, string, boolean, boolean][] = [[SOURCE, vehicle ? "Cargo" : "Contents", true, this.side === BOX_OPEN && !(vehicle && this.details)]];
+      if (!beside) tabs.push([BAG, "My bag", !source.takeOnly, this.side === BOX_SELF && !this.gear]);
+      if (!beside && gear) tabs.push([GEAR, "Gear", true, this.gear]);
+      if (station || vehicle) tabs.push([station ? KEY_STATION_VIEW : DETAILS, station ? "Crafting" : "Service", true, !station && this.details]);
+      const headH = (tabs.length > 1 ? 124 : 76) * u;
+      panelField(f, STORE_KEYS + 10, x, y, w, headH, true);
+      field = panelField(f, STORE_KEYS + 11, x, y + headH, w, 1);
       label(left, y + 8 * u, inner, category).panelClass = "wreck-eyebrow";
       panelWords(f, STORE_KEYS + 12, left, y + 29 * u, inner, title, "title");
-      const tabY = y + 73 * u;
-      const third = station || vehicle;
-      const bw = (inner - gap * (third ? 2 : 1)) / (third ? 3 : 2);
-      panelButton(f, SOURCE, left, tabY, bw, 44 * u, vehicle ? "Cargo" : "Contents", true, this.side === BOX_OPEN && !(vehicle && this.details));
-      if (beside) panelButton(f, KEY_OPEN_TAKE_ALL, left + bw + gap, tabY, bw, 44 * u, "Take all", source.inventory.item.some((id) => id !== 0));
-      else panelButton(f, BAG, left + bw + gap, tabY, bw, 44 * u, "My bag", !source.takeOnly, this.side === BOX_SELF);
-      if (third) panelButton(f, station ? KEY_STATION_VIEW : DETAILS, right - bw, tabY, bw, 44 * u, station ? "Crafting" : "Service", true, !station && this.details);
-      cy = y + 138 * u;
+      const bw = (inner - gap * (tabs.length - 1)) / tabs.length;
+      if (tabs.length > 1) tabs.forEach(([key, text, on, lit], i) => panelButton(f, key, left + i * (bw + gap), y + 73 * u, bw, 44 * u, text, on, lit));
+      cy = y + headH + 14 * u;
     }
     const line = (a: string, b: string) => {
       label(left, cy, inner * 0.52, a, true);
@@ -191,28 +217,35 @@ export class InventoryPages {
           cy += 24 * u;
         }
       } else cy += 27 * u;
+    } else if (this.gear && gear) {
+      cy = gear(x, cy - 14 * u, w);
     } else {
-      const inv = this.side === BOX_SELF ? own : source.inventory;
-      const term = creature && this.side === BOX_OPEN ? this.filter.toLowerCase().trim() : "";
-      const slots: number[] = [];
-      for (let slot = 0; slot < inv.bag; slot++) if (inv.item[slot] ? found(reg, inv.item[slot]!, term) : this.empty && !term) slots.push(slot);
+      const self = this.side === BOX_SELF;
+      const inv = self ? own : source.inventory;
+      const term = (self ? this.bag.filter : this.filter).toLowerCase().trim();
+      const slots = this.listed(reg, inv, self, this.empty);
       const count = inv.item.subarray(0, inv.bag).reduce((a, b) => a + Number(b !== 0), 0);
       const selected = held >= 0 && heldBox === this.side && !!inv.item[held];
-      const name = selected ? readable(itemLabel(reg, inv.item[held]!)) : this.side === BOX_SELF ? "Survivor pack" : "Contents";
-      if (creature && this.side === BOX_OPEN) {
-        // The tame's load, as the server weighs it, then its slots; under them a search and Transfer all.
-        const load = subject!.capacity > 0 ? `${kilograms(subject!.load)} / ${kilograms(subject!.capacity)} kg` : `${kilograms(inv.weight(reg))} kg`;
-        line(name, `${load} · ${count} / ${inv.bag} slots`);
-        const allW = Math.min(150 * u, inner * 0.4);
-        const search = f.add(BOX_SEARCH, K_INPUT, left, cy, inner - allW - gap, 44 * u, S_INPUT);
-        search.panelClass = "panel-search";
-        search.label = "Find an item";
-        search.text = this.filter;
-        search.interactive = true;
-        const all = panelButton(f, BOX_ALL, right - allW, cy, allW, 44 * u, "Transfer all", slots.some((slot) => inv.item[slot] !== 0));
-        all.label = term ? "Take every stack found into the bag" : "Take every stack into the bag";
-        cy += 49 * u;
-      } else line(name, count + " / " + inv.bag + " slots");
+      const name = selected ? readable(itemLabel(reg, inv.item[held]!)) : self ? "Survivor pack" : "Contents";
+      // A tame's load is as the server weighs it.
+      const load = creature && !self ? (subject!.capacity > 0 ? `${kilograms(subject!.load)} / ${kilograms(subject!.capacity)} kg · ` : `${kilograms(inv.weight(reg))} kg · `) : "";
+      line(name, `${load}${count} / ${inv.bag} slots`);
+      // The search, then the sort and Take all or Store all, which move what the search finds: one row where it is wide.
+      const wide = inner >= 480 * u,
+        tool = Math.min(150 * u, (inner - gap) / 2),
+        searchW = wide ? inner - 2 * (tool + gap) : inner;
+      const search = f.add(BOX_SEARCH, K_INPUT, left, cy, searchW, 44 * u, S_INPUT);
+      search.panelClass = "panel-search";
+      search.label = "Find an item";
+      search.text = self ? this.bag.filter : this.filter;
+      search.interactive = true;
+      if (!wide) cy += 49 * u;
+      const mode = self ? this.bag.sort : this.sort;
+      panelButton(f, BOX_SORT, wide ? left + searchW + gap : left, cy, tool, 44 * u, "Sort: " + SORTS[mode]).label =
+        "Sorted by " + SORTS[mode]!.toLowerCase() + ": press for the next sort";
+      const all = panelButton(f, BOX_ALL, right - tool, cy, tool, 44 * u, self ? "Store all" : "Take all", !(self && source.takeOnly) && slots.some((slot) => inv.item[slot] !== 0));
+      all.label = self ? (term ? "Store every stack found in the box" : "Store every stack in the box") : term ? "Take every stack found into the bag" : "Take every stack into the bag";
+      cy += 49 * u;
       const dest = this.side === BOX_OPEN ? own : source.inventory;
       const mayMove = selected && (this.side === BOX_OPEN || !source.takeOnly) && dest.room(inv.item[held]!, inv.quality[held]!, reg, inv.flags[held]! & ~FLAG_ON, inv.editionOf(held), inv.dyeOf(held)) > 0;
       pair(
@@ -234,14 +267,8 @@ export class InventoryPages {
           cy += 49 * u;
         }
       }
-      if ((source.takeOnly || corpse) && this.side === BOX_OPEN && !beside) {
-        panelButton(f, KEY_OPEN_TAKE_ALL, left, cy, inner, 44 * u, "Take all", count > 0);
-        cy += 49 * u;
-      } else {
-        panelButton(f, EMPTY, left, cy, inner, 44 * u, this.empty ? "Hide empty slots" : "Show empty slots").panelClass =
-          "station-link panel-label";
-        cy += 48 * u;
-      }
+      panelButton(f, EMPTY, left, cy, inner, 44 * u, this.empty ? "Hide empty slots" : "Show empty slots").panelClass = "station-link panel-label";
+      cy += 48 * u;
       const cols = compact ? 3 : 4;
       const cell = (inner - (cols - 1) * gap) / cols,
         hh = 98 * u;
@@ -262,6 +289,7 @@ export class InventoryPages {
         panelWords(f, key + 2, bx + 6 * u, by + hh - 25 * u, cell - 12 * u, title);
         const badge = !item ? "" : inv.flags[slot]! & FLAG_BLUEPRINT ? "BP" : "×" + inv.count[slot];
         panelWords(f, key + 3, bx + 6 * u, by + 2 * u, cell - 12 * u, badge, "muted");
+        tileBar(f, STORE_BAR + (self ? 4096 : 0) + slot, bx + 6 * u, by + hh - 5 * u, cell - 12 * u, reg, inv, slot, s.serverTick);
       });
       cy += Math.max(1, Math.ceil(slots.length / cols)) * (hh + gap);
       if (!slots.length) label(left, cy - hh, inner, term ? "No matching items." : "No items.", true);

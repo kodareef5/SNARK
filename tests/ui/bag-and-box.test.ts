@@ -5,13 +5,14 @@ import { expect, test } from "bun:test";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { BOX_HALF, STORED, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
+import { BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, GEAR, STORED, STORE_BAR, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_SLOT, KEY_INV_USE, KEY_OPEN_UNSADDLE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { TAB_ENGRAMS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { FIGURE_DIAL, FIGURE_KEY } from "../../client/core/ui/figure-box.ts";
 import { FIGURE_SURVIVOR, FIGURE_TAME } from "../../client/core/ui/nodes.ts";
 import { SHEET_BAG, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
-import { PACK_GEAR, PACK_KEYS, PACK_STORE } from "../../client/core/ui/survivor-pack.ts";
+import { PACK_BAR, PACK_GEAR, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL } from "../../client/core/ui/survivor-pack.ts";
+import { S_FOOD, S_HEALTH, S_OXYGEN } from "../../client/core/ui/style.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { CMD_DROP, CMD_MOVE, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
@@ -34,7 +35,7 @@ function opened() {
   const sent: { op: number; bytes: Uint8Array }[] = [];
   const session = {
     airSupport: emptyAirSupport(), inventory: own, open: { name: "Storage box", inventory: box, kind: 0, takeOnly: false },
-    serverTick: 1000, logVersion: 0, log: [], state: "active", globalChat: true, tamed: [], subject: null,
+    serverTick: 1000, tickClock: 1000, logVersion: 0, log: [], state: "active", globalChat: true, tamed: [], subject: null,
     tribe: { team: 7, name: "", rank: 0, members: [], invite: "", inviteBy: "", version: 0 },
     name: "Ada", ownKind: reg.index.get("core:survivor")!, driving: -1, hasVitals: false, carryWeight: [40, 120],
     own: { stamina: 80000, staminaMax: 100 },
@@ -221,9 +222,9 @@ test("a drag lets a stack go over the other column, onto a card, or onto the hot
     ui.pointer(1, key, x, y, 0, session);
     ui.build(16 / 9, new HudModel(), session);
   };
-  // The box's stack over the bag's bare ground goes wherever it fits; over a box card, to that slot.
+  // The box's stack over the bag's bare ground, here above its cards, goes wherever it fits; over a box card, to that slot.
   const bag = f.find(PACK_KEYS + 7)!;
-  drag(boxCard(0), bag.x + 8, bag.y + bag.h - 8);
+  drag(boxCard(0), bag.x + 8, bag.y + 8);
   const boxSlot = f.find(boxCard(2))!;
   drag(bagCard(2), boxSlot.x + 4, boxSlot.y + 4);
   const cell = hotbarCell(f, HOTBAR_SLOTS), hx = hotbarLeft(f, HOTBAR_SLOTS) + 4 * (cell + 3) + cell / 2, hy = hotbarTop(f, HOTBAR_SLOTS) + cell / 2;
@@ -275,7 +276,7 @@ test("gear goes on by double-click, E or a drag, and comes off by a click or a d
   // The shirt dragged off over the bag's ground comes off into it; over a shirt in the bag, it changes places with it;
   // over the wood, which no Torso slot takes, nothing happens.
   const bag = f.find(PACK_KEYS + 7)!;
-  dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, bag.x + 8, bag.y + bag.h - 8);
+  dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, bag.x + 8, bag.y + 8);
   expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor + 1, BAG, MOVE_AUTO, 0, SHIRT]);
   dragTo(ui, session, SHEET_BAG + SHEET_SLOT + 1, ...middle(ui, bagCard(4)));
   expect(move(sent.at(-1)!.bytes)).toEqual([BAG, own.armor + 1, BAG, 4, 0, SHIRT]);
@@ -335,7 +336,7 @@ test("a saddle fits by a drag from either box or by E, and drags off into either
   expect(f.nodes.slice(0, f.count).map((n) => n.text)).toEqual(expect.arrayContaining(["Saddle", "Mastercraft · 52.5 armour"]));
   // Dragged off over the bag it goes there, over the tame's column into the tame, and over a bag card onto that card.
   const bag = f.find(PACK_KEYS + 7)!, head = f.find(SHEET_BAG + 10)!;
-  dragTo(ui, session, KEY_OPEN_UNSADDLE, bag.x + 8, bag.y + bag.h - 8);
+  dragTo(ui, session, KEY_OPEN_UNSADDLE, bag.x + 8, bag.y + 8);
   dragTo(ui, session, KEY_OPEN_UNSADDLE, head.x + head.w - 8, head.y + 8);
   dragTo(ui, session, KEY_OPEN_UNSADDLE, ...middle(ui, bagCard(1)));
   expect(saddled().slice(3)).toEqual([[BAG, MOVE_AUTO, 0], [BOX, MOVE_AUTO, 0], [BAG, 1, 0]]);
@@ -362,4 +363,94 @@ test("at 1920 by 1080 the inspector's keys stand under its buttons", () => {
   // The pack's panel holds the marks.
   const body = f.find(PACK_KEYS + 7)!;
   expect(marks.every((n) => n.y + n.h <= body.y + body.h)).toBe(true);
+});
+
+/** The moves sent from `from` on, as [from box, from slot, to box, to slot]. */
+const moves = (sent: { op: number; bytes: Uint8Array }[], from = 0): number[][] =>
+  sent.slice(from).filter((c) => c.op === CMD_MOVE).map((c) => move(c.bytes).slice(0, 4));
+
+test("a plain box has a search; Take all and Store all move only what each side's search finds", () => {
+  const { ui, session, sent } = opened();
+  const f = ui.frame;
+  expect([f.find(BOX_SEARCH) !== null, f.find(BOX_ALL)?.text, f.find(PACK_STORE_ALL)?.text]).toEqual([true, "Take all", "Store all"]);
+  ui.pointer(0, PACK_SEARCH, 0, 0, 0, session);
+  ui.input(PACK_SEARCH, "o");
+  ui.build(16 / 9, new HudModel(), session);
+  ui.pointer(0, PACK_STORE_ALL, 0, 0, 0, session);
+  expect(moves(sent)).toEqual([[BAG, 0, BOX, MOVE_AUTO], [BAG, 1, BOX, MOVE_AUTO]]);
+  ui.pointer(0, BOX_SEARCH, 0, 0, 0, session);
+  ui.input(BOX_SEARCH, "berr");
+  ui.build(16 / 9, new HudModel(), session);
+  expect([f.find(boxCard(0)), f.find(boxCard(2)) !== null]).toEqual([null, true]);
+  ui.pointer(0, BOX_ALL, 0, 0, 0, session);
+  expect(moves(sent, 2)).toEqual([[BOX, 2, BAG, MOVE_AUTO]]);
+  // Each search clears once it has been used, as ARK's does.
+  ui.build(16 / 9, new HudModel(), session);
+  expect([f.find(PACK_SEARCH)?.text, f.find(BOX_SEARCH)?.text, f.find(boxCard(0)) !== null]).toEqual(["", "", true]);
+});
+
+test("a sort orders the tiles each side shows, each tile keeps its slot, and the sort is kept", () => {
+  const { ui, session, sent } = opened();
+  const f = ui.frame;
+  /** The slots a side's cards show, in reading order. */
+  const shown = (card: (slot: number) => number, slots: number[]): number[] =>
+    slots.filter((s) => f.find(card(s))).sort((a, b) => f.find(card(a))!.y - f.find(card(b))!.y || f.find(card(a))!.x - f.find(card(b))!.x);
+  expect([shown(bagCard, [0, 1, 2]), f.find(PACK_SORT)?.text]).toEqual([[0, 1, 2], "Sort: Slot"]);
+  ui.pointer(0, PACK_SORT, 0, 0, 0, session);
+  ui.build(16 / 9, new HudModel(), session);
+  // By name: berry, stone, wood.
+  expect([shown(bagCard, [0, 1, 2]), f.find(PACK_SORT)?.text]).toEqual([[2, 0, 1], "Sort: Name"]);
+  // By weight on the box's side: the heavier stack of wood first. The other side keeps its own sort.
+  for (let i = 0; i < 3; i++) ui.pointer(0, BOX_SORT, 0, 0, 0, session);
+  ui.build(16 / 9, new HudModel(), session);
+  expect([shown(boxCard, [0, 2]), f.find(BOX_SORT)?.text, f.find(PACK_SORT)?.text]).toEqual([[0, 2], "Sort: Weight", "Sort: Name"]);
+  // The first card shown is still slot 2's: a double-click sends that slot.
+  ui.pointer(0, bagCard(2), 0, 0, 0, session);
+  ui.pointer(1, bagCard(2), 0, 0, 0, session);
+  ui.pointer(0, bagCard(2), 0, 0, 0, session);
+  expect(moves(sent)).toEqual([[BAG, 2, BOX, MOVE_AUTO]]);
+  // Shut and opened again, both sorts are as they were.
+  ui.key("KeyI", true, false, session);
+  ui.build(16 / 9, new HudModel(), session);
+  session.open = { ...session.open! };
+  ui.build(16 / 9, new HudModel(), session);
+  expect([f.find(PACK_SORT)?.text, f.find(BOX_SORT)?.text]).toEqual(["Sort: Name", "Sort: Weight"]);
+});
+
+test("a food tile shows how long it keeps and a gear tile how worn it is, at its foot", () => {
+  const { ui, session, own } = opened();
+  const HATCHET = reg.index.get("core:hatchet")!, f = ui.frame;
+  own.set(2, BERRY, 9, 0, 0, 1000 + reg.spoilTicks[BERRY]! / 2);
+  own.set(3, HATCHET, 1, 0, Math.round(reg.uses[HATCHET]! / 2), 0);
+  session.open!.inventory.set(5, BERRY, 2, 0, 0, 1000 + reg.spoilTicks[BERRY]! / 10);
+  ui.build(16 / 9, new HudModel(), session);
+  const bar = (key: number) => {
+    const n = f.find(key);
+    return n && [Math.round(n.value * 100) / 100, n.style];
+  };
+  // The bag's berries are half through their time; the box's have a tenth left, which shows red. Stone has no bar.
+  expect([bar(PACK_BAR + 2), bar(PACK_BAR + 3), bar(PACK_BAR + 0), bar(STORE_BAR + 5)]).toEqual([[0.5, S_FOOD], [0.5, S_OXYGEN], null, [0.1, S_HEALTH]]);
+  // Each bar lies along the foot of its own tile.
+  const tile = f.find(bagCard(3))!, n = f.find(PACK_BAR + 3)!;
+  expect(n.x > tile.x && n.x + n.w < tile.x + tile.w && n.y > tile.y + tile.h / 2 && n.y + n.h <= tile.y + tile.h).toBe(true);
+});
+
+test("where one column shows, a Gear tab has the worn slots, and a tap on one takes it off", () => {
+  const { ui, session, sent, own } = opened();
+  own.set(own.armor + 1, SHIRT, 1, 0, 25, 0);
+  ui.inputDevice = 2;
+  ui.build(4 / 3, new HudModel(), session);
+  const f = ui.frame;
+  expect([f.panelPage?.id, f.find(GEAR)?.text]).toEqual(["storage", "Gear"]);
+  ui.pointer(0, GEAR, 0, 0, 0, session);
+  ui.build(4 / 3, new HudModel(), session);
+  const torso = SHEET_BAG + 2000 + SHEET_SLOT + 1;
+  expect([f.find(GEAR)?.panelClass?.includes("panel-selected"), f.find(torso)?.label]).toEqual([true, "Torso: take off"]);
+  ui.pointer(0, torso, 0, 0, 0, session, 1);
+  ui.pointer(1, torso, 0, 0, 0, session, 1);
+  expect(moves(sent)).toEqual([[BAG, own.armor + 1, BAG, MOVE_AUTO]]);
+  // The bag's side has its own search and Store all.
+  ui.pointer(0, STORE_KEYS + 3, 0, 0, 0, session, 1);
+  ui.build(4 / 3, new HudModel(), session);
+  expect([f.find(BOX_SEARCH) !== null, f.find(BOX_ALL)?.text]).toEqual([true, "Store all"]);
 });
