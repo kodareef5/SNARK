@@ -15,7 +15,7 @@ import { BitReader } from "../../shared/net/codec.ts";
 import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../shared/net/protocol.ts";
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { KEY_HOTBAR, KEY_MINIMAP, KEY_PROMPT, KEY_VITAL } from "../../client/core/ui/hud.ts";
-import { ACT_DROP, ACT_HOTBAR, ACT_MORE, ACT_MOVE, ACT_USE, KEY_AMOUNT, KEY_INV_INFO, KEY_SEAM_ACT, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
@@ -201,18 +201,16 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
   tapLabel(app, "Inventory", run);
   run(50);
   expect([app.ui.screen<InventoryScreen>("inventory").open, f.find(KEY_ZONE_MOVE), f.find(KEY_TOUCH_BUTTON + T_ATTACK)]).toEqual([true, null, null]);
-  // The item menu is no panel page: Escape closes it. The survivor sheet's page is dismissed.
-  for (const [key, which, id] of [["KeyI", "inventory", null], ["KeyP", "character", "stats"]] as const) {
+  for (const [key, id] of [["KeyI", "bag"], ["KeyP", "stats"]] as const) {
     for (const [name, w, hh] of PHONES) {
-      if (!app.ui.opened(which)) app.key(key, true, false, 2);
+      if (!f.panelPage) app.key(key, true, false, 2);
       h.run(50, (now) => app.frame(now, w, hh));
-      expect([app.ui.opened(which), f.panelPage?.id ?? null], name).toEqual([true, id]);
+      expect(f.panelPage?.id, name).toBe(id);
       expect(f.nodes.slice(0, f.count).some(n => n.interactive && n.text === "×"), name).toBe(false);
-      if (id) app.ui.dismissPanel(id);
-      else app.key("Escape", true, false, 2);
+      app.ui.dismissPanel(id);
       app.key(key, false, false, 2);
       run(50);
-      expect([app.ui.opened(which), f.panelPage], name).toEqual([false, null]);
+      expect(f.panelPage, name).toBeNull();
     }
   }
   expect(f.find(KEY_ZONE_MOVE)).not.toBeNull();
@@ -333,7 +331,7 @@ test("the layer follows the last thing used: a key or a pad's stick puts it away
   expect(shown()).toBe(false);
 });
 
-test("the bag by touch: a stack chosen is used with Use, and a Half drag puts down half of it", () => {
+test("the bag by touch: a stack picked up is used with Use, and Half puts down half of it", () => {
   const h = new Harness({}, 1, 60, { dev: true }), app = phone(h, "bag");
   const run = (ms: number) => h.run(ms, (now) => app.frame(now, 844, 390));
   run(500);
@@ -348,37 +346,27 @@ test("the bag by touch: a stack chosen is used with Use, and a Half drag puts do
   press(KEY_HOTBAR);
   tapLabel(app, "Field menus", run);
   tapLabel(app, "Inventory", run);
-  const f = app.ui.frame, menu = app.ui.screen<InventoryScreen>("inventory");
-  expect([menu.open, menu.touch]).toEqual([true, true]);
-  // Eat a berry: choose the stack, then Use. The seam's buttons stand side by side, their words whole.
-  const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!), food = h.host.survival.value(rec, V_FOOD);
-  press(ownCell(berries));
-  expect(menu.held).toBe(berries);
-  // With no box open Move sends to the hotbar, so no second Hotbar button stands beside it.
-  const row = [ACT_USE, ACT_MOVE, ACT_DROP, ACT_MORE].map((a) => f.find(KEY_SEAM_ACT + a)!);
-  expect(row.every((b) => b?.interactive)).toBe(true);
-  expect([row[0]!.text, row[1]!.text, f.find(KEY_SEAM_ACT + ACT_HOTBAR)]).toEqual(["Eat", "To hotbar", null]);
+  // The survivor pack has a stack chosen, with its Use, Split and Drop side by side and their words whole.
+  const f = app.ui.frame, slot = (s: number): number => KEY_INV_SLOT + s * 3;
+  const chosen = (): number => (app.ui.screen<InventoryScreen>("inventory") as unknown as { pack: { selected: number } }).pack.selected;
+  expect([app.ui.screen<InventoryScreen>("inventory").open, f.find(KEY_INV_USE)?.text, f.find(KEY_INV_HALF)?.text, f.find(KEY_INV_ACTION)?.text]).toEqual([true, "Use", "Split", "Drop"]);
+  const row = [KEY_INV_USE, KEY_INV_HALF, KEY_INV_ACTION].map((k) => f.find(k)!);
   for (let i = 1; i < row.length; i++) expect(row[i]!.x).toBeGreaterThanOrEqual(row[i - 1]!.x + row[i - 1]!.w);
   for (const b of row) expect(textWidth(b.text, b.style)).toBeLessThanOrEqual(b.w);
-  press(KEY_SEAM_ACT + ACT_USE);
+  // Eat a berry: choose the stack, then Use.
+  const berries = app.session.inventory!.item.indexOf(h.reg.index.get("core:berry")!), food = h.host.survival.value(rec, V_FOOD);
+  press(slot(berries));
+  expect(chosen()).toBe(berries);
+  press(KEY_INV_USE);
   run(300);
   expect(inv.count[berries]).toBe(4);
   expect(h.host.survival.value(rec, V_FOOD)).toBeGreaterThan(food + 1.4);
-  // Half of the hundred stones dragged to the bag's first empty slot.
+  // Split the hundred stones: half of them to the bag's first empty slot.
   const stones = app.session.inventory!.item.indexOf(h.reg.index.get("core:stone")!), empty = app.session.inventory!.item.indexOf(0);
   expect([inv.count[stones], empty >= 0 && empty < app.session.inventory!.bag]).toEqual([100, true]);
-  press(ownCell(stones));
-  expect(f.find(KEY_INV_INFO)!.text).toContain("×100");
-  press(KEY_AMOUNT + 1);
-  const at = (key: number): [number, number] => {
-    const n = f.find(key)!;
-    return [n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), n.y + n.h / 2];
-  };
-  const [x, y] = at(ownCell(stones)), [tx, ty] = at(ownCell(empty));
-  app.pointer(0, ownCell(stones), x, y, 0, 1);
-  app.pointer(4, ownCell(stones), x, y, 0, 1);
-  app.pointer(2, ownCell(stones), tx, ty, 0, 1);
-  app.pointer(1, ownCell(stones), tx, ty, 0, 1);
+  press(slot(stones));
+  expect(f.find(KEY_INV_INFO)!.text).toContain("100 in stack");
+  press(KEY_INV_HALF);
   run(300);
   expect([inv.count[stones], inv.count[empty]]).toEqual([50, 50]);
 });

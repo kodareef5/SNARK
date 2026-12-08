@@ -3,8 +3,9 @@ import { TURRET_GUNS } from "../../content/items/turrets.ts";
 import { JET_ARMS } from "../../content/vehicles/jet.ts";
 import { BTN_JUMP } from "../../shared/sim/character.ts";
 import { afterAll, expect, test } from "bun:test";
-import { MOD_SHIFT } from "../../client/core/ui/events.ts";
-import { itemLabel, kilograms } from "../../client/core/ui/item-words.ts";
+import { CARD } from "../../client/core/ui/equipment-card.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_WEIGHT } from "../../client/core/ui/survivor-pack.ts";
+import { kilograms } from "../../client/core/ui/item-words.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,8 +14,8 @@ import { DRAW_NEAR, DRAW_SKINNED } from "../../client/core/render/packet.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { KEY_HOTBAR_LIT } from "../../client/core/hud/hotbar.ts";
-import { ACT_DETACH, ACT_DROP, ACT_UNLOAD, KEY_BAG_SEARCH, KEY_INV_INFO, KEY_INV_PANEL, KEY_SEAM_ACT, ownCell } from "../../client/core/ui/inventory.ts";
-import { K_PANEL, K_TEXT, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
+import { KEY_INV_ACTION, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE } from "../../client/core/ui/inventory.ts";
+import { K_TEXT, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { BAG_TICKS } from "../../server/death.ts";
 import type { EngramDef, ItemDef } from "../../shared/content/defs.ts";
 import { BitReader, type BitWriter } from "../../shared/net/codec.ts";
@@ -554,25 +555,9 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   s.command = (op, args) => (sent.push(op), command(op, args));
   const inv = s.inventory!;
   const slotOf = (name: string): number => inv.item.indexOf(id(name));
-  /** Where node `key` is on the screen: its centre, its shelf's scroll taken off. */
-  const at = (key: number): [number, number] => {
-    const n = f.find(key)!;
-    return [n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), n.y + n.h / 2];
-  };
-  const click = (key: number, mods = 0): void => {
-    const [x, y] = at(key);
-    app.pointer(0, key, x, y, 0, 0, mods);
-    app.pointer(1, key, x, y, 0, 0, mods);
-    run(120);
-  };
-  const drag = (from: number, to: number): void => {
-    const [x, y] = at(from), [tx, ty] = at(to);
-    app.pointer(0, from, x, y, 0);
-    app.pointer(4, from, x, y, 0);
-    run(20);
-    app.pointer(2, from, tx, ty, 0);
-    run(20);
-    app.pointer(1, from, tx, ty, 0);
+  const cell = (slot: number): number => KEY_INV_SLOT + slot * 3;
+  const click = (key: number, button = 0): void => {
+    app.pointer(0, key, 0, 0, button);
     run(120);
   };
 
@@ -580,53 +565,62 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   expect(f.find(KEY_HOTBAR)).not.toBeNull();
   expect(f.find(KEY_HOTBAR + 9 * 3)).not.toBeNull();
   expect(f.find(KEY_HOTBAR + 1)).toBeNull();
-  // The item menu: the bag on its shelf, the gear on the stage, the hotbar where play draws it (client/core/ui/inventory.ts).
+  // The survivor pack: a stack is chosen by a click and acted on by the buttons beside it (client/core/ui/survivor-pack.ts).
   app.key("KeyI", true);
   for (const [name, aspect] of [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]] as const) {
     app.ui.build(aspect, app.hud, s);
     fits(f, name);
-    for (const key of [KEY_BAG_SEARCH, ownCell(slotOf("rifle")), ownCell(inv.hotbar), ownCell(inv.armor)]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
+    for (const key of [PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_TRANSFER, PACK_ARRANGE, CARD, KEY_INV_USE, KEY_INV_ACTION]) expect(f.find(key)?.interactive, `${name} ${key}`).toBe(true);
+    expect(f.find(cell(slotOf("rifle")))!.interactive).toBe(true);
   }
+  // Each tile closes its name's line with its stack's weight.
+  expect(f.find(PACK_WEIGHT + slotOf("rifle"))!.text).toBe(`${kilograms(h.reg.weight[id("rifle")]!)} kg`);
   run(50);
-  // The line under the shelves names the stack under the pointer and its weight.
-  const [rx, ry] = at(ownCell(slotOf("round_rifle")));
-  app.pointer(2, ownCell(slotOf("round_rifle")), rx, ry, 0);
-  run(50);
-  expect(f.find(KEY_INV_INFO)!.text).toContain(`×9  ${kilograms(h.reg.weight[id("round_rifle")]! * 9)} kg`);
-  // Rounds dragged onto the rifle set its ammunition, and a scope dragged onto it is fitted.
-  drag(ownCell(slotOf("round_rifle")), ownCell(slotOf("rifle")));
+  const choose = (slot: number): void => click(cell(slot));
+  // Move, then the rifle: rounds put on it set its ammunition, and a scope put on it is fitted.
+  choose(slotOf("round_rifle"));
+  click(PACK_ARRANGE);
+  click(cell(slotOf("rifle")));
   expect(inv.ammo[slotOf("rifle")]).toBe(id("round_rifle"));
   expect(inv.total(id("round_rifle"))).toBe(9); // the stack stayed where it was
-  drag(ownCell(slotOf("scope")), ownCell(slotOf("rifle")));
+  choose(slotOf("scope"));
+  click(PACK_ARRANGE);
+  click(cell(slotOf("rifle")));
   expect(inv.attach[slotOf("rifle")]).toBe(id("scope"));
-  // A Shift-click puts a weapon in the first free slot of the hotbar.
-  click(ownCell(slotOf("rifle")), MOD_SHIFT);
-  click(ownCell(slotOf("bow")), MOD_SHIFT);
+  // Hotbar puts the chosen stack in the first free slot of the hotbar.
+  choose(slotOf("rifle"));
+  click(PACK_TRANSFER);
+  choose(slotOf("bow"));
+  click(PACK_TRANSFER);
   expect([inv.item[inv.hotbar], inv.item[inv.hotbar + 1]]).toEqual([id("rifle"), id("bow")]);
   expect(sent.slice(-4)).toEqual([CMD_LOAD, CMD_ATTACH, CMD_MOVE, CMD_MOVE]);
-  // A Shift-click puts armor on.
-  click(ownCell(slotOf("flak_shirt")), MOD_SHIFT);
-  click(ownCell(slotOf("hide_hat")), MOD_SHIFT);
+  // A right click puts armor on.
+  click(cell(slotOf("flak_shirt")), 2);
+  click(cell(slotOf("hide_hat")), 2);
   expect([inv.item[inv.armor], inv.item[inv.armor + 1]]).toEqual([id("hide_hat"), id("flak_shirt")]);
-  // Chosen on the hotbar, the rifle's line shows its wear, its load and attachment, and the seam's buttons take them off.
+  // Chosen on the hotbar's tab, the rifle shows its wear; its card shows its load and attachment, and takes them off.
   items.load(rec, inv.hotbar, id("round_rifle"), 1);
   run(100);
-  click(ownCell(inv.hotbar));
-  expect(f.find(KEY_INV_INFO)!.text).toContain("70/70");
-  expect(f.find(KEY_INV_INFO)!.text).toContain(`1 ${itemLabel(h.reg, id("round_rifle"))}  + ${itemLabel(h.reg, id("scope"))}`);
-  expect([f.find(KEY_SEAM_ACT + ACT_UNLOAD)?.text, f.find(KEY_SEAM_ACT + ACT_DETACH)?.text]).toEqual(["Unload", "Detach"]);
-  click(KEY_SEAM_ACT + ACT_DETACH);
-  click(KEY_SEAM_ACT + ACT_UNLOAD);
+  click(PACK_BELT);
+  choose(inv.hotbar);
+  expect(f.find(KEY_INV_INFO)!.text).toContain("70 / 70");
+  click(CARD);
+  const card = f.nodes.slice(0, f.count).map((n) => n.text ?? "");
+  expect([card.includes("Unload"), card.includes("Remove attachment")]).toEqual([true, true]);
+  click(CARD + 15);
+  click(CARD + 14);
   expect([inv.attach[inv.hotbar], inv.loaded[inv.hotbar], inv.total(id("scope")), inv.total(id("round_rifle"))]).toEqual([0, 0, 1, 9]);
   expect(sent.slice(-2)).toEqual([CMD_DETACH, CMD_UNLOAD]);
+  click(CARD + 2);
   // Drop throws the chosen stack down.
-  click(ownCell(slotOf("scope")));
-  click(KEY_SEAM_ACT + ACT_DROP);
+  click(PACK_BAG);
+  choose(slotOf("scope"));
+  click(KEY_INV_ACTION);
   expect(inv.total(id("scope"))).toBe(0);
   expect(sent[sent.length - 1]).toBe(CMD_DROP);
   app.key("KeyI", true);
   run(50);
-  expect(f.find(KEY_INV_PANEL)).toBeNull();
+  expect(f.find(PACK_BAG)).toBeNull();
 
   // A number key takes its slot in hand. The same key again puts it away.
   app.key("Digit1", true);
@@ -682,7 +676,7 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   app.key("KeyI", true);
   for (const name of ["hat", "shirt", "gloves", "pants", "boots"]) give("meridian_" + name);
   run(200);
-  for (const name of ["hat", "shirt", "gloves", "pants", "boots"]) click(ownCell(slotOf("meridian_" + name)), MOD_SHIFT);
+  for (const name of ["hat", "shirt", "gloves", "pants", "boots"]) click(cell(slotOf("meridian_" + name)), 2);
   app.key("KeyI", true);
   run(180);
   expect([...new Set(meshes())].sort()).toEqual(["core:bow", ...["feet", "hands", "legs", "torso"].map(slot => "core:human_m/armor/meridian/" + slot)]);
@@ -714,23 +708,18 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   expect(far.map((d) => d.id).sort()).toEqual(["feet", "hands", "head", "legs", "torso"].map((slot) => "core:human_m/" + slot));
 });
 
-/**
- * Fails if a node is off the canvas, a text is wider than its box, or two controls overlap. A shelf's cells scroll, so
- * those out of its window lie past it; a panel under its controls takes the presses that miss them.
- */
+/** Fails if a node is off the canvas, a text is wider than its box, or two controls overlap. */
 function fits(f: UiFrame, where: string): void {
   for (let i = 0; i < f.count; i++) {
     const n = f.nodes[i]!;
     const at = `${where} key=${n.key}`;
-    if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), `${at} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
-    if (n.shelf > 0) continue;
     expect(n.x, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.y, at).toBeGreaterThanOrEqual(-0.01);
     expect(n.x + n.w, at).toBeLessThanOrEqual(f.width + 0.01);
     expect(n.y + n.h, at).toBeLessThanOrEqual(f.height + 0.01);
+    if (n.kind === K_TEXT) expect(textWidth(n.text, n.style), `${at} "${n.text}"`).toBeLessThanOrEqual(n.w + 0.01);
     for (let j = i + 1; j < f.count; j++) {
       const q = f.nodes[j]!;
-      if (q.shelf > 0 || n.kind === K_PANEL || q.kind === K_PANEL) continue;
       const over = n.x < q.x + q.w - 0.01 && q.x < n.x + n.w - 0.01 && n.y < q.y + q.h - 0.01 && q.y < n.y + n.h - 0.01;
       if (n.interactive && q.interactive) expect(over, `${at} and ${q.key}`).toBe(false);
     }

@@ -4,8 +4,8 @@
 import { expect, test } from "bun:test";
 import { KEY_TOUCH_BUTTON, T_USE } from "../../client/core/touch.ts";
 import * as touch from "../../client/core/ui/touch.ts";
-import { MOD_SHIFT } from "../../client/core/ui/events.ts";
-import { KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, boxCell, itemLabel } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_INFO, KEY_OPEN_TAKE_ALL, KEY_OPEN_TITLE, itemLabel } from "../../client/core/ui/inventory.ts";
+import { KEY_WRECK_STACK } from "../../client/core/ui/wreck-card.ts";
 import { KEY_HOTBAR } from "../../client/core/hud/hotbar.ts";
 import { K_PANEL, UiFrame } from "../../client/core/ui/nodes.ts";
 import { panelClearance } from "../../client/core/ui/panel-page.ts";
@@ -14,18 +14,11 @@ import { KEY_PROMPT } from "../../client/core/hud/prompt.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { coreRegistry } from "../fixtures/world.ts";
-import { camp, look, put, screen, shown, until, type Screen } from "../kit/kit.ts";
+import { camp, look, put, screen, shown, until } from "../kit/kit.ts";
 
 const reg = coreRegistry();
 const wreck = reg.ids.find((id, i) => reg.holds[i] === "wreck" && reg.salvageYield[i] != null)!;
 const hull = reg.ids.find((id, i) => reg.holds[i] === "hull")!;
-/** A Shift-click on a cell of the open box, which sends its stack into the bag. */
-function shiftClick(view: Screen, key: number): void {
-  const f = view.app.ui.frame, n = f.find(key)!, x = n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), y = n.y + n.h / 2;
-  view.app.pointer(0, key, x, y, 0, 0, MOD_SHIFT);
-  view.app.pointer(1, key, x, y, 0, 0, MOD_SHIFT);
-}
-
 const file = writeMap(flatMap(4, { statics: [{ kind: "core:zzstreet_bin", x: 120, y: 0, z: 120, yaw: 0 }, { kind: "core:zzstreet_hydrant", x: 130, y: 0, z: 120, yaw: 0 }, { kind: wreck, x: 150, y: 0, z: 120, yaw: 0 }, { kind: hull, x: 180, y: 0, z: 120, yaw: 0 }] }));
 
 test("a hold opens a bin once and an emptied bin remembers the search", () => {
@@ -52,9 +45,10 @@ test("a hold opens a bin once and an emptied bin remembers the search", () => {
   h.run(250);
   expect(shown(view, KEY_OPEN_TITLE)).toBe("Bin");
   expect(shown(view, KEY_PROMPT)).toBeNull();
+  expect(view.app.ui.frame.panelPage?.id).toBe("storage");
   const contents = ada.open!.inventory, slot = contents.item.findIndex(id => id !== 0);
-  expect(view.app.ui.frame.find(boxCell(slot))!.label).toBe(itemLabel(reg, contents.item[slot]!));
-  if (contents.count[slot]! > 1) expect(shown(view, boxCell(slot) + 2)).toBe(String(contents.count[slot]));
+  const first = view.app.ui.frame.find(KEY_WRECK_STACK + 4 * slot)!;
+  expect(first.label.toLowerCase()).toBe("take " + contents.count[slot] + " " + itemLabel(reg, contents.item[slot]!).toLowerCase());
   expect(shown(view, KEY_OPEN_TAKE_ALL)).toBe("Take all");
   expect(ada.open!.name).toBe("bin");
   expect([ada.open!.takeOnly, ada.open!.inventory.item.some((i) => i !== 0), h.host.holders.count]).toEqual([true, true, 1]);
@@ -126,10 +120,11 @@ test("a derelict can be searched and looted from the end of its hull", () => {
   view.app.key("KeyE", false);
   h.run(300);
   expect(shown(view, KEY_OPEN_TITLE)?.toLowerCase()).toBe(ada.open!.name);
+  const cell = view.app.ui.frame.find(KEY_WRECK_STACK)!;
   const item = ada.open!.inventory.item[0]!, count = ada.open!.inventory.count[0]!;
   expect(count).toBeGreaterThan(0);
   const before = ada.inventory!.total(item);
-  shiftClick(view, boxCell(0));
+  view.app.pointer(0, cell.key, cell.x + cell.w / 2, cell.y + cell.h / 2, 2);
   expect(until(h, () => ada.inventory!.total(item) === before + count, 1)).toBe(true);
   put(h, ada, { x: 195, z: 120 });
   expect(until(h, () => ada.open === null, 1)).toBe(true);
@@ -147,7 +142,7 @@ test("where the server searches no street things a bin says nothing, and a wreck
   expect(shown(view, KEY_PROMPT)).toBe("hold E  search the wreck");
 });
 
-test("a searched wreck keeps its name and its slots while stacks transfer or the bag fills", () => {
+test("a searched wreck keeps its named card while stacks transfer or the bag fills", () => {
   const { h, ada, me } = camp({ place: { map: file, at: () => ({ x: 150, z: 117 }) },
     screen: true, god: true, rules: { WorldLootChanceMultiplier: 4 } });
   const view = screen(h, ada);
@@ -157,21 +152,22 @@ test("a searched wreck keeps its name and its slots while stacks transfer or the
   view.app.key("KeyE", false);
   h.run(120);
   const frame = view.app.ui.frame;
+  expect(frame.panelPage?.id).toBe("wreck");
   expect(shown(view, KEY_OPEN_TITLE)).toMatch(/^Abandoned /);
+  expect(frame.find(KEY_INV_INFO)).toBeNull();
   const open = h.host.records.byPid.get(h.client(ada)!.open)!;
   const contents = h.host.items.inv(open);
   const fiber = reg.index.get("core:fiber")!;
   contents.set(0, fiber, 3, 0, 0, 0);
   contents.set(1, fiber, 4, 0, 0, 0);
   h.run(300);
-  const name = shown(view, KEY_OPEN_TITLE), [x, y] = [frame.find(boxCell(1))!.x, frame.find(boxCell(1))!.y];
+  const name = shown(view, KEY_OPEN_TITLE), top = frame.find(KEY_WRECK_STACK + 4)!.y;
   const before = ada.inventory!.total(fiber);
-  shiftClick(view, boxCell(0));
+  view.app.pointer(0, KEY_WRECK_STACK, 0, 0, 0);
   expect(until(h, () => ada.inventory!.total(fiber) === before + 3, 2)).toBe(true);
   h.run(120);
-  // The taken stack leaves an empty slot, and the next stays where it was.
-  expect(frame.find(boxCell(0))?.label).toBe("Empty slot");
-  expect([frame.find(boxCell(1))?.x, frame.find(boxCell(1))?.y]).toEqual([x, y]);
+  expect(frame.find(KEY_WRECK_STACK)?.interactive).toBe(false);
+  expect(frame.find(KEY_WRECK_STACK + 4)?.y).toBe(top);
   const bag = h.host.items.inv(me);
   for (let i = 0; i < bag.bag; i++) if (!bag.item[i]) bag.set(i, fiber, 100, 0, 0, 0);
   h.run(300);
@@ -182,9 +178,9 @@ test("a searched wreck keeps its name and its slots while stacks transfer or the
   view.app.pointer(0, KEY_OPEN_TAKE_ALL, 0, 0, 0);
   expect(until(h, () => ada.open?.inventory.used() === 0, 3)).toBe(true);
   expect(shown(view, KEY_OPEN_TITLE)).toBe(name);
-  view.app.key("Escape", true);
-  view.app.key("Escape", false);
-  expect(until(h, () => !ada.open && !view.app.ui.opened("inventory"), 2)).toBe(true);
+  expect(frame.panelPage?.id).toBe("wreck");
+  view.app.ui.dismissPanel("wreck");
+  expect(until(h, () => !ada.open && !frame.panelPage, 2)).toBe(true);
 });
 
 test("a scrolled card clears the actual touch belt artwork by twelve CSS pixels", () => {

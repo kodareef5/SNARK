@@ -7,7 +7,7 @@ import { joins, moveSlot, placeAuto } from "../../../shared/sim/item-moves.ts";
 import { Inventory, type ItemTable } from "../../../shared/sim/items.ts";
 import type { ClientSession } from "../session.ts";
 
-/** Moves in flight at the most: half the server's command queue, as Take all keeps (transfer.ts TAKE_WINDOW). */
+/** Moves in flight at the most: half the server's command queue, as Take all keeps (take-all.ts TAKE_WINDOW). */
 export const MOVES_IN_FLIGHT = 8;
 /** Milliseconds after which a move is dropped, answered or not. */
 export const MOVE_FALLBACK_MS = 1000;

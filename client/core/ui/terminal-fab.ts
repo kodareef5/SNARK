@@ -15,7 +15,7 @@ import { itemLabel } from "./item-words.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
 import { MAX_MAKE, StationPanel, burnsIn, clockWords, type StationRow } from "./station.ts";
 import { craftRow, lightStation, sendSupply, supplyOffer, type SupplyOffer } from "./station-work.ts";
-import { Transfer } from "./transfer.ts";
+import { TakeAll } from "./take-all.ts";
 import { TK_GO, TK_HEAD, TK_ALARM, TK_BIG, TK_READ_RIGHT, TK_SMALL, TK_TEXT, TK_TILE, TK_TILE_ON, TK_WARN, TK_WELL, field, glass, key, words } from "./tek-kit.ts";
 
 /** Keys the app takes from its base. */
@@ -48,7 +48,7 @@ export class FabApp {
   private choice: { item: number; slot: number } | null = null;
   batch = 0;
   private readonly panel = new StationPanel();
-  readonly taking = new Transfer();
+  readonly taking = new TakeAll();
   private shown: StationRow[] = [];
   private offer: SupplyOffer | null = null;
   private pending = 0;

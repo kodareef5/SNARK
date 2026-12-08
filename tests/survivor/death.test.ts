@@ -344,8 +344,7 @@ test("the prompt under the crosshair names what the use key would open, and only
   run(300);
   expect(app.session.open?.name).toBe("old cache");
   expect(app.ui.screen<InventoryScreen>("inventory").open).toBe(true); // the screen came up with it
-  // The item menu hides the HUD, the prompt with it.
-  expect(app.ui.frame.find(KEY_PROMPT)).toBeNull();
+  expect(app.ui.frame.find(KEY_PROMPT)!.text).toBe("E  close old cache");
   // Closing the screen closes the container on the server too.
   app.key("Escape", true);
   run(300);

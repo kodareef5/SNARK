@@ -4,11 +4,10 @@
 
 import { expect } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { MOD_SHIFT } from "../../client/core/ui/events.ts";
-import { KEY_INV_INFO, KEY_OPEN_TAKE_ALL, boxCell, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
-import { S_WARNING_LEFT } from "../../client/core/ui/style.ts";
+import { KEY_INV_SLOT, KEY_OPEN_SLOT, KEY_OPEN_TAKE_ALL, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { TAKE_ONLY } from "../../server/own.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { CMD_MOVE, RESULT_BUSY, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { RESULT_BUSY, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { LEAVE_SECONDS, POSE_BRAKING, POSE_COMING, POSE_LANDED, POSE_LEAVING } from "../../shared/sim/supply.ts";
 import type { SupplyBook } from "../../shared/supply/book.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -47,32 +46,11 @@ function client(x = 600, z = 600, pack = corePack()) {
     change(next);
     expect(store.save(next, revision, "test", "")).toEqual({ ok: true, revision: revision + 1 });
   };
-  /** Where node `key` is on the screen: its centre, its shelf's scroll taken off. */
-  const at = (key: number): [number, number] => {
-    const f = app.ui.frame, n = f.find(key)!;
-    return [n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), n.y + n.h / 2];
-  };
-  /** A click on node `key` where it is drawn. */
-  const click = (key: number, mods = 0): void => {
-    const [x, y] = at(key);
-    app.pointer(0, key, x, y, 0, 0, mods);
-    app.pointer(1, key, x, y, 0, 0, mods);
-  };
-  /** A drag from node `from` that lets go over node `to`. */
-  const drag = (from: number, to: number): void => {
-    const [x, y] = at(from), [tx, ty] = at(to);
-    app.pointer(0, from, x, y, 0);
-    app.pointer(4, from, x, y, 0);
-    run(20);
-    app.pointer(2, from, tx, ty, 0);
-    run(20);
-    app.pointer(1, from, tx, ty, 0);
-  };
-  return { h, app, s, run, stand, tap, edit, click, drag, me: h.host.records.byPid.get(h.client(s)!.pid)! };
+  return { h, app, s, run, stand, tap, edit, me: h.host.records.byPid.get(h.client(s)!.pid)! };
 }
 
 artTest("the beacon appears after landing and fades as the emptied capsule leaves", () => {
-  const { h, app, s, run, stand, tap, click, drag, me } = client();
+  const { h, app, s, run, stand, tap, me } = client();
   const { supply } = h.host;
   const [X, Z] = [640, 660];
   stand(X - 30, Z - 30, X, Z, 0.25);
@@ -113,29 +91,28 @@ artTest("the beacon appears after landing and fades as the emptied capsule leave
   const held = inside.used();
   expect(held).toBeGreaterThan(3);
   const used = (): number[] => Array.from({ length: inside.cap }, (_, k) => k).filter((k) => inside.item[k] !== 0);
-  // A Shift-click on a stack takes it into the first free slot of the bag.
+  // A right click on a stack takes it into the first free slot of the bag.
   const first = used()[0]!;
   const what = inside.item[first]!;
-  click(boxCell(first), MOD_SHIFT);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_SLOT + first * 3, 2, s);
   run(300);
   expect([inside.item[first], mine.item[0], inside.used()]).toEqual([0, what, held - 1]);
-  // A stack dragged onto one of hers it does not join goes to a free slot: a box that only gives does not swap.
+  // A stack picked up and put down on one of hers it does not join goes to a free slot: a box that only gives does not swap.
   const second = used()[0]!;
   const other = inside.item[second]!;
-  drag(boxCell(second), ownCell(0));
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_SLOT + second * 3, 0, s);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_INV_SLOT + 0 * 3, 0, s);
   run(300);
   expect([mine.item[0], mine.item[1], inside.used()]).toEqual([what, other, held - 2]);
-  // Putting one of hers in is refused before it is sent, and the seam says why.
-  const ops: number[] = [], command = s.command.bind(s);
-  s.command = ((op, write) => (ops.push(op), command(op, write))) as typeof s.command;
-  drag(ownCell(0), boxCell(first));
+  // Putting one of hers in is refused by the server, which says why.
+  const from = s.logVersion;
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_INV_SLOT + 0 * 3, 0, s);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_SLOT + first * 3, 0, s);
   run(300);
-  s.command = command;
-  expect([mine.item[0], inside.used(), ops.includes(CMD_MOVE)]).toEqual([what, held - 2, false]);
-  expect(app.ui.frame.find(KEY_INV_INFO)?.style).toBe(S_WARNING_LEFT);
+  expect([mine.item[0], inside.used(), s.log.slice(-(s.logVersion - from)).filter((l) => l.channel === TEXT_NOTICE).map((l) => l.text)]).toEqual([what, held - 2, [TAKE_ONLY]]);
   // Take all: the rest, and it shuts and leaves.
   const corrections = s.stats.corrections;
-  click(KEY_OPEN_TAKE_ALL);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   run(900);
   expect([mine.used(), s.open, h.host.records.byPid.has(d.pid), d.left > 0, row().left, s.stats.corrections - corrections]).toEqual([held, null, false, true, d.left, 0]);
   if (app.ui.screen<InventoryScreen>("inventory").open) tap("KeyI");
@@ -165,7 +142,7 @@ artTest("a stand-in capsule shows the beacon only after landing", () => {
 });
 
 artTest("take all takes all: twenty stacks and more leave a capsule at one press, though the server runs a session's commands a few at a time", () => {
-  const { h, app, s, run, stand, tap, click, me } = client();
+  const { h, app, s, run, stand, tap, me } = client();
   const { supply, items } = h.host;
   const bow = h.reg.index.get("core:bow")!;
   let busy = 0;
@@ -197,7 +174,7 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   const mine = s.inventory!;
   const before = mine.used();
   expect(mine.bag - before).toBeGreaterThanOrEqual(a.held);
-  click(KEY_OPEN_TAKE_ALL);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   expect(app.ui.screen<InventoryScreen>("inventory").taking.busy).toBe(true);
   run(1500);
   // Everything is hers, the capsule shut on being emptied and is leaving, and the server had room for all she asked.
@@ -212,7 +189,7 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   const b = landed(700, 660);
   tap("KeyE");
   expect(s.open?.inventory.used()).toBe(b.held);
-  click(KEY_OPEN_TAKE_ALL);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   run(1500);
   const rest = items.inv(b.box), left = rest.used();
   expect([free(), s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, left <= b.held - 5, b.d.left, busy, items.audit()]).toEqual([0, left, false, true, 0, 0, []]);
@@ -222,7 +199,7 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   for (let k = 0; k < left; k++) expect(items.burn(me, mine.bag - 1 - k, mine.count[mine.bag - 1 - k]!, true)).toBe(true);
   run(300);
   expect(free()).toBe(left);
-  click(KEY_OPEN_TAKE_ALL);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   expect(items.mint(b.box, bow, 1)).toBe(1);
   run(1500);
   expect([s.open?.inventory.used(), app.ui.screen<InventoryScreen>("inventory").taking.busy, busy]).toEqual([1, false, 0]);
@@ -230,7 +207,7 @@ artTest("take all takes all: twenty stacks and more leave a capsule at one press
   // shuts and goes.
   expect(items.burn(me, mine.bag - 1, mine.count[mine.bag - 1]!, true)).toBe(true);
   run(300);
-  click(KEY_OPEN_TAKE_ALL);
+  app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, s);
   run(900);
   expect([s.open, app.ui.screen<InventoryScreen>("inventory").taking.busy, b.d.left > 0, busy]).toEqual([null, false, true, 0]);
   expect(items.audit()).toEqual([]);

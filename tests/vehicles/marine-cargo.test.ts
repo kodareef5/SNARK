@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { MOD_SHIFT } from "../../client/core/ui/events.ts";
-import { KEY_VEHICLE_REFUEL, boxCell, ownCell, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_SLOT, KEY_OPEN_SLOT, KEY_VEHICLE_REFUEL, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
@@ -19,12 +18,7 @@ test("F services unclaimed flagship cargo at the dock and in passenger seats, wi
     const apps = [app], s = app.session;
     const run = (ms: number) => h.run(ms, now => { for (const playing of apps) playing.frame(now, 984, 600); });
     const open = (playing = app) => { playing.key("KeyF", true); playing.key("KeyF", false); run(350); };
-    const click = (key: number, mods = 0) => {
-      const f = app.ui.frame, n = f.find(key)!;
-      const x = n.x + n.w / 2 - (n.shelf > 0 ? f.shelves[n.shelf - 1]!.scrollLeft : 0), y = n.y + n.h / 2;
-      app.pointer(0, key, x, y, 0, 0, mods);
-      app.pointer(1, key, x, y, 0, 0, mods);
-    };
+    const click = (key: number) => app.pointer(0, key, 0, 0, 0);
     run(450);
     const c = h.client(s)!, ents = h.world.ents, kind = h.reg.index.get("core:sovereign")!;
     const boat = [...h.host.records.byPid.values()].find(r => r.kind === kind)!;
@@ -48,8 +42,7 @@ test("F services unclaimed flagship cargo at the dock and in passenger seats, wi
     expect(app.ui.frame.find(KEY_VEHICLE_REFUEL)?.interactive).toBe(true);
     click(KEY_VEHICLE_REFUEL); run(200);
     expect(ents.fuel[ents.vrow[e]!]).toBe(10);
-    // A Shift-click sends the stone across, into the hold.
-    click(ownCell(s.inventory!.item.indexOf(stone)), MOD_SHIFT); run(250);
+    click(KEY_INV_SLOT + 3 * s.inventory!.item.indexOf(stone)); click(KEY_OPEN_SLOT); run(250);
     expect(h.host.items.inv(boat).total(stone)).toBe(5);
 
     // A wall built after opening must immediately prevent further inventory moves.
@@ -82,7 +75,7 @@ test("F services unclaimed flagship cargo at the dock and in passenger seats, wi
     expect(s.own.seatSlot).toBe(2);
     app.controls.pitch = .9; run(100); open();
     expect(c.open).toBe(boat.pid);
-    click(boxCell(s.open!.inventory.item.indexOf(stone)), MOD_SHIFT); run(180);
+    click(KEY_OPEN_SLOT); click(KEY_INV_SLOT + 3 * s.inventory!.free()); run(180);
     expect(h.host.items.inv(actor).total(stone)).toBe(5);
 
     // Salvage keeps the hull's render kind and stern access. Machinery stays disabled.

@@ -166,11 +166,10 @@ if (import.meta.main) {
     if (!app.ui.screen<InventoryScreen>("inventory").open) tap("KeyI");
     run(300);
     const held = session.open!.inventory.used();
-    shoot("open", `the capsule open over her bag, holding ${held} stacks, with Take all at its head`, true);
+    shoot("open", `the capsule open beside her bag, holding ${held} stacks, with Take all at its head`, true);
     must("Take all is offered", app.ui.frame.nodes.some((n) => n.key === KEY_OPEN_TAKE_ALL && n.text === "Take all"));
     const before = { mine: session.inventory!.used(), corrections: session.stats.corrections };
-    const take = app.ui.frame.find(KEY_OPEN_TAKE_ALL)!;
-    app.pointer(0, KEY_OPEN_TAKE_ALL, take.x + take.w / 2, take.y + take.h / 2, 0);
+    app.ui.screen<InventoryScreen>("inventory").press(0, KEY_OPEN_TAKE_ALL, 0, session);
     run(900);
     must(`she has all ${held} stacks`, session.inventory!.used() === before.mine + held);
     must("the capsule is gone and its drop is leaving", !h.host.records.byPid.has(d.pid) && d.left > 0 && session.open === null && session.supply.rows[0]!.left === d.left);
