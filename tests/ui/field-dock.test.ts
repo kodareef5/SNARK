@@ -532,7 +532,7 @@ test("; then 2 opens the field kit, a digit picks a tray's leaf, and one past th
   key("Semicolon"); key("Digit1"); key("Digit7");
   expect(dock.isOpen()).toBe(false);
   expect(selects).toEqual([6]);
-  key("Comma"); key("Digit2");
+  key("Comma"); key("Digit3");
   expect(app.ui.opened("character")).toBe(true);
   expect(app.ui.screen<CharacterScreen>("character").tab).toBe(TAB_MAKE);
 });
