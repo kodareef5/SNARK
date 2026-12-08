@@ -34,6 +34,8 @@ import type { HammerPanel } from "../../client/core/ui/hammer.ts";
 import { KEY_STATUS_STRIP, type TouchVitals } from "../../client/core/ui/touch-vitals.ts";
 import type { FieldDock } from "../../client/core/ui/field-dock.ts";
 import { Hammer } from "../../client/core/hammer.ts";
+import { Builder } from "../../client/core/build.ts";
+import type { StripBase } from "../../client/core/ui/strip-base.ts";
 import type { TalkPanel } from "../../client/core/ui/talk.ts";
 import "../../client/core/device-panel-late.ts";
 import "../../client/core/editor.ts";
@@ -168,6 +170,18 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
     s.hammer = Object.assign(new Hammer(), { active: true, panel: true });
     return { s, shut: () => s.close() };
   },
+  strip: (ui, session) => {
+    // Drawn over the hotbar while a piece is being built, as play goes on.
+    const builder = new Builder(), wall = reg.index.get("core:piece_wall_wood")!;
+    session.inventory!.set(0, wall, 5, 0, 0, 0);
+    builder.choice.item = wall;
+    builder.active = true;
+    builder.strip.update(session, reg, true, null, 0);
+    const s = ui.screen<StripBase>("strip");
+    s.builder = builder;
+    ui.building = true;
+    return { s, shut: () => ((builder.active = false), (ui.building = false)) };
+  },
   inventory: (ui, session) => {
     session.inventory!.set(0, reg.index.get("core:stone")!, 5, 0, 0, 0);
     const s = ui.screen<InventoryScreen>("inventory");
@@ -227,7 +241,7 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
 };
 
 /** Screens drawn only with the HUD while the body is played, which leave it the pointer. */
-const PLAY_ONLY = new Set(["talk"]);
+const PLAY_ONLY = new Set(["talk", "strip"]);
 
 test("each open screen frees the pointer, draws inside its bands and owns what it drew", () => {
   for (const name of new Ui().screens.map((s) => s.name)) {
