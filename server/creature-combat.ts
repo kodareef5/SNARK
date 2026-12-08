@@ -1,16 +1,17 @@
 // Contacts follow the same animated sockets that players see. Each attack owns its victim and node sets until it ends.
-import { poseCreatureOn } from "../shared/anim/creature.ts";
+import { poseCreatureOn, type CreatureAnim } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
-import { boneToModel, type Solved } from "../shared/anim/skeleton.ts";
-import type { CreatureAttackDef, CreatureModeDef } from "../shared/content/defs.ts";
+import { boneToModel } from "../shared/anim/skeleton.ts";
+import { wieldNow } from "../shared/anim/wielded.ts";
+import type { CreatureAttackDef, CreatureGroundActions, CreatureModeDef, WieldCut } from "../shared/content/defs.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
-import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { ACT_COOL, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
-import { RECOVER_RECOIL } from "../shared/sim/wield.ts";
+import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } from "../shared/sim/wield.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
-import { heldIn, heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
+import { heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
 import { capsuleHull, hullPush, rayHull } from "../shared/world/convex.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
@@ -79,7 +80,9 @@ export class CreatureContacts {
       const e = active[at]!, kind = ents.kind[e]!, c = actionsOf(world.reg, kind, ents.hold[e]!);
       if (!c || (ents.flags[e]! & (F_ALIVE | F_HELD)) !== F_ALIVE) continue;
       const act = ents.act[e]!, rec = records.byPid.get(ents.pid[e]!);
-      const attack = act === ACT_SWING ? c.primary : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
+      // Each cut of a wield's string is an attack of its own, and the body's power says which is under way.
+      const cut: WieldCut | undefined = c.wield?.string[(ents.creaturePower[e]! & POWER_STEP) - 1];
+      const attack = act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
       if (!attack || !rec || rec.dead || rec.out) continue;
       const anim = world.anims[kind], socket = anim?.rig.sockets.get(attack.socket);
       // A missing authored socket never invents a hit from the eye or the origin.
@@ -94,7 +97,7 @@ export class CreatureContacts {
       const size = ents.grown[e] ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, world.tick) : 1;
       const yaw = ents.yaw[e]! / 65536 * TAU, s = detSin(yaw), cs = detCos(yaw);
       poseCreatureOn(anim, this.state, world.tick, world, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, size);
-      const n = held && blade ? this.bladeAt(held, blade, attack.radius, anim.rig.solved, size, e, yaw) : 1;
+      const n = held && blade ? this.bladeAt(anim, held, blade, attack.radius, size, e, yaw) : 1;
       if (n === 1) {
         boneToModel(anim.rig.solved, socket.bone, socket.x, socket.y, socket.z, this.point);
         this.at[0] = ents.x[e]! + size * (cs * this.point[0]! + s * this.point[2]!);
@@ -112,7 +115,7 @@ export class CreatureContacts {
       if (act !== ACT_HOLD && (ticks < attack.lands || ticks > attack.through)) continue;
       const radius = attack.radius * size, mode = c.modes?.[swing.mode];
       const origin: Point = [ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[kind]! * .5 * size, ents.z[e]!];
-      const power = act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : 1;
+      const power = act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : c.wield ? wieldPower(c, act, ents.creaturePower[e]!) : 1;
       if (held) {
         const ways = new Float64Array(n * 6);
         for (let k = 0; k < n; k++) {
@@ -180,11 +183,12 @@ export class CreatureContacts {
 
   /**
    * The points along a held blade where its blows land, into `at`, for creature `e` facing `yaw` (radians): from the
-   * blade's root to its tip, no further apart than `radius`. Their count.
+   * blade's root to its tip, no further apart than `radius`. Their count. The blade is where the pose just made of `e`
+   * has it (`state` and `anim.rig.solved`): out the side its wield word says, or in the air as it changes sides.
    */
-  private bladeAt(held: HeldLocal, blade: { readonly from: number; readonly to: number }, radius: number, solved: Solved, size: number, e: number, yaw: number): number {
-    const ents = this.ctx.world.ents, g = this.grip, at = this.at;
-    heldIn(solved, held, g);
+  private bladeAt(anim: CreatureAnim, held: HeldLocal, blade: { readonly from: number; readonly to: number }, radius: number, size: number, e: number, yaw: number): number {
+    const world = this.ctx.world, ents = world.ents, g = this.grip, at = this.at;
+    wieldNow(anim, this.state, world.tick, anim.rig.solved, held, g);
     heldWorld(g, size, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, g);
     const n = Math.min(at.length / 3, Math.max(2, Math.ceil((blade.to - blade.from) / radius) + 1));
     for (let k = 0; k < n; k++) {
@@ -209,10 +213,12 @@ export class CreatureContacts {
         if (p.swing.act === ACT_NONE || q.swing.act === ACT_NONE || !this.crossed(p, q)) continue;
         for (const [one, other] of [[p, q], [q, p]] as const) {
           one.swing.act = ACT_NONE;
-          ents.act[one.e] = one.recoils ? ACT_COOL : ACT_NONE;
-          ents.actTicks[one.e] = 0;
-          if (one.recoils) ents.creaturePower[one.e] = RECOVER_RECOIL;
-          ents.pose(one.e, tick);
+          if (one.recoils) recover(this.ctx.world, one.e, RECOVER_RECOIL);
+          else {
+            ents.act[one.e] = ACT_NONE;
+            ents.actTicks[one.e] = 0;
+            ents.pose(one.e, tick);
+          }
           const dx = ents.x[one.e]! - ents.x[other.e]!, dz = ents.z[one.e]! - ents.z[other.e]!, d = Math.hypot(dx, dz);
           if (d > .001) {
             ents.vx[one.e] = Math.fround(ents.vx[one.e]! + (dx / d) * CLASH_PUSH);
@@ -339,6 +345,42 @@ export class CreatureContacts {
     }
     this.candidates.sort((a, b) => ents.pid[a]! - ents.pid[b]! || a - b);
   }
+}
+
+/** What a blow of a wield's moves is multiplied by: a perfect cut by its own factor, a sweep by its quick or its perfect one. */
+function wieldPower(c: CreatureGroundActions, act: number, power: number): number {
+  const m = c.wield!, perfect = (power & POWER_PERFECT) !== 0;
+  if (act === ACT_SWING) return (perfect && m.string[(power & POWER_STEP) - 1]?.perfect) || 1;
+  if (act !== ACT_RELOAD || !m.sweep) return 1;
+  return (power & POWER_FULL) === 0 ? m.sweep.quick : perfect ? m.sweep.perfect : 1;
+}
+
+/**
+ * Sends wielder `e` to recovery `kind` of its moves (RECOVER_ in shared/sim/wield.ts) and stops its act. It is written
+ * to the store, so a rider's client takes it as a correction.
+ */
+export function recover(world: ServerWorld, e: number, kind: number): void {
+  const ents = world.ents;
+  ents.act[e] = ACT_COOL;
+  ents.actTicks[e] = 0;
+  ents.creaturePower[e] = kind;
+  ents.pose(e, world.tick);
+}
+
+/**
+ * What a cut of a wield's moves does to the body it struck, besides its damage and its push. Its `lift` throws the
+ * body upward, by the `share` of it that the push took. Its `stagger` reels a wielder with moves that is not guarding.
+ * A wielder with moves is never thrown: off the ground its act would stop, and its reel or its guard with it.
+ */
+export function landCut(world: ServerWorld, target: number, attack: CreatureAttackDef, share: number): void {
+  const ents = world.ents, { lift = 0, stagger } = attack as Partial<WieldCut>;
+  const wielder = !!actionsOf(world.reg, ents.kind[target]!, ents.hold[target]!)?.wield;
+  if (lift > 0 && !wielder && ents.seat[target] === 0 && !world.reg.vehicle[ents.kind[target]!]) {
+    ents.vy[target] = Math.fround(ents.vy[target]! + lift * share);
+    // A body's step stops what stands on the ground, so it is taken off it.
+    ents.flags[target] = ents.flags[target]! & ~F_GROUNDED;
+  }
+  if (stagger && wielder && ents.act[target] !== ACT_HOLD) recover(world, target, RECOVER_REEL);
 }
 
 /** Metres a second each body of a clash is pushed back from the other. */

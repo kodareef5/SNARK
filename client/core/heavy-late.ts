@@ -17,6 +17,7 @@ import { HEAVY_CODE, type HeavyCode } from "./heavy-load.ts";
 import { HeavyPass } from "./render/passes/heavy.ts";
 import type { RemoteSample } from "./session.ts";
 import { itemLabel } from "./ui/item-words.ts";
+import { WieldShow } from "./wield-late.ts";
 
 const STEP = PI / 2 / PITCH_STEPS;
 
@@ -86,9 +87,13 @@ function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, nu
 
 class HeavyLate implements FramePart {
   private readonly sides = new Map<number, number>();
+  /** What shows a wielder's blows: one for every scene, as the session is one. */
+  private readonly show = new WieldShow();
 
   step(f: AppFrame): void {
-    f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters);
+    const pass = (f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters)) as HeavyPass;
+    pass.show = this.show;
+    this.show.step(f);
     dragSides(f, this.sides, f.scene.characters.drags);
   }
 }

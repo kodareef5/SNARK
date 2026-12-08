@@ -323,10 +323,13 @@ test("a reeling body is posed in the first frame; its curves come in a later fil
   expect(readFileSync(join(CLIENT, "shell/main.ts"), "utf8")).toContain('import("../../shared/anim/reaction-late.ts")');
 });
 
-test("sword play's state is in the first frame; its step comes later, and its content's checks are the server's", () => {
+test("sword play's state is in the first frame; its step and poses come later, and its content's checks are the server's", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   expect(files).toContain("shared/sim/wield.ts");
   expect(files.includes("shared/sim/wield-late.ts")).toBe(false);
+  // Nor its poses: creaturePose reaches them through a slot they fill as they load.
+  expect(files).toContain("shared/anim/creature.ts");
+  expect(files.includes("shared/anim/wielded.ts")).toBe(false);
   expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/wield-faults.ts"))).toBe(true);
 });
 

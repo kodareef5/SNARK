@@ -783,6 +783,8 @@ export class Characters {
   faced = 0;
   /** How open a survivor's mouth is as it is heard speaking, 0 to 1, by its id; null where nothing is heard. */
   voice: ((id: number, own: boolean, tick: number) => number) | null = null;
+  /** Ticks creature `id`'s drawn clock is held behind `tick` by a blow's hit stop (hit-stop.ts); null before that code comes. */
+  holdBack: ((id: number, tick: number) => number) | null = null;
   /** Each body's gait, by its id, so its legs go by the ground it covers (shared/anim/gait.ts). */
   private readonly gaits = new Map<number, Stride>();
   private frame = 0;
@@ -1237,6 +1239,7 @@ export class Characters {
   }
 
   private solveCreature(kind: number, c: Creature, id: number, worldX: number, worldY: number, worldZ: number, yaw: number, st: AnimState, tick: number, size: number, unseen: boolean, distance: number, always = false): Solved {
+    if (this.holdBack) tick -= this.holdBack(id, tick);
     const rig = c.anim.rig;
     const g = this.gaitOf(id);
     if (g.moved !== this.frame) {

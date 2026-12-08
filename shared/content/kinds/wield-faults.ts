@@ -31,6 +31,7 @@ export function wieldMovesFaults(d: SpeciesDef, w: CreatureWieldDef, attack: (a:
   const cut = (c: WieldCutDef, follows: boolean): void => {
     move(c, follows ? 2 : 1);
     if (c?.timing) attack(cutOf(w, c));
+    if (c?.lift! < 0 || c?.perfect! < 0) bad(c.clip);
   };
   const string = m.string ?? [], s = m.sweep, g = m.guard;
   if (string.length < 1 || string.length > 3) bad("string");

@@ -296,7 +296,8 @@ export class CreatureSounds {
         else if (layer !== b.layer && st.layer === LAYER_EAT) play(O_EAT);
         const combat = this.reg.combat[kind];
         const attacking = combat ? act === ACT_SWING || act === ACT_RELOAD || (act === ACT_HOLD && !!combat.charge) : act !== ACT_NONE;
-        if (attacking && (b.act !== act || st.actionStart !== b.actStart)) play(O_ATTACK, book.strike);
+        // With its mouth full it has no bite to voice: a wielder's blows are heard by their own cues (wield.ts).
+        if (attacking && !mouthFull && (b.act !== act || st.actionStart !== b.actStart)) play(O_ATTACK, book.strike);
       }
       b.cue = cue;
       b.layer = layer;

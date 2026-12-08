@@ -1,0 +1,106 @@
+// The longer looks at a wielded greatsword's blows on a client (sword-effects.test.ts has one case of each): the spin
+// through both its half turns, the view's kick and widening and the settings that turn them off, and what a second
+// player sees of another's blow.
+
+import { expect, test } from "bun:test";
+import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { lifted, swordPass } from "../fixtures/greatsword.ts";
+import { blowPath, offPath, showOf, start, tipDrawn } from "../fixtures/sword-effects.ts";
+import { camp, creature, look, pos, screen, survivor } from "../kit/kit.ts";
+
+test("the spin's arc keeps to the blade through both half turns, and the view widens as it opens", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  h.run(200);
+  const scene = view.app.scene!, arcs = scene.swordArcs!, ents = h.world.ents, cam = view.app.cam, own = view.app.session;
+  const { cut, path } = blowPath(h, view, rex, ACT_RELOAD), hit = cut.timing.hit!;
+  const fov = cam.fovY;
+  start(h, ada, rex.e, BTN_SECONDARY, ACT_RELOAD);
+  let most = 0, astray = 0, behind = 0, lit = 0, widest = 0, widened = -1, early = 0;
+  h.run(3100, () => {
+    const tick = ents.actTicks[rex.e]!;
+    most = Math.max(most, arcs.arcs);
+    // The view goes by the rider's own tick of the blow, which runs ahead of the server's.
+    if (cam.fovY > widest) [widest, widened] = [cam.fovY, own.tickClock - (own.simTick - own.own.actTicks)];
+    if (tick < hit[0] - 4) early = Math.max(early, arcs.count);
+    if (arcs.rimPoints === 0) return;
+    lit++;
+    for (let k = 0; k < arcs.rimPoints; k++) astray = Math.max(astray, offPath(path, arcs.rim, k * 3));
+    const head = arcs.rim.subarray((arcs.rimPoints - 1) * 3, arcs.rimPoints * 3), blade = tipDrawn(h, view);
+    if (tick <= hit[1]) behind = Math.max(behind, Math.hypot(head[0]! - blade[0]!, head[1]! - blade[1]!, head[2]! - blade[2]!));
+  });
+  // One arc, lit from just before the blow lands until it has faded: through both half turns, some 44 ticks.
+  expect([most, early, lit > 2 * (hit[1] - hit[0]), astray < 0.05, behind < 0.02]).toEqual([1, 0, true, true, true]);
+  // The view is a twentieth wider just after the window opens, and as it was by the blow's end.
+  expect([widest / fov > 1.035, widest / fov < 1.055, widened >= hit[0], widened <= hit[0] + 3]).toEqual([true, true, true, true]);
+  expect([ents.act[rex.e], Math.abs(cam.fovY - fov) < 1e-6, arcs.count]).toEqual([ACT_NONE, true, 0]);
+});
+
+test("the view's settings turn the kick, the hold and the widening off", async () => {
+  // What the view does through a chop on a trike, then a spin: its most pitch over where it began, how wide it gets, and the holds.
+  const play = async (kick: boolean, shake: boolean): Promise<{ lift: number; wide: number; stops: number; lag: number }> => {
+    const { h, ada } = camp({ screen: true });
+    const view = screen(h, ada);
+    await swordPass(h, view);
+    const { rex } = lifted(h, ada);
+    const at = pos(h, rex.e), ents = h.world.ents, cam = view.app.cam, s = view.app.session, show = showOf(view);
+    creature(h, "trike", { x: at.x - 0.4, z: at.z + 8.5 }, 60);
+    view.app.ui.settings.viewKick = kick;
+    view.app.ui.settings.viewShake = shake;
+    h.run(300);
+    const pitch = cam.pitch, fov = cam.fovY;
+    let lift = 0, wide = 0, lag = 0;
+    const watch = (): void => {
+      lift = Math.max(lift, cam.pitch - pitch);
+      wide = Math.max(wide, cam.fovY / fov);
+      lag = Math.max(lag, show.stops.lag(rex.e, s.tickClock));
+    };
+    start(h, ada, rex.e, BTN_PRIMARY, ACT_SWING);
+    h.run(2500, watch);
+    expect(ents.act[rex.e]).toBe(ACT_NONE);
+    start(h, ada, rex.e, BTN_SECONDARY, ACT_RELOAD);
+    h.run(1500, watch);
+    return { lift, wide, stops: show.stats.stops, lag };
+  };
+  // With no shake to turn the view, the chop's kick is all that lifts it: 0.6 degrees, and the hold is the chop's four ticks.
+  const kicked = await play(true, false);
+  expect([kicked.lift > 0.008, kicked.lift < 0.0106, kicked.wide, kicked.stops >= 1, kicked.lag > 3]).toEqual([true, true, 1, true, true]);
+  // With the kick off and the shake on: no lift past what a shake turns it, no hold, and the spin's wider view.
+  const shaken = await play(false, true);
+  expect([shaken.stops, shaken.lag, shaken.wide > 1.035]).toEqual([0, 0, true]);
+});
+
+test("a watcher sees another's blow: the arc on the blade it draws, and a shudder as the blow is told", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  const at = pos(h, rex.e), ents = h.world.ents;
+  const trike = creature(h, "trike", { x: at.x - 0.4, z: at.z + 8.5 }, 60);
+  // Bo stands 16 m to the Rex's right and looks at it.
+  const bo = survivor(h, "bo", { screen: true, at: { x: at.x + 16, z: at.z + 4 } }), watch = screen(h, bo);
+  look(h, bo, rex.e);
+  h.run(600);
+  const scene = watch.app.scene!, arcs = scene.swordArcs!, show = showOf(watch);
+  const { cut, path } = blowPath(h, watch, rex, ACT_SWING), hit = cut.timing.hit!;
+  start(h, ada, rex.e, BTN_PRIMARY, ACT_SWING);
+  let most = 0, astray = 0, behind = 0, lit = 0, shudder = 0, victim = 0;
+  h.run(2600, () => {
+    most = Math.max(most, arcs.arcs);
+    shudder = Math.max(shudder, show.stops.lag(rex.e, watch.app.remote.tick));
+    victim = Math.max(victim, show.stops.lag(trike.e, watch.app.remote.tick));
+    if (arcs.rimPoints === 0) return;
+    lit++;
+    for (let k = 0; k < arcs.rimPoints; k++) astray = Math.max(astray, offPath(path, arcs.rim, k * 3));
+    const head = arcs.rim.subarray((arcs.rimPoints - 1) * 3, arcs.rimPoints * 3), blade = tipDrawn(h, watch), drawn = show.swings[0]?.tick ?? Infinity;
+    if (drawn <= hit[1]) behind = Math.max(behind, Math.hypot(head[0]! - blade[0]!, head[1]! - blade[1]!, head[2]! - blade[2]!));
+  });
+  expect([most, lit > 20, astray < 0.05, behind < 0.02]).toEqual([1, true, true, true]);
+  // It made no hold of its own, took the blow told as the blade's, and both bodies shuddered for two ticks.
+  expect([show.stats.stops, show.stats.blows, show.stats.slams]).toEqual([0, 1, 1]);
+  expect([shudder > 1, shudder <= 2, victim > 1, victim <= 2]).toEqual([true, true, true, true]);
+  expect(ents.act[rex.e]).toBe(ACT_NONE);
+});

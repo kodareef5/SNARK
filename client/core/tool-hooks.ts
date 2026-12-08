@@ -271,6 +271,8 @@ export class ToolHooks {
     scene.streetLamps.shaded = !off.has("pools");
     // An orb's halo (`?ab=orbglow`).
     scene.orbGlow = !off.has("orbglow");
+    // The light along a wielded blade's path (`?ab=arcs`).
+    if (scene.swordArcs) scene.swordArcs.on = !off.has("arcs");
   }
 
   /** The frame built: the effects that live in its packet come off. */

@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { TIERS, canvasRatio, forTouch, offeredTiers, tierOf } from "../../client/core/assets/tiers.ts";
 import { farPlane } from "../../client/core/render/camera.ts";
 import { FRAME } from "../../client/core/render/packet.ts";
+import { ARC_LOOKS, ARC_SHARE, arcLook } from "../../client/core/render/sword-arcs.ts";
 import { sceneWorld } from "../fixtures/sceneworld.ts";
 
 test("high and ultra read a material's textures for the angle they are seen at, as far as 16 to 1 where the card offers it; low poly, medium and a touch-first device read them as seen head on", () => {
@@ -50,4 +51,22 @@ test("a tier names how far it sees, 4 km on low poly and medium, 6 on high and 8
   // A view set on the scene, as tools and tests hold it, is the one drawn on any tier.
   w.scene.viewDistance = 1500;
   expect(w.frame(100, false).fogEnd).toBe(1500);
+});
+
+test("arcs keep to their share of each tier's details", () => {
+  // A wielded blade's arcs: more of them and finer on a better tier, and all of them at their most within an eighth of its detail pool.
+  expect(TIERS.map((t) => [t.name, arcLook(t).arcs, arcLook(t).cards])).toEqual([["lowpoly", 1, 24], ["medium", 2, 56], ["high", 3, 110], ["ultra", 4, 170]]);
+  for (const whole of TIERS) {
+    for (const tier of [whole, forTouch(whole, true)]) {
+      const look = arcLook(tier);
+      expect([tier.name, look.arcs * look.cards <= tier.details.pool / ARC_SHARE]).toEqual([tier.name, true]);
+      // Its cards are enough for every layer it draws: the dark line, the rim, the bands and the lines by its lengths, the
+      // added light, then the blade's edge and the flare.
+      const light = look.glow > 0 ? Math.ceil(look.segments / look.glow) + 5 : 3;
+      expect([tier.name, look.segments * (2 + look.bands + look.lines) + light <= look.cards]).toEqual([tier.name, true]);
+    }
+    // A touch-first device draws one arc, as low poly does, whatever its tier.
+    const touch = forTouch(whole, true);
+    if (touch !== whole) expect(arcLook(touch)).toBe(ARC_LOOKS.lowpoly);
+  }
 });

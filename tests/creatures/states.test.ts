@@ -5,6 +5,7 @@ import { Pose, blendPose, sampleClip, type Clip } from "../../shared/anim/clip.t
 import { CreatureAnim, FADE, advanceCreature, creaturePose, idleOf, layer, rayCreature, speciesAnim } from "../../shared/anim/creature.ts";
 import { Gait, tickPhase } from "../../shared/anim/gait.ts";
 import { ZONE_HEAD } from "../../shared/anim/human.ts";
+import { quatMul } from "../../shared/math/quat.ts";
 import { PI } from "../../shared/math/scalar.ts";
 import { AnimState, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE, TURN_STEPS } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
@@ -455,7 +456,12 @@ function apart(p: readonly number[], q: readonly number[], but: ReadonlySet<numb
 
 test("a Rex holding a sword plays none of its idles", () => {
   const a = REX, seed = 7, jaw = a.rig.names.indexOf("jaw");
-  const shut = [...a.wieldHold!.rot.subarray(jaw * 4, jaw * 4 + 4)], jawOf = (p: readonly number[]) => p.slice(jaw * 4, jaw * 4 + 4);
+  // Shut on the grip is the idle's jaw with the hold clip's turn added: 14 degrees open, not the hold's turn from rest.
+  const grip = new Float32Array(4);
+  quatMul(grip, 0, a.idle!.rot, jaw * 4, a.wieldHold!.rot, jaw * 4);
+  const shut = [...grip], jawOf = (p: readonly number[]) => p.slice(jaw * 4, jaw * 4 + 4);
+  const open = 2 * Math.acos(Math.min(1, Math.abs(shut.reduce((sum, v, k) => sum + v * a.idle!.rot[jaw * 4 + k]!, 0))));
+  expect((open * 180) / Math.PI).toBeCloseTo(14, 0);
   const plain = standing(seed), held = standing(seed);
   held.action = HOLD_WIELD << 3;
   expect(a.idles.map((c) => c.id.slice(c.id.indexOf("/") + 1))).toContain("call");

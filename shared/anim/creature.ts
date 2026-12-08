@@ -468,7 +468,7 @@ function unsmooth(y: number): number {
 }
 
 /** Ticks since `start`, the low byte of a tick. A moment drawn just before it counts as its first. */
-function since(tick: number, start: number): number {
+export function since(tick: number, start: number): number {
   const whole = Math.floor(tick);
   const s = ((whole & 255) - start) & 255;
   return s > 250 ? 0 : s + (tick - whole);
@@ -724,15 +724,27 @@ export function mouthFullOf(a: CreatureAnim, st: AnimState, dragging: boolean): 
   return dragging || (a.wield !== null && (st.action >>> 3) === HOLD_WIELD);
 }
 
-/** Shuts its jaw on what it holds, as its hold clip has it, whatever turn the jaw had. */
+/** How a creature whose wield has moves is posed: the clip it rests on, its act over `out`, and last its jaw and its lean. */
+export interface SwordPose {
+  rest(a: CreatureAnim, st: AnimState, tick: number): Clip | null;
+  act(a: CreatureAnim, st: AnimState, tick: number, out: Pose): boolean;
+  last(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void;
+}
+/** Filled as shared/anim/wielded.ts loads: on a server at its start, on a client with its sword code. Until then such a creature is posed as one without moves. */
+export const SWORD: { pose: SwordPose | null } = { pose: null };
+/** The clip the body creaturePose is posing rests on in place of its idle, or null. */
+let rest: Clip | null = null;
+
+/** Shuts its jaw on what it holds: its idle's jaw with its hold clip's turn added, whatever turn the jaw had. */
 function biteDown(a: CreatureAnim, pose: Pose): void {
-  const rot = a.wieldHold!.rot;
+  const rot = (a.idle ?? a.wieldHold!).rot;
   for (const b of a.wieldBones) for (let k = b * 4; k < b * 4 + 4; k++) pose.rot[k] = rot[k]!;
+  if (a.idle) layer(pose, a.wieldHold!, 0, a.wieldBones);
 }
 
 /** Its idle, and now and then one of its idles in place of it, chosen by the tick `t` (seed added) and its seed. */
 function idleAt(a: CreatureAnim, seed: number, t: number, out: Pose): void {
-  const idle = a.idle;
+  const idle = rest ?? a.idle;
   if (!idle) {
     out.rest();
     return;
@@ -1064,6 +1076,8 @@ function plateMode(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
 export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null = null, distanceScale = 1, yaw = gait?.yaw ?? 0, dragging = false): void {
   const rig = a.rig;
   mouthFull = mouthFullOf(a, st, dragging);
+  const sword = a.wield?.wield && (st.action >>> 3) === HOLD_WIELD ? SWORD.pose : null;
+  rest = sword ? sword.rest(a, st, tick) : null;
   if (a.retract && !st.out && !st.dead && !st.held && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) {
     const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
     sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
@@ -1112,7 +1126,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
         }
       }
       biteAloft(a, st, tick, out);
-    } else if (!(combatOf(a, st) ? groundAction(a, st, tick, out, gait, distanceScale) : strike(a, st, tick, out))) {
+    } else if (!(sword?.act(a, st, tick, out) || (combatOf(a, st) ? groundAction(a, st, tick, out, gait, distanceScale) : strike(a, st, tick, out)))) {
       if (st.cue === CUE_TORPOR) gettingUp(a, st, tick, out);
       else if (st.cue === CUE_ROAR && a.call && !mouthFull) {
         const elapsed = since(tick, st.cueStart);
@@ -1160,8 +1174,8 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   const clip = st.layer === LAYER_FLINCH ? a.flinch : st.layer === LAYER_EAT ? a.torporEat : null;
   const s = clip ? since(tick, st.layerStart) : 0;
   if (clip && s < clip.frames - 1) layer(out, clip, s, st.layer === LAYER_FLINCH ? a.flinchBones : a.eatBones);
-  // Last, so that no clip or layer opens the jaw it holds its item in.
-  if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) biteDown(a, out);
+  // Last, so that no clip or layer opens the jaw it holds its item in. Sword play's own clips open it as the sword leaves it.
+  if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) sword ? sword.last(a, st, tick, out) : biteDown(a, out);
 }
 
 /** In a survivor's arms: its clip for that, and its bite over the bones above its legs, so it pecks from the arms. */

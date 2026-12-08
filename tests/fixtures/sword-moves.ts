@@ -17,7 +17,7 @@ export const REX_MOVES: WieldMovesDef = {
   string: [
     cut("Slice", "sword_slice_1", 110, 15, 3),
     cut("Back cut", "sword_slice_2", 120, 15, 3),
-    cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6 }),
+    cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6, perfect: 1.25 }),
   ],
   sweep: {
     wind: move("sword_wind"), wound: move("sword_wound"), min: 12, glint: GLINT_TICKS, most: 150,
@@ -35,6 +35,9 @@ export const REX_MOVES: WieldMovesDef = {
     { ticks: 50, clip: "sword_stagger_l", alternateClip: "sword_stagger_r" },
   ],
 };
+
+/** The moves a first stage may ship: the string and no sweep, toss or guard. Secondary is then the wield's own second attack. */
+export const REX_SLICES: WieldMovesDef = { rest: REX_MOVES.rest, string: REX_MOVES.string, recover: REX_MOVES.recover };
 
 /** The core content with `moves` on the Rex's wield, as a later lane will write them. */
 export function withMoves(moves: WieldMovesDef = REX_MOVES): Def[] {

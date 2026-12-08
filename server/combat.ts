@@ -559,6 +559,8 @@ export class Combat {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2], length = Math.hypot(dx, dy, dz);
     this.near[0] = target; this.t = Math.max(0.00001, length); this.zone = ZONE_NONE;
     this.at = -1; this.sweep = 0; this.span = this.t; this.contactPadding = radius;
+    // The way the blow goes, for what `land` tells of it: without this it was the last ray cast, whoever cast it.
+    this.ray[0] = dx; this.ray[1] = dy; this.ray[2] = dz;
     const found = this.castNear(1, from[0], from[1], from[2], length > 0 ? dx / length : 1, length > 0 ? dy / length : 0, length > 0 ? dz / length : 0);
     this.contactPadding = 0;
     return found < 0 ? null : { zone: this.zone, distance: this.t };
@@ -1535,14 +1537,15 @@ export class Combat {
   /**
    * Tells every client near `target` how a blow that did `taken` landed on it (EVENT_IMPACT): the bone the ray that brought
    * it hit, where one did, the way it came, and how hard, so that every watcher sees the place struck snap back from it
-   * (client/core/render/impact-springs.ts). Bounded to IMPACTS_PER_TICK a client, the weakest left out.
+   * (client/core/render/impact-springs.ts). Bounded to IMPACTS_PER_TICK a client, the weakest left out. A hand's or a
+   * creature's blow that kills is told too, so the last blow on a body throws its sparks; no other kill is.
    */
   private impact(src: Source, target: number, taken: number, killed: boolean, x: number, y: number, z: number, crash?: CorpseImpact, play = false, melee = false): void {
     const { world, game } = this.ctx;
     const ents = world.ents;
     const aimed = this.aimedAt === target;
     this.aimedAt = -1;
-    if (killed || (src.sport ? !play : !(taken > 0))) return;
+    if ((killed && (!melee || !!src.sport)) || (src.sport ? !play : !(taken > 0))) return;
     let dx: number, dy: number, dz: number, kind: number;
     if (src.sport) {
       ({ dx, dy, dz } = src.sport);
@@ -1553,7 +1556,7 @@ export class Combat {
     } else if (src.vehicle) {
       dx = ents.x[target]! - src.x; dy = 0; dz = ents.z[target]! - src.z;
       kind = IMPACT_VEHICLE;
-    } else if (aimed) {
+    } else if (aimed && (this.ray[0] !== 0 || this.ray[1] !== 0 || this.ray[2] !== 0)) {
       dx = this.ray[0]!; dy = this.ray[1]!; dz = this.ray[2]!;
       kind = melee ? IMPACT_MELEE : IMPACT_SHOT;
     } else {
@@ -1565,7 +1568,7 @@ export class Combat {
     dx /= l; dy /= l; dz /= l;
     // A car's own contact sorts its blow (server/vehicle-contacts.ts struck); every other may stagger or fell the body.
     const flat = Math.sqrt(dx * dx + dz * dz);
-    if ((!src.sport || (ents.kind[target] !== this.survivor && taken > 0)) && kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
+    if (!killed && (!src.sport || (ents.kind[target] !== this.survivor && taken > 0)) && kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
     // Watchers draw a mount's hits from its feed.
     if (src.mount) return;
     // How hard, 0 to 255: a blow of IMPACT_FULL damage or more is the hardest. How far that moves a body is its client's to say by its weight.

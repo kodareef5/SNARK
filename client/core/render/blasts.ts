@@ -32,6 +32,7 @@ import type { Draws } from "./draws.ts";
 import { FIRE_BLAZE, FIRE_FLAME, FIRE_LOBE, blazePhase, flamePhase, lobeSwell, putBlaze, putFlame, putLobe } from "./fire-light.ts";
 import { BLAST_BY_DAY, FIRE_BY_DAY, FIRE_COLOUR, FIRE_LIGHT, type FireLights } from "./fire-lights.ts";
 import { MIRAGE_REACH, type Mirage } from "./mirage.ts";
+import { WIELD } from "../wield-hooks.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_SMOKE, SMOKE_STEPS, DRAW_BLEND, DRAW_FIRE, DRAW_PLAIN, GLOW_STEPS, PASS_NEAR, TRANSIENT_BUFFER, type FramePacket } from "./packet.ts";
 
 /** Rounds with a motor kept at once, flying or their smoke still thinning, and blasts whose fire is still alight. */
@@ -920,6 +921,8 @@ export class Blasts {
    * fireball's glow while it burns, orange or its look's cold blue, each as strong as its fireball is large.
    */
   light(lights: FireLights, cam: Camera, nowMs: number): void {
+    // A wielded blade's light goes with the blasts': its code has no call of its own in the frame.
+    WIELD.light?.(lights, cam);
     if (!this.on) return;
     for (let b = 0; b < MAX_BURSTS; b++) {
       if (this.bLive[b] === 0) continue;

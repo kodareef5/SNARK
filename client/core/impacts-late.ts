@@ -229,13 +229,16 @@ export class Impacts {
     return true;
   }
 
-  /** A structure supplies its registry kind. A body uses zero. */
-  melee(kind: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, atMs: number, own: boolean): boolean {
+  /**
+   * A structure supplies its registry kind. A body uses zero. `weight` is how heavy the blow is against a hand's: a
+   * wielded blade's throws more, larger and faster, the way (nx, ny, nz) it travels.
+   */
+  melee(kind: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, atMs: number, own: boolean, weight = 1): boolean {
     const made = this.madeOf[kind] ?? 0;
     const look = kind === 0 ? LOOK_FLESH : made === MADE_STONE ? STONE : made === MADE_METAL ? LOOK_METAL
       : made === MADE_WOOD || made === MADE_THATCH ? WOOD : LOOK_WISPS;
     if ((kind !== 0 && this.tek(kind)) || !this.admit(look, x, y, z, atMs, own)) return false;
-    this.draw(look, MADE_TINT[made]!, x, y, z, nx, ny, nz, atMs);
+    this.draw(look, MADE_TINT[made]!, x, y, z, nx, ny, nz, atMs, weight);
     return true;
   }
 
@@ -255,15 +258,17 @@ export class Impacts {
     return true;
   }
 
-  private draw(look: number, colour: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, when: number): void {
-    const most = STRIKE_SHARE * BURST_SHARE * this.view.tier.details.fill;
+  private draw(look: number, colour: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, when: number, weight = 1): void {
+    const most = STRIKE_SHARE * BURST_SHARE * this.view.tier.details.fill * weight;
+    // A heavier blow throws as many more as its weight, each larger and faster by its root.
+    const larger = Math.sqrt(weight);
     // Seeded by where and when it struck, so two strikes on one spot differ and every number is from them.
     const seed = (Math.imul(Math.round(x * 64), 0x9e3779b1) ^ Math.imul(Math.round(z * 64), 0x85ebca6b) ^ Math.imul(Math.round(y * 64) + Math.round(when), 0xc2b2ae35)) >>> 0;
     const details = this.details!, parts = LOOKS[look]!;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!, e = this.effects[part[0]]!, tint = part[3];
-      const count = part[1] + (part[6] ? seed % (part[6] + 1) : 0);
-      if (e >= 0) this.made += details.burst(e, x, y, z, nx, ny, nz, seed, part[2], count, tint === MADE ? colour : tint, Number.NaN, most, part[4], part[5]);
+      const count = Math.round((part[1] + (part[6] ? seed % (part[6] + 1) : 0)) * weight);
+      if (e >= 0) this.made += details.burst(e, x, y, z, nx, ny, nz, seed, part[2] * larger, count, tint === MADE ? colour : tint, Number.NaN, most, part[4] * larger, part[5]);
     }
   }
 }
