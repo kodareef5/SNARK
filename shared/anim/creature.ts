@@ -735,10 +735,11 @@ export const SWORD: { pose: SwordPose | null } = { pose: null };
 /** The clip the body creaturePose is posing rests on in place of its idle, or null. */
 let rest: Clip | null = null;
 
-/** Shuts its jaw on what it holds, as its hold clip has it, whatever turn the jaw had. */
+/** Shuts its jaw on what it holds: its idle's jaw with its hold clip's turn added, whatever turn the jaw had. */
 function biteDown(a: CreatureAnim, pose: Pose): void {
-  const rot = a.wieldHold!.rot;
+  const rot = (a.idle ?? a.wieldHold!).rot;
   for (const b of a.wieldBones) for (let k = b * 4; k < b * 4 + 4; k++) pose.rot[k] = rot[k]!;
+  if (a.idle) layer(pose, a.wieldHold!, 0, a.wieldBones);
 }
 
 /** Its idle, and now and then one of its idles in place of it, chosen by the tick `t` (seed added) and its seed. */
