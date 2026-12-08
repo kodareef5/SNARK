@@ -1,4 +1,6 @@
 import { parseNumber } from "../../shared/console.ts";
+import { Genome, POINT_CAP, STAT_NAMES } from "../../shared/sim/genome.ts";
+import { statOf } from "../survival.ts";
 import { named, type Console, type ConsoleCommand } from "../console.ts";
 import { parkAhead } from "./admin.ts";
 
@@ -96,6 +98,35 @@ export function addCreatureCommands(con: Console): void {
         const spawner = ctx.host.spawner;
         if (!spawner) return "the wild are not kept here: the map has no spawn region, or a -NoDinos flag is given";
         return `destroyed ${spawner.wipe()} wild creatures`;
+      },
+    },
+    {
+      name: "setwild",
+      usage: "<stat> <points>",
+      examples: ["setwild health 40"],
+      help: `Set the wild points in a stat (0 to ${POINT_CAP}) of the creature of yours you are looking at, up to 30 metres away. Stats: ${STAT_NAMES.join(", ")}.`,
+      admin: true,
+      run(ctx, args) {
+        const c = ctx.client;
+        const host = ctx.host;
+        const me = c ? host.records.byPid.get(c.pid) : undefined;
+        if (!c || c.ent < 0 || !me) return needsBody;
+        const reg = host.world.reg;
+        const stat = STAT_NAMES.indexOf((args[0] ?? "") as (typeof STAT_NAMES)[number]);
+        const points = parseNumber(args[1]);
+        if (stat < 0) return `unknown stat; one of ${STAT_NAMES.join(", ")}`;
+        if (!Number.isInteger(points) || points < 0 || points > POINT_CAP) return `points must be a whole number from 0 to ${POINT_CAP}`;
+        const hit = host.containers.target(c, 30);
+        const rec = hit >= 0 ? host.records.byPid.get(host.world.ents.pid[hit]!) : undefined;
+        if (!rec || rec.keyHash !== null || rec.egg !== null || !rec.vitals || reg.defs[rec.kind]?.type !== "species") return "no creature there";
+        if (rec.team === 0 || !host.world.trust.sameOwner(rec.team, me.team)) return "it is not yours";
+        if (!reg.wildStats[rec.kind]!.includes(stat)) return `${reg.ids[rec.kind]} takes no wild points in ${STAT_NAMES[stat]}`;
+        const g = (rec.genome ??= new Genome());
+        g.wild[stat] = points;
+        host.records.dirty.add(rec.pid);
+        host.refreshBody(rec);
+        const value = statOf(reg, rec, stat, 0);
+        return `${STAT_NAMES[stat]}: ${points} wild points, value ${Number(value.toFixed(3))}, level ${g.level}`;
       },
     },
     {

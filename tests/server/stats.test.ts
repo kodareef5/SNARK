@@ -13,6 +13,7 @@ import { Rng } from "../../shared/rng.ts";
 import { STAT_COUNT, STAT_NAMES, TAMED_GAIN, WILD_STATS, breed, rollWild } from "../../shared/sim/genome.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { flatGround } from "../fixtures/arena.ts";
+import { look } from "../kit/kit.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -125,6 +126,23 @@ test("taming bonuses follow the _Add and _Affinity settings over ARK's defaults"
   expect([...tuned.ada.registry.tameTerms[ptera]!.mult]).toEqual([...tuned.h.world.reg.tameTerms[ptera]!.mult]);
   plain.h.host.shutdown();
   tuned.h.host.shutdown();
+});
+
+test("setwild sets wild points on your own tame and refreshes its body", () => {
+  const { h, ada, tame, wild, stat } = served();
+  h.say(ada, "enablecheats");
+  look(h, ada, h.host.records.entOf.get(tame.pid)!);
+  // (200 x (1 + 40 x 0.2) + 0.5 x 0.14) x (1 + 10 x 0.054), at level 1 + 40 wild + 50 tamed points.
+  expect(h.say(ada, "setwild health 40")).toEqual(["health: 40 wild points, value 2772.108, level 91"]);
+  expect(tame.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(stat(tame, STAT_HEALTH), 3);
+  expect([h.say(ada, "setwild water 5"), h.say(ada, "setwild health 256"), h.say(ada, "setwild luck 5")].map((r) => r[0])).toEqual([
+    "core:parasaur takes no wild points in water",
+    "points must be a whole number from 0 to 255",
+    `unknown stat; one of ${STAT_NAMES.join(", ")}`,
+  ]);
+  look(h, ada, h.host.records.entOf.get(wild.pid)!);
+  expect(h.say(ada, "setwild health 40")).toEqual(["it is not yours"]);
+  h.host.shutdown();
 });
 
 test("wild levels and mutations go only into stats the species has a curve for", () => {
