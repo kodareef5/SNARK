@@ -752,8 +752,8 @@ export class InventoryScreen implements Screen {
     if (pictured) f.picture(KEY_SEAM_PICTURE, L, y + 2, h - 4, h - 4, S_SLOT_TEXT, reg.ids[inv.item[slot]!]!);
     const lineY = touch && narrow ? y + 4 + (ctl - lineHeight(S_LABEL)) / 2 : y + (h - lineHeight(S_LABEL)) / 2;
     const say = this.seamWords(c, s, reg, inv, which, slot), room = Math.max(0, textR - textX);
-    // On a narrow touch screen with no buttons, the words run on into the empty second row.
-    const spill = touch && narrow && n === 0 ? Math.max(0, L + W - 4 - textX) : 0;
+    // On a narrow touch screen with no buttons, the words take two lines beside the amounts.
+    const spill = touch && narrow && n === 0 ? room : 0;
     if (say !== this.saidWords || room !== this.saidRoom || spill !== this.saidSpill) {
       this.saidWords = say;
       this.saidRoom = room;
@@ -770,9 +770,10 @@ export class InventoryScreen implements Screen {
       }
     }
     const look = this.now - this.noteAt < 2500 ? S_WARNING_LEFT : S_LABEL;
-    const said = f.text(KEY_INV_INFO, textX, lineY, room, look, this.saidFit);
+    const half = this.saidRest ? lineHeight(S_LABEL) / 2 : 0;
+    const said = f.text(KEY_INV_INFO, textX, lineY - half, room, look, this.saidFit);
     said.label = say;
-    if (this.saidRest) f.text(KEY_SEAM_REST, textX, rowY + (ctl - lineHeight(S_LABEL)) / 2, spill, look, this.saidRest);
+    if (this.saidRest) f.text(KEY_SEAM_REST, textX, lineY + half, room, look, this.saidRest);
   }
 
   /** Repair, Unload and Detach, where they apply to own slot `slot`. */
