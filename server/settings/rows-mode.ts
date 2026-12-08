@@ -17,11 +17,11 @@ m.f("MatingIntervalMultiplier", 1, "The wait before a female may mate again. Low
   .f("BabyFoodConsumptionSpeedMultiplier", 1, "How fast the young hunger. Lower eats less.", live({ retime: "rate", live: true }))
   .b("bDisableDinoBreeding", false, "Nothing breeds.", live({ live: true }))
   .n("PreventBreedingForClassNames", "Species that do not breed.", live({ live: true }))
-  .f("BabyCuddleIntervalMultiplier", 1, "The eight hours between a baby's wants. Lower is more often.", plan("imprinting", { min: 0.0001 }))
-  .f("BabyCuddleGracePeriodMultiplier", 1, "How long a want may go unmet before imprinting is lost. Higher is longer.", plan("imprinting"))
-  .f("BabyCuddleLoseImprintQualitySpeedMultiplier", 1, "How fast imprinting is lost after that. Higher is faster.", plan("imprinting"))
-  .f("BabyImprintAmountMultiplier", 1, "Imprinting gained by each want met. Higher is more.", plan("imprinting", { min: 0.0001 }))
-  .f("BabyImprintingStatScaleMultiplier", 1, "What imprinting adds to stats. 0 is nothing.", plan("imprinting"))
+  .f("BabyCuddleIntervalMultiplier", 1, "The eight hours between a baby's wants. Lower is more often.", live({ public: true, live: true, retime: "period", min: 0.0001 }))
+  .f("BabyCuddleGracePeriodMultiplier", 1, "How long a want may go unmet before imprinting is lost. Higher is longer.", live({ live: true, retime: "period", note: "Ours: ARK gives no length. At 1 it is an eighth of the time between wants, an hour at ARK's pace." }))
+  .f("BabyCuddleLoseImprintQualitySpeedMultiplier", 1, "How fast imprinting is lost after that. Higher is faster.", live({ live: true, retime: "speed", min: 0.0001, note: "Ours: ARK gives no rate. At 1 a want's worth of imprinting is lost in the time between wants." }))
+  .f("BabyImprintAmountMultiplier", 1, "Imprinting gained by each want met. Higher is more.", live({ public: true, live: true, min: 0.0001 }))
+  .f("BabyImprintingStatScaleMultiplier", 1, "What imprinting adds to stats. 0 is nothing.", live({ public: true, live: true }))
   .f("LayEggIntervalMultiplier", 1, "Time between eggs laid by a female alone. Higher is longer.", plan("tameBonus"));
 
 m.under("Experience")

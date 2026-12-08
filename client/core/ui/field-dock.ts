@@ -11,13 +11,13 @@ import { CMD_COMPANION, CMD_SELECT, CMD_USE } from "../../../shared/net/protocol
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, type Inventory } from "../../../shared/sim/items.ts";
 import { firstPiece } from "../build-choice.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
-import { badge, fieldHint, fieldTray } from "./field-tray.ts";
+import { fieldHint, fieldTray } from "./field-tray.ts";
 import { line, tile } from "./dock-visual.ts";
 import type { EmoteBase } from "./emote-base.ts";
-import { K_BUTTON, type UiFrame } from "./nodes.ts";
+import { K_BUTTON, lineHeight, type UiFrame } from "./nodes.ts";
 import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
 import type { RimHost, TouchRims } from "./touch-dock.ts";
-import { S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
+import { S_HUD_CAPTION, S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
 
 /** The dock's keys: hubs, then a page's leaves, then the slots, then the rims, each with parts at +100 to +600. */
 export const KEY_DOCK = 48000;
@@ -89,7 +89,7 @@ const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.act
 
 /** The desktop's hubs beside the hotbar, left then right, as leaves of the field menu or the action families. */
 const HUBS = ["emblem", "bag", "craft", "whistles", "kit", "gestures"];
-/** The hubs' keys from play, as their badges show them: ";" then 1 opens the whistles, Z the gestures' screen. */
+/** The hubs' keys from play, as their captions show them: ";" then 1 opens the whistles, Z the gestures' screen. */
 const HUB_KEYS = [",", "I", "⇧I", ";1", ";2", "Z"];
 const BASE_WHISTLES = OWN.whistles.filter(l => !l.id.startsWith("dog-"));
 
@@ -365,11 +365,13 @@ export class FieldDock implements Screen {
     const left = narrow ? x : x - size * 3 - 10;
     const right = narrow ? end - size * 3 : end + 10;
     const cell = hotbarCell(f, HOTBAR_SLOTS);
-    const cy = bottom - (narrow ? cell + size / 2 + 6 : size / 2), keys = c.inputDevice === 0;
+    // A keyboard's hubs carry their keys in plain words under them, so a narrow window lifts them that much more.
+    const keys = c.inputDevice === 0, under = keys ? lineHeight(S_HUD_CAPTION) : 0;
+    const cy = bottom - (narrow ? cell + size / 2 + 6 + under : size / 2);
     for (let i = 0; i < 6; i++) {
       const tx = (i < 3 ? left : right - 3 * size) + i * size, ty = cy - size / 2;
       this.tile(f, KEY_FIELD_HUB + i, this.find(HUBS[i]!, c), tx, ty, size, c);
-      if (keys) badge(f, KEY_FIELD_HUB + i, tx + size - 2, ty + 2, HUB_KEYS[i]!);
+      if (keys) f.text(KEY_FIELD_HUB + i + 600, tx, ty + size + 1, size, S_HUD_CAPTION, HUB_KEYS[i]!);
     }
     if (!this.page) return;
     fieldTray(f, this.page, this.list(c), this.focus, KEY_FIELD_LEAF, KEY_RIM, this.page === "emblem" ? left : right + size * 3,

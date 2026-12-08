@@ -15,7 +15,8 @@ import { Genome, STAT_NAMES, points, statValue, type StatName, type TameTerms } 
 import { GAME_HOUR_TICKS, MICRO } from "../shared/sim/lazy.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { V_COUNT, V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER, Vitals } from "../shared/sim/vitals.ts";
-import type { EntityRecord, Records } from "./records.ts";
+import { imprintOf } from "./imprint.ts";
+import { EntityRecord, type Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -32,7 +33,10 @@ export const STAT_MELEE = STAT_NAMES.indexOf("melee");
 export const STAT_TORPOR = STAT_NAMES.indexOf("torpidity");
 export const STAT_CRAFTING = STAT_NAMES.indexOf("crafting");
 
-/** What a body's stats are made from. A record is one. A creature of a team is a tame; `imprint` is 0 to 1, and 0 where not given. */
+/**
+ * What a body's stats are made from. A record is one. A creature of a team is a tame; `imprint` is 0 to 1, and where not
+ * given a record's own (server/imprint.ts), or 0.
+ */
 export interface StatBody {
   readonly kind: number;
   readonly genome: Genome | null;
@@ -48,18 +52,22 @@ export function tameTermsOf(reg: Registry, body: StatBody): TameTerms | null {
   return body.team !== 0 ? reg.tameTerms[body.kind] ?? null : null;
 }
 
+function imprinting(body: StatBody): number {
+  return body.imprint ?? (body instanceof EntityRecord ? imprintOf(body) : 0);
+}
+
 /** Returns `fallback` if the species has no curve for the stat. */
 export function statOf(reg: Registry, body: StatBody, stat: number, fallback: number): number {
   const curve = (reg.defs[body.kind] as SpeciesDef).stats?.[STAT_NAMES[stat] as StatName];
   if (!curve) return fallback;
-  return statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, body.imprint ?? 0);
+  return statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, imprinting(body));
 }
 
 /** A stat in thousandths of the species' base, clamped to what the wire carries. */
 function ratioQ(reg: Registry, body: StatBody | null, stat: number): number {
   const curve = body ? (reg.defs[body.kind] as SpeciesDef).stats?.[STAT_NAMES[stat] as StatName] : undefined;
   if (!curve || !body) return 1000;
-  const q = Math.round((statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, body.imprint ?? 0) / curve[0]) * 1000);
+  const q = Math.round((statValue(curve, body.genome ?? NO_POINTS, stat, tameTermsOf(reg, body), body.te, imprinting(body)) / curve[0]) * 1000);
   return q < 1 ? 1 : q > 4095 ? 4095 : q;
 }
 
@@ -239,9 +247,9 @@ export class Survival {
 
   /** The maximum of each vital, or 0 for one the body does not have. A young body has a share of a grown one's health and food. */
   private maxima(def: SpeciesDef, rec: EntityRecord, health = 1): number[] {
-    const reg = this.world.reg, body: StatBody = rec;
+    const reg = this.world.reg;
     const share = youngShare(growthStep(rec.span, rec.grown, this.world.tick));
-    const torpor = torporMax(def, rec.genome, tameTermsOf(reg, rec), rec.te, body.imprint ?? 0);
+    const torpor = torporMax(def, rec.genome, tameTermsOf(reg, rec), rec.te, imprintOf(rec));
     return [statOf(reg, rec, STAT_HEALTH, 0) * share * health, statOf(reg, rec, STAT_FOOD, def.food?.max ?? 0) * share, def.waterPerHour ? statOf(reg, rec, STAT_WATER, 100) : 0, statOf(reg, rec, STAT_OXYGEN, 0), torpor];
   }
 

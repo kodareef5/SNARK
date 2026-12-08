@@ -1027,6 +1027,18 @@ export class Characters {
     return g && g.kind === kind && g.shownFrame === this.frame && g.shownTick === tick ? g.shownRigid ? STILL_GAIT : g.posedGait : null;
   }
 
+  /** The pose creature `id` was drawn in this frame, and its place, yaw and size into `out` as [x, y, z, yaw, size]. */
+  drawnPlace(id: number, kind: number, out: Float64Array): Solved | null {
+    const g = this.gaits.get(id);
+    if (!g?.shown || g.kind !== kind || g.shownFrame !== this.frame) return null;
+    out[0] = g.shownX;
+    out[1] = g.shownY;
+    out[2] = g.shownZ;
+    out[3] = g.shownYaw;
+    out[4] = g.shownSize;
+    return g.shown;
+  }
+
   /** The exact submitted creature pose, including cached low-rate and rigid budget poses. */
   drawnPose(id: number, kind: number, tick: number): Solved | null {
     const g = this.gaits.get(id);

@@ -1,17 +1,21 @@
 // Contacts follow the same animated sockets that players see. Each attack owns its victim and node sets until it ends.
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
-import { boneToModel } from "../shared/anim/skeleton.ts";
+import { boneToModel, type Solved } from "../shared/anim/skeleton.ts";
 import type { CreatureAttackDef, CreatureModeDef } from "../shared/content/defs.ts";
 import { CHUNK_SIZE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { ACT_HOLD, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
+import { heldIn, heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
 import { capsuleHull, hullPush, rayHull } from "../shared/world/convex.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
 import { frame, frameOf } from "../shared/world/frame.ts";
+import { EVENT_CLASH, S_EVENT } from "../shared/net/protocol.ts";
+import type { GameServer } from "./game.ts";
 import type { Harvest } from "./harvest.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
@@ -19,8 +23,16 @@ import type { ServerWorld } from "./world.ts";
 type Point = readonly [number, number, number];
 interface Swing {
   gen: number; pid: number; start: number; act: number; mode: number;
-  x: number; y: number; z: number;
+  /** Where each of its points was a tick ago: the socket, or the points along a held blade. */
+  was: Float64Array;
   hit: Set<number>; nodes: Set<number>; built: Set<number>;
+}
+/** A held blade's blow this tick, swept after every blade's way is known so that two that cross both stop. */
+interface Blow {
+  e: number; rec: EntityRecord; attack: CreatureAttackDef; mode: CreatureModeDef | undefined; swing: Swing;
+  /** Each point's way, six numbers a point: where it was, then where it is. */
+  ways: Float64Array;
+  radius: number; size: number; origin: Point; power: number;
 }
 export interface CreatureContactContext {
   world: ServerWorld;
@@ -30,6 +42,8 @@ export interface CreatureContactContext {
   test(target: number, from: Point, to: Point, radius: number): { zone: number; distance: number } | null;
   structure?(actor: EntityRecord, ref: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, power: number): void;
   hit(actor: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number): void;
+  /** Two held blades met at `point`: both blows have stopped, and each body was pushed back from the other. */
+  clash?(a: number, b: number, point: Point): void;
 }
 export class CreatureContacts {
   private readonly swings = new Map<number, Swing>();
@@ -41,6 +55,11 @@ export class CreatureContacts {
   private readonly surface: [number, number, number] = [0, 0, 0];
   private readonly found = new Found();
   private readonly candidates: number[] = [];
+  /** Each point of the blow being stepped, where it is and where it was, three numbers a point; a held blade's frame. */
+  private readonly at = new Float64Array(3 * 32);
+  private readonly from = new Float64Array(3 * 32);
+  private readonly grip = new Float64Array(12);
+  private readonly blows: Blow[] = [];
   private readonly maxTargetReach: number;
   readonly ctx: CreatureContactContext;
   constructor(ctx: CreatureContactContext) {
@@ -54,7 +73,7 @@ export class CreatureContacts {
     const seen = this.seen;
     seen.clear();
     for (let at = 0; at < count; at++) {
-      const e = active[at]!, kind = ents.kind[e]!, c = world.reg.groundActions[kind];
+      const e = active[at]!, kind = ents.kind[e]!, c = actionsOf(world.reg, kind, ents.hold[e]!);
       if (!c || (ents.flags[e]! & (F_ALIVE | F_HELD)) !== F_ALIVE) continue;
       const act = ents.act[e]!, rec = records.byPid.get(ents.pid[e]!);
       const attack = act === ACT_SWING ? c.primary : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
@@ -62,73 +81,157 @@ export class CreatureContacts {
       const anim = world.anims[kind], socket = anim?.rig.sockets.get(attack.socket);
       // A missing authored socket never invents a hit from the eye or the origin.
       if (!anim || !socket || (act === ACT_RELOAD && !anim.rig.clips.has(attack.clip))) continue;
+      // A wielder's blows land along its item's blade, from its grip as its pose holds it.
+      const wield = ents.hold[e] === HOLD_WIELD ? world.reg.wield[kind] : null;
+      const held = wield ? heldOf(anim, wield.def) : null, blade = wield ? world.reg.heavy[wield.item]?.blade : undefined;
+      if (wield && (!held || !blade)) continue;
       seen.add(e);
       const ticks = ents.actTicks[e]!, start = world.tick - ticks;
       this.state.unpack(ents.anim[e]!, ents.cue[e]!); this.state.seed = bodySeed(e);
       const size = ents.grown[e] ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, world.tick) : 1;
       const yaw = ents.yaw[e]! / 65536 * TAU, s = detSin(yaw), cs = detCos(yaw);
       poseCreatureOn(anim, this.state, world.tick, world, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, size);
-      boneToModel(anim.rig.solved, socket.bone, socket.x, socket.y, socket.z, this.point);
-      const x = ents.x[e]! + size * (cs * this.point[0]! + s * this.point[2]!);
-      const y = ents.y[e]! + size * this.point[1]!;
-      const z = ents.z[e]! + size * (cs * this.point[2]! - s * this.point[0]!);
+      const n = held && blade ? this.bladeAt(held, blade, attack.radius, anim.rig.solved, size, e, yaw) : 1;
+      if (n === 1) {
+        boneToModel(anim.rig.solved, socket.bone, socket.x, socket.y, socket.z, this.point);
+        this.at[0] = ents.x[e]! + size * (cs * this.point[0]! + s * this.point[2]!);
+        this.at[1] = ents.y[e]! + size * this.point[1]!;
+        this.at[2] = ents.z[e]! + size * (cs * this.point[2]! - s * this.point[0]!);
+      }
       let swing = this.swings.get(e);
-      if (!swing || swing.gen !== ents.gen[e] || swing.pid !== rec.pid || swing.start !== start || swing.act !== act) {
-        swing = { gen: ents.gen[e]!, pid: rec.pid, start, act, mode: ents.creatureMode[e]!, x, y, z, hit: new Set(), nodes: new Set(), built: new Set() };
+      if (!swing || swing.gen !== ents.gen[e] || swing.pid !== rec.pid || swing.start !== start || swing.act !== act || swing.was.length !== n * 3) {
+        swing = { gen: ents.gen[e]!, pid: rec.pid, start, act, mode: ents.creatureMode[e]!, was: this.at.slice(0, n * 3), hit: new Set(), nodes: new Set(), built: new Set() };
         this.swings.set(e, swing);
       }
-      const from: Point = [swing.x, swing.y, swing.z], to: Point = [x, y, z];
-      swing.x = x; swing.y = y; swing.z = z;
+      const was = swing.was;
+      this.from.set(was);
+      was.set(this.at.subarray(0, n * 3));
       if (act !== ACT_HOLD && (ticks < attack.lands || ticks > attack.through)) continue;
-      // A teleport, a bad rig, or a discontinuity cannot sweep an attack across the world.
-      if (Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!) > attack.reach * size + 0.05 || Math.hypot(x - from[0], y - from[1], z - from[2]) > attack.reach * size) continue;
       const radius = attack.radius * size, mode = c.modes?.[swing.mode];
       const origin: Point = [ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[kind]! * .5 * size, ents.z[e]!];
-      this.targets(e, from, to, radius);
-      for (const victim of this.candidates) {
-        const pid = ents.pid[victim]!;
-        if (swing.hit.has(pid)) continue;
-        const contact = this.ctx.test(victim, from, to, radius);
-        if (!contact) continue;
-        const distance = Math.hypot(x - from[0], y - from[1], z - from[2]);
-        const t = distance > 1e-9 ? Math.min(1, contact.distance / distance) : 1;
-        const point: Point = [from[0] + (x - from[0]) * t, from[1] + (y - from[1]) * t, from[2] + (z - from[2]) * t];
-        if (!this.clear(origin, point) || !this.clear(from, point)) continue;
-        // Check from the contact to the victim too, so a radius cannot reach through a thin wall.
-        const targetSize = ents.grown[victim] ? youngScale(world.reg.birthScale[ents.kind[victim]!]!, ents.span[victim]!, ents.grown[victim]!, world.tick) : 1;
-        const targetPoint: Point = [ents.x[victim]!, Math.max(ents.y[victim]!, Math.min(ents.y[victim]! + world.reg.bodyHeight[ents.kind[victim]!]! * targetSize, point[1])), ents.z[victim]!];
-        if (!this.clear(point, targetPoint)) continue;
-        swing.hit.add(pid);
-        this.ctx.hit(rec, victim, attack, mode, point, contact.zone, act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : 1);
-      }
       const power = act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : 1;
-      if (this.ctx.structure) {
-        const store = world.structs;
-        const n = store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
-        const refs = Array.from(this.found.refs.subarray(0, n)).sort((a, b) => a - b);
-        for (const ref of refs) {
-          if (swing.built.has(ref)) continue;
-          const point = this.partContact(store, ref, from, to, radius, origin, HIT_STRUCTURE);
-          if (!point) continue;
-          swing.built.add(ref);
-          this.ctx.structure(rec, ref, attack, mode, point, power);
+      if (held) {
+        const ways = new Float64Array(n * 6);
+        for (let k = 0; k < n; k++) {
+          ways.set(this.from.subarray(k * 3, k * 3 + 3), k * 6);
+          ways.set(this.at.subarray(k * 3, k * 3 + 3), k * 6 + 3);
         }
+        this.blows.push({ e, rec, attack, mode, swing, ways, radius, size, origin, power });
+        continue;
       }
-      const profile = mode?.harvest ?? attack.harvest;
-      const field = this.ctx.harvest?.field;
-      if (!profile || !field || rec.team === 0) continue;
-      const n = field.store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
+      this.sweep(e, rec, attack, mode, swing, [this.from[0]!, this.from[1]!, this.from[2]!], [this.at[0]!, this.at[1]!, this.at[2]!], radius, size, origin, power);
+    }
+    if (this.blows.length > 0) this.swingBlades();
+    for (const e of this.swings.keys()) if (!seen.has(e)) this.swings.delete(e);
+  }
+
+  /** One point's way this tick, from `from` to `to`: the bodies, the pieces built and the nodes it meets, each once a blow. */
+  private sweep(e: number, rec: EntityRecord, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, swing: Swing, from: Point, to: Point, radius: number, size: number, origin: Point, power: number): void {
+    const { world } = this.ctx, ents = world.ents;
+    const x = to[0], y = to[1], z = to[2];
+    // A teleport, a bad rig, or a discontinuity cannot sweep an attack across the world.
+    if (Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!) > attack.reach * size + 0.05 || Math.hypot(x - from[0], y - from[1], z - from[2]) > attack.reach * size) return;
+    this.targets(e, from, to, radius);
+    for (const victim of this.candidates) {
+      const pid = ents.pid[victim]!;
+      if (swing.hit.has(pid)) continue;
+      const contact = this.ctx.test(victim, from, to, radius);
+      if (!contact) continue;
+      const distance = Math.hypot(x - from[0], y - from[1], z - from[2]);
+      const t = distance > 1e-9 ? Math.min(1, contact.distance / distance) : 1;
+      const point: Point = [from[0] + (x - from[0]) * t, from[1] + (y - from[1]) * t, from[2] + (z - from[2]) * t];
+      if (!this.clear(origin, point) || !this.clear(from, point)) continue;
+      // Check from the contact to the victim too, so a radius cannot reach through a thin wall.
+      const targetSize = ents.grown[victim] ? youngScale(world.reg.birthScale[ents.kind[victim]!]!, ents.span[victim]!, ents.grown[victim]!, world.tick) : 1;
+      const targetPoint: Point = [ents.x[victim]!, Math.max(ents.y[victim]!, Math.min(ents.y[victim]! + world.reg.bodyHeight[ents.kind[victim]!]! * targetSize, point[1])), ents.z[victim]!];
+      if (!this.clear(point, targetPoint)) continue;
+      swing.hit.add(pid);
+      this.ctx.hit(rec, victim, attack, mode, point, contact.zone, power);
+    }
+    if (this.ctx.structure) {
+      const store = world.structs;
+      const n = store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
       const refs = Array.from(this.found.refs.subarray(0, n)).sort((a, b) => a - b);
       for (const ref of refs) {
-        if (swing.nodes.has(ref)) continue;
-        const chunk = Math.floor(ref / 65536), slot = ref & 65535, table = field.store.chunks[chunk];
-        if (!table || field.standing(chunk, slot) === 0) continue;
-        if (!this.partContact(field.store, ref, from, to, radius, origin, HIT_NODE)) continue;
-        swing.nodes.add(ref);
-        this.ctx.harvest!.creature(rec, chunk, slot, profile);
+        if (swing.built.has(ref)) continue;
+        const point = this.partContact(store, ref, from, to, radius, origin, HIT_STRUCTURE);
+        if (!point) continue;
+        swing.built.add(ref);
+        this.ctx.structure(rec, ref, attack, mode, point, power);
       }
     }
-    for (const e of this.swings.keys()) if (!seen.has(e)) this.swings.delete(e);
+    const profile = mode?.harvest ?? attack.harvest;
+    const field = this.ctx.harvest?.field;
+    if (!profile || !field || rec.team === 0) return;
+    const n = field.store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
+    const refs = Array.from(this.found.refs.subarray(0, n)).sort((a, b) => a - b);
+    for (const ref of refs) {
+      if (swing.nodes.has(ref)) continue;
+      const chunk = Math.floor(ref / 65536), slot = ref & 65535, table = field.store.chunks[chunk];
+      if (!table || field.standing(chunk, slot) === 0) continue;
+      if (!this.partContact(field.store, ref, from, to, radius, origin, HIT_NODE)) continue;
+      swing.nodes.add(ref);
+      this.ctx.harvest!.creature(rec, chunk, slot, profile);
+    }
+  }
+
+  /**
+   * The points along a held blade where its blows land, into `at`, for creature `e` facing `yaw` (radians): from the
+   * blade's root to its tip, no further apart than `radius`. Their count.
+   */
+  private bladeAt(held: HeldLocal, blade: { readonly from: number; readonly to: number }, radius: number, solved: Solved, size: number, e: number, yaw: number): number {
+    const ents = this.ctx.world.ents, g = this.grip, at = this.at;
+    heldIn(solved, held, g);
+    heldWorld(g, size, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, g);
+    const n = Math.min(at.length / 3, Math.max(2, Math.ceil((blade.to - blade.from) / radius) + 1));
+    for (let k = 0; k < n; k++) {
+      const along = blade.from + ((blade.to - blade.from) * k) / (n - 1);
+      at[k * 3] = g[0]! + g[9]! * along;
+      at[k * 3 + 1] = g[1]! + g[10]! * along;
+      at[k * 3 + 2] = g[2]! + g[11]! * along;
+    }
+    return n;
+  }
+
+  /**
+   * The held blades' blows of this tick. Two whose ways come within both radii of each other clash: neither lands, both
+   * acts stop, and each body is pushed back from the other. The rest sweep point by point.
+   */
+  private swingBlades(): void {
+    const blows = this.blows, ents = this.ctx.world.ents, tick = this.ctx.world.tick;
+    for (let a = 0; a < blows.length; a++) {
+      for (let b = a + 1; b < blows.length; b++) {
+        const p = blows[a]!, q = blows[b]!;
+        if (p.swing.act === ACT_NONE || q.swing.act === ACT_NONE || !this.crossed(p, q)) continue;
+        for (const [one, other] of [[p, q], [q, p]] as const) {
+          one.swing.act = ACT_NONE;
+          ents.act[one.e] = ACT_NONE;
+          ents.actTicks[one.e] = 0;
+          ents.pose(one.e, tick);
+          const dx = ents.x[one.e]! - ents.x[other.e]!, dz = ents.z[one.e]! - ents.z[other.e]!, d = Math.hypot(dx, dz);
+          if (d > .001) {
+            ents.vx[one.e] = Math.fround(ents.vx[one.e]! + (dx / d) * CLASH_PUSH);
+            ents.vz[one.e] = Math.fround(ents.vz[one.e]! + (dz / d) * CLASH_PUSH);
+          }
+        }
+        this.ctx.clash?.(p.e, q.e, [this.centre[0], this.centre[1], this.centre[2]]);
+      }
+    }
+    for (const w of blows) {
+      if (w.swing.act === ACT_NONE) continue;
+      const ways = w.ways;
+      for (let k = 0; k < ways.length; k += 6) this.sweep(w.e, w.rec, w.attack, w.mode, w.swing, [ways[k]!, ways[k + 1]!, ways[k + 2]!], [ways[k + 3]!, ways[k + 4]!, ways[k + 5]!], w.radius, w.size, w.origin, w.power);
+    }
+    blows.length = 0;
+  }
+
+  /** Whether two blades' ways this tick come within both radii of each other: where, into `centre`. */
+  private crossed(p: Blow, q: Blow): boolean {
+    const reach = p.radius + q.radius;
+    for (let i = 0; i < p.ways.length; i += 6) for (let j = 0; j < q.ways.length; j += 6) {
+      if (segmentGap(p.ways, i, q.ways, j, this.centre) <= reach) return true;
+    }
+    return false;
   }
 
   /** Earliest visible surface of an actual part, not the centre of its radius-expanded broad-phase shape. */
@@ -231,4 +334,43 @@ export class CreatureContacts {
     }
     this.candidates.sort((a, b) => ents.pid[a]! - ents.pid[b]! || a - b);
   }
+}
+
+/** Metres a second each body of a clash is pushed back from the other. */
+const CLASH_PUSH = 5;
+/** Metres from a clash within which it is heard and seen. */
+const CLASH_HEARD = 120;
+
+/** Tells each session within CLASH_HEARD of `point` that two blades clashed there. */
+export function tellClash(game: GameServer, point: Point): void {
+  for (const c of game.clients) {
+    if (!c?.active || c.closed || c.ent < 0 || Math.hypot(c.body.x - point[0], c.body.y - point[1], c.body.z - point[2]) > CLASH_HEARD) continue;
+    const w = game.begin(S_EVENT);
+    w.u8(EVENT_CLASH);
+    w.f32(point[0]);
+    w.f32(point[1]);
+    w.f32(point[2]);
+    game.endOwn(c);
+  }
+}
+
+/**
+ * The least distance between the segments `a` at `i` and `b` at `j`, each six numbers (its ends), and the middle of the
+ * nearest points into `mid`.
+ */
+function segmentGap(a: Float64Array, i: number, b: Float64Array, j: number, mid: [number, number, number]): number {
+  const px = a[i]!, py = a[i + 1]!, pz = a[i + 2]!, ux = a[i + 3]! - px, uy = a[i + 4]! - py, uz = a[i + 5]! - pz;
+  const qx = b[j]!, qy = b[j + 1]!, qz = b[j + 2]!, vx = b[j + 3]! - qx, vy = b[j + 4]! - qy, vz = b[j + 5]! - qz;
+  const wx = px - qx, wy = py - qy, wz = pz - qz;
+  const aa = ux * ux + uy * uy + uz * uz, bb = ux * vx + uy * vy + uz * vz, cc = vx * vx + vy * vy + vz * vz;
+  const dd = ux * wx + uy * wy + uz * wz, ee = vx * wx + vy * wy + vz * wz, den = aa * cc - bb * bb;
+  const clamp = (t: number): number => (t < 0 ? 0 : t > 1 ? 1 : t);
+  let s = aa > 1e-12 && den > 1e-12 ? clamp((bb * ee - cc * dd) / den) : 0;
+  let t = cc > 1e-12 ? clamp((bb * s + ee) / cc) : 0;
+  s = aa > 1e-12 ? clamp((bb * t - dd) / aa) : 0;
+  const ax = px + ux * s, ay = py + uy * s, az = pz + uz * s, bx = qx + vx * t, by = qy + vy * t, bz = qz + vz * t;
+  mid[0] = (ax + bx) / 2;
+  mid[1] = (ay + by) / 2;
+  mid[2] = (az + bz) / 2;
+  return Math.hypot(ax - bx, ay - by, az - bz);
 }

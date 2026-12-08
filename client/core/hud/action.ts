@@ -5,6 +5,7 @@ import { TICK_RATE } from "../../../shared/coords.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { MF_WINDED, MODE_SWIM } from "../../../shared/sim/character.ts";
+import { actionsOf } from "../../../shared/sim/creature-actions.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD } from "../../../shared/sim/weapon.ts";
 import { playButton, throwStyle } from "../play.ts";
 import type { ClientSession } from "../session.ts";
@@ -65,7 +66,7 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
     return;
   }
   if (!session.weaponsAllowed) return;
-  const creature = session.driving >= 0 ? reg.groundActions[b.kind] : null;
+  const creature = session.driving >= 0 ? actionsOf(reg, b.kind, session.mountHold) : null;
   if (creature) {
     const charge = creature.charge, impale = creature.secondary?.impale;
     if (b.act === ACT_DRAW && charge) {

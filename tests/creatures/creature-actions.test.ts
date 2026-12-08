@@ -6,8 +6,8 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { readBody, writeBody } from "../../shared/net/protocol.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_OUT, MODE_SWIM, STANCE_STAND } from "../../shared/sim/character.ts";
-import { creatureHold, stepCreature } from "../../shared/sim/creature-actions.ts";
-import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { HOLD_WIELD, actionsOf, creatureHold, holdAfter, stepCreature } from "../../shared/sim/creature-actions.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -125,4 +125,28 @@ test("a held primary respects its own cooldown without blocking the secondary ab
   tick(BTN_SECONDARY); expect(b.act).toBe(ACT_DRAW);
   const other = new Body(); other.copy(b); expect(other.equals(b)).toBe(true);
   other.creatureMode = 1; expect(other.equals(b)).toBe(false);
+});
+
+test("only the Rex wields, and its sword's attacks count only while it holds it", () => {
+  const { w, b } = setup();
+  const rex = w.kind("core:rex"), wield = w.reg.wield[rex]!;
+  expect(w.reg.defs.filter((d, i) => d && w.reg.wield[i]).map(d => d!.id)).toEqual(["core:rex"]);
+  expect(wield.item).toBe(w.kind("core:greatsword"));
+  expect(actionsOf(w.reg, rex, HOLD_WIELD)).toBe(wield.actions);
+  expect(actionsOf(w.reg, rex, 0)).toBe(w.reg.groundActions[rex] ?? null);
+  expect(actionsOf(w.reg, w.kind("core:parasaur"), HOLD_WIELD)).toBeNull();
+  // A step keeps the wield; any other hold follows the body.
+  expect(holdAfter(HOLD_WIELD, b)).toBe(HOLD_WIELD);
+  expect(holdAfter(HOLD_CARRY, b)).toBe(creatureHold(b));
+});
+
+test("wield content needs one heavy item with a blade, lying square in the grip", () => {
+  const { w } = setup(); const d = w.reg.defs[w.kind("core:rex")]!, defs = w.reg.defs.filter(x => !!x);
+  if (d.type !== "species" || !d.wields) throw new Error("fixture species");
+  const held = d.wields[0]!;
+  expect(creatureCombatFaults(d, defs)).toEqual([]);
+  expect(creatureCombatFaults({ ...d, wields: [held, held] }, defs)).not.toEqual([]);
+  expect(creatureCombatFaults({ ...d, wields: [{ ...held, item: "core:stone" }] }, defs)).not.toEqual([]);
+  expect(creatureCombatFaults({ ...d, wields: [{ ...held, spine: held.along }] }, defs)).not.toEqual([]);
+  expect(creatureCombatFaults({ ...d, wields: [{ ...held, secondary: { ...held.secondary, socket: "jaw" } }] }, defs)).not.toEqual([]);
 });

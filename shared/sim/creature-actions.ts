@@ -1,6 +1,7 @@
 // Ground creature input and action timing. Both prediction and authority use the capsule movement step below;
 // only server/combat resolves contacts. The existing action/hold pose word also tells remote observers which clip to play.
 import type { CreatureGroundActions } from "../content/defs.ts";
+import type { Registry } from "../content/registry.ts";
 import { TICK_RATE } from "../coords.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { copyMoveSize, type SizedMove } from "./move-size.ts";
@@ -10,6 +11,20 @@ import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWIN
 /** Modes occupy the upper two hold bits, attack side the low one; 7 remains reserved for carrying. */
 export function creatureHold(b: Body): number { return (b.creatureMode << 1) | (b.creatureSide & 1); }
 export function creatureMode(hold: number): number { return (hold >> 1) % 3; }
+
+/**
+ * The hold of a creature with an item in its jaws (SpeciesDef.wields). No mode and side make it: a wielder has no modes,
+ * and its attacks no other side. Its attacks are then its wield's.
+ */
+export const HOLD_WIELD = 6;
+
+/** The hold a step leaves on a body that had `hold`: a wield stays until its item is let go (server/heavy.ts). */
+export function holdAfter(hold: number, b: Body): number { return hold === HOLD_WIELD ? HOLD_WIELD : creatureHold(b); }
+
+/** The ground actions of a creature of `kind` with `hold`: its wield's while it holds its item, else its own. */
+export function actionsOf(reg: Registry, kind: number, hold: number): CreatureGroundActions | null {
+  return hold === HOLD_WIELD ? (reg.wield[kind]?.actions ?? null) : (reg.groundActions[kind] ?? null);
+}
 
 const stanceButton = [0, BTN_CROUCH, BTN_PRONE];
 const movement = new WeakMap<MoveParams, WeakMap<CreatureGroundActions, readonly [MoveParams, MoveParams, MoveParams]>>();

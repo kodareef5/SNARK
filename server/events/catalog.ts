@@ -95,7 +95,7 @@ ev("breed.mate", "before", "mother father", "the allowed-to-mate question", "ser
 ev("breed.egg", "after", "mother father pid", "", "server/breeding.ts", "wired", "An egg was laid, or a pregnancy began.");
 ev("breed.hatch", "after", "pid kind", "the baby's creation", "server/breeding.ts", "wired", "A young one was born.");
 ev("breed.grown", "after", "pid", "", "server/breeding.ts", "wired", "A young one is grown.");
-ev("imprint", "after", "pid byPid quality", "the imprint call", "server/breeding.ts", "imprinting", "A young one was cared for.");
+ev("imprint", "after", "pid byPid quality", "the imprint call", "server/imprint.ts", "wired", "A young one was cared for: `quality` is its imprinting after, 0 to 1.");
 ev("creature.unclaim", "after", "pid team", "claim and unclaim", "server/taming.ts", "decay", "A tame stopped being anybody's.");
 ev("carry.allow", "before", "pid byPid", "the can-carry question", "server/riding.ts", "flyers", "A creature is about to pick a body up.");
 

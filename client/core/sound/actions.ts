@@ -10,7 +10,7 @@ import { JACKED_OUT, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EVENT_GATHER_NOTICE, GATHER_BROKE, EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
+import { EVENT_GATHER_NOTICE, GATHER_BROKE, EVENT_BLAST, EVENT_CLASH, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
@@ -303,6 +303,8 @@ export class ActionSounds {
     for (const e of this.events) {
       if (e.kind === EVENT_GATHER_NOTICE && e.reason === GATHER_BROKE) {
         hear(this.ownerOf(e.item, survivor), K.broken, -1, 0, 0, 0, 0, 1, true);
+      } else if (e.kind === EVENT_CLASH) {
+        hear(survivor, K.metal, -1, e.x, e.y, e.z, 0, 1, false);
       } else if (e.kind === EVENT_SPORT_CONTACT) {
         const ball = this.reg.sportBall[e.item];
         if (ball && e.contactSpeed) hear(this.ownerOf(e.item, survivor), e.contactBody ? K.sportBody : K.sportBounce, -1,

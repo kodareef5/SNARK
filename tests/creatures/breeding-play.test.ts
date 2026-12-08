@@ -15,11 +15,12 @@ import { DEV_CONFIG } from "../../server/main.ts";
 import { loadConfigFolder } from "../../server/settings/config.ts";
 import type { Rules } from "../../server/settings/rules.ts";
 import { mateReadyAt } from "../../server/breeding.ts";
+import { IMPRINT } from "../../server/imprint.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_FEED, CMD_MOVE, CMD_OPEN, CMD_ORDER, ORDER_ALL, ORDER_FOLLOW, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, RESULT_DENIED, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK } from "../../shared/net/protocol.ts";
-import { MATE_TICKS, growthStep, youngHunger, youngScale, youngShare } from "../../shared/sim/breeding.ts";
+import { CARE_SECONDS, MATE_TICKS, WANT_CUDDLE, WANT_FOOD, WANT_NONE, WANT_WALK, growthStep, youngHunger, youngScale, youngShare } from "../../shared/sim/breeding.ts";
 import { BTN_USE, MF_ROOTED, stanceEye } from "../../shared/sim/character.ts";
 import { F_PROP } from "../../shared/sim/entities.ts";
 import { STAT_COUNT } from "../../shared/sim/genome.ts";
@@ -428,6 +429,117 @@ artTest("what hatches is nobody's and helpless until someone takes it; then it i
   expect(h.host.items.audit()).toEqual([]);
 });
 
+test("a young one wants a cuddle, a food or a walk from its claimer; each met adds its share of imprinting, a want missed past its grace loses it, and a restart keeps both on time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-imprint-"));
+  const dbPath = join(dir, "world.db");
+  let { h, ada, bob, at, me } = pen({ dbPath });
+  h.say(ada, "tribe create Lagoon");
+  // It grows up in 9524 ticks and wants care every 2160, so it wants care 4 times, a quarter each. A missed want's grace is
+  // 2700 ticks for now, and then it loses a hundredth every 9.
+  for (const [name, value] of [["BabyMatureSpeedMultiplier", "300"], ["BabyCuddleIntervalMultiplier", "0.0025"], ["BabyCuddleGracePeriodMultiplier", "10"], ["BabyCuddleLoseImprintQualitySpeedMultiplier", "10"]]) expect(h.host.setSetting(name!, value!)).toBe("");
+  h.say(ada, `tp ${at.x.toFixed(3)} ${(at.z + 1).toFixed(3)}`);
+  h.say(bob, `tp ${(at.x - 1.5).toFixed(3)} ${(at.z + 2).toFixed(3)}`);
+  const e = h.host.spawnCreature("core:parasaur", at.x, at.z + 3.5, 10);
+  const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+  h.host.creatures.mind.stay(e, 0xffffffff);
+  h.host.breeding.newborn(rec, e);
+  const imprint = h.host.breeding.imprint;
+  const born = rec.grown - rec.span;
+  expect([rec.span, imprint.interval(), imprint.share(rec)]).toEqual([9524, 2160, 0.25]);
+
+  // Claimed, it is imprinted on Ada, and its first want comes one interval after its birth.
+  expect(press(h, ada, e, 0.08)).toBe(-1);
+  const care = rec.part(IMPRINT)!;
+  expect([rec.team, care.by, care.quality, care.wantAt, care.want !== WANT_NONE]).toEqual([me.team, me.pid, 0, born + 2160, true]);
+  // Before it is due the use key opens it, and its sheet says who it is imprinted on and when it wants what.
+  press(h, ada, e, 0.08);
+  expect(ada.subject).toMatchObject({ imprint: 0, imprinter: "ada", want: care.want, careAt: care.wantAt, late: false });
+  ada.command(CMD_CLOSE);
+  const health = (): number => statOf(h.world.reg, rec, STAT_HEALTH, 0);
+  const before = health();
+
+  // A cuddle: Bob, of another tribe, cannot give it, and Ada can.
+  care.want = WANT_CUDDLE;
+  expect(h.say(ada, "carenow")).toEqual(["it wants a cuddle now"]);
+  press(h, bob, e, 0.08);
+  expect(care.quality).toBe(0);
+  press(h, ada, e, 0.08);
+  expect([care.quality, imprint.cared, care.wantAt - h.world.tick > 2000]).toEqual([0.25, 1, true]);
+  expect(health()).toBeGreaterThan(before);
+  expect(rec.vitals!.max[V_HEALTH]! / 1e6).toBeCloseTo(health() * youngShare(growthStep(rec.span, rec.grown, rec.vitals!.tick)), 3);
+
+  // A food: Ada needs one berry in her inventory, and it is eaten.
+  care.want = WANT_FOOD;
+  care.food = id("berry");
+  expect(h.say(ada, "carenow")).toEqual(["it wants berry now"]);
+  press(h, ada, e, 0.08);
+  ada.command(CMD_CLOSE);
+  expect(care.quality).toBe(0.25);
+  h.say(ada, "give berry 2");
+  press(h, ada, e, 0.08);
+  expect([care.quality, h.host.items.inv(me).total(id("berry"))]).toEqual([0.5, 1]);
+
+  // A walk: 50 m with it following her. Part of the way does not meet it, and the press opens it instead; the rest is put
+  // by hand, as a young one is slow.
+  care.want = WANT_WALK;
+  expect(h.say(ada, "carenow")).toEqual(["it wants a walk of 50 m behind you now"]);
+  expect(order(h, ada, e, ORDER_FOLLOW)).toBe(RESULT_OK);
+  const pilot = h.pilots[0]!;
+  [pilot.yaw, pilot.moveZ] = [Math.PI / 2, 127];
+  h.run(5000);
+  pilot.moveZ = 0;
+  expect(care.walked).toBeGreaterThan(5);
+  expect(imprint.shown(rec).walked).toBe(care.walked / 50);
+  expect(order(h, ada, e, ORDER_STAY)).toBe(RESULT_OK);
+  // Ada and Bob stand either side of it.
+  const ents = h.world.ents;
+  h.say(ada, `tp ${(ents.x[e]! - 2).toFixed(3)} ${ents.z[e]!.toFixed(3)}`);
+  h.say(bob, `tp ${(ents.x[e]! + 1.5).toFixed(3)} ${ents.z[e]!.toFixed(3)}`);
+  press(h, ada, e, 0.08);
+  expect([care.quality, ada.open !== null]).toEqual([0.5, true]);
+  ada.command(CMD_CLOSE);
+  care.walked = 50;
+  // Bob, in her tribe now, may not give it, unless the server lets anyone. Each care then counts for 0.4 of its share.
+  expect([h.say(ada, "tribe invite bob").length, h.say(bob, "tribe accept").length]).toEqual([1, 1]);
+  expect(h.host.records.byPid.get(h.client(bob)!.pid)!.team).toBe(me.team);
+  press(h, bob, e, 0.08);
+  expect([care.quality, bob.open !== null]).toEqual([0.5, true]);
+  bob.command(CMD_CLOSE);
+  expect([h.host.setSetting("AllowAnyoneBabyImprintCuddle", "true"), h.host.setSetting("BabyImprintAmountMultiplier", "0.4")]).toEqual(["", ""]);
+  press(h, bob, e, 0.08);
+  expect([care.quality, care.by]).toEqual([0.6, me.pid]);
+  expect(h.host.setSetting("AllowAnyoneBabyImprintCuddle", "false")).toBe("");
+
+  // Missed: after a grace of 27 ticks it loses a hundredth every 9, and says so.
+  expect(h.host.setSetting("BabyCuddleGracePeriodMultiplier", "0.1")).toBe("");
+  const wanted = care.want;
+  expect(imprint.dueNow(rec)).toEndWith(" now");
+  const due = care.wantAt;
+  h.run(2000);
+  const lost = (tick: number): number => Math.max(0, Math.floor((tick - due - 27) / 9));
+  expect(care.quality).toBeCloseTo(0.6 - 0.01 * lost(h.world.tick), 9);
+  expect([imprint.shown(rec).late, imprint.lost]).toEqual([true, lost(h.world.tick)]);
+
+  // A restart keeps its imprinting and its want where they were in time, and the loss goes on.
+  const [had, left] = [care.quality, care.wantAt - h.world.tick];
+  h.host.shutdown();
+  h = new Harness({}, 1, 60, { dev: true, dbPath, config: h.host.rules });
+  const again = h.host.records.byPid.get(rec.pid)!;
+  const kept = again.part(IMPRINT)!;
+  expect([kept.quality, kept.by, kept.want, kept.wantAt - h.world.tick]).toEqual([had, me.pid, wanted, left]);
+  h.run(1000);
+  expect(kept.quality).toBeLessThan(had - 0.02);
+  expect(h.host.breeding.imprint.shown(again).late).toBe(true);
+  // Grown, it wants nothing more and keeps its imprinting.
+  expect(h.host.breeding.growNow(again)).toBe(true);
+  const final = kept.quality;
+  expect([again.grown, kept.want, kept.wantAt, kept.quality, h.host.breeding.imprint.shown(again).late]).toEqual([0, WANT_NONE, 0, final, false]);
+  h.run(1000);
+  expect(kept.quality).toBe(final);
+  h.host.shutdown();
+  rmSync(dir, { recursive: true, force: true });
+});
+
 /** Core content, but a parasaur bears live young: no egg, 10 minutes carried and 50 growing. */
 function liveRegistry(): Registry {
   const { registry, errors } = compileContent(CORE_CONTENT.map((d) => (d.type === "species" && d.id === "core:parasaur" ? { ...d, breeds: { incubate: 600, mature: 3000 } } : d)));
@@ -490,13 +602,15 @@ test("a development server reads a folder of its own, with taming, hatching and 
   const dir = mkdtempSync(join(tmpdir(), "snark-dev-"));
   const dbPath = join(dir, "world.db");
   const dev = loadConfigFolder(DEV_CONFIG);
-  expect([dev.report.unknown, dev.report.refused, dev.report.waiting.map((w) => w.row.name), dev.report.applied.length]).toEqual([[], [], [], 9]);
+  expect([dev.report.unknown, dev.report.refused, dev.report.waiting.map((w) => w.row.name), dev.report.applied.length]).toEqual([[], [], [], 10]);
   let { h, ada, at, me } = pen({ dbPath, config: dev.rules });
   const rules = h.host.rules;
-  expect([rules.num("TamingSpeedMultiplier"), rules.num("EggHatchSpeedMultiplier"), rules.num("BabyMatureSpeedMultiplier"), rules.num("MatingIntervalMultiplier"), rules.on("ShowFloatingDamageText"), rules.on("AlwaysAllowStructurePickup")]).toEqual([10, 50, 300, 0.002, true, true]);
+  expect([rules.num("TamingSpeedMultiplier"), rules.num("EggHatchSpeedMultiplier"), rules.num("BabyMatureSpeedMultiplier"), rules.num("MatingIntervalMultiplier"), rules.num("BabyCuddleIntervalMultiplier"), rules.on("ShowFloatingDamageText"), rules.on("AlwaysAllowStructurePickup")]).toEqual([10, 50, 300, 0.002, 0.002, true, true]);
   // At these rates a parasaur egg takes under 2 minutes and the young about 5. At 1x they take an hour and a half and more than a day.
   const [egg, grow] = [reg.incubateTicks[id("parasaur")]! / TICK_RATE, reg.matureTicks[id("parasaur")]! / TICK_RATE];
   expect([egg / rules.num("EggHatchSpeedMultiplier") < 120, grow / rules.num("BabyMatureSpeedMultiplier") < 360, egg > 5000, grow > 90000]).toEqual([true, true, true, true]);
+  // The young parasaur wants care five times as it grows.
+  expect(Math.floor(grow / rules.num("BabyMatureSpeedMultiplier") / (CARE_SECONDS * rules.num("BabyCuddleIntervalMultiplier")))).toBe(5);
   h.say(ada, "setting EggHatchSpeedMultiplier 7");
   expect(h.host.rules.num("EggHatchSpeedMultiplier")).toBe(7);
   h.host.shutdown();

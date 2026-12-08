@@ -37,7 +37,7 @@ import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, stepBody, stepOut, sti
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
-import { cancelCreatureAction, creatureHold, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
+import { HOLD_WIELD, actionsOf, cancelCreatureAction, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP, GEAR_WORN } from "../shared/sim/entities.ts";
@@ -277,7 +277,7 @@ export class Players {
         const vehicle = world.reg.vehicle[b.kind];
         // This body's own punch this tick: stepOut holds whichever body stepped last.
         let punch = -1, hitVehicle = -1, breached = false;
-        const combat = world.reg.groundActions[b.kind];
+        const combat = driving ? actionsOf(world.reg, b.kind, ents.hold[e]!) : world.reg.groundActions[b.kind];
         const pulse = driving && !vehicle ? world.reg.saddlePulse[ents.gears.get(e)?.[GEAR_WORN] ?? 0] : null;
         const pulseButton = pulse?.trigger ?? 0;
         const resting = !driving && chainedEmote(ents.emote[e]!);
@@ -342,7 +342,7 @@ export class Players {
           if (stepOut.rolled) c.did |= DID_ROLL;
         }
         ents.storeBody(e, b);
-        if (combat) ents.hold[e] = creatureHold(b);
+        if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);
         if (vehicle) this.onVehicleStep.emit(e);
         ents.pitch[e] = c.heldPitch;
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
@@ -352,7 +352,7 @@ export class Players {
           c.did = 0;
           this.onMountBreachHit.emit(e, hitVehicle);
         }
-        if (!breached && driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE) this.onMountSecondary.emit(e, c);
+        if (!breached && driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE && ents.hold[e] !== HOLD_WIELD) this.onMountSecondary.emit(e, c);
         if (!breached && (c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
@@ -435,13 +435,13 @@ export class Players {
     if (c.drive < 0) return;
     if ((ents.flags[c.drive]! & F_ALIVE) !== 0 && ents.gen[c.drive] === c.driveGen) {
       ents.driven[c.drive] = 0;
-      const combat = this.world.reg.groundActions[ents.kind[c.drive]!];
+      const combat = actionsOf(this.world.reg, ents.kind[c.drive]!, ents.hold[c.drive]!);
       if (combat) {
         const body = new Body();
         ents.loadBody(c.drive, body);
         cancelCreatureAction(body, combat);
         ents.storeBody(c.drive, body);
-        ents.hold[c.drive] = creatureHold(body);
+        ents.hold[c.drive] = holdAfter(ents.hold[c.drive]!, body);
         ents.pose(c.drive, this.world.tick);
       }
     }

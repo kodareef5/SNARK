@@ -22,7 +22,7 @@ import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
-import { CARRY_THROW, CMD_CARRY, MARKER_DEATH, REJECT_FULL, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, MARKER_DEATH, REJECT_FULL, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH } from "../../shared/world/snap.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
@@ -1266,6 +1266,12 @@ export class GameApp {
     const made = this.effects();
     this.harvest?.contacts.frame(f, this.harvest.impacts, this.governor.level > 0);
     made?.breaks.blows(session.events, session.serverTick);
+    // Two blades that met throw sparks where they met.
+    for (const e of session.events) {
+      if (e.kind !== EVENT_CLASH || e.blown) continue;
+      e.blown = true;
+      scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));
+    }
     // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
     this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));
     this.tamedHeard = session.tamed.length;

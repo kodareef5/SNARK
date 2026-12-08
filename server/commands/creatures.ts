@@ -130,6 +130,23 @@ export function addCreatureCommands(con: Console): void {
       },
     },
     {
+      name: "carenow",
+      usage: "",
+      help: "The young creature of yours you are looking at, up to 30 metres away, wants its care now: a cuddle, a walk or a food. Look at it and press the use key to give it.",
+      admin: true,
+      run(ctx) {
+        const c = ctx.client;
+        const host = ctx.host;
+        const me = c ? host.records.byPid.get(c.pid) : undefined;
+        if (!c || c.ent < 0 || !me) return needsBody;
+        const hit = host.containers.target(c, 30);
+        const rec = hit >= 0 ? host.records.byPid.get(host.world.ents.pid[hit]!) : undefined;
+        if (!rec || rec.keyHash !== null || host.world.reg.defs[rec.kind]?.type !== "species") return "nothing young there";
+        if (rec.team !== 0 && !host.world.trust.sameOwner(rec.team, me.team)) return "it is not yours";
+        return host.breeding.imprint.dueNow(rec);
+      },
+    },
+    {
       name: "grow",
       usage: "",
       help: "The young creature you are looking at, up to 30 metres away, is grown now.",

@@ -13,7 +13,7 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 from curves import Writer, copy, cut, fcurves
 
@@ -259,13 +259,193 @@ def death(t):
     lie(a, jaw=12 * a, limp=a)
 
 
+# The greatsword, held across the jaws by its grip (the grip socket in asset.ts). It is fixed to the jaw: its blade
+# points along the jaw's left (+X) and its edge along the jaw (+Y). So these clips aim the jaw, and the sword goes with
+# it. The game plays sword_hold over the jaw while the sword is held.
+
+# Degrees the jaw opens past the idle so the upper teeth come down onto the grip. Closed, they overlap the lower ones.
+HOLD = 14.0
+
+
+def sword_hold(t):
+    for pb in rig.pose.bones:
+        pb.location, pb.rotation_quaternion, pb.scale = (0, 0, 0), (1, 0, 0, 0), (1, 1, 1)
+    update()
+    dip("jaw", HOLD)
+
+
+def turn_by(bone, q):
+    pb = rig.pose.bones[bone]
+    h = pb.head.copy()
+    pb.matrix = Matrix.Translation(h) @ q.to_matrix().to_4x4() @ Matrix.Translation(-h) @ pb.matrix
+    pb.scale = (1, 1, 1)
+    update()
+
+
+def jaw_frame(right, up, down):
+    """The jaw's turn when it is turned `right` degrees, its left side raised `up` degrees and its tip dipped `down`
+    degrees, in that order from level and straight ahead."""
+    level = Matrix(((1, 0, 0), (0, -1, 0), (0, 0, -1))).transposed()
+    return (Matrix.Rotation(math.radians(-right), 3, Z) @ Matrix.Rotation(math.radians(up), 3, -Y)
+            @ Matrix.Rotation(math.radians(down), 3, X) @ level)
+
+
+def aim(right, up, down, share=1.0):
+    """Turns the neck and head so the jaw is turned as jaw_frame says, by `share` of the way from where it is."""
+    now = rig.pose.bones["jaw"].matrix.to_3x3().normalized()
+    q = (jaw_frame(right, up, down) @ now.inverted()).to_quaternion()
+    if q.w < 0:
+        q.negate()
+    q = Quaternion().slerp(q, share)
+    for bone, part in (("neck_1", 0.3), ("neck_2", 0.3), ("skull", 0.4)):
+        turn_by(bone, Quaternion().slerp(q, part))
+
+
+def feet():
+    """Where each foot is and how it is turned, to hold it there after the body moves."""
+    out = {}
+    for side in SIDES:
+        toes = rig.pose.bones[f"toes_{side}"]
+        out[side] = (toes.head.copy(), toes.matrix.to_quaternion())
+    return out
+
+
+def plant(side, goal, turn, tip=0.0):
+    """Leg IK: the thigh and shank turn so the toes reach `goal`. The metatarsus keeps its slope, tipped forward by `tip`
+    degrees, and the toes are turned to `turn`. The knee bends the way it already does."""
+    thigh, shank, meta, toes = (rig.pose.bones[f"{b}_{side}"] for b in ("thigh", "shank", "metatarsus", "toes"))
+    down = toes.head - meta.head
+    down.rotate(Quaternion(X, math.radians(-tip)))
+    ankle = goal - down
+    hip, knee = thigh.head.copy(), shank.head.copy()
+    a, b = (knee - hip).length, (meta.head - knee).length
+    reach = ankle - hip
+    d = min(a + b - 1e-4, max(abs(a - b) + 1e-4, reach.length))
+    u = reach.normalized()
+    x = (a * a + d * d - b * b) / (2 * d)
+    out = knee - hip
+    out = (out - u * out.dot(u)).normalized()
+    turn_by(thigh.name, (knee - hip).rotation_difference(u * x + out * math.sqrt(max(0.0, a * a - x * x))))
+    turn_by(shank.name, (meta.head - shank.head).rotation_difference(ankle - shank.head))
+    turn_by(meta.name, (toes.head - meta.head).rotation_difference(down))
+    turn_by(toes.name, turn @ toes.matrix.to_quaternion().inverted())
+
+
+def track(tick, keys):
+    """The value at `tick` along keys of (tick, value, ease). Each ease shapes the way into its key."""
+    if tick <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0, _), (t1, v1, ease) in zip(keys, keys[1:]):
+        if tick <= t1:
+            u = ease((tick - t0) / (t1 - t0))
+            if isinstance(v0, tuple):
+                return tuple(a + (b - a) * u for a, b in zip(v0, v1))
+            return v0 + (v1 - v0) * u
+    return keys[-1][1]
+
+
+def faster(u):
+    """Starts slow and ends at full speed, as a blow does."""
+    return u * u
+
+
+def eased_out(u):
+    return 1 - (1 - u) ** 2
+
+
+# Where the jaw points in the idle, about: turned 34 degrees right, its left side up 9, its tip down 2.
+IDLE_AIM = (34.0, 9.0, 2.0)
+
+CHOP = 72
+# The overhead chop. It crouches a little with the head low; rears with the head turned right and rolled so the blade
+# stands up over it; hangs there; then drives the chest down and dips the head so the blade comes down in front, its
+# edge turned down to lead. The rest is the recovery. Ticks, then the jaw's turn: right, left side up, tip down.
+CHOP_AIM = [(0, IDLE_AIM, smooth), (12, (46.0, -12.0, 16.0), smooth), (34, (78.0, 80.0, -12.0), smooth),
+            (39, (80.0, 84.0, -14.0), smooth), (46, (84.0, -17.5, 38.0), faster), (51, (84.0, -16.0, 42.0), eased_out),
+            (72, IDLE_AIM, smooth)]
+# The pelvis: lifted and tipped back (negative) as it rears, dropped and tipped forward in the slam.
+CHOP_HIPS = [(0, (0.0, 0.0), smooth), (12, (-0.12, 2.0), smooth), (36, (0.08, -6.0), smooth), (40, (0.1, -6.5), smooth),
+             (46, (-0.3, 5.0), faster), (51, (-0.34, 5.5), eased_out), (72, (0.0, 0.0), smooth)]
+# The chest's dip (rearing is negative) and the tail's dip at each bone (positive lifts it).
+CHOP_CHEST = [(0, (0.0, 0.0), smooth), (12, (6.0, 1.0), smooth), (36, (-16.0, -4.0), smooth), (40, (-17.0, -4.5), smooth),
+              (46, (14.0, 4.0), faster), (51, (15.0, 4.5), eased_out), (72, (0.0, 0.0), smooth)]
+
+
+def sword_chop(t):
+    tick = t * CHOP
+    idle_at(t, CHOP)
+    held = feet()
+    drop, pitch = track(tick, CHOP_HIPS)
+    chest, tail = track(tick, CHOP_CHEST)
+    shift((0, 0, drop))
+    dip("pelvis", pitch)
+    dip("spine", chest * 0.3)
+    dip("chest", chest * 0.7)
+    for i in range(1, 7):
+        dip(f"tail_{i}", tail)
+    share = smooth(tick / 4) * smooth((CHOP - tick) / 6)
+    aim(*track(tick, CHOP_AIM), share=share)
+    for side in SIDES:
+        plant(side, *held[side], tip=-40 * min(0.0, drop))
+
+
+SPIN = 90
+# The spin: two hops of half a turn each, to the right. It crouches with the chest and head turned left, so the blade
+# points back along its left; leaps and turns half round in the air while the head swings through to the right; lands
+# facing back and the head keeps turning; leaps again for the second half; lands facing ahead with the head past the
+# front, and turns it back. The tail lags each turn and then whips through.
+# The ticks each hop leaves the ground and lands. The body turns only in the air, so the feet don't slide.
+SPIN_HOPS = ((31, 46), (52, 67))
+SPIN_AIM = [(0, IDLE_AIM, smooth), (26, (-62.0, -8.0, 8.0), smooth), (31, (-64.0, -10.0, 9.0), smooth),
+            (46, (0.0, -24.0, 6.0), lambda u: u), (52, (56.0, -24.0, 6.0), lambda u: u),
+            (67, (44.0, -24.0, 6.0), lambda u: u), (74, (62.0, -14.0, 4.0), eased_out), (90, IDLE_AIM, smooth)]
+SPIN_CHEST = [(0, 0.0, smooth), (26, 14.0, smooth), (31, 15.0, smooth), (46, -6.0, lambda u: u),
+              (52, -12.0, lambda u: u), (67, -4.0, lambda u: u), (74, -10.0, eased_out), (90, 0.0, smooth)]
+# The pelvis's height (crouched, negative) when the feet are down.
+SPIN_CROUCH = [(0, 0.0, smooth), (26, -0.42, smooth), (31, -0.1, faster), (46, -0.1, smooth), (49, -0.34, eased_out),
+               (52, -0.12, faster), (67, -0.1, smooth), (71, -0.38, eased_out), (90, 0.0, smooth)]
+SPIN_TAIL = [(0, 0.0, smooth), (26, 5.0, smooth), (34, 9.0, smooth), (44, 2.0, smooth), (50, -7.0, smooth),
+             (56, 7.0, smooth), (66, 2.0, smooth), (72, -9.0, smooth), (79, 4.0, smooth), (85, -1.5, smooth),
+             (90, 0.0, smooth)]
+# Metres the pelvis rises at the top of a hop.
+HOP = 0.55
+
+
+def sword_spin(t):
+    tick = t * SPIN
+    idle_at(t, SPIN)
+    held = feet()
+    lift, turned = 0.0, 0.0
+    for n, (a, b) in enumerate(SPIN_HOPS):
+        if a < tick < b:
+            u = (tick - a) / (b - a)
+            lift = 4 * u * (1 - u)
+            turned = 180 * n + 180 * (u - math.sin(TAU * u) / TAU * 0.4)
+        elif tick >= b:
+            turned = 180 * (n + 1)
+    shift((0, 0, track(tick, SPIN_CROUCH) + HOP * lift))
+    chest = track(tick, SPIN_CHEST)
+    swing("spine", chest * 0.4)
+    swing("chest", chest * 0.6)
+    for i in range(1, 7):
+        swing(f"tail_{i}", track(tick - 1.2 * i, SPIN_TAIL))
+        dip(f"tail_{i}", 2.5 * lift)
+    share = smooth(tick / 4) * smooth((SPIN - tick) / 6)
+    aim(*track(tick, SPIN_AIM), share=share)
+    for side in SIDES:
+        goal, turn = held[side]
+        plant(side, goal + Vector((0, 0, (HOP + 0.35) * lift)), turn, tip=-40 * min(0.0, track(tick, SPIN_CROUCH)))
+    swing("pelvis", -turned)
+
+
 # Clips whose body rests on the ground: lowered after they are written until the skin meets it.
 GROUNDED = {"torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death"}
 LOOPS = {"swim": (38, lambda t: swim(t, False)), "swim_idle": (72, lambda t: swim(t, True)), "fall": (40, fall),
          "torpor_idle": (78, torpor_idle)}
 SINGLES = {"idle_look": (81, idle_look), "idle_scent": (88, idle_scent), "startled": (36, startled),
            "turn": (36, turn_in_place), "torpor_in": (58, torpor_in), "torpor_eat": (38, torpor_eat),
-           "torpor_out": (72, torpor_out), "death": (66, death)}
+           "torpor_out": (72, torpor_out), "death": (66, death),
+           "sword_hold": (2, sword_hold), "sword_chop": (CHOP, sword_chop), "sword_spin": (SPIN, sword_spin)}
 
 
 def build():
@@ -274,8 +454,15 @@ def build():
     rig.animation_data.action = None
     for name, (frames, pose) in {**LOOPS, **SINGLES}.items():
         writer = Writer(rig, name)
+        last = {}
         for f in range(frames + 1):
             pose(f / frames)
+            # A turn past half round flips its quaternion's sign; keep each on the side of the one before.
+            for pb in rig.pose.bones:
+                q = pb.rotation_quaternion
+                if pb.name in last and q.dot(last[pb.name]) < 0:
+                    pb.rotation_quaternion = -q
+                last[pb.name] = pb.rotation_quaternion.copy()
             writer.key(f)
         action = writer.done(frames)
         if name in GROUNDED:

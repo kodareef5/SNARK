@@ -5,8 +5,8 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 874 of them: 539 take effect,
-146 wait for a feature that is not built yet, and 189 have no meaning in this
+is listed here, 874 of them: 546 take effect,
+139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
 
@@ -57,6 +57,8 @@ the admin's settings page may change a setting without a restart.
 | `StructurePreventResourceRadiusMultiplier` | 1 | How far from a foundation or pillar nodes will not grow back. Higher is further. | yes |
 | `MaxTamedDinos` | 5000 | Tamed creatures the whole server may hold. | yes |
 | `MaxPersonalTamedDinos` | 500 | Tamed creatures one tribe may hold. Official PvE servers use 500 and official PvP servers use 300. Zero lifts the tribe limit. | yes |
+| `AllowAnyoneBabyImprintCuddle` | False | Anyone of the tribe may care for a baby, not only whoever it is imprinted on. | yes |
+| `DisableImprintDinoBuff` | False | No bonus for riding a creature one is imprinted on. | yes |
 | `PersonalTamedDinosSaddleStructureCost` | 0 | Extra places a tame carrying a built platform uses against tame limits. | yes |
 | `MaxTamedDinos_SoftTameLimit` | 5000 | The server marks the newest tames above this limit and warns their owners. | yes |
 | `MaxTamedDinos_SoftTameLimit_CountdownForDeletionDuration` | 604800 | Seconds a tame may stay marked before the server can remove it. | yes |
@@ -401,6 +403,11 @@ the admin's settings page may change a setting without a restart.
 | `BabyFoodConsumptionSpeedMultiplier` | 1 | How fast the young hunger. Lower eats less. | yes |
 | `bDisableDinoBreeding` | False | Nothing breeds. | yes |
 | `PreventBreedingForClassNames` | none | Species that do not breed. | yes |
+| `BabyCuddleIntervalMultiplier` | 1 | The eight hours between a baby's wants. Lower is more often. | yes |
+| `BabyCuddleGracePeriodMultiplier` | 1 | How long a want may go unmet before imprinting is lost. Higher is longer. *Ours: ARK gives no length. At 1 it is an eighth of the time between wants, an hour at ARK's pace.* | yes |
+| `BabyCuddleLoseImprintQualitySpeedMultiplier` | 1 | How fast imprinting is lost after that. Higher is faster. *Ours: ARK gives no rate. At 1 a want's worth of imprinting is lost in the time between wants.* | yes |
+| `BabyImprintAmountMultiplier` | 1 | Imprinting gained by each want met. Higher is more. | yes |
+| `BabyImprintingStatScaleMultiplier` | 1 | What imprinting adds to stats. 0 is nothing. | yes |
 | `KillXPMultiplier` | 1 | Experience from kills. Higher is more. | yes |
 | `HarvestXPMultiplier` | 1 | Experience from harvesting. Higher is more. | yes |
 | `CraftXPMultiplier` | 1 | Experience from making things. Higher is more. | yes |
@@ -621,19 +628,6 @@ Each heading is something this engine does not do yet, and under it the
 settings that will take effect when it does. This is the list that guides
 what is built next.
 
-### Imprinting and baby care
-
-| Setting | Default | What it does | Where |
-| --- | --- | --- | --- |
-| `AllowAnyoneBabyImprintCuddle` | False | Anyone of the tribe may care for a baby, not only whoever it is imprinted on. | GameUserSettings.ini |
-| `DisableImprintDinoBuff` | False | No bonus for riding a creature one is imprinted on. | GameUserSettings.ini |
-| `-imprintlimit=` | none | Creatures imprinted beyond this are removed. | Command line |
-| `BabyCuddleIntervalMultiplier` | 1 | The eight hours between a baby's wants. Lower is more often. | Game.ini |
-| `BabyCuddleGracePeriodMultiplier` | 1 | How long a want may go unmet before imprinting is lost. Higher is longer. | Game.ini |
-| `BabyCuddleLoseImprintQualitySpeedMultiplier` | 1 | How fast imprinting is lost after that. Higher is faster. | Game.ini |
-| `BabyImprintAmountMultiplier` | 1 | Imprinting gained by each want met. Higher is more. | Game.ini |
-| `BabyImprintingStatScaleMultiplier` | 1 | What imprinting adds to stats. 0 is nothing. | Game.ini |
-
 ### Passive taming, mate boost, unfertilised eggs, and the clamp on taming effectiveness
 
 | Setting | Default | What it does | Where |
@@ -838,6 +832,7 @@ what is built next.
 | `PreventSpawnAnimations` | False | No waking up when returning to life. | GameUserSettings.ini |
 | `AlwaysNotifyPlayerLeft` | False | Everyone is told when someone leaves. | GameUserSettings.ini |
 | `DontAlwaysNotifyPlayerJoined` | False | Nobody is told when someone joins. | GameUserSettings.ini |
+| `-imprintlimit=` | none | Creatures imprinted beyond this are removed. | Command line |
 | `LimitNonPlayerDroppedItemsCount` | 0 | The most dropped things within the distance below. 0 is no limit. | Game.ini |
 | `LimitNonPlayerDroppedItemsRange` | 0 | That distance. | Game.ini |
 | `bUseDinoLevelUpAnimations` | True | A creature that gains a level shows it. | Game.ini |

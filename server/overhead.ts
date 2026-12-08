@@ -8,7 +8,7 @@ import { CHUNK_SIZE, chunkAt, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitWriter } from "../shared/net/codec.ts";
 import { DRONE_LOOK, MAX_NAME_BYTES, OWN_OVERHEAD, SESSION_ALIVE, SESSION_SPECTATING } from "../shared/net/protocol.ts";
 import { SentView } from "../shared/net/view.ts";
-import { youngScale } from "../shared/sim/breeding.ts";
+import { WANT_NONE, youngScale } from "../shared/sim/breeding.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { effectiveness, tameNeeded } from "../shared/sim/taming.ts";
@@ -36,7 +36,10 @@ function matingStep(share: number): number {
   return Math.min(MATING_STEPS, 1 + Math.floor(share * MATING_STEPS));
 }
 
-/** Fields of an OWN_OVERHEAD, in the order they are written. Shares are 0 to 1, or -1 where the viewer is not told. */
+/**
+ * Fields of an OWN_OVERHEAD, in the order they are written. Shares are 0 to 1, or -1 where the viewer is not told. `care` is
+ * whether a young one's care is told, then its imprinting and want (server/imprint.ts Care).
+ */
 interface Looked {
   id: number;
   health: number;
@@ -46,6 +49,13 @@ interface Looked {
   te: number;
   mating: number;
   tribe: string;
+  care: boolean;
+  imprint: number;
+  want: number;
+  wantItem: number;
+  careAt: number;
+  late: boolean;
+  walked: number;
 }
 
 export interface OverheadContext {
@@ -65,7 +75,7 @@ export class Overhead {
   private readonly want = new Map<number, number>();
   private readonly sent = new WeakMap<Client, { sum: number; id: number; at: number }>();
   private readonly dir = [0, 0, 0];
-  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "" };
+  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "", care: false, imprint: 0, want: WANT_NONE, wantItem: 0, careAt: 0, late: false, walked: 0 };
   /** The shared view with another tribe's mating hidden, for one client at a time. */
   private readonly masked = new SentView();
 
@@ -232,12 +242,24 @@ export class Overhead {
     o.id = e;
     o.health = o.food = o.torpor = o.taming = o.te = o.mating = -1;
     o.tribe = "";
+    o.care = false;
     if (rec.team !== 0 && tribes.may(viewer, rec.team)) {
       o.health = share(V_HEALTH);
       o.food = share(V_FOOD);
       if (rec.out) o.torpor = share(V_TORPOR);
       const mate = breeding.progress(rec);
       if (mate > 0) o.mating = mate;
+      // A young one's tribe sees its imprinting and what it wants.
+      const care = rec.grown !== 0 ? breeding.imprint.shown(rec) : null;
+      if (care && (care.want !== WANT_NONE || care.imprint > 0)) {
+        o.care = true;
+        o.imprint = care.imprint;
+        o.want = care.want;
+        o.wantItem = care.wantItem;
+        o.careAt = care.careAt;
+        o.late = care.late;
+        o.walked = care.walked;
+      }
     } else if (rec.team === 0) {
       // Anyone may feed an unconscious wild creature, so anyone looking sees how its taming goes.
       if (rec.out) o.torpor = share(V_TORPOR);
@@ -258,6 +280,7 @@ function hash(o: Looked): number {
   let h = Math.imul(o.id + 1, 31);
   for (const v of [o.health, o.food, o.torpor, o.taming, o.te, o.mating]) h = (Math.imul(h, 31) + (v < 0 ? -1 : thousandths(v))) | 0;
   for (let i = 0; i < o.tribe.length; i++) h = (Math.imul(h, 31) + o.tribe.charCodeAt(i)) | 0;
+  if (o.care) for (const v of [thousandths(o.imprint), o.want, o.wantItem, o.careAt, o.late ? 1 : 0, thousandths(o.walked)]) h = (Math.imul(h, 31) + v) | 0;
   return h >>> 0 || 1;
 }
 
@@ -277,4 +300,13 @@ function writeLooked(w: BitWriter, o: Looked): void {
   if (o.mating >= 0) w.bits(thousandths(o.mating), 10);
   w.bool(o.tribe !== "");
   if (o.tribe !== "") w.string(o.tribe.slice(0, MAX_NAME_BYTES));
+  w.bool(o.care);
+  if (!o.care) return;
+  w.bits(thousandths(o.imprint), 10);
+  w.bits(o.want, 2);
+  if (o.want === WANT_NONE) return;
+  w.u16(o.wantItem);
+  w.u32(o.careAt >>> 0);
+  w.bool(o.late);
+  w.bits(thousandths(o.walked), 10);
 }

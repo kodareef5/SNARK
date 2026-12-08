@@ -13,7 +13,7 @@ import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
 import { CreatureImpale } from "./creature-impale.ts";
-import { CreatureContacts } from "./creature-combat.ts";
+import { CreatureContacts, tellClash } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
@@ -1086,7 +1086,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     : seatless(c) ? void (play.letGo(c) || game.release(c)) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
     full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
-    place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec) }, (opts.seed ?? 1) + 89);
+    place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), meal: (rec) => taming.meal(rec),
+    take: (rec, item) => items.burnOne(rec, item, -1) }, (opts.seed ?? 1) + 89);
+  breeding.imprint.riderOf = (rec) => {
+    const e = records.entOf.get(rec.pid);
+    return e === undefined ? null : riding.riderOf(e);
+  };
   taming.onMate = (rec, what, by) => breeding.order(rec, what, by);
   const corpses = new Corpses({ world, game, records, items, deadlines, rules, lists, progression, death, containers, moved: () => movedSolids() }, (opts.seed ?? 1) + 103);
   // The vehicles that moved this tick and the heavy creatures walking, which wake the bodies near them.
@@ -1103,6 +1108,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   death.corpses = containers.corpses = combat.corpses = corpses;
   const carry = new Carry({ world, game, records, items, survival, creatures, tribes, refresh: (rec) => refreshBody(rec) });
+  breeding.imprint.carrierOf = (rec) => {
+    const e = records.entOf.get(rec.pid);
+    return e === undefined ? 0 : (carry.carrierOf(e)?.pid ?? 0);
+  };
   const heavy = new Heavy({ world, game, records, place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), arms: (c) => carry.holding(c) >= 0 });
   carry.heavy = (c, action, e) => heavy.command(c, action, e);
   containers.onHeavy = (c, e) => heavy.use(c, e);
@@ -1213,8 +1222,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const code = pitbull.use(c, e, rec);
       if (code >= 0) return code;
     }
-    // The use button claims an unclaimed young creature.
+    // The use button claims an unclaimed young creature, and gives a claimed one the care it wants.
     if (rec && breeding.unclaimed(rec)) return breeding.claim(c, rec);
+    if (rec && rec.grown !== 0) {
+      const cared = breeding.imprint.care(c, rec);
+      if (cared >= 0) return cared;
+    }
     // Nobody rides, takes or opens what is in someone's arms. A small creature of the session's tribe is picked up.
     if (carry.held(e)) return RESULT_BUSY;
     const taken = carry.use(c, e);
@@ -1239,8 +1252,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const e = records.entOf.get(mount.pid);
     return e === undefined ? null : (urban.riderOf(e) ?? riding.riderOf(e) ?? carry.carrierOf(e));
   };
-  combat.damageModifier = rec => creatureTraits.damageOf(rec);
-  combat.resistanceModifier = rec => creatureTraits.takenOf(rec);
+  // A tame its imprinter rides deals more and takes less (server/imprint.ts).
+  combat.damageModifier = rec => creatureTraits.damageOf(rec) * (1 + breeding.imprint.ridden(rec));
+  combat.resistanceModifier = rec => creatureTraits.takenOf(rec) * (1 - breeding.imprint.ridden(rec));
   const impale = new CreatureImpale({ world, records, survival,
     hostile: (by, victim) => combat.creatureHostile(by, victim),
     refresh: rec => refreshBody(rec),
@@ -1274,6 +1288,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
     hit: (by, target, attack, mode, point, zone, power) => combat.creatureContact(by, target, attack, mode, point, zone, power),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
+    clash: (_a, _b, point) => tellClash(game, point),
   });
   combat.onHarm.on((victim, points) => urban.harmed(victim.pid, points));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));
@@ -1794,7 +1809,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       under = now;
       return;
     }
-    breeding.retime({ hatch: wasAt("EggHatchSpeedMultiplier"), mature: wasAt("BabyMatureSpeedMultiplier"), interval: wasAt("MatingIntervalMultiplier"), mating: wasAt("MatingSpeedMultiplier") });
+    breeding.retime({ hatch: wasAt("EggHatchSpeedMultiplier"), mature: wasAt("BabyMatureSpeedMultiplier"), interval: wasAt("MatingIntervalMultiplier"), mating: wasAt("MatingSpeedMultiplier"), cuddle: wasAt("BabyCuddleIntervalMultiplier") });
     death.retime(wasAt("GlobalItemDecompositionTimeMultiplier"), wasAt("GlobalCorpseDecompositionTimeMultiplier") * wasAt("UseCorpseLifeSpanMultiplier"));
     const spoilWas = wasAt("GlobalSpoilingTimeMultiplier");
     const fuelWas = wasAt("FuelConsumptionIntervalMultiplier");

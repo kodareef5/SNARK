@@ -71,6 +71,8 @@ function uplink(m: ModuleContext): void {
     Object.assign(d.bag, bag);
     d.touch();
   };
+  /** A survivor's rank in its tribe. A survivor alone is a team of one and owns what it has. */
+  const rankOf = (who: { team: number; rank: number }): number => (m.world.tribe(who.team) === null ? OWNER : who.rank);
   const lit = (d: DeviceView): boolean => d.kind === LIT;
   const sees = (d: DeviceView): boolean => !on("UplinkNeedsSky") || d.sky?.open === true;
   const linked = (d: DeviceView): boolean => on("UplinkEnabled") && lit(d) && sees(d);
@@ -164,7 +166,8 @@ function uplink(m: ModuleContext): void {
           return "";
         }
         // Who may look and fire, and the allies, are the owner's to say.
-        if (!admin && (m.world.survivor(by.pid)?.rank ?? MEMBER) < OWNER) return "Only the tribe's owner changes an uplink's settings.";
+        const who = m.world.survivor(by.pid);
+        if (!admin && (who ? rankOf(who) : MEMBER) < OWNER) return "Only the tribe's owner changes an uplink's settings.";
         const bag = bagOf(d);
         if (action === "share") bag.share = on("UplinkShareWithAllies") && !bag.share;
         else if (action === "view" || action === "fire") {
@@ -192,7 +195,7 @@ function uplink(m: ModuleContext): void {
     const bag = bagOf(d);
     const own = m.world.sameTribe(who.team, d.team);
     if (!own && !(shared(bag) && m.world.friendly(who.team, d.team))) return "That uplink is not your tribe's.";
-    if (own && who.rank < rank(bag)) return "Your rank in the tribe is too low for that uplink.";
+    if (own && rankOf(who) < rank(bag)) return "Your rank in the tribe is too low for that uplink.";
     if (!linked(d)) return "That uplink gives no signal.";
     return "";
   };

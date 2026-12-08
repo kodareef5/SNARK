@@ -280,6 +280,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     stamina,
     ...(own !== stamina ? { staminaOf: { [SURVIVOR]: own } } : {}),
     ...(Object.keys(creatures).length > 0 ? { gains: creatures } : {}),
+    imprint: rules.num("BabyImprintingStatScaleMultiplier"),
     ...(some(wild) || some(tamed) || some(spent) || some(base) ? { gainsOf: { [SURVIVOR]: people } } : {}),
     spoil: rules.num("GlobalSpoilingTimeMultiplier"),
     fuel: rules.num("FuelConsumptionIntervalMultiplier"),

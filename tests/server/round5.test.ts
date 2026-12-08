@@ -155,13 +155,12 @@ test("operator: a server started from the 50x folder says what it applied, and a
   h.run(500);
   expect([joined.state, h.host.rules.num("TamingSpeedMultiplier"), arks.report.refused]).toEqual(["active", 3, []]);
   const theirs = formatReport(arks.report, arks.rules);
-  expect(theirs[0]).toBe("settings: 3 applied, 7 not yet effective, 1 of no meaning here, 1 unknown, 0 refused");
+  expect(theirs[0]).toBe("settings: 4 applied, 6 not yet effective, 1 of no meaning here, 1 unknown, 0 refused");
   expect(theirs.filter((l) => l.startsWith("  not yet   ")).map((l) => [l.slice(12).split("  ")[0], l.includes("): waits for: ")])).toEqual([
     ["PreventOfflinePvP", true],
     ["RCONEnabled", true],
     ["RCONPort", true],
     ["AllowFlyerCarryPvE", true],
-    ["BabyCuddleIntervalMultiplier", true],
     ["bDisableStructurePlacementCollision", true],
     ["CropGrowthSpeedMultiplier", true],
   ]);

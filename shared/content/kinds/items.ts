@@ -142,8 +142,8 @@ export interface HeavyFacet {
   readonly hand: readonly (readonly [number, number, number])[];
   /** Where a ridden creature's mouth takes it to drag it, as [x, y, z]. */
   readonly mouth: readonly (readonly [number, number, number])[];
-  /** Species that may lift it in their jaws. None yet. */
-  readonly lifts: readonly string[];
+  /** The part of its length a wielder's blows land with, along +Z. Who may lift it says so in its own wields (SpeciesDef.wields). */
+  readonly blade?: { readonly from: number; readonly to: number };
   /** The prop it lies in the world as (prop/heavy). */
   readonly prop: string;
 }
@@ -305,7 +305,7 @@ const FIELDS = {
   ball: f("facet", "PrimalItem_WeaponEmptyCryopod and the creature it holds", { refs: { full: "item", empty: "item" } }),
   charge: f("switch", "a cryopod's charge, which only a powered cryofridge holds"),
   travels: f("switch", "bPreventUpload, inverted"),
-  heavy: f("facet", "none: ARK has nothing too heavy to carry", { refs: { prop: "prop/heavy", "lifts[]": "species/creature" } }),
+  heavy: f("facet", "none: ARK has nothing too heavy to carry", { refs: { prop: "prop/heavy" } }),
 } satisfies Fields<ItemDef>;
 
 const ITEM_SLOTS = { icon, dropped: mesh("may", "{id}/dropped", "core:bag") };
@@ -459,7 +459,8 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
         const points = h[key];
         if (!Array.isArray(points) || points.length === 0 || !points.every((p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) errors.push(`${d.id}: heavy.${key} needs at least one point [x, y, z]`);
       }
-      if (!Array.isArray(h.lifts)) errors.push(`${d.id}: heavy.lifts is a list of species`);
+      const b = h.blade;
+      if (b && !(Number.isFinite(b.from) && Number.isFinite(b.to) && b.to > b.from && b.from >= c.from - c.radius - 1e-6 && b.to <= c.to + c.radius + 1e-6)) errors.push(`${d.id}: heavy.blade runs from \`from\` up to \`to\`, within its capsule`);
     }
     if (d.deploys !== undefined && (d.stack !== 1 || d.places !== undefined || d.weapon !== undefined || d.eat !== undefined)) errors.push(`${d.id}: a vehicle assembly stacks to 1 and has no other use`);
     if (d.craft) {
