@@ -26,7 +26,7 @@ import type { RockGrain } from "./rock-grain.ts";
 import { made, type Made } from "./texgen.ts";
 import type { Orders, Texgen } from "../core/texgen/engine.ts";
 import { memoryCheckDue } from "../core/memory-check.ts";
-import { PASSES, PASS_BUFFER_UPLOADS, PASS_CASTERS, PASS_CHECK, PASS_GROUND_UPLOADS, PASS_DOME, PASS_FAR_SEE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
+import { PASSES, PASS_BUFFER_UPLOADS, PASS_CASTERS, PASS_CHECK, PASS_GROUND_UPLOADS, PASS_DOME, PASS_FAR_SEE, PASS_FIGURE, PASS_FINISH, PASS_MAKING, PASS_OF_STEP, PASS_UPLOADS, type PassClock, type PassCpu } from "../core/passes.ts";
 import { comparedLookup } from "../core/render/shadowfilter.ts";
 import {
   BLOOM_FORMAT, LIGHT_FORMATS, LIGHT_SAMPLES, bloomLevels, drawsLight, levelShift, passExtent, sceneSize, tapShift,
@@ -1750,6 +1750,10 @@ export class GlRenderer {
     this.mirage(p);
     gl.disable(gl.SCISSOR_TEST);
     if (finish) this.toCanvas(p);
+    if (p.figure && this.aside) {
+      this.mark(PASS_FIGURE);
+      this.aside(p);
+    }
     this.using = -1;
     // A program still waiting to be drawn warm is drawn after the frame, one state a frame.
     if (this.warming.length > 0) this.warmStep(1, 1);
@@ -1767,6 +1771,54 @@ export class GlRenderer {
     this.mark(-1);
     p.rockBytes = this.rocks?.bytes ?? 0;
     this.detailAtlas?.afterDraw(performance.now());
+  }
+
+  /** Called in the frame's draw after the finish, timed as its own pass, where a stat sheet shows a figure (figure-target.ts). */
+  aside: ((p: FramePacket) => void) | null = null;
+
+  /** The frame's tier's programs that tone-map their own light, where its frames are drawn into a light target (drawRange). */
+  private unlit: Program[] = [];
+  private unlitTier: Tier | null = null;
+
+  /**
+   * Draws `from` to `to` of `p` into what is bound, the see-through last, with programs that tone-map their own light,
+   * the view `matrix` and the frame block on the card `block`; then leaves blending, culling and coverage off and no
+   * program or vertex array bound: a stat sheet's figure on its stage (figure-target.ts). Draws nothing, and says so,
+   * while a program it needs is still linking.
+   */
+  drawRange(p: FramePacket, from: number, to: number, matrix: Float32Array<ArrayBuffer>, block: WebGLBuffer): boolean {
+    const gl = this.gl, c = this.drawn, kept = this.made;
+    if (this.unlitTier !== this.warmed) {
+      this.unlit = [];
+      this.unlitTier = this.warmed;
+    }
+    const made = this.light > 0 ? this.unlit : this.made;
+    let linked = true;
+    for (let d = from; d < to; d++) {
+      if ((p.drawFlags[d]! & (DRAW_DETAILS | DRAW_SCREENS)) !== 0) continue;
+      const n = drawProgram(p, d, this.materials[p.drawMaterial[d]!]), prog = (made[n] ??= this.program(n, false));
+      if (prog.text && this.parallel && !gl.getProgramParameter(prog.program, COMPLETION_STATUS)) linked = false;
+    }
+    if (!linked) return false;
+    this.made = made;
+    c.serial = ++this.serial;
+    c.lightTarget = false;
+    c.night = lampsOn(p.frame);
+    c.exposure = p.frame[FRAME.exposure]!;
+    this.view = this.serial * 16;
+    this.matrix = matrix;
+    this.matrixAt = this.from = 0;
+    gl.depthRange(0, 1);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, block);
+    for (let late = 0; late < 2; late++) {
+      for (let d = from; d < to; d++) if (((p.drawFlags[d]! & DRAW_BLEND) !== 0) === (late === 1)) d = this.drawOne(p, d, STEP_NEAR, to);
+    }
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.frame);
+    this.made = kept;
+    this.set(false, false, false);
+    this.vertexArray(null);
+    gl.useProgram((this.current = null));
+    return true;
   }
 
   /** Draws draw `d` of step `s`, and those joined to it before `end`: returns the last drawn. */

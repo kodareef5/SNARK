@@ -4,7 +4,11 @@
 
 import { expect } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
+import { FIGURE } from "../../client/core/figure-load.ts";
+import "../../client/core/render/figure-late.ts";
 import { DRAW_PRINTED, DRAW_RANGED, DRAW_SKINNED, DRAW_TEXTURED, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
+import type { ClientSession } from "../../client/core/session.ts";
+import { FIGURE_SURVIVOR } from "../../client/core/ui/nodes.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { CITY } from "../../content/people/defaults.ts";
 import { LOOK_BYTES, LOOK_SEX, defaultLook } from "../../shared/anim/look.ts";
@@ -15,6 +19,7 @@ import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { cutMesh } from "../../shared/people/cuts.ts";
 import { partSeed, personFrom } from "../../shared/people/person.ts";
 import { GEAR_COUNT, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../../shared/sim/entities.ts";
+import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { asTextured } from "../../tools/bench/base.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -285,4 +290,17 @@ test("only a garment draw with a print in it is drawn printed", () => {
   const f = flagsOf(printed);
   expect(f.get("core:human_f/garment/tee")! & DRAW_PRINTED).toBe(DRAW_PRINTED);
   for (const [mesh, flags] of f) if (mesh !== "core:human_f/garment/tee") expect(flags & DRAW_PRINTED).toBe(0);
+});
+
+test("a stat sheet's figure of the survivor wears its armour and its clothes", () => {
+  const view = crowd({}, 0), { reg, scene } = view;
+  const inv = new Inventory(20 + GEAR_SLOTS, 20);
+  inv.item[inv.armor + 2] = reg.index.get("core:cloth_gloves")!;
+  inv.item[inv.wardrobe] = reg.index.get("core:tee")!;
+  FIGURE.session = { ownKind: reg.index.get("core:survivor")!, ownLook: defaultLook(), ownHairFrom: -1, hairRate: 0, tickClock: 0, inventory: inv, registry: reg } as unknown as ClientSession;
+  scene.figure = { subject: FIGURE_SURVIVOR, key: 1, dial: 2, w: 120, h: 160, turn: 0, still: false, turner: null };
+  const p = settled(view), f = p.figure!, ids = scene.assets.manifest.meshes.map((m) => m.id), meshes: string[] = [];
+  for (let d = f.from; d < f.to; d++) meshes.push(ids[p.drawMesh[d]!]!);
+  expect(meshes.some((id) => id.includes("/armor/cloth/hands"))).toBe(true);
+  expect(meshes.some((id) => id.includes("/garment/tee"))).toBe(true);
 });

@@ -404,6 +404,8 @@ const OWN = 1;
 const CASTS = 2;
 /** One the frame had no draw left for, counted dropped. */
 const NONE = 3;
+/** One of a stat sheet's figure (figure-late.ts), drawn on its own stage alone. */
+const FIGURE = 4;
 /** Cascade masks an instance may have: a bit each for up to four, and one for the street lamp's map (lamp.ts LAMP_BIT). */
 const MASKS = 32;
 /** The most bodies of the dead out of view kept a frame to be posed for their shadows: the first found, not the nearest. */
@@ -594,7 +596,8 @@ export class Characters {
   private readonly creatures: (Creature | null)[];
   private readonly dogKind: number;
   private readonly puppy: Creature | null;
-  private groundWorld: CollisionWorld | null = null;
+  /** What creatures set their feet on, as begin() was given it; null stands them on level ground, as a figure stands (figure-late.ts). */
+  groundWorld: CollisionWorld | null = null;
   /** What each kind of creature plays, by content index, which its dead are posed by too; and the kinds whose clips have not come. */
   readonly anims: (CreatureAnim | null)[];
   private readonly waiting: { kind: number; body: Creature }[];
@@ -1143,6 +1146,11 @@ export class Characters {
     // Wheel and door pivots sit inside the bodywork. Include the mesh when framing a vehicle with long overhangs.
     const radius = this.assets.table.radius[c.mesh]!;
     return c.vehicle ? Math.max(c.anim.rig.reach, radius, c.vehicle.def.spec.halfLength) : c.anim.rig.reach || radius;
+  }
+
+  /** A creature's mesh, by whose bounds a figure is framed (figure-late.ts); -1 for a survivor. */
+  meshOf(kind: number): number {
+    return this.creatures[kind]?.mesh ?? -1;
   }
 
   /** The bones a body of this kind takes when it is posed. */
@@ -3328,6 +3336,21 @@ export class Characters {
     this.placeHeld(p);
     this.group(p, writer, own ? OWN : SEEN, draw, cast, DRAW_SKINNED | DRAW_PLAIN | (own ? DRAW_NEAR : 0));
     if (own && cast) this.group(p, writer, CASTS, null, cast, DRAW_SKINNED | DRAW_PLAIN);
+  }
+
+  /** The instances queued so far this frame. */
+  get queued(): number {
+    return this.count;
+  }
+
+  /** Marks the instances queued from `from` on as the figure's, which neither flush takes and nothing casts (figure-late.ts). */
+  figure(from: number): void {
+    for (let i = from; i < this.count; i++) if (this.near[i] !== NONE) this.near[i] = FIGURE;
+  }
+
+  /** Writes the figure's instances, a draw for each key. */
+  flushFigure(p: FramePacket, writer: InstanceWriter, draw: DrawFn): void {
+    this.group(p, writer, FIGURE, draw, null, DRAW_SKINNED | DRAW_PLAIN);
   }
 
   /** Writes the instances queued as `want`, a draw for each key unless `draw` is null. */

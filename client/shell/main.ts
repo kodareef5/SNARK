@@ -389,6 +389,8 @@ async function boot(): Promise<void> {
     view.askShelves();
   };
   let lateAsked = false;
+  // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
+  let figure: { land(): void } | null = null, figureAsked = false;
   // Told once the first frame has asked for the late code and the city's: the map's far overviews and roads wait for it.
   let toldLate = (): void => {};
   const late = new Promise<void>((go) => (toldLate = go));
@@ -433,6 +435,7 @@ async function boot(): Promise<void> {
       savedRevision = app.ui.settings.revision; savedTemplates = templates; savedAt = now;
       save();
     }
+    figure?.land();
     view.apply(app.ui.frame, cssHeight);
     if (!packet) {
       if (session.state === "closed") splash.hidden = true;
@@ -455,6 +458,10 @@ async function boot(): Promise<void> {
     }
     if (packet.lit) surfaces?.start();
     renderer.draw(packet);
+    if (packet.figure && !figureAsked) {
+      figureAsked = true;
+      void import("./figure-target.ts").then((m) => (figure = m.figureTarget(renderer)), () => (figureAsked = false));
+    }
     firstFrame ??= [t0, performance.now()];
     if (!lateAsked) {
       lateAsked = true;

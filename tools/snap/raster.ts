@@ -53,7 +53,7 @@ import { MOST_LOD, SHEET_SINK, WATER_THIN, beaconLight, detailKeeps, lampOf, poo
 import { drawFire, type FireLook, type FireTarget } from "./fire.ts";
 import { drawField } from "./field.ts";
 import { MiragePicture } from "./mirage.ts";
-import { MIRAGE_AT, STEP_NEAR_SEE } from "../../client/core/render/packet.ts";
+import { MIRAGE_AT, STEP_NEAR, STEP_NEAR_SEE } from "../../client/core/render/packet.ts";
 import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
@@ -1077,6 +1077,50 @@ export class Rasterizer {
     }
     if (packet.lit) this.resolve();
     if (packet.mirageCount && packet.frame[MIRAGE_AT]) this.air?.finish(this.color, step === STEP_BODY ? this.depth : null);
+  }
+
+  /**
+   * Draws the packet's stat sheet figure (FramePacket.figure) alone, as client/shell/figure-target.ts does: clear round
+   * it, by its own view and light, with no fog, shadow cascades or second depth range. A pixel it covers is opaque and
+   * the rest are clear. Draw the frame first, so that what its draws read has come; make the rasterizer the picture's size.
+   */
+  drawFigure(p: FramePacket): void {
+    const f = p.figure;
+    if (!f) return;
+    const frame = Float32Array.from(p.frame), sun = Float32Array.from(p.sun), view = Float32Array.from(p.viewProj);
+    const kept = [p.light, p.fogStart, p.fogEnd, p.split, p.cascadeCount] as const;
+    p.frame.set(f.frame);
+    p.sun.set(f.sun);
+    p.viewProj.set(f.viewProj);
+    [p.light, p.fogStart, p.fogEnd, p.split, p.cascadeCount] = [f.light, 1e7, 2e7, 0, 0];
+    this.packet = p;
+    trueSun(p.frame, this.sun);
+    this.color.fill(0);
+    this.depth.fill(Infinity);
+    this.pickKind.fill(PICK_SKY);
+    this.pickId.fill(0);
+    this.pickBone.fill(0);
+    this.pickDraw.fill(-1);
+    this.cover.fill(1);
+    this.trianglesDrawn = this.fragments = 0;
+    this.groundLeft = this.plain = false;
+    this.depthSteps = (2 ** this.depthBits - 1) / 2;
+    this.finishRow = this.bone = this.made = 0;
+    this.projection(p, STEP_NEAR);
+    for (let late = 0; late < 2; late++) {
+      for (let d = f.from; d < f.to; d++) {
+        if (((p.drawFlags[d]! & DRAW_BLEND) !== 0) !== (late === 1)) continue;
+        this.draw(p, d);
+        this.made = 0;
+        this.digitOn = false;
+      }
+    }
+    if (p.lit) this.resolve();
+    for (let at = 0; at < this.width * this.height; at++) this.color[at * 4 + 3] = this.depth[at]! < Infinity ? 255 : 0;
+    p.frame.set(frame);
+    p.sun.set(sun);
+    p.viewProj.set(view);
+    [p.light, p.fogStart, p.fogEnd, p.split, p.cascadeCount] = kept;
   }
 
   /**

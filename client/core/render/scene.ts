@@ -1,4 +1,6 @@
 import type { NodeShakes } from "../node-shakes-late.ts";
+import type { FigureAsk } from "../ui/nodes.ts";
+import { FIGURE } from "../figure-load.ts";
 import type { TideEyeSite } from "../../../shared/world/tide-eye.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
 import { writeEyeSky } from "./tide-eye.ts";
@@ -413,7 +415,7 @@ export class Scene {
   /** Per mesh, what a static's distance is divided by when its level is chosen: 1, or less for a coarse kind's. */
   private readonly reachOfStatic: Float32Array;
   /** Per species. The size a newborn is drawn at, as a share of a grown one. */
-  private readonly birthScale: Float32Array;
+  readonly birthScale: Float32Array;
   /** Shots in the air, and the moment to draw them at, in ticks. The app sets both. Given here, the shots find their meshes among this scene's assets. */
   get shots(): Shots | null { return this.shotsDrawn; }
   set shots(shots: Shots | null) {
@@ -520,7 +522,7 @@ export class Scene {
   private quadsReserved = 0;
   /** The farthest any body's posed vertex gets from where its first bone puts its origin, short of its own mesh and offset. */
   private readonly bodySlack: number;
-  private readonly transient: InstanceWriter;
+  readonly transient: InstanceWriter;
   private readonly transientF32: Float32Array;
   private readonly transientU16: Uint16Array;
   /** The materials whose pictures the dome and the sea draw, or -1 where the pack has none. */
@@ -549,6 +551,8 @@ export class Scene {
   private readonly dropped: Dropped;
   /** Null draws no body for the viewer. The app sets it before build(). */
   own: OwnBody | null = null;
+  /** What a stat sheet asks of the figure (figure-load.ts), which the app sets before build(); null for none. */
+  figure: FigureAsk | null = null;
   /** Index of an entity to leave out of the remote bodies, because `own` is that body as the viewer predicts it (a mount). -1 for none. */
   skip = -1;
   /** A remote body drawn without its head: the viewer's own corpse, which the camera rides (view/fallen.ts). */
@@ -1012,9 +1016,11 @@ export class Scene {
     this.put.order();
     at = this.lap(3, at);
     const p = this.packet;
+    FIGURE.code?.flush(this, p);
     this.nodeShakes?.write(this.now, p);
     this.streetDraws.write(p);
     markJoins(p);
+    FIGURE.code?.close(this, p);
     // The frame's count, from which the next frame's crowns near take their squeeze.
     this.budget.end(this.now, p.triangles, p.drawCount);
     this.assets.end(p, loadTime);
@@ -1033,6 +1039,7 @@ export class Scene {
     this.effects()?.supplyDrops.beacons.begin();
     this.mirage.begin();
     this.put.begin();
+    FIGURE.code?.begin(this, p);
     this.hiding.on = false;
     this.nearStore.begin();
     // Low poly's one depth range resolves about 2 m at 3 km, which a sight magnifies into the picture: through one, it
@@ -1475,6 +1482,7 @@ export class Scene {
       ch.begin(p, this.world);
     }
     this.charactersPrepared = false;
+    FIGURE.code?.pose(this, p, remote);
     let unseen = 0;
     if (remote) {
       // Loose things and the dead first: they keep their bones, and the living share what is left.

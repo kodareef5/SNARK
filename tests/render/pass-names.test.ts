@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LANE_CARD, SpanFrame, SpanRing } from "../../client/core/debug/spans.ts";
-import { PASSES, PASS_FINISH, PASS_MAKING, PASS_UPLOADS, PassClock, type QueryGl } from "../../client/core/passes.ts";
+import { PASSES, PASS_FIGURE, PASS_FINISH, PASS_MAKING, PASS_UPLOADS, PassClock, type QueryGl } from "../../client/core/passes.ts";
 import { ReportStore } from "../../server/reports.ts";
 import { perf } from "../../tools/reports.ts";
 import { jpegHead } from "../fixtures/jpeg.ts";
@@ -21,7 +21,7 @@ test("the span ring takes the pass clock's own list for the card and the draw", 
   const ring = new SpanRing({ now: () => 0 });
   expect(under(ring, LANE_CARD)).toEqual([...PASSES]);
   expect(under(ring, ring.names.indexOf("gl"))).toEqual([...PASSES]);
-  expect([PASSES[PASS_MAKING], PASSES[PASS_UPLOADS], PASSES[PASS_FINISH], PASS_FINISH]).toEqual(["making", "uploads", "finish", PASSES.length - 1]);
+  expect([PASSES[PASS_MAKING], PASSES[PASS_UPLOADS], PASSES[PASS_FINISH], PASSES[PASS_FIGURE]]).toEqual(["making", "uploads", "finish", "figure"]);
   // What the clock gives a frame by pass is a number for each pass of the same list.
   const gl: QueryGl = { getExtension: () => ({}), getParameter: () => false, isContextLost: () => false, createQuery: () => ({}), deleteQuery: () => {}, beginQuery: () => {}, endQuery: () => {}, getQueryParameter: (_q, name) => (name === 0x8867 ? true : 1e6), bindFramebuffer: () => {}, readPixels: () => {} };
   const clock = new PassClock(gl, true);

@@ -6,8 +6,10 @@ import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_HALF, STORED, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
-import { KEY_INV_HALF, KEY_INV_SLOT, type InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { KEY_INV_HALF, KEY_INV_SLOT, KEY_OPEN_UNSADDLE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { TAB_ENGRAMS, type CharacterScreen } from "../../client/core/ui/character.ts";
+import { FIGURE_DIAL, FIGURE_KEY } from "../../client/core/ui/figure-box.ts";
+import { FIGURE_SURVIVOR, FIGURE_TAME } from "../../client/core/ui/nodes.ts";
 import { SHEET_BAG, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
 import { PACK_KEYS, PACK_STORE } from "../../client/core/ui/survivor-pack.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
@@ -123,6 +125,48 @@ test("where three columns fit, an open tame's sheet stands between the bag and i
   expect([f.midPage, f.sidePage?.id, f.find(SHEET_BAG + SHEET_PLUS) !== null]).toEqual([null, "tame", true]);
   ui.build(4 / 3, new HudModel(), session);
   expect([f.panelPage?.id, f.find(SHEET_BAG + SHEET_PLUS) !== null]).toEqual(["tame", true]);
+});
+
+test("the survivor beside the bag asks for its figure, and a drag along it or an arrow turns it", () => {
+  const { ui, session } = opened();
+  session.open = null;
+  ui.build(16 / 9, new HudModel(), session);
+  const dial = SHEET_BAG + FIGURE_DIAL;
+  expect(ui.frame.figure).toMatchObject({ subject: FIGURE_SURVIVOR, key: SHEET_BAG + FIGURE_KEY, dial, turn: 0, still: false });
+  expect(ui.frame.find(dial)?.interactive).toBe(true);
+  // 90 units along is a quarter turn.
+  for (const [kind, x] of [[0, 300], [2, 345], [2, 390], [1, 390]]) ui.pointer(kind!, dial, x!, 200, 0, session);
+  ui.build(16 / 9, new HudModel(), session);
+  expect(ui.frame.figure!.turn).toBeCloseTo(0.25);
+  // The arrows turn it while the pointer rests on it, and not while it rests elsewhere.
+  ui.menuFocus = 0;
+  ui.key("ArrowRight", true, false, session);
+  ui.key("ArrowRight", false, false, session);
+  ui.build(16 / 9, new HudModel(), session);
+  expect(ui.frame.figure!.turn).toBeCloseTo(0.25);
+  ui.menuFocus = dial;
+  ui.key("ArrowRight", true, false, session);
+  ui.key("ArrowRight", false, false, session);
+  ui.build(16 / 9, new HudModel(), session);
+  expect(ui.frame.figure!.turn).toBeCloseTo(0.25 + 1 / 24);
+});
+
+test("an open tame's figure is its own, three slots tall and facing the viewer; a phone asks for a still", () => {
+  const { ui, session } = opened();
+  session.open = null;
+  ui.build(16 / 9, new HudModel(), session);
+  for (const [kind, x] of [[0, 300], [2, 345], [1, 345]]) ui.pointer(kind!, SHEET_BAG + FIGURE_DIAL, x!, 200, 0, session);
+  Object.assign(session, {
+    open: { name: "Rexy", inventory: new Inventory(20), kind: reg.index.get("core:raptor")!, takeOnly: false },
+    subject: { taming: false, owned: true, level: 12, progress: 0, te: 0.9, torpor: 0, food: 1, id: 5, points: 1, stance: 1, following: false, wandering: false, saddled: false, breeds: false, mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 },
+  });
+  ui.build(16 / 9, new HudModel(), session);
+  const f = ui.frame, saddle = f.find(KEY_OPEN_UNSADDLE)!;
+  expect(f.figure).toMatchObject({ subject: FIGURE_TAME, turn: 0, still: false });
+  expect(f.figure!.h > 3 * saddle.h && f.figure!.h < 4 * saddle.h).toBe(true);
+  ui.inputDevice = 2;
+  ui.build(16 / 9, new HudModel(), session);
+  expect(ui.frame.figure).toMatchObject({ subject: FIGURE_TAME, still: true });
 });
 
 test("a double-click or T sends a stack across; a digit puts it on the hotbar and Q drops it", () => {

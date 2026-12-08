@@ -7,9 +7,11 @@ import { GAIN_LEAST, GAIN_MS, KEY_LEVEL, LEVEL, gainText, levelTable } from "../
 import { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_ZONE_LOOK, KEY_ZONE_MOVE } from "../../client/core/touch.ts";
 import { CharacterScreen, KEY_CHAR_POINTS, KEY_CHAR_TITLE, KEY_CHAR_XP, TAB_ENGRAMS, TAB_STATS } from "../../client/core/ui/character.ts";
+import { FIGURE_DIAL, FIGURE_KEY } from "../../client/core/ui/figure-box.ts";
 import { SHEET_CHAR, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
+import { IMAGE_FIGURE } from "../../client/core/figure-load.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
-import { K_BAR, K_TEXT, UiFrame, lineHeight, textWidth, type UiNode } from "../../client/core/ui/nodes.ts";
+import { FIGURE_SURVIVOR, K_BAR, K_DIAL, K_IMAGE, K_TEXT, UiFrame, lineHeight, textWidth, type UiNode } from "../../client/core/ui/nodes.ts";
 import { S_OXYGEN, S_STAMINA } from "../../client/core/ui/style.ts";
 import { CMD_SPEND, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
@@ -307,4 +309,25 @@ test("the + spends a point at once, and spending the last one turns to Engrams",
   expect([screen.tab, f.find(KEY_CHAR_POINTS)!.text.startsWith("1 stat points")]).toEqual([TAB_STATS, true]);
   screen.click(SHEET_CHAR + SHEET_PLUS + 5, s as never, reg);
   expect([screen.tab, sent]).toEqual([TAB_ENGRAMS, [[CMD_SPEND, 0], [CMD_SPEND, 5]]]);
+});
+
+test("the character sheet asks for the survivor's figure, which its turner turns; a phone asks a still", () => {
+  const screen = new CharacterScreen(), s = survivor(30, 3, 0) as never, f = new UiFrame(), dial = SHEET_CHAR + FIGURE_DIAL;
+  const build = (c: object | null = null): UiFrame => (f.begin(16 / 9), screen.draw(f, s, reg, c as never), f);
+  build();
+  expect(f.figure).toMatchObject({ subject: FIGURE_SURVIVOR, key: SHEET_CHAR + FIGURE_KEY, dial, turn: 0, still: false });
+  const hit = f.find(dial)!;
+  expect([hit.kind, hit.interactive, hit.w, hit.h]).toEqual([K_DIAL, true, f.figure!.w, f.figure!.h]);
+  // 90 units along is a quarter turn, and a move after the release turns nothing; an arrow is a 24th of a turn.
+  const turner = f.figure!.turner!;
+  for (const [kind, x] of [[0, 100], [2, 145], [2, 190], [1, 190], [2, 400]]) turner.pointer(kind!, x!);
+  expect(build().figure!.turn).toBeCloseTo(0.25);
+  turner.nudge(-1);
+  expect(build().figure!.turn).toBeCloseTo(0.25 - 1 / 24);
+  // The picture takes the box once one has come.
+  expect(f.find(SHEET_CHAR + FIGURE_KEY)).toBeNull();
+  f.images[IMAGE_FIGURE] = { width: 2, height: 2, data: new Uint8ClampedArray(16), version: 1 };
+  const image = build().find(SHEET_CHAR + FIGURE_KEY)!;
+  expect([image.kind, image.image, image.x, image.w, image.h]).toEqual([K_IMAGE, IMAGE_FIGURE, hit.x, hit.w, hit.h]);
+  expect(build({ inputDevice: 2 }).figure!.still).toBe(true);
 });
