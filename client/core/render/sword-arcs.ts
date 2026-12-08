@@ -72,13 +72,15 @@ const SCAR_HOT = 2;
 const SCAR_LONG = 1.7, SCAR_WIDE = 0.34;
 
 /** Metres each way: the rim's width at its head, the dark line outside it, a line of speed, and the added light. */
-const RIM = 0.2, OUTLINE = 0.17, LINE = 0.045, HALO = 0.5;
+const RIM = 0.2, OUTLINE = 0.2, LINE = 0.045, HALO = 0.5;
 /** Metres a tick the tip moves from which its path is lit in full. */
 const FAST = 0.6;
 /** Metres of path under which nothing is drawn. */
 const SHORT = 0.3;
 /** Pixels no ribbon is drawn thinner than. */
 const PIXELS = 1.25;
+/** The power of what is left of its life a lit point dims by: 2 leaves a slow blade's crescent too short. */
+const DIMS = 1.4;
 /** Ticks old up to which a point of the path is pulled toward the blade as drawn. */
 const PULLED = 3;
 /** Ticks about a blow's fastest tick its flare shows. */
@@ -90,7 +92,7 @@ const LIGHT = [0.72, 0.92, 1] as const;
 
 const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** Colours as bytes, red lowest: the rim, the pale and the full blue of the bands, the deep blue of the tail, and the dark line. */
-const WHITE = word(238, 250, 255), ICE = word(170, 232, 255), CYAN = word(70, 198, 255), DEEP = word(24, 88, 236), INK = word(3, 8, 34);
+const WHITE = word(238, 250, 255), ICE = word(170, 232, 255), CYAN = word(70, 198, 255), DEEP = word(36, 132, 250), INK = word(3, 8, 34);
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -133,6 +135,8 @@ export class SwordArcs extends VehicleCards {
   private readonly age = new Float64Array(SEGMENTS_MOST + 1);
   private readonly shows = new Float64Array(SEGMENTS_MOST + 1);
   private readonly far = new Float64Array(SEGMENTS_MOST + 1);
+  /** Lengths the arc being drawn is cut into. */
+  private nodes = 0;
   /** The lights this frame's arcs throw: where from the eye, and how strong. */
   private readonly lit = new Float64Array(4 * 4);
   private lights = 0;
@@ -221,24 +225,26 @@ export class SwordArcs extends VehicleCards {
     }
     this.arcs++;
     const seed = cut.timing.frames * 0.37 + cut.side * 1.9;
-    // Tail to head within each layer, and the layers from what is under to what is over.
-    for (let k = 0; k < n; k++) this.rimmed(k, 1, RIM + 0.5 * OUTLINE, OUTLINE, INK, 0.78, 255, 1.7);
-    if (look.bands > 1) for (let k = 0; k < n; k++) this.band(k, 0.52, 0.27, DEEP, 0.5 * (1 - this.middle(this.age, k)));
-    for (let k = 0; k < n; k++) {
-      const a = this.middle(this.age, k);
-      if (look.bands > 1) this.band(k, 0.8, 0.25, mixed(CYAN, DEEP, 0.8 * a), 0.66);
-      else this.band(k, 0.72, 0.34, mixed(CYAN, DEEP, 0.8 * a), 0.62);
+    this.nodes = n;
+    // Tail to head within each layer, and the layers from what is under to what is over: the added light first, so
+    // the dark line darkens it too.
+    if (look.glow > 0) for (let k = 0; k < n; k += look.glow) this.haloed(k, Math.min(n, k + look.glow));
+    for (let k = 0; k < n; k++) this.rimmed(k, 1, RIM, OUTLINE, INK, 0.85, 255, 1.7);
+    if (look.bands > 1) for (let k = 1; k <= n; k++) this.band(k, 0.5, 0.3, mixed(ICE, CYAN, 0.5), 0.36 * (1 - this.age[k]!));
+    for (let k = 1; k <= n; k++) {
+      const colour = mixed(CYAN, DEEP, 0.9 * this.age[k]!);
+      if (look.bands > 1) this.band(k, 0.84, 0.3, colour, 0.55);
+      else this.band(k, 0.74, 0.4, colour, 0.55);
     }
     for (let line = 0; line < look.lines; line++) {
       const share = [0.9, 0.72, 0.5][line]!;
       for (let k = 0; k < n; k++) {
         // Broken into streaks that stay where they are on the path as the blade goes on.
         const streak = smooth((0.5 + 0.5 * Math.sin(1.9 * this.middle(this.far, k) + 2.4 * line + seed) - 0.12) / 0.4);
-        this.rimmed(k, share, 0, LINE, line === 0 ? WHITE : ICE, 0.85 * streak, 160, 1);
+        this.rimmed(k, share, 0, LINE, line === 0 ? WHITE : ICE, 0.85 * streak, 180, 1);
       }
     }
-    for (let k = 0; k < n; k++) this.rimmed(k, 1, 0, RIM, WHITE, 1, 104, 1.5);
-    if (look.glow > 0) for (let k = 0; k < n; k += look.glow) this.haloed(k, Math.min(n, k + look.glow));
+    for (let k = 0; k < n; k++) this.rimmed(k, 1, 0, RIM, WHITE, 1, 150, 1.5);
     // The blade itself while it is the crescent's head, and the flare as it moves fastest.
     const live = this.shows[n]!;
     if (tick <= last && live > 0.02) this.edge(n, drawn, size, live, look.glow > 0);
@@ -338,18 +344,18 @@ export class SwordArcs extends VehicleCards {
     return (values[k]! + values[k + 1]!) / 2;
   }
 
-  /** How bright length `k` is: all of it at the head, less by the square of its age, and none where the path is not lit. */
+  /** How bright length `k` is: all of it at the head, less as it ages, and none where the path is not lit. Its first lengths come in from nothing. */
   private bright(k: number): number {
     const a = Math.min(1, Math.max(0, this.middle(this.age, k)));
-    return this.middle(this.shows, k) * (1 - a) * (1 - a);
+    return this.middle(this.shows, k) * (1 - a) ** DIMS * smooth((k + 0.5) / 2.5);
   }
 
   /**
    * Length `k` of a ribbon that faces the eye, along the path `share` of the way from guard to tip: `half` metres wide
-   * each way at the head, narrowing with age, its middle `out` metres toward the tip's side of the path. `gain` is how
-   * many times its brightness shows by, and `grey` its byte, under 255 for brighter than white.
+   * each way at the head, narrowing with age. With `beside` it lies outside a ribbon that wide, on the tip's side.
+   * `gain` is how many times its brightness shows by, and `grey` its byte, under 255 for brighter than white.
    */
-  private rimmed(k: number, share: number, out: number, half: number, colour: number, shows: number, grey: number, gain: number): void {
+  private rimmed(k: number, share: number, beside: number, half: number, colour: number, shows: number, grey: number, gain: number): void {
     const g = this.guard, t = this.tip, a = k * 3, b = a + 3;
     const px = g[a]! + (t[a]! - g[a]!) * share, py = g[a + 1]! + (t[a + 1]! - g[a + 1]!) * share, pz = g[a + 2]! + (t[a + 2]! - g[a + 2]!) * share;
     const qx = g[b]! + (t[b]! - g[b]!) * share, qy = g[b + 1]! + (t[b + 1]! - g[b + 1]!) * share, qz = g[b + 2]! + (t[b + 2]! - g[b + 2]!) * share;
@@ -359,14 +365,14 @@ export class SwordArcs extends VehicleCards {
     let wx = hy * mz - hz * my, wy = hz * mx - hx * mz, wz = hx * my - hy * mx;
     const wl = Math.hypot(wx, wy, wz);
     if (wl < 1e-9) return;
-    const age = Math.min(1, Math.max(0, this.middle(this.age, k)));
-    const wide = Math.max(half * (1 - 0.6 * age), Math.hypot(mx, my, mz) * this.pixel);
+    const age = Math.min(1, Math.max(0, this.middle(this.age, k))), narrows = 1 - 0.6 * age, least = Math.hypot(mx, my, mz) * this.pixel;
+    const wide = Math.max(half * narrows, beside > 0 ? 1.6 * least : least);
     // Toward the side the tip is on.
     const side = wx * (t[a]! - g[a]!) + wy * (t[a + 1]! - g[a + 1]!) + wz * (t[a + 2]! - g[a + 2]!) < 0 ? -1 : 1;
     wx *= side / wl;
     wy *= side / wl;
     wz *= side / wl;
-    const off = out * (1 - 0.6 * age);
+    const off = beside > 0 ? 0.8 * Math.max(beside * narrows, least) + 0.75 * wide : 0;
     mx += wx * off;
     my += wy * off;
     mz += wz * off;
@@ -374,13 +380,19 @@ export class SwordArcs extends VehicleCards {
     this.card(mx, my, mz, hx, hy, hz, wx * wide, wy * wide, wz * wide, colour, DETAIL_WIRE, grey, shows * Math.min(1, gain * this.bright(k)));
   }
 
-  /** Length `k` of a band in the plane the blade swept, its middle `share` of the way from guard to tip and `half` of the blade wide each way. */
+  /**
+   * A soft patch of a band at point `k`, in the plane the blade swept: its middle `share` of the way from guard to tip,
+   * `half` of the blade wide each way, and as long each way as two lengths of the path there, so it runs into the
+   * patches beside it with no seam. `shows` is how much one patch shows: where they lap, more.
+   */
   private band(k: number, share: number, half: number, colour: number, shows: number): void {
-    const g = this.guard, t = this.tip, a = k * 3, b = a + 3;
-    const ax = t[a]! - g[a]!, ay = t[a + 1]! - g[a + 1]!, az = t[a + 2]! - g[a + 2]!, bx = t[b]! - g[b]!, by = t[b + 1]! - g[b + 1]!, bz = t[b + 2]! - g[b + 2]!;
-    const px = g[a]! + ax * share, py = g[a + 1]! + ay * share, pz = g[a + 2]! + az * share, qx = g[b]! + bx * share, qy = g[b + 1]! + by * share, qz = g[b + 2]! + bz * share;
-    const w = half / 2;
-    this.card((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2, (qx - px) / 2, (qy - py) / 2, (qz - pz) / 2, (ax + bx) * w, (ay + by) * w, (az + bz) * w, colour, DETAIL_WIRE, 255, shows * this.bright(k));
+    const g = this.guard, t = this.tip, a = k * 3, p = Math.max(0, k - 1) * 3, q = Math.min(this.nodes, k + 1) * 3;
+    const bx = t[a]! - g[a]!, by = t[a + 1]! - g[a + 1]!, bz = t[a + 2]! - g[a + 2]!;
+    // The path's way here, from the point before to the point after, at this share of the blade.
+    const span = 4 / ((q - p) / 3);
+    const lx = (g[q]! + (t[q]! - g[q]!) * share - g[p]! - (t[p]! - g[p]!) * share) * span / 2, ly = (g[q + 1]! + (t[q + 1]! - g[q + 1]!) * share - g[p + 1]! - (t[p + 1]! - g[p + 1]!) * share) * span / 2, lz = (g[q + 2]! + (t[q + 2]! - g[q + 2]!) * share - g[p + 2]! - (t[p + 2]! - g[p + 2]!) * share) * span / 2;
+    const age = Math.min(1, Math.max(0, this.age[k]!));
+    this.card(g[a]! + bx * share, g[a + 1]! + by * share, g[a + 2]! + bz * share, lx, ly, lz, bx * half, by * half, bz * half, colour, DETAIL_POOL, 255, shows * this.shows[k]! * (1 - age) ** DIMS * smooth(k / 2.5));
   }
 
   /** Light added along the rim from point `k` to point `to`. */

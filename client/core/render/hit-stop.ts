@@ -24,8 +24,10 @@ export class HitStop {
     const from = this.from.get(id);
     if (from === undefined) return 0;
     const held = this.held.get(id)!, since = tick - from;
-    if (since >= 0 && since <= held) return since;
-    const left = since < 0 ? 0 : held - (since - held) / CATCH_UP;
+    // A clock that steps back a little, as a remote body's may, is not behind and keeps its hold.
+    if (since < 0) return 0;
+    if (since <= held) return since;
+    const left = held - (since - held) / CATCH_UP;
     if (left > 0) return left;
     this.from.delete(id);
     this.held.delete(id);
