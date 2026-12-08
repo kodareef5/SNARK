@@ -6,7 +6,7 @@ import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
-import { EVENT_TAMED, MAX_NAME_BYTES, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, EVENT_TAMED, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
 import { GOAL_NONE, STANCE_YOURS } from "./behavior.ts";
 import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
@@ -497,23 +497,63 @@ export class Taming {
     if (slot >= inv.cap) return RESULT_INVALID;
     const item = inv.item[slot]!;
     if (item !== expect || item === 0) return RESULT_STALE;
-    // A saddle that fits leaves the inventory and is worn.
-    if (world.reg.saddleFits[item] !== 0) {
-      if (world.reg.saddleFits[item] !== world.reg.family[box.kind] || box.saddle !== 0) return RESULT_INVALID;
-      // Nothing young is saddled.
-      if (box.grown !== 0) return RESULT_DENIED;
-      if (box.team === 0 || !this.ctx.tribes.may(this.ctx.records.byPid.get(c.pid), box.team)) return RESULT_NOT_YOURS;
-      if (!items.burn(box, slot, 1)) return RESULT_STALE;
-      box.saddle = item;
-      this.ctx.records.dirty.add(box.pid);
-      this.ctx.refresh(box);
-      return RESULT_OK;
-    }
+    if (world.reg.saddleFits[item] !== 0) return this.fit(c, box, box, slot);
     if (!box.out) return RESULT_DENIED;
     if (!(world.reg.doseTorpor[item]! > 0) || this.drugged === 0) return RESULT_INVALID;
     if (!items.burn(box, slot, 1)) return RESULT_STALE;
     this.dose(box, item, c.pid);
     this.doses++;
+    return RESULT_OK;
+  }
+
+  /** Fits or takes off the open tame's saddle (CMD_SADDLE): from the bag or the tame's own inventory, and into either. */
+  saddle(c: Client, r: BitReader): number {
+    const which = r.bits(1);
+    const slot = r.varint();
+    const expect = r.u16();
+    if (r.overflow) return RESULT_INVALID;
+    const { world, items, records } = this.ctx;
+    const tame = this.ctx.openOf(c), me = records.byPid.get(c.pid);
+    if (!tame || !me || c.ent < 0 || me.dead || world.reg.defs[tame.kind]?.type !== "species" || tame.keyHash !== null) return RESULT_DENIED;
+    const holder = which === BOX_OPEN ? tame : me;
+    if (expect === 0) {
+      if (tame.team === 0 || !this.ctx.tribes.may(me, tame.team)) return RESULT_NOT_YOURS;
+      if (this.ctx.game.bus.before(CREATURE_ORDER, { pid: tame.pid, byPid: me.pid, order: "unsaddle" }) !== "") return RESULT_DENIED;
+      return this.unsaddle(tame, holder, slot === MOVE_AUTO ? -1 : slot);
+    }
+    const inv = items.inv(holder);
+    if (slot >= inv.cap) return RESULT_INVALID;
+    if (inv.item[slot] !== expect) return RESULT_STALE;
+    return world.reg.saddleFits[expect] !== 0 ? this.fit(c, tame, holder, slot) : RESULT_INVALID;
+  }
+
+  /** Puts the saddle in `slot` of `holder` on `tame` with its quality. Worn, it is out of the ledger. */
+  private fit(c: Client, tame: EntityRecord, holder: EntityRecord, slot: number): number {
+    const { world, items } = this.ctx;
+    const inv = items.inv(holder), item = inv.item[slot]!, quality = inv.quality[slot]!;
+    if (world.reg.saddleFits[item] !== world.reg.family[tame.kind] || tame.saddle !== 0) return RESULT_INVALID;
+    // Nothing young is saddled.
+    if (tame.grown !== 0) return RESULT_DENIED;
+    if (tame.team === 0 || !this.ctx.tribes.may(this.ctx.records.byPid.get(c.pid), tame.team)) return RESULT_NOT_YOURS;
+    if (!items.burn(holder, slot, 1)) return RESULT_STALE;
+    tame.saddle = item;
+    tame.saddleQuality = quality;
+    this.ctx.records.dirty.add(tame.pid);
+    this.ctx.refresh(tame);
+    return RESULT_OK;
+  }
+
+  /** Takes `rec`'s saddle off into `holder` with its quality: into `slot` if that is empty, else wherever it fits. */
+  private unsaddle(rec: EntityRecord, holder: EntityRecord, slot: number): number {
+    const { world, items } = this.ctx;
+    const e = this.ctx.records.entOf.get(rec.pid), inv = items.inv(holder);
+    if (rec.saddle === 0) return RESULT_INVALID;
+    if (e !== undefined && (world.ents.driven[e] !== 0 || this.ridden?.(e))) return RESULT_BUSY;
+    const placed = slot >= 0 && slot < inv.cap && inv.item[slot] === 0 ? items.mintAt(holder, slot, rec.saddle, 1, rec.saddleQuality) : 0;
+    if (placed === 0 && items.mint(holder, rec.saddle, 1, rec.saddleQuality) === 0) return RESULT_FULL;
+    rec.saddle = rec.saddleQuality = 0;
+    this.ctx.records.dirty.add(rec.pid);
+    this.ctx.refresh(rec);
     return RESULT_OK;
   }
 
@@ -599,11 +639,8 @@ export class Taming {
         rec.creatureMode = ents.creatureMode[e]!;
       } else if (what === ORDER_UNSADDLE) {
         // The saddle comes off into its inventory.
-        if (rec.saddle === 0) return RESULT_INVALID;
-        if (ents.driven[e] !== 0 || this.ridden?.(e)) return RESULT_BUSY;
-        if (this.ctx.items.mint(rec, rec.saddle, 1) === 0) return RESULT_FULL;
-        rec.saddle = 0;
-        this.ctx.refresh(rec);
+        const done = this.unsaddle(rec, rec, -1);
+        if (done !== RESULT_OK) return done;
       } else if (mate) {
         const done = this.onMate ? this.onMate(rec, what, me.pid) : RESULT_INVALID;
         if (done !== RESULT_OK) return done;
@@ -767,8 +804,7 @@ export class Taming {
       mother: g ? parent(g.mother) : "",
       father: g ? parent(g.father) : "",
       saddle: rec.saddle,
-      // Saddles keep no quality yet.
-      saddleQuality: 0,
+      saddleQuality: rec.saddleQuality,
       ...(this.bred ? this.bred(rec) : NO_BREEDING),
       breeds: world.reg.breedEgg[rec.kind] !== 0xffff,
       saddled: rec.saddle !== 0,
@@ -790,7 +826,7 @@ export class Taming {
   }
 }
 
-/** How well a tamed creature was tamed and, for one being tamed, what it has been given so far and for whom; then its orders and its saddle. */
+/** How well a tamed creature was tamed and, for one being tamed, what it has been given so far and for whom; then its orders, its saddle and the saddle's quality. */
 saved({
   name: "tame",
   has: (rec) => rec.tame !== null || rec.te > 0 || rec.follow !== 0 || rec.stance !== 1 || rec.saddle !== 0 || rec.wander,
@@ -806,6 +842,7 @@ saved({
     w.uint53(rec.follow);
     w.varint(rec.saddle === 0 ? 0 : to.toSaved[rec.saddle]!);
     w.bool(rec.wander);
+    w.u8(rec.saddleQuality);
   },
   read(rec, r, from) {
     rec.te = r.f32();
@@ -815,6 +852,9 @@ saved({
     const saddle = r.varint();
     rec.saddle = saddle === 0 ? 0 : (from.toRuntime[saddle] ?? 0);
     rec.wander = r.bool();
+    // A save from before saddles kept their quality ends here.
+    const quality = r.remainingBits >= 8 ? r.u8() : 0;
+    rec.saddleQuality = rec.saddle === 0 ? 0 : quality;
   },
   rebase: (rec) => void (rec.mealDue = 0),
 });

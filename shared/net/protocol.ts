@@ -642,6 +642,8 @@ export const PLAY_PLAY = 1;
 /** A tribe action uses a TRIBE_ op byte. KICK carries the roster varint and member index u8. */
 export const CMD_TRIBE = command();
 export const TRIBE_FOUND = 0, TRIBE_INVITE = 1, TRIBE_ACCEPT = 2, TRIBE_DECLINE = 3, TRIBE_LEAVE = 4, TRIBE_KICK = 5, TRIBE_RENAME = 6, TRIBE_LOG = 7, TRIBE_DISCORD = 8, TRIBE_DISCORD_TEST = 9, TRIBE_ALLY_PROPOSE = 10, TRIBE_ALLY_ACCEPT = 11, TRIBE_ALLY_DECLINE = 12, TRIBE_ALLY_LEAVE = 13;
+/** The open tame's saddle: box 1 bit, slot varint, item u16. An item fits that saddle from that slot; 0 takes the saddle off into that box, at that slot or with MOVE_AUTO anywhere. */
+export const CMD_SADDLE = command();
 /** Chunks from its own within which a client says what it kept: the server's structRadius and the one more it lets go at. */
 export const HAVE_REACH = 4;
 export const SPOT_TICKS = 1800;

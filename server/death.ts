@@ -383,7 +383,7 @@ export class Death {
     cache.inv = new Inventory((inv ? inv.cap : 0) + 1);
     for (let s = 0; inv && s < inv.cap; s++) if (inv.item[s] !== 0) items.move(rec, s, cache, s, 0);
     // A saddle was taken out of the ledger when it was put on, and comes back as it does when it is taken off.
-    if (rec.saddle !== 0 && items.mint(cache, rec.saddle, 1) === 1) rec.saddle = 0;
+    if (rec.saddle !== 0 && items.mint(cache, rec.saddle, 1, rec.saddleQuality) === 1) rec.saddle = rec.saddleQuality = 0;
     cache.x = rec.x;
     cache.y = rec.y;
     cache.z = rec.z;

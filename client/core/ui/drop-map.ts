@@ -1,14 +1,16 @@
 // Where the bag's and the open box's cards and panels lay in the last build, so a drag knows what it was let go over.
 // Cards on a panel page are placed in the page's own coordinates, which scroll; the map keeps which page each is on.
 
-/** What a card or panel lies on: the main panel page, the side page beside it, or the screen itself (the hotbar). */
-export const ON_MAIN = 0, ON_SIDE = 1, ON_SCREEN = 2;
+/** What a card or panel lies on: the main panel page, the side page beside it, the screen itself (the hotbar), or the middle page. */
+export const ON_MAIN = 0, ON_SIDE = 1, ON_SCREEN = 2, ON_MID = 3;
 /** Fields per card: box, slot, x, y, w, h, what it lies on. */
 const CARD = 7;
 /** Fields per panel: box, x, y, w, h, what it lies on. */
 const PANEL = 6;
 /** In `at`'s answer, a panel's bare ground rather than a card. */
 export const ANY_SLOT = 999;
+/** The open tame's saddle slot, as a card of the open box. */
+export const SADDLE_SLOT = 998;
 
 export class DropMap {
   readonly cards: number[] = [];
@@ -16,6 +18,7 @@ export class DropMap {
   /** Each page's scroll as the shell last said it, in units. */
   mainScroll = 0;
   sideScroll = 0;
+  midScroll = 0;
   /** Where the pages end on the screen, in units: below it what they hold is out of view. */
   pageBottom = Infinity;
 
@@ -33,7 +36,7 @@ export class DropMap {
 
   /** How far what lies on `on` is scrolled. */
   scroll(on: number): number {
-    return on === ON_SIDE ? this.sideScroll : on === ON_MAIN ? this.mainScroll : 0;
+    return on === ON_SIDE ? this.sideScroll : on === ON_MAIN ? this.mainScroll : on === ON_MID ? this.midScroll : 0;
   }
 
   /** The card under the screen point as box * 1000 + slot, a panel's bare ground as box * 1000 + ANY_SLOT, or -1. */

@@ -138,8 +138,9 @@ export class EntityRecord {
   follow = 0;
   wander = false;
   mealDue = 0;
-  /** Content index of its saddle, or 0. */
+  /** Content index of its saddle, or 0, and the saddle's quality (QUALITY_NAMES). */
   saddle = 0;
+  saddleQuality = 0;
   /**
    * For a tame kept in a soul ball (server/balls.ts): the tick it was kept, 0 for any other record. A kept tame has no body
    * and its time stands still: every tick it holds is as of this one, and is moved on by the time it was kept when it is
