@@ -21,7 +21,8 @@ export const GREATSWORD: readonly Def[] = [
       // A hand takes the pommel alone, so the blade trails behind it. A mouth takes the pommel or the middle of the grip.
       hand: [[0, 0, -1.15]],
       mouth: [[0, 0, -1.15], [0, 0, 0]],
-      lifts: [],
+      // A wielder's blows land from the crossguard to the tip. A Rex lifts it (content/creatures/rex.ts).
+      blade: { from: 1.3, to: 6.95 },
       prop: "core:greatsword_lying",
     },
   },

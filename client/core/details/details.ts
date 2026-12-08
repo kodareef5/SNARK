@@ -313,6 +313,11 @@ export class Details {
     this.burst(this.crashChips, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, seed + 1, size * .65, Math.round(5 * size), 0x494d52);
   }
 
+  /** Two blades struck each other at (x, y, z): a spray of sparks, `seed` choosing its way. */
+  clash(x: number, y: number, z: number, seed: number): void {
+    this.burst(this.crashSparks, x, y, z, 0, 1, 0, seed, 1, 16);
+  }
+
   /** Effect `i` (`effectOf`), or null for none. */
   effectAt(i: number): DetailEffect | null {
     return this.effects[i] ?? null;

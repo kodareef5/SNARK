@@ -18,7 +18,8 @@ const regions = [
 const zones = fitted as ZoneSpec[];
 
 const loop = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle"];
-const single = ["idle_look", "idle_scent", "attack", "call", "startled", "flinch", "land", "turn", "torpor_in", "torpor_eat", "torpor_out", "death"];
+const single = ["idle_look", "idle_scent", "attack", "call", "startled", "flinch", "land", "turn", "torpor_in", "torpor_eat", "torpor_out", "death",
+  "sword_hold", "sword_chop", "sword_spin"];
 
 export default {
   modelCredit: "Animated T-rex by Patch, made with anymove (https://patch.gg/create/toolbox/assets/anymove:trex), CC0 1.0. Adapted for SNARK",
@@ -39,6 +40,8 @@ export default {
     { name: "mouth", bone: "jaw", of: ["jaw"], at: "front" },
     { name: "bite", bone: "skull", of: ["skull"], at: "front" },
     { name: "vent", bone: "pelvis", offset: [0, -0.85, -1.0] },
+    // Where the greatsword's grip lies across the jaws, resting on the lower teeth, 1.35 m along the jaw.
+    { name: "grip", bone: "jaw", offset: [0, -0.094, 1.35] },
   ],
   regions: regions.map(([name, rgb]) => ({ name, sample: nearestColour(palette, rgb >>> 16, (rgb >>> 8) & 255, rgb & 255) })),
   clips: [...loop, ...single].map((name) => ({ name, source: name, loop: loop.includes(name) })),
@@ -59,7 +62,7 @@ export default {
   budgets: { triangles: [58000, 30000, 14500, 6200, 2600, 1000, 300, 112], texture: { top: 4096, megabytes: 64, layer: 256 } },
   flat: 5,
   // Limp as the death clip's roll ends, at tick 46, so it settles quickly from lying. Each limit is a little past what
-  // the clips bend that joint.
+  // the clips bend that joint. The sword clips are left out: they turn the head up to 100 degrees on the hips.
   ragdoll: { limp: 46, bodies: [
     { bone: "pelvis", mass: 0.4 }, { bone: "skull", mass: 0.08, swing: 62, twist: 18 },
     { bone: "tail_3", mass: 0.082, swing: 33, twist: 13 },

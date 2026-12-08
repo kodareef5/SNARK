@@ -999,6 +999,8 @@ export const EVENT_GATHER_NOTICE = eventKind();
 export const GATHER_FULL = 0, GATHER_EMPTY = 1, GATHER_BROKE = 2;
 /** A nearby hand pick on a still-standing plant. A chunk u16 and slot u8 locate its leaves. */
 export const EVENT_HAND_PICK = eventKind();
+/** Two held blades struck each other (server/creature-combat.ts): where, three f32. */
+export const EVENT_CLASH = eventKind();
 export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */

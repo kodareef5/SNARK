@@ -1,5 +1,6 @@
 // A creature's clips come with its species and not in the boot pack. One met before they have come is drawn at once,
 // standing at rest, and from the frame they come is posed as a client that had every clip from the first poses it.
+// The Rex's sword clips fit the attacks they are played for.
 
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -8,9 +9,16 @@ import { splitPack } from "../../tools/pack/split.ts";
 import { BONE_FLOATS, type FramePacket } from "../../client/core/render/packet.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
 import { Pose } from "../../shared/anim/clip.ts";
+import { creaturePose, speciesAnim } from "../../shared/anim/creature.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
-import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { buildRigs } from "../../shared/anim/rigs.ts";
+import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
 import { MODE_FLYER } from "../../shared/sim/character.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
+import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
+import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { test } from "../fixtures/needs-art.ts";
 
@@ -128,4 +136,68 @@ test("a remote Rex switches saddle meshes on its existing clip stream", () => {
   expect(watch(tek)).toEqual([rex, gear[1]!]);
   expect(watch("")).toEqual([rex]);
   expect(assets.clips(rig)).toBe(clips);
+});
+
+/** The Rex's rig and anim from its pack, its wield, and per frame of an attack's clip its sword and seat in model space. */
+function rexSword() {
+  const reg = coreRegistry(), kind = reg.index.get("core:rex")!, wield = reg.wield[kind]!;
+  const pack = parsePack(new Uint8Array(readFileSync("assets/source/core/creatures/rex/rex.snpk")));
+  const rig = buildRigs(pack.header.rigs, pack.clips).get("core:rex")!, anim = speciesAnim(reg, kind, rig), held = heldOf(anim, wield.def)!;
+  const seat = rig.sockets.get("seat")!, st = new AnimState();
+  st.grounded = true;
+  /** The sword's grip and axes (heldIn), then the seat, at tick `t` of action `act`. */
+  const at = (act: number, t: number): { m: Float64Array; seat: Float64Array } => {
+    const m = new Float64Array(12), s = new Float64Array(3);
+    st.setAction(act, HOLD_WIELD, 0);
+    creaturePose(anim, st, t, rig.a);
+    solve(rig, rig.a, rig.solved);
+    heldIn(rig.solved, held, m);
+    boneToModel(rig.solved, seat.bone, seat.x, seat.y, seat.z, s);
+    return { m, seat: s };
+  };
+  return { reg, rig, wield, facet: reg.heavy[wield.item]!, at };
+}
+
+/** The point `d` metres along a held sword. */
+const on = (m: Float64Array, d: number): number[] => [m[0]! + m[9]! * d, m[1]! + m[10]! * d, m[2]! + m[11]! * d];
+
+test("the Rex's sword clips last as their attacks do and keep the sword off its rider", () => {
+  const { rig, wield, facet, at } = rexSword();
+  expect(rig.clips.get(wield.def.hold!.clip)).toBeDefined();
+  for (const [act, attack] of [[ACT_SWING, wield.def.primary], [ACT_RELOAD, wield.def.secondary]] as const) {
+    const clip = rig.clips.get(attack.clip)!;
+    expect(clip.frames).toBe(attack.ticks);
+    expect(attack.ticks).toBeLessThan(250);
+    let near = Infinity;
+    for (let t = 0; t < clip.frames; t++) {
+      const { m, seat } = at(act, t);
+      // From pommel to tip, against a rider sitting 1.5 m tall on the seat.
+      for (let d = facet.capsule.from; d <= facet.capsule.to; d += 0.25) {
+        const [x, y, z] = on(m, d);
+        near = Math.min(near, Math.hypot(x! - seat[0]!, y! - Math.max(seat[1]!, Math.min(seat[1]! + 1.5, y!)), z! - seat[2]!));
+      }
+      if (t >= attack.lands && t <= attack.through) expect(Math.hypot(...on(m, facet.blade!.to))).toBeLessThan(attack.reach);
+    }
+    // Past the blade's half width, 1.09 m, with a metre to spare.
+    expect(near).toBeGreaterThan(2.1);
+  }
+});
+
+test("the Rex's chop lands from overhead in front, and its spin sweeps all round", () => {
+  const { wield, facet, at } = rexSword();
+  const chop = wield.def.primary, spin = wield.def.secondary, tip = facet.blade!.to;
+  // The chop lands from the top of its rear and is through as the tip meets the ground in front.
+  expect(on(at(ACT_SWING, chop.lands).m, tip)[1]).toBeGreaterThan(10);
+  const slam = on(at(ACT_SWING, chop.through).m, tip);
+  expect(slam[1]).toBeLessThan(1);
+  expect(slam[2]).toBeGreaterThan(8);
+  // The spin's blade turns a whole round about the Rex while it lands.
+  let turned = 0, last = NaN;
+  for (let t = spin.lands; t <= spin.through; t++) {
+    const [x, , z] = on(at(ACT_RELOAD, t).m, 4);
+    const yaw = Math.atan2(x!, z!);
+    if (!Number.isNaN(last)) turned += Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));
+    last = yaw;
+  }
+  expect(Math.abs(turned)).toBeGreaterThan(2 * Math.PI);
 });

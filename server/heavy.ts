@@ -5,22 +5,27 @@
 // where it would, it is let go. Let go, it is a loose body (shared/sim/loose.ts) that falls and settles, its yaw kept,
 // and it lies on a flat face. It is saved with the world and never goes.
 //
-// A drag is one kind of hold. The grab, each kind's step and the release are all here, so a creature lifting one in its
-// jaws is a second kind beside the drag (planning/workstreams/greatsword.md).
+// A drag is one kind of hold. The other is a lift: a ridden creature whose species wields the item (SpeciesDef.wields)
+// takes it in its jaws by the grip instead of dragging it, and fights with it. It keeps it when its rider gets off, and
+// lets it fall on E from a rider, on its death or knock-out, and when it leaves the world. While it holds it, its hold is
+// HOLD_WIELD, and its attacks are the wield's (planning/workstreams/greatsword.md).
 //
 // Its place is its grip's centre, and its yaw and pitch the way its length points, as any body's: nothing new travels.
-// Dragged, its seat is its dragger and its cue has CUE_HELD, as a creature in arms has (server/carry.ts). A client draws
-// it in a late file (client/core/heavy-late.ts).
+// Dragged or lifted, its seat is its holder and its cue has CUE_HELD, as a creature in arms has (server/carry.ts). A client
+// draws it in a late file (client/core/heavy-late.ts): lifted, at the holder's grip as its pose has it.
 
-import { CUE_HELD } from "../shared/anim/pose.ts";
+import { poseCreatureOn } from "../shared/anim/creature.ts";
+import { AnimState, CUE_HELD, bodySeed } from "../shared/anim/pose.ts";
 import { CARRY_DRAG, CARRY_LET_GO, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { chunkCx, chunkCz } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { MF_NO_SPRINT, MODE_WALK } from "../shared/sim/character.ts";
+import { HOLD_WIELD } from "../shared/sim/creature-actions.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf } from "../shared/sim/heavy.ts";
+import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf } from "../shared/sim/heavy.ts";
+import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { LooseBody } from "../shared/sim/loose.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -43,8 +48,9 @@ const NEAR = 0.6;
 /** The most seconds one falls before it is laid where it is. */
 const MOST_SECONDS = 20;
 
-/** The kinds of hold. A lift in a creature's jaws is the next. */
+/** The kinds of hold: dragged by a hand or a mouth, and lifted in a creature's jaws by one that wields it. */
 export const HOW_DRAG = 0;
+export const HOW_LIFT = 1;
 
 /** Its pitch, and whether it lay at rest when saved: one saved in the air falls again as it loads. */
 const POSE = part(() => ({ pitch: 0, resting: true }));
@@ -79,6 +85,7 @@ export interface HeavyContext {
 /** One taken: by a survivor's hand, or by the mouth of the creature a session rides. */
 interface Hold {
   readonly how: number;
+  /** The session that took it. A lift outlasts its rider, and is not its. */
   readonly c: Client;
   /** The dragger: its entity, generation and record, a survivor's or a creature's. */
   readonly body: number;
@@ -115,11 +122,16 @@ interface Falling {
 
 export class Heavy {
   readonly ctx: HeavyContext;
-  /** Taken, laid down, let go because something was in the way, and falls come to rest. */
-  readonly stats = { taken: 0, laid: 0, snagged: 0, rested: 0 };
-  /** By the held thing's entity, and by the session that holds it. */
+  /** Taken, lifted of those, laid down, let go because something was in the way, and falls come to rest. */
+  readonly stats = { taken: 0, lifted: 0, laid: 0, snagged: 0, rested: 0 };
+  /** By the held thing's entity; a drag by the session that holds it, and a lift by its creature's record. */
   private readonly holds = new Map<number, Hold>();
   private readonly of = new Map<Client, Hold>();
+  private readonly lifts = new Map<number, Hold>();
+  /** Per creature kind, the held item in its model space in its held idle (heldIn). */
+  private readonly rests = new Map<number, Float64Array | null>();
+  private readonly posed = new AnimState();
+  private readonly held = new Float64Array(12);
   /** By the dragger's record: what its speed is multiplied by. */
   private readonly slowed = new Map<number, number>();
   private readonly falling: Falling[] = [];
@@ -140,9 +152,16 @@ export class Heavy {
     return e >= 0 && e < ents.cap && (ents.flags[e]! & (F_ALIVE | F_PROP)) === (F_ALIVE | F_PROP) && this.ctx.world.reg.heavyItem[ents.kind[e]!] !== 0;
   }
 
-  /** Whether the session holds one. */
+  /** Whether the session drags one. */
   holding(c: Client): boolean {
     return this.of.has(c);
+  }
+
+  /** The heavy thing creature `e` holds in its jaws, or -1. */
+  liftedBy(e: number): number {
+    const ents = this.ctx.world.ents;
+    const hold = e >= 0 && e < ents.cap ? this.lifts.get(ents.pid[e]!) : undefined;
+    return hold && hold.body === e && ents.gen[e] === hold.gen ? hold.e : -1;
   }
 
   /** What the speed of record `rec` is multiplied by while it drags: 1 when it drags nothing. */
@@ -299,6 +318,8 @@ export class Heavy {
     this.frameOf(e);
     const best = nearestDrag(points, this.frame, ents.x[e]!, ents.y[e]!, ents.z[e]!, hand[0]!, hand[1]!, hand[2]!, mounted);
     if (best < 0 || nearest.far > (mounted ? MOUTH_REACH * this.size(body) : HAND_REACH)) return RESULT_FAR;
+    // A mount that wields it lifts it in its jaws instead.
+    if (mounted && reg.wield[ents.kind[body]!]?.item === item) return this.lift(c, e, body, by, item);
     const point = points[best]!;
     const g = this.point(e, point);
     const gx = g[0]!, gy = g[1]!, gz = g[2]!;
@@ -341,17 +362,20 @@ export class Heavy {
     return RESULT_OK;
   }
 
-  /** Lets go of what the session holds, where it is. False if it holds nothing. */
+  /** Lets go of what the session drags, or what the creature it rides holds in its jaws, where it is. False if neither holds one. */
   letGo(c: Client): boolean {
-    const hold = this.of.get(c);
+    const hold = this.of.get(c) ?? (c.drive >= 0 && this.liftedBy(c.drive) >= 0 ? this.lifts.get(this.ctx.world.ents.pid[c.drive]!) : undefined);
     if (!hold) return false;
     this.end(hold, true);
     return true;
   }
 
-  /** Lets go of what record `pid` drags, as dragger or mount, and of the heavy thing `pid` if it is held: for a body about to leave the world. */
+  /**
+   * Lets go of what record `pid` drags or holds, as dragger or mount, and of the heavy thing `pid` if it is held: for a body
+   * about to leave the world. A lift is not its rider's to lose.
+   */
   release(pid: number): void {
-    for (const hold of [...this.holds.values()]) if (hold.by === pid || hold.c.pid === pid || hold.pid === pid) this.end(hold, true);
+    for (const hold of [...this.holds.values()]) if (hold.by === pid || (hold.how === HOW_DRAG && hold.c.pid === pid) || hold.pid === pid) this.end(hold, true);
   }
 
   /** Lets go of everything held, for a server that stops. */
@@ -367,7 +391,10 @@ export class Heavy {
     for (const hold of this.holds.values()) holds.push(hold);
     for (const hold of holds) {
       if (!this.whole(hold)) this.end(hold, false);
-      else if (!this.fit(hold)) this.end(hold, true);
+      else if (hold.how === HOW_LIFT) {
+        if (this.keeps(hold)) this.carry(hold, tick, false);
+        else this.end(hold, true);
+      } else if (!this.fit(hold)) this.end(hold, true);
       else if (hold.how === HOW_DRAG && !this.tow(hold, tick)) {
         this.stats.snagged++;
         this.end(hold, true);
@@ -399,6 +426,112 @@ export class Heavy {
   /** In the air now. */
   get fallingCount(): number {
     return this.falling.length;
+  }
+
+  // A lift's own steps.
+
+  /** Creature `body`, record `by`, ridden by session `c`, takes heavy thing `e` of item `item` in its jaws. A RESULT code. */
+  private lift(c: Client, e: number, body: number, by: EntityRecord, item: number): number {
+    const { world } = this.ctx;
+    const ents = world.ents;
+    if (this.lifts.has(by.pid)) return RESULT_BUSY;
+    if (!this.restOf(ents.kind[body]!)) return RESULT_DENIED;
+    const hold: Hold = {
+      how: HOW_LIFT, c, body, gen: ents.gen[body]!, by: by.pid, mounted: true,
+      e, egen: ents.gen[e]!, pid: ents.pid[e]!, item, at: [0, 0, 0],
+      x: ents.x[body]!, y: ents.y[body]!, z: ents.z[body]!, gx: 0, gy: 0, gz: 0, tx: 0, ty: 0, tz: 0,
+    };
+    this.holds.set(e, hold);
+    this.lifts.set(by.pid, hold);
+    ents.flags[e] = ents.flags[e]! | F_HELD;
+    ents.setSeat(e, body);
+    ents.cue[e] = ents.cue[e]! | CUE_HELD;
+    world.history.cued(e);
+    // A bite under way stops: its attacks are the wield's from here.
+    ents.act[body] = ACT_NONE;
+    ents.actTicks[body] = 0;
+    ents.hold[body] = HOLD_WIELD;
+    ents.pose(body, world.tick);
+    this.carry(hold, world.tick, false);
+    this.stats.taken++;
+    this.stats.lifted++;
+    return RESULT_OK;
+  }
+
+  /** Whether the creature that lifted it still holds it: alive, awake, the same body, and still wielding. */
+  private keeps(hold: Hold): boolean {
+    const { world, records } = this.ctx;
+    const ents = world.ents;
+    const by = records.byPid.get(hold.by), body = hold.body;
+    if (!by || by.dead || by.out) return false;
+    return (ents.flags[body]! & F_ALIVE) !== 0 && ents.gen[body] === hold.gen && ents.pid[body] === hold.by && ents.hold[body] === HOLD_WIELD;
+  }
+
+  /**
+   * Sets what is lifted where its creature holds it: by its held idle, which is near enough for whom it is sent to and
+   * where it is saved, or with `posed` where its pose has it this tick, as it is let fall.
+   */
+  private carry(hold: Hold, tick: number, posed: boolean): void {
+    const { world } = this.ctx;
+    const ents = world.ents;
+    const body = hold.body, kind = ents.kind[body]!, m = this.held;
+    const yaw = (ents.yaw[body]! / 65536) * TAU, size = this.size(body);
+    if (posed && this.posedGrip(body, m)) heldWorld(m, size, ents.x[body]!, ents.y[body]!, ents.z[body]!, yaw, m);
+    else {
+      const rest = this.restOf(kind);
+      if (!rest) return;
+      heldWorld(rest, size, ents.x[body]!, ents.y[body]!, ents.z[body]!, yaw, m);
+    }
+    ents.yaw[hold.e] = yawOf(m[9]!, m[11]!);
+    ents.pitch[hold.e] = pitchOf(m[10]!);
+    ents.setPosition(hold.e, m[0]!, m[1]!, m[2]!);
+    ents.pose(hold.e, tick);
+    const rec = this.ctx.records.byPid.get(hold.pid);
+    if (rec) this.keep(hold.e, rec, false);
+  }
+
+  /** The held item in creature `body`'s model space as its pose has it this tick, into `out`. False without its rig. */
+  private posedGrip(body: number, out: Float64Array): boolean {
+    const { world } = this.ctx;
+    const ents = world.ents, kind = ents.kind[body]!;
+    const anim = world.anims[kind], wield = world.reg.wield[kind];
+    const h = anim && wield ? heldOf(anim, wield.def) : null;
+    if (!anim || !h) return false;
+    const st = this.posed;
+    st.unpack(ents.anim[body]!, ents.cue[body]!);
+    st.seed = bodySeed(body);
+    poseCreatureOn(anim, st, world.tick, world, ents.x[body]!, ents.y[body]!, ents.z[body]!, (ents.yaw[body]! / 65536) * TAU, this.size(body));
+    heldIn(anim.rig.solved, h, out);
+    return true;
+  }
+
+  /**
+   * A lift ends: what was lifted is set where the creature's pose holds it, to fall from there, and the creature's
+   * attacks are its own again, any sword blow under way stopped.
+   */
+  private unlift(hold: Hold, fall: boolean): void {
+    const ents = this.ctx.world.ents, body = hold.body;
+    if (this.lifts.get(hold.by) === hold) this.lifts.delete(hold.by);
+    if ((ents.flags[body]! & F_ALIVE) === 0 || ents.gen[body] !== hold.gen || ents.pid[body] !== hold.by) return;
+    if (fall && this.whole(hold)) this.carry(hold, this.ctx.world.tick, true);
+    if (ents.hold[body] !== HOLD_WIELD) return;
+    ents.hold[body] = 0;
+    ents.act[body] = ACT_NONE;
+    ents.actTicks[body] = 0;
+    ents.pose(body, this.ctx.world.tick);
+  }
+
+  /** Per creature kind, the held item in its model space in its held idle; null where it wields nothing or has no rig. */
+  private restOf(kind: number): Float64Array | null {
+    let m = this.rests.get(kind);
+    if (m === undefined) {
+      const { world } = this.ctx;
+      const anim = world.anims[kind], wield = world.reg.wield[kind];
+      const h = anim && wield ? heldOf(anim, wield.def) : null;
+      m = anim && h ? heldRest(anim, h, new Float64Array(12)) : null;
+      this.rests.set(kind, m);
+    }
+    return m;
   }
 
   // The hold's own steps.
@@ -530,6 +663,7 @@ export class Heavy {
     this.holds.delete(hold.e);
     if (this.of.get(hold.c) === hold) this.of.delete(hold.c);
     this.slowed.delete(hold.by);
+    if (hold.how === HOW_LIFT) this.unlift(hold, fall);
     if (this.whole(hold)) {
       const e = hold.e;
       ents.flags[e] = ents.flags[e]! & ~F_HELD;

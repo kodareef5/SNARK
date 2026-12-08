@@ -4,7 +4,7 @@
 
 import { chainedEmote } from "../../../shared/anim/emote.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
-import { creatureHold } from "../../../shared/sim/creature-actions.ts";
+import { HOLD_WIELD, creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
@@ -138,7 +138,8 @@ export function ownBody(d: Director, f: AppFrame): void {
       }
       body.state.setTurn(d.turnSteps);
     } else d.turnTick = -1;
-    body.state.setAction(session.own.act, reg.combat[session.bodyKind] ? creatureHold(session.own) : 0, session.simTick - session.own.actTicks);
+    const hold = session.mountHold === HOLD_WIELD ? HOLD_WIELD : reg.combat[session.bodyKind] ? creatureHold(session.own) : 0;
+    body.state.setAction(session.own.act, hold, session.simTick - session.own.actTicks);
     body.state.seed = bodySeed(body.id);
     // The mount's colours, its saddle and its cues come from its remote copy.
     body.colors.fill(0);

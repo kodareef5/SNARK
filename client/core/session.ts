@@ -8,7 +8,7 @@ import { Blockers, bodyBlocks, mostBlockingReach, survivorKind } from "../../sha
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
-import { CUE_DEAD, CUE_DOWN, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
+import { ANIM_ACTION_SHIFT, CUE_DEAD, CUE_DOWN, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
@@ -117,7 +117,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -189,7 +189,7 @@ import { sampleTyres } from "./car-tyres.ts";
 import { CarCrashes } from "./car-crashes.ts";
 import { readCrash, type RoadImpact } from "../../shared/net/car-crash.ts";
 import { unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-words.ts";
-import { stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
+import { actionsOf, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../shared/sim/entities.ts";
@@ -979,6 +979,8 @@ export class ClientSession {
   get predictedTrees(): PredictedTrees | null { return this.vehicleTrees; }
   private treeDriver = 0;
   saddleTrigger = 0;
+  /** The hold of the creature driven, as its last snapshot packs it: HOLD_WIELD while an item is in its jaws. */
+  mountHold = 0;
   private nodeChunk = -1;
   private nodeRadius = NODE_RADIUS;
   /** The chunk a sight is on whose near nodes are held too (focusNodes), or -1. */
@@ -1798,7 +1800,7 @@ export class ClientSession {
     const buttons = resting ? 0 : inp.buttons[i]!;
     // The body steps with the move parameters of the kind the server last sent: its own species, or its mount's once tamed.
     const vehicle = this.registry.vehicle[this.own.kind];
-    const combat = this.registry.groundActions[this.own.kind];
+    const combat = this.driving >= 0 ? actionsOf(this.registry, this.own.kind, this.mountHold) : this.registry.groundActions[this.own.kind];
     const was = inp.has(t - 1) ? inp.buttons[(t - 1) & inp.mask]! : 0;
     // This body's own punch this tick, for the action step.
     let punch = -1;
@@ -2827,6 +2829,11 @@ export class ClientSession {
       return;
     } else if (kind === EVENT_HAND_PICK) {
       ev.id = r.u16() * 65536 + r.u8();
+    } else if (kind === EVENT_CLASH) {
+      ev.x = r.f32();
+      ev.y = r.f32();
+      ev.z = r.f32();
+      if (!Number.isFinite(ev.x + ev.y + ev.z)) return;
     } else if (kind === EVENT_GAINED) {
       ev.item = r.varint(); ev.amount = r.varint();
     } else if (kind === EVENT_GATHER_NOTICE) {
@@ -3103,6 +3110,7 @@ export class ClientSession {
     }
     const drivenRow = driving >= 0 ? viewIndex(next, driving) : -1;
     this.saddleTrigger = this.registry.saddlePulse[next.gear[drivenRow]?.[GEAR_WORN] ?? 0]?.trigger ?? 0;
+    this.mountHold = drivenRow >= 0 ? (next.anim[drivenRow]! >>> (ANIM_ACTION_SHIFT + 3)) & 7 : 0;
     this.treeDriver = drivenRow >= 0 ? makeHandle(driving, next.gen[drivenRow]!) : 0;
     this.stats.snapshots++;
     this.prediction.snapshot(tick, margin, gapMs, tick - this.previousSnapshot);
