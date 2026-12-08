@@ -28,12 +28,11 @@ import { PHONES, camp, direct, nodes, screen, stood, tap, until, vehicle, type D
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import { askHeavy } from "../../client/core/heavy-load.ts";
 import { KEY_SWORD, SWORD_KEYS } from "../../client/core/hud/action.ts";
-import type { WieldMovesDef } from "../../shared/content/defs.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD } from "../../shared/sim/weapon.ts";
 import { HEIGHT_HIGH, POWER_HEIGHT_SHIFT } from "../../shared/sim/wield.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import { swordRider } from "../fixtures/sword-hud.ts";
-import { REX_MOVES, REX_SLICES, movesRegistry } from "../fixtures/sword-moves.ts";
+import { movesRegistry } from "../fixtures/sword-moves.ts";
 // The touch layer's layout, which a page fetches when a finger is first used; here it is at hand.
 import * as layout from "../../client/core/ui/touch.ts";
 
@@ -660,30 +659,28 @@ test("the board's touch captions open the trick families while the rider plays",
 });
 
 test("a wielder's cluster names the moves its wield has, at every window, clear of its bar", () => {
-  const WIELDS: [string, WieldMovesDef, readonly number[], readonly number[], readonly string[]][] = [
-    ["every move", REX_MOVES, [T_ATTACK, T_PULSE, T_RELOAD, T_ROLL, T_MORE], [T_JUMP, T_STANCE, T_AIM], ["Slice", "Sweep", "Toss", "Guard"]],
-    ["a string alone", REX_SLICES, [T_ATTACK, T_PULSE, T_MORE], [T_RELOAD, T_ROLL, T_JUMP, T_STANCE], ["Slice", "Spin"]],
-  ];
-  for (const [what, moves, has, lacks, says] of WIELDS) {
-    // A rider in its first cut, so the bar is up too.
-    const rider = swordRider(moves);
-    rider.tick(BTN_PRIMARY);
-    for (const window of PHONES) {
-      const d = touched(window, false), where = `${what}, ${window[0]}`;
-      d.hud.sword = rider.hud.sword;
-      d.hud.prompt = "E drop the greatsword";
-      const f = d.build();
-      clusterFits(d.ui, window, has, lacks, where);
-      expect([T_ATTACK, T_PULSE, T_RELOAD, T_ROLL].map((k) => f.find(KEY_TOUCH_BUTTON + k)?.text).filter((text) => text !== undefined), where).toEqual([...says]);
-      expect(f.find(KEY_TOUCH_BUTTON + T_USE)?.label, where).toBe("Drop the greatsword");
-      // The panel under the crosshair is inside the screen, and no button stands on it.
-      const all = f.nodes.slice(0, f.count), panel = all.filter((n) => baseKey(n.key) >= KEY_SWORD && baseKey(n.key) < KEY_SWORD + SWORD_KEYS);
-      const x0 = Math.min(...panel.map((n) => n.x)), x1 = Math.max(...panel.map((n) => n.x + n.w)), y0 = Math.min(...panel.map((n) => n.y)), y1 = Math.max(...panel.map((n) => n.y + n.h));
-      expect([panel.length > 9, x0 >= f.left, x1 <= f.width - f.right, y0 >= f.top, y1 <= f.height - f.bottom], where).toEqual([true, true, true, true, true]);
-      for (const n of all) {
-        if (!n.interactive || n.key === KEY_ZONE_MOVE || n.key === KEY_ZONE_LOOK) continue;
-        expect(n.x < x1 && x0 < n.x + n.w && n.y < y1 && y0 < n.y + n.h, `${where}: "${n.label}" on the bar`).toBe(false);
-      }
+  // A rider in its first cut, so the bar is up too.
+  const rider = swordRider();
+  rider.tick(BTN_PRIMARY);
+  const sword = rider.hud.sword!, EVERY = [[T_ATTACK, T_PULSE, T_RELOAD, T_ROLL, T_MORE], [T_JUMP, T_STANCE, T_AIM], ["Slice", "Sweep", "Toss", "Guard"]] as const;
+  // Every move at each window. Then a string alone at one: its second attack is its old one, and it has no toss or guard.
+  const fewer: typeof sword = { ...sword, touch: ["Slice", "Spin", "", ""] };
+  const ALONE = [PHONES[3]!, fewer, [T_ATTACK, T_PULSE, T_MORE], [T_RELOAD, T_ROLL, T_JUMP, T_STANCE], ["Slice", "Spin"]] as const;
+  for (const [window, shown, has, lacks, says] of [...PHONES.map((w) => [w, sword, ...EVERY] as const), ALONE]) {
+    const d = touched(window, false), where = `${says.join(", ")}: ${window[0]}`;
+    d.hud.sword = shown;
+    d.hud.prompt = "E drop the greatsword";
+    const f = d.build();
+    clusterFits(d.ui, window, has, lacks, where);
+    expect([T_ATTACK, T_PULSE, T_RELOAD, T_ROLL].map((k) => f.find(KEY_TOUCH_BUTTON + k)?.text).filter((text) => text !== undefined), where).toEqual([...says]);
+    expect(f.find(KEY_TOUCH_BUTTON + T_USE)?.label, where).toBe("Drop the greatsword");
+    // The panel is inside the screen, and no button stands on it.
+    const all = f.nodes.slice(0, f.count), panel = all.filter((n) => baseKey(n.key) >= KEY_SWORD && baseKey(n.key) < KEY_SWORD + SWORD_KEYS);
+    const x0 = Math.min(...panel.map((n) => n.x)), x1 = Math.max(...panel.map((n) => n.x + n.w)), y0 = Math.min(...panel.map((n) => n.y)), y1 = Math.max(...panel.map((n) => n.y + n.h));
+    expect([panel.length > 9, x0 >= f.left, x1 <= f.width - f.right, y0 >= f.top, y1 <= f.height - f.bottom], where).toEqual([true, true, true, true, true]);
+    for (const n of all) {
+      if (!n.interactive || n.key === KEY_ZONE_MOVE || n.key === KEY_ZONE_LOOK) continue;
+      expect(n.x < x1 && x0 < n.x + n.w && n.y < y1 && y0 < n.y + n.h, `${where}: "${n.label}" on the bar`).toBe(false);
     }
   }
 });
