@@ -588,6 +588,11 @@ export class Creatures {
     if (act !== ACT_NONE && (combat.primary || act === ACT_RELOAD)) {
       // Once a sweep begins, the torso stays planted. Its authored tail supplies the contact motion.
       input.move = 0; input.buttons = 0; input.pressed = 0; input.yaw = ents.yaw[e]!; input.pitch = 0;
+      // A wielder with moves keeps its primary down through a cut while its target is in reach ahead, so the next cut of
+      // its string follows as the clip ends, turned to the target. It never presses, so no chain of its is timed.
+      if (combat.wield && act === ACT_SWING && headingError < 16384 && distance <= combat.primary!.reach * size) {
+        input.buttons = BTN_PRIMARY; input.yaw = aim;
+      }
       return;
     }
     if (ai.charge && combat.charge && grounded && ents.creatureCooldown[e] === 0 && (tick + e) % 15 === 0

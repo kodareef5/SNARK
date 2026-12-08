@@ -13,7 +13,7 @@ import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
 import { CreatureImpale } from "./creature-impale.ts";
-import { CreatureContacts, tellClash } from "./creature-combat.ts";
+import { CreatureContacts, landCut, tellClash } from "./creature-combat.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
@@ -1279,11 +1279,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (victim && slow) creatureTraits.applySlow(victim, slow.multiplier, slow.seconds);
     if (attack.impale && impale.tryStart(by, target, attack)) return;
     const e = records.entOf.get(by.pid), impulse = attack.knockback ?? 0;
+    // A heavier body is pushed, and thrown up, by less.
+    const share = Math.min(1, (reg.drag[by.kind]! || 50) / Math.max(1, reg.drag[world.ents.kind[target]!]! || 50));
     if (e !== undefined && impulse > 0 && world.ents.seat[target] === 0) {
       const ents = world.ents, dx = ents.x[target]! - ents.x[e]!, dz = ents.z[target]! - ents.z[e]!, distance = Math.hypot(dx, dz);
-      const force = impulse * Math.min(1, (reg.drag[by.kind]! || 50) / Math.max(1, reg.drag[ents.kind[target]!]! || 50));
+      const force = impulse * share;
       if (distance > .001) { ents.vx[target] = Math.fround(ents.vx[target]! + dx / distance * force); ents.vz[target] = Math.fround(ents.vz[target]! + dz / distance * force); }
     }
+    landCut(world, target, attack, share);
   });
   const creatureContacts = new CreatureContacts({ world, records, harvest,
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),

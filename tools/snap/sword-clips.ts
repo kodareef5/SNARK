@@ -12,7 +12,7 @@
 // The Rex is posed as the game will pose it: the clip, the jaw clamp, the sweep's lean, then the sword from wieldIn.
 // The blade's cutting edge is yellow. The Rex's left limbs are red and its right ones blue. The green box is the rider.
 // A red frame is a tick the blow lands on, a blue one a tick the sword is out of the jaws. Parts under the ground are magenta.
-// tools/snap/sword-films.ts makes films of the same drawing.
+// tools/snap/sword-films.ts makes films of the same drawing, and tools/snap/sword-play.ts strips of the game's own pose.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +57,7 @@ export const VIEWS: Record<string, { around: number; above: number }> = { side: 
 const reg = coreRegistry(), kind = reg.index.get("core:rex")!, wield = reg.wield[kind]!;
 const rexPack = parsePack(new Uint8Array(readFileSync(REX_PACK)));
 const clipPack = value("pack") ? parsePack(new Uint8Array(readFileSync(value("pack")!))) : rexPack;
-const rig = buildRigs(clipPack.header.rigs, clipPack.clips).get("core:rex")!;
+export const rig = buildRigs(clipPack.header.rigs, clipPack.clips).get("core:rex")!;
 const anim = speciesAnim(reg, kind, rig), held = heldOf(anim, wield.def)!;
 const facet = reg.heavy[wield.item]!;
 const rexLod = unpackMeshes(rexPack).find((m) => m.id === "core:rex")!.lods[REX_LEVEL]!;
@@ -169,6 +169,11 @@ export function frameOf(name: RexSwordClip, side: string, tick: number, lean: Le
   if (!clip) throw new Error(`the pack has no clip ${name}_${side}`);
   wieldPose(anim, clip, tick, lean, leanWeight(t, tick), pose, solved);
   wieldIn(solved, held, side === "l" ? 0 : 1, t.regrip ?? null, tick, m);
+  return frameFrom(solved, m, tick);
+}
+
+/** The Rex as `solved` poses it, its sword where `m` has it (as heldIn lays it out) and its rider: a frame labelled `tick`. */
+export function frameFrom(solved: Solved, m: Float64Array, tick: number): Frame {
   const points: number[] = [], colours: Rgb[] = [];
   const rest = rig.rest, pos = rexLod.positions, bones = rexLod.bones!;
   const skinned = new Float32Array(pos.length);

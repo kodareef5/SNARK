@@ -13,17 +13,19 @@ import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_USE, Body, MF_O
 import { HOLD_WIELD, cancelCreatureAction, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { EntityStore } from "../../shared/sim/entities.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
+import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import "../../shared/sim/wield-late.ts";
 import { REX_MOVES, movesRegistry } from "../fixtures/sword-moves.ts";
 import { flatWorld } from "../fixtures/world.ts";
-import { camp, creature, pilot, pos, press, until } from "../kit/kit.ts";
+import { camp, pilot, press, until } from "../kit/kit.ts";
 
 const SLICE = REX_SWORD.sword_slice_1, BACK = REX_SWORD.sword_slice_2, FINISH = REX_SWORD.sword_finish;
 const WIND = REX_SWORD.sword_wind, SWEEP = REX_SWORD.sword_sweep, TOSS = REX_SWORD.sword_toss;
 const LEFT = 0, RIGHT = 1;
+/** A cut's power bit that says it began on the join tick of the cut before. */
+const JOINED = CUT_JOINED << POWER_HEIGHT_SHIFT;
 /** Degrees of look as the input carries them. */
 const look = (degrees: number): number => Math.round((degrees / 360) * 65536);
 
@@ -88,7 +90,7 @@ test("a press in the window starts the next cut at the join, and an early press 
     run(SLICE.join - at - 1);
     expect([...now(), b.actTicks]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.join - 1]);
     tick();
-    expect([...now(), b.actTicks]).toEqual([ACT_SWING, 2, RIGHT, true, 0]);
+    expect([...now(), b.actTicks, b.creaturePower & JOINED]).toEqual([ACT_SWING, 2, RIGHT, true, 0, JOINED]);
     // The back cut's own window chains the finisher, perfect because both links were timed.
     run(BACK.press[0] - 1);
     tick(BTN_PRIMARY);
@@ -113,7 +115,7 @@ test("a press in the window starts the next cut at the join, and an early press 
   early.run(SLICE.frames - SLICE.press[0] - 2);
   expect([...early.now(), early.b.actTicks]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.frames - 1]);
   early.tick();
-  expect([...early.now(), early.b.actTicks]).toEqual([ACT_SWING, 2, RIGHT, false, 0]);
+  expect([...early.now(), early.b.actTicks, early.b.creaturePower & JOINED]).toEqual([ACT_SWING, 2, RIGHT, false, 0, 0]);
   // An early press alone, let go again, chains nothing.
   const spoiled = wielder();
   spoiled.tick(BTN_PRIMARY);
@@ -129,11 +131,11 @@ test("a press in the window starts the next cut at the join, and an early press 
   expect([...late.now(), late.b.actTicks]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.join]);
   late.run(SLICE.frames - SLICE.join);
   expect([...late.now(), late.b.actTicks]).toEqual([ACT_SWING, 2, RIGHT, false, 0]);
-  // A finisher chained in time from a back cut that was not is not perfect.
+  // A finisher chained in time from a back cut that was not is not perfect. It still says it joined, for its pose.
   late.run(BACK.press[0] - 1);
   late.tick(BTN_PRIMARY);
   late.run(BACK.join - BACK.press[0]);
-  expect([...late.now(), late.b.actTicks]).toEqual([ACT_SWING, 3, LEFT, false, 0]);
+  expect([...late.now(), late.b.actTicks, late.b.creaturePower & JOINED]).toEqual([ACT_SWING, 3, LEFT, false, 0, JOINED]);
 });
 
 test("a cut turns to the look until its blow lands, then holds its place and facing", () => {
@@ -268,9 +270,10 @@ test("a sweep latches high, middle or low from the look at release", () => {
   const { high, low } = REX_MOVES.sweep!.look;
   for (const [degrees, height] of [[high + 1, HEIGHT_HIGH], [high - 1, HEIGHT_MIDDLE], [0, HEIGHT_MIDDLE], [low + 1, HEIGHT_MIDDLE], [low - 1, HEIGHT_LOW]] as const) {
     const { b, input, run, tick } = wielder();
-    // The look through the wind-up does not count, nor the look after.
+    // The look through the wind-up leans the body to its height and is not kept, nor is the look after.
     input.pitch = look(degrees > 0 ? -40 : 40);
     run(WIND.frames, BTN_SECONDARY);
+    expect([b.act, b.creaturePower]).toEqual([ACT_DRAW, (degrees > 0 ? HEIGHT_LOW : HEIGHT_HIGH) << POWER_HEIGHT_SHIFT]);
     input.pitch = look(degrees);
     tick();
     expect([b.act, b.creaturePower]).toEqual([ACT_RELOAD, (height << POWER_HEIGHT_SHIFT) | POWER_FULL]);
@@ -304,7 +307,8 @@ test("a guard is held six ticks at least and while its key is down, costs stamin
   tap.run(guard.min - 1);
   expect([tap.b.act, tap.b.actTicks]).toEqual([ACT_HOLD, guard.min - 1]);
   tap.tick();
-  expect([tap.b.act, tap.b.creaturePower, tap.b.creaturePrimaryCooldown]).toEqual([ACT_COOL, RECOVER_LOWER, guard.parry!.cooldown]);
+  // The lowering says it comes down from a guard, for its pose.
+  expect([tap.b.act, tap.b.creaturePower, tap.b.creaturePrimaryCooldown]).toEqual([ACT_COOL, RECOVER_LOWER | (LOWER_GUARD << POWER_HEIGHT_SHIFT), guard.parry!.cooldown]);
   expect(tap.stamina()).toBeCloseTo(400 - (guard.staminaPerSecond * (guard.min - 1)) / TICK_RATE, 2);
   tap.run(lower);
   expect(tap.now()).toEqual([ACT_NONE, 0, LEFT, false]);
@@ -545,12 +549,12 @@ test("over a poor link the rider's client and the server agree on side, step and
   // The server ran the string from left, right, left, the back cut and the finisher perfect; the toss from the right;
   // the wind-up and the sweep from the left, full, perfect and high. It rests on the right.
   expect(acts).toEqual([
-    [ACT_SWING, 1, LEFT], [ACT_SWING, 2 | POWER_PERFECT, RIGHT], [ACT_SWING, 3 | POWER_PERFECT, LEFT],
+    [ACT_SWING, 1, LEFT], [ACT_SWING, 2 | JOINED | POWER_PERFECT, RIGHT], [ACT_SWING, 3 | JOINED | POWER_PERFECT, LEFT],
     [ACT_EQUIP, 0, RIGHT], [ACT_DRAW, 0, LEFT], [ACT_RELOAD, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_FULL | POWER_PERFECT, LEFT],
   ]);
   expect([ents.act[e], ents.creatureSide[e], ada.own.act, ada.own.creatureSide]).toEqual([ACT_NONE, RIGHT, ACT_NONE, RIGHT]);
   // The rider's copy of its mount, as any watcher's, was sent each word.
-  for (const sent of [wieldBits(LEFT, 1), wieldBits(RIGHT, 2 | POWER_PERFECT), wieldBits(LEFT, 3 | POWER_PERFECT), wieldBits(RIGHT, 0), wieldBits(LEFT, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_PERFECT)]) {
+  for (const sent of [wieldBits(LEFT, 1), wieldBits(RIGHT, 2 | JOINED | POWER_PERFECT), wieldBits(LEFT, 3 | JOINED | POWER_PERFECT), wieldBits(RIGHT, 0), wieldBits(LEFT, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_PERFECT)]) {
     expect(watched.has(sent)).toBe(true);
   }
   // Let go, the side is the Rex's own again: none.
@@ -560,15 +564,20 @@ test("over a poor link the rider's client and the server agree on side, step and
   expect(until(h, () => ada.mountHold === 0 && ada.own.creatureSide === 0, 2)).toBe(true);
 });
 
-test("an unridden wielder cuts from the side its blade is on", () => {
+test("a sweep's wait is not ended by letting the sword go and taking it again", () => {
   const { h, ada } = camp({ registry: movesRegistry() });
   const ents = h.world.ents, { rex } = lifted(h, ada);
-  // First, ridden: a sweep's wait is not ended by letting the sword go and taking it again.
   press(h, ada, BTN_SECONDARY);
   expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
+  // The sweep left the blade out the right, where the Rex's head is turned away from where its own idle has it. A
+  // toss brings it back, so the sword falls under the mouth that is to take it again.
+  press(h, ada, BTN_RELOAD);
+  expect(until(h, () => ents.act[rex.e] === ACT_EQUIP, 2)).toBe(true);
+  expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
+  expect(ents.creatureSide[rex.e]).toBe(LEFT);
   const left = ents.creatureCooldown[rex.e]!;
-  expect(left).toBeGreaterThan(60);
+  expect(left).toBeGreaterThan(30);
   press(h, ada, BTN_USE);
   expect([ents.hold[rex.e], ents.creatureCooldown[rex.e], ents.creaturePrimaryCooldown[rex.e]]).toEqual([0, 0, 0]);
   press(h, ada, BTN_USE);
@@ -577,21 +586,4 @@ test("an unridden wielder cuts from the side its blade is on", () => {
   expect(ents.creatureCooldown[rex.e]!).toBeLessThan(left);
   press(h, ada, BTN_SECONDARY);
   expect(ents.act[rex.e]).toBe(ACT_NONE);
-  expect(until(h, () => ents.creatureCooldown[rex.e] === 0, 6)).toBe(true);
-  h.host.riding.dismount(h.client(ada)!);
-  expect(until(h, () => ada.driving < 0, 3)).toBe(true);
-  // A brachiosaur stands where the first cut comes down, and takes more than two.
-  const at = pos(h, rex.e), prey = creature(h, "brachio", { x: at.x, z: at.z + 14 }, 150);
-  h.host.creatures.mind.attack(rex.e, prey.e);
-  // Each cut it starts, with the side the blade rested on the tick before. Half ticks, so no tick of the server is missed.
-  const cuts: number[][] = [], began = firsts();
-  let rested = ents.creatureSide[rex.e]!;
-  for (let k = 0; k < 40 * TICK_RATE && cuts.length < 3; k++) {
-    h.run(TICK_MS / 2);
-    if (ents.act[rex.e] === ACT_NONE) rested = ents.creatureSide[rex.e]!;
-    else if (ents.act[rex.e] === ACT_SWING && began(h.world.tick - ents.actTicks[rex.e]!)) cuts.push([ents.creaturePower[rex.e]! & POWER_STEP, ents.creatureSide[rex.e]!, rested]);
-  }
-  // Each is the string's first cut from where the blade lay, which the second time is the right.
-  expect(cuts.map(([step, side, from]) => [step, side === from])).toEqual([[1, true], [1, true], [1, true]]);
-  expect(cuts.map(([, side]) => side).slice(0, 2)).toEqual([LEFT, RIGHT]);
 });

@@ -8,7 +8,7 @@ import { TICK_RATE } from "../coords.ts";
 import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, STAMINA_UNITS, type Body } from "./character.ts";
 import { begin, spend } from "./creature-actions.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "./weapon.ts";
-import { HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, WIELD, WIELD_BRACED, WIELD_FREE, WIELD_ROOTED } from "./wield.ts";
+import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, WIELD, WIELD_BRACED, WIELD_FREE, WIELD_ROOTED } from "./wield.ts";
 
 /** How an act ends: where it began, or with the blade out the other side. */
 const ENDED = 1;
@@ -21,7 +21,8 @@ const CROSSED = 2;
  * - ACT_NONE: at rest on creatureSide. Crouch guards, reload tosses, a press of secondary winds up, primary held cuts.
  * - ACT_SWING: cut `step` of the string. A press in its window starts the next cut on its join tick. A press before the
  *   window, or after it, or primary held, starts the next cut only as this one's clip ends. The last cut chains nothing.
- * - ACT_DRAW: the wind-up, and the hold once wound. Letting go sweeps. Primary lowers the blade. Crouch guards.
+ * - ACT_DRAW: the wind-up, and the hold once wound, at the height the look gives. Letting go sweeps. Primary lowers
+ *   the blade. Crouch guards.
  * - ACT_RELOAD: the sweep, at the height, wind and glint kept when it was let go.
  * - ACT_EQUIP: the toss. ACT_HOLD: the guard. ACT_COOL: a recovery, which the step in creaturePower names.
  *
@@ -42,7 +43,7 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
       // The next cut starts from the side this one carried the blade to. It is perfect if every chain so far was timed.
       b.creatureSide ^= 1;
       begin(b, ACT_SWING);
-      p = (step + 1) | (timed && (step === 1 || p & POWER_PERFECT) ? POWER_PERFECT : 0);
+      p = (step + 1) | (timed ? CUT_JOINED << POWER_HEIGHT_SHIFT : 0) | (timed && (step === 1 || p & POWER_PERFECT) ? POWER_PERFECT : 0);
     } else if (over) end = CROSSED;
     // From its window on a cut gives way to a guard, a toss or a wind-up, and the string is dropped.
     else if (press && t >= press[0] && (guards || (toss && pressed & BTN_RELOAD) || (pressed & BTN_SECONDARY && b.creatureCooldown === 0))) {
@@ -50,6 +51,9 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
       rest = true;
     } else if (next && pressed & BTN_PRIMARY) p |= !press || t > press[1] ? POWER_QUEUED | POWER_SPOILED : t < press[0] ? POWER_SPOILED : POWER_QUEUED;
   } else if (act === ACT_DRAW && sweep) {
+    // The height follows the look through the wind-up, so the body leans to it before the cut.
+    const height = pitch * 360 > sweep.look.high * 65536 ? HEIGHT_HIGH : pitch * 360 < sweep.look.low * 65536 ? HEIGHT_LOW : HEIGHT_MIDDLE;
+    p = height << POWER_HEIGHT_SHIFT;
     if (guards) {
       end = ENDED;
       rest = true;
@@ -60,7 +64,6 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
       // Let go, or held to the most. Stamina is paid now, and the height, the wind and the glint are kept for the cut.
       const full = sweep.wind.timing.frames, loop = sweep.wound.timing, since = t - full - loop.glints![0]!;
       const glint = t < sweep.most && since >= 0 && (loop.glintEvery ? since % loop.glintEvery : since) < sweep.glint;
-      const height = pitch * 360 > sweep.look.high * 65536 ? HEIGHT_HIGH : pitch * 360 < sweep.look.low * 65536 ? HEIGHT_LOW : HEIGHT_MIDDLE;
       if (second && spend(b, second.stamina, paid)) {
         begin(b, ACT_RELOAD);
         b.creatureCooldown = second.cooldown ?? 0;
@@ -78,7 +81,7 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
     if ((t >= guard.min && !guards) || t >= guard.most || !spend(b, guard.staminaPerSecond / TICK_RATE, paid)) {
       b.creaturePrimaryCooldown = guard.parry?.cooldown ?? 0;
       begin(b, ACT_COOL);
-      p = RECOVER_LOWER;
+      p = RECOVER_LOWER | (LOWER_GUARD << POWER_HEIGHT_SHIFT);
     }
   } else if (act === ACT_COOL) {
     if (t >= m.recover[step]!.ticks) end = ENDED;
