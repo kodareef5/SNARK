@@ -109,7 +109,6 @@ function taken(r: RemoteSample, host: number, k: number): boolean {
   return false;
 }
 
-/** The species' name of `kind` as its id says it. */
 /** The looked-at young one `id` wants care now, and the survivor can give it: a cuddle, a walk done, or the food in the bag. */
 function careMet(s: ClientSession, id: number): boolean {
   const care = s.looked?.id === id ? s.looked.care : null;
@@ -118,6 +117,7 @@ function careMet(s: ClientSession, id: number): boolean {
   return care.want === WANT_CUDDLE || (care.want === WANT_WALK && care.walked >= 1);
 }
 
+/** The species' name of `kind` as its id says it. */
 function speciesOf(reg: Registry, kind: number): string {
   const id = reg.ids[kind] ?? "";
   return id.slice(id.indexOf(":") + 1);
