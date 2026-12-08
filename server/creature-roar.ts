@@ -32,7 +32,7 @@ export class MountedRoars {
   use(e: number): void {
     const { world, records, creatures, feces } = this.ctx;
     const { ents, reg, tick } = world, kind = ents.kind[e]!, def = reg.defs[kind];
-    if (def?.type !== "species" || !def.roar || ents.driven[e] === 0 || ents.act[e] !== ACT_NONE || !this.ready(e)) return;
+    if (def?.type !== "species" || !def.roar || ents.driven[e] === 0 || ents.act[e] !== ACT_NONE || !this.ready(e) || creatures.mouthFull(e)) return;
     const rex = records.byPid.get(ents.pid[e]!);
     if (!rex || rex.dead || rex.out || tick < (this.next.get(rex) ?? 0)) return;
     const ability = def.roar;

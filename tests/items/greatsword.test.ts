@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { DRAG_SPEED, DRAG_SPEED_BY_SIZE } from "../../server/heavy.ts";
 import { poseCreatureOn, snoutOf } from "../../shared/anim/creature.ts";
-import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_ROAR, bodySeed } from "../../shared/anim/pose.ts";
 import { Solved, boneToModel } from "../../shared/anim/skeleton.ts";
 import { CARRY_DRAG, CMD_CARRY, CMD_TAKE, RESULT_DENIED, RESULT_HEAVY } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, MF_NO_SPRINT } from "../../shared/sim/character.ts";
@@ -16,13 +16,16 @@ import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt, mouthIn } from "../../shared/sim/heavy.ts";
 import { fitsSlot } from "../../shared/sim/items.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { camp, creature, find, id, look, pilot, pos, press, record, restart, ride, screen, seen, send, survivor, tame, tap, until, use, yard, type Body } from "../kit/kit.ts";
+import { camp, creature, find, look, pilot, pos, press, record, restart, ride, screen, seen, send, survivor, tame, tap, until, use, yard, type Body } from "../kit/kit.ts";
 import { HEAVY_CODE, askHeavy } from "../../client/core/heavy-load.ts";
 import type { HeavyPass } from "../../client/core/render/passes/heavy.ts";
-import type { ClientSession } from "../../client/core/session.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { CreatureSounds } from "../../client/core/sound/creatures.ts";
+import { SoundLibrary } from "../../client/core/sound/library.ts";
+import { Resolver } from "../../client/core/sound/resolve.ts";
+import { SWORD, lifted, median, swordPass, tipSteps, turning, uneven } from "../fixtures/greatsword.ts";
 import type { Harness } from "../fixtures/net.ts";
 
-const SWORD = id("greatsword");
 const TAU = Math.PI * 2;
 
 /** The one greatsword lying in the world, once it has come to rest. */
@@ -272,30 +275,6 @@ test("a dodo cannot drag it, and a ridden trike can until its rider gets off", (
   expect(until(h, () => h.host.heavy.fallingCount === 0, 10)).toBe(true);
 });
 
-/**
- * Ada on a saddled Rex facing north, a greatsword laid crosswise with its grip under the Rex's mouth, and the use key
- * pressed: after `before`, if given. With `way` the blade points that way from the Rex's facing, toward its left, and
- * the point `back` metres back from the grip is under the mouth.
- */
-function lifted(h: Harness, ada: ClientSession, before?: () => void, way = Math.PI / 2, back = 0): { rex: Body; sword: number } {
-  const rex = tame(h, ada, "rex", { saddled: true });
-  ride(h, ada, rex.e);
-  pilot(h, ada).yaw = 0;
-  const ents = h.world.ents;
-  expect(until(h, () => Math.min(ents.yaw[rex.e]!, 65536 - ents.yaw[rex.e]!) < 30, 5)).toBe(true);
-  h.run(200);
-  const mouth = new Float64Array(3);
-  mouthAt(h.world.anims[rex.rec.kind], h.reg, rex.rec.kind, mouth);
-  const yaw = (ents.yaw[rex.e]! / 65536) * TAU, s = Math.sin(yaw), c = Math.cos(yaw);
-  const mx = ents.x[rex.e]! + c * mouth[0]! + s * mouth[2]!, mz = ents.z[rex.e]! + c * mouth[2]! - s * mouth[0]!;
-  const side = yaw + way;
-  const sword = h.host.heavy.spawn(SWORD, mx + Math.sin(side) * back, mz + Math.cos(side) * back, ents.y[rex.e]!, Math.round((side / TAU) * 65536) & 0xffff);
-  expect(until(h, () => h.host.heavy.fallingCount === 0, 10)).toBe(true);
-  before?.();
-  press(h, ada, BTN_USE);
-  return { rex, sword };
-}
-
 test("a ridden Rex lifts it crosswise in its jaws with E, chops with it, and E drops it", () => {
   const { h, ada } = camp();
   const ents = h.world.ents;
@@ -492,4 +471,102 @@ test("a client draws a dragging Rex with its head turned to the blade", async ()
   expect(until(h, () => (h.world.ents.flags[sword]! & F_HELD) === 0, 2)).toBe(true);
   h.run(300);
   expect([pass.dragged, characters.drawnDrag(rex.e)]).toEqual([0, 0]);
+});
+
+/** Whether creature `e`'s cue is its roar. */
+function roaring(h: Harness, e: number): boolean {
+  const st = new AnimState();
+  st.unpackCue(h.world.ents.cue[e]!);
+  return st.cue === CUE_ROAR;
+}
+
+test("a Rex with its mouth full makes no roar, and roars and bites again once it lets go", () => {
+  for (const drags of [false, true]) {
+    const { h, ada } = camp();
+    const ents = h.world.ents;
+    const { rex, sword } = drags ? lifted(h, ada, undefined, Math.atan2(0.8, -0.6), 0.6) : lifted(h, ada);
+    expect([drags, ents.flags[sword]! & F_HELD, ents.hold[rex.e] === HOLD_WIELD]).toEqual([drags, F_HELD, !drags]);
+    // Its own roar, as the cast calls for it, and its rider's key: with a lifted sword that key is the spin.
+    h.host.creatures.cue(rex.e, CUE_ROAR, false);
+    if (drags) press(h, ada, BTN_SECONDARY);
+    expect([drags, roaring(h, rex.e)]).toEqual([drags, false]);
+    press(h, ada, BTN_USE);
+    expect(ents.flags[sword]! & F_HELD).toBe(0);
+    // The refused key spent no wait: it roars at once, and its bite is its own again.
+    press(h, ada, BTN_SECONDARY);
+    expect([drags, roaring(h, rex.e)]).toEqual([drags, true]);
+    h.run(3000);
+    press(h, ada, BTN_PRIMARY);
+    expect([drags, ents.act[rex.e], ents.hold[rex.e] === HOLD_WIELD]).toEqual([drags, ACT_SWING, false]);
+  }
+});
+
+test("a Rex with its mouth full is not heard to call or roar", () => {
+  for (const drags of [false, true]) {
+    const { h, ada } = camp();
+    const sounds = ["roar", "call"].map((name, i) => ({ id: `core:rex/sound/${name}`, file: i + 1, at: 8, rate: 32000, range: 150, vary: 0, takes: [] }));
+    const lib = new SoundLibrary({ sounds }, null);
+    const voice = new CreatureSounds(h.reg, lib, new Resolver(lib.index), (kind) => h.world.anims[kind] ?? null);
+    const view = new RemoteSample(), st = new AnimState();
+    let rex = -1;
+    // What is heard of the Rex as it stands into each of forty turns of its idle, and then as it is cued to roar.
+    const heard = (): number[] => {
+      const out: number[] = [];
+      const hear = () => voice.update(view, h.world.hf, view.x[0]!, view.y[0]!, view.z[0]!, (sound, _kind, _weight, id) => { if (id === rex) out.push(sound); }, () => {});
+      ada.sampleRemote(view);
+      const row = view.id.subarray(0, view.count).indexOf(rex), slot = h.world.anims[view.kind[row]!]!.slot;
+      const start = Math.ceil((view.tick + bodySeed(rex)) / slot) * slot - bodySeed(rex);
+      for (let k = 0; k < 40; k++) for (const ago of [1, 0]) {
+        view.tick = start + k * slot - ago;
+        hear();
+      }
+      st.unpack(view.anim[row]!, view.cue[row]!);
+      st.cue = CUE_ROAR;
+      st.cueStart = view.tick & 255;
+      view.cue[row] = st.packCue();
+      hear();
+      return [...new Set(out)].sort();
+    };
+    const { rex: body, sword } = drags ? lifted(h, ada, undefined, Math.atan2(0.8, -0.6), 0.6) : lifted(h, ada);
+    rex = body.e;
+    h.run(1000);
+    expect([drags, h.world.ents.flags[sword]! & F_HELD, heard()]).toEqual([drags, F_HELD, []]);
+    press(h, ada, BTN_USE);
+    h.run(500);
+    expect([drags, heard()]).toEqual([drags, [lib.index.get("core:rex/sound/roar")!, lib.index.get("core:rex/sound/call")!].sort()]);
+  }
+});
+
+test("a sword a ridden Rex holds is sent with the Rex, ahead of what may wait", () => {
+  const { h, ada } = camp();
+  const { sword } = lifted(h, ada);
+  const rep = h.server.replication, viewFor = rep.viewFor!;
+  const urgent: number[] = [];
+  rep.viewFor = (c, cur) => {
+    const row = cur.id.subarray(0, cur.count).indexOf(sword);
+    if (row >= 0) urgent.push(cur.urgent[row]!);
+    return viewFor(c, cur);
+  };
+  h.run(300);
+  expect([urgent.length > 0, new Set(urgent)]).toEqual([true, new Set([1])]);
+  // Lying, it waits its turn as any thing does.
+  press(h, ada, BTN_USE);
+  expect(until(h, () => h.host.heavy.fallingCount === 0, 10)).toBe(true);
+  urgent.length = 0;
+  h.run(300);
+  expect([urgent.length > 0, new Set(urgent)]).toEqual([true, new Set([0])]);
+});
+
+test("a turning Rex's sword moves evenly from frame to frame", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  const pass = await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  const turn = turning(h, ada), quarters = () => h.world.ents.yaw[rex.e]! / 16384;
+  h.run(1000, turn);
+  // Through the end of a quarter turn, where its turn clip comes round.
+  const from = quarters(), steps = tipSteps(h, view, rex, 1500, turn).turn;
+  expect([from < 1, quarters() > 1, pass.lifted]).toEqual([true, true, 1]);
+  expect([steps.length > 80, uneven(steps) < 0.25, Math.min(...steps) > 0.3 * median(steps)]).toEqual([true, true, true]);
+  expect(pass.stats).toMatchObject({ stale: 0, fellBack: 0 });
 });

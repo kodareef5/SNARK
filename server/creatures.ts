@@ -9,7 +9,7 @@ import type { CreatureGroundActions } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
 // Creatures in sleeping chunks are not stepped or iterated. Slow quantities such as hunger are lazy and belong to server/survival.ts.
 
-import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
+import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROAR, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
@@ -100,6 +100,8 @@ export class Creatures {
   readonly mind: Behavior;
   /** Called when a creature's bite, or a flown body's blow, strikes; `punch` is the charge of a flying punch behind it, or -1. */
   onStrike: ((e: number, punch?: number) => void) | null = null;
+  /** Whether creature `e` has a heavy thing in its mouth (server/heavy.ts). It does not roar then. The host sets it. */
+  mouthFull: (e: number) => boolean = () => false;
   /** 1 for kinds that stand where they are put. */
   private readonly still: Uint8Array;
   /** By kind, what a wild and a tamed flyer nobody rides move by (`unridden`), or null for a kind that does not fly. */
@@ -220,9 +222,10 @@ export class Creatures {
     if (this.world.anims[this.world.ents.kind[e]!]?.torporEat) this.cue(e, LAYER_EAT, true);
   }
 
-  /** Sets a CUE_ of `e`'s whole body, or with `layer` a LAYER_ over it, beginning now. */
+  /** Sets a CUE_ of `e`'s whole body, or with `layer` a LAYER_ over it, beginning now. One with its mouth full makes no roar. */
   /** `ago` ticks before now is its first, so a group cued at once is not in step. */
   cue(e: number, kind: number, layer: boolean, ago = 0): void {
+    if (!layer && kind === CUE_ROAR && this.mouthFull(e)) return;
     const st = this.cues;
     const ents = this.world.ents;
     st.unpack(0, ents.cue[e]!);

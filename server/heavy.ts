@@ -185,6 +185,11 @@ export class Heavy {
     return hold && hold.body === e && ents.gen[e] === hold.gen ? hold.e : -1;
   }
 
+  /** Whether creature `e` has a heavy thing in its mouth: lifted in its jaws, or dragged by them. */
+  mouthFull(e: number): boolean {
+    return this.liftedBy(e) >= 0 || this.slowed.has(this.ctx.world.ents.pid[e]!);
+  }
+
   /** What the speed of record `rec` is multiplied by while it drags: 1 when it drags nothing. */
   speedOf(rec: EntityRecord): number {
     return this.slowed.get(rec.pid) ?? 1;

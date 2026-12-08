@@ -1114,6 +1114,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   const heavy = new Heavy({ world, game, records, place: (rec) => death.place(rec), refresh: (rec) => refreshBody(rec), arms: (c) => carry.holding(c) >= 0 });
   carry.heavy = (c, action, e) => heavy.command(c, action, e);
+  creatures.mouthFull = (e) => heavy.mouthFull(e);
   containers.onHeavy = (c, e) => heavy.use(c, e);
   containers.meets = (e, ox, oy, oz, dx, dy, dz) => heavy.meets(e, ox, oy, oz, dx, dy, dz);
   const emotes = new Emotes({ world, game, rootChanged: e => {
