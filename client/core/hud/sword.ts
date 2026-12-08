@@ -12,7 +12,7 @@ import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_PANEL, textWidth, type UiFrame } from "../ui/nodes.ts";
 import { ICE, glass } from "../ui/skin.ts";
-import { S_HUD_COUNT, S_ICE, S_LABEL, S_OXYGEN, S_PROMPT, addStyles } from "../ui/style.ts";
+import { S_ICE, S_OXYGEN, S_PROMPT, S_TEXT, addStyles } from "../ui/style.ts";
 import { KEY_SWORD, SWORD_HUD, SWORD_KEYS, type ActionModel } from "./action.ts";
 import type { HudLayout } from "./widget.ts";
 
@@ -24,12 +24,8 @@ const SPANS = (SWORD_KEYS - MARKS) / 4;
 /** What a word beside the move's name says of the rider's timing. */
 const TONE_PLAIN = 0, TONE_GOOD = 1, TONE_BAD = 2;
 const GOOD = 0x9cf29a, BAD = 0xf2a477, WHITE = 0xffffff;
-/** A word set to the right in the good ink, and one in the warning's. */
-const S_GOOD = addStyles([
-  { fill: 0, ink: GOOD, font: 12, align: 2, shadow: true, sans: true },
-  { fill: 0, ink: BAD, font: 12, align: 2, shadow: true, sans: true },
-]);
-const S_BAD = S_GOOD + 1;
+/** A word set to the right, by its TONE_: in the HUD's pale ink, the good ink and the warning's. */
+const S_WORD = addStyles([0xe8f8ff, GOOD, BAD].map((ink) => ({ fill: 0, ink, font: 13, align: 2, shadow: true, sans: true })));
 
 /** What a press in a cut earned. */
 const NONE = 0, TIMED = 1, EARLY = 2, LATE = 3, PERFECT = 4;
@@ -154,7 +150,7 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
 }
 
 /** The bar's width and height, the panel's edge, and a mark's line. */
-const WIDE = 200, BAR = 6, PAD = 8, RULE = 2;
+const WIDE = 200, BAR = 8, PAD = 8, RULE = 2;
 /**
  * How far under the crosshair the panel's top is, which is under the prompt's two lines. By touch the prompt's pill and
  * the thumb's cluster have that place on a phone, so there the panel's foot is this far over the crosshair.
@@ -170,14 +166,14 @@ function box(f: UiFrame, key: number, x: number, y: number, w: number, h: number
 function build(f: UiFrame, m: HudModel, at: HudLayout): void {
   const sw = m.sword;
   if (!sw?.on || !sw.title || !m.crosshair) return;
-  const { W, H } = at, w = Math.min(WIDE, W - 48), x = f.snap((W - w) / 2), bar = sw.value >= 0, tall = bar ? 36 : 23;
+  const { W, H } = at, w = Math.min(WIDE, W - 48), x = f.snap((W - w) / 2), bar = sw.value >= 0, tall = bar ? 40 : 24;
   const y = f.snap(at.touch ? H / 2 - OVER - tall : H / 2 + UNDER);
   glass(f, KEY_SWORD, x - PAD, y, w + PAD * 2, tall, 0.8);
-  f.text(KEY_SWORD + 1, x, y + 3, w, S_LABEL, sw.title);
-  if (sw.word) f.text(KEY_SWORD + 2, x, y + 3, w, sw.tone === TONE_GOOD ? S_GOOD : sw.tone === TONE_BAD ? S_BAD : S_HUD_COUNT, sw.word);
+  f.text(KEY_SWORD + 1, x, y + 3, w, S_TEXT, sw.title);
+  if (sw.word) f.text(KEY_SWORD + 2, x, y + 3, w, S_WORD + sw.tone, sw.word);
   if (!bar) return;
   // Every mark starts and ends on a whole pixel, and is a pixel wide at the least.
-  const top = f.snap(y + 23), high = f.snap(BAR), rule = Math.max(1 / f.unit, f.snap(RULE)), thin = rule / 2, place = (share: number): number => f.snap(x + share * w);
+  const top = f.snap(y + 25), high = f.snap(BAR), rule = Math.max(1 / f.unit, f.snap(RULE)), thin = rule / 2, place = (share: number): number => f.snap(x + share * w);
   f.add(KEY_SWORD + 3, K_BAR, x, top, w, high, S_OXYGEN).value = Math.min(1, sw.value);
   for (let i = 0; i < sw.spans; i++) {
     // A frame about the span, so it reads over the bar's filled part and its empty one.
