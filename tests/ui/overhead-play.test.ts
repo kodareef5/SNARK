@@ -235,11 +235,13 @@ test("each mark shows to the viewer ARK shows it to: a tame's health and food to
     expect([o.look, o.owner, o.title, o.line, o.tribe, bars(o)]).toEqual([true, OWNER_TRIBE, "Pip", `dodo  level ${pip.rec.genome!.level}`, "", [BAR_HEALTH, BAR_FOOD]]);
     // Taming raised its most food by its 15% bonus, which it has yet to eat.
     expect([s.looked!.health, s.looked!.food]).toEqual([1, 0.87]);
+    // Its orders too, which its wheel shows.
+    expect(s.looked!.orders).toEqual({ stance: pip.rec.stance, following: pip.rec.follow !== 0, wandering: pip.rec.wander, mating: false });
   }
   // Pip to Bob: its name, its level, and whose it is. Nothing of how it is.
   let o = look(bob, pip.e);
   expect([o.owner, o.title, o.tribe, bars(o), o.note]).toEqual([OWNER_OTHER, "Pip", "of Lagoon", [], ""]);
-  expect(bob.looked).toEqual({ id: pip.e, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "Lagoon", care: null });
+  expect(bob.looked).toEqual({ id: pip.e, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "Lagoon", orders: null, care: null });
   // Bolt is Bob's tribe's to him, and the Reef's to Ada.
   o = look(bob, bolt.e);
   expect([o.owner, o.title, bars(o)]).toEqual([OWNER_TRIBE, "Bolt", [BAR_HEALTH, BAR_FOOD]]);

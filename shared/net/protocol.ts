@@ -831,7 +831,8 @@ export const OWN_SUBJECT = ownKind();
 /**
  * The creature the survivor looks at (server/overhead.ts): present 1 bit, then entity index u32, and each only where the viewer
  * is told it: health, food and torpor as shares (1 bit, then thousandths in 10 bits each), taming 1 bit then its progress and
- * effectiveness (10 bits each), its pair's mating progress (1 bit, 10 bits), its tribe's name (1 bit, string). Then a young
+ * effectiveness (10 bits each), its pair's mating progress (1 bit, 10 bits), its tribe's name (1 bit, string). Then its orders,
+ * to its tribe (1 bit): its stance 2 bits, and following, wandering and willing to mate 1 bit each. Then a young
  * one's care, to its tribe (1 bit): imprinting (thousandths, 10 bits), what it wants 2 bits (a WANT_ of
  * shared/sim/breeding.ts), and for a want, the item u16 (0 for none), the tick it is due u32, imprinting being lost for want
  * of it 1 bit, and how far a walk has gone (10 bits).

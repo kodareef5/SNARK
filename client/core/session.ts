@@ -301,6 +301,14 @@ export interface LookedCare {
   walked: number;
 }
 
+/** The tribe's creature's orders as the look at it is told (OWN_OVERHEAD): a stance of server/behavior.ts, and three switches. */
+export interface LookedOrders {
+  stance: number;
+  following: boolean;
+  wandering: boolean;
+  mating: boolean;
+}
+
 export interface SessionOptions {
   intent?: "create" | "resume";
   createRequest?: Uint8Array;
@@ -910,9 +918,9 @@ export class ClientSession {
   mount: { name: string; level: number; xp: number; health: number; food: number; weight: number } | null = null;
   /**
    * What the server tells of the creature the survivor looks at (OWN_OVERHEAD), or null. Shares are 0 to 1, or -1 where it
-   * tells nothing. `care` is a young one's, told to its tribe, or null.
+   * tells nothing. `orders` and `care`, a young one's, are told to its tribe, or null.
    */
-  looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string; care: LookedCare | null } | null = null;
+  looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string; orders: LookedOrders | null; care: LookedCare | null } | null = null;
   inventory: Inventory | null = null;
   open: { name: string; inventory: Inventory; takeOnly: boolean; kind?: number } | null = null;
   /** The tames kept in the soul balls of the own inventory and of the open box, by slot (OWN_KEPT). */
@@ -2481,13 +2489,14 @@ export class ClientSession {
           const te = tamed ? r.bits(10) / 1000 : -1;
           const mating = share();
           const tribe = r.bool() ? r.string(MAX_NAME_BYTES * 3) : "";
+          const orders = r.bool() ? { stance: r.bits(2), following: r.bool(), wandering: r.bool(), mating: r.bool() } : null;
           let care: LookedCare | null = null;
           if (r.bool()) {
             const imprint = r.bits(10) / 1000;
             const want = r.bits(2);
             care = want === 0 ? { imprint, want, wantItem: 0, careAt: 0, late: false, walked: 0 } : { imprint, want, wantItem: r.u16(), careAt: r.u32(), late: r.bool(), walked: r.bits(10) / 1000 };
           }
-          if (!r.overflow) s.looked = { id, health, food, torpor, taming, te, mating, tribe, care };
+          if (!r.overflow) s.looked = { id, health, food, torpor, taming, te, mating, tribe, orders, care };
         }
       },
     });

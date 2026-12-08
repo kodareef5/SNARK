@@ -37,8 +37,9 @@ function matingStep(share: number): number {
 }
 
 /**
- * Fields of an OWN_OVERHEAD, in the order they are written. Shares are 0 to 1, or -1 where the viewer is not told. `care` is
- * whether a young one's care is told, then its imprinting and want (server/imprint.ts Care).
+ * Fields of an OWN_OVERHEAD, in the order they are written. Shares are 0 to 1, or -1 where the viewer is not told. `orders`
+ * is whether its orders are told: its stance, following, wandering and mating. `care` is whether a young one's care is
+ * told, then its imprinting and want (server/imprint.ts Care).
  */
 interface Looked {
   id: number;
@@ -49,6 +50,11 @@ interface Looked {
   te: number;
   mating: number;
   tribe: string;
+  orders: boolean;
+  stance: number;
+  following: boolean;
+  wandering: boolean;
+  mates: boolean;
   care: boolean;
   imprint: number;
   want: number;
@@ -75,7 +81,7 @@ export class Overhead {
   private readonly want = new Map<number, number>();
   private readonly sent = new WeakMap<Client, { sum: number; id: number; at: number }>();
   private readonly dir = [0, 0, 0];
-  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "", care: false, imprint: 0, want: WANT_NONE, wantItem: 0, careAt: 0, late: false, walked: 0 };
+  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "", orders: false, stance: 0, following: false, wandering: false, mates: false, care: false, imprint: 0, want: WANT_NONE, wantItem: 0, careAt: 0, late: false, walked: 0 };
   /** The shared view with another tribe's mating hidden, for one client at a time. */
   private readonly masked = new SentView();
 
@@ -242,8 +248,14 @@ export class Overhead {
     o.id = e;
     o.health = o.food = o.torpor = o.taming = o.te = o.mating = -1;
     o.tribe = "";
-    o.care = false;
+    o.care = o.orders = false;
     if (rec.team !== 0 && tribes.may(viewer, rec.team)) {
+      // Its tribe is told its orders, which the hold-E wheel shows (client/core/ui/tame-wheel.ts).
+      o.orders = true;
+      o.stance = rec.stance;
+      o.following = rec.follow !== 0;
+      o.wandering = rec.wander;
+      o.mates = rec.mating;
       o.health = share(V_HEALTH);
       o.food = share(V_FOOD);
       if (rec.out) o.torpor = share(V_TORPOR);
@@ -280,6 +292,7 @@ function hash(o: Looked): number {
   let h = Math.imul(o.id + 1, 31);
   for (const v of [o.health, o.food, o.torpor, o.taming, o.te, o.mating]) h = (Math.imul(h, 31) + (v < 0 ? -1 : thousandths(v))) | 0;
   for (let i = 0; i < o.tribe.length; i++) h = (Math.imul(h, 31) + o.tribe.charCodeAt(i)) | 0;
+  if (o.orders) h = (Math.imul(h, 31) + (o.stance | (o.following ? 4 : 0) | (o.wandering ? 8 : 0) | (o.mates ? 16 : 0) | 32)) | 0;
   if (o.care) for (const v of [thousandths(o.imprint), o.want, o.wantItem, o.careAt, o.late ? 1 : 0, thousandths(o.walked)]) h = (Math.imul(h, 31) + v) | 0;
   return h >>> 0 || 1;
 }
@@ -300,6 +313,13 @@ function writeLooked(w: BitWriter, o: Looked): void {
   if (o.mating >= 0) w.bits(thousandths(o.mating), 10);
   w.bool(o.tribe !== "");
   if (o.tribe !== "") w.string(o.tribe.slice(0, MAX_NAME_BYTES));
+  w.bool(o.orders);
+  if (o.orders) {
+    w.bits(o.stance, 2);
+    w.bool(o.following);
+    w.bool(o.wandering);
+    w.bool(o.mates);
+  }
   w.bool(o.care);
   if (!o.care) return;
   w.bits(thousandths(o.imprint), 10);

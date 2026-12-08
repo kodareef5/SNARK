@@ -583,14 +583,22 @@ export class Taming {
     const rec = e >= 0 && (ents.flags[e]! & 1) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || world.reg.defs[rec.kind]?.type !== "species" || rec.keyHash !== null) return RESULT_INVALID;
     if (rec.team === 0 || !tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
-    const dx = ents.x[e]! - ents.x[c.ent]!;
-    const dz = ents.z[e]! - ents.z[c.ent]!;
-    const reach = 3.5 + world.reg.bodyRadius[rec.kind]!;
-    if (c.drive !== e && dx * dx + dz * dz > reach * reach) return RESULT_FAR;
-    if (c.drive !== e && reachBarred(world, c.ent, e)) return RESULT_DENIED;
+    const near = c.drive === e ? RESULT_OK : this.reach(c, e, rec.kind);
+    if (near !== RESULT_OK) return near;
     if (c.open !== rec.pid && !this.ctx.game.mayOpen(c, rec.pid)) return RESULT_DENIED;
     c.open = c.open === rec.pid ? 0 : rec.pid;
     return RESULT_OK;
+  }
+
+  /** RESULT_OK where the session's body reaches creature `e` of `kind`, RESULT_FAR beyond reach, RESULT_DENIED with something between. */
+  private reach(c: Client, e: number, kind: number): number {
+    const { world } = this.ctx;
+    const ents = world.ents;
+    const dx = ents.x[e]! - ents.x[c.ent]!;
+    const dz = ents.z[e]! - ents.z[c.ent]!;
+    const reach = 3.5 + world.reg.bodyRadius[kind]!;
+    if (dx * dx + dz * dz > reach * reach) return RESULT_FAR;
+    return reachBarred(world, c.ent, e) ? RESULT_DENIED : RESULT_OK;
   }
 
   /**
@@ -630,7 +638,10 @@ export class Taming {
       const companion = this.companionOrder?.(e, rec, me, what, target);
       if (companion !== undefined) return companion;
       if (shell) {
-        if (this.ctx.openOf(c) !== rec || me.out) return RESULT_DENIED;
+        if (me.out) return RESULT_DENIED;
+        // Given from its open inventory, or from its wheel within reach.
+        const near = this.ctx.openOf(c) === rec ? RESULT_OK : this.reach(c, e, rec.kind);
+        if (near !== RESULT_OK) return near;
         const close = what === ORDER_RETRACT;
         const ready = this.shellReady(rec, e, close);
         if (ready !== RESULT_OK) return ready;
