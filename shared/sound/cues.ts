@@ -220,6 +220,24 @@ cue("bola", "item", "weapon", "world", "hook", "a bola wraps a body (the root bu
 cue("smoke", "prop", "weapon", "world", "hook", "a smoke or poison cloud near the ear", { loop: true, falls: ["core:weapon/gas/hiss"] });
 cue("flare", "prop", "weapon", "world", "hook", "a flare burning near the ear", { loop: true, falls: ["core:weapon/flare/burn"] });
 cue("attach", "item", "item", "ear", "waits:W7", "an attachment fitted or toggled");
+// A greatsword's play (planning/workstreams/greatsword.md), heard by the sword's own takes. No producer fires these yet.
+const sword = (name: string, kind: CueKind, space: CueSpace, when: string, loop = false): void => cue(`sword/${name}`, "item", kind, space, "waits:swordplay", when, { loop, falls: [`core:greatsword/${name}`] });
+sword("whoosh/light", "weapon", "body", "a slice cuts the air");
+sword("whoosh/heavy", "weapon", "body", "the finisher falls, or the sweep turns");
+sword("energy", "weapon", "body", "a cut's energy arc lands");
+sword("ground", "hit", "world", "the finisher's edge bites the ground");
+sword("wind", "weapon", "body", "a wind-up is held; it rises with the hold", true);
+sword("glint", "weapon", "body", "a glint runs up the blade: release now");
+sword("perfect", "weapon", "body", "a wind-up is released on its glint");
+sword("crescent/fly", "weapon", "world", "a crescent leaves the sweep, where it flies");
+sword("crescent/hit", "hit", "world", "a crescent breaks on what it meets");
+sword("toss", "weapon", "body", "the sword is flicked up and turns in the air");
+sword("catch", "hit", "body", "the jaws close on the grip");
+sword("guard", "weapon", "body", "the blade is set level as a guard");
+sword("parry", "hit", "world", "a blow is turned in time");
+sword("clash", "hit", "world", "two swords meet (EVENT_CLASH)");
+sword("hit/flesh", "hit", "world", "the blade cuts flesh, over the material's impact");
+sword("grunt", "vocal", "body", "the wielder strains with its jaws shut on the grip");
 
 // ---- Building. Shared family core:structure, by tier (the material without its `mat_`).
 cue("place/{tier}", "structure", "build", "world", "fire", "a structure row appears in an empty slot", { falls: ["{owner}/place", "core:structure/place/{tier}"] });
