@@ -81,3 +81,32 @@ test("a body struck turns away from the blow at once, a heavy one less, and sett
   expect(springs.active(2)).toBe(false);
   solve(HUMAN, pose, solved);
 });
+
+test("a creature's blow is told by the way it went, and the blow that kills is told too", () => {
+  const h = new Harness({}, 3, 60, { dev: true, wild: false, map: writeMap(flatMap(4)) });
+  try {
+    const ada = h.join("ada");
+    h.run(800);
+    const ents = h.world.ents, a = h.client(ada)!.ent, combat = h.host.combat, records = h.host.records;
+    ents.setPosition(a, 100, 0, 100);
+    h.world.history.discontinuity(a);
+    const rex = records.byPid.get(ents.pid[h.host.spawnCreature("core:rex", 100, 90, 1)]!)!, chop = h.reg.wield[rex.kind]!.def.primary;
+    const e = h.host.spawnCreature("core:trike", 100, 110, 1);
+    h.run(600);
+    // A ray cast to the east first: what it leaves must not be taken for the blow's way.
+    combat.castBodies(a, 100, 1.5, 100, 1, 0, 0, 30);
+    // A blade's sweep going north into the trike, as the contacts test it and then land it.
+    const sweep = (damage: number): void => {
+      ada.impacts.length = 0;
+      const x = ents.x[e]!, z = ents.z[e]!, met = combat.creatureTest(e, [x, 1.3, z - 4], [x, 1.3, z - 1], 0.5);
+      expect(met).not.toBeNull();
+      combat.creatureContact(rex, e, chop, undefined, [x, 1.3, z - 1], met!.zone, 1, false, damage);
+      h.run(200);
+    };
+    sweep(chop.damage);
+    expect(ada.impacts.filter((im) => im.id === e).map((im) => [im.dz > 0.9, im.kind, im.x !== undefined])).toEqual([[true, IMPACT_MELEE, true]]);
+    sweep(1e9);
+    expect(combat.last.killed).toBe(true);
+    expect(ada.impacts.filter((im) => im.id === e).map((im) => [im.dz > 0.9, im.x !== undefined])).toEqual([[true, true]]);
+  } finally { h.host.shutdown(); }
+});

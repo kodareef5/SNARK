@@ -314,9 +314,10 @@ export class WieldShow implements WieldHeard {
     const scene = f.scene, details = scene.details, effects = this.thrown(scene), look = arcLook(scene.assets.tier);
     const seed = (Math.imul(Math.round(t.x * 64), 0x9e3779b1) ^ Math.imul(Math.round(t.z * 64), 0x85ebca6b) ^ Math.round(f.sceneMs)) >>> 0;
     if (this.arcs.on) {
-      if (effects[FLASH]! >= 0) details.burst(effects[FLASH]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 1.2, 1);
-      if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 2.2, Math.round(8 * look.sparks));
-      if (effects[RING]! >= 0) details.burst(effects[RING]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed + 1, 1.8, Math.round(10 * look.sparks));
+      this.arcs.cut(t.x, t.y, t.z, t.wx, t.wy, t.wz, f.sceneMs);
+      if (effects[FLASH]! >= 0) details.burst(effects[FLASH]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 1, 1);
+      if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed, 2.8, Math.round(8 * look.sparks));
+      if (effects[RING]! >= 0) details.burst(effects[RING]!, t.x, t.y, t.z, t.wx, t.wy, t.wz, seed + 1, 2.6, Math.round(10 * look.sparks));
     }
     WIELD.impacts?.melee(0, t.x, t.y, t.z, t.wx, t.wy, t.wz, f.sceneMs, own, cut?.feel.weight ?? 2.2);
     this.moments.push({ move: "hit", x: t.x, y: t.y, z: t.z });
@@ -406,9 +407,9 @@ export class WieldShow implements WieldHeard {
     this.arcs.scar(x, y, z, dx, dz, f.now);
     const details = scene.details, effects = this.thrown(scene), look = arcLook(f.tier);
     const seed = (Math.imul(Math.round(x * 64), 0x9e3779b1) ^ Math.imul(Math.round(z * 64), 0x85ebca6b) ^ Math.round(f.now)) >>> 0;
-    if (effects[DUST]! >= 0 && look.dust > 0) details.burst(effects[DUST]!, x, y + 0.05, z, 0, 1, 0, seed, 3, look.dust);
+    if (effects[DUST]! >= 0 && look.dust > 0) details.burst(effects[DUST]!, x, y + 0.05, z, 0, 1, 0, seed, 4, look.dust);
     if (effects[FLASH]! >= 0) details.burst(effects[FLASH]!, tx, y + 0.5, tz, 0, 1, 0, seed, 1.5, 1);
-    if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, tx, y + 0.3, tz, dx * 0.5, 0.86, dz * 0.5, seed, 2, Math.round(7 * look.sparks));
+    if (effects[SPARKS]! >= 0) details.burst(effects[SPARKS]!, tx, y + 0.3, tz, dx * 0.5, 0.86, dz * 0.5, seed, 2.6, Math.round(8 * look.sparks));
     if (!swing.own && swing.far < SHAKES) scene.fx?.blasts.shake.add(cut.feel.shakeGround * (1 - swing.far / SHAKES) ** 2, this.nowMs);
   }
 }
