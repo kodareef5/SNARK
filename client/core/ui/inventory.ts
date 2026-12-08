@@ -538,7 +538,8 @@ export class InventoryScreen implements Screen {
     const sw = stacked ? mw : mw - bw - cw - (bw ? 4 : 0) - (cw ? 4 : 0);
     const search = f.add(searchKey, K_INPUT, mx, ty, sw, ctl, S_INPUT);
     search.text = own ? this.bagQuery : this.boxQuery;
-    search.label = own ? "Search the bag" : "Search the box";
+    search.label = own ? (this.touch ? "Search the bag" : "Search the bag  ( / )") : "Search the box";
+    search.panelClass = "panel-search";
     search.interactive = true;
     search.focus = this.editing === searchKey;
     let rx = stacked ? mx : mx + sw + 4;
