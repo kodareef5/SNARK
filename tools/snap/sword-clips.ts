@@ -8,6 +8,7 @@
 //   --views side,front,top   the views of a strip, top to bottom
 //   --pack FILE     read the clips from another pack than the Rex's own
 //   --out DIR       where the pictures go (var/greatsword-pass2/clips)
+//   --play string   the game's own pose through a script of buttons, in place of the clips: string, held, toss, guard, sweep
 //
 // The Rex is posed as the game will pose it: the clip, the jaw clamp, the sweep's lean, then the sword from wieldIn.
 // The blade's cutting edge is yellow. The Rex's left limbs are red and its right ones blue. The green box is the rider.
@@ -17,14 +18,23 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GLINT_TICKS, REX_SWEEP, REX_SWORD, type RexSwordClip } from "../../content/creatures/rex-sword.ts";
 import { Pose } from "../../shared/anim/clip.ts";
-import { speciesAnim } from "../../shared/anim/creature.ts";
+import { creaturePose, speciesAnim } from "../../shared/anim/creature.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
-import { Solved, boneToModel } from "../../shared/anim/skeleton.ts";
-import { leanWeight, wieldIn, wieldPose, type Lean, type SwordTiming } from "../../shared/anim/wielded.ts";
+import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
+import { leanWeight, playing, wieldIn, wieldNow, wieldPose, type Lean, type SwordTiming } from "../../shared/anim/wielded.ts";
+import type { WieldMoves } from "../../shared/content/defs.ts";
+import { TICK_DT } from "../../shared/coords.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, Body, STAMINA_UNITS } from "../../shared/sim/character.ts";
+import { HOLD_WIELD, stepCreature } from "../../shared/sim/creature-actions.ts";
 import { heldOf } from "../../shared/sim/heavy.ts";
-import { coreRegistry } from "../../tests/fixtures/world.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { POWER_STEP, wieldBits } from "../../shared/sim/wield.ts";
+import "../../shared/sim/wield-late.ts";
+import { movesRegistry } from "../../tests/fixtures/sword-moves.ts";
+import { coreRegistry, flatWorld } from "../../tests/fixtures/world.ts";
 import { unpackMeshes } from "../pack/write.ts";
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyphPixel } from "./font.ts";
 import { encodePng } from "./png.ts";
@@ -168,6 +178,11 @@ function frameOf(name: RexSwordClip, side: string, tick: number, lean: Lean | nu
   if (!clip) throw new Error(`the pack has no clip ${name}_${side}`);
   wieldPose(anim, clip, tick, lean, leanWeight(t, tick), pose, solved);
   wieldIn(solved, held, side === "l" ? 0 : 1, t.regrip ?? null, tick, m);
+  return drawn(tick);
+}
+
+/** The Rex as `solved` has it, its sword as `m` has it, and its rider, labelled `tick`. */
+function drawn(tick: number): Frame {
   const points: number[] = [], colours: Rgb[] = [];
   const rest = rig.rest, pos = rexLod.positions, bones = rexLod.bones!;
   const skinned = new Float32Array(pos.length);
@@ -389,7 +404,77 @@ function contactSheet(): void {
   console.log(join(outDir, "contact-sheet.png"));
 }
 
+// --play: the game's own pose, not a clip alone. A Rex whose wield has moves (tests/fixtures/sword-moves.ts) is stepped
+// by a script of buttons, and each tick it is posed by creaturePose from its act and its wield word, as a server and a
+// client pose it, with its sword from wieldNow.
+
+const ACTS: Record<number, string> = { [ACT_NONE]: "rest", [ACT_SWING]: "cut", [ACT_DRAW]: "wind", [ACT_RELOAD]: "sweep", [ACT_EQUIP]: "toss", [ACT_HOLD]: "guard", [ACT_COOL]: "recover" };
+/** The buttons down on a tick of each script, from the body before its step. */
+const SCRIPTS: Record<string, (b: Body, tick: number, moves: WieldMoves) => number> = {
+  // The string chained in time: a press to start, then one in each cut's window.
+  string: (b, tick, moves) => (tick === 0 || (b.act === ACT_SWING && b.actTicks === moves.string[(b.creaturePower & POWER_STEP) - 1]?.timing.press?.[0]) ? BTN_PRIMARY : 0),
+  // The string with the button held: each cut runs its whole clip.
+  held: (b) => (b.act === ACT_SWING && (b.creaturePower & POWER_STEP) === 3 ? 0 : BTN_PRIMARY),
+  toss: (_b, tick) => (tick === 0 ? BTN_RELOAD : 0),
+  guard: (_b, tick) => (tick < 30 ? BTN_CROUCH : 0),
+  // Let go on the first glint.
+  sweep: (_b, tick) => (tick < REX_SWORD.sword_wind.frames + REX_SWORD.sword_wound.glints[0] + 2 ? BTN_SECONDARY : 0),
+};
+
+function play(script: string): void {
+  const keys = SCRIPTS[script];
+  if (!keys) throw new Error(`there is no script ${script}: ${Object.keys(SCRIPTS).join(", ")}`);
+  const moved = movesRegistry(), wielded = speciesAnim(moved, kind, rig), actions = moved.wield[kind]!.actions, grip = heldOf(wielded, moved.wield[kind]!.def)!;
+  const world = flatWorld(), b = new Body(), st = new AnimState(), start = 1000, tipAt = facet.blade!.to;
+  const frames: Frame[] = [], marks: (Rgb | null)[] = [], labels: string[] = [], tips: number[][] = [];
+  b.x = b.z = 64;
+  b.grounded = st.grounded = true;
+  b.staminaMax = 400;
+  b.stamina = 400 * STAMINA_UNITS;
+  let before = 0, acted = false, rested = 0;
+  for (let tick = 0; tick < 400 && rested < 6; tick++) {
+    const buttons = acted && b.act === ACT_NONE ? 0 : keys(b, tick, actions.wield!);
+    stepCreature(world, b, 0, 0, 0, 0, buttons, buttons & ~before, moved.tamedMove[kind]!, actions, TICK_DT);
+    before = buttons;
+    acted ||= b.act !== ACT_NONE;
+    if (acted && b.act === ACT_NONE) rested++;
+    st.setAction(b.act, HOLD_WIELD, start + tick - b.actTicks);
+    st.pitch = wieldBits(b.creatureSide, b.creaturePower);
+    creaturePose(wielded, st, start + tick, pose);
+    solve(rig, pose, solved);
+    wieldNow(wielded, st, start + tick, solved, grip, m);
+    tips.push([m[0]! + m[9]! * tipAt, m[1]! + m[10]! * tipAt, m[2]! + m[11]! * tipAt]);
+    const p = playing(wielded, st, start + tick), t = p.move && "timing" in p.move ? p.move.timing : null;
+    const hit = !!t && b.act !== ACT_DRAW && inHit(t, p.frame), air = !!p.flight && p.s > p.flight.from && p.s < p.flight.to;
+    if (range ? tick < range[0]! || tick > (range[1] ?? range[0]!) : !(tick % every === 0 || hit || air || b.actTicks === 0)) continue;
+    frames.push(drawn(tick));
+    marks.push(hit ? HIT : air ? FLIGHT : null);
+    labels.push(`${tick} ${ACTS[b.act]}${b.act === ACT_SWING ? b.creaturePower & POWER_STEP : ""} ${b.actTicks}${b.creatureSide ? "r" : "l"}`);
+  }
+  const views = viewNames.map((n) => new View(VIEWS[n]!.around, VIEWS[n]!.above)), rows = Math.ceil(frames.length / COLUMNS);
+  for (const view of views) view.fit(frames, CELL.width * SMOOTH, CELL.height * SMOOTH);
+  const sheet = new Canvas(PAD * 2 + COLUMNS * (CELL.width + PAD) - PAD, PAD * 2 + LABEL * 2 + rows * views.length * (CELL.height + PAD));
+  sheet.text(`${script}, as the game poses it: tick, act and cut, ticks into the act, the blade's side. Red: its blow lands. Blue: the sword is out of the jaws.`, PAD, PAD, INK, 2);
+  frames.forEach((f, i) => {
+    // The tip's path over the blow so far.
+    const trail = marks[i] === HIT ? tips.slice(Math.max(0, f.tick - 6), f.tick + 1) : [];
+    views.forEach((view, k) => {
+      const x = PAD + (i % COLUMNS) * (CELL.width + PAD), y = PAD + LABEL * 2 + (Math.floor(i / COLUMNS) * views.length + k) * (CELL.height + PAD);
+      sheet.shrink(drawCell(f, view, CELL.width * SMOOTH, CELL.height * SMOOTH, trail), x, y);
+      if (marks[i]) sheet.frame(x, y, CELL.width, CELL.height, marks[i]!, 3);
+      if (k === 0) sheet.text(labels[i]!, x + 6, y + 6, marks[i] ?? INK, 2);
+    });
+  });
+  const file = join(outDir, `play_${script}${range ? `_${range.join("-")}` : ""}.png`);
+  sheet.save(file);
+  console.log(file);
+}
+
 mkdirSync(outDir, { recursive: true });
+if (value("play")) {
+  play(value("play")!);
+  process.exit(0);
+}
 const wanted = names.length > 0 ? names : (Object.keys(REX_SWORD) as RexSwordClip[]);
 for (const name of wanted) {
   for (const side of sides) {
