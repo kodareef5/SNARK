@@ -9,12 +9,12 @@ const regrip = (from: number, to: number): Flight => ({ from, to, turns: 1, lift
 
 export const REX_SWORD = {
   sword_idle: { frames: 84, loop: true },
-  sword_slice_1: { frames: 40, crosses: true, hit: [9, 13], press: [14, 21], join: 22, regrip: regrip(16, 22), glints: [7] },
+  sword_slice_1: { frames: 40, crosses: true, hit: [9, 12], press: [14, 21], join: 22, regrip: regrip(16, 22), glints: [7] },
   sword_slice_2: { frames: 36, crosses: true, hit: [5, 8], press: [9, 17], join: 18, regrip: regrip(11, 17) },
-  sword_finish: { frames: 56, crosses: true, hit: [16, 20], regrip: regrip(27, 34), glints: [12] },
+  sword_finish: { frames: 56, crosses: true, hit: [18, 20], regrip: regrip(27, 34), glints: [12] },
   sword_wind: { frames: 18, lean: { in: [4, 14] } },
   sword_wound: { frames: 30, loop: true, lean: {}, glints: [12], glintEvery: 40 },
-  sword_sweep: { frames: 54, crosses: true, hit: [4, 27], regrip: regrip(32, 39), lean: { out: [32, 44] } },
+  sword_sweep: { frames: 54, crosses: true, hit: [5, 25], regrip: regrip(32, 39), lean: { out: [32, 44] } },
   sword_toss: { frames: 30, crosses: true, regrip: { from: 9, to: 22, turns: 3, lift: 2.4, ahead: 3 } },
   sword_guard: { frames: 30, loop: true },
   sword_parry: { frames: 20 },
@@ -27,7 +27,7 @@ export type RexSwordClip = keyof typeof REX_SWORD;
 /** A glint lasts this many ticks. */
 export const GLINT_TICKS = 6;
 /** The tick of the sweep its crescent leaves on. */
-export const CRESCENT_TICK = 23;
+export const CRESCENT_TICK = 24;
 /** The ticks of the sweep's whole turn about the Rex. After it the blade passes across the front once more. */
 export const SWEEP_TURN = [4, 21] as const;
 

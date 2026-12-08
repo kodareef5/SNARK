@@ -59,7 +59,7 @@ const SAYS: Record<RexSwordClip, string> = {
   sword_toss: "The toss: three half turns in the air, caught blade out the other side",
   sword_guard: "The guard, a loop",
   sword_parry: "The parry, from the guard and back to it",
-  sword_recoil: "The recoil from a clash: the blade knocked back, a step back, then rest",
+  sword_recoil: "The recoil from a clash, from the rest pose: the blade thrown up and back, a step back, then rest",
   sword_stagger: "The stagger: the head thrown back, a foot slips, low and off balance, then up",
 };
 

@@ -10,7 +10,7 @@ import { GEAR_WORN } from "../../shared/sim/entities.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { BONE_FLOATS, type FramePacket } from "../../client/core/render/packet.ts";
 import { writeBones } from "../../client/core/render/characters.ts";
-import { Pose } from "../../shared/anim/clip.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { creaturePose, speciesAnim } from "../../shared/anim/creature.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
@@ -283,15 +283,43 @@ test("a tossed sword's place is defined each tick and joins the jaws at both end
 test("the sweep passes at its three heights with the blade level and off the ground", () => {
   for (const height of ["low", "middle", "high"] as const) {
     const s = play.sweep("l", height, SWEEP_TURN), grip = REX_SWEEP[height].grip;
-    // Through the whole turn the grip is within 0.2 m of its height. The pass across the front that follows sags a little.
+    // Through the whole blow the grip is within 0.2 m of its height: the turn, and the pass across the front after it.
     expect([height, s.turnLow > grip - 0.2, s.turnHigh < grip + 0.2]).toEqual([height, true, true]);
-    expect([height, s.blowLow > grip - 0.45, s.blowHigh < grip + 0.2]).toEqual([height, true, true]);
+    expect([height, s.blowLow > grip - 0.2, s.blowHigh < grip + 0.2]).toEqual([height, true, true]);
     expect(s.slope).toBeLessThan(3);
     expect(s.lowest).toBeGreaterThan(0.5);
     // The lean leaves the feet where they were, and the jaw turned as the clip has it.
     expect(s.feet).toBeLessThan(0.001);
     expect(s.jawTurn).toBeLessThan(0.001);
   }
+});
+
+test("the first slice's sword stays out of the Rex's own head while it is out of the jaws", () => {
+  expect(play.headCuts("sword_slice_1", "l")).toEqual([]);
+});
+
+test("the first slice's blow is on a moving blade, which stops the tick after", () => {
+  const [from, to] = REX_SWORD.sword_slice_1.hit;
+  // Metres the tip moves a tick: little while it is coiled, 2 m or more through the blow, then held.
+  expect(play.tipStep("sword_slice_1", "l", from - 1)).toBeLessThan(1);
+  for (let tick = from; tick <= to; tick++) expect(play.tipStep("sword_slice_1", "l", tick)).toBeGreaterThan(2);
+  expect(play.tipStep("sword_slice_1", "l", to + 1)).toBeLessThan(0.5);
+});
+
+test("the first slice starts on the rest pose and ends on the other side's", () => {
+  expect(play.startGap("sword_slice_1", "l")).toBeLessThan(0.01);
+  expect(play.endGap("sword_slice_1", "l")).toBeLessThan(0.01);
+});
+
+test("the Rex's turn on the spot ends in the pose it starts in", () => {
+  const rig = play.rig, clip = rig.clips.get("turn")!, first = new Solved(rig.bones), last = new Solved(rig.bones), pose = new Pose(rig.bones);
+  sampleClip(clip, 0, pose);
+  solve(rig, pose, first);
+  sampleClip(clip, clip.frames - 1, pose);
+  solve(rig, pose, last);
+  let far = 0;
+  for (let i = 0; i < first.pos.length; i++) far = Math.max(far, Math.abs(first.pos[i]! - last.pos[i]!));
+  expect(far).toBeLessThan(0.001);
 });
 
 test("the Rex's sweep keeps the sword 2.5 m off its rider at every height", () => {

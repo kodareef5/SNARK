@@ -127,7 +127,7 @@ test("the server's blade is where wieldIn has it through each cut and its re-gri
     }
   });
   // Every cut was watched through its blow and its flight, from both sides, and two of them joined in time.
-  expect(seen.hit.every((n) => n >= 3)).toBe(true);
+  expect(seen.hit.every((n) => n >= 2)).toBe(true);
   expect(seen.air.every((n) => n >= 2)).toBe(true);
   expect([[...seen.sides].sort(), seen.joins]).toEqual([[LEFT, RIGHT], 2]);
 });
