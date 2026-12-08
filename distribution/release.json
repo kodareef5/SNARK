@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "0ce500af897b1dab",
+    "id": "0c915800c7071fd6",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -68,6 +68,7 @@
       {"name": "core-items-field-supplies", "file": "core-items-field-supplies.4229526ca768.tar.zst", "bytes": 6458306, "sha256": "4229526ca768f5c562cd6034b55b29f3984f6b0493b595c15ce0664b53c62acd"},
       {"name": "core-items-food", "file": "core-items-food.533eaa787ce0.tar.zst", "bytes": 4554649, "sha256": "533eaa787ce07894ef1976a816b7c87ecdc7074a1db8430de3154f263800374a"},
       {"name": "core-items-frond-glider", "file": "core-items-frond-glider.0bf8f2a357f9.tar.zst", "bytes": 90313, "sha256": "0bf8f2a357f92691e34957703356e4f4e17fd6ee7c0b5a7a5f9151fbec2383cd"},
+      {"name": "core-items-greatsword", "file": "core-items-greatsword.ab80e6d74461.tar.zst", "bytes": 9505726, "sha256": "ab80e6d744619ca2991c7759105a387ef72aa9ee16849198468b1868cfbc4392"},
       {"name": "core-items-hand-tools", "file": "core-items-hand-tools.70fdc0e85d51.tar.zst", "bytes": 2522617, "sha256": "70fdc0e85d5122789421d20e4899a9d0b8c8530c0403d22a4a11d29a64d6f867"},
       {"name": "core-items-instruments", "file": "core-items-instruments.bf09a5ee5fc2.tar.zst", "bytes": 12917904, "sha256": "bf09a5ee5fc213346fb726ed3f16ebc7ebafd5ef28f475b394abddb0a63f5438"},
       {"name": "core-items-later-weapons", "file": "core-items-later-weapons.e1557613ebbf.tar.zst", "bytes": 489250, "sha256": "e1557613ebbf09d21c0c50183e1f02007b30b5276568093515a3b29349919448"},
