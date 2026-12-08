@@ -11,7 +11,7 @@ import type { CreatureAnim } from "../../../../shared/anim/creature.ts";
 import { boneToModel } from "../../../../shared/anim/skeleton.ts";
 import { PI, detAtan2, detCos, detSin } from "../../../../shared/math/scalar.ts";
 import { HOLD_WIELD } from "../../../../shared/sim/creature-actions.ts";
-import { dragRest, dragSocket, groundPitch, heavyFrame, heldIn, heldOf, heldWorld } from "../../../../shared/sim/heavy.ts";
+import { dragRest, dragSocket, groundPitch, heavyFrame, heldIn, heldOf, heldWorld, pitched } from "../../../../shared/sim/heavy.ts";
 import type { Assets } from "../../assets/assets.ts";
 import type { Characters } from "../characters.ts";
 import { BONE_FLOATS, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
@@ -54,6 +54,17 @@ export class HeavyPass implements Pass {
   drawn = 0;
   lifted = 0;
   dragged = 0;
+  /** For a test: the last one drawn in a creature's jaws or mouth, as `held` has it. */
+  readonly last = new Float64Array(12);
+  /**
+   * For a test, frames counted since it was made, each a way a held one can jump: drawn from a holder's pose worked out
+   * on an earlier frame (`stale`); in a creature's jaws, yet drawn where the server has it (`fellBack`); dragged, its held
+   * end out of the jaws after it had closed on them (`slid`); lying or dragged at the wire's coarse pitch (`coarse`).
+   */
+  readonly stats = { stale: 0, fellBack: 0, slid: 0, coarse: 0 };
+  /** By dragged one, the frame it was last drawn in a mouth it has closed on. */
+  private readonly closed = new Map<number, number>();
+  private frames = 0;
 
   constructor(reg: Registry, assets: Assets, characters: Characters) {
     this.reg = reg;
@@ -83,6 +94,8 @@ export class HeavyPass implements Pass {
     this.dragged = 0;
     const r = f.remote;
     if (!r) return;
+    const now = ++this.frames;
+    for (const id of this.closed.keys()) if (this.closed.get(id)! < now - 1) this.closed.delete(id);
     const p = f.packet, cam = f.cam, fr = this.frame, rows = this.rows;
     for (let i = 0; i < r.count; i++) {
       const item = this.items[r.kind[i]!]!;
@@ -96,6 +109,7 @@ export class HeavyPass implements Pass {
       const dragged = !held && this.draggedAt(f, i, item, facet);
       if (held || dragged) {
         const m = this.held;
+        this.last.set(m);
         fr.set(m.subarray(3, 12));
         x = m[0]! - cam.x;
         y = m[1]! - cam.y;
@@ -104,6 +118,8 @@ export class HeavyPass implements Pass {
         r.pose(this.st, i);
         const yaw = r.yaw[i]!;
         const pitch = groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, yaw, this.st.pitch * STEP, to, radius, STEP);
+        if (this.inJaws(f, i)) this.stats.fellBack++;
+        else if (pitched.coarse) this.stats.coarse++;
         heavyFrame(yaw, pitch, fr);
         x = r.x[i]! - cam.x;
         y = r.y[i]! - cam.y;
@@ -175,9 +191,17 @@ export class HeavyPass implements Pass {
     const solved = h ? this.characters.drawnPlace(holder, kind, this.place) : null;
     if (!h || !solved) return false;
     const at = this.place;
+    if (this.characters.drawnAge(holder) > 0) this.stats.stale++;
     heldIn(solved, h, this.held);
     heldWorld(this.held, at[4]!, at[0]!, at[1]!, at[2]!, at[3]!, this.held);
     return true;
+  }
+
+  /** Whether remote body `i` is held by a creature's jaws or mouth, or by a holder the frame does not have. */
+  private inJaws(f: Frame, i: number): boolean {
+    const r = f.remote!;
+    if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
+    return !this.kindOf(f, r.seat[i]! - 1) || this.characters.creature(kindHold[0]!) !== null;
   }
 
   /** The kind and hold of entity `id`, the own body's or a remote body's, into kindHold; false where it is not in the frame. */
@@ -211,6 +235,7 @@ export class HeavyPass implements Pass {
     const socket = anim ? dragSocket(anim, this.reg, kind, item) : null;
     const solved = anim && socket ? this.characters.drawnPlace(holder, kind, this.place) : null;
     if (!anim || !socket || !solved) return false;
+    if (this.characters.drawnAge(holder) > 0) this.stats.stale++;
     // The jaws as drawn, and as the server holds them at rest, both in the world.
     const jaws = this.jaws, rest = this.rest;
     boneToModel(solved, socket.bone, socket.x, socket.y, socket.z, jaws);
@@ -219,7 +244,9 @@ export class HeavyPass implements Pass {
     // Where the server has it: its frame, the mouth point nearest the jaws at rest, and its tip.
     const { to, radius } = facet.capsule, fr = this.frame;
     r.pose(this.st, i);
-    heavyFrame(r.yaw[i]!, groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, r.yaw[i]!, this.st.pitch * STEP, to, radius, STEP), fr);
+    const pitch = groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, r.yaw[i]!, this.st.pitch * STEP, to, radius, STEP);
+    if (pitched.coarse) this.stats.coarse++;
+    heavyFrame(r.yaw[i]!, pitch, fr);
     let best = 0, near = Infinity, px = 0, py = 0, pz = 0;
     for (let k = 0; k < facet.mouth.length; k++) {
       const [ox, oy, oz] = facet.mouth[k]!;
@@ -235,6 +262,9 @@ export class HeavyPass implements Pass {
     }
     // Closed on the jaws it is in the drawn jaws; on its way there, where the server has it.
     const w = Math.max(0, Math.min(1, (near - JAWS_NEAR) / (JAWS_FAR - JAWS_NEAR))), k = w * w * (3 - 2 * w);
+    const was = this.closed.has(r.id[i]!);
+    if (was || k === 0) this.closed.set(r.id[i]!, this.frames);
+    if (was && k > 0) this.stats.slid++;
     const hx = jaws[0]! + (px - jaws[0]!) * k, hy = jaws[1]! + (py - jaws[1]!) * k, hz = jaws[2]! + (pz - jaws[2]!) * k;
     // From there along the ground toward the server's tip, at the tip's height, its length off.
     const point = facet.mouth[best]!, length = to - point[2];

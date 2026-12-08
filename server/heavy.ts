@@ -28,7 +28,7 @@ import { MF_NO_SPRINT, MODE_WALK } from "../shared/sim/character.ts";
 import { HOLD_WIELD } from "../shared/sim/creature-actions.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
+import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { LooseBody } from "../shared/sim/loose.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -105,6 +105,8 @@ interface Hold {
   readonly at: readonly [number, number, number];
   /** A mouth's drag: the side of its body the blade trails on, 1 its left and -1 its right. 0 for a hand's. */
   readonly side: number;
+  /** A mouth's drag: the least angle out its blade might trail at a tick ago (besideWay), or -1 before its first. */
+  least: number;
   /** The dragger where it stood a tick ago, and a mouth's turned jaws (Heavy.jawAt) where they were. */
   x: number;
   y: number;
@@ -131,8 +133,12 @@ interface Falling {
 
 export class Heavy {
   readonly ctx: HeavyContext;
-  /** Taken, lifted of those, laid down, let go because something was in the way, and falls come to rest. */
-  readonly stats = { taken: 0, lifted: 0, laid: 0, snagged: 0, rested: 0 };
+  /**
+   * Taken, lifted of those, laid down, let go because something was in the way, and falls come to rest. Then ticks of a
+   * mouth's drag: on which the least angle the blade may trail at jumped by more than a tick swings it, and on which the
+   * blade was further than that from where it may trail.
+   */
+  readonly stats = { taken: 0, lifted: 0, laid: 0, snagged: 0, rested: 0, sideFlips: 0, swingCapped: 0 };
   /** By the held thing's entity; a drag by the session that holds it, and a lift by its creature's record. */
   private readonly holds = new Map<number, Hold>();
   private readonly of = new Map<Client, Hold>();
@@ -359,6 +365,7 @@ export class Heavy {
       item,
       at: point,
       side,
+      least: -1,
       x: ents.x[body]!,
       y: ents.y[body]!,
       z: ents.z[body]!,
@@ -461,7 +468,7 @@ export class Heavy {
     if (!this.restOf(ents.kind[body]!)) return RESULT_DENIED;
     const hold: Hold = {
       how: HOW_LIFT, c, body, gen: ents.gen[body]!, by: by.pid, mounted: true,
-      e, egen: ents.gen[e]!, pid: ents.pid[e]!, item, at: [0, 0, 0], side: 0,
+      e, egen: ents.gen[e]!, pid: ents.pid[e]!, item, at: [0, 0, 0], side: 0, least: -1,
       x: ents.x[body]!, y: ents.y[body]!, z: ents.z[body]!, jx: 0, jy: 0, jz: 0, gx: 0, gy: 0, gz: 0, tx: 0, ty: 0, tz: 0,
     };
     this.holds.set(e, hold);
@@ -634,6 +641,9 @@ export class Heavy {
       besideWay(dx, dz, towed, flat, ents.x[body]!, ents.y[body]!, ents.z[body]!, (ents.yaw[body]! / 65536) * TAU, hold.side, this.bodyOf(kind), this.size(body), r + SIDE_PAD * world.reg.bodyRadius[kind]! * this.size(body), Math.min(move, most), way);
       dx = way[0]!;
       dz = way[1]!;
+      if (hold.least >= 0 && Math.abs(beside.least - hold.least) > SIDE_SWING) this.stats.sideFlips++;
+      if (beside.capped) this.stats.swingCapped++;
+      hold.least = beside.least;
     }
     const length = facet.capsule.to - hold.at[2];
     // Twice: where the tip lands sets its height, and its height how far out it lands.

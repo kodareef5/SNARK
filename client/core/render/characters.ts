@@ -1046,6 +1046,12 @@ export class Characters {
     return g.shown;
   }
 
+  /** Frames since the pose creature `id` is drawn in was worked out: 0 for this frame's, -1 for a stand-in's or none. */
+  drawnAge(id: number): number {
+    const g = this.gaits.get(id);
+    return g && g.shown === g.solved ? this.frame - g.posedAt : -1;
+  }
+
   /** The side creature `id` was drawn dragging a heavy thing on this frame, as drawnPlace has it; 0 for none or a stand-in. */
   drawnDrag(id: number): number {
     const g = this.gaits.get(id);
