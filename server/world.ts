@@ -96,7 +96,7 @@ export interface WorldOptions {
 /** `entityMax` is the most entities the world may hold. Its store starts at `entityStart`, or at the limit if that is less. */
 export function createWorld(reg: Registry, dims: MapDims, hf: Heightfield, mapId: string, mapHash: number, spawn: ServerWorld["spawn"], entityMax: number, spawns?: ServerWorld["spawns"], nodeSource?: NodeSource, zones: ServerWorld["zones"] = [], entityStart = ENTITY_START): ServerWorld {
   const nodeField = nodeSource ? new NodeField(dims, reg, nodeSource) : null;
-  const ents = new EntityStore(dims, Math.min(entityStart, entityMax), entityMax, reg.vehicle, reg.move.map(carriageRate), reg.move.map(p => !!p?.aquatic));
+  const ents = new EntityStore(dims, Math.min(entityStart, entityMax), entityMax, reg.vehicle, reg.move.map(carriageRate), reg.move.map(p => !!p?.aquatic), reg.wield.map(w => !!w?.actions.wield));
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   structs.fullHp = reg.maxHp;
   const trust = new Trust();

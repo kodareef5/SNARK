@@ -12,6 +12,7 @@
 // The Rex is posed as the game will pose it: the clip, the jaw clamp, the sweep's lean, then the sword from wieldIn.
 // The blade's cutting edge is yellow. The Rex's left limbs are red and its right ones blue. The green box is the rider.
 // A red frame is a tick the blow lands on, a blue one a tick the sword is out of the jaws. Parts under the ground are magenta.
+// tools/snap/sword-films.ts makes films of the same drawing.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,20 +30,20 @@ import { unpackMeshes } from "../pack/write.ts";
 import { GLYPH_HEIGHT, GLYPH_WIDTH, glyphPixel } from "./font.ts";
 import { encodePng } from "./png.ts";
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 const REX_PACK = "assets/source/core/creatures/rex/rex.snpk";
 const SWORD_PACK = "assets/source/core/items/greatsword/greatsword.snpk";
 /** The level of each mesh that is drawn: coarse enough to draw fast, fine enough to read. */
 const REX_LEVEL = 3, SWORD_LEVEL = 2;
-const PAPER: Rgb = [232, 235, 240], GROUND: Rgb = [206, 211, 219], GRID: Rgb = [184, 191, 203], SHADE: Rgb = [170, 177, 190];
-const INK: Rgb = [28, 32, 38], HIT: Rgb = [214, 40, 40], FLIGHT: Rgb = [40, 110, 220], UNDER: Rgb = [230, 40, 200], TRAIL: Rgb = [0, 170, 220];
+export const PAPER: Rgb = [232, 235, 240], GROUND: Rgb = [206, 211, 219], GRID: Rgb = [184, 191, 203], SHADE: Rgb = [170, 177, 190];
+export const INK: Rgb = [28, 32, 38], HIT: Rgb = [214, 40, 40], FLIGHT: Rgb = [40, 110, 220], UNDER: Rgb = [230, 40, 200], TRAIL: Rgb = [0, 170, 220];
 const CLAY: Rgb = [182, 160, 140], LEFT: Rgb = [200, 128, 112], RIGHT: Rgb = [124, 148, 190], RIDER: Rgb = [60, 160, 90];
 const EDGE: Rgb = [250, 214, 80], STEEL: Rgb = [112, 128, 156], HILT: Rgb = [70, 62, 60];
 /** Each cell is drawn this many times larger and shrunk. */
-const SMOOTH = 2;
+export const SMOOTH = 2;
 
 const args = process.argv.slice(2);
-const value = (name: string): string | undefined => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined);
+export const value = (name: string): string | undefined => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined);
 const names = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--")) as RexSwordClip[];
 const outDir = value("out") ?? "var/greatsword-pass2/clips";
 const sides = value("side") ? [value("side")!] : ["l", "r"];
@@ -51,7 +52,7 @@ const range = value("ticks")?.split("-").map(Number);
 const viewNames = (value("views") ?? "side,front").split(",");
 
 // A view looks at the Rex from `around` degrees (0 is from its front, 90 from its left) and `above` degrees.
-const VIEWS: Record<string, { around: number; above: number }> = { side: { around: 90, above: 0 }, front: { around: 35, above: 18 }, top: { around: 180, above: 89.9 }, back: { around: 150, above: 25 } };
+export const VIEWS: Record<string, { around: number; above: number }> = { side: { around: 90, above: 0 }, front: { around: 35, above: 18 }, top: { around: 180, above: 89.9 }, back: { around: 150, above: 25 } };
 
 const reg = coreRegistry(), kind = reg.index.get("core:rex")!, wield = reg.wield[kind]!;
 const rexPack = parsePack(new Uint8Array(readFileSync(REX_PACK)));
@@ -64,7 +65,7 @@ const swordLod = unpackMeshes(parsePack(new Uint8Array(readFileSync(SWORD_PACK))
 const seat = rig.sockets.get("seat")!;
 const boneColour: Rgb[] = rig.names.map((n) => (/_l$/.test(n) ? LEFT : /_r$/.test(n) ? RIGHT : CLAY));
 
-class Canvas {
+export class Canvas {
   readonly width: number;
   readonly height: number;
   readonly pixels: Uint8ClampedArray;
@@ -152,7 +153,7 @@ class Canvas {
 }
 
 /** One frame's triangles in model space: nine numbers a triangle, and its colour. */
-interface Frame {
+export interface Frame {
   tick: number;
   points: Float32Array;
   colours: Rgb[];
@@ -163,7 +164,7 @@ interface Frame {
 const pose = new Pose(rig.bones), solved = new Solved(rig.bones), m = new Float64Array(12), v = [0, 0, 0];
 
 /** The Rex, its sword and its rider on `tick` of `name` for `side`, leaned for a sweep `height`. */
-function frameOf(name: RexSwordClip, side: string, tick: number, lean: Lean | null): Frame {
+export function frameOf(name: RexSwordClip, side: string, tick: number, lean: Lean | null): Frame {
   const t: SwordTiming = REX_SWORD[name], clip = rig.clips.get(`${name}_${side}`);
   if (!clip) throw new Error(`the pack has no clip ${name}_${side}`);
   wieldPose(anim, clip, tick, lean, leanWeight(t, tick), pose, solved);
@@ -200,7 +201,7 @@ function frameOf(name: RexSwordClip, side: string, tick: number, lean: Lean | nu
 }
 
 /** A camera that looks at the origin from `around` and `above` degrees, with no perspective. */
-class View {
+export class View {
   readonly right: number[];
   readonly up: number[];
   readonly toward: number[];
@@ -249,7 +250,7 @@ class View {
 const SUN = [0.35, 0.85, 0.4];
 
 /** Draws `f` as `view` sees it into a cell, with the tip's path `trail` over it. */
-function drawCell(f: Frame, view: View, width: number, height: number, trail: readonly number[][]): Canvas {
+export function drawCell(f: Frame, view: View, width: number, height: number, trail: readonly number[][]): Canvas {
   const c = new Canvas(width, height), p = new Float64Array(12), q = [0, 0, 0, 0], r = [0, 0, 0, 0];
   const line = (a: readonly number[], b: readonly number[], rgb: Rgb, thick: number): void => {
     view.project(a[0]!, a[1]!, a[2]!, width, height, q);
@@ -293,7 +294,7 @@ function drawCell(f: Frame, view: View, width: number, height: number, trail: re
   return c;
 }
 
-const HEIGHTS: Record<string, Lean | null> = { middle: null, low: REX_SWEEP.low.lean, high: REX_SWEEP.high.lean };
+export const HEIGHTS: Record<string, Lean | null> = { middle: null, low: REX_SWEEP.low.lean, high: REX_SWEEP.high.lean };
 
 /** The ticks of a strip: every `every`th, and every tick the blow lands on or the sword flies. */
 function ticksOf(t: SwordTiming): number[] {
@@ -306,8 +307,8 @@ function ticksOf(t: SwordTiming): number[] {
   return out;
 }
 
-const inHit = (t: SwordTiming, tick: number): boolean => !!t.hit && tick >= t.hit[0] && tick <= t.hit[1];
-const inFlight = (t: SwordTiming, tick: number): boolean => !!t.regrip && tick > t.regrip.from && tick < t.regrip.to;
+export const inHit = (t: SwordTiming, tick: number): boolean => !!t.hit && tick >= t.hit[0] && tick <= t.hit[1];
+export const inFlight = (t: SwordTiming, tick: number): boolean => !!t.regrip && tick > t.regrip.from && tick < t.regrip.to;
 
 /** Half-tick places of the tip from the blow's first tick to `tick`. */
 function trailOf(name: RexSwordClip, side: string, tick: number, lean: Lean | null): number[][] {
@@ -389,11 +390,13 @@ function contactSheet(): void {
   console.log(join(outDir, "contact-sheet.png"));
 }
 
-mkdirSync(outDir, { recursive: true });
-const wanted = names.length > 0 ? names : (Object.keys(REX_SWORD) as RexSwordClip[]);
-for (const name of wanted) {
-  for (const side of sides) {
-    for (const height of name === "sword_sweep" || name === "sword_wound" ? ["middle", "low", "high"] : ["middle"]) strip(name, side, height);
+if (import.meta.main) {
+  mkdirSync(outDir, { recursive: true });
+  const wanted = names.length > 0 ? names : (Object.keys(REX_SWORD) as RexSwordClip[]);
+  for (const name of wanted) {
+    for (const side of sides) {
+      for (const height of name === "sword_sweep" || name === "sword_wound" ? ["middle", "low", "high"] : ["middle"]) strip(name, side, height);
+    }
   }
+  if (names.length === 0 && !range) contactSheet();
 }
-if (names.length === 0 && !range) contactSheet();

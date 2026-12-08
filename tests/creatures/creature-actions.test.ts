@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
-import type { CreatureCombatFacet } from "../../shared/content/defs.ts";
+import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
+import type { CreatureCombatFacet, SpeciesDef, WieldMovesDef } from "../../shared/content/defs.ts";
 import { creatureCombatFaults } from "../../shared/content/creature-combat.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { readBody, writeBody } from "../../shared/net/protocol.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_OUT, MODE_SWIM, STANCE_STAND } from "../../shared/sim/character.ts";
-import { HOLD_WIELD, actionsOf, creatureHold, holdAfter, stepCreature } from "../../shared/sim/creature-actions.ts";
+import { HOLD_WIELD, actionsOf, creatureHold, holdAfter, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
+import { REX_MOVES, movesRegistry, withMoves } from "../fixtures/sword-moves.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const primary = { name: "sweep", clip: "attack", alternateClip: "attack_right", socket: "head", radius: .4, reach: 5, damage: 30, type: "melee" as const, ticks: 24, lands: 9, through: 14, stamina: 5 };
@@ -149,4 +151,61 @@ test("wield content needs one heavy item with a blade, lying square in the grip"
   expect(creatureCombatFaults({ ...d, wields: [{ ...held, item: "core:stone" }] }, defs)).not.toEqual([]);
   expect(creatureCombatFaults({ ...d, wields: [{ ...held, spine: held.along }] }, defs)).not.toEqual([]);
   expect(creatureCombatFaults({ ...d, wields: [{ ...held, secondary: { ...held.secondary, socket: "jaw" } }] }, defs)).not.toEqual([]);
+});
+
+test("a wield's moves make its attacks: the first cut on primary, the sweep's on secondary", () => {
+  const { w } = setup();
+  const rex = w.kind("core:rex"), plain = w.reg.wield[rex]!, moved = movesRegistry().wield[rex]!.actions;
+  // With no moves a wield is as it was: its two attacks, and nothing for the sword play's step to read.
+  expect(Object.keys(plain.actions).sort()).toEqual(["ai", "primary", "secondary"]);
+  expect([plain.actions.primary!.name, plain.actions.secondary!.name]).toEqual(["Chop", "Spin"]);
+  // A cut's ticks and blow are its clip's timing, and its socket the grip's, so the jaws never bite in its place.
+  const slice = REX_SWORD.sword_slice_1, sweep = REX_SWORD.sword_sweep;
+  expect(moved.primary).toBe(moved.wield!.string[0]!);
+  expect(moved.primary).toMatchObject({ name: "Slice", clip: "sword_slice_1_l", alternateClip: "sword_slice_1_r", socket: "grip", ticks: slice.frames, lands: slice.hit[0], through: slice.hit[1] });
+  expect(moved.secondary).toBe(moved.wield!.sweep!.cut);
+  expect(moved.secondary).toMatchObject({ name: "Sweep", ticks: sweep.frames, lands: sweep.hit[0], through: sweep.hit[1], cooldown: 150 });
+  expect(moved.wield!.string.map((c) => c.name)).toEqual(["Slice", "Back cut", "Finisher"]);
+  expect([usesBite(moved, ACT_NONE), usesBite(moved, ACT_SWING), usesBite(plain.actions, ACT_NONE)]).toEqual([false, false, false]);
+});
+
+test("wield moves need a string, clips for both sides and timings in order", () => {
+  const defs = withMoves(), d = defs.find((x) => x.id === "core:rex") as SpeciesDef, held = d.wields![0]!;
+  const faults = (moves: WieldMovesDef, species: Partial<SpeciesDef> = {}): string[] => creatureCombatFaults({ ...d, ...species, wields: [{ ...held, moves }] }, defs);
+  const [slice, back, finisher] = REX_MOVES.string, sweep = REX_MOVES.sweep!, t = slice!.timing;
+  const cut1 = (timing: object): WieldMovesDef => ({ ...REX_MOVES, string: [{ ...slice!, timing: { ...t, ...timing } }, back!, finisher!] });
+  expect(faults(REX_MOVES)).toEqual([]);
+  expect(faults({ ...REX_MOVES, string: [finisher!] })).toEqual([]);
+  // One to three cuts, each with a clip for the right, and no window on the last.
+  expect(faults({ ...REX_MOVES, string: [] })).toContain("core:rex: wield string is out of order");
+  expect(faults({ ...REX_MOVES, string: [slice!, back!, back!, finisher!] })).toContain("core:rex: wield string is out of order");
+  expect(faults({ ...REX_MOVES, string: [{ ...slice!, alternateClip: "" }, back!, finisher!] })).toContain("core:rex: wield sword_slice_1_l is out of order");
+  expect(faults({ ...REX_MOVES, string: [slice!, back!] })).toContain("core:rex: wield sword_slice_2_l is out of order");
+  // A window lies after the blow and before the join, and comes with one. The sword is back in the jaws by the join.
+  for (const wrong of [{ press: [t.hit![1], t.press![1]] }, { join: t.press![1] }, { join: undefined }, { press: undefined }, { join: t.frames }, { regrip: { ...t.regrip!, to: t.join! + 1 } }]) {
+    expect(faults(cut1(wrong))).toContain("core:rex: wield sword_slice_1_l is out of order");
+  }
+  // A cut ends on the other side by an odd count of half turns, after its blow. A move's ticks fit a byte.
+  for (const wrong of [{ crosses: false }, { regrip: { ...t.regrip!, turns: 2 } }, { regrip: undefined }, { regrip: { ...t.regrip!, from: t.hit![1] } }, { frames: 251, join: undefined, press: undefined }]) {
+    expect(faults(cut1(wrong))).toContain("core:rex: wield sword_slice_1_l is out of order");
+  }
+  // A cut is checked as any attack is.
+  expect(faults({ ...REX_MOVES, string: [{ ...slice!, radius: 0 }, back!, finisher!] }).some((e) => e.includes("attack.radius"))).toBe(true);
+  // A sweep: the least wind-up within the wind-up, a glint after it, an end within a byte, and no window.
+  const wound = sweep.wound;
+  for (const wrong of [{ min: sweep.wind.timing.frames + 1 }, { min: 0 }, { most: 251 }, { most: sweep.wind.timing.frames }, { glint: 0 }, { quick: -1 }, { look: { high: -20, low: 4 } },
+    { wound: { ...wound, timing: { ...wound.timing, glints: undefined } } }, { crescent: { ...sweep.crescent!, at: sweep.cut.timing.frames } }]) {
+    expect(faults({ ...REX_MOVES, sweep: { ...sweep, ...wrong } })).toContain("core:rex: wield sweep is out of order");
+  }
+  expect(faults({ ...REX_MOVES, sweep: { ...sweep, cut: { ...sweep.cut, timing: { ...sweep.cut.timing, press: [30, 31], join: 40 } } } })).toContain("core:rex: wield sword_sweep_l is out of order");
+  expect(faults({ ...REX_MOVES, sweep: { ...sweep, wind: { ...sweep.wind, timing: { ...sweep.wind.timing, crosses: true } } } })).toContain("core:rex: wield sword_wind_l is out of order");
+  // The toss crosses, the guard's ticks are in order, and there are four recoveries.
+  expect(faults({ ...REX_MOVES, toss: { ...REX_MOVES.toss!, timing: { frames: 30 } } })).toContain("core:rex: wield sword_toss_l is out of order");
+  expect(faults({ ...REX_MOVES, toss: { ...REX_MOVES.toss!, stamina: Number.NaN } })).toContain("core:rex: wield toss is out of order");
+  expect(faults({ ...REX_MOVES, guard: { ...REX_MOVES.guard!, most: 3 } })).toContain("core:rex: wield guard is out of order");
+  expect(faults({ ...REX_MOVES, guard: { ...REX_MOVES.guard!, parry: { ...REX_MOVES.guard!.parry!, cooldown: 1024 } } })).toContain("core:rex: wield guard is out of order");
+  expect(faults({ ...REX_MOVES, recover: REX_MOVES.recover.slice(0, 3) as unknown as WieldMovesDef["recover"] })).toContain("core:rex: wield recover is out of order");
+  expect(faults({ ...REX_MOVES, recover: [{ ticks: 0 }, ...REX_MOVES.recover.slice(1)] as unknown as WieldMovesDef["recover"] })).toContain("core:rex: wield recover is out of order");
+  // A swimmer's pose reads the look bits a wielder's word takes.
+  expect(faults(REX_MOVES, { aquatic: true })).toEqual(["core:rex: wields is for a ground creature"]);
 });

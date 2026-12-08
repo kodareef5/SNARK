@@ -1,6 +1,7 @@
 // Validation of the ground creature contracts, before any controller or contact evaluator sees them.
-import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, CreatureWieldDef, Def, SpeciesDef } from "./defs.ts";
+import type { CreatureAttackDef, CreatureGroundActions, CreatureHarvestFacet, CreatureWieldDef, Def, SpeciesDef, WieldCut, WieldCutDef, WieldMoves } from "./defs.ts";
 import { DAMAGE_TYPES } from "../sim/damage.ts";
+import { wieldMovesFaults } from "./kinds/wield-faults.ts";
 
 export function groundActionsOf(d: SpeciesDef): CreatureGroundActions | undefined {
   const secondary = d.bite?.secondary;
@@ -14,10 +15,21 @@ export interface WieldFacet {
   readonly actions: CreatureGroundActions;
 }
 
+/** A cut as an attack: its ticks and its blow are its timing's, and its socket the grip's. */
+export function cutOf(w: CreatureWieldDef, c: WieldCutDef): WieldCut {
+  const t = c.timing;
+  return { ...c, socket: w.socket, ticks: t.frames, lands: t.hit?.[0] ?? 0, through: t.hit?.[1] ?? 0 };
+}
+
+/** With moves, primary is the first cut and secondary the sweep's, so the jaws never bite while they hold the item (usesBite). */
 export function wieldOf(d: SpeciesDef, index: ReadonlyMap<string, number>): WieldFacet | null {
   const w = d.wields?.[0];
   if (!w) return null;
-  return { item: index.get(w.item) ?? 0, def: w, actions: w.ai ? { primary: w.primary, secondary: w.secondary, ai: w.ai } : { primary: w.primary, secondary: w.secondary } };
+  const actions: CreatureGroundActions = { primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) };
+  if (!w.moves) return { item: index.get(w.item) ?? 0, def: w, actions };
+  const { sweep, ...m } = w.moves;
+  const wield: WieldMoves = { ...m, string: m.string.map(c => cutOf(w, c)), ...(sweep ? { sweep: { ...sweep, cut: cutOf(w, sweep.cut) } } : {}) };
+  return { item: index.get(w.item) ?? 0, def: w, actions: { ...actions, primary: wield.string[0]!, secondary: wield.sweep?.cut ?? w.secondary, wield } };
 }
 
 export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): string[] {
@@ -126,7 +138,8 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
 function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], attack: (a: CreatureAttackDef | undefined) => void, ai: (c: CreatureGroundActions) => void): void {
   const list = d.wields;
   if (!Array.isArray(list) || list.length > 1) { errors.push(`${d.id}: wields lists at most one item`); return; }
-  if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: wields is for a ground creature`);
+  // A swimmer's and a flyer's poses read the look bits a wielder's word takes (EntityStore.pose).
+  if (d.class !== "creature" || d.fly || d.vehicle || d.aquatic) errors.push(`${d.id}: wields is for a ground creature`);
   if (d.combat?.modes || d.combat?.charge) errors.push(`${d.id}: a creature that wields has no plate modes and no charge`);
   const unit = (name: string, v: readonly number[] | undefined): number[] | null => {
     const ok = Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && Math.hypot(...v) > .5 && Math.hypot(...v) < 2;
@@ -148,5 +161,6 @@ function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], atta
       if (a && a.socket !== w.socket) errors.push(`${d.id}: a wielded attack's socket is the grip's`);
     }
     ai({ primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
+    if (w.moves) errors.push(...wieldMovesFaults(d, w, attack));
   }
 }

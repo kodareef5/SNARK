@@ -7,6 +7,7 @@ import type { CollisionWorld } from "../world/collide.ts";
 import { copyMoveSize, type SizedMove } from "./move-size.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody, type Body, type MoveParams } from "./character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "./weapon.ts";
+import { WIELD, WIELD_BRACED, WIELD_FREE } from "./wield.ts";
 
 /** Modes occupy the upper two hold bits, attack side the low one; 7 remains reserved for carrying. */
 export function creatureHold(b: Body): number { return (b.creatureMode << 1) | (b.creatureSide & 1); }
@@ -43,16 +44,18 @@ function moves(p: MoveParams, c: CreatureGroundActions): readonly [MoveParams, M
   }
   return found;
 }
-function begin(b: Body, act: number): void { b.act = act; b.actTicks = 0; }
-function spend(b: Body, amount: number, paid: boolean): boolean {
+export function begin(b: Body, act: number): void { b.act = act; b.actTicks = 0; }
+/** Takes `amount` of stamina from a body that pays. False if it has too little. */
+export function spend(b: Body, amount: number, paid: boolean): boolean {
   const units = Math.round(amount * STAMINA_UNITS);
   if (!paid) return true;
   if (b.stamina < units) return false;
   b.stamina -= units;
   return true;
 }
+/** A wielder with moves keeps its blade's side, and a wind-up or a guard cut short costs it no wait. */
 export function cancelCreatureAction(b: Body, c: CreatureGroundActions): void {
-  if (b.act === ACT_DRAW || b.act === ACT_HOLD) b.creatureCooldown = Math.max(b.creatureCooldown, c.charge?.cooldown ?? c.secondary?.cooldown ?? 0);
+  if (!c.wield && (b.act === ACT_DRAW || b.act === ACT_HOLD)) b.creatureCooldown = Math.max(b.creatureCooldown, c.charge?.cooldown ?? c.secondary?.cooldown ?? 0);
   b.act = ACT_NONE; b.actTicks = 0; b.creaturePower = 0;
 }
 
@@ -79,8 +82,10 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
     return;
   }
   const charge = c.charge;
-  let ended = false;
-  if (b.act !== ACT_NONE) {
+  // A wield's moves step their own acts and say how the body may move. Their step comes late to a client (wield-late.ts).
+  const held = c.wield && WIELD.step ? WIELD.step(b, pitch, buttons, pressed, c, paid) : -1;
+  let ended = held >= 0;
+  if (!ended && b.act !== ACT_NONE) {
     b.actTicks++;
     if (b.act === ACT_SWING || b.act === ACT_RELOAD) {
       const attack = b.act === ACT_SWING ? c.primary : c.secondary;
@@ -122,8 +127,8 @@ export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number,
   const active = b.act !== ACT_NONE;
   const [action, stopped, rushing] = moves(p, c);
   const charging = b.act === ACT_HOLD && charge !== undefined;
-  const braced = b.act === ACT_SWING ? c.primary?.braced : b.act === ACT_RELOAD && c.secondary?.braced;
-  const rooted = braced || b.act === ACT_DRAW || b.act === ACT_EQUIP || b.act === ACT_COOL || (b.act === ACT_HOLD && !charge);
+  const braced = held >= 0 ? held === WIELD_BRACED : b.act === ACT_SWING ? c.primary?.braced : b.act === ACT_RELOAD && c.secondary?.braced;
+  const rooted = held >= 0 ? held !== WIELD_FREE : braced || b.act === ACT_DRAW || b.act === ACT_EQUIP || b.act === ACT_COOL || (b.act === ACT_HOLD && !charge);
   const beforeX = b.x, beforeZ = b.z, beforeSpeed = b.speedQ;
   if (charging) b.speedQ = Math.round(beforeSpeed * (.6 + .4 * b.creaturePower / 255));
   let moveButtons = buttons & ~((p.breach ? 0 : BTN_CROUCH) | BTN_PRONE | (active ? BTN_JUMP | BTN_SPRINT : 0));
