@@ -284,8 +284,7 @@ export class HeavyPass implements Pass {
         pz = qz;
       }
     }
-    // On its way to the jaws it is where the server has it. Once closed on them it stays in the drawn jaws while it is
-    // held: the server's jaws run ahead of the drawn ones by the link's delay, most in a turn.
+    // Once closed on the drawn jaws it stays in them: the server's jaws run ahead by the link's delay, most in a turn.
     const w = Math.max(0, Math.min(1, (near - JAWS_NEAR) / (JAWS_FAR - JAWS_NEAR)));
     const k = d.closed ? 0 : w * w * (3 - 2 * w);
     if (k === 0) d.closed = true;
