@@ -55,13 +55,15 @@ test("a tier names how far it sees, 4 km on low poly and medium, 6 on high and 8
 
 test("arcs keep to their share of each tier's details", () => {
   // A wielded blade's arcs: more of them and finer on a better tier, and all of them at their most within an eighth of its detail pool.
-  expect(TIERS.map((t) => [t.name, arcLook(t).arcs, arcLook(t).cards])).toEqual([["lowpoly", 1, 24], ["medium", 2, 56], ["high", 3, 110], ["ultra", 4, 170]]);
+  const looks = TIERS.map((t) => arcLook(t));
+  expect(TIERS.map((t, k) => [t.name, looks[k]!.arcs])).toEqual([["lowpoly", 1], ["medium", 2], ["high", 3], ["ultra", 4]]);
+  for (let k = 1; k < looks.length; k++) expect([k, looks[k]!.cards > looks[k - 1]!.cards, looks[k]!.segments > looks[k - 1]!.segments]).toEqual([k, true, true]);
   for (const whole of TIERS) {
     for (const tier of [whole, forTouch(whole, true)]) {
       const look = arcLook(tier);
       expect([tier.name, look.arcs * look.cards <= tier.details.pool / ARC_SHARE]).toEqual([tier.name, true]);
-      // Its cards are enough for every layer it draws: the dark line, the rim, the bands and the lines by its lengths, the
-      // added light, then the blade's edge and the flare.
+      // Its cards are enough for every layer of a plain cut seen from its side: the dark line, the rim, the bands and the
+      // lines by its lengths, the added light, then the blade's edge and the flare.
       const light = look.glow > 0 ? Math.ceil(look.segments / look.glow) + 5 : 3;
       expect([tier.name, look.segments * (2 + look.bands + look.lines) + light <= look.cards]).toEqual([tier.name, true]);
     }

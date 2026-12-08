@@ -19,7 +19,7 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { MODE_FLYER } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
-import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_RELOAD } from "../../shared/sim/weapon.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";

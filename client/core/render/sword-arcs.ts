@@ -76,7 +76,8 @@ const SCARS = 6;
 export const SCAR_SECONDS = 2.5;
 const SCAR_HOT = 2;
 /** Metres a mark is long and wide, by halves. */
-const SCAR_LONG = 2.6, SCAR_WIDE = 0.36;
+export const SCAR_LONG = 3.6;
+const SCAR_WIDE = 0.36;
 /** Crosses of light kept at once where blows land, the cards one takes, and the seconds it lasts. */
 const CUTS = 4, CUT_CARDS = 7;
 export const CUT_SECONDS = 0.17;
@@ -84,7 +85,7 @@ export const CUT_SECONDS = 0.17;
 /** Metres each way: the rim's width at its head, the dark line outside it, a line of speed, and the added light. */
 const RIM = 0.2, OUTLINE = 0.2, LINE = 0.045, HALO = 0.5;
 /** By how well a cut was chained (wield-cuts.ts TIMED_): how many times as wide its lines are, as long its light lasts, and as much its bands show. */
-const TIMED_WIDE = [1, 1.45, 1.8], TIMED_LONG = [1, 1.25, 1.4], TIMED_SHOWS = [1, 1.35, 1.6];
+const TIMED_WIDE = [1, 1.45, 1.8], TIMED_LONG = [1, 1.25, 1.4], TIMED_SHOWS = [1, 1.3, 1.5];
 /** The share of the blade past its tip a timed cut's second line runs at, for each step of how well it was chained. */
 const ECHO = 0.07;
 /** Metres each way the tube of light reaches where the swept plane is seen from its edge. It is soft, and half that wide to the eye. */
@@ -260,6 +261,14 @@ export class SwordArcs extends VehicleCards {
       this.shows[k] = opens * shuts * smooth(((step / BAKE_STEP) * size) / PATH_FAST);
       this.far[k] = s;
     }
+    // While the blade is the crescent's head, the head is the blade as drawn to the last bit: the path between two of
+    // its baked samples is a straight line, a hair off a fast blade's curve.
+    if (tick <= last) {
+      for (let j = 0; j < 3; j++) {
+        guard[n * 3 + j] = drawn[j]! + drawn[9 + j]! * blade.from * size - this.eye[j]!;
+        tip[n * 3 + j] = drawn[j]! + drawn[9 + j]! * blade.to * size - this.eye[j]!;
+      }
+    }
     if (this.arcs === 0) {
       for (let k = 0; k <= n; k++) for (let j = 0; j < 3; j++) this.rim[k * 3 + j] = tip[k * 3 + j]! + this.eye[j]!;
       this.rimPoints = n + 1;
@@ -292,7 +301,7 @@ export class SwordArcs extends VehicleCards {
     if (look.glow > 0) for (let k = 0; k < n; k += look.glow) this.haloed(k, Math.min(n, k + look.glow), wide, more);
     for (let k = 0; k < n; k++) this.rimmed(k, 1, RIM * wide, OUTLINE, INK, 0.85, 255, 1.7);
     // Behind a blade that has stopped, in the ground or at its blow's end, the bands go first and leave the rim.
-    const stays = 1 - smooth((tick - path.still) / BANDS_GO);
+    const stays = (1 - smooth((tick - path.still) / BANDS_GO)) * more;
     if (bands && look.bands > 1) for (let k = 1; k <= n; k++) this.band(k, 0.5, 0.3, mixed(ICE, CYAN, 0.5), 0.36 * stays * (1 - this.age[k]!) * this.faced[k]!);
     for (let k = 1; bands && k <= n; k++) {
       const colour = mixed(CYAN, DEEP, 0.9 * this.age[k]!), faced = this.faced[k]!;

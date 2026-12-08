@@ -50,13 +50,19 @@ function heldWords(f: AppFrame, item: number): string {
 /**
  * Into `drags`, by entity, the side each creature that drags one in its mouth drags it on: 1 its left, -1 its right.
  * `kept` keeps each side while its creature drags, so the head does not swap sides as the blade swings behind.
+ * `lifted` keeps who last lifted each one. As a rider lets one go, its mount's own state says so a frame or more
+ * before the row of what it held does: for those frames it is not dragged, and the head does not turn to it.
  */
-function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, number>): void {
+function dragSides(f: AppFrame, kept: Map<number, number>, lifted: Map<number, number>, drags: Map<number, number>): void {
   drags.clear();
   const r = f.remote, s = f.session, reg = f.reg, characters = f.scene.characters;
   for (let i = 0; i < r.count; i++) {
     const item = reg.heavyItem[r.kind[i]!]!;
-    if (item === 0 || (r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) continue;
+    if (item === 0) continue;
+    if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) {
+      lifted.delete(r.id[i]!);
+      continue;
+    }
     const holder = r.seat[i]! - 1;
     let kind = -1, hold = 0, x = 0, z = 0, yaw = 0;
     if (s.driving === holder) {
@@ -76,7 +82,8 @@ function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, nu
         break;
       }
     }
-    if (kind < 0 || hold === HOLD_WIELD || !characters.creature(kind)) continue;
+    if (hold === HOLD_WIELD) lifted.set(r.id[i]!, holder);
+    if (kind < 0 || lifted.get(r.id[i]!) === holder || !characters.creature(kind)) continue;
     let side = kept.get(holder);
     if (side === undefined) {
       frameOf(r, i);
@@ -92,6 +99,7 @@ function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, nu
 
 class HeavyLate implements FramePart {
   private readonly sides = new Map<number, number>();
+  private readonly lifted = new Map<number, number>();
   /** What shows a wielder's blows: one for every scene, as the session is one. */
   private readonly show = new WieldShow();
 
@@ -99,7 +107,7 @@ class HeavyLate implements FramePart {
     const pass = (f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters)) as HeavyPass;
     pass.show = this.show;
     this.show.step(f);
-    dragSides(f, this.sides, f.scene.characters.drags);
+    dragSides(f, this.sides, this.lifted, f.scene.characters.drags);
   }
 }
 

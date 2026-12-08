@@ -56,8 +56,9 @@ export interface Cut {
   readonly feel: Feel;
   /** The clip its jaw is posed from under the hold: its own, or for a blow that is no move the rest's (SWORD.pose `last`). */
   readonly jaw: Clip;
-  /** Whether it comes down into the ground. */
+  /** Whether it comes down into the ground, and whether a perfect one strikes harder (WieldCutDef.perfect). */
   readonly bites: boolean;
+  readonly perfects: boolean;
   readonly cues: readonly WieldCue[];
 }
 
@@ -96,7 +97,7 @@ export function cutOf(anim: CreatureAnim, wield: WieldFacet, act: number, word: 
   if (act === ACT_SWING) {
     const c = moves.string[step - 1], clip = c ? clips.get(side ? c.alternateClip : c.clip) : undefined;
     const last = step === moves.string.length && step > 1;
-    if (c && clip) cut = { move: last ? "finish" : step === 1 ? "slice" : "back", clip, timing: c.timing, side, lean: null, feel: last ? FINISH : SLICE, jaw: clip, bites: last, cues: cutCues(c.timing, step === 1, last) };
+    if (c && clip) cut = { move: last ? "finish" : step === 1 ? "slice" : "back", clip, timing: c.timing, side, lean: null, feel: last ? FINISH : SLICE, jaw: clip, bites: last, perfects: (c.perfect ?? 1) > 1, cues: cutCues(c.timing, step === 1, last) };
   } else if (!moves.sweep) {
     // The wield's own second attack: its one clip, begun with the blade out the left, over the rest's jaw.
     const a = wield.def.secondary, clip = clips.get(a.clip), rest = clips.get(moves.rest.clip);
@@ -106,17 +107,21 @@ export function cutOf(anim: CreatureAnim, wield: WieldFacet, act: number, word: 
         { cue: "sword/grunt", tick: a.lands - 4 }, { cue: "sword/whoosh/heavy", tick: a.lands - 2 }, { cue: "sword/energy", tick: a.lands },
         { cue: "sword/whoosh/heavy", tick: a.lands + 19, level: 0.9 }, { cue: "sword/energy", tick: a.lands + 21, rate: 1.06 },
       ];
-      cut = { move: "spin", clip, timing: { frames: a.ticks, hit: [a.lands, a.through] }, side: 0, lean: null, feel: SWEEP, jaw: rest, bites: false, cues };
+      cut = { move: "spin", clip, timing: { frames: a.ticks, hit: [a.lands, a.through] }, side: 0, lean: null, feel: SWEEP, jaw: rest, bites: false, perfects: false, cues };
     }
   }
   made.set(key, cut);
   return cut;
 }
 
-/** How well the cut a wielder with wield word `word` plays in act `act` was chained (TIMED_). */
-export function timedOf(act: number, word: number): number {
+/**
+ * How well `cut`, played in act `act` with wield word `word`, was chained (TIMED_). Only a cut of the string that began
+ * on the join tick of the cut before is timed. It is perfect where the word says so and a perfect chain makes that cut
+ * strike harder: the cut before the last is perfect whenever it is timed, and is not told apart for it.
+ */
+export function timedOf(cut: Cut, act: number, word: number): number {
   if (act !== ACT_SWING || wordHeight(word) !== CUT_JOINED) return TIMED_NOT;
-  return wordPerfect(word) ? TIMED_PERFECT : TIMED_JOINED;
+  return cut.perfects && wordPerfect(word) ? TIMED_PERFECT : TIMED_JOINED;
 }
 
 /** Ticks before and after a blow's hit window its path is lit over. */

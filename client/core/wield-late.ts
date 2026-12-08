@@ -24,11 +24,11 @@ import type { AppFrame } from "./frame.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
-import { SwordArcs, arcLook } from "./render/sword-arcs.ts";
+import { SCAR_LONG, SwordArcs, arcLook } from "./render/sword-arcs.ts";
 import { WieldFade } from "./render/wield-fade.ts";
 import type { Impact } from "./session.ts";
 import { WieldHearing, type WieldHeard, type WieldMoment, type WieldSwing } from "./sound/wield.ts";
-import { EDGE, KILL_STOP, WIDEN_MS, cutOf, pathAt, pathOf, ticksInto, timedOf, type Cut } from "./wield-cuts.ts";
+import { EDGE, KILL_STOP, TIMED_NOT, WIDEN_MS, cutOf, pathAt, pathOf, ticksInto, timedOf, type Cut } from "./wield-cuts.ts";
 import { WIELD } from "./wield-hooks.ts";
 
 /** Metres from a blade's line within which the rider's client takes a body as struck. */
@@ -43,8 +43,9 @@ const WIDENS = 1 / 6;
 const SHUDDER = 2, SHAKES = 25;
 /** Frames a body's blow is kept with no sword drawn in its jaws. */
 const KEPT = 120;
-/** Ticks a glint takes to run from the guard to the tip. */
+/** Ticks a glint takes to run from the guard to the tip, and the ticks of the one a cut chained in time begins with. */
 export const GLINT_RUN = 5;
+export const GLINT_JOINED = 3;
 const BLADE_EFFECTS = ["core:details/soul_sparks", "core:details/soul_flash", "core:details/soul_ring", "core:details/dust_ring"] as const;
 const SPARKS = 0, FLASH = 1, RING = 2, DUST = 3;
 
@@ -163,7 +164,7 @@ export class WieldShow implements WieldHeard {
     this.scene = scene;
     scene.swordArcs = this.arcs;
     scene.characters.holdBack = this.stops.lag;
-    scene.characters.fade = this.fade.pose;
+    scene.characters.fade = this.fade;
     WIELD.taken = this.taken;
     WIELD.hearing = this.hearing;
     WIELD.light = this.arcs.light;
@@ -385,11 +386,13 @@ export class WieldShow implements WieldHeard {
     swing.held = held;
     swing.blade = blade;
     swing.own = own;
-    swing.timed = timedOf(act, word);
+    swing.timed = timedOf(cut, act, word);
     swing.tick = ticksInto(tick, state.actionStart);
     // A glint runs up the blade from each tick the cut's timing names.
     swing.glint = -1;
     for (const from of cut.timing.glints ?? []) if (swing.tick >= from && swing.tick < from + GLINT_RUN) swing.glint = (swing.tick - from) / GLINT_RUN;
+    // A cut chained in time begins with one of its own, quicker.
+    if (swing.timed !== TIMED_NOT && swing.tick < GLINT_JOINED) swing.glint = swing.tick / GLINT_JOINED;
     swing.sword.set(sword);
     swing.place.set(place);
     for (let k = 0; k < 3; k++) swing.root[k] = solved.pos[k]!;
@@ -436,8 +439,8 @@ export class WieldShow implements WieldHeard {
     const tx = m[0]! + m[9]! * d - m[6]! * e, tz = m[2]! + m[11]! * d - m[8]! * e, l = Math.hypot(m[9]!, m[11]!) || 1, dx = m[9]! / l, dz = m[11]! / l;
     this.moments.push({ move: "ground", x: tx, y: f.world.hf.heightAt(tx, tz), z: tz });
     if (!scene || !this.arcs.on) return;
-    // The mark lies along the blade, a little on toward its tip.
-    const x = tx + dx * 0.8 * size, z = tz + dz * 0.8 * size, y = f.world.hf.heightAt(x, z);
+    // The mark runs on along the blade from a metre behind the bite, out past the tip, where a rider sees it over its mount's head.
+    const x = tx + dx * (SCAR_LONG - 1) * size, z = tz + dz * (SCAR_LONG - 1) * size, y = f.world.hf.heightAt(x, z);
     this.arcs.scar(x, y, z, dx, dz, f.now);
     const details = scene.details, effects = this.thrown(scene), look = arcLook(f.tier);
     const seed = (Math.imul(Math.round(x * 64), 0x9e3779b1) ^ Math.imul(Math.round(z * 64), 0x85ebca6b) ^ Math.round(f.now)) >>> 0;

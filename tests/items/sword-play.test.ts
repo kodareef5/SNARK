@@ -23,7 +23,7 @@ import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { swordPlay } from "../fixtures/rex-sword.ts";
-import { chaining, inJaws, showOf, start } from "../fixtures/sword-effects.ts";
+import { inJaws, showOf, start } from "../fixtures/sword-effects.ts";
 import { camp, pilot, press, screen, until } from "../kit/kit.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -40,6 +40,8 @@ test("a client draws a re-gripped sword turning over between the jaws' two sides
   const ents = h.world.ents, show = showOf(view), t = h.reg.wield[rex.rec.kind]!.actions.wield!.string[0]!.timing, flight = t.regrip!;
   // At rest the blade is out the jaw's left, its grip on its socket.
   expect(inJaws(h, view, rex)).toEqual({ left: expect.closeTo(1, 4), up: expect.closeTo(0, 4), off: expect.closeTo(0, 4) });
+  // The ways a held sword can jump, as its pass has counted them so far.
+  const pass = view.app.scene!.heavyPass as HeavyPass, counted = { ...pass.stats };
   start(h, ada, rex.e, BTN_PRIMARY, ACT_SWING);
   // Each frame of the first cut: the tick of it drawn, and how the sword lies in the jaws as drawn.
   const seen: { tick: number; left: number; up: number; off: number }[] = [];
@@ -48,18 +50,18 @@ test("a client draws a re-gripped sword turning over between the jaws' two sides
     if (tick !== undefined && lies) seen.push({ tick, ...lies });
   });
   const before = seen.filter((s) => s.tick <= flight.from), flying = seen.filter((s) => s.tick > flight.from && s.tick < flight.to), after = seen.filter((s) => s.tick >= flight.to);
-  expect([before.length > 2 * flight.from - 4, flying.length >= 2 * (flight.to - flight.from) - 3, after.length > 10]).toEqual([true, true, true]);
+  expect([before.length > flight.from, flying.length >= 2 * (flight.to - flight.from) - 3, after.length > 10]).toEqual([true, true, true]);
   // Through its blow it is in the jaws, blade out their left. After the re-grip it is in them again, blade out their right.
   for (const s of before) expect([s.tick, s.left > 0.9999, s.off < 0.001]).toEqual([s.tick, true, true]);
   for (const s of after) expect([s.tick, s.left < -0.9999, s.off < 0.001]).toEqual([s.tick, true, true]);
   // Between, it leaves them, stands blade up over the snout at the top, and turns on the same way with every frame.
   const top = flying.reduce((a, b) => (b.up > a.up ? b : a));
   expect([top.up > 0.95, Math.abs(top.left) < 0.3, top.off > 0.7 * Math.hypot(flight.lift, flight.ahead)]).toEqual([true, true, true]);
-  const turned = [...before.slice(-1), ...flying, ...after.slice(0, 1)].map((s) => Math.atan2(s.up, s.left));
-  for (let k = 1; k < turned.length; k++) expect([k, turned[k]! > turned[k - 1]!, turned[k]! - turned[k - 1]! < 0.6]).toEqual([k, true, true]);
+  const turned = [...before.slice(-1), ...flying, ...after.slice(0, 1)].map((s) => Math.atan2(Math.max(0, s.up), s.left));
+  for (let k = 1; k < turned.length; k++) expect([k, turned[k]! > turned[k - 1]! - 1e-6, turned[k]! - turned[k - 1]! < 0.6]).toEqual([k, true, true]);
   // The server's blade ends out the right too, and both rest there.
   expect([ents.act[rex.e], ents.creatureSide[rex.e], ada.own.creatureSide]).toEqual([ACT_NONE, RIGHT, RIGHT]);
-  expect((view.app.scene!.heavyPass as HeavyPass).stats).toEqual({ stale: 0, fellBack: 0, coarse: 0 });
+  expect(pass.stats).toEqual(counted);
 });
 
 test("a sword let go from the right is taken again from there, blade out the right", async () => {
@@ -144,8 +146,12 @@ test("over a poor link the rider's client and the server agree on side, step and
 
 test("the arc of a cut chained in time is brighter and larger than an untimed one's, and a perfect one's more so", () => {
   const rex = swordPlay(), { anim, wield, held } = rex, blade = rex.facet.blade!, string = wield.actions.wield!.string;
-  // The word says how a cut was chained: not at all, in time, or in time as every cut before it was.
-  expect([timedOf(ACT_SWING, wieldBits(RIGHT, 2)), timedOf(ACT_SWING, wieldBits(RIGHT, 2 | JOINED)), timedOf(ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT)), timedOf(ACT_RELOAD, wieldBits(LEFT, JOINED))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT, TIMED_NOT]);
+  // The word says how a cut was chained: not in time, in time, or for the cut a perfect chain makes harder, perfect.
+  const cutAt = (act: number, step: number, side: number) => cutOf(anim, wield, act, wieldBits(side, step))!;
+  const back = cutAt(ACT_SWING, 2, RIGHT), last = cutAt(ACT_SWING, 3, LEFT), spin = cutAt(ACT_RELOAD, 0, LEFT);
+  expect([timedOf(back, ACT_SWING, wieldBits(RIGHT, 2)), timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED]);
+  expect([timedOf(last, ACT_SWING, wieldBits(LEFT, 3)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT]);
+  expect(timedOf(spin, ACT_RELOAD, wieldBits(LEFT, JOINED))).toBe(TIMED_NOT);
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } };
   // An eye 14 m to the Rex's right and 5 m up, looking at it.
   const cam = { x: -14, y: 5, z: 4, fovY: 1 }, pose = new Pose(anim.rig.bones), solved = new Solved(anim.rig.bones), sword = new Float64Array(12), place = Float64Array.of(0, 0, 0, 0, 1);

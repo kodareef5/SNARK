@@ -1,6 +1,6 @@
 // Sword play's rules (shared/sim/wield-late.ts, its state in wield.ts): a blade that rests on a side, cuts that carry it across, the chain timed by
 // a press in a cut's window, the sweep wound up and let go, the toss, the guard and the recoveries. The moves are the
-// Rex's as a later lane will give them (tests/fixtures/sword-moves.ts); the game's Rex still chops and spins.
+// Rex's with the moves it does not have yet (tests/fixtures/sword-moves.ts); the game's Rex has the string and its spin.
 
 import { expect, test } from "bun:test";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";

@@ -85,6 +85,11 @@ export class WieldFade {
     if ((frame & 255) === 0) for (const id of this.bodies.keys()) if (frame - this.bodies.get(id)!.frame > KEPT) this.bodies.delete(id);
   }
 
+  /** Whether body `id` is in a fade: Characters then poses it every frame. */
+  active(id: number): boolean {
+    return (this.bodies.get(id)?.since ?? -1) >= 0;
+  }
+
   /** How much of what body `id` does now is drawn at `tick`: 1 where it fades from nothing. */
   private share(body: Body | undefined, tick: number): number {
     if (!body || body.since < 0) return 1;
@@ -102,7 +107,7 @@ export class WieldFade {
    * Where its state changed since it was last posed and its pose jumped for it, `pose` is blended from what it was
    * doing, posed on to this tick, over FADE_TICKS.
    */
-  readonly pose = (id: number, anim: CreatureAnim, st: AnimState, tick: number, pose: Pose, gait: Gait | null, yaw: number, dragging: boolean): void => {
+  pose(id: number, anim: CreatureAnim, st: AnimState, tick: number, pose: Pose, gait: Gait | null, yaw: number, dragging: boolean): void {
     const action = st.action, start = st.actionStart, word = st.pitch & 63;
     let body = this.bodies.get(id);
     if (!body) {
@@ -132,7 +137,7 @@ export class WieldFade {
     if (!other) scratch.set(rig, (other = new Pose(rig.bones)));
     creaturePose(anim, kept(st, body.from), tick, other, gait, 1, yaw, dragging);
     blendPose(pose, other, pose, share);
-  };
+  }
 
   /**
    * The sword of creature `id`, posed with `st` at `tick` and drawn in `solved`, in its model space into `out`

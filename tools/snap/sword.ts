@@ -34,6 +34,8 @@ const VIEWS: Readonly<Record<string, { back: number; side: number; up: number; a
   rider: { back: 12, side: 0, up: 7.5, at: 4 },
   side: { back: -3, side: 30, up: 7, at: 4 },
   front: { back: -17, side: 9, up: 5, at: 4 },
+  // Close by its right shoulder, for a look at the arc from near.
+  near: { back: -7, side: 11, up: 3.5, at: 3.5 },
 };
 
 const args = process.argv.slice(2);

@@ -74,11 +74,11 @@ test("a watcher draws a held sword from the Rex as posed that frame, near or far
     h.run(1000, turn);
     const before = { ...pass.stats };
     const turned = tipSteps(h, view, rex, 2000, turn).move;
-    // A chop, which moves the tip every frame of it.
+    // A cut, which moves the tip every frame of it.
     press(h, ada, BTN_PRIMARY, 1);
-    const chop = tipSteps(h, view, rex, 2000).move;
+    const cut = tipSteps(h, view, rex, 2000).move;
     expect([bob.name, pass.lifted, pass.stats.stale - before.stale, pass.stats.fellBack - before.fellBack]).toEqual([bob.name, 1, 0, 0]);
-    expect([bob.name, turned.filter((m) => !(m > 1e-6)).length, chop.filter((m) => !(m > 1e-6)).length]).toEqual([bob.name, 0, 0]);
+    expect([bob.name, turned.filter((m) => !(m > 1e-6)).length, cut.filter((m) => !(m > 1e-6)).length]).toEqual([bob.name, 0, 0]);
     h.run(1500, turn);
   }
 });
