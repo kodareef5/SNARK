@@ -10,12 +10,12 @@ import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { wieldIn } from "../../shared/anim/wielded.ts";
 import type { CreatureAttackDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BTN_CROUCH, BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { heldIn, heldOf, heldWorld } from "../../shared/sim/heavy.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_STEP, RECOVER_REEL } from "../../shared/sim/wield.ts";
+import { CUT_JOINED, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_STEP, RECOVER_REEL } from "../../shared/sim/wield.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import { test } from "../fixtures/needs-art.ts";
 import type { Harness } from "../fixtures/net.ts";
@@ -23,7 +23,7 @@ import { REX_MOVES, REX_SLICES, movesRegistry } from "../fixtures/sword-moves.ts
 import type { ClientSession } from "../../client/core/session.ts";
 import { camp, creature, pilot, pos, until, type Body } from "../kit/kit.ts";
 
-const SLICE = REX_SWORD.sword_slice_1, BACK = REX_SWORD.sword_slice_2, FINISH = REX_SWORD.sword_finish;
+const SLICE = REX_SWORD.sword_slice_1, BACK = REX_SWORD.sword_slice_2, FINISH = REX_SWORD.sword_finish, WIND = REX_SWORD.sword_wind;
 const LEFT = 0, RIGHT = 1, TAU = Math.PI * 2, TICK_MS = 1000 / TICK_RATE;
 const JOINED = CUT_JOINED << POWER_HEIGHT_SHIFT;
 const [SLICED, BACKED, FINISHED] = REX_MOVES.string.map((c) => c.name);
@@ -205,7 +205,30 @@ test("a finisher throws up what it strikes and reels a wielder that is not guard
   // It runs whole on both, and the Rex rests on the side it was struck on.
   expect(until(h, () => ents.act[rex.e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
   expect(ada.own.creatureSide).toBe(ents.creatureSide[rex.e]!);
+  // A wielder is not thrown: both blows left it on the ground.
   expect(ents.flags[rex.e]! & F_GROUNDED).toBe(F_GROUNDED);
+});
+
+test("a sweep let go early strikes softer, and one let go on a glint harder", () => {
+  const sweep = REX_MOVES.sweep!, glint = WIND.frames + REX_SWORD.sword_wound.glints[0];
+  /** A sweep with secondary held `ticks` ticks, at a brachiosaur across the front: its power on it, and its full and perfect bits. */
+  const swept = (ticks: number): number[] => {
+    const { h, ada, rex, ents, at } = wielding(), p = pilot(h, ada);
+    const prey = creature(h, "brachio", { x: at.x, z: at.z + 9 }, 150), struck = blows(h);
+    p.buttons = BTN_SECONDARY;
+    h.run(ticks * TICK_MS);
+    p.buttons = 0;
+    expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
+    const bits = ents.creaturePower[rex.e]! & (POWER_FULL | POWER_PERFECT);
+    expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
+    const landed = struck.filter((b) => b.pid === prey.rec.pid);
+    expect(landed.map((b) => b.attack.name)).toEqual([sweep.cut.name]);
+    return [landed[0]!.power, bits];
+  };
+  // A tap, a hold past the wind-up and short of the glint, and a hold into the glint.
+  expect(swept(2)).toEqual([sweep.quick, 0]);
+  expect(swept(WIND.frames + 3)).toEqual([1, POWER_FULL]);
+  expect(swept(glint + 2)).toEqual([sweep.perfect, POWER_FULL | POWER_PERFECT]);
 });
 
 test("a tame with moves chains its string at what is ahead, and never tosses or guards", () => {
