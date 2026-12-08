@@ -50,7 +50,7 @@ import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { LAYER_SHELL, SHELL_ACTION, SHELL_TICKS, shellFrame } from "../../../shared/anim/shell.ts";
-import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
+import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, mouthFullOf, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
@@ -1259,7 +1259,8 @@ export class Characters {
         conformCreature(rig, st, rig.a, solved, this.groundWorld, worldX, worldY, worldZ, yaw, size);
         g.drag = 0;
       }
-    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id))) {
+    // One with its mouth full is posed every frame: what it holds is drawn from its jaws, and is long.
+    } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0))) {
       const springs = this.springs;
       poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null, drag);
       g.drag = drag;

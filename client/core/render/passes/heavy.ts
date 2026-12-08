@@ -58,11 +58,11 @@ export class HeavyPass implements Pass {
   readonly last = new Float64Array(12);
   /**
    * For a test, frames counted since it was made, each a way a held one can jump: drawn from a holder's pose worked out
-   * on an earlier frame (`stale`); in a creature's jaws, yet drawn where the server has it (`fellBack`); dragged, its held
-   * end out of the jaws after it had closed on them (`slid`); lying or dragged at the wire's coarse pitch (`coarse`).
+   * on an earlier frame (`stale`); in a creature's jaws, yet drawn where the server has it (`fellBack`); lying or dragged
+   * at the wire's coarse pitch (`coarse`).
    */
-  readonly stats = { stale: 0, fellBack: 0, slid: 0, coarse: 0 };
-  /** By dragged one, the frame it was last drawn in a mouth it has closed on. */
+  readonly stats = { stale: 0, fellBack: 0, coarse: 0 };
+  /** By dragged one that has closed on its holder's jaws, the last frame it was held. */
   private readonly closed = new Map<number, number>();
   private frames = 0;
 
@@ -227,8 +227,10 @@ export class HeavyPass implements Pass {
    * As the point held closes on the jaws after a grab it is drawn where the server has it.
    */
   private draggedAt(f: Frame, i: number, item: number, facet: HeavyFacet): boolean {
-    const r = f.remote!;
+    const r = f.remote!, id = r.id[i]!;
     if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
+    // Closed on the jaws it stays so while it is held, on the frames its holder is not drawn too.
+    if (this.closed.has(id)) this.closed.set(id, this.frames);
     const holder = r.seat[i]! - 1, side = this.characters.drawnDrag(holder);
     if (side === 0 || !this.kindOf(f, holder) || kindHold[1] === HOLD_WIELD) return false;
     const kind = kindHold[0]!, anim = this.characters.creature(kind);
@@ -260,11 +262,11 @@ export class HeavyPass implements Pass {
         pz = qz;
       }
     }
-    // Closed on the jaws it is in the drawn jaws; on its way there, where the server has it.
-    const w = Math.max(0, Math.min(1, (near - JAWS_NEAR) / (JAWS_FAR - JAWS_NEAR))), k = w * w * (3 - 2 * w);
-    const was = this.closed.has(r.id[i]!);
-    if (was || k === 0) this.closed.set(r.id[i]!, this.frames);
-    if (was && k > 0) this.stats.slid++;
+    // On its way to the jaws it is where the server has it. Once closed on them it stays in the drawn jaws while it is
+    // held: the server's jaws run ahead of the drawn ones by the link's delay, most in a turn.
+    const w = Math.max(0, Math.min(1, (near - JAWS_NEAR) / (JAWS_FAR - JAWS_NEAR)));
+    const k = this.closed.has(id) ? 0 : w * w * (3 - 2 * w);
+    if (k === 0) this.closed.set(id, this.frames);
     const hx = jaws[0]! + (px - jaws[0]!) * k, hy = jaws[1]! + (py - jaws[1]!) * k, hz = jaws[2]! + (pz - jaws[2]!) * k;
     // From there along the ground toward the server's tip, at the tip's height, its length off.
     const point = facet.mouth[best]!, length = to - point[2];

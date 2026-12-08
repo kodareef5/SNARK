@@ -86,6 +86,16 @@ export function median(steps: readonly number[]): number {
   return sorted[sorted.length >> 1]!;
 }
 
+/**
+ * How far from even `steps` are: the most any one is off the mean of the two beside it, as a share of the median. Steps
+ * that alternate short and long are near 1; a motion that speeds up and slows down smoothly is near 0.
+ */
+export function uneven(steps: readonly number[]): number {
+  let most = 0;
+  for (let i = 1; i + 1 < steps.length; i++) most = Math.max(most, Math.abs(steps[i]! - (steps[i - 1]! + steps[i + 1]!) / 2));
+  return most / median(steps);
+}
+
 /** The look of `s` kept a radian ahead of the creature it rides, so that it turns at its full rate: to call each frame. */
 export function turning(h: Harness, s: ClientSession): () => void {
   const p = pilot(h, s);
