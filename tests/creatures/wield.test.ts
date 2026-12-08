@@ -1,4 +1,4 @@
-// Sword play's rules (shared/sim/wield.ts): a blade that rests on a side, cuts that carry it across, the chain timed by
+// Sword play's rules (shared/sim/wield-late.ts, its state in wield.ts): a blade that rests on a side, cuts that carry it across, the chain timed by
 // a press in a cut's window, the sweep wound up and let go, the toss, the guard and the recoveries. The moves are the
 // Rex's as a later lane will give them (tests/fixtures/sword-moves.ts); the game's Rex still chops and spins.
 
@@ -16,6 +16,7 @@ import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWIN
 import { HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { lifted } from "../fixtures/greatsword.ts";
+import "../../shared/sim/wield-late.ts";
 import { REX_MOVES, movesRegistry } from "../fixtures/sword-moves.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { camp, creature, pilot, pos, press, until } from "../kit/kit.ts";
@@ -378,6 +379,18 @@ test("a wield with a string and no sweep keeps its old secondary", () => {
   expect(now()).toEqual([ACT_SWING, 1, LEFT, false]);
 });
 
+test("a bite its client began before it knew of the wield ends at once", () => {
+  // A lift reaches the rider a round trip late. A swing guessed as a bite in between is no cut of the string.
+  const { b, tick, now } = wielder();
+  b.creatureSide = RIGHT;
+  b.act = ACT_SWING;
+  b.actTicks = 4;
+  tick(BTN_PRIMARY);
+  expect(now()).toEqual([ACT_NONE, 0, RIGHT, false]);
+  tick(BTN_PRIMARY);
+  expect(now()).toEqual([ACT_SWING, 1, RIGHT, false]);
+});
+
 test("a wielder knocked out or afloat stops its move and keeps its blade's side", () => {
   for (const act of [ACT_SWING, ACT_DRAW, ACT_HOLD] as const) {
     const { b, c, tick, run, now } = wielder();
@@ -526,6 +539,21 @@ test("over a poor link the rider's client and the server agree on side, step and
 test("an unridden wielder cuts from the side its blade is on", () => {
   const { h, ada } = camp({ registry: movesRegistry() });
   const ents = h.world.ents, { rex } = lifted(h, ada);
+  // First, ridden: a sweep's wait is not ended by letting the sword go and taking it again.
+  press(h, ada, BTN_SECONDARY);
+  expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
+  expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
+  const left = ents.creatureCooldown[rex.e]!;
+  expect(left).toBeGreaterThan(60);
+  press(h, ada, BTN_USE);
+  expect([ents.hold[rex.e], ents.creatureCooldown[rex.e], ents.creaturePrimaryCooldown[rex.e]]).toEqual([0, 0, 0]);
+  press(h, ada, BTN_USE);
+  expect(ents.hold[rex.e]).toBe(HOLD_WIELD);
+  expect(ents.creatureCooldown[rex.e]!).toBeGreaterThan(left - 40);
+  expect(ents.creatureCooldown[rex.e]!).toBeLessThan(left);
+  press(h, ada, BTN_SECONDARY);
+  expect(ents.act[rex.e]).toBe(ACT_NONE);
+  expect(until(h, () => ents.creatureCooldown[rex.e] === 0, 6)).toBe(true);
   h.host.riding.dismount(h.client(ada)!);
   expect(until(h, () => ada.driving < 0, 3)).toBe(true);
   // A brachiosaur stands where the first cut comes down, and takes more than two.

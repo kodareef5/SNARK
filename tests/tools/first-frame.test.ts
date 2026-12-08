@@ -323,6 +323,13 @@ test("a reeling body is posed in the first frame; its curves come in a later fil
   expect(readFileSync(join(CLIENT, "shell/main.ts"), "utf8")).toContain('import("../../shared/anim/reaction-late.ts")');
 });
 
+test("sword play's state is in the first frame; its step comes later, and its content's checks are the server's", () => {
+  const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
+  expect(files).toContain("shared/sim/wield.ts");
+  expect(files.includes("shared/sim/wield-late.ts")).toBe(false);
+  expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/wield-faults.ts"))).toBe(true);
+});
+
 test("the uplink's first frame is its stand-ins; its readers, view, terminal and strikes come later", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   for (const file of ["client/core/uplink-load.ts", "client/core/sky-load.ts", "client/core/terminal-load.ts", "client/core/ion-load.ts", "client/core/hud/signal.ts"]) expect(files, file).toContain(file);

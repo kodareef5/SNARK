@@ -400,8 +400,8 @@ export interface WieldRecoveryDef {
 
 /** The moves of sword play (planning/workstreams/greatsword.md). Every cut carries the blade to the other side. */
 export interface WieldMovesOf<Cut> {
-  /** The clips it rests in, blade out each side. */
-  readonly rest: { readonly clip: string; readonly alternateClip: string };
+  /** The loop it rests in, blade out each side. */
+  readonly rest: WieldMoveDef;
   /** One to three cuts on primary. The last is the finisher: nothing chains from it. */
   readonly string: readonly Cut[];
   readonly sweep?: WieldSweepOf<Cut>;

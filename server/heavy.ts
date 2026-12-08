@@ -26,6 +26,8 @@ import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { MF_NO_SPRINT, MODE_WALK } from "../shared/sim/character.ts";
 import { HOLD_WIELD } from "../shared/sim/creature-actions.ts";
+// The acts of a wield's moves, held before any creature lifts one.
+import "../shared/sim/wield-late.ts";
 import { STANCE_PRONE } from "../shared/sim/stance.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { HAND_HEIGHT, HAND_REACH, LOOK_PAD, MOUTH_REACH, SIDE_PAD, SIDE_SWING, beside, besideWay, dragBody, dragRest, dragsBySize, handAt, heavyFrame, heldIn, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearest, nearestDrag, pitchOf, rayHeavy, yawOf, type Towed } from "../shared/sim/heavy.ts";
@@ -145,6 +147,8 @@ export class Heavy {
   private readonly lifts = new Map<number, Hold>();
   /** Per creature kind, the held item in its model space in its held idle (heldIn). */
   private readonly rests = new Map<number, Float64Array | null>();
+  /** By creature pid, the tick its wield's secondary is ready again, kept while its item is down: a drop does not end the wait. */
+  private readonly waits = new Map<number, number>();
   private readonly posed = new AnimState();
   private readonly held = new Float64Array(12);
   /** By the dragger's record: what its speed is multiplied by. */
@@ -482,8 +486,11 @@ export class Heavy {
     ents.setSeat(e, body);
     ents.cue[e] = ents.cue[e]! | CUE_HELD;
     world.history.cued(e);
-    // A bite under way stops: its attacks are the wield's from here.
+    // A bite under way stops: its attacks are the wield's from here, with what is left of a wait it had when it last let go.
     this.still(body);
+    const wait = (this.waits.get(by.pid) ?? 0) - world.tick;
+    this.waits.delete(by.pid);
+    if (wait > 0) ents.creatureCooldown[body] = wait;
     ents.hold[body] = HOLD_WIELD;
     ents.pose(body, world.tick);
     this.carry(hold, world.tick, false);
@@ -550,17 +557,25 @@ export class Heavy {
     if (fall && this.whole(hold)) this.carry(hold, this.ctx.world.tick, true);
     if (ents.hold[body] !== HOLD_WIELD) return;
     ents.hold[body] = 0;
+    const tick = this.ctx.world.tick;
+    for (const [pid, until] of this.waits) if (until <= tick) this.waits.delete(pid);
+    if (ents.creatureCooldown[body]! > 0) this.waits.set(hold.by, tick + ents.creatureCooldown[body]!);
     this.still(body);
-    ents.pose(body, this.ctx.world.tick);
+    ents.pose(body, tick);
   }
 
-  /** Stops creature `body`'s act. Its side and power are the blade's while it wields and its own otherwise, so both start at none. */
+  /**
+   * Stops creature `body`'s act and clears its side, power and waits. They are the blade's while it wields and its own
+   * otherwise, and nothing counts a wait down in a creature with no attacks of its own.
+   */
   private still(body: number): void {
     const ents = this.ctx.world.ents;
     ents.act[body] = ACT_NONE;
     ents.actTicks[body] = 0;
     ents.creatureSide[body] = 0;
     ents.creaturePower[body] = 0;
+    ents.creatureCooldown[body] = 0;
+    ents.creaturePrimaryCooldown[body] = 0;
   }
 
   /** Per creature kind, the held item in its model space in its held idle; null where it wields nothing or has no rig. */

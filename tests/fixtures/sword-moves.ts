@@ -1,4 +1,4 @@
-// Sword play for the tests of its rules (shared/sim/wield.ts): the Rex's moves built from its clips' timings, and a
+// Sword play for the tests of its rules (shared/sim/wield-late.ts): the Rex's moves built from its clips' timings, and a
 // registry whose Rex has them. The game's own Rex still chops and spins (content/creatures/rex.ts).
 
 import { CORE_CONTENT } from "../../content/core.ts";
@@ -13,7 +13,7 @@ const cut = (name: string, clip: RexSwordClip, damage: number, stamina: number, 
 
 /** The plan's first numbers: slice, back cut and finisher, the sweep with its crescent, the toss and the guard. */
 export const REX_MOVES: WieldMovesDef = {
-  rest: { clip: "sword_idle_l", alternateClip: "sword_idle_r" },
+  rest: move("sword_idle"),
   string: [
     cut("Slice", "sword_slice_1", 110, 15, 3),
     cut("Back cut", "sword_slice_2", 120, 15, 3),

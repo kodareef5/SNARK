@@ -814,7 +814,7 @@ export class EntityStore {
     const aquatic = this.aquatic[this.kind[i]!];
     const pitch = aquatic && posed.mode !== MODE_SWIM ? this.tilt[i]! : this.pitch[i]!;
     posed.setMotion(this.vx[i]!, this.vz[i]!, (this.yaw[i]! * TAU) / 65536, pitch * TAU / 65536, this.vy[i]!, aquatic, this.tilt[i]!);
-    // A wielder with moves sends its blade's side, cut, height and perfect in the look bits, and no look.
+    // A wielder with moves sends its blade's side, cut, height and perfect in the look bits, and no look (wield.ts).
     if (this.hold[i] === HOLD_WIELD && this.wielding[this.kind[i]!]) posed.pitch = wieldBits(this.creatureSide[i]!, this.creaturePower[i]!);
     const rate = this.turning[this.kind[i]!] ?? 0;
     if (rate > 0) posed.setTurn(this.turned(i, tick, rate));
