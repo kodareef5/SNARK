@@ -73,7 +73,7 @@ test("a wielder with moves rests in its sword idle, and plays none of its idles"
   }
 });
 
-test("turning on the spot, a wielder with moves keeps its neck and head on its sword idle", () => {
+test("turning on the spot, a wielder with moves keeps its head on its sword idle", () => {
   const a = rex.anim, neck = new Set(a.neck), g = new Gait();
   g.spin = a.spinAt;
   for (const side of SIDES) {
@@ -87,7 +87,7 @@ test("turning on the spot, a wielder with moves keeps its neck and head on its s
   }
 });
 
-test("a cut chained in time starts in the pose the cut before left, and any other comes in from the rest", () => {
+test("a cut chained in time starts where the last left it; any other fades in", () => {
   for (const side of SIDES) {
     const other = side ^ 1;
     for (const [step, first, next, timing] of [[2, "sword_slice_1", "sword_slice_2", SLICE], [3, "sword_slice_2", "sword_finish", BACK]] as const) {
@@ -113,7 +113,7 @@ test("a cut chained in time starts in the pose the cut before left, and any othe
   }
 });
 
-test("an act goes out into the rest over its own last ticks, on the side its blade ends", () => {
+test("an act goes out into the rest over its own last ticks, where its blade ends", () => {
   for (const side of SIDES) {
     for (const p of PLAYED.filter((q) => q.act !== ACT_DRAW && q.act !== ACT_HOLD)) {
       const ticks = p.ticks ?? REX_SWORD[p.clip].frames, after = crosses(p) ? side ^ 1 : side;
@@ -185,7 +185,7 @@ test("a lowered guard comes down from the guard into the rest", () => {
   expect(apart(rex.drawn(rex.wielder(ACT_HOLD, LEFT), START + FADE_IN), rex.clipped("sword_guard", LEFT, FADE_IN))).toBe(0);
 });
 
-test("with a string and no sweep, the wield's own second attack is posed as before, over the sword idle", () => {
+test("with no sweep, the wield's old second attack is posed over the sword idle", () => {
   const slices = swordPose(REX_SLICES), spin = slices.wield.def.secondary, clip = slices.rig.clips.get(spin.clip)!, last = spin.ticks - 1;
   expect(slices.moves.sweep).toBeUndefined();
   for (const side of SIDES) {

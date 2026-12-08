@@ -16,7 +16,7 @@ const timing = (name: RexSwordClip): SwordTiming => REX_SWORD[name];
 /** The heights an act is played at: three for a wind-up and a sweep, one for the rest. */
 const heightsOf = (act: number): readonly number[] => (act === ACT_DRAW || act === ACT_RELOAD ? HEIGHTS : [HEIGHT_MIDDLE]);
 
-test("every act is its clip on every tick, eased in from the rest and out into it, at every height", () => {
+test("every act is its clip on every tick, eased in and out of the rest", () => {
   for (const side of SIDES) {
     for (const p of PLAYED) {
       // An act with no set end is walked through two turns of its loop, and has no way out.

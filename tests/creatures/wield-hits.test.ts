@@ -142,7 +142,7 @@ function strung(timed: boolean): { blows: Blow[]; power: number[] } {
   return { blows: struck.filter((b) => b.pid === prey.rec.pid), power };
 }
 
-test("each cut of a string strikes a body once with its own numbers, and a perfect finisher harder", () => {
+test("each cut strikes a body once with its own numbers, a perfect finisher harder", () => {
   // Held: slice, back cut, finisher, each once at its own damage, and none perfect.
   const held = strung(false);
   expect(held.power).toEqual([1, 2, 3]);
@@ -231,7 +231,7 @@ test("a sweep let go early strikes softer, and one let go on a glint harder", ()
   expect(swept(glint + 2)).toEqual([sweep.perfect, POWER_FULL | POWER_PERFECT]);
 });
 
-test("a tame with moves chains its string at what is ahead, and never tosses or guards", () => {
+test("a tame with moves chains its string at what is ahead, and never tosses", () => {
   const { h, ada, rex, ents, at } = wielding(), e = rex.e;
   h.host.riding.dismount(h.client(ada)!);
   expect(until(h, () => ada.driving < 0, 3)).toBe(true);
