@@ -238,7 +238,8 @@ export class Prompts implements FramePart {
       else f.prompt = `Pulling the driver out   ${f.ui.inputDevice === 1 ? "Y" : "E"}  let go`;
       return;
     }
-    f.prompt = !alive ? "" : v.active ? v.notice : b?.active ? menu.notice || (b.notice !== "" && built !== "" ? `${b.notice}\n${built}` : b.notice || built) : menu.notice || this.seatNotice.notice || emotes.notice || this.handPrompt(f, world, eyeNow) || whom || built || this.gliderPrompt(f);
+    // The wheel stands over the crosshair, where the prompt would be.
+    f.prompt = !alive || f.ui.screen("tame-wheel").isOpen() ? "" : v.active ? v.notice : b?.active ? menu.notice || (b.notice !== "" && built !== "" ? `${b.notice}\n${built}` : b.notice || built) : menu.notice || this.seatNotice.notice || emotes.notice || this.handPrompt(f, world, eyeNow) || whom || built || this.gliderPrompt(f);
   }
 
   /**

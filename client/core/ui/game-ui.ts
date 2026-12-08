@@ -589,8 +589,8 @@ export class GameUi {
         this.buildPlay(f, session, hud);
         return;
       }
-      // Marks over creatures are under the rest of the HUD.
-      buildOverhead(f, hud.overhead);
+      // Marks over creatures are under the rest of the HUD. The tame wheel names its creature itself.
+      if (!this.screen("tame-wheel").isOpen()) buildOverhead(f, hud.overhead);
       hud.bare = this.dead || this.bareUnder();
       const board = !!hud.vehicle?.board;
       if (!board) this.skateList = false;

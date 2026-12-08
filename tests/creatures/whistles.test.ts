@@ -5,6 +5,8 @@ import { expect, test } from "bun:test";
 import type { App } from "../../client/core/app.ts";
 import { KEY_OPEN_ORDER, KEY_OPEN_SHELL, KEY_OPEN_WANDER } from "../../client/core/ui/inventory.ts";
 import { KEY_ZONE_LOOK, LONG_MS } from "../../client/core/touch.ts";
+import { KEY_PROMPT } from "../../client/core/ui/hud.ts";
+import { KEY_OVER_PANEL } from "../../client/core/ui/tame.ts";
 import { KEY_WHEEL_CELL, type TameWheel } from "../../client/core/ui/tame-wheel.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
 import type { EntityRecord } from "../../server/records.ts";
@@ -164,8 +166,13 @@ test("a hold of E on her creature opens its wheel, where a digit orders it; a wi
   const { h, app, run, mine, wild } = field();
   const [blue] = mine as [{ e: number; rec: EntityRecord }];
   const wheel = app.ui.screen<TameWheel>("tame-wheel");
+  aim(h, app, blue.e);
+  run(300);
+  expect([app.ui.frame.find(KEY_PROMPT)?.text, !!app.ui.frame.find(KEY_OVER_PANEL)]).toEqual([expect.stringContaining("hold E  options"), true]);
   expect(hold(h, app, blue.e, run)).toBe(true);
   expect([wheel.isOpen(), app.ui.captureKeyboard, wheel.cells.map((c) => c.word)]).toEqual([true, true, ["Inventory", "Follow", "Wander", "Stance", "Mating", "Rename"]]);
+  // The wheel stands where the prompt was, and names the creature in place of its mark.
+  expect([app.ui.frame.find(KEY_PROMPT), app.ui.frame.find(KEY_OVER_PANEL)]).toEqual([null, null]);
   tap(app, digitOf(app, "Follow"), run);
   expect([wheel.isOpen(), blue.rec.follow !== 0]).toEqual([false, true]);
   // Told it follows, the same cell now says Stay.

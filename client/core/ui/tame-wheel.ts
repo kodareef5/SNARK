@@ -355,7 +355,7 @@ export class TameWheel implements Screen {
       this.close();
       return;
     }
-    const r = this.people!, name = r.name[i] || speciesOf(reg, r.kind[i]!);
+    const r = this.people!, species = speciesOf(reg, r.kind[i]!).replace(/^./, (a) => a.toUpperCase()), name = r.name[i] || species;
     if (this.naming) return this.nameDraw(f, name, c.inputDevice === 2);
     this.list(reg, s, i);
     this.lit = Math.min(this.lit, this.cells.length - 1);
@@ -382,11 +382,10 @@ export class TameWheel implements Screen {
       const box = hit(f, KEY_WHEEL_CELL + k, x - across / 2, y - across / 2, across, across, `${k + 1}  ${cell.says}`, true);
       if (!cell.able) box.label += " (unavailable)";
       const wide = (2 * station * Math.sin(Math.PI / n) - 6) / u;
-      f.text(KEY_DIGIT + k, x / u - wide / 2, (y - 21) / u, wide, S_WHEEL_SMALL, String(k + 1)).alpha = dim;
-      f.text(KEY_WHEEL_WORD + k, x / u - wide / 2, (y - 8) / u, wide, S_WHEEL_WORD, fitText(cell.word, wide, S_WHEEL_WORD)).alpha = dim;
-      if (cell.state) f.text(KEY_WHEEL_STATE + k, x / u - wide / 2, (y + 8) / u, wide, S_WHEEL_SMALL, fitText(cell.state, wide, S_WHEEL_SMALL)).alpha = .85 * dim;
+      f.text(KEY_DIGIT + k, x / u - wide / 2, (y - 24) / u, wide, S_WHEEL_WORD, String(k + 1)).alpha = .8 * dim;
+      f.text(KEY_WHEEL_WORD + k, x / u - wide / 2, (y - 9) / u, wide, S_WHEEL_WORD, fitText(cell.word, wide, S_WHEEL_WORD)).alpha = dim;
+      if (cell.state) f.text(KEY_WHEEL_STATE + k, x / u - wide / 2, (y + 7) / u, wide, S_WHEEL_SMALL, fitText(cell.state, wide, S_WHEEL_SMALL)).alpha = .85 * dim;
     }
-    const species = speciesOf(reg, r.kind[i]!);
     const title = this.ring ? `${name}: stance` : `${r.name[i] ? `${name}  ·  ` : ""}${species}, level ${r.level[i]}`;
     nameplate(f, KEY_WHEEL_TITLE, cx, Math.max(top + 2, cy - R - 30), title, S_WHEEL_NAME);
     nameplate(f, KEY_WHEEL_FOOT, cx, Math.min(top + H - 28, cy + R + 4), this.cells[lit]?.says ?? "", S_WHEEL_WORD);
