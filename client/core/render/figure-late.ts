@@ -266,9 +266,10 @@ class Stage {
       top = 1.08 * tall;
       half = 0.3 * tall;
     }
-    const t = Math.tan(FOV / 2), high = (top - bottom) / 2, middle = (top + bottom) / 2;
-    // Far enough that its height fits, and its width at any turn, with its nearest reach at the plane that fits.
-    const distance = Math.max(high / t, half / (t * aspect)) * 1.04 + half;
+    const t = Math.tan(FOV / 2), k = t * aspect, high = (top - bottom) / 2, middle = (top + bottom) / 2;
+    // Far enough that its height fits with its nearest reach at the plane that fits, and its width at any turn: a point
+    // `half` out is in view at every turn from sqrt(1 + k²) / k of `half` away.
+    const distance = Math.max((high / t) * 1.04 + half, ((half * Math.sqrt(1 + k * k)) / k) * 1.04);
     const around = (this.who < 0 ? SURVIVOR_AROUND : TAME_AROUND) - ask.turn * 2 * Math.PI;
     cam.yaw = Math.PI + around;
     cam.pitch = PITCH;
