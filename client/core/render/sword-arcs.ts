@@ -89,7 +89,7 @@ const PULLED = 3;
 /** Ticks about a blow's fastest tick its flare shows. */
 const FLARE = 2.5;
 /** A blade's light as the eye sees it a metre off by night, and a slam's flash, which lasts FLASH seconds. */
-const BLADE_LIGHT = 10, SLAM_LIGHT = 40, FLASH = 0.25;
+const BLADE_LIGHT = 6, SLAM_LIGHT = 40, FLASH = 0.25;
 /** The colour of the light they throw. */
 const LIGHT = [0.6, 0.86, 1] as const;
 
