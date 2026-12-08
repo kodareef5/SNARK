@@ -26,7 +26,7 @@ export const heightsOf = (name: RexSwordClip): readonly Height[] => (timing(name
 export const CUTS = SWORD_CLIPS.filter((name) => timing(name).hit);
 /** The clips that start from the idle's stance, and those that end on it. */
 export const FROM_REST: readonly RexSwordClip[] = ["sword_idle", "sword_slice_1", "sword_wind", "sword_toss", "sword_guard", "sword_parry", "sword_recoil", "sword_stagger"];
-export const TO_REST = SWORD_CLIPS.filter((name) => name !== "sword_wind" && name !== "sword_wound");
+export const TO_REST: readonly RexSwordClip[] = SWORD_CLIPS.filter((name) => name !== "sword_wind" && name !== "sword_wound");
 /** Each chained cut, and the cut whose join tick it starts from. */
 export const CHAINS: readonly (readonly [RexSwordClip, RexSwordClip])[] = [["sword_slice_1", "sword_slice_2"], ["sword_slice_2", "sword_finish"]];
 
