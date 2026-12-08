@@ -14,7 +14,7 @@ import type { Progression } from "./progression.ts";
 import { Rng } from "../shared/rng.ts";
 import { MF_DOWN, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { POINT_CAP, WILD_STATS } from "../shared/sim/genome.ts";
+import { WILD_STATS } from "../shared/sim/genome.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { bonusLevels, effectiveness, harmCost, pieceCost, pieceWorth, tameNeeded } from "../shared/sim/taming.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
@@ -366,8 +366,7 @@ export class Taming {
     if (g) {
       // Bonus levels go into the stats a wild creature's levels go into.
       for (let n = bonusLevels(g.level, te); n > 0; n--) {
-        const s = WILD_STATS[this.rng.int(WILD_STATS.length)]!;
-        if (g.wild[s]! < POINT_CAP) g.wild[s]!++;
+        g.wild[WILD_STATS[this.rng.int(WILD_STATS.length)]!]!++;
       }
     }
     const refused = this.join(rec, owner, te, "fed");

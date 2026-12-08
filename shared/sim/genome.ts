@@ -1,5 +1,5 @@
 // Pure functions of their inputs and a seeded Rng. Offspring inherit wild and mutated points, never tamed ones.
-// Wild plus mutated points in one stat saturate at 255, where the reference game overflows (see quality/deviations.md).
+// Wild plus mutated points in one stat roll over past 255 as one byte, as in ARK.
 
 import type { Rng } from "../rng.ts";
 
@@ -42,13 +42,18 @@ export class Genome {
 
   get level(): number {
     let n = 1;
-    for (let s = 0; s < STAT_COUNT; s++) n += this.wild[s]! + this.mutated[s]! + this.tamed[s]!;
+    for (let s = 0; s < STAT_COUNT; s++) n += points(this, s) + this.tamed[s]!;
     return n;
   }
 }
 
+/** A stat's wild and mutated points as ARK holds them: one byte, so 256 reads as 0. */
+export function points(g: Genome, stat: number): number {
+  return (g.wild[stat]! + g.mutated[stat]!) & 255;
+}
+
 export function statValue(curve: StatCurve, g: Genome, stat: number): number {
-  return curve[0] * (1 + (g.wild[stat]! + g.mutated[stat]!) * curve[1]) * (1 + g.tamed[stat]! * curve[2]);
+  return curve[0] * (1 + points(g, stat) * curve[1]) * (1 + g.tamed[stat]! * curve[2]);
 }
 
 /**
@@ -78,15 +83,14 @@ function colorAt(set: ColorSet, r: number, draw: number): number {
 export function rollWild(rng: Rng, level: number, colors: readonly number[] | ColorSet): Genome {
   const g = new Genome();
   for (let n = level - 1; n > 0; n--) {
-    const s = WILD_STATS[rng.int(WILD_STATS.length)]!;
-    if (g.wild[s]! < POINT_CAP) g.wild[s]!++;
+    g.wild[WILD_STATS[rng.int(WILD_STATS.length)]!]!++;
   }
   for (let r = 0; r < COLOR_REGIONS; r++) g.colors[r] = "upTo" in colors ? colorAt(colors, r, rng.float()) : colors[rng.int(colors.length)]!;
   g.female = rng.int(2) === 0;
   return g;
 }
 
-/** Returns false at the cap. */
+/** Returns false at the cap: points an owner spends do not roll over. */
 export function spendPoint(g: Genome, stat: number): boolean {
   if (g.tamed[stat]! >= POINT_CAP) return false;
   g.tamed[stat]!++;
@@ -102,8 +106,8 @@ export function breed(mother: Genome, father: Genome, motherPid: number, fatherP
 
   // Each stat comes whole from one parent, wild points and mutated points together.
   for (let s = 0; s < STAT_COUNT; s++) {
-    const m = mother.wild[s]! + mother.mutated[s]!;
-    const f = father.wild[s]! + father.mutated[s]!;
+    const m = points(mother, s);
+    const f = points(father, s);
     const takeHigher = rng.float() < HIGHER_STAT_CHANCE;
     const fromMother = m === f ? rng.int(2) === 0 : m > f === takeHigher;
     const src = fromMother ? mother : father;
@@ -123,14 +127,13 @@ export function breed(mother: Genome, father: Genome, motherPid: number, fatherP
     const color = mutationColors[rng.int(mutationColors.length)]!;
     const hit = rng.float() < MUTATION_CHANCE;
     // The source is the parent stronger in that stat with probability HIGHER_STAT_CHANCE.
-    const m = mother.wild[stat]! + mother.mutated[stat]!;
-    const f = father.wild[stat]! + father.mutated[stat]!;
+    const m = points(mother, stat);
+    const f = points(father, stat);
     const fromMother = m === f ? tieDraw === 0 : m > f === strongerDraw < HIGHER_STAT_CHANCE;
     const source = fromMother ? mother : father;
     if (!hit || source.mutMat + source.mutPat >= MUTATION_LIMIT) continue;
-    const room = POINT_CAP - child.wild[stat]! - child.mutated[stat]!;
-    if (room <= 0) continue;
-    child.mutated[stat]! += room < MUTATION_POINTS ? room : MUTATION_POINTS;
+    // Past 255 the stat rolls over.
+    child.mutated[stat]! += MUTATION_POINTS;
     child.colors[region] = color;
     if (fromMother) child.mutMat++;
     else child.mutPat++;

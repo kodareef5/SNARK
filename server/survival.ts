@@ -11,7 +11,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { ARMOR_SLOTS, type Inventory } from "../shared/sim/items.ts";
 import type { EntityStore } from "../shared/sim/entities.ts";
-import { STAT_NAMES, statValue, type Genome, type StatName } from "../shared/sim/genome.ts";
+import { STAT_NAMES, points, statValue, type Genome, type StatName } from "../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS, MICRO } from "../shared/sim/lazy.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { V_COUNT, V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR, V_WATER, Vitals } from "../shared/sim/vitals.ts";
@@ -49,7 +49,7 @@ function ratioQ(def: SpeciesDef, g: Genome | null, stat: number): number {
 export function wildLevels(g: Genome | null): number {
   if (!g) return 0;
   let n = 0;
-  for (let s = 0; s < STAT_NAMES.length; s++) n += g.wild[s]! + g.mutated[s]!;
+  for (let s = 0; s < STAT_NAMES.length; s++) n += points(g, s);
   return n;
 }
 

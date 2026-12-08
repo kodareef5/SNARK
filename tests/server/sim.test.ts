@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Rng } from "../../shared/rng.ts";
-import { Genome, HIGHER_STAT_CHANCE, MUTATION_LIMIT, POINT_CAP, STAT_COUNT, STAT_NAMES, WILD_STATS, breed, rollWild, spendPoint, statValue } from "../../shared/sim/genome.ts";
+import { Genome, HIGHER_STAT_CHANCE, MUTATION_LIMIT, POINT_CAP, STAT_COUNT, STAT_NAMES, WILD_STATS, breed, points, rollWild, spendPoint, statValue } from "../../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS, MICRO, lazyValue, lazyZeroTick, ratePerTick } from "../../shared/sim/lazy.ts";
 import { DeadlineHeap } from "../../shared/sim/schedule.ts";
 
@@ -52,13 +52,20 @@ test("a lazy quantity read once equals the same quantity stepped every tick", ()
   expect(lazyZeroTick(max, 0, 0)).toBe(Infinity);
 });
 
-test("stat values follow the species curve and points stop at 255", () => {
+test("stat values follow the curve; wild points roll over and spent ones stop", () => {
   const g = new Genome();
   g.wild[0] = 20;
   g.mutated[0] = 4;
   g.tamed[0] = 10;
   expect(statValue([100, 0.2, 0.05], g, 0)).toBeCloseTo(100 * (1 + 24 * 0.2) * (1 + 10 * 0.05), 9);
   expect(g.level).toBe(35);
+  // Wild and mutated points share one byte: 254 and a mutation of 2 read as 0.
+  g.wild[1] = 254;
+  expect(g.level).toBe(35 + 254);
+  g.mutated[1] = 2;
+  expect(points(g, 1)).toBe(0);
+  expect(g.level).toBe(35);
+  expect(statValue([100, 0.1, 0.1], g, 1)).toBe(100);
   g.tamed[7] = 254;
   expect(spendPoint(g, 7)).toBe(true);
   expect(spendPoint(g, 7)).toBe(false);
@@ -116,13 +123,23 @@ test("breeding favours the higher stat, mutates rarely, and tracks mutation coun
     const c = breed(mother, father, 11, 22, rng, [200]);
     expect(c.mutMat + c.mutPat).toBe(mother.mutMat + mother.mutPat + father.mutMat + father.mutPat);
   }
-  // A stat already at the cap cannot overflow.
+  // A mutation on a stat at 254 rolls it over to 0, and the level drops by 254.
   mother.mutMat = father.mutPat = 0;
   for (const s of WILD_STATS) mother.wild[s] = father.wild[s] = 254;
+  let rolled = 0;
   for (let i = 0; i < 3000; i++) {
     const c = breed(mother, father, 11, 22, rng, [200]);
-    for (const s of WILD_STATS) expect(c.wild[s]! + c.mutated[s]!).toBeLessThanOrEqual(POINT_CAP);
+    for (const s of WILD_STATS) {
+      if (c.mutated[s] === 0) expect(points(c, s)).toBe(254);
+      else {
+        expect(points(c, s)).toBe((254 + c.mutated[s]!) & 255);
+        rolled++;
+      }
+    }
+    const mutations = c.mutMat + c.mutPat;
+    if (mutations === 1) expect(c.level).toBe(1 + 254 * WILD_STATS.length - 254);
   }
+  expect(rolled).toBeGreaterThan(0);
 });
 
 test("a mutation comes from the parent stronger in that stat a little more than half the time, and from either when they are level", () => {
