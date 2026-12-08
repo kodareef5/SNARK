@@ -9,6 +9,7 @@ import { itemMount } from "./item-mount.ts";
 import { glyph } from "./dock-visual.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { S_HUD_HIT, S_ICE, S_LABEL, S_TITLE } from "./style.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 
 export const CARD = 17900;
 const CRAFT = CARD + 12, REPAIR = CARD + 13, UNLOAD = CARD + 14, DETACH = CARD + 15;
@@ -134,7 +135,7 @@ export class EquipmentCard {
     const bp = (inv.flags[slot]! & FLAG_BLUEPRINT) !== 0;
     const hotkeys = this.depth === 2, kind = hotkeys ? "hotkey" : bp ? "blueprint" : "item";
     const start = f.count, compact = f.width*f.unit < 580;
-    const top = f.height*f.unit < 540 ? 12 : compact ? 60 : Math.min(165,f.height*f.unit*.18);
+    const top = Math.max(RAIL_BAND + 8, f.height*f.unit < 540 ? 12 : compact ? 60 : Math.min(165,f.height*f.unit*.18));
     const {x,y,w,u} = panelBox(f,508,false,top);
     const pad=17*u, left=x+pad, inner=w-2*pad, right=left+inner;
     panelField(f,CARD+61,x,y,w,76*u,true);

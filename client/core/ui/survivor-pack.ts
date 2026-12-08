@@ -3,7 +3,10 @@ import { BOX_SELF, CMD_MOVE } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL } from "../../../shared/sim/items.ts";
 import { useLabel } from "../hand.ts";
 import type { ClientSession } from "../session.ts";
+import { ON_MAIN, type DropMap } from "./drop-map.ts";
 import { CARD } from "./equipment-card.ts";
+import { badge } from "./field-tray.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_TITLE, KEY_INV_USE } from "./inventory.ts";
 import { itemLabel, kilograms } from "./item-words.ts";
 import { fitText, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
@@ -13,6 +16,10 @@ import { S_INPUT, S_LABEL, S_SLOT, S_SWATCH, S_TITLE } from "./style.ts";
 export const PACK_KEYS = 10000000;
 export const PACK_BAG = PACK_KEYS, PACK_BELT = PACK_KEYS+1, PACK_EQUIP = PACK_KEYS+2;
 export const PACK_SEARCH = PACK_KEYS+3, PACK_TRANSFER = PACK_KEYS+4;
+/** With a box open beside the pack: the chosen stack into the box. */
+export const PACK_STORE = PACK_KEYS+5;
+/** A dragged stack's picture under the pointer, and the inspector buttons' key badges from PACK_BADGE. */
+export const PACK_GHOST = PACK_KEYS+3100, PACK_BADGE = PACK_KEYS+2000;
 export const PACK_ARRANGE = PACK_KEYS+16;
 /** Each slot's stack weight on its tile, by slot, in the second half of the pack's keys (inventory.ts bands). */
 export const PACK_WEIGHT = PACK_KEYS+1600;
@@ -59,11 +66,15 @@ export class SurvivorPack {
     }
   }
 
-  draw(f: UiFrame, s: ClientSession, reg: Registry, touch: boolean): void {
+  /**
+   * `width` is the panel's in CSS pixels. `store` is -1 with no box open beside the pack, else whether the chosen stack
+   * may go into it. `keys` shows each inspector button's key. The cards and the panel go into `map` for a drag.
+   */
+  draw(f: UiFrame, s: ClientSession, reg: Registry, touch: boolean, map: DropMap | null = null, width = 652, store = -1, keys = false): void {
     const inv = s.inventory!;
     const start = f.count;
     const compact = f.width*f.unit < 650;
-    const {x,y,w,u} = panelBox(f,652,false, f.height*f.unit < 560 ? 12 : compact ? 62 : Math.min(150, f.height*f.unit*.16));
+    const {x,y,w,u} = panelBox(f,width,false, Math.max(RAIL_BAND + 8, f.height*f.unit < 560 ? 12 : compact ? 62 : Math.min(150, f.height*f.unit*.16)));
     const belt = this.tab === PACK_BELT;
     const from = belt ? inv.hotbar : 0, end = belt ? from+HOTBAR_SLOTS : inv.bag;
     const slots: number[] = [];
@@ -94,7 +105,7 @@ export class SurvivorPack {
     const tabY = y+68*u, tabW = Math.min((w-2*pad)*.18,84*u);
     panelButton(f,PACK_BAG,x+pad,tabY,tabW,44*u,"Bag",true,!belt);
     panelButton(f,PACK_BELT,x+pad+tabW,tabY,tabW,44*u,"Hotbar",inv.hotbar>=0,belt);
-    panelButton(f,PACK_EQUIP,x+pad+tabW*2,tabY,tabW*1.12,44*u,"Gear");
+    panelButton(f,PACK_EQUIP,x+pad+tabW*2,tabY,tabW*1.12,44*u,"Gear",store<0);
     const searchX = x+pad+tabW*3.12+gap;
     const search = f.add(PACK_SEARCH,K_INPUT,searchX,tabY,x+w-pad-searchX,44*u,S_INPUT);
     search.panelClass="panel-search"; search.label="Find an item"; search.text=this.filter; search.interactive=true;
@@ -105,6 +116,9 @@ export class SurvivorPack {
       const tile=f.add(key,K_BUTTON,cx,cy,cellW,cellH,S_SLOT);
       tile.panelClass=slot===this.selected ? "panel-slot panel-selected" : "panel-slot";
       tile.label=name+" ×"+inv.count[slot];tile.interactive=true;
+      // A mouse drags a card; a finger keeps the column's scroll.
+      tile.grab=!touch && !this.arranging;
+      map?.card(BOX_SELF,slot,cx,cy,cellW,cellH,ON_MAIN);
       if (!id) {
         tile.label = "Move to slot "+(slot+1);
         tile.text = "Slot "+(slot+1);
@@ -137,14 +151,19 @@ export class SurvivorPack {
       const info=uses ? kg+"  ·  "+inv.dur[this.selected]+" / "+Math.round(uses*(QUALITY_MUL[inv.quality[this.selected]!]??1)) : kg+"  ·  "+qty+" in stack";
       panelWords(f,KEY_INV_INFO,tx,ty+57*u,colW-(tx-colX),info);
       const ay=ty+82*u, bw=(colW-2*gap)/3, bh=44*u;
-      panelButton(f,PACK_TRANSFER,colX,ay,bw,bh,belt?"To bag":"Hotbar", belt?inv.free()>=0:inv.hotbar>=0 && inv.item.subarray(inv.hotbar,inv.hotbar+HOTBAR_SLOTS).includes(0));
-      panelButton(f,CARD,colX+bw+gap,ay,bw,bh,"Inspect");
-      panelButton(f,PACK_ARRANGE,colX+2*(bw+gap),ay,bw,bh,this.arranging?"Cancel":"Move",true,this.arranging);
-      const actionW=(colW-gap*2)/3;
-      panelButton(f,KEY_INV_USE,colX,ay+bh+gap,actionW,bh,useLabel(reg,inv,this.selected));
-      panelButton(f,KEY_INV_HALF,colX+actionW+gap,ay+bh+gap,actionW,bh,"Split",qty>1 && inv.free()>=0);
-      panelButton(f,KEY_INV_ACTION,colX+(actionW+gap)*2,ay+bh+gap,actionW,bh,"Drop");
+      const toBelt = belt ? inv.free()>=0 : inv.hotbar>=0 && inv.item.subarray(inv.hotbar,inv.hotbar+HOTBAR_SLOTS).includes(0);
+      // With a box beside, Store takes the first place and drags do what Move did.
+      const row: [number, string, boolean, string][] = store >= 0
+        ? [[PACK_STORE,"Store",store>0,"T"],[PACK_TRANSFER,belt?"To bag":"Hotbar",toBelt,""],[CARD,"Inspect",true,""]]
+        : [[PACK_TRANSFER,belt?"To bag":"Hotbar",toBelt,"T"],[CARD,"Inspect",true,""],[PACK_ARRANGE,this.arranging?"Cancel":"Move",true,""]];
+      row.push([KEY_INV_USE,useLabel(reg,inv,this.selected),true,"E"],[KEY_INV_HALF,"Split",qty>1 && inv.free()>=0,""],[KEY_INV_ACTION,"Drop",true,"Q"]);
+      row.forEach(([key,word,enabled,hint],i)=>{
+        const bx=colX+(i%3)*(bw+gap), by=ay+Math.floor(i/3)*(bh+gap);
+        panelButton(f,key,bx,by,bw,bh,word,enabled,key===PACK_ARRANGE && this.arranging);
+        if (keys && hint) badge(f,PACK_BADGE+i,bx+bw-3*u,by+3*u,hint);
+      });
     }
+    map?.panel(BOX_SELF,x,y,w,bottom-y,ON_MAIN);
     finishPanel(f,"bag","Survivor pack",start,bottom,touch);
   }
 }

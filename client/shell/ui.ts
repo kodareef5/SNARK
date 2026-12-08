@@ -59,6 +59,7 @@ export class UiView {
   private readonly events: UiEvents;
   private readonly page: PanelSurface;
   private diagnostics?: PanelSurface;
+  private side?: PanelSurface;
   /** The shelves and drags (shelf.ts): null once asked for, till they come. */
   private shelves?: import("./shelf.ts").Shelves | null;
   private readonly bound = new Map<number, Bound>();
@@ -95,7 +96,11 @@ export class UiView {
         return;
       }
       const owner = held.get(e.pointerId);
-      if (onPage && el && !b?.interactive && owner === undefined) return;
+      if (onPage && el && !b?.interactive && owner === undefined) {
+        // A mouse over a panel's own ground still says so, so that what it hovered stops being hovered.
+        if (kind === 2 && !touch && /\bpanel-(body|header)\b/.test(el.className)) send(2, Number(el.dataset.k), e.clientX, e.clientY + onPage.scrollTop, e.button, 0, modsOf(e));
+        return;
+      }
       const key = owner ?? Number(el?.dataset.k ?? 0);
       if (kind === 3 && owner === undefined) return;
       if (kind === 0 && el && b && (b.kind === K_DIAL || b.kind === K_HOLD || b.grab)) {
@@ -104,7 +109,8 @@ export class UiView {
       }
       if (kind === 1 || kind === 3) held.delete(e.pointerId);
       const finger = touch ? Math.abs(e.pointerId) + 1 : 0, mods = modsOf(e);
-      if (key !== 0 && !this.shelves?.pointer(kind, e, key, !!b?.grab, b?.shelf ?? 0, finger, mods)) send(kind, key, e.clientX + (el?.closest<HTMLElement>(".hud-shelf")?.scrollLeft ?? 0), e.clientY + (onPage?.scrollTop ?? 0), e.button, finger, mods);
+      // A grab on a shelf is the shelves'; one on a panel page sends page points, as every press there does.
+      if (key !== 0 && !((b?.shelf ?? 0) > 0 && this.shelves?.pointer(kind, e, key, !!b?.grab, b!.shelf, finger, mods))) send(kind, key, e.clientX + (el?.closest<HTMLElement>(".hud-shelf")?.scrollLeft ?? 0), e.clientY + (onPage?.scrollTop ?? 0), e.button, finger, mods);
       if (touch && kind < 2 && events.typing?.() && !(document.activeElement instanceof HTMLInputElement)) this.lure.focus();
     };
     this.lure.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;font-size:16px;pointer-events:none;border:0;padding:0";
@@ -169,6 +175,8 @@ export class UiView {
     this.page.apply(f.panelPage, scale);
     if (f.diagnosticPage) this.diagnostics ??= new PanelSurface(this.root, this.events.dismissPanel);
     this.diagnostics?.apply(f.diagnosticPage, scale);
+    if (f.sidePage) this.side ??= new PanelSurface(this.root, this.events.dismissPanel);
+    this.side?.apply(f.sidePage, scale);
     if (document.activeElement === this.lure && !this.events.typing?.()) this.lure.blur();
     for (let i = 0; i < f.count; i++) {
       const n = f.nodes[i]!;
@@ -191,7 +199,8 @@ export class UiView {
       // A shelf's content is placed from the shelf's corner.
       const x = shelf ? n.x - box!.x : n.x, y = shelf ? n.y - box!.y : n.y;
       const diagnostic = f.diagnosticPage && i >= f.diagnosticPage.start && i < f.diagnosticPage.end;
-      const parent = shelf ? shelf.content : diagnostic ? this.diagnostics!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
+      const side = f.sidePage && i >= f.sidePage.start && i < f.sidePage.end;
+      const parent = shelf ? shelf.content : diagnostic ? this.diagnostics!.content : side ? this.side!.content : f.panelPage && i >= f.panelPage.start && i < f.panelPage.end ? this.page.content : this.root;
       if (b.el.parentElement !== parent) parent.append(b.el);
       if (b.el.className !== (n.panelClass ?? "")) {
         b.el.className = n.panelClass ?? "";

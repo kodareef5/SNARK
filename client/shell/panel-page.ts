@@ -66,6 +66,11 @@ export class PanelSurface {
       if (!page.nonmodal) this.viewport.focus({ preventScroll: true });
     }
     if (this.viewport.getAttribute("aria-label") !== page.label) this.viewport.setAttribute("aria-label", page.label);
+    const foot = page.foot ? Math.round(page.foot * scale) + "px" : "";
+    if (this.viewport.style.bottom !== foot) {
+      this.viewport.style.bottom = foot;
+      this.viewport.toggleAttribute("data-foot", !!foot);
+    }
     const height = Math.ceil((page.bottom + page.clearance) * scale) + "px";
     if (this.content.style.height !== height) this.content.style.height = height;
     if (page.scrollRequest !== undefined && page.scrollRequest !== this.scrollRequest) {

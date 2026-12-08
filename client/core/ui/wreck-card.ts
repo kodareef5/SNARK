@@ -6,6 +6,7 @@ import { K_BUTTON, K_PANEL, K_TEXT, type UiFrame } from "./nodes.ts";
 import { panelClearance } from "./panel-page.ts";
 import { S_BUTTON, S_LABEL, S_PANEL, S_SLOT } from "./style.ts";
 import type { TakeAll } from "./take-all.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 
 export const KEY_WRECK_HEADER = 23101;
 export const KEY_WRECK_STACK = 1200000;
@@ -67,7 +68,7 @@ export class WreckCard {
     const edge = css(phone ? 14 : Math.max(22, Math.min(84, windowW * 0.04)));
     const w = Math.min(css(phone ? 390 : 424), f.width - f.left - f.right - 2 * edge);
     const x = phone ? f.left + (f.width - f.left - f.right - w) / 2 : f.width - f.right - edge - w;
-    const top = f.top + css(short ? 10 : phone ? Math.min(110, windowH * 0.14) : Math.max(82, Math.min(330, windowH * 0.31)));
+    const top = f.top + css(short ? RAIL_BAND + 8 : phone ? Math.max(RAIL_BAND + 8, Math.min(110, windowH * 0.14)) : Math.max(82, Math.min(330, windowH * 0.31)));
     const identityH = css(short ? 68 : 80),
       barH = css(49),
       headH = identityH + barH;

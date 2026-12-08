@@ -1,5 +1,7 @@
-import { ARMOR, BAG, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
-import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_KEYS, PACK_SEARCH, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { ARMOR, BAG, BOX_HALF, BOX_USE, CLOTHES, DETAILS, EMPTY, EQUIP_FROM, InventoryPages, LEAVE, SOURCE, STORE_END, STORED, TRANSFER, storedSlot } from "./inventory-pages.ts";
+import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_EQUIP, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_STORE, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
+import { ANY_SLOT, DropMap, ON_MAIN, ON_SCREEN, ON_SIDE } from "./drop-map.ts";
+import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
@@ -135,6 +137,17 @@ export class InventoryScreen implements Screen {
   private serviceSeq = 0;
   private serviceHandle = 0;
   private serviceFeedback = "";
+  /** Where the cards lay in the last build, for a drag. */
+  readonly drops = new DropMap();
+  /** The box and the bag show side by side, each its own column. */
+  beside = false;
+  /** A stack pressed with the mouse: its box and slot, the page it lies on, and the pointer on the screen. */
+  private drag: { box: number; slot: number; on: number; x: number; y: number; sx: number; sy: number; moved: boolean } | null = null;
+  /** The last card pressed and when, for a double-click, by `clock` in milliseconds. */
+  private lastPress = { at: -1, t: 0 };
+  clock: () => number = Date.now;
+  /** A mouse is the pointer: keys act over the cards and the inspector shows them. */
+  private mouse = false;
 
   /** Keep the container and its close state if the screen arrived after the server opened it. */
   constructor(open = false, visit = new ContainerVisit()) {
@@ -157,6 +170,11 @@ export class InventoryScreen implements Screen {
   }
 
   key(code: string, down: boolean, repeat: boolean): boolean {
+    const session = this.at?.session;
+    if (this.open && this.mouse && !this.pack.editing && !this.card.depth && session && code !== "Escape") {
+      if (down && !repeat) return this.keyAct(code, session);
+      return /^(Key[ETQ]|Digit\d)$/.test(code) && this.keyTarget(session) >= 0;
+    }
     if (code === "Escape" && this.pack.editing) {
       if (down && !repeat) this.pack.editing = false;
       return true;
@@ -193,9 +211,10 @@ export class InventoryScreen implements Screen {
     return inv.item.findIndex(id => id !== 0);
   }
 
-  pointer(kind: number, key: number, _x: number, y: number, button: number, c: ScreenCtx): boolean {
+  pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     this.at = c;
     if (!c.session) return false;
+    if (this.dragged(kind, key, x, y, button, c.session)) return true;
     if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
       if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }
       if (this.work.click(key, c.session, c.registry, this.taking, () => this.station.rows(c.session!, c.registry!))) return true;
@@ -222,6 +241,12 @@ export class InventoryScreen implements Screen {
         return true;
       }
       if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
+      if (key === BOX_HALF) { if (this.held >= 0) this.half = !this.half; return true; }
+      if (key === BOX_USE) {
+        const inv = this.box(c.session, this.heldBox);
+        if (this.held >= 0 && inv) this.use(this.heldBox, this.held, inv, c.session);
+        return true;
+      }
       if ((key === TRANSFER || (gear && key === KEY_INV_USE)) && this.held >= 0) {
         const destBox = gear || this.heldBox === BOX_OPEN ? BOX_SELF : BOX_OPEN;
         const fromBox = this.heldBox, from = this.held, src = this.box(c.session, fromBox), item = src?.item[from] ?? 0;
@@ -232,8 +257,12 @@ export class InventoryScreen implements Screen {
         return true;
       }
     }
-    if (c.session.inventory && !this.visit.visible(c.session.open) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
+    if (c.session.inventory && (!this.visit.visible(c.session.open) || this.beside) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
       if (kind === 0 && button === 0) {
+        if (key === PACK_STORE) {
+          if (this.pack.valid(c.session)) this.across(BOX_SELF, this.pack.selected, c.session);
+          return true;
+        }
         this.pack.editing = key === PACK_SEARCH;
         if (key === PACK_BAG || key === PACK_BELT || key === PACK_EQUIP) {
           this.pack.arranging = false;
@@ -267,6 +296,11 @@ export class InventoryScreen implements Screen {
             this.held=-1;
             return true;
           }
+          // A box's stack picked up is put down on the bag's card.
+          if (this.beside && this.held >= 0 && this.heldBox === BOX_OPEN) {
+            this.press(0, key, 0, c.session);
+            return true;
+          }
           this.pack.pick(slot, c.session); this.lastItem = slot; this.held = -1;
           return true;
         }
@@ -279,6 +313,109 @@ export class InventoryScreen implements Screen {
     }
     if (this.card.depth) return true;
     this.press(kind, key, button, c.session);
+    return true;
+  }
+
+  /** Milliseconds between two presses of one card that send its stack across. */
+  static readonly DOUBLE_MS = 350;
+
+  /**
+   * A press, move or release that is a drag of a card, or a second press that sends it across; true if it was. A drag
+   * let go over the other column sends the stack there, over a card puts it on that slot, over the hotbar into its slot.
+   */
+  private dragged(kind: number, key: number, x: number, y: number, button: number, session: ClientSession): boolean {
+    const d = this.drag;
+    if (kind === 3) { this.drag = null; return false; }
+    if (d && kind === 2) {
+      d.x = x;
+      d.y = y - this.drops.scroll(d.on);
+      if (!d.moved && Math.hypot(d.x - d.sx, d.y - d.sy) > 6) d.moved = true;
+      return true;
+    }
+    if (d && kind === 1) {
+      this.drag = null;
+      if (!d.moved) return false;
+      this.held = -1;
+      this.drop(d.box, d.slot, this.drops.at(d.x, d.y), session);
+      return true;
+    }
+    if (kind !== 0 || button !== 0) return false;
+    const at = this.where(key, session), box = Math.floor(at / 1000), slot = at % 1000;
+    const inv = at < 0 ? null : this.box(session, box);
+    if (!inv?.item[slot]) return false;
+    // A press that ends a Move or puts a picked-up stack down elsewhere is not the first of a double-click.
+    const counts = !this.pack.arranging && (this.held < 0 || (this.held === slot && this.heldBox === box));
+    const now = this.clock(), twice = counts && this.lastPress.at === at && now >= this.lastPress.t && now - this.lastPress.t < InventoryScreen.DOUBLE_MS;
+    this.lastPress = { at: counts && !twice ? at : -1, t: now };
+    if (twice) {
+      this.drag = null;
+      this.held = -1;
+      this.across(box, slot, session);
+      return true;
+    }
+    if (this.frame(key)?.grab) {
+      const on = box === BOX_OPEN && this.beside ? ON_SIDE : ON_MAIN, sy = y - this.drops.scroll(on);
+      this.drag = { box, slot, on, x, y: sy, sx: x, sy, moved: false };
+    }
+    return false;
+  }
+
+  /** The node `key` as the last build left it. */
+  private frame(key: number) {
+    return this.at?.frame.find(key) ?? null;
+  }
+
+  /** What a stack let go of at `target` (DropMap.at) does. */
+  private drop(fromBox: number, from: number, target: number, session: ClientSession): void {
+    if (target < 0) return;
+    const box = Math.floor(target / 1000), slot = target % 1000;
+    if (slot === ANY_SLOT) {
+      if (box !== fromBox) this.across(fromBox, from, session);
+      return;
+    }
+    if (!this.refuses(session, fromBox, from, box, slot)) this.place(fromBox, from, box, slot, false, session);
+  }
+
+  /** Sends the stack across: out of the box into the bag, out of the bag into the open box, or with none open onto the hotbar. */
+  private across(box: number, slot: number, session: ClientSession): void {
+    const src = this.box(session, box), item = src?.item[slot] ?? 0;
+    const open = this.visit.visible(session.open);
+    if (!item) return;
+    if (box === BOX_SELF && !open) {
+      this.pack.pick(slot, session);
+      this.pack.move(session, false);
+      return;
+    }
+    if (box === BOX_SELF && open?.takeOnly) return;
+    const to = box === BOX_SELF ? BOX_OPEN : BOX_SELF;
+    session.command(CMD_MOVE, (w) => (w.bits(box, 1), w.varint(slot), w.bits(to, 1), w.varint(MOVE_AUTO), w.u16(0), w.u16(item)));
+  }
+
+  /** The stack the keys act on: the card under the pointer, else the chosen one. Box * 1000 + slot, or -1. */
+  private keyTarget(session: ClientSession): number {
+    if (this.hover >= 0 && this.box(session, this.hoverBox)?.item[this.hover]) return this.hoverBox * 1000 + this.hover;
+    if (this.held >= 0 && this.box(session, this.heldBox)?.item[this.held]) return this.heldBox * 1000 + this.held;
+    const packShown = !this.card.depth && this.pack.tab !== PACK_EQUIP && (this.beside || !this.visit.visible(session.open));
+    return packShown && this.pack.valid(session) ? BOX_SELF * 1000 + this.pack.selected : -1;
+  }
+
+  /** E uses, T sends across, Q drops and 1 to 0 put on the hotbar the stack under the pointer or chosen; true if one did. */
+  private keyAct(code: string, session: ClientSession): boolean {
+    const digit = /^Digit\d$/.test(code) ? (Number(code[5]) + 9) % 10 : -1;
+    if (code !== "KeyE" && code !== "KeyT" && code !== "KeyQ" && digit < 0) return false;
+    const at = this.keyTarget(session), box = Math.floor(at / 1000), slot = at % 1000, inv = at < 0 ? null : this.box(session, box);
+    if (!inv) return false;
+    if (code === "KeyE") this.use(box, slot, inv, session);
+    else if (code === "KeyT") this.across(box, slot, session);
+    else if (code === "KeyQ") {
+      if (box !== BOX_SELF) return false;
+      session.command(CMD_DROP, (w) => (w.varint(slot), w.u16(0), w.u16(inv.item[slot]!)));
+    } else {
+      const own = session.inventory;
+      if (!own || own.hotbar < 0) return false;
+      if (!this.refuses(session, box, slot, BOX_SELF, own.hotbar + digit)) this.place(box, slot, BOX_SELF, own.hotbar + digit, false, session);
+    }
+    this.held = -1;
     return true;
   }
 
@@ -461,8 +598,14 @@ export class InventoryScreen implements Screen {
     // A slot that does not take the stack keeps it picked up, as the server would refuse the move.
     if (src && !(fromBox === box && from === slot) && this.refuses(session, fromBox, from, box, slot)) return;
     this.held = -1;
-    if (!src || (fromBox === box && from === slot) || src.item[from] === 0) return;
-    const count = this.half ? Math.max(1, src.count[from]! >> 1) : 0;
+    this.place(fromBox, from, box, slot, this.half, session);
+  }
+
+  /** Puts the stack in `from` of `fromBox` down on `slot` of `box`: a move, a swap, a load into a weapon or an attachment. */
+  private place(fromBox: number, from: number, box: number, slot: number, half: boolean, session: ClientSession): void {
+    const src = this.box(session, fromBox), inv = this.box(session, box);
+    if (!src || !inv || (fromBox === box && from === slot) || src.item[from] === 0) return;
+    const count = half ? Math.max(1, src.count[from]! >> 1) : 0;
     // Out of a box that is only taken from, a stack cannot change places with another: put down on one it does not join,
     // it goes wherever it fits in the bag.
     if (fromBox === BOX_OPEN && box === BOX_SELF && session.open?.takeOnly && inv.item[slot] !== 0 && !(this.registry && joins(src, from, inv, slot, this.registry))) slot = MOVE_AUTO;
@@ -567,12 +710,50 @@ export class InventoryScreen implements Screen {
         return;
       }
     }
+    this.mouse = c.inputDevice === 0;
     if (this.open && session?.inventory && c.registry && !this.visit.visible(session.open) && !this.card.depth && this.pack.tab !== PACK_EQUIP) {
       this.registry = c.registry;
-      this.pack.draw(f, session, c.registry, this.touch);
+      this.beside = false;
+      this.drops.clear();
+      this.pack.draw(f, session, c.registry, this.touch, this.drops, 652, -1, this.mouse);
+      this.finishDrops(f, session, c.registry);
       return;
     }
     this.draw(f, session, c.registry, c.palette, true);
+  }
+
+  /**
+   * The pack's and the box's widths in CSS pixels where both fit side by side, each its own column, or null. The pack
+   * keeps the width its inspector needs and the box takes the rest, to its own width.
+   */
+  private besideWidths(f: UiFrame): [number, number] | null {
+    const unit = f.unit || 1, usable = (f.width - f.left - f.right) * unit;
+    const room = usable - 2 * (usable < 640 ? 12 : Math.min(80, usable * .04)) - 24;
+    if (room < 1020) return null;
+    const pack = Math.max(600, Math.min(652, room * .51));
+    return [pack, Math.min(620, room - pack)];
+  }
+
+  /** After the panels: their scroll for the drops, the hotbar as a target, and a dragged stack's picture under the pointer. */
+  private finishDrops(f: UiFrame, session: ClientSession, reg: Registry): void {
+    const drops = this.drops, own = session.inventory;
+    // With a mouse the columns end above the hotbar, which stays in view as a target.
+    const foot = own && own.hotbar >= 0 && !this.touch ? f.height - hotbarTop(f, HOTBAR_SLOTS) + 8 : 0;
+    drops.pageBottom = f.height - foot;
+    if (f.panelPage) Object.assign(f.panelPage, { foot, onScroll: (o: number) => { drops.mainScroll = o; } });
+    if (f.sidePage) Object.assign(f.sidePage, { foot, onScroll: (o: number) => { drops.sideScroll = o; } });
+    if (own && own.hotbar >= 0) {
+      const cell = hotbarCell(f, HOTBAR_SLOTS), left = hotbarLeft(f, HOTBAR_SLOTS), top = hotbarTop(f, HOTBAR_SLOTS);
+      for (let i = 0; i < HOTBAR_SLOTS; i++) drops.card(BOX_SELF, own.hotbar + i, left + i * (cell + 3), top, cell, cell, ON_SCREEN);
+    }
+    const d = this.drag, id = d?.moved ? this.box(session, d.box)?.item[d.slot] ?? 0 : 0;
+    if (!d || !id) return;
+    f.dragging = true;
+    const size = 64 / (f.unit || 1);
+    if (f.picture(PACK_GHOST, d.x - size / 2, d.y - size / 2, size, size, S_LABEL, "ui:inspect/" + reg.ids[id])) {
+      const ghost = f.find(PACK_GHOST);
+      if (ghost) ghost.alpha = .85;
+    }
   }
 
   draw(f: UiFrame, session: ClientSession | null, reg: Registry | null, palette: Uint8Array | null, live = false): void {
@@ -651,9 +832,18 @@ export class InventoryScreen implements Screen {
       }
     }
     if (live && (container || this.pack.tab === PACK_EQUIP)) {
-      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, !container, palette);
+      this.drops.clear();
+      const widths = container ? this.besideWidths(f) : null;
+      this.beside = !!widths;
+      if (widths) {
+        if (this.pack.tab === PACK_EQUIP) this.pack.tab = PACK_BAG;
+        this.pack.draw(f, session, reg, this.touch, this.drops, widths[0], container!.takeOnly ? 0 : 1, this.mouse);
+      }
+      this.scope.draw(f, session, reg, this.touch, this.held, this.heldBox, this.half, this.service, boardHealth, !!session.station, !container, palette, this.drops, widths ? widths[1] : 0);
+      this.finishDrops(f, session, reg);
       return;
     }
+    this.beside = false;
     // An owned one has a row of buttons under that, and a second row when it has levels to spend.
     const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.points > 0 ? 28 : 0) + (subject.shell ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;

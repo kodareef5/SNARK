@@ -30,7 +30,7 @@ import { KEY_OPEN_LEVEL, KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, waitW
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
 import { CMD_FEED, CMD_NAME, CMD_ORDER, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, MOVE_AUTO, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -497,6 +497,7 @@ test("the inventory screen turns clicks into commands and never changes anything
     return [r.bits(1), r.u8(), r.bits(1), r.u8(), r.u16(), r.u16()];
   };
 
+  // A 4:3 window shows the box and the bag one at a time (bag-and-box.test.ts has them side by side).
   // While it is closed clicks do nothing. I opens it, which frees the mouse, and the keyboard still walks.
   ui.pointer(0, key(0), 0, 0, 0, session);
   expect(ui.key("KeyI", true, false, session)).toBe(true);
@@ -505,12 +506,12 @@ test("the inventory screen turns clicks into commands and never changes anything
   expect(ui.captureKeyboard).toBe(false);
   expect(ui.key("KeyW", true, false, session)).toBe(false);
 
-  ui.build(16/9, fullHud(), session);
+  ui.build(4/3, fullHud(), session);
   Object.assign(session, { open: { name: "Box", inventory: new Inventory(8) } });
-  ui.build(16/9,fullHud(),session);
+  ui.build(4/3,fullHud(),session);
   ui.pointer(0,BAG,0,0,0,session);
   ui.pointer(0,EMPTY,0,0,0,session);
-  ui.build(16/9, fullHud(), session);
+  ui.build(4/3, fullHud(), session);
 
   // A click on a stack then on an empty slot sends one move of the whole stack, naming the item the client thinks it is moving.
   ui.pointer(0, key(0), 0, 0, 0, session);
@@ -522,7 +523,9 @@ test("the inventory screen turns clicks into commands and never changes anything
   expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
   expect(inv.count[0]).toBe(80); // the mirror waits for the server
 
-  // Middle click picks up half. Putting a stack back on its own slot cancels. An empty slot cannot be picked up.
+  // Middle click picks up half. Putting a stack back on its own slot a while later cancels; an empty slot cannot be picked up.
+  let now = 0;
+  ui.screen<InventoryScreen>("inventory").clock = () => (now += 1000);
   ui.pointer(0, key(5), 0, 0, 1, session);
   ui.pointer(0, key(6), 0, 0, 0, session);
   expect(decode(sent[1]!.bytes)).toEqual([0, 5, 0, 6, 4, berry]);
@@ -531,6 +534,13 @@ test("the inventory screen turns clicks into commands and never changes anything
   ui.pointer(0, key(20), 0, 0, 0, session);
   expect(sent.length).toBe(2);
   expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
+  // Two clicks at once send it across into the open box.
+  ui.screen<InventoryScreen>("inventory").clock = () => (now += 100);
+  ui.pointer(0, key(0), 0, 0, 0, session);
+  ui.pointer(0, key(0), 0, 0, 0, session);
+  const across = new BitReader(sent[2]!.bytes);
+  expect([across.bits(1), across.varint(), across.bits(1), across.varint(), across.u16(), across.u16()]).toEqual([0, 0, 1, MOVE_AUTO, 0, stone]);
+  sent.pop();
 
   // Right click uses the item, and does nothing on an empty slot.
   ui.pointer(0, key(5), 0, 0, 2, session);
@@ -542,10 +552,10 @@ test("the inventory screen turns clicks into commands and never changes anything
   // A held stack the server takes away is let go. Hovering describes a stack.
   ui.pointer(0, key(5), 0, 0, 0, session);
   inv.set(5, 0, 0, 0, 0, 0);
-  ui.build(16 / 9, new HudModel(), session);
+  ui.build(4 / 3, new HudModel(), session);
   expect(ui.screen<InventoryScreen>("inventory").held).toBe(-1);
   ui.pointer(2, key(0), 0, 0, 0, session);
-  ui.build(16 / 9, new HudModel(), session);
+  ui.build(4 / 3, new HudModel(), session);
   expect(ui.frame.find(key(0))?.label).toBe("Stone");
   expect(ui.frame.find(key(0) + 3)?.text).toBe("×80");
   expect(ui.key("Escape", true, false, session)).toBe(true);
@@ -1216,12 +1226,12 @@ test("the full vault scrolls and its last slot moves the authoritative stack", (
     ui.registry = reg;
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
-    expect(f.panelPage?.id,name).toBe("storage");
+    expect((f.sidePage ?? f.panelPage)?.id,name).toBe("storage");
     expect(f.find(STORED + 349*4 + 3)?.text).toBe("×7");
     ui.pointer(0,EMPTY,0,0,0,session);
     ui.build(aspect,fullHud(),session);
     expect(f.find(STORED+348*4)?.label).toBe("Empty");
-    expect(f.panelPage!.bottom).toBeGreaterThan(f.height);
+    expect((f.sidePage ?? f.panelPage)!.bottom).toBeGreaterThan(f.height);
     ui.pointer(0,STORED+349*4,0,0,0,session);
     ui.pointer(0,BAG,0,0,0,session);
     ui.build(aspect,fullHud(),session);
@@ -1250,7 +1260,7 @@ test("a creature looked into says how its taming goes; one just tamed is asked a
     ui.build(aspect, fullHud(), session);
     const f = ui.frame;
     const words = () => f.nodes.slice(0, f.count).map(n => n.text);
-    expect(f.panelPage?.id,name).toBe("tame");
+    expect((f.sidePage ?? f.panelPage)?.id,name).toBe("tame");
     expect(words()).toEqual(expect.arrayContaining(["Taming","40%","Effectiveness","95%","61% / 90%"]));
     // A right click on a narcotic in it feeds it, and on a saddle puts it on (the server says whether it fits). On
     // anything else in it, nothing happens.
@@ -1367,7 +1377,7 @@ test("one that breeds says its sex and how its mating goes, and has a button for
     ui.pointer(0,DETAILS,0,0,0,session);
     ui.build(aspect,fullHud(),session);
     const said = () => f.nodes.slice(0,f.count).map(n=>n.text);
-    expect(f.panelPage?.id,name).toBe("breeding");
+    expect((f.sidePage ?? f.panelPage)?.id,name).toBe("breeding");
     expect(said()).toEqual(expect.arrayContaining(["Female","Adult · 100%","0% / 70%"]));
     // Saddled and able to mate, it has five buttons in its row.
     expect([f.find(KEY_OPEN_MATE)!.text, f.find(KEY_OPEN_UNSADDLE) !== null], name).toEqual(["Enable mating", true]);

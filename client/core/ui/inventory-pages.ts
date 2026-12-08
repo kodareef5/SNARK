@@ -23,6 +23,8 @@ import {
   KEY_VEHICLE_REPAIR,
 } from "./inventory.ts";
 import { CARD } from "./equipment-card.ts";
+import { ON_MAIN, ON_SIDE, type DropMap } from "./drop-map.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 
 export const STORED = 12700000,
   CARRIED = 13000000,
@@ -37,6 +39,9 @@ export const LEAVE = STORE_KEYS,
 export const ARMOR = STORE_KEYS + 5,
   CLOTHES = STORE_KEYS + 6,
   EMPTY = STORE_KEYS + 7;
+/** Beside the pack, the box's own Half stack and Fit saddle / Feed dose: the pack has Split and Use on the old keys. */
+export const BOX_HALF = STORE_KEYS + 8,
+  BOX_USE = STORE_KEYS + 9;
 const readable = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const percent = (n: number) => Math.round(n * 100) + "%";
 const ARMOR_NAMES = ["Head", "Torso", "Hands", "Legs", "Feet"];
@@ -81,6 +86,8 @@ export class InventoryPages {
     station: boolean,
     gear: boolean,
     palette: Uint8Array | null,
+    map: DropMap | null = null,
+    beside = 0,
   ): void {
     const source = gear ? null : s.open,
       own = s.inventory!,
@@ -88,6 +95,9 @@ export class InventoryPages {
     const kind = reg.ids[source?.kind ?? 0];
     const corpse = kind === "core:corpse" || kind === "core:bag" || kind === "core:cache";
     this.bind(gear ? null : source);
+    // Beside the pack (`beside` is this panel's width), the box keeps the left and shows its own contents alone.
+    if (beside) this.side = BOX_OPEN;
+    const on = beside ? ON_SIDE : ON_MAIN;
     const creature = !!subject && !service && !board,
       vehicle = !!service || !!board;
     const breed = creature && subject.breeds && this.breeding;
@@ -125,8 +135,8 @@ export class InventoryPages {
         : "Equipped armor"
       : readable(source?.name || (corpse ? "Lost equipment" : kind?.split(":")[1]?.replaceAll("_", " ") || "Storage"));
     const compact = f.width * f.unit < 640;
-    const top = f.height * f.unit < 550 ? 12 : compact ? 54 : Math.min(160, f.height * f.unit * 0.16);
-    const { x, y, w, u } = panelBox(f, 620, false, top);
+    const top = Math.max(RAIL_BAND + 8, f.height * f.unit < 550 ? 12 : compact ? 54 : Math.min(160, f.height * f.unit * 0.16));
+    const { x, y, w, u } = panelBox(f, beside || 620, beside > 0, top);
     const start = f.count,
       pad = 16 * u,
       gap = 5 * u,
@@ -161,7 +171,8 @@ export class InventoryPages {
         true,
         this.side === BOX_OPEN && !(vehicle && this.details),
       );
-      panelButton(f, BAG, left + bw + gap, tabY, bw, 44 * u, "My bag", !source?.takeOnly, this.side === BOX_SELF);
+      if (beside) panelButton(f, KEY_OPEN_TAKE_ALL, left + bw + gap, tabY, bw, 44 * u, "Take all", !!source?.inventory.item.some((id) => id !== 0));
+      else panelButton(f, BAG, left + bw + gap, tabY, bw, 44 * u, "My bag", !source?.takeOnly, this.side === BOX_SELF);
       if (third)
         panelButton(
           f,
@@ -280,7 +291,7 @@ export class InventoryPages {
         pair(
           TRANSFER,
           this.side === BOX_OPEN ? "Take stack" : "Store stack",
-          KEY_INV_HALF,
+          beside ? BOX_HALF : KEY_INV_HALF,
           half && selected ? "Half selected" : "Half stack",
           mayMove,
           selected && inv.count[held]! > 1,
@@ -290,11 +301,11 @@ export class InventoryPages {
             saddle = !!reg.saddleFits[id],
             dose = reg.doseTorpor[id]! > 0;
           if (saddle || dose) {
-            panelButton(f, KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : "Feed dose");
+            panelButton(f, beside ? BOX_USE : KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : "Feed dose");
             cy += 49 * u;
           }
         }
-        if ((source?.takeOnly || corpse) && this.side === BOX_OPEN) {
+        if ((source?.takeOnly || corpse) && this.side === BOX_OPEN && !beside) {
           panelButton(f, KEY_OPEN_TAKE_ALL, left, cy, inner, 44 * u, "Take all", count > 0);
           cy += 49 * u;
         } else {
@@ -315,6 +326,9 @@ export class InventoryPages {
         const title = item ? readable(itemLabel(reg, item)) : place ? readable(place) : "Empty";
         const b = panelButton(f, key, bx, by, cell, hh, "", true, selected && held === slot);
         b.panelClass = selected && held === slot ? "panel-slot panel-selected" : "panel-slot";
+        // A mouse drags a stack; a finger keeps the column's scroll.
+        b.grab = !touch && !gear;
+        if (!gear) map?.card(this.side, slot, bx, by, cell, hh, on);
         b.label = place && item ? place + " · " + title : title;
         const size = Math.min(57 * u, cell - 12 * u);
         if (item) f.picture(key + 1, bx + (cell - size) / 2, by + 12 * u, size, size, S_LABEL, "ui:inspect/" + reg.ids[item]);
@@ -365,8 +379,15 @@ export class InventoryPages {
     }
     const bottom = cy + 14 * u;
     field.h = bottom - field.y;
+    if (!gear) map?.panel(this.side, x, y, w, bottom - y, on);
+    const main = f.panelPage;
     finishPanel(f, id, title, start, bottom, touch);
     if (source && !gear) f.panelPage!.visit = source;
+    // Beside the pack this column scrolls on its own over the pack's page, which keeps the main one.
+    if (beside) {
+      f.sidePage = { ...f.panelPage!, nonmodal: true };
+      f.panelPage = main;
+    }
   }
 }
 

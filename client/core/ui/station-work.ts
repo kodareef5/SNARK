@@ -12,6 +12,7 @@ import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
 import type { TakeAll } from "./take-all.ts";
 import { fitText, K_PANEL, type UiFrame } from "./nodes.ts";
 import { S_HUD_HIT, S_LABEL, S_PANEL } from "./style.ts";
+import { RAIL_BAND } from "./rail-band.ts";
 
 export const WORK = 23300;
 export const WORK_STORE = WORK + 1;
@@ -151,7 +152,7 @@ export class StationWork {
       powered = !!reg.powered[kind];
     const count = sizes[this.size] || (row?.can ?? 0);
     const mobile = f.width * f.unit < 642;
-    const top = f.height * f.unit < 520 ? 12 : mobile ? Math.min(80, f.height * f.unit * 0.09) : Math.min(155, f.height * f.unit * 0.15);
+    const top = Math.max(RAIL_BAND + 8, f.height * f.unit < 520 ? 12 : mobile ? Math.min(80, f.height * f.unit * 0.09) : Math.min(155, f.height * f.unit * 0.15));
     const { x, y, w, u } = panelBox(f, 608, false, top);
     const inner = w - 32 * u,
       left = x + 16 * u,
