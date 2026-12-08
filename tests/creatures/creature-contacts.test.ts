@@ -8,6 +8,7 @@ import { ZONE_TORSO } from "../../shared/anim/human.ts";
 import type { CreatureCombatFacet, Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import type { PackRig } from "../../shared/pack/pack.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -16,7 +17,10 @@ import { Harness } from "../fixtures/net.ts";
 
 const spec: CreatureCombatFacet = { primary: { name: "sweep", clip: "attack", socket: "contact", radius: .4, reach: 4, damage: 30, type: "melee", ticks: 24, lands: 6, through: 18, stamina: 5 } };
 const rig: PackRig = { id: "test:sweeper", skeleton: "test:sweeper", names: ["body", "tail"], parent: [-1, 0], rest: [0, 1, 0, 0, 1, 0], caps: [0, ZONE_TORSO, 0, -.5, 0, 0, .5, 0, .6], sockets: [{ name: "contact", bone: 1, x: 0, y: 0, z: 2.4 }] };
-interface ContactStudy { readonly socket?: readonly [number, number, number]; readonly radius?: number; readonly travelZ?: number; readonly convex?: boolean; readonly brachio?: boolean }
+interface ContactStudy { readonly socket?: readonly [number, number, number]; readonly radius?: number; readonly travelZ?: number; readonly convex?: boolean; readonly brachio?: boolean; readonly wield?: boolean }
+/** A greatsword held at the contact socket, its blade out to the left: the tail's swing sweeps it across the front. */
+const blade = { ...spec.primary, radius: .7, reach: 9 };
+const wields = [{ item: "core:greatsword", socket: "contact", along: [1, 0, 0] as const, spine: [0, 1, 0] as const, primary: blade, secondary: blade }];
 function clips(study: ContactStudy): ClipSet {
   const rot = new Float32Array(25 * 2 * 4), root = new Float32Array(25 * 3);
   for (let f = 0; f < 25; f++) {
@@ -34,7 +38,7 @@ function setup(node = false, study: ContactStudy = {}) {
     { type: "shape", id: "test:convex_wall_shape", role: "thing", boxes: [], hulls: [{ corners: [[-1.5, -1.5, -.1], [1.5, -1.5, -.1], [-1.5, 1.5, -.1], [1.5, 1.5, -.1], [-1.5, -1.5, .1], [1.5, -1.5, .1], [-1.5, 1.5, .1], [1.5, 1.5, .1]] }] },
     { type: "structure", class: "static", id: "test:convex_wall", mesh: "test:convex_wall_mesh", shape: "test:convex_wall_shape", color: 5, half: [1.5, 1.5, .1], hp: 1600, material: "core:mat_thatch" },
   ] : [];
-  const built = compileContent([...CORE_CONTENT.map(d => (d.id === "core:parasaur" || (d.type === "species" && d.family?.base === "core:parasaur")) && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat: { ...spec, primary: { ...spec.primary, radius: study.radius ?? spec.primary.radius, harvest: { materials: ["wood"], power: 1, damage: 1 } } } } : d), ...extra]);
+  const built = compileContent([...CORE_CONTENT.map(d => (d.id === "core:parasaur" || (d.type === "species" && d.family?.base === "core:parasaur")) && d.type === "species" ? { ...d, mesh: rig.id, skeleton: rig.id, combat: { ...spec, primary: { ...spec.primary, radius: study.radius ?? spec.primary.radius, harvest: { materials: ["wood"], power: 1, damage: 1 } } }, ...(study.wield ? { wields } : {}) } : d), ...extra]);
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const first = new Uint32Array(17); first.fill(1, 6);
   const map = flatMap(4, { nodes: node ? [{ kinds: ["core:tree"], first, kind: new Uint8Array(1), x: Uint16Array.of(56 * 1024), z: Uint16Array.of(Math.round(58.4 * 1024)), yaw: new Uint16Array(1) }] : [] });
@@ -44,6 +48,7 @@ function setup(node = false, study: ContactStudy = {}) {
   const e = h.host.spawnCreature(study.brachio ? "core:brachio" : "core:parasaur", 120, 120, 1); expect(e).toBeGreaterThanOrEqual(0);
   const ents = h.world.ents, actor = h.host.records.byPid.get(ents.pid[e]!)!;
   actor.genome!.wild.fill(0); actor.genome!.tamed.fill(0); ents.yaw[e] = 0; ents.driven[e] = 1;
+  if (study.wield) ents.hold[e] = HOLD_WIELD;
   const victims: number[] = [];
   const target = (x: number, z: number) => {
     const rec = h.host.records.create(h.reg.index.get("core:survivor")!);
@@ -194,5 +199,49 @@ artTest("a ridden Brachiosaurus can stomp an exposed survivor but a standard wal
     } finally {
       f.h.host.shutdown();
     }
+  }
+});
+
+test("a held blade hits along its length where the bare socket misses", () => {
+  for (const wield of [false, true]) {
+    const f = setup(false, { wield }), aside = f.target(125, 122.4), rider = f.target(123, 122.4), health = [aside.hp(), rider.hp()];
+    f.ents.seat[rider.e] = f.e + 1; f.ents.seatGen[rider.e] = f.ents.gen[f.e]!; f.ents.seatSlot[rider.e] = 1;
+    for (let i = 0; i <= 24; i++) f.step();
+    expect(health[0]! - aside.hp()).toBe(wield ? 30 : 0);
+    expect(rider.hp()).toBe(health[1]!);
+    f.h.host.shutdown();
+  }
+});
+
+test("two blades that meet in a swing both stop, push apart and land no later blow", () => {
+  for (const rival of [false, true]) {
+    const f = setup(false, { wield: true }), ents = f.ents, a = f.e, swinging = [a];
+    if (rival) {
+      const b = f.h.host.spawnCreature("core:parasaur", 130, 124.8, 1);
+      const other = f.h.host.records.byPid.get(ents.pid[b]!)!;
+      other.genome!.wild.fill(0); other.genome!.tamed.fill(0); ents.yaw[b] = 32768; ents.driven[b] = 1; ents.hold[b] = HOLD_WIELD;
+      swinging.push(b);
+    }
+    // Where the first blade passes late in its swing, after the two have met.
+    const late = f.target(124.5, 117.5), health = late.hp(), clashes: number[][] = [];
+    f.contacts.ctx.clash = (_p, _q, point) => clashes.push([...point]);
+    for (let frame = 0; frame <= 24; frame++) {
+      f.h.world.tick = 1000 + frame;
+      for (const e of swinging) {
+        if (clashes.length === 0) { ents.act[e] = ACT_SWING; ents.actTicks[e] = frame; }
+        ents.pose(e, f.h.world.tick);
+      }
+      f.contacts.step(swinging, swinging.length);
+    }
+    expect(clashes.length).toBe(rival ? 1 : 0);
+    expect(health - late.hp()).toBe(rival ? 0 : 30);
+    if (rival) {
+      const b = swinging[1]!;
+      expect([ents.act[a], ents.act[b]]).toEqual([ACT_NONE, ACT_NONE]);
+      expect(clashes[0]![0]).toBeGreaterThan(121); expect(clashes[0]![0]).toBeLessThan(129);
+      // Each is pushed back from the other along the line between them.
+      expect(ents.vx[a]!).toBeLessThan(0); expect(ents.vx[b]!).toBeGreaterThan(0);
+    }
+    f.h.host.shutdown();
   }
 });
