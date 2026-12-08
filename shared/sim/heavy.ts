@@ -5,11 +5,14 @@
 // as near straight up as the length allows, and +Y level across it.
 
 import { Pose, sampleClip } from "../anim/clip.ts";
-import type { CreatureAnim } from "../anim/creature.ts";
+import { layer, type CreatureAnim } from "../anim/creature.ts";
+import type { Socket } from "../anim/human.ts";
 import { Solved, boneToModel, solve } from "../anim/skeleton.ts";
+import type { CreatureWieldDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import type { Heightfield } from "../world/heightfield.ts";
 import { groundUnder } from "../world/collide.ts";
+import { quatRotate, quatUnrotate } from "../math/quat.ts";
 import { TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import type { HeavyFacet } from "../content/kinds/items.ts";
 
@@ -164,4 +167,85 @@ export function nearestDrag(points: HeavyFacet["hand"], frame: Float64Array, x: 
     }
   }
   return best;
+}
+
+/** Where a creature holds a lifted item (heldLocal): its socket, and the item's +X, +Y and +Z in the socket bone's frame. */
+export interface HeldLocal {
+  readonly socket: Socket;
+  readonly axes: Float64Array;
+}
+
+/**
+ * Where creature anim `a` holds the item of wield `w` (SpeciesDef.wields): its grip's socket, and the item's axes in that
+ * socket's bone, from `along` and `spine` in the held idle (the idle's first frame, with its hold). Null without the socket.
+ */
+export function heldLocal(a: CreatureAnim, w: CreatureWieldDef): HeldLocal | null {
+  const socket = a.rig.sockets.get(w.socket);
+  if (!socket) return null;
+  const solved = heldIdle(a);
+  // Its length, its spine made square to that, and the normal of its flats across both.
+  const [zx, zy, zz] = w.along, zl = Math.sqrt(zx * zx + zy * zy + zz * zz);
+  const ux = zx / zl, uy = zy / zl, uz = zz / zl;
+  const [sx, sy, sz] = w.spine, along = sx * ux + sy * uy + sz * uz;
+  let vx = sx - along * ux, vy = sy - along * uy, vz = sz - along * uz;
+  const vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+  vx /= vl;
+  vy /= vl;
+  vz /= vl;
+  const axes = new Float64Array(9), q = socket.bone * 4;
+  quatUnrotate(solved.rot, q, vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux, axes, 0);
+  quatUnrotate(solved.rot, q, vx, vy, vz, axes, 3);
+  quatUnrotate(solved.rot, q, ux, uy, uz, axes, 6);
+  return { socket, axes };
+}
+
+/** Creature anim `a` in its held idle, solved in a pose of its own: its idle's first frame, with its hold. */
+function heldIdle(a: CreatureAnim): Solved {
+  const rig = a.rig, pose = new Pose(rig.bones), solved = new Solved(rig.bones);
+  if (a.idle) sampleClip(a.idle, 0, pose);
+  if (a.wieldHold) layer(pose, a.wieldHold, 0, a.wieldBones);
+  solve(rig, pose, solved);
+  return solved;
+}
+
+/** The held item in creature anim `a`'s model space in its held idle, into `out` as heldIn lays it out, which it returns. */
+export function heldRest(a: CreatureAnim, h: HeldLocal, out: Float64Array): Float64Array {
+  heldIn(heldIdle(a), h, out);
+  return out;
+}
+
+const helds = new WeakMap<CreatureAnim, HeldLocal | null>();
+
+/** heldLocal for creature anim `a`, worked out once. */
+export function heldOf(a: CreatureAnim, w: CreatureWieldDef): HeldLocal | null {
+  let h = helds.get(a);
+  if (h === undefined) helds.set(a, (h = heldLocal(a, w)));
+  return h;
+}
+
+/** The held item in a creature's model space in pose `solved`, into `out`: its grip's centre, then its +X, +Y and +Z. */
+export function heldIn(solved: Solved, h: HeldLocal, out: Float64Array): void {
+  const b = h.socket.bone, a = h.axes;
+  boneToModel(solved, b, h.socket.x, h.socket.y, h.socket.z, out);
+  quatRotate(solved.rot, b * 4, a[0]!, a[1]!, a[2]!, out, 3);
+  quatRotate(solved.rot, b * 4, a[3]!, a[4]!, a[5]!, out, 6);
+  quatRotate(solved.rot, b * 4, a[6]!, a[7]!, a[8]!, out, 9);
+}
+
+/**
+ * `m` from heldIn on a creature at (x, y, z) facing `yaw` (radians), `size` against a grown one: the item in the world,
+ * into `out` as heldIn lays it out. `out` may be `m`.
+ */
+export function heldWorld(m: Float64Array, size: number, x: number, y: number, z: number, yaw: number, out: Float64Array): void {
+  const s = detSin(yaw), c = detCos(yaw);
+  const px = m[0]!, pz = m[2]!;
+  out[0] = x + size * (c * px + s * pz);
+  out[1] = y + size * m[1]!;
+  out[2] = z + size * (c * pz - s * px);
+  for (let k = 3; k < 12; k += 3) {
+    const ax = m[k]!, az = m[k + 2]!;
+    out[k] = c * ax + s * az;
+    out[k + 1] = m[k + 1]!;
+    out[k + 2] = c * az - s * ax;
+  }
 }

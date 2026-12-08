@@ -1,13 +1,16 @@
 // Things too heavy to carry (shared/sim/heavy.ts), each drawn whole from its entity: its grip's centre, its yaw, and
-// its pitch, which the wire carries coarsely and the ground under its tip makes fine. Each is its item's world mesh at
-// the level its distance chooses; without that mesh, the missing cube drawn the size of its length.
+// its pitch, which the wire carries coarsely and the ground under its tip makes fine. One lifted in a creature's jaws is
+// drawn at its grip as that creature's drawn pose has it. Each is its item's world mesh at the level its distance
+// chooses; without that mesh, the missing cube drawn the size of its length. Each casts a shadow.
 
 import type { HeavyFacet } from "../../../../shared/content/kinds/items.ts";
 import type { Registry } from "../../../../shared/content/registry.ts";
-import { AnimState, PITCH_STEPS } from "../../../../shared/anim/pose.ts";
+import { ANIM_ACTION_SHIFT, AnimState, CUE_HELD, PITCH_STEPS } from "../../../../shared/anim/pose.ts";
 import { PI } from "../../../../shared/math/scalar.ts";
-import { groundPitch, heavyFrame } from "../../../../shared/sim/heavy.ts";
+import { HOLD_WIELD } from "../../../../shared/sim/creature-actions.ts";
+import { groundPitch, heavyFrame, heldIn, heldOf, heldWorld } from "../../../../shared/sim/heavy.ts";
 import type { Assets } from "../../assets/assets.ts";
+import type { Characters } from "../characters.ts";
 import { BONE_FLOATS, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
 import type { Frame, Pass } from "../pass.ts";
 
@@ -27,14 +30,19 @@ export class HeavyPass implements Pass {
   private readonly stand: number;
   private readonly assets: Assets;
   private readonly reg: Registry;
+  private readonly characters: Characters;
   private readonly st = new AnimState();
   private readonly frame = new Float64Array(9);
+  /** A lifted one in the world: its grip, then its axes (heldIn). */
+  private readonly held = new Float64Array(12);
+  private readonly place = new Float64Array(5);
   private readonly rows = new Float32Array(BONE_FLOATS);
   /** How many it drew in the last frame, for a test. */
   drawn = 0;
 
-  constructor(reg: Registry, assets: Assets) {
+  constructor(reg: Registry, assets: Assets, characters: Characters) {
     this.reg = reg;
+    this.characters = characters;
     this.items = reg.heavyItem;
     this.facets = reg.heavy;
     this.assets = assets;
@@ -66,15 +74,28 @@ export class HeavyPass implements Pass {
       if (!facet) continue;
       if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return;
       const { from, to, radius } = facet.capsule;
-      r.pose(this.st, i);
-      const yaw = r.yaw[i]!;
-      const pitch = groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, yaw, this.st.pitch * STEP, to, radius, STEP);
-      heavyFrame(yaw, pitch, fr);
-      const x = r.x[i]! - cam.x, y = r.y[i]! - cam.y, z = r.z[i]! - cam.z;
+      let x: number, y: number, z: number;
+      if (this.lifted(f, i, item)) {
+        const m = this.held;
+        fr.set(m.subarray(3, 12));
+        x = m[0]! - cam.x;
+        y = m[1]! - cam.y;
+        z = m[2]! - cam.z;
+      } else {
+        r.pose(this.st, i);
+        const yaw = r.yaw[i]!;
+        const pitch = groundPitch(f.world.hf, r.x[i]!, r.y[i]!, r.z[i]!, yaw, this.st.pitch * STEP, to, radius, STEP);
+        heavyFrame(yaw, pitch, fr);
+        x = r.x[i]! - cam.x;
+        y = r.y[i]! - cam.y;
+        z = r.z[i]! - cam.z;
+      }
       // About the middle of its length, far enough to hold both ends and the guard.
       const mid = (from + to) / 2, half = (to - from) / 2 + 1.2;
       const cx = x + fr[6]! * mid, cy = y + fr[7]! * mid, cz = z + fr[8]! * mid;
-      if (!cam.boxVisible(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half)) continue;
+      const seen = cam.boxVisible(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half);
+      const casts = f.casting.on ? f.casting.castBox(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half) & f.casting.cascades.fits(half) : 0;
+      if (!seen && casts === 0) continue;
       const own = this.meshOf(item);
       const m = own >= 0 ? own : this.stand;
       if (m < 0) continue;
@@ -101,8 +122,40 @@ export class HeavyPass implements Pass {
       p.bones.set(rows, bone * BONE_FLOATS);
       f.transient.setSkinned(first, bone, this.colors[item]!);
       p.transientIds[first] = 0;
-      f.put.draw(m, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_PLAIN | DRAW_SKINNED, cam.passes(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half));
+      if (seen) f.put.draw(m, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_PLAIN | DRAW_SKINNED, cam.passes(cx - half, cy - half, cz - half, cx + half, cy + half, cz + half));
+      if (casts !== 0) f.casting.castBody(m, level, first, 1, DRAW_PLAIN | DRAW_SKINNED, casts, 0);
       this.drawn++;
     }
+  }
+
+  /**
+   * Whether remote body `i`, of heavy item `item`, is in the jaws of a creature that wields it and was drawn this frame:
+   * if so, `held` has it in the world where that creature's drawn pose holds it.
+   */
+  private lifted(f: Frame, i: number, item: number): boolean {
+    const r = f.remote!;
+    if ((r.cue[i]! & CUE_HELD) === 0 || r.seat[i]! <= 0) return false;
+    const holder = r.seat[i]! - 1;
+    let kind = -1, hold = 0;
+    if (f.own && f.own.id === holder) {
+      kind = f.own.kind;
+      hold = f.own.state.action >>> 3;
+    } else {
+      for (let j = 0; j < r.count; j++) {
+        if (r.id[j] !== holder) continue;
+        kind = r.kind[j]!;
+        hold = (r.anim[j]! >>> (ANIM_ACTION_SHIFT + 3)) & 7;
+        break;
+      }
+    }
+    const wield = kind >= 0 && hold === HOLD_WIELD ? this.reg.wield[kind] : null;
+    const anim = wield?.item === item ? this.characters.creature(kind) : null;
+    const h = anim && wield ? heldOf(anim, wield.def) : null;
+    const solved = h ? this.characters.drawnPlace(holder, kind, this.place) : null;
+    if (!h || !solved) return false;
+    const at = this.place;
+    heldIn(solved, h, this.held);
+    heldWorld(this.held, at[4]!, at[0]!, at[1]!, at[2]!, at[3]!, this.held);
+    return true;
   }
 }

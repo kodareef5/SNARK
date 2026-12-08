@@ -5,6 +5,9 @@
 
 import { AnimState, CUE_HELD, PITCH_STEPS } from "../../shared/anim/pose.ts";
 import { handleIndex } from "../../shared/ids.ts";
+import { BTN_MELEE } from "../../shared/sim/character.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
+import { GEAR_WORN } from "../../shared/sim/entities.ts";
 import { PI } from "../../shared/math/scalar.ts";
 import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, mouthAt, mouthIn, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
@@ -27,9 +30,18 @@ function frameOf(r: RemoteSample, i: number): void {
   heavyFrame(r.yaw[i]!, st.pitch * STEP, frame);
 }
 
+/** The use key's words while item `item` is held: a mount that wields it says its attacks too. */
+function heldWords(f: AppFrame, item: number): string {
+  const s = f.session, reg = f.reg, label = itemLabel(reg, item);
+  const wield = s.driving >= 0 && s.mountHold === HOLD_WIELD ? reg.wield[s.bodyKind] : null;
+  if (!wield) return `E  let go of the ${label}`;
+  const w = wield.def, pulse = reg.saddlePulse[f.body.gear[GEAR_WORN]!]?.trigger === BTN_MELEE ? "G plasma pulse   " : "";
+  return `LMB ${w.primary.name.toLowerCase()}   RMB ${w.secondary.name.toLowerCase()}   ${pulse}E drop the ${label}`;
+}
+
 class HeavyLate implements FramePart {
   step(f: AppFrame): void {
-    f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets);
+    f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters);
   }
 }
 
@@ -60,7 +72,7 @@ const code: HeavyCode = {
     const body = s.driving >= 0 ? s.driving : handleIndex(s.ownHandle);
     for (let i = 0; i < r.count; i++) {
       const item = reg.heavyItem[r.kind[i]!]!;
-      if (item !== 0 && r.seat[i] === body + 1 && (r.cue[i]! & CUE_HELD) !== 0) return `E  let go of the ${itemLabel(reg, item)}`;
+      if (item !== 0 && r.seat[i] === body + 1 && (r.cue[i]! & CUE_HELD) !== 0) return heldWords(f, item);
     }
     const kind = s.bodyKind;
     if (s.driving < 0 || reg.defs[kind]?.type !== "species" || !dragsBySize(reg, kind)) return "";
@@ -82,7 +94,7 @@ const code: HeavyCode = {
         best = item;
       }
     }
-    return best !== 0 ? `E  drag the ${itemLabel(reg, best)}` : "";
+    return best !== 0 ? `E  ${reg.wield[kind]?.item === best ? "lift" : "drag"} the ${itemLabel(reg, best)}` : "";
   },
 };
 
