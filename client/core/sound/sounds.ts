@@ -373,7 +373,7 @@ export class Sounds {
     buses[3] = volumes.interface;
     buses[4] = volumes.radio ?? volumes.music;
     // The radio is heard only while its volume is up, and the score makes way for one played where the listener sits.
-    p.radio = this.radio ? this.hearRadio(view, remote, nowMs, sink.running && volumes.master > 0 && buses[4] > 0) : null;
+    p.radio = this.radio ? this.hearRadio(view, remote, nowMs, !this.early && sink.running && volumes.master > 0 && buses[4] > 0) : null;
     if (p.radio?.inside && p.radio.station !== 0) buses[2] *= RADIO_DUCK;
     p.mix(volumes.master, buses);
     // What was heard since the last frame (the interface hears between frames) is kept until it is played below.
@@ -481,6 +481,12 @@ export class Sounds {
     p.fallSilent();
     this.loops.clear();
     this.pending.length = 0;
+    // The radio's song lets its stream go with the rest.
+    if (this.radio) {
+      this.radio.plan.song = this.radio.plan.line = "";
+      p.radio = this.radio.plan;
+      this.radioSerial = 0;
+    }
     sink.apply(p);
   }
 

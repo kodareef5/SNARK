@@ -11,9 +11,15 @@ const CROSS = 0.6;
 const GLIDE = 0.05;
 /** Seconds a playing song may stray from the schedule before it is moved. */
 const STRAY = 0.5;
+/** A change too small to hear is not sent: in gain, a share of the low-pass, and metres of place. */
+const HEARD_GAIN = 0.01;
+const HEARD_LOW = 0.05;
+const HEARD_PLACE = 0.25;
 
 interface Play {
   item: number;
+  /** What the nodes were last set to: gain, low-pass, heard at the ear, and place. */
+  sent: { gain: number; low: number; flat: boolean; x: number; y: number; z: number };
   el: HTMLAudioElement;
   source: MediaElementAudioSourceNode;
   low: BiquadFilterNode;
@@ -39,10 +45,21 @@ export class RadioStream {
     if (p && (plan.song === "" || plan.item !== p.item)) this.letGo(p, now);
     if (plan.song === "") return;
     const q = this.play ?? (this.play = this.start(plan, now));
-    q.low.frequency.setTargetAtTime(plan.low, now, GLIDE);
-    q.flat.gain.setTargetAtTime(plan.flat ? plan.gain : 0, now, GLIDE);
-    q.placed.gain.setTargetAtTime(plan.flat ? 0 : plan.gain, now, GLIDE);
-    if (!plan.flat) {
+    const sent = q.sent;
+    if (Math.abs(plan.low - sent.low) > sent.low * HEARD_LOW) {
+      sent.low = plan.low;
+      q.low.frequency.setTargetAtTime(plan.low, now, GLIDE);
+    }
+    if (plan.flat !== sent.flat || Math.abs(plan.gain - sent.gain) > HEARD_GAIN || (plan.gain === 0 && sent.gain !== 0)) {
+      sent.flat = plan.flat;
+      sent.gain = plan.gain;
+      q.flat.gain.setTargetAtTime(plan.flat ? plan.gain : 0, now, GLIDE);
+      q.placed.gain.setTargetAtTime(plan.flat ? 0 : plan.gain, now, GLIDE);
+    }
+    if (!plan.flat && Math.hypot(plan.x - sent.x, plan.y - sent.y, plan.z - sent.z) > HEARD_PLACE) {
+      sent.x = plan.x;
+      sent.y = plan.y;
+      sent.z = plan.z;
       q.pan.positionX.setTargetAtTime(plan.x, now, GLIDE);
       q.pan.positionY.setTargetAtTime(plan.y, now, GLIDE);
       q.pan.positionZ.setTargetAtTime(plan.z, now, GLIDE);
@@ -72,7 +89,7 @@ export class RadioStream {
     at.setValueAtTime(0, now);
     at.setTargetAtTime(plan.gain, now, CROSS / 3);
     void el.play().catch(() => {});
-    return { item: plan.item, el, source, low, flat, placed, pan };
+    return { item: plan.item, sent: { gain: plan.gain, low: plan.low, flat: plan.flat, x: plan.x, y: plan.y, z: plan.z }, el, source, low, flat, placed, pan };
   }
 
   private letGo(p: Play, now: number): void {
