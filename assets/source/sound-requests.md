@@ -11,8 +11,8 @@ Sounds the game wants and does not have, or wants replaced. How they are made is
 
 | Sound | For | Length, loop | Nearest that exists | Asked |
 | --- | --- | --- | --- | --- |
-| `core:ui/sound/notice` | A notice arrives in the interface (cue `notice`; its brief slot has no take). The catalogue counts it fired, but nothing in the client fires it yet | 0.2 to 0.5 s, once; 2 takes | `core:ui/sound/chat` | 2026-11-16, performance review |
-| `core:body/sound/rustle/foliage` | Any body pushing through a bush (cue `rustle`); its brief slot has no take. The catalogue counts it fired, but nothing in the client fires it yet | 0.4 to 1 s, once; 4 takes | `core:node/sound/picked/foliage` | 2026-11-16, performance review |
+| `core:ui/sound/notice` | A notice arrives in the interface (cue `notice`; its brief slot has no take). The catalogue marks it `hook`: nothing in the client fires it yet | 0.2 to 0.5 s, once; 2 takes | `core:ui/sound/chat` | 2026-11-16, performance review |
+| `core:body/sound/rustle/foliage` | Any body pushing through a bush (cue `rustle`); its brief slot has no take. The cue waits (`waits:polish`): nothing in the client fires it yet | 0.4 to 1 s, once; 4 takes | `core:node/sound/picked/foliage` | 2026-11-16, performance review |
 | `core:dodo/sound/chase` | A running dodo's flustered call every 1.2 to 3.5 s as it flees (cue `chase`) | 0.3 to 0.8 s, once; 4 takes | `core:dodo/sound/startled` | 2026-11-16, performance review |
 | `core:vehicle/sound/tire/skid/dirt` | The car's wheels sliding on dirt; it would fall back to the asphalt squeal | 1 to 2.5 s, once; 2 takes | `core:vehicle/sound/tire/skid/gravel` | 2026-11-16, performance review |
 | `core:vehicle/sound/tire/skid/grass` | The car's wheels sliding on grass | 1 to 2.5 s, once; 2 takes | `core:vehicle/sound/tire/skid/gravel` | 2026-11-16, performance review |

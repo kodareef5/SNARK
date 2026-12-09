@@ -5,13 +5,12 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from "node:path";
 import type { Registry } from "../shared/content/registry.ts";
+import { ownerClass } from "../shared/sound/cues.ts";
 import { adminPath, onlyRead, refused, type AdminGate } from "./admin/gate.ts";
 
 export const SOURCE_DIR = resolve(import.meta.dir, "../assets/source");
 /** Files of a sound folder, and the cue sheet beside an asset's art, that the board links to. */
 const SHOWN = new Set(["brief.json", "recipes.json", "sounds.json", "make.sh", "cues.json"]);
-/** Where an owner's folder lies says its class, for one whose definition is not in the content yet. */
-const FOLDER_CLASS: Readonly<Record<string, string>> = { creatures: "species/creature", humans: "species/survivor", structures: "structure", items: "item", nodes: "node", sfx: "family", world: "family", music: "family" };
 
 /** What the board is told of an owner of sounds. */
 export interface BoardOwner {
@@ -59,7 +58,7 @@ export function boardOwners(reg: Registry, families: readonly string[], root = S
     const def = reg.defs[reg.index.get(id) ?? -1] ?? null;
     const dir = folders.get(id) ?? null;
     const place = dir ? relative(root, dir).split(sep)[1] ?? "" : "";
-    const cls = def ? (def.type === "species" ? `species/${def.class}` : def.type) : families.includes(id) ? "family" : (FOLDER_CLASS[place] ?? "");
+    const cls = ownerClass(def, families.includes(id), place);
     const sheet = dir ? (json(join(dir, "sounds.json")).sounds as Record<string, { takes?: { file: string }[] }> | undefined) ?? {} : {};
     const slots = dir ? (json(join(dir, "brief.json")).slots as Record<string, { want?: string }> | undefined) ?? {} : {};
     const recipes = dir ? (json(join(dir, "recipes.json")).takes as Record<string, { model?: string; seed?: number; prompt?: string }> | undefined) ?? {} : {};
