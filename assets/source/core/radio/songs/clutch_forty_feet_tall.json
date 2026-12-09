@@ -1,0 +1,40 @@
+{
+  "track": "clutch_forty_feet_tall",
+  "layer": "song",
+  "candidate": 6,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, hyperpop, sugary distorted synths, fast bouncy beat, playful bubblegum female vocal, nonsense hook. A sugary hyperpop crush song about a very tall, very quiet guy who lives by the park.",
+  "lyrics": "[verse]\nHe's forty feet tall and he lives by the park\nHe's quiet all day and he's loud after dark\nHe doesn't text back, doesn't text me at all\nBut he looked at me once from the top of the wall\n\n[chorus]\nDelulu, delulu, it's the solulu\nDoo-loo-loo, doo-loo-loo\nEverybody says he'll never be mine\nDelulu, delulu, I'm doing just fine\n\n[verse]\nI bring him a snack every Tuesday at nine\nHe takes the whole bag and a sleeve that was mine\nMy friends call it red flags, I call it a type\nHe's tall and he's quiet, and his teeth are so white\n\n[bridge]\nDoo-loo-loo-loo (doo-loo-loo)\nHe's just shy, he's just shy\nDoo-loo-loo-loo (doo-loo-loo)\nBig teeth, kind eyes\n\n[chorus]\nDelulu, delulu, it's the solulu\nDoo-loo-loo, doo-loo-loo\nEverybody says he'll never be mine\nDelulu, delulu, I'm doing just fine",
+  "seconds": 80,
+  "bpm": 160,
+  "key": "C major",
+  "seed": 34006,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 13.3,
+  "gpu_peak_gb": 6.74,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "c48975e91289952d92b57694b0c5a08ba78278e8a16771e19e8e0b13f25a7906",
+  "chosen": "song@6",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:80.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=78.500:d=1.500; the master is made again from this recipe"
+}

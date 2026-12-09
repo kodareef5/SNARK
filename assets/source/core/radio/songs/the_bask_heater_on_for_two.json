@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_heater_on_for_two",
+  "layer": "song",
+  "candidate": 6,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, synthwave, retro 80s synths, gated reverb drums, pulsing bass arpeggio, smooth male vocal, synth solo. A dreamy synthwave drive along the ocean at midnight about a cold-blooded heart that only warms up beside you.",
+  "lyrics": "[verse]\nNeon on the water and the engine running low\nOcean Drive at midnight, nowhere else to go\nYou said I'm cold-blooded, and maybe that is true\nBut I only warm up when I'm next to you\n\n[chorus]\nCold-blooded, cold-blooded\nDriving through the night\nCold-blooded, cold-blooded\nWarm me with your light\n\n[verse]\nPalm trees in the mirror and a shadow in the sky\nSomething with big wings is drifting by my side\nWindows down, the radio, the heater on for two\nI only warm up when I'm next to you\n\n[instrumental]\n\n[chorus]\nCold-blooded, cold-blooded\nDriving through the night\nCold-blooded, cold-blooded\nWarm me with your light\n\n[outro]\nOoh, cold-blooded",
+  "seconds": 115,
+  "bpm": 100,
+  "key": "A minor",
+  "seed": 63006,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.7,
+  "gpu_peak_gb": 6.66,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "273ad81c4a8c9fc845217322add01fddcae4a7f3bc4879aa105dad575cc0acf1",
+  "chosen": "song@6",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:115.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=113.500:d=1.500; the master is made again from this recipe"
+}

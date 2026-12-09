@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_mi_cuarto_da_a_la_bola",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, Latin trap pop, dembow rhythm, glossy synths, female vocal with a Puerto Rican Spanish accent, sassy and bright, Spanglish slang. A glossy Spanglish dance song about a Las Vegas hotel room that faces the giant glowing ball.",
+  "lyrics": "[verse]\nLlegu\u00e9 a Las Vegas con mi crew y mi maleta\nLa bola est\u00e1 prendida, rosa y violeta\nNo cap, esta noche todo el mundo es estrella\nLa bola me mira y yo la miro a ella\n\n[chorus]\nLa bola, la bola, brillando en la noche\nLa bola, la bola, me ilumina el coche\nLa bola, la bola, no puedo dormir\nMi cuarto da a la bola, \u00bfqu\u00e9 te puedo decir?\n\n[verse]\nT\u00fa con tu rizz, yo con mi outfit\nBailando en el Strip, it's giving, it's giving\nUn se\u00f1or muy grande se par\u00f3 a mirar\nSe vio en la pantalla y se puso a bailar\n\n[bridge]\nPa-ra-pa-pam, pa-ra-pa-pam\nLa bola, la bola, \u00a1pam!\n\n[chorus]\nLa bola, la bola, brillando en la noche\nLa bola, la bola, me ilumina el coche\nLa bola, la bola, no puedo dormir\nMi cuarto da a la bola, \u00bfqu\u00e9 te puedo decir?",
+  "seconds": 95,
+  "bpm": 116,
+  "key": "B minor",
+  "seed": 59001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.3,
+  "gpu_peak_gb": 6.72,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "2b9e2d9a2baab5021e99983306ecfad7604e8ba69c88804453bb3d013c808086",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:95.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=93.500:d=1.500; the master is made again from this recipe"
+}

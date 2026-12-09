@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_soft_shell",
+  "layer": "song",
+  "candidate": 4,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, soft rock, yacht rock, warm acoustic and electric guitars, Rhodes piano, gentle male vocal, mellow harmonies, smooth guitar solo. A mellow soft rock song about someone slow to open up, hard on the outside and soft within, who has watched the harbor for a hundred years.",
+  "lyrics": "[verse]\nThey say I'm slow to open, say I never let them in\nCarry my house on my back like a second skin\nBut you sat beside me at the harbor in the sun\nAnd slowly, very slowly, I let you be the one\n\n[chorus]\nSoft shell, soft shell\nHard outside, but you know me well\nSoft shell, soft shell\nSlow and steady, I'm under your spell\n\n[verse]\nI've been around a hundred years, I've seen the harbor change\nThe boats got fast, the people loud, the city's getting strange\nBut you sit still beside me and you never rush a thing\nAnd when you hum, I think I'll sing\n\n[instrumental]\n\n[chorus]\nSoft shell, soft shell\nHard outside, but you know me well\nSoft shell, soft shell\nSlow and steady, I'm under your spell",
+  "seconds": 110,
+  "bpm": 88,
+  "key": "G major",
+  "seed": 67004,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.2,
+  "gpu_peak_gb": 6.67,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "8e5ebacc3595d03dede4e47ab36b177481d37482be2b46e342430f26ff69cdaf",
+  "chosen": "song@4",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:107.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=106.000:d=1.500; the master is made again from this recipe"
+}

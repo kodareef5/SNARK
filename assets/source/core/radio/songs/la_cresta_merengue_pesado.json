@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_merengue_pesado",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, merengue, fast accordion, tambora drum, g\u00fcira, saxophone riffs, male vocal with a Dominican Spanish accent, playful and festive. A festive merengue about dancing with a giant in the plaza who steps on both your feet and shakes the house.",
+  "lyrics": "[verse]\nBail\u00e9 con un gigante\nEl s\u00e1bado en la plaza\nMe pis\u00f3 los dos pies\nY tembl\u00f3 toda la casa\n\n[chorus]\nMerengue pesado, pa' un lado, pa'l otro\nMerengue pesado, cuidado con el pie\nBum-bum, tiqui-tiqui, bum-bum\nMerengue pesado, \u00a1ay, qu\u00e9 bien!\n\n[verse]\nDa una vuelta el grandote\nY se lleva el balc\u00f3n\nPero baila tan bonito\nQue le di mi coraz\u00f3n\n\n[bridge]\nBum-bum, tiqui-tiqui\nBum-bum, tiqui-tiqui-bum\n\n[chorus]\nMerengue pesado, pa' un lado, pa'l otro\nMerengue pesado, cuidado con el pie\nBum-bum, tiqui-tiqui, bum-bum\nMerengue pesado, \u00a1ay, qu\u00e9 bien!",
+  "seconds": 95,
+  "bpm": 150,
+  "key": "C major",
+  "seed": 57005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.3,
+  "gpu_peak_gb": 6.69,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "4d6e868f73e4399a2a0f805e466f8b7bd5b272acb7e1de1fd15283dce42ca01b",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:95.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=93.500:d=1.500; the master is made again from this recipe"
+}

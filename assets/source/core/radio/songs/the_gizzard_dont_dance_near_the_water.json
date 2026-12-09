@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_dont_dance_near_the_water",
+  "layer": "song",
+  "candidate": 6,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, Cajun country two-step, button accordion, triangle, male vocal with a Louisiana Cajun accent, warm and lively. A lively Cajun two-step about a bayou dance where a pair of big eyes floats up at the edge of the floor.",
+  "lyrics": "[verse]\nSaturday night on the bayou, fiddles playing loud\nLanterns in the cypress and a happy little crowd\nEverybody's two-stepping right up to the edge\nSomething in the water's got its chin up on the ledge\n\n[chorus]\nDon't dance near the water, cher\nDon't dance near the water\nAy-yee, two-step on the dry ground\nDon't dance near the water\n\n[verse]\nTante Marie made gumbo and the pot is going round\nA big old pair of eyes is floating up without a sound\nUncle Joe throws a sausage just to keep him in a smile\nNow he comes to every party and he stays a little while\n\n[instrumental]\n\n[chorus]\nDon't dance near the water, cher\nDon't dance near the water\nAy-yee, two-step on the dry ground\nDon't dance near the water",
+  "seconds": 95,
+  "bpm": 120,
+  "key": "G major",
+  "seed": 80006,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.3,
+  "gpu_peak_gb": 6.66,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "82c9ea16e8f0ed301b27b4faed3b8812d63a78404c27ec3c0bd4757d2026c18f",
+  "chosen": "song@6",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:91.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=90.000:d=1.500; the master is made again from this recipe"
+}

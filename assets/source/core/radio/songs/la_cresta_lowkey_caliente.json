@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_lowkey_caliente",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, Spanglish Latin pop, reggaeton-pop beat, Spanish guitar, female vocal with a Cuban-American Miami accent, flirty and sunny. A flirty Spanglish Latin pop song about a hot day on Ocean Drive and something in the ocean staring back.",
+  "lyrics": "[verse]\nOcean Drive and the sky's on fire\nPastel walls and the palm trees higher\nSunglasses on and I got a plan\nDance on the sand till the tide comes in\n\n[chorus]\nLowkey caliente, highkey in love\nMiami mood and the sun above\nLowkey caliente, dale, dale, s\u00ed\nSomething in the ocean's staring at me\n\n[verse]\nCaf\u00e9 cubano and a croqueta or two\nA big bird took one, what you gonna do\nMami says cuidado, I say no cap\nI'll be home by midnight if the bridge is back\n\n[bridge]\nAy, ay, dale, dale\nAy, ay, s\u00ed, s\u00ed, s\u00ed\n\n[chorus]\nLowkey caliente, highkey in love\nMiami mood and the sun above\nLowkey caliente, dale, dale, s\u00ed\nSomething in the ocean's staring at me",
+  "seconds": 105,
+  "bpm": 100,
+  "key": "A major",
+  "seed": 56001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.7,
+  "gpu_peak_gb": 6.68,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "a02fcfb14edcf68adbd486280bdab5e1ffbf080954afe617ead619b48fb02b3b",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:104.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=103.000:d=1.500; the master is made again from this recipe"
+}

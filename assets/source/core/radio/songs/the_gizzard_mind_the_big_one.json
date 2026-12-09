@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_mind_the_big_one",
+  "layer": "song",
+  "candidate": 2,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, country ballad, acoustic guitar, soft piano, female vocal with a gentle Texas twang, tender and warm. A tender country ballad calling someone home past a very large, very gentle animal by the gate.",
+  "lyrics": "[verse]\nI'll keep the porch light burning, I'll keep the coffee hot\nI'll keep your side of the bed and everything I've got\nThey say the road gets lonely, say the nights get long\nBut you'll see the porch light shining and you'll hear this song\n\n[chorus]\nCome on home, come on home\nFollow that light, you're not alone\nMind the big one by the gate\nHe's real gentle, he can wait\n\n[verse]\nI fed him every morning and he follows me around\nHe's taller than the barn now and he shakes the whole wide ground\nBut when you come up the driveway he will lift you to the door\n'Cause that's what family's for\n\n[chorus]\nCome on home, come on home\nFollow that light, you're not alone\nMind the big one by the gate\nHe's real gentle, he can wait\n\n[outro]\nHe can wait",
+  "seconds": 110,
+  "bpm": 76,
+  "key": "A major",
+  "seed": 77002,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.2,
+  "gpu_peak_gb": 6.66,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "a03eefab0e8858eb3760ca670a87c017dddd3795c8893d304ad95b661a9c4a61",
+  "chosen": "song@2",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:108.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=107.000:d=1.500; the master is made again from this recipe"
+}

@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_anybody_who_can_whistle",
+  "layer": "song",
+  "candidate": 6,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, outlaw country ballad, dusty acoustic guitar, harmonica, lonesome whistling, gravelly male vocal with a West Texas drawl, bittersweet. A bittersweet outlaw ballad about a big girl he raised by hand who will follow anybody who can whistle.",
+  "lyrics": "[verse]\nI raised her from a little one, I fed her by the hand\nShe'd carry me to Amarillo, she'd carry half the land\nBut one night at the honky-tonk a stranger came along\nHe whistled just one little note, and Lord, my girl was gone\n\n[chorus]\nShe'll follow anybody who can whistle\nAnybody with a tune\nShe'll follow anybody who can whistle\nDown the road beneath the moon\n\n[verse]\nI saw her down in Lubbock pulling cars out of a ditch\nShe's working for the tow man, three horns and not a hitch\nI whistled her our old song and she turned her head my way\nThen a fella whistled louder and she walked off down the highway\n\n[chorus]\nShe'll follow anybody who can whistle\nAnybody with a tune\nShe'll follow anybody who can whistle\nDown the road beneath the moon\n\n[outro]\nAnybody with a tune",
+  "seconds": 115,
+  "bpm": 84,
+  "key": "E minor",
+  "seed": 81006,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.8,
+  "gpu_peak_gb": 6.68,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "405a6b73e22f8912799056c3a27552ea8d7b18230772617b78d0f6f52d0b5c9c",
+  "chosen": "song@6",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:115.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=113.500:d=1.500; the master is made again from this recipe"
+}

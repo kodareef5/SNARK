@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_ninety_one_degrees",
+  "layer": "song",
+  "candidate": 4,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, city pop, funky slap bass, bright electric piano, glossy synth brass, groovy drums, female vocal with a soft Japanese accent singing in English, sunny and breezy. A breezy city pop song about lying on a warm rooftop at the perfect temperature, nodding to a long green neighbor doing the same.",
+  "lyrics": "[verse]\nSunday on the rooftop and the city's shining bright\nSunglasses on my nose and every window full of light\nI could lie here all the afternoon, I don't need anyone\nJust a towel and a radio and a little more sun\n\n[chorus]\nNinety-one degrees (ooh)\nPerfect, perfect, if you please\nNinety-one degrees (ooh)\nBa-ba-da, ba-ba-da, breeze\n\n[verse]\nSomething on the next roof is basking just like me\nLong and green and very still, as happy as can be\nWe never say hello, we only nod our heads\nWe'll stay till it gets cold and then we'll go to bed\n\n[bridge]\nBa-ba-da, ba-ba-da (ooh)\nBa-ba-da, ninety-one\n\n[chorus]\nNinety-one degrees (ooh)\nPerfect, perfect, if you please\nNinety-one degrees (ooh)\nBa-ba-da, ba-ba-da, breeze",
+  "seconds": 95,
+  "bpm": 112,
+  "key": "F major",
+  "seed": 68004,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.2,
+  "gpu_peak_gb": 6.71,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "2d46edd430d25e48adef807a82deca55ea067b201edfe36136a97c7c26fad30f",
+  "chosen": "song@4",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:95.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=93.500:d=1.500; the master is made again from this recipe"
+}

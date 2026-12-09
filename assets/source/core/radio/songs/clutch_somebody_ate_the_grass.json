@@ -1,0 +1,40 @@
+{
+  "track": "clutch_somebody_ate_the_grass",
+  "layer": "song",
+  "candidate": 3,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, indie bedroom pop, jangly clean guitar, loose drums, laid-back male vocal with a London accent, wry and charming. A wry indie bedroom pop song about being told to touch grass and finding the grass already taken.",
+  "lyrics": "[verse]\nThey told me log off and go touch some grass\nSo I put on my trainers and I went outside fast\nFound a big green field by the side of the road\nBut something was eating it, so I went home\n\n[chorus]\nTouch grass, touch grass\nEasy for you to say\nEvery time I find a patch\nSomething chews it away\n\n[verse]\nWent down the park with a blanket and a book\nA big long neck came down to have a look\nIt ate the whole tree and the bench and the sign\nHonestly, mate, I'd rather be online\n\n[bridge]\nLa-di-da, la-di-dee\nWi-fi, come back to me\n\n[chorus]\nTouch grass, touch grass\nEasy for you to say\nEvery time I find a patch\nSomething chews it away",
+  "seconds": 95,
+  "bpm": 104,
+  "key": "E major",
+  "seed": 35003,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 14.9,
+  "gpu_peak_gb": 6.65,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "c55e6f7d3e9c6ca4bdeae149ce1903837078e854c5f871390a8f7752605965eb",
+  "chosen": "song@3",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:95.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=93.500:d=1.500; the master is made again from this recipe"
+}
