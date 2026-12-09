@@ -250,7 +250,7 @@ test("a cut's bar marks the window a press chains in, and names a press in time,
   expect([press(shut - 0.5).word, press(open - 1.5).word]).toEqual(["In time", "Early"]);
 });
 
-test("the sword's panel marks the rules' ticks on a desktop and a phone, in the sky over the rider", () => {
+test("the sword's panel marks the rules' ticks on a desktop and a phone", () => {
   const slice = REX_SWORD.sword_slice_1, sweep = REX_MOVES.sweep!, wound = sweep.wind.timing.frames + sweep.wound.timing.glints![0]!;
   for (const screen of [DESKTOP, PHONE]) {
     const r = swordRider();

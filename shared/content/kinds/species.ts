@@ -10,6 +10,7 @@ import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, IMPRINT_GAIN, STAT_COUNT, STAT_NAMES, TAMED_ADD, TAMED_AFFINITY, WILD_STATS, type ColorSet, type StatCurve, type StatName, type TameTerms } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
+import { validateSeats, type Seat } from "../../sim/seats.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
@@ -198,6 +199,8 @@ export interface SpeciesDef extends Named {
   readonly defendsEgg?: boolean;
   /** The share of a rider's weight that counts on it, 0 to 1 (ARK's PassengerWeightMultiplier). 1 where not given (FL2). */
   readonly riderWeight?: number;
+  /** Seats of its own, as a saddle's are (ItemDef.saddle): a tame with no saddle on is ridden by them. Omitted, it is ridden only saddled. */
+  readonly seats?: readonly Seat[];
   /**
    * Multiplier on the damage of a hit from a missile, a projectile that is not a bullet: an arrow, a dart, a stone, a
    * thrown weapon. ARK's flyers take 1.5 (ASE 231.4). 1 where not given. The weapons program's damage function reads it.
@@ -548,6 +551,7 @@ const FIELDS = {
   playable: f("switch", "a survivor may play as it, thrown from its soul ball"),
   defendsEgg: f("switch", "a skittish flyer that turns on an egg thief"),
   riderWeight: f("number", "PassengerWeightMultiplier"),
+  seats: f("list"),
   missiles: stub("flyers", "number", "the flyers' damage from projectiles that are not bullets"),
   structures: stub("flyers", "number", "the flyers' damage to structures"),
   tameBonus: f("facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
@@ -802,6 +806,8 @@ const columns = (n: number) => ({
   defendsEgg: u8(n),
   /** FL2, per species: the share of a rider's weight that counts on it, 1 where not given, and the stamina units one bite costs. */
   riderWeight: f32(n, 1),
+  /** Per species: the seats of its own a tame with no saddle on is ridden by (SpeciesDef.seats), or null. */
+  speciesSeats: list<readonly Seat[]>(n),
   biteStamina: u32(n),
   /** FL2, per species: the damage its barrel roll does to each body it passes (`fly.roll.damage`), 0 for none. */
   rollDamage: f32(n),
@@ -824,7 +830,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -929,6 +935,11 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     if (d.size !== undefined && !BODY_SIZES.includes(d.size)) errors.push(`${d.id}: size is one of ${BODY_SIZES.join(", ")}`);
     if (d.eggChance !== undefined && !(d.eggChance >= 0 && d.eggChance <= 1)) errors.push(`${d.id}: eggChance must be from 0 to 1`);
     if (d.fistsTorpor !== undefined && !(d.fistsTorpor >= 0)) errors.push(`${d.id}: fistsTorpor must not be negative`);
+    if (d.seats !== undefined) {
+      try {
+        validateSeats(d.seats, 0, "species");
+      } catch (e) { errors.push(`${d.id}: ${(e as Error).message}`); }
+    }
     errors.push(...flyerFaults(d), ...creatureCombatFaults(d, input));
     drawnFaults(d, cx);
   },
@@ -962,6 +973,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.grabReach[i] = d.grab?.reach ?? 0;
     if (d.defendsEgg) reg.defendsEgg[i] = 1;
     reg.riderWeight[i] = d.riderWeight ?? 1;
+    reg.speciesSeats[i] = d.seats ?? null;
     reg.biteStamina[i] = Math.round((d.bite?.stamina ?? 0) * STAMINA_UNITS);
     reg.rollDamage[i] = d.fly?.roll.damage ?? 0;
     reg.missileMul[i] = d.missiles ?? 1;

@@ -2031,6 +2031,11 @@ assets/source/core/creatures/great_white_shark/tex/tack_normal.png
 assets/source/core/creatures/great_white_shark/tex/tek_base.png
 assets/source/core/creatures/great_white_shark/tex/tek_mro.png
 assets/source/core/creatures/great_white_shark/tex/tek_normal.png
+assets/source/core/creatures/griffin/griffin.snpk
+assets/source/core/creatures/griffin/kit/base.png
+assets/source/core/creatures/griffin/kit/normal.png
+assets/source/core/creatures/griffin/kit/packed.png
+assets/source/core/creatures/griffin/source.glb
 assets/source/core/creatures/ichthy/sound/takes/attack/moss-pt-8490-00750.wav
 assets/source/core/creatures/ichthy/sound/takes/attack/moss-pt-8490-03385.wav
 assets/source/core/creatures/ichthy/sound/takes/call/moss-pt-8450-02675.wav

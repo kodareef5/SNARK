@@ -91,7 +91,7 @@ export function validateSeats(seats: readonly Seat[], doors: number, what: strin
       (seat.weapons !== undefined && typeof seat.weapons !== "boolean")) throw new Error(`invalid ${what} seat profile`);
     if (seat.controls && ((seat.pose !== "pilot" && seat.pose !== "pwc" && seat.pose !== "drive") || !seat.driver || !vec(seat.controls.left) || !vec(seat.controls.right))) throw new Error(`invalid ${what} pilot controls`);
     if (seat.controls?.style !== undefined && seat.controls.style !== "helicopter" && seat.controls.style !== "helm" && seat.controls.style !== "handlebar") throw new Error(`invalid ${what} control style`);
-    if (seat.rider && (what !== "saddle" || !seat.socket || !pair(seat.rider.hands) || !pair(seat.rider.feet) || (seat.rider.knees !== undefined && !pair(seat.rider.knees)))) throw new Error(`invalid ${what} rider sockets`);
+    if (seat.rider && (what === "vehicle" || !seat.socket || !pair(seat.rider.hands) || !pair(seat.rider.feet) || (seat.rider.knees !== undefined && !pair(seat.rider.knees)))) throw new Error(`invalid ${what} rider sockets`);
     if (seat.rider?.posture !== undefined && (seat.rider.posture !== "tuck" || !seat.driver)) throw new Error(`invalid ${what} riding posture`);
     const soles = seat.rider?.soles;
     if (soles && (!pair(soles.sockets) || !Array.isArray(soles.half) || soles.half.length !== 2 || !soles.half.every((v: number) => Number.isFinite(v) && v > 0 && v <= 1))) throw new Error(`invalid ${what} sole supports`);

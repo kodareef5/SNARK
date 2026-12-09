@@ -1,18 +1,7 @@
-// The rider's view while its mount holds its sword (planning/workstreams/greatsword.md). Each cut sweeps a plane that
-// passes near the plain riding view's eye, so from there its arc is a beam. This view stands higher and looks further
-// down, so the planes of the cuts are seen from 20 to 25 degrees off, and the finisher's bite and what stands ahead show
-// over the mount's head. Moves lean it further: the finisher swings it round to the side the blade comes down away from,
-// the second attack, a blow all round, stands it back until its whole circle is in frame, and the crescent of a perfect
-// sweep takes it forward after the crescent and back in. Looking up raises it less than the look does, so the arcs stay
-// seen from above. All of it comes in over half a second as the sword is lifted and goes as it is dropped. The director
-// calls it through a slot (place.ts MOUNT_VIEW). It comes with the sword's late code.
-//
-// The leaves of a tree whose crown stands between this view and the mount are thinned (near-store.ts `inTheWay`), so
-// the mount shows through: the more, the nearer the line runs to the crown's middle.
-//
-// It also hands a pad's motors what the mount's own moves do that shakes nothing (view/shake.ts Shake.feel and hum):
-// a low hum rising through a wind-up, a clash, a reel or a throw, a block or a parry, and the catch of a toss. Every
-// shake of the view is felt as well, so a cut that lands and the finisher's bite need nothing here.
+// The rider's view while its mount holds its sword: higher and looking further down, so each cut's plane is seen from
+// well off it and reads as a crescent (planning/workstreams/greatsword.md). The director calls it through a slot
+// (place.ts MOUNT_VIEW), and it comes with the sword's late code. It also thins the crowns between the view and the
+// mount (near-store.ts `inTheWay`) and hands a pad's motors the mount's own moments (view/shake.ts).
 
 import type { WieldMoves } from "../../../shared/content/defs.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -83,8 +72,15 @@ export interface SeenThrough {
   z: number;
   round: number;
 }
-/** The middle of the mount while the view is raised. */
-const through: SeenThrough = { x: Number.NaN, y: 0, z: 0, round: 0 };
+/** The middle of the mount while the view is raised: `x` is NaN while it is not. */
+export const through: SeenThrough = { x: Number.NaN, y: 0, z: 0, round: 0 };
+
+/** Nobody rides: the view keeps no zoom and thins no crown, and the next mount's view is its own at once. */
+export function wieldRest(): void {
+  FOLLOW.zoom = 0;
+  through.x = Number.NaN;
+  was.mount = -1;
+}
 /** A tree's crown, from its mesh's top down this share of its height, and as wide as this share of its reach. */
 const CROWN_FROM = 0.45, CROWN_SIDE = 0.9;
 /** The share of a crown's leaves left where the line runs through its middle. */

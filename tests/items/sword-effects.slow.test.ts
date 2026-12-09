@@ -16,7 +16,7 @@ const TICK_MS = 1000 / TICK_RATE;
 /** A tick of the hold past the wound pose and before the first glint: a full sweep, not a perfect one. */
 const WOUND = 20;
 
-test("the sweep's arc keeps to the blade through its whole turn, and the view narrows through the hold and widens as it goes", async () => {
+test("the sweep's arc keeps to the blade; the view narrows in the hold, then widens", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);

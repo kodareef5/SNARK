@@ -91,7 +91,7 @@ test("a sword let go from the right is taken again from there, blade out the rig
 /** A line with lag and jitter, as a far player's. */
 const POOR = { latencyMs: 120, jitterMs: 20 };
 
-test("over a poor link the rider's client and the server agree on side, step and perfect through a string and a sweep", async () => {
+test("over a poor link client and server agree through a string and a sweep", async () => {
   // The sword's late file brings the rules and the poses to a client, which runs them itself from then on.
   const late = readFileSync(join(import.meta.dir, "../../client/core/heavy-late.ts"), "utf8");
   for (const file of ["shared/sim/wield-late.ts", "shared/anim/wielded.ts"]) expect(late).toContain(`import "../../${file}";`);

@@ -81,6 +81,7 @@ import { Overhead } from "./overhead.ts";
 import { Gaze } from "./gaze.ts";
 import { growthStep, youngShare } from "../shared/sim/breeding.ts";
 import { creatureAnims } from "../shared/anim/creature.ts";
+import { mountSeats } from "../shared/anim/seat.ts";
 import { buildRigs } from "../shared/anim/rigs.ts";
 import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
@@ -1259,9 +1260,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (carry.held(e)) return RESULT_BUSY;
     const taken = carry.use(c, e);
     if (taken >= 0) return taken;
-    // An ally may take a passenger seat on a saddled tame.
+    // An ally may take a passenger seat on a tame that has seats.
     if (rules.on("bDisableDinoRiding")) return -1;
-    if (!rec || rec.keyHash !== null || rec.saddle === 0 || rec.out || rec.grown !== 0 || !world.trust.mayUse(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return -1;
+    if (!rec || rec.keyHash !== null || !mountSeats(world.reg, rec.kind, rec.saddle) || rec.out || rec.grown !== 0 || !world.trust.mayUse(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return -1;
     return riding.mount(c, e);
   };
   // A held creature's peck spares its carrier and is credited to it, as a mount's bite is to its rider.

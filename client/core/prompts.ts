@@ -9,6 +9,7 @@ import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HELD, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { mountSeats } from "../../shared/anim/seat.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -524,8 +525,8 @@ export class Prompts implements FramePart {
         if (code) return code.vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterTop(ox, s.own.y, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
         return reg.vehicle[r.kind[hit]!]!.seats.length ? "E  get in" : "";
       }
-      // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
-      const seats = reg.saddleSeats[r.gear[hit * GEAR_COUNT + GEAR_WORN]!];
+      // A creature of the tribe that has seats, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
+      const seats = mountSeats(reg, r.kind[hit]!, r.gear[hit * GEAR_COUNT + GEAR_WORN]!);
       if (seats) this.ridden = "creature";
       if (reg.ids[r.kind[hit]!] === SHELL_SPECIES && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && !(r.cue[hit]! & (CUE_OUT | CUE_DEAD))) {
         if ((r.anim[hit]! >>> ANIM_ACTION_SHIFT) & SHELL_ACTION) return "Retracted    F  shell orders";

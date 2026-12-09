@@ -1,6 +1,7 @@
 import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { strikeLunge } from "../render/strike-contact.ts";
 import { seatRecoil } from "../../../shared/anim/seat-phase.ts";
+import { mountSeats } from "../../../shared/anim/seat.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it
@@ -176,7 +177,7 @@ function mountView(d: Director, f: AppFrame, kind: number, saddle: number): Dire
     out.up = def.camera.height; out.boom = def.camera.distance; out.forward = def.camera.forward ?? 0;
     return out;
   }
-  const seats = reg.saddleSeats[saddle], slot = seats ? driverSlot(seats) : 0;
+  const seats = mountSeats(reg, kind, saddle), slot = seats ? driverSlot(seats) : 0;
   const size = Math.max(f.scene.characters.reach(kind) ?? 0, reg.bodyHeight[kind]!, 2 * reg.bodyRadius[kind]!);
   out.up = slot > 0 ? seats![slot - 1]!.anchor[1] + 0.75 : reg.bodyHeight[kind]! + 0.5; out.boom = 1.5 + 1.2 * size; out.forward = 0;
   return out;
