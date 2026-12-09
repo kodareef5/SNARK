@@ -5,7 +5,7 @@ import { sockets } from "./sockets.ts";
 
 export default {
   kind: "creature",
-  source: { scripts: ["import.py", "gaits.py"] },
+  source: { scripts: ["import.py", "gaits.py", "clips.py"] },
   // import.py scales the kit, so the scene is already in metres.
   scale: 1,
   ...rigSpec,

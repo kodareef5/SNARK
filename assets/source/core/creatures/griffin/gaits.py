@@ -14,23 +14,13 @@ by GAIN, so a turn of the clip covers that much more ground. Height, sideways pl
 import bpy
 from mathutils import Vector
 
+from rig import LEGS, play
+
 # Clip to how much longer its steps are, and the kit's stride at the game's size (ref/DESIGN.md).
 GAIN = {"walk": 1.25, "run": 1.35}
 KIT_STRIDE = {"walk": 2.032, "run": 3.508}
-# Each leg: the bone it stands on, and the three above it that reach.
-LEGS = {
-    "fore_palm_l": ("fore_scapula_l", "fore_radius_l", "fore_pastern_l"),
-    "fore_palm_r": ("fore_scapula_r", "fore_radius_r", "fore_pastern_r"),
-    "hind_paw_l": ("hind_thigh_l", "hind_tibia_l", "hind_hock_l"),
-    "hind_paw_r": ("hind_thigh_r", "hind_tibia_r", "hind_hock_r"),
-}
 # The share of its full length a leg may reach: the kit's own gallop reaches 0.994. Past straight the foot falls short.
 REACH = 0.997
-
-
-def play(rig, action):
-    rig.animation_data.action = action
-    rig.animation_data.action_slot = action.slots[0]
 
 
 def sample(rig, action):

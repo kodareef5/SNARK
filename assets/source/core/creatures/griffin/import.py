@@ -5,7 +5,8 @@
 - The glTF importer reads clips at the scene's 30 frames a second, the game's tick. The kit was keyed at 24, so half
   its clips end between ticks: each is rounded to whole ticks so a loop closes, which changes its speed by under 2%.
 - The kit's root carries the body along in five clips. That travel is taken off, because the game moves the body.
-- Clips get the game's names (CLIPS). The build writes every action it finds, so there is one action a clip.
+- Clips get the game's names (CLIPS). The build writes every action it finds, so there is one action a clip. A name
+  starting "_" is a source for clips.py, which removes it.
 - The mesh goes through hand_over, the skin lane's hook.
 """
 
@@ -17,12 +18,13 @@ import sys
 import bpy
 from mathutils import Matrix, Vector
 
+from rig import BODY, MATERIAL, RIG, fcurves
+
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(FOLDER, "source.glb")
 SHA256 = "943bfe5336804084f42de48c8fa78569163e17609fe050632eb0fd2e8bb5b2d8"
 # The kit stands 2.72 m at the back. The game's griffin is this share of it (ref/DESIGN.md).
 SCALE = 0.8
-RIG, BODY, MATERIAL = "griffin", "griffin_body", "griffin"
 
 AXIAL = {
     "Root": "root", "Pelvis": "pelvis", "Loin": "loin", "Chest": "chest", "Withers": "withers",
@@ -57,14 +59,6 @@ CLIPS = {
     "Attack.Foretalon.L": "talon_l", "Attack.Foretalon.R": "talon_r", "Attack.Pounce": "pounce",
     "Air.Land": "alight", "Air.Bank.L": "bank_l", "Air.Bank.R": "bank_r", "Air.Strafe.L": "strafe_l", "Air.Strafe.R": "strafe_r",
 }
-
-
-def fcurves(action):
-    """Every F-curve of an action, through its layers and slots."""
-    for layer in action.layers:
-        for strip in layer.strips:
-            for bag in strip.channelbags:
-                yield from bag.fcurves
 
 
 def check_source():
@@ -228,6 +222,9 @@ def build():
         if name is None:
             raise SystemExit(f"griffin: the kit has a clip {action.name} that CLIPS does not name")
         ticks = retime(action)
+        if name == "alight":
+            # clips.py cuts the landing from the touchdown, with the travel that carries the body over its planted feet.
+            action.copy().name = "_alight"
         far, last = travel_off(rig, action)
         kit, action.name = action.name, name
         moved = ""

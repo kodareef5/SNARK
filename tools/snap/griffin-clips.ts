@@ -19,7 +19,6 @@ import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { quatRotate } from "../../shared/math/quat.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { unpackMeshes } from "../pack/write.ts";
 import { Canvas, GRID, INK, SMOOTH, VIEWS, View, drawCell, value, type Frame, type Rgb } from "./sword-clips.ts";

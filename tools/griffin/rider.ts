@@ -111,7 +111,7 @@ function deform(mesh: SourceMesh, mat: Float32Array, place?: Float64Array, size 
 /** A survivor on `socket`, on a griffin `size` of the kit, as meshes in the griffin's space. Returns them and how far the limbs miss. */
 function sit(socket: string, size: number, driver: boolean): { meshes: SourceMesh[]; residual: number; at: Float64Array } {
   const small = BUILT / size;
-  const seat: Seat = { id: socket, socket, anchor: [0, 0, 0], ...(driver ? { rider } : {}) } as Seat;
+  const seat: Seat = { id: socket, socket, anchor: [0, 0, 0], entry: [0, 0, 0], ...(driver ? { rider } : {}) };
   const targets = new Float64Array(RIDER_TARGET_FLOATS), origin = new Float64Array(12);
   const fitted = riderTargets(seated, rig.solved, seat, targets);
   seatFrame(rig.solved, sockets.get(socket)!, 0, 0, 0, 0, origin, SEAT_DROP * small);
