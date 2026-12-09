@@ -12,7 +12,7 @@
 
 import type { Def } from "../content/defs.ts";
 import { HOLD_NAMES } from "../sim/weapon.ts";
-import { BARKS, VOICE_NAMES } from "./voices.ts";
+import { BARKS, EMOTE_LINES, VOICE_NAMES } from "./voices.ts";
 
 /** The words a cue name's variables are filled from. Add a word here and every cue that uses the variable gains it. */
 export const VARIANTS: Readonly<Record<string, readonly string[]>> = {
@@ -137,7 +137,7 @@ cue("suit/boost", SURVIVOR, "vehicle", "body", "fire", "the suit boosts (JET_BOO
 cue("suit/burst", SURVIVOR, "hit", "body", "fire", "an up-burst or a flying punch's lunge leaves", { falls: ["core:supply/ignite", "core:supply/jet@1.6"] });
 cue("suit/charge", SURVIVOR, "item", "body", "fire", "a flying punch winds: the wind-up in a body's word, or Body.jetCharge; it rises as it charges", { loop: true, falls: ["core:supply/jet@1.9"] });
 // What an emote says as it begins (shared/anim/emotes.ts `sound`): the voice bank's lines, a man's or a woman's.
-for (const line of ["greet", "yes", "no", "laugh", "cheer"]) {
+for (const line of EMOTE_LINES) {
   cue(`voice/male/emote/${line}`, SURVIVOR, "vocal", "body", "fire", `a survivor's emote with sound "${line}" begins (its emote word changes)`, { falls: [`core:voices/${line}/american_man`] });
   cue(`voice/female/emote/${line}`, SURVIVOR, "vocal", "body", "fire", `a survivor's emote with sound "${line}" begins (its emote word changes)`, { falls: [`core:voices/${line}/american_woman`] });
 }

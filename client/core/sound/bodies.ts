@@ -11,6 +11,7 @@ import { emoteOf } from "../../../shared/anim/emotes.ts";
 import { MODE_SWIM, MF_OUT, MF_WINDED, STANCE_CROUCH, STANCE_PRONE } from "../../../shared/sim/character.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
+import { EMOTE_LINES } from "../../../shared/sound/voices.ts";
 import type { RemoteSample } from "../session.ts";
 import { strideOf } from "../stride.ts";
 import { GROUND_NAMES, groundAt, type Floor } from "./ground.ts";
@@ -39,7 +40,7 @@ const WINDED = [VOICE("male", "winded"), VOICE("female", "winded")];
 const KNOCKED = [VOICE("male", "knocked_out"), VOICE("female", "knocked_out")];
 const WAKE = [VOICE("male", "wake"), VOICE("female", "wake")];
 /** An emote's line, by its `sound` and the voice's sex. */
-const EMOTE_VOICE = new Map(["greet", "yes", "no", "laugh", "cheer"].map((line) => [line, [VOICE("male", `emote/${line}`), VOICE("female", `emote/${line}`)]] as const));
+const EMOTE_VOICE = new Map<string, readonly number[]>(EMOTE_LINES.map((line) => [line, [VOICE("male", `emote/${line}`), VOICE("female", `emote/${line}`)]] as const));
 
 /** Hands an occasion to be heard: `owner` an owner number of the resolver, `key` a cue key, `entity` -1 for none, `flat` at the ear. */
 export type Hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay?: number, rate?: number) => void;

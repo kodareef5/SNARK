@@ -5,6 +5,8 @@
 /** What a person says, as the bank's slots name it. */
 export const BARKS = ["annoyed", "bye", "chatter", "cheer", "deal", "decline", "flee", "gibberish", "greet", "help", "hurt", "laugh", "no", "question", "scream", "sorry", "surprise", "thanks", "warn", "yes"] as const;
 export type Bark = (typeof BARKS)[number];
+/** The bank's lines an emote may say as it begins (shared/anim/emotes.ts `sound`). */
+export const EMOTE_LINES: readonly Bark[] = ["greet", "yes", "no", "laugh", "cheer", "annoyed", "surprise", "warn", "chatter", "deal", "help"];
 
 const ACCENTS = ["american", "australian", "british", "french", "german", "indian", "irish", "italian", "jamaican", "london", "newyork", "nigerian", "russian", "scottish", "southern", "spanish"];
 export const MEN: readonly string[] = ACCENTS.map((a) => `${a}_man`);

@@ -19,7 +19,8 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { GEAR_HELD } from "../../shared/sim/entities.ts";
 import { RemoteSample, type CombatEvent } from "../../client/core/session.ts";
 import { ActionSounds, type OwnState } from "../../client/core/sound/actions.ts";
-import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { EMOTE_NUMBER, EMOTES } from "../../shared/anim/emotes.ts";
+import { EMOTE_LINES, type Bark } from "../../shared/sound/voices.ts";
 import { BodySounds, type Hear } from "../../client/core/sound/bodies.ts";
 import { BuildSounds } from "../../client/core/sound/build.ts";
 import { PropSounds } from "../../client/core/sound/props.ts";
@@ -720,6 +721,22 @@ test("the owner hears its wave once at the ear without a remote body row", () =>
   frame();
   frame();
   expect(heard).toEqual([["voice/female/emote/greet", true]]);
+});
+
+test("every emote's line is a bank line with a man's and a woman's take, and a talk chatters", () => {
+  const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/voices/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
+  const lines = new Set(EMOTES.flatMap((e) => (e.sound ? [e.sound] : [])));
+  expect([...lines].filter((l) => !EMOTE_LINES.includes(l as Bark))).toEqual([]);
+  const missing = EMOTE_LINES.flatMap((l) => [`${l}/american_man`, `${l}/american_woman`]).filter((n) => !sheet.sounds[n]?.takes.length);
+  expect(missing).toEqual([]);
+  const sounds = new BodySounds(), remote = new RemoteSample(), st = new AnimState();
+  const heard: string[] = [];
+  const hear: Hear = (_o, key) => heard.push(KEYS[key]!.key);
+  const self = { x: 380, y: 0, z: 380, vx: 0, vy: 0, vz: 0, grounded: true, mode: 0, stance: 0, mflags: 0, glide: 0 };
+  st.emote = EMOTE_NUMBER.get("talk")!;
+  remote.ownEmote = st.packEmote();
+  sounds.update(1 / 30, remote, hf, 380, 1.6, 380, 1, self, false, 0, () => true, hear);
+  expect(heard).toEqual(["voice/male/emote/chatter"]);
 });
 
 test("an energy blast is heard by the plasma rifle's take, slower, which the weapon family's sheet has", () => {
