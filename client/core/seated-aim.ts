@@ -6,7 +6,7 @@ import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { doorHandle, seatMovePhase } from "../../shared/anim/seat-move.ts";
 import { JACK_HAUL, jackSettleFrom, jackSettleShare, seatMoveOf } from "../../shared/anim/reactions.ts";
-import { saddleSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
+import { mountSeat, seatOn, SEAT_FLOATS } from "../../shared/anim/seat.ts";
 import { wield } from "../../shared/anim/wield.ts";
 import { zoneHit } from "../../shared/anim/skeleton.ts";
 import { B_HAND_L, B_HAND_R, B_HEAD } from "../../shared/anim/human.ts";
@@ -63,7 +63,7 @@ export class SeatedAim {
       occupantSeat(vehicle, seat, this.frame, yaw, this.seat);
       this.body.vehicle(this.human, st, poseTick, this.seat, rest);
     } else {
-      const seat = saddleSeat(this.reg, r.gear[host * GEAR_COUNT + GEAR_WORN]!, slot);
+      const seat = mountSeat(this.reg, r.kind[host]!, r.gear[host * GEAR_COUNT + GEAR_WORN]!, slot);
       if (!seat) return false;
       const ms = this.hostState; r.pose(ms, host); ms.seed = bodySeed(r.id[host]!);
       seatOn(this.creatures[r.kind[host]!] ?? null, seat, ms, r.tick, r.x[host]!, r.y[host]!, r.z[host]!, r.yaw[host]!, this.saddle);

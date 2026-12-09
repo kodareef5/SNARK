@@ -18,6 +18,7 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { CMD_DROP, CMD_MOVE, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
+import { barebackRegistry } from "../fixtures/bareback.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
@@ -169,6 +170,27 @@ test("an open tame's figure is its own, six slots tall and facing the viewer; a 
   ui.inputDevice = 2;
   ui.build(16 / 9, new HudModel(), session);
   expect(ui.frame.figure).toMatchObject({ subject: FIGURE_TAME, still: true });
+});
+
+test("a tame of a species no saddle is made for has no saddle slot, and its figure takes the slot's room", () => {
+  const { ui, session } = opened();
+  // The stand-in Raptor is ridden bare and no saddle fits it; the Trike there still takes one (tests/fixtures/bareback.ts).
+  ui.registry = barebackRegistry();
+  const f = ui.frame;
+  const sheetOf = (kind: string) => {
+    Object.assign(session, {
+      open: { name: "Rexy", inventory: new Inventory(20), kind: reg.index.get(kind)!, takeOnly: false },
+      subject: { taming: false, owned: true, level: 12, progress: 0, te: 0.9, torpor: 0, food: 1, id: 5, points: 1, stance: 1, following: false, wandering: false, saddled: false, breeds: false, mating: false, female: false, stage: 3, maturity: 1, mate: 0, wait: 0 },
+    });
+    ui.build(16 / 9, new HudModel(), session);
+    const slot = f.find(KEY_OPEN_UNSADDLE), box = f.find(f.figure!.dial)!, words = f.nodes.slice(0, f.count).map((n) => n.text);
+    return { slot: slot && { x: slot.x, w: slot.w }, x: box.x, right: box.x + box.w, h: box.h, saddle: words.includes("Saddle"), plus: f.find(SHEET_BAG + SHEET_PLUS) !== null };
+  };
+  const trike = sheetOf("core:trike"), raptor = sheetOf("core:raptor");
+  expect([trike.slot !== null, trike.saddle, trike.slot!.x < trike.x]).toEqual([true, true, true]);
+  expect([raptor.slot, raptor.saddle, raptor.plus]).toEqual([null, false, true]);
+  // The figure starts where the slot stood, ends where it did, and is as tall.
+  expect([raptor.x, raptor.right, raptor.h]).toEqual([trike.slot!.x, trike.right, trike.h]);
 });
 
 test("a double-click or T sends a stack across; a digit puts it on the hotbar and Q drops it", () => {

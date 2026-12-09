@@ -16,7 +16,7 @@ import { wield } from "../shared/anim/wield.ts";
 import { BODY_REACH, BODY_REACH_Y, rayBody } from "../shared/anim/zones.ts";
 import { seatMovePlace } from "../shared/anim/seat-move.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../shared/anim/occupant.ts";
-import { SEAT_FLOATS, riderTargets, saddleSeat, seatOn } from "../shared/anim/seat.ts";
+import { SEAT_FLOATS, mountSeat, riderTargets, seatOn } from "../shared/anim/seat.ts";
 import type { FallenPose } from "../shared/anim/human-fall.ts";
 import { REACT_CREATURE_DOWN, REACT_RISE, reactKind } from "../shared/anim/reactions.ts";
 import { rayCreature, type CreatureAnim } from "../shared/anim/creature.ts";
@@ -1157,7 +1157,7 @@ export class Combat {
       occupantSeat(vehicle, seat, frame, yaw, this.seatedAt);
       this.occupant.vehicle(world.anim, this.st, poseTick, this.seatedAt, rest);
     } else {
-      const seat = saddleSeat(world.reg, was.saddle, was.seatSlot);
+      const seat = mountSeat(world.reg, was.hostKind, was.saddle, was.seatSlot);
       if (!seat) return false;
       const st = this.mountSt; st.unpack(was.hostAnim, was.hostCue); st.seed = bodySeed(host);
       const anim = this.anims[was.hostKind] ?? null;

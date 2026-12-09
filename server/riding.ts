@@ -1,4 +1,5 @@
-// Riding a creature. A saddled creature is a host with the seats its saddle declares (shared/sim/seats.ts), and who sits
+// Riding a creature. A creature is a host with the seats it has (shared/sim/seats.ts): its saddle's, or with no saddle
+// its species' own (mountSeats in shared/anim/seat.ts). Who sits
 // in them is occupancy's (server/occupancy.ts), as a car's seats are for server/urban.ts: getting on and off are short
 // claims checked when pressed and again when they land, and whoever gets off is set where it fits beside the mount.
 // The rider's inputs drive the mount's body in place of its own (GameServer.take, D73). A rider stays its own entity (D74),
@@ -7,7 +8,7 @@
 
 import { shellBusy } from "../shared/anim/shell.ts";
 import { bodySeed, AnimState } from "../shared/anim/pose.ts";
-import { seatOn, SEAT_FLOATS } from "../shared/anim/seat.ts";
+import { mountSeats, seatOn, SEAT_FLOATS } from "../shared/anim/seat.ts";
 import { OccupantBody } from "../shared/anim/occupant.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
 import { makeHandle } from "../shared/ids.ts";
@@ -67,7 +68,7 @@ export interface RidingContext {
   tangled?(rec: EntityRecord): boolean;
 }
 
-/** A saddled creature with seats, and where it stood when last seen: where its riders get off, though it be gone by then. */
+/** A creature with seats, the saddle it wore when they were read (0 for its own), and where it stood when last seen: where its riders get off, though it be gone by then. */
 interface Host { entity: number; handle: number; saddle: number; seats: readonly Seat[]; last: Point & { yaw: number } }
 interface Scope { epoch: number; request: number; connection: Connection | null }
 
@@ -179,8 +180,9 @@ export class Riding {
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
     if (castBeast(rec) || !world.trust.mayUse(me.team, rec.team)) return RESULT_NOT_YOURS;
     const drives = tribes.may(me, rec.team);
-    if (!drives && !world.reg.saddleSeats[rec.saddle]?.some(s => !s.driver)) return RESULT_NOT_YOURS;
-    if (rec.saddle === 0) return RESULT_SHORT;
+    const seats = mountSeats(world.reg, rec.kind, rec.saddle);
+    if (!drives && !seats?.some(s => !s.driver)) return RESULT_NOT_YOURS;
+    if (!seats) return RESULT_SHORT;
     if (shellBusy(world.reg.ids[rec.kind], rec.creatureMode, ents.cue[e]!)) return RESULT_BUSY;
     if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.occupancy.pending(c.pid)) return RESULT_BUSY;
@@ -217,7 +219,7 @@ export class Riding {
     const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
     if (rec.team !== 0) return RESULT_NOT_YOURS;
-    if (rec.saddle === 0) return RESULT_SHORT;
+    if (!mountSeats(world.reg, rec.kind, rec.saddle)) return RESULT_SHORT;
     if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
     if (this.far(actor, e)) return RESULT_FAR;
     if (!this.register(e)) return RESULT_INVALID;
@@ -428,10 +430,10 @@ export class Riding {
     return true;
   }
 
-  /** Registers a saddled creature as a host of its saddle's seats. */
+  /** Registers a creature as a host of the seats it has. */
   private register(e: number): boolean {
     const { world, records } = this.ctx, ents = world.ents, pid = ents.pid[e]!, rec = records.byPid.get(pid);
-    const seats = rec ? world.reg.saddleSeats[rec.saddle] : null;
+    const seats = rec ? mountSeats(world.reg, rec.kind, rec.saddle) : null;
     if (!rec || !seats || (ents.flags[e]! & F_ALIVE) === 0) return false;
     const handle = makeHandle(e, ents.gen[e]!), known = this.hosts.get(pid);
     if (known?.handle === handle && known.saddle === rec.saddle) return true;

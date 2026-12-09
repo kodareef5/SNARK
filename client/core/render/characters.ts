@@ -74,7 +74,7 @@ import { SOURCE_SADDLE } from "../shot-kinds.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../shared/anim/rider-targets.ts";
-import { anchorFrame, riderTargets, saddleSeat, seatFrame } from "../../../shared/anim/seat.ts";
+import { anchorFrame, mountSeat, profileFrom, profileSeat, riderTargets, seatFrame, seatProfile } from "../../../shared/anim/seat.ts";
 import { GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../../../shared/sim/entities.ts";
 import { BONE_FLOATS, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_PRINTED, DRAW_SKINNED, HEAT_COLD, HEAT_WARM, HEAT_WORLD, MAX_BONES, MAX_SKINNED, type FramePacket, type InstanceWriter } from "./packet.ts";
 import { Layers, corpseWanted, layerWanted } from "./layers.ts";
@@ -1182,8 +1182,8 @@ export class Characters {
   }
 
   /**
-   * Writes where a rider sits in seat `seatSlot` (1 for its first) of the saddle item `saddle` on a creature of this kind
-   * at (x, y, z) facing `yaw` radians, posed as it is drawn: the rider's origin and the rows of its turn, in the seat
+   * Writes where a rider sits in seat `seatSlot` (1 for its first) of a creature of this kind wearing the saddle item `saddle`
+   * (0 for none: its species' own seats), at (x, y, z) facing `yaw` radians, posed as it is drawn: the rider's origin and the rows of its turn, in the seat
    * socket's whole frame (shared/anim/seat.ts), or at the seat's anchor where the rig has no such socket. False for a kind
    * without that seat. A vehicle's seat is its anchor alone, at out[0..2]; its turn is the car's. Given the mount's `id`, it
    * is posed once this frame for its seat and its own draw, or `rigid`, stands in the pose it is drawn in.
@@ -1208,10 +1208,10 @@ export class Characters {
       return true;
     }
     // A body seated with no saddle seat to name (a picture's) sits on the rig's `seat`.
-    const def = saddleSeat(this.reg, saddle, seatSlot);
+    const def = mountSeat(this.reg, kind, saddle, seatSlot);
     if (rider && def?.rider?.posture) {
       rider.posture = def.rider.posture;
-      rider.profile = saddle * (MAX_SEATS + 1) + seatSlot;
+      rider.profile = seatProfile(kind, saddle, seatSlot);
     }
     const name = seatSlot === IMPALE_SLOT ? this.reg.combat[kind]?.secondary?.impale?.socket : def ? def.socket : "seat";
     const socket = name !== undefined ? rig?.sockets.get(name) : undefined;
@@ -1230,7 +1230,7 @@ export class Characters {
       poseCreatureOn(c.anim, st, tick, this.groundWorld, x + (this.packet?.camX ?? 0), y + (this.packet?.camY ?? 0), z + (this.packet?.camZ ?? 0), yaw, size);
     }
     seatFrame(solved, socket, x, y, z, yaw, out, seatSlot === IMPALE_SLOT ? 0 : undefined);
-    if (rider && def && riderTargets(rig, solved, def, rider.targets)) rider.profile = saddle * (MAX_SEATS + 1) + seatSlot;
+    if (rider && def && riderTargets(rig, solved, def, rider.targets)) rider.profile = seatProfile(kind, saddle, seatSlot);
     if (size !== 1) { out[0] = x + (out[0]! - x) * size; out[1] = y + (out[1]! - y) * size; out[2] = z + (out[2]! - z) * size; }
     return true;
   }
@@ -1538,7 +1538,7 @@ export class Characters {
     if (profile && k) {
       // Thinning precedes the host's final pose. Reserve the exact profile key without caching an unfitted pose.
       const key = this.standKey(kind, set, profile, this.standState(st, seated, impaled, true));
-      const controls = this.reg.saddleSeats[Math.floor(profile / (MAX_SEATS + 1))]?.[profile % (MAX_SEATS + 1) - 1]?.rider;
+      const controls = profileSeat(this.reg, profile)?.rider;
       const foot = controls?.soles ? this.partOf(k.sets[set]!, gear, gearAt, SLOT_FEET) : -1;
       const hand = controls?.grips ? this.partOf(k.sets[set]!, gear, gearAt, SLOT_HANDS) : -1;
       let feet = this.riderCounted.get(foot), counted = feet?.get(hand);
@@ -2593,7 +2593,7 @@ export class Characters {
       for (const id of this.gaits.keys()) {
         const gait = this.gaits.get(id)!;
         if (gait.kind === kind) this.gaits.delete(id);
-        else if (this.reg.saddleFits[Math.floor(gait.riderProfile / (MAX_SEATS + 1))] === this.reg.family[kind]) gait.form = -1;
+        else if (profileFrom(gait.riderProfile) === kind || this.reg.saddleFits[profileFrom(gait.riderProfile)] === this.reg.family[kind]) gait.form = -1;
       }
     }
     this.waiting.length = kept;
