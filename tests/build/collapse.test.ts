@@ -368,6 +368,21 @@ test("a piece seen to go waits its turn, drops as a thing dropped does, drifts o
   expect(f.y[2]).toBeCloseTo(3 - drop(50), 4);
 });
 
+test("a piece falling whole is told landed once, as its underside meets the ground", () => {
+  const f = new Falling(new Float32Array(8).fill(1.5), () => 0);
+  f.absorb([{ kind: 3, x: 10, y: 4.5, z: 10, yaw: 0, tw: -1, cause: GONE_DESTROYED, ox: 10, oy: 4.5, oz: 10, tick: 100, radius: 0, into: 0, map: 0 }], 5000, 0, 0, 0);
+  // Its underside, 3 m up, comes down 3 m.
+  const meets = Math.sqrt((2 * 3) / FALL_GRAVITY) * 1000;
+  f.step(5000 + meets - 10);
+  expect(f.landed).toEqual([]);
+  f.step(5000 + meets + 10);
+  const [kind, x, y, z] = f.landed.splice(0);
+  expect([kind, x, z]).toEqual([3, 10, 10]);
+  expect(y!).toBeCloseTo(0, 0);
+  f.step(5000 + meets + 100);
+  expect(f.landed).toEqual([]);
+});
+
 test("only so many are shown falling: the nearest to the eye, whatever order they came in", () => {
   const f = new Falling(new Float32Array(4).fill(0.1), () => 0);
   // A row of pieces going away from an eye at the origin, absorbed farthest first, in two lots.

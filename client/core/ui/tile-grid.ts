@@ -162,29 +162,39 @@ export class TileGrid {
     return -1;
   }
 
-  /** Learns the engram or makes `n` of the item (0 for as many as can be made). Returns whether a command went. */
-  act(session: ClientSession, reg: Registry, what: number, n = 1): boolean {
+  /**
+   * Learns the engram or makes `n` of the item (0 for as many as can be made). Returns whether a command went. `hear`
+   * hears a craft asked for, or one that cannot be made or learned.
+   */
+  act(session: ClientSession, reg: Registry, what: number, n = 1, hear?: (cue: string) => void): boolean {
     if (what < 0) return false;
     if (!this.recipes) {
       const def = reg.defs[what] as EngramDef | null,
         p = session.progress;
-      if (def?.type !== "engram" || p.engrams.includes(what) || p.level < def.level || p.engramPoints < def.cost) return false;
+      if (def?.type !== "engram" || p.engrams.includes(what) || p.level < def.level || p.engramPoints < def.cost) {
+        hear?.("error");
+        return false;
+      }
       return session.command(CMD_LEARN, (w) => w.u16(what)) !== 0;
     }
     const counts = craftCounts(reg);
     counts.update(session.inventory, session.progress);
     const units = Math.min(n || counts.canMake(what), MAKE_MOST);
-    if (units < 1 || counts.canMake(what) < units) return false;
-    counts.ask(
-      session.command(CMD_CRAFT, (w) => (w.u16(what), w.u8(units))),
-      what,
-      units,
-    );
+    if (units < 1 || counts.canMake(what) < units) {
+      hear?.("error");
+      return false;
+    }
+    this.asked = session.command(CMD_CRAFT, (w) => (w.u16(what), w.u8(units)));
+    counts.ask(this.asked, what, units);
+    hear?.("craft/queue");
     return true;
   }
 
+  /** The last craft this grid asked for, whose refusal is heard (CharacterScreen.result). */
+  asked = 0;
+
   /** A press of a tile: it is chosen, and a second press soon after learns or makes one. */
-  press(session: ClientSession, reg: Registry, key: number): boolean {
+  press(session: ClientSession, reg: Registry, key: number, hear?: (cue: string) => void): boolean {
     const what = this.whatOf(key);
     if (what < 0) return false;
     const now = this.clock(),
@@ -192,7 +202,7 @@ export class TileGrid {
     this.lastPress = { what: twice ? -1 : what, t: now };
     this.chosen = what;
     this.searching = false;
-    if (twice) this.act(session, reg, what);
+    if (twice) this.act(session, reg, what, 1, hear);
     return true;
   }
 

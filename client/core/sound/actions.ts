@@ -10,15 +10,16 @@ import { JACKED_OUT, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EVENT_GATHER_NOTICE, GATHER_BROKE, EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, SHOT_HEARD } from "../../../shared/net/protocol.ts";
+import { EVENT_GATHER_NOTICE, GATHER_BROKE, EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, EVENT_WHISTLE, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, SHOT_HEARD } from "../../../shared/net/protocol.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
-import { V_FOOD, V_HEALTH, V_WATER, type Vitals } from "../../../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH, V_OXYGEN, V_WATER, type Vitals } from "../../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_RELOAD, ACT_SWING, FISTS, HOLD_NAMES, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, POSE_LAUNCHER } from "../../../shared/sim/weapon.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import { WRECK } from "../../../shared/world/breaking.ts";
 import { lookDirection } from "../../../shared/world/ray.ts";
+import { handleIndex } from "../../../shared/ids.ts";
 import type { CombatEvent, LocalShot, RemoteSample } from "../session.ts";
 import type { Hear } from "./bodies.ts";
 import { SOUND_SPEED, STRIKE_LATEST } from "./supply.ts";
@@ -50,6 +51,16 @@ const HEART = 0.25;
 const HUNGER = 0.1;
 /** A rise of food or water at least this share at once is eating or drinking, not the slow mend. */
 const GULP = 0.02;
+/** Oxygen that fell below this share and rises again is a gasp for air; drowning is voiced at most this often, in ms. */
+const GASP_BELOW = 0.7;
+const DROWN_MS = 2000;
+/** How far the air's share must move back before it counts as turned: far more than it moves in a frame. */
+const AIR_TURN = 0.02;
+/** Metres from the ear within which another's arrow passing is heard, and how near its start the ear may be and not be its archer. */
+const ARROW_PASS = 3;
+const ARROW_FROM = 3;
+/** Points along an arrow's flight looked at for its nearest pass. */
+const ARROW_POINTS = 24;
 
 const by = (f: (h: string) => string): number[] => HOLD_NAMES.map((h) => cueKey(f(h)));
 // A throw begins as a swing of what is thrown.
@@ -93,6 +104,14 @@ const K = {
   thump: cueKey("thump"),
   ballKeep: cueKey("ball/keep"),
   ballLoose: cueKey("ball/loose"),
+  ballStream: cueKey("ball/stream"),
+  ballShut: cueKey("ball/shut"),
+  ballCatch: cueKey("ball/catch"),
+  dry: cueKey("dry"),
+  arrow: cueKey("fly/arrow"),
+  stick: cueKey("stick"),
+  zap: cueKey("zap"),
+  bola: cueKey("bola"),
   sportRelease: cueKey("sport/release"),
   sportBounce: cueKey("sport/bounce"),
   sportBody: cueKey("sport/body"),
@@ -107,6 +126,9 @@ const HURT_BADLY = VOICE("hurt/badly");
 const DEATH = VOICE("death");
 const EAT = VOICE("eat");
 const DRINK = VOICE("drink");
+const GASP = VOICE("gasp");
+const DROWN = VOICE("drown");
+const WHISTLE = { follow: cueKey("whistle/follow"), stay: cueKey("whistle/stay"), attack: cueKey("whistle/attack"), all: cueKey("whistle/all") };
 
 /** The parts of the player's state heard here. */
 export interface OwnState {
@@ -126,6 +148,9 @@ export interface OwnState {
   tick: number;
   level: number;
   engrams: number;
+  /** The record kind of the container open, 0 for none; and the dry trigger presses so far (ClientSession.dryFires). */
+  open?: number;
+  dry?: number;
 }
 
 /** Plays a loop while `on`, keyed by `id`, at the ear. */
@@ -169,6 +194,14 @@ export class ActionSounds {
   private food = -1;
   private water = -1;
   private hungry = false;
+  private dry = -1;
+  /** Whether oxygen's share is rising, the least it fell to while not, and the most it rose to while it is; and when drowning was last voiced. */
+  private airRising = false;
+  private airLeast = 1;
+  private airTop = 1;
+  private drownedMs = -Infinity;
+  /** The player rose this frame: Sounds then asks whether at a bed. */
+  respawned = false;
   /** The frame's time, set by Sounds; and when the player was last hurt and last struck something (ms), for the music. */
   nowMs = 0;
   hurtAtMs = -Infinity;
@@ -192,6 +225,7 @@ export class ActionSounds {
     for (const pulse of reg.saddlePulse) if (pulse) this.saddleBolts.add(pulse.ammo);
     this.ammoHold = new Int8Array(reg.defs.length).fill(-1);
     this.ammoWeapon = new Int32Array(reg.defs.length);
+    this.pointed = new Uint8Array(reg.defs.length);
     this.itemOwner = new Int32Array(reg.defs.length).fill(-1);
     reg.defs.forEach((d, kind) => {
       const w = reg.weapon[kind];
@@ -200,6 +234,7 @@ export class ActionSounds {
       if (!w || !ammo) return;
       for (const id of ammo) {
         const a = reg.index.get(id);
+        if (a !== undefined && /:(\w+_)?(arrow|dart)(_|$)/.test(id)) this.pointed[a] = 1;
         if (a === undefined || this.ammoHold[a] !== -1) continue;
         this.ammoHold[a] = w.hold;
         this.ammoWeapon[a] = kind;
@@ -209,6 +244,8 @@ export class ActionSounds {
 
   /** The weapon that fires each kind of ammunition (the first that does), by content index; 0 for none. */
   private readonly ammoWeapon: Int32Array;
+  /** Ammunition with a point, an arrow or a dart: it sticks where it lands and is heard passing. A slingshot's stone has none. */
+  private readonly pointed: Uint8Array;
   private readonly saddleBolts = new Set<number>();
   /** By content index, the owner number a held item's sounds are found under; -1 for none. */
   private readonly itemOwner: Int32Array;
@@ -229,12 +266,19 @@ export class ActionSounds {
     if (own) hear(o, K.shell, -1, x, y - 1.4, z, 0, 0.5, flat, 0.5);
   }
 
-  /** A soul ball's pop at (x, y, z) at `gain`, kept or loosed, which the next update plays. */
-  ball(keep: boolean, x: number, y: number, z: number, gain: number): void {
-    this.balls.push({ keep, x, y, z, gain });
+  /** A soul ball's moment (soul-show.ts BALL_POP and the rest) at (x, y, z), kept or loosed, which the next update plays. */
+  ball(moment: number, keep: boolean, x: number, y: number, z: number): void {
+    this.balls.push({ moment, keep, x, y, z });
   }
 
-  private readonly balls: { keep: boolean; x: number; y: number; z: number; gain: number }[] = [];
+  private readonly balls: { moment: number; keep: boolean; x: number; y: number; z: number }[] = [];
+
+  /** A flown round of `ammo` ended at (x, y, z) in a body or else the world (shots.ts), which the next update hears. */
+  ended(x: number, y: number, z: number, ammo: number, body: boolean): void {
+    this.ends.push(x, y, z, ammo, body ? 1 : 0);
+  }
+
+  private readonly ends: number[] = [];
 
   /** Copies what the session queued this frame, before others take it. */
   absorb(events: readonly CombatEvent[], fired: readonly LocalShot[], tamed: number): void {
@@ -268,6 +312,9 @@ export class ActionSounds {
     }
     this.act = own.act;
     this.actTicks = own.actTicks;
+    const dry = own.dry ?? 0;
+    if (own.alive && this.dry >= 0 && dry > this.dry) hear(this.ownerOf(own.held, survivor), K.dry, -1, 0, 0, 0, 0, 1, true);
+    this.dry = dry;
     for (const f of this.fired) {
       const motor = reg.ammoFlame[f.ammo]! > 0;
       this.shot(this.ammoHold[f.ammo]! >= 0 ? this.ammoHold[f.ammo]! : holdOf(own.held), own.held, survivor, f.x, f.y, f.z, true, true, hear, motor);
@@ -319,7 +366,16 @@ export class ActionSounds {
       } else if (e.kind === EVENT_HURT && own.vitals) {
         this.hurtAtMs = this.nowMs;
         const max = own.vitals.max[V_HEALTH]! || 1;
-        hear(survivor, (e.damage * 1e6) / max >= 0.25 ? HURT_BADLY[sex]! : HURT[sex]!, -1, 0, 0, 0, 0, 1, true);
+        // Out of air, the harm is drowning, voiced now and then.
+        const air = own.vitals.max[V_OXYGEN]! > 0 ? own.vitals.at(V_OXYGEN, own.tick) / own.vitals.max[V_OXYGEN]! : 1;
+        if (air <= 0.001) {
+          if (this.nowMs - this.drownedMs >= DROWN_MS) {
+            this.drownedMs = this.nowMs;
+            hear(survivor, DROWN[sex]!, -1, 0, 0, 0, 0, 1, true);
+          }
+        } else hear(survivor, (e.damage * 1e6) / max >= 0.25 ? HURT_BADLY[sex]! : HURT[sex]!, -1, 0, 0, 0, 0, 1, true);
+      } else if (e.kind === EVENT_WHISTLE) {
+        this.whistle(remote, handleIndex(e.id), e.reason ?? 0, survivor, hear);
       } else if (e.kind === EVENT_DEATH) {
         hear(survivor, DEATH[sex]!, -1, 0, 0, 0, 0, 1, true);
       } else if (e.kind === EVENT_KILL) {
@@ -337,6 +393,7 @@ export class ActionSounds {
           else this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear);
         }
         if (!e.flies) this.line(e, ex, ey, ez, survivor, hear);
+        else if (!e.mine) this.passing(e, ex, ey, ez, survivor, hear);
       } else if (e.kind === EVENT_ROCKET) {
         const motor = reg.ammoFlame[e.item]! > 0;
         if (e.own) {
@@ -376,9 +433,24 @@ export class ActionSounds {
       }
     }
     this.events.length = 0;
-    // ---- A soul ball popping open and snapping shut, as its show draws it (client/core/soul-show.ts).
-    for (const b of this.balls) hear(survivor, b.keep ? K.ballKeep : K.ballLoose, -1, b.x, b.y, b.z, 0, b.gain, false);
+    // ---- A soul ball popping open, streaming, snapping shut and caught, as its show draws it (client/core/soul-show.ts).
+    for (const b of this.balls) {
+      const key = b.moment === 0 ? (b.keep ? K.ballKeep : K.ballLoose) : b.moment === 1 ? K.ballStream : b.moment === 2 ? K.ballShut : K.ballCatch;
+      hear(survivor, key, -1, b.x, b.y, b.z, 0, b.moment === 3 ? 0.7 : 1, false);
+    }
     this.balls.length = 0;
+    // ---- Flown rounds that ended: an arrow or a dart sticks in the world; in a body a dart zaps and a snare wraps.
+    const ends = this.ends;
+    for (let i = 0; i < ends.length; i += 5) {
+      const x = ends[i]!, y = ends[i + 1]!, z = ends[i + 2]!, ammo = ends[i + 3]!, buff = reg.ammoBuff[ammo] ?? 0;
+      const roots = buff !== 0 && !this.pointed[ammo] && !!(reg.defs[buff] as { root?: boolean } | null)?.root;
+      if (ends[i + 4] === 1) {
+        if (roots) hear(this.ownerOf(ammo, survivor), K.bola, -1, x, y, z, 0, 1, false);
+        // A shock dart's charge; a burning arrow's fire is its own.
+        else if (buff !== 0 && this.pointed[ammo] && reg.ammoTorpor[ammo]! > 0) hear(survivor, K.zap, -1, x, y, z, 0, 1, false);
+      } else if (this.pointed[ammo]) hear(survivor, K.stick, -1, x, y, z, 0, 0.8, false);
+    }
+    ends.length = 0;
     // ---- Rounds with a motor, each where its flight has it now. One not asked for fades out by itself.
     const rockets = this.rockets;
     let kept = 0;
@@ -392,7 +464,10 @@ export class ActionSounds {
     for (; this.tamed > 0; this.tamed--) hear(ui, K.tamed, -1, 0, 0, 0, 0, 1, true);
     // ---- The player's own state.
     const v = own.vitals;
-    if (own.alive && !this.alive && this.level >= 0) hear(ui, K.respawn, -1, 0, 0, 0, 0, 1, true);
+    this.respawned = own.alive && !this.alive && this.level >= 0;
+    if (this.respawned) hear(ui, K.respawn, -1, 0, 0, 0, 0, 1, true);
+    // Risen with full air is no gasp, however low it was at the death.
+    if (!own.alive) [this.airRising, this.airLeast] = [false, 1];
     if (!own.alive && this.alive && this.level >= 0) hear(ui, K.dead, -1, 0, 0, 0, 0, 1, true);
     this.alive = own.alive;
     if (this.level >= 0 && own.level > this.level) hear(ui, K.levelUp, -1, 0, 0, 0, 0, 1, true);
@@ -410,6 +485,18 @@ export class ActionSounds {
     const water = share(V_WATER);
     if (this.food >= 0 && food - this.food >= GULP) hear(survivor, EAT[sex]!, -1, 0, 0, 0, 0, 1, true);
     if (this.water >= 0 && water - this.water >= GULP) hear(survivor, DRINK[sex]!, -1, 0, 0, 0, 0, 1, true);
+    // Air that ran low and turns to rise is one gasp: the head is out of the water. The next is after it turns down again.
+    const air = v.max[V_OXYGEN]! > 0 ? share(V_OXYGEN) : 1;
+    if (this.airRising) {
+      this.airTop = Math.max(this.airTop, air);
+      if (air < this.airTop - AIR_TURN) [this.airRising, this.airLeast] = [false, air];
+    } else {
+      this.airLeast = Math.min(this.airLeast, air);
+      if (air > this.airLeast + AIR_TURN) {
+        if (this.airLeast < GASP_BELOW) hear(survivor, GASP[sex]!, -1, 0, 0, 0, 0, 1, true);
+        [this.airRising, this.airTop] = [true, air];
+      }
+    }
     const low = food < HUNGER || water < HUNGER;
     if (low && !this.hungry && this.food >= 0) hear(survivor, K.hungry, -1, 0, 0, 0, 0, 1, true);
     this.hungry = low;
@@ -436,6 +523,33 @@ export class ActionSounds {
     }
     const key = act === ACT_SWING ? SWING[hold] : act === ACT_DRAW ? DRAW[hold] : act === ACT_RELOAD ? RELOAD[hold] : act === ACT_EQUIP ? K.equip : undefined;
     if (key !== undefined) hear(owner, key, entity, x, y, z, flat ? 0 : 1.2, 0.9, flat);
+  }
+
+  /** Another's arrow or dart in flight: heard as it passes where its way comes nearest the ear, if near enough. */
+  private passing(e: CombatEvent, ex: number, ey: number, ez: number, owner: number, hear: Hear): void {
+    const reg = this.reg, ammo = e.item, speed = Math.hypot(e.vx, e.vy, e.vz);
+    if (speed <= 0 || !this.pointed[ammo]) return;
+    if (Math.hypot(e.x - ex, e.y - ey, e.z - ez) < ARROW_FROM) return;
+    const g = reg.ammoGravity[ammo]!, flies = Math.min(FLIGHT_TICKS / TICK_RATE, e.far > 0 ? e.far / speed : FLIGHT_TICKS / TICK_RATE);
+    let best = Infinity, at = 0;
+    for (let k = 1; k <= ARROW_POINTS; k++) {
+      const t = (flies * k) / ARROW_POINTS;
+      const d = Math.hypot(e.x + e.vx * t - ex, e.y + e.vy * t - 0.5 * g * t * t - ey, e.z + e.vz * t - ez);
+      if (d < best) [best, at] = [d, t];
+    }
+    const late = at - e.back / TICK_RATE;
+    if (best > ARROW_PASS || late < 0) return;
+    hear(owner, K.arrow, -1, e.x + e.vx * at, e.y + e.vy * at - 0.5 * g * at * at, e.z + e.vz * at, 0, 1 - best / (2 * ARROW_PASS), false, late);
+  }
+
+  /** Another survivor near whistled `order` to every creature that hears it, heard from its body if it is drawn (keys.ts whistleCue). */
+  private whistle(remote: RemoteSample, id: number, order: number, owner: number, hear: Hear): void {
+    for (let i = 0; i < remote.count; i++) {
+      if (remote.id[i] !== id) continue;
+      const key = order === ORDER_ATTACK || order === ORDER_YOURS ? WHISTLE.attack : order === ORDER_FOLLOW || order === ORDER_STAY ? WHISTLE.all : WHISTLE.follow;
+      hear(owner, key, id, remote.x[i]!, remote.y[i]!, remote.z[i]!, 1.6, 1, false);
+      return;
+    }
   }
 
   /** A hitscan shot's line: a whiz where it passes near the ear, and a ricochet where it ends. One of many rays tells its aim, not its ends. */

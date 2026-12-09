@@ -80,6 +80,8 @@ export class EmoteMenu extends EmoteBase {
   }
 
   override pointer(kind: number, key: number, _x: number, _y: number, _button: number, c: ScreenCtx): boolean {
+    const tab = key - KEY_EMOTE_TAB;
+    if (kind === 0 && this.open && tab >= 0 && tab < EMOTE_PAGES.length) c.hear("tab");
     return kind === 0 && c.session !== null && this.click(key, c.session);
   }
 

@@ -3,7 +3,7 @@
 // was made seated, or at a vehicle or a creature, and is worded here under the crosshair; else the structure menu words
 // it, as about the built piece the press was at (planning/workstreams/vehicle-boarding.md).
 
-import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_COOLDOWN, RESULT_FAR, RESULT_INVALID, RESULT_LOCKED, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, RESULT_TOO_HIGH, RESULT_WAIT } from "../../shared/net/protocol.ts";
 
 /** What a seat is on: a vehicle by how it moves, or a creature. */
 export type Ridden = "wheeled" | "rotor" | "boat" | "creature";
@@ -24,6 +24,8 @@ export function seatWords(code: number, ridden: Ridden): string {
 export class SeatNotice {
   /** Shown under the crosshair until tick() clears it. */
   notice = "";
+  /** Whether the last result answered was a refusal the player hears; a lock is heard as the door's. */
+  refused = false;
   private until = 0;
   /** What the last press of the use key was on, or null for anything but a seat. */
   private ridden: Ridden | null = null;
@@ -36,6 +38,7 @@ export class SeatNotice {
   /** A result: true when it answers the last press on a seat, which this then words; false for the structure menu's. */
   result(seq: number, code: number, nowMs: number): boolean {
     if (seq !== 0 || this.ridden === null) return false;
+    this.refused = code !== RESULT_OK && code !== RESULT_INVALID && code !== RESULT_LOCKED;
     if (code !== RESULT_OK && code !== RESULT_INVALID) {
       this.notice = seatWords(code, this.ridden);
       this.until = nowMs + 2500;

@@ -97,7 +97,7 @@ cue("rustle", BODIES, "step", "body", "waits:polish", "a body moves through a pl
 cue("call", CREATURE, "vocal", "body", "built", "an idle with a sound begins (shared/anim/creature.ts idleOf), as its mouth opens");
 cue("startled", CREATURE, "vocal", "body", "built", "CUE_STARTLE in the cue word", { falls: ["{owner}/alarm", "{owner}/hurt"] });
 cue("hurt", CREATURE, "vocal", "body", "built", "LAYER_FLINCH in the cue word", { falls: ["{owner}/pain"] });
-cue("hurt/badly", CREATURE, "vocal", "body", "hook", "the hurt stage bits rise (server/hurt.ts)", { falls: ["{owner}/hurt@0.94"] });
+cue("hurt/badly", CREATURE, "vocal", "body", "fire", "the hurt stage bits rise below half health (shared/anim/pose.ts hurtStage), in place of its pain", { falls: ["{owner}/hurt@0.94"] });
 cue("death", CREATURE, "vocal", "body", "built", "the body leaves the view as the server says it died", { falls: ["{owner}/hurt@0.88"] });
 cue("attack", CREATURE, "hit", "body", "built", "act=SWING starts; heard as the blow lands (the bite's lands tick)", { falls: ["{owner}/peck", "{owner}/bite", "core:weapon/swing/hands"] });
 cue("land", CREATURE, "hit", "body", "built", "CUE_LAND in the cue word", { falls: ["{owner}/thump", "core:body/thump/medium"] });
@@ -111,11 +111,11 @@ cue("roar", CREATURE, "vocal", "body", "built", "the authoritative mounted roar 
 cue("flap", CREATURE, "step", "body", "built", "a flyer's wingbeat at the top of each stroke of its flight, none on still wings, and CUE_TAKEOFF");
 cue("graze", CREATURE, "item", "body", "waits:behaviour", "grazing; there is no cue for it yet");
 cue("sleep", CREATURE, "vocal", "body", "waits:behaviour", "sleeping; there is no cue for it yet", { loop: true });
-cue("tamed", CREATURE, "vocal", "body", "hook", "EVENT_TAMED for the owner", { falls: ["{owner}/call"] });
-cue("mate", CREATURE, "vocal", "body", "hook", "the mating step bits rise", { falls: ["{owner}/call@1.1"] });
-cue("lay", CREATURE, "item", "world", "waits:breeding", "an egg prop appears beside it", { falls: ["core:body/thump/small"] });
-cue("hatch", CREATURE, "vocal", "world", "waits:breeding", "an egg prop goes and a young one appears", { falls: ["{owner}/call@1.3"] });
-cue("carried", CREATURE, "vocal", "body", "hook", "CUE_HELD is set", { falls: ["{owner}/startled"] });
+cue("tamed", CREATURE, "vocal", "body", "fire", "EVENT_TAMED for the owner, at the tame's body", { falls: ["{owner}/call"] });
+cue("mate", CREATURE, "vocal", "body", "fire", "the mating step bits begin, and reach their last step", { falls: ["{owner}/call@1.1"] });
+cue("lay", CREATURE, "item", "world", "fire", "an egg prop appears within 25 m of the ear (client/core/sound/props.ts)", { falls: ["core:body/thump/small"] });
+cue("hatch", CREATURE, "vocal", "world", "fire", "an egg prop goes within 25 m of the ear and a young one stands where it lay", { falls: ["{owner}/call@1.3"] });
+cue("carried", CREATURE, "vocal", "body", "fire", "CUE_HELD is set", { falls: ["{owner}/startled"] });
 
 // ---- The survivor (species/survivor). Others hear these placed; the player hears their own at the ear.
 cue("voice/{sex}/hurt", SURVIVOR, "vocal", "body", "fire", "the player takes a hit or a driver is pulled out of a vehicle");
@@ -124,8 +124,8 @@ cue("voice/{sex}/death", SURVIVOR, "vocal", "body", "fire", "the session goes to
 cue("voice/{sex}/jump", SURVIVOR, "vocal", "body", "fire", "grounded is lost going up");
 cue("voice/{sex}/land", SURVIVOR, "vocal", "body", "fire", "landing from a fall fast enough to hurt");
 cue("voice/{sex}/winded", SURVIVOR, "vocal", "ear", "fire", "MF_WINDED is set on the own body");
-cue("voice/{sex}/gasp", SURVIVOR, "vocal", "ear", "hook", "the eye comes up out of the water after a while under it");
-cue("voice/{sex}/drown", SURVIVOR, "vocal", "ear", "hook", "oxygen is gone and health falls");
+cue("voice/{sex}/gasp", SURVIVOR, "vocal", "ear", "fire", "oxygen starts to rise again after falling below 70%: the head came up out of the water");
+cue("voice/{sex}/drown", SURVIVOR, "vocal", "ear", "fire", "EVENT_HURT while oxygen is gone, in place of the pain, at most every 2 s");
 cue("voice/{sex}/knocked_out", SURVIVOR, "vocal", "ear", "fire", "MF_OUT is set");
 cue("voice/{sex}/wake", SURVIVOR, "vocal", "ear", "fire", "MF_OUT is cleared");
 // The glider (planning/workstreams/glider.md), heard from the movement family's takes until it has its own.
@@ -168,13 +168,13 @@ cue("fire/crossbow", "item", "weapon", "world", "hook", "a crossbow's shot", { f
 cue("fire/sling", "item", "weapon", "world", "hook", "a slingshot's shot", { falls: ["{owner}/fire", "core:weapon/fire/sling"] });
 cue("fire/silenced", "item", "weapon", "world", "waits:W0", "EVENT_SHOT's silenced bit (protocol 13)");
 cue("reload/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=RELOAD begins", { falls: ["{owner}/reload", "core:weapon/reload/{name}", "core:weapon/reload/{hold}", "core:weapon/reload/rifle"] });
-cue("dry", "item", "weapon", "ear", "hook", "the trigger with no rounds loaded", { falls: ["core:weapon/dry"] });
+cue("dry", "item", "weapon", "ear", "fire", "the trigger pressed on a gun with no rounds loaded and none to load (the session's prediction)", { falls: ["core:weapon/dry"] });
 cue("equip", ["item", ...BODIES], "item", "body", "fire", "act=EQUIP begins", { falls: ["{owner}/equip", "core:weapon/equip"] });
 cue("throw", ["item", ...BODIES], "weapon", "body", "fire", "a throw (hold THROW) begins", { falls: ["{owner}/throw", "core:weapon/throw/{name}", "core:weapon/throw"] });
-cue("fly/arrow", "prop", "weapon", "world", "hook", "a flying shot passes the ear (shots.ts flies it)", { falls: ["core:weapon/fly/arrow"] });
+cue("fly/arrow", "prop", "weapon", "world", "fire", "another's arrow or dart passes within 3 m of the ear: EVENT_SHOT that flies, heard as it passes", { falls: ["core:weapon/fly/arrow"] });
 cue("whiz", "prop", "weapon", "world", "fire", "a hitscan shot's line passes within 4 m of the ear", { falls: ["core:weapon/whiz/bullet"] });
 cue("ricochet", "prop", "weapon", "world", "fire", "a hitscan shot ends on the world", { falls: ["core:weapon/ricochet"] });
-cue("stick", "prop", "hit", "world", "hook", "an arrow_stuck prop appears", { falls: ["core:weapon/stick"] });
+cue("stick", "prop", "hit", "world", "fire", "an arrow or a dart flown by shots.ts ends in the ground, a piece or a tree", { falls: ["core:weapon/stick"] });
 cue("impact/{material}", ["prop", "item"], "hit", "world", "fire", "a blow or a shot lands: EVENT_HIT for the attacker; a projectile's end; the struck thing's material", { falls: ["core:surface/impact/{material}"] });
 cue("blast/near", "prop", "weapon", "world", "fire", "EVENT_BLAST within 120 m, of anything but a rocket", { falls: ["core:weapon/blast/near"] });
 cue("blast/far", "prop", "weapon", "world", "fire", "EVENT_BLAST beyond 120 m, of anything but a rocket", { falls: ["core:weapon/blast/far"] });
@@ -188,11 +188,14 @@ cue("burst/fireball", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocke
 cue("burst/debris", "prop", "hit", "world", "fire", "EVENT_BLAST of a rocket or a grenade near: what it threw comes down", { falls: ["core:explosion/debris"] });
 cue("burst/shockwave", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocket close by: its wave passes the ear", { falls: ["core:explosion/shockwave"] });
 cue("burst/distant", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocket beyond 120 m", { falls: ["core:explosion/distant", "core:weapon/blast/far"] });
-cue("fuse", "prop", "weapon", "body", "hook", "a live grenade lies in view", { loop: true, falls: ["core:weapon/fuse"] });
+cue("fuse", "prop", "weapon", "body", "fire", "a live grenade lies within hearing: its prop in the snapshot (client/core/sound/props.ts)", { loop: true, falls: ["core:weapon/fuse"] });
 cue("bounce", "prop", "hit", "body", "waits:polish", "a live grenade's velocity turns", { falls: ["core:weapon/bounce"] });
-cue("zap", "prop", "weapon", "world", "hook", "a shock dart's buff on a body", { falls: ["core:weapon/zap"] });
+cue("zap", "prop", "weapon", "world", "fire", "a dart that gives a buff ends in a body (shots.ts)", { falls: ["core:weapon/zap"] });
 cue("ball/keep", "prop", "item", "world", "fire", "a soul ball pops open on a tame it keeps, and snaps shut (client/core/soul-show.ts)", { falls: ["core:soul_ball/keep", "core:tech/shimmer"] });
 cue("ball/loose", "prop", "item", "world", "fire", "a soul ball pops open to loose a tame, and snaps shut (client/core/soul-show.ts)", { falls: ["core:soul_ball/loose", "core:tech/pulse"] });
+cue("ball/stream", "prop", "item", "world", "fire", "a soul ball's light stream begins as it has opened (BALL_OPENED), and runs to its shut", { falls: ["core:soul_ball/stream", "core:tech/beam@1.2"] });
+cue("ball/shut", "prop", "item", "world", "fire", "a soul ball snaps shut (BALL_SHUT): a keep's latch turns, a loose leaves its tame", { falls: ["core:soul_ball/shut", "core:tech/shimmer@1.3"] });
+cue("ball/catch", "prop", "hit", "world", "fire", "a soul ball flies back into its thrower's palm (BALL_CATCH)", { falls: ["core:soul_ball/catch", "core:sports/body@1.4"] });
 cue("sport/release", "item", "item", "body", "built", "the ball leaves the thrower's hands", { falls: ["core:sports/release"] });
 cue("sport/bounce", "item", "hit", "world", "built", "a moving ball strikes a surface", { falls: ["core:sports/bounce/{name}", "core:sports/bounce/basketball"] });
 cue("sport/body", "item", "hit", "world", "built", "a moving ball strikes a survivor", { falls: ["core:sports/body"] });
@@ -237,14 +240,14 @@ cue("ion/crack", "prop", "weapon", "world", "fire", "an ion strike's beam comes 
 cue("hit/marker", "ui", "ui", "ear", "fire", "EVENT_HIT for the attacker", { falls: ["core:weapon/hit/marker"] });
 cue("hit/head", "ui", "ui", "ear", "fire", "EVENT_HIT on the head zone", { falls: ["core:weapon/hit/head"] });
 cue("kill", "ui", "ui", "ear", "fire", "EVENT_HIT with the killed bit, or EVENT_KILL", { falls: ["core:weapon/kill"] });
-cue("break", "item", "item", "ear", "hook", "a held item's durability reaches 0", { falls: ["core:structure/demolish@1.3"] });
+cue("break", "item", "item", "ear", "fire", "a held item's durability reaches 0: EVENT_GATHER_NOTICE with GATHER_BROKE", { falls: ["core:structure/demolish@1.3"] });
 cue("auto", "item", "weapon", "world", "waits:W2", "automatic fire");
 cue("pellets", "item", "weapon", "world", "waits:W3", "a shotgun's burst");
 cue("pump", ["item", ...BODIES], "weapon", "body", "fire", "a pump gun fired: its pump follows the shot", { falls: ["{owner}/pump", "core:weapon/pump/{name}", "core:weapon/pump/{base}"] });
 cue("shell", ["item", ...BODIES], "item", "body", "fire", "a spent case falls after the player's own gunshot", { falls: ["{owner}/shell", "core:weapon/shell/eject"] });
-cue("bola", "item", "weapon", "world", "hook", "a bola wraps a body (the root buff appears)", { falls: ["core:weapon/bola/wrap"] });
-cue("smoke", "prop", "weapon", "world", "hook", "a smoke or poison cloud near the ear", { loop: true, falls: ["core:weapon/gas/hiss"] });
-cue("flare", "prop", "weapon", "world", "hook", "a flare burning near the ear", { loop: true, falls: ["core:weapon/flare/burn"] });
+cue("bola", "item", "weapon", "world", "fire", "a thrown round that roots (a bola) ends in a body (shots.ts)", { falls: ["core:weapon/bola/wrap"] });
+cue("smoke", "prop", "weapon", "world", "fire", "a smoke or poison cloud prop within hearing, at its edge nearest the ear", { loop: true, falls: ["core:weapon/gas/hiss"] });
+cue("flare", "prop", "weapon", "world", "fire", "a flare prop burning within hearing", { loop: true, falls: ["core:weapon/flare/burn"] });
 cue("attach", "item", "item", "ear", "waits:W7", "an attachment fitted or toggled");
 // A greatsword's play (planning/workstreams/greatsword.md), heard by the sword's own takes. `how` is 1 for a loop and 2
 // for a cue client/core/sound/wield.ts fires. The rest wait for their moves.
@@ -270,41 +273,44 @@ sword("grunt", "vocal", "body", "the wielder strains with its jaws shut on the g
 cue("place/{tier}", "structure", "build", "world", "fire", "a structure row appears in an empty slot", { falls: ["{owner}/place", "core:structure/place/{tier}"] });
 cue("destroy/{tier}", "structure", "build", "world", "fire", "a removal with GONE_DESTROYED", { falls: ["{owner}/destroy", "core:structure/destroy/{tier}", "core:weapon/debris/stone"] });
 cue("collapse", "structure", "build", "world", "fire", "a removal with GONE_FELL", { falls: ["core:structure/collapse"] });
-cue("debris/{tier}", "structure", "build", "world", "hook", "falling pieces meet the ground (rubble.ts)", { falls: ["core:weapon/debris/{tier}", "core:weapon/debris/stone"] });
+cue("debris/{tier}", "structure", "build", "world", "fire", "falling pieces meet the ground (rubble.ts): the nearest three a frame", { falls: ["core:weapon/debris/{tier}", "core:weapon/debris/stone"] });
 cue("hit/{tier}", "structure", "hit", "world", "fire", "a structure row's health falls", { falls: ["core:surface/impact/{tier}"] });
 cue("repair", "structure", "build", "world", "fire", "a structure row's health rises", { falls: ["core:structure/repair"] });
 cue("demolish", "structure", "build", "world", "fire", "a removal with GONE_TAKEN", { falls: ["core:structure/demolish"] });
 cue("door/open/{door}", "structure", "build", "world", "fire", "a door's kind swaps to its open kind", { falls: ["{owner}/open", "core:structure/door/open/{door}"] });
 cue("door/close/{door}", "structure", "build", "world", "fire", "an open door's kind swaps back", { falls: ["{owner}/close", "core:structure/door/close/{door}"] });
 cue("door/locked", "structure", "build", "ear", "fire", "RESULT_LOCKED for the one who tried it", { falls: ["core:structure/door/locked"] });
-cue("lock", "structure", "build", "ear", "hook", "RESULT_PIN or a lock command's result, for its user only", { falls: ["core:structure/lock"] });
-cue("box/open/{door}", "structure", "build", "ear", "hook", "OWN_OPEN opens, for its user only", { falls: ["core:structure/box/open/{door}"] });
-cue("box/close/{door}", "structure", "build", "ear", "hook", "OWN_OPEN closes", { falls: ["core:structure/box/close/{door}"] });
+cue("lock", "structure", "build", "ear", "fire", "RESULT_PIN or a lock command's result, for its user only", { falls: ["core:structure/lock"] });
+cue("box/open/{door}", "structure", "build", "ear", "fire", "OWN_OPEN opens a container structure, for its user only: metal by its tier, else wood", { falls: ["core:structure/box/open/{door}"] });
+cue("box/close/{door}", "structure", "build", "ear", "fire", "OWN_OPEN closes it", { falls: ["core:structure/box/close/{door}"] });
 cue("fire/light", "structure", "build", "world", "fire", "a station's kind swaps to its lit kind", { falls: ["core:structure/fire/light"] });
 cue("fire/out", "structure", "build", "world", "fire", "a lit kind swaps back", { falls: ["core:structure/fire/out"] });
 cue("fire/burn", "structure", "bed", "world", "fire", "a lit station within hearing", { loop: true, falls: ["core:world/fire"] });
-cue("station/run", "structure", "build", "world", "waits:stations", "a station's jobs run", { loop: true, falls: ["core:structure/grind"] });
-cue("bed/use", "structure", "ui", "ear", "hook", "respawning at a bed", { falls: ["core:structure/bed/use"] });
+cue("station/run", "structure", "build", "world", "fire", "the station the player has open makes a unit or cooks in a lane (OWN_STATION): only its user is told its queue", { loop: true, falls: ["{owner}/run", "core:crafting/run/{base}", "core:crafting/{base}/hum"] });
+cue("bed/use", "structure", "ui", "ear", "fire", "the player rises within 3 m of a bed", { falls: ["core:structure/bed/use"] });
 cue("turret", "structure", "weapon", "world", "waits:defences", "a turret fires");
+// A piece set down that the server refuses, heard where it was shown (client/core/predict-build.ts).
+cue("build/refused", "structure", "ui", "world", "fire", "S_PLACED or a result refuses a piece set down", { falls: ["{owner}/refused", "core:ui/error"] });
 
 // ---- Nodes. Shared family core:node, by the node's material.
 cue("felled", "node", "build", "world", "fire", "a wood node's slot is used up (S_NODES)", { falls: ["{owner}/felled", "core:node/felled/wood"] });
 cue("crumble", "node", "build", "world", "fire", "a stone node's slot is used up", { falls: ["{owner}/crumble", "core:node/crumble/stone"] });
 cue("picked", "node", "build", "world", "fire", "a plant node's slot is used up", { falls: ["{owner}/picked", "core:node/picked/foliage"] });
 cue("struck/{material}", "node", "hit", "world", "fire", "the server confirms a harvesting blow at its contact point", { falls: ["{owner}/struck", "core:surface/impact/{material}"] });
-cue("regrow", "node", "build", "world", "hook", "a harvested node grows back", { falls: ["core:body/rustle/foliage", "core:node/picked/foliage"] });
+cue("regrow", "node", "build", "world", "fire", "a harvested node grows back (S_NODES)", { falls: ["core:body/rustle/foliage", "core:node/picked/foliage"] });
 
 // ---- The interface, never placed. Shared family core:ui.
-// The interface fires these (client/core/ui/ui.ts, client/core/sound/actions.ts); the rest have their moment in the
-// interface's code and wait for a line there.
-const UI_FIRED = new Set(["click", "level_up", "engram", "respawn", "tame/done", "dead"]);
+// The interface fires these (client/core/ui/game-ui.ts and its screens, client/core/sound/actions.ts): one sound a press.
 for (const n of ["click", "hover", "back", "tab", "toggle", "slider", "slot/pick", "slot/drop", "craft/queue", "craft/done", "error", "notice", "chat", "level_up", "engram", "respawn", "tame/done", "tribe", "ghost/snap", "dead"]) {
   // `dead` is the player's own death sting; `death` is the creature's cry.
-  cue(n, "ui", "ui", "ear", UI_FIRED.has(n) ? "fire" : "hook", `the interface: ${n.replace("/", " ")}`, { falls: [`core:ui/${n === "dead" ? "death" : n}`] });
+  cue(n, "ui", "ui", "ear", "fire", `the interface: ${n.replace("/", " ")}`, { falls: [`core:ui/${n === "dead" ? "death" : n}`, ...(n === "notice" ? ["core:reward/notice"] : [])] });
 }
+// The template hammer (client/core/hammer.ts): a template copied, and one set down as a plan.
+cue("template/copy", "ui", "ui", "ear", "fire", "the template hammer copies a base or a box of one", { falls: ["core:ui/template/copy", "core:click/shutter"] });
+cue("template/plan", "ui", "ui", "ear", "fire", "a template set down is taken as a plan (PLAN_OK)", { falls: ["core:ui/template/plan", "core:tech/hologram"] });
 cue("screen/{screen}/open", "ui", "ui", "ear", "fire", "a screen or panel opens", { falls: ["core:ui/open"] });
 cue("screen/{screen}/close", "ui", "ui", "ear", "fire", "a screen or panel closes", { falls: ["core:ui/close"] });
-cue("whistle/{order}", "ui", "ui", "ear", "hook", "a whistle key; others hear nothing (gap)", { falls: ["core:ui/whistle/{order}", "core:ui/whistle/follow"] });
+cue("whistle/{order}", ["ui", SURVIVOR], "vocal", "body", "fire", "a whistle key, at the ear; a whistle to every creature that hears, told to others within WHISTLE_RANGE (EVENT_WHISTLE)", { falls: ["core:ui/whistle/{order}", "core:ui/whistle/follow"] });
 
 // ---- The world, where the ear is. Shared family core:world.
 cue("bed/{biome}/{time}", "world", "bed", "ear", "fire", "the clock (shared/sim/clock.ts) and the place: beach near the sea, jungle among many trees, else grass", { loop: true, falls: ["core:world/bed/{biome}/{time}", "core:world/bed/grass/{time}"] });
@@ -474,6 +480,11 @@ cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing
 cue("burst/energy", "prop", "weapon", "world", "fire", "EVENT_BLAST of energy (the Tek bolt's), heard to 200 m", { falls: ["core:explosion/energy", "core:weapon/fire/rifle_plasma@0.6", "core:weapon/zap@0.6"] });
 // A Tek turret's bolt: the plasma rifle's take, lower, and not as low as its blast (burst/energy).
 cue("mount/bolt", "structure", "weapon", "world", "fire", "a Tek turret's bolt seen to leave, of the three firing nearest the ear", { falls: ["{owner}/bolt", "core:weapon/fire/rifle_plasma@0.8", "core:weapon/zap@0.8"] });
+// A turret's power, head and lens (client/core/sound/mounts.ts), from what mounts-late.ts draws; its own takes first.
+cue("mount/power/on", "structure", "build", "world", "fire", "a turret drawn powers up: its power comes back (Mount.online rises), not as it is first seen", { falls: ["{owner}/power/on", "core:tech/chime"] });
+cue("mount/power/off", "structure", "build", "world", "fire", "a turret drawn loses its power (Mount.online falls)", { falls: ["{owner}/power/off", "core:tech/pulse@0.7"] });
+cue("mount/servo", "structure", "item", "world", "fire", "a turret's head takes a new target: told a new row's target, or a head that turns at once snapping round", { falls: ["{owner}/servo", "core:click/servo"] });
+cue("mount/charge", "structure", "weapon", "world", "fire", "a Tek turret's lens gathers its glow before a bolt, at the glow's level (Mount.charge)", { loop: true, falls: ["{owner}/charge", "core:click/hum@1.6"] });
 
 export const CUES: readonly Cue[] = C;
 

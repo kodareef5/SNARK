@@ -129,6 +129,8 @@ interface Flying extends Flight {
   clear: number;
   lead: number;
   met: boolean;
+  /** What it meets is a body drawn. */
+  body: boolean;
   gone: boolean;
   splash: boolean;
   /** The free part of its next piece ends at the water's surface. */
@@ -320,6 +322,8 @@ export class Shots {
   fire: Blasts | null = null;
   /** Told where a round that is not a rocket crosses the water's surface, going at (vx, vy, vz) (water-hits.ts). */
   onWater: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number) => void) | null = null;
+  /** Told where a flown round of `ammo` ended in a body or the world, not the water or a shield (the sounds' stick, zap and bola). */
+  onEnd: ((x: number, y: number, z: number, ammo: number, body: boolean) => void) | null = null;
   /** Who says where the gun of each kind of source is drawn (emitters.ts). `draw` puts the bodies it is given at SOURCE_BODY. */
   private readonly emitters: (Emitter | undefined)[] = [];
   /** The kind of source that fires an ammunition, by content index. None for a body's gun. */
@@ -834,7 +838,7 @@ export class Shots {
     const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, barrel, x, y, z };
     const f: Flying = {
       x, y, z, vx, vy, vz, bore: null, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
-      own: mine, wet, under: this.wetAt(world.hf, x, y, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
+      own: mine, wet, under: this.wetAt(world.hf, x, y, z), clear: 0, lead: 0, met: false, body: false, gone: false, splash: false, water: false, fresh: !rocket,
       mount, fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
@@ -958,7 +962,7 @@ export class Shots {
     const { x, y, z, dx, dy, dz } = piece;
     f.fieldRef = -1;
     f.shell = false;
-    f.met = f.splash = f.water = false;
+    f.met = f.splash = f.water = f.body = false;
     // The piece that reaches its reach is cut there, as the server cuts it.
     f.gone = !(length > 0) || (f.reach > 0 && f.flown + length >= f.reach);
     if (f.gone) length = length > 0 ? Math.max(0, f.reach - f.flown) : 0;
@@ -1016,7 +1020,7 @@ export class Shots {
     f.shell = false;
     f.clear = length;
     if (length < f.lead) f.lead = length;
-    f.met = true;
+    f.met = f.body = true;
     f.splash = f.water = false;
   }
 
@@ -1099,6 +1103,7 @@ export class Shots {
       return this.wait(f, nowMs);
     }
     if (f.met) {
+      if (!f.water && !f.shell) this.onEnd?.(piece.x + piece.dx * f.clear, piece.y + piece.dy * f.clear, piece.z + piece.dz * f.clear, f.ammo, f.body);
       this.end(f, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, f.clear, nowMs);
       return false;
     }

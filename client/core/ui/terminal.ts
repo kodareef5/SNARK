@@ -153,6 +153,7 @@ export class TerminalScreen implements Screen {
     else if (!skyApp(app) && skyApp(this.app)) closeSky(s);
     if (app !== "strike") this.strike.disarm();
     [this.app, this.fab.typing, this.tracker.typing] = [app, false, 0];
+    c.hear("tab");
   }
 
   private sky(c: ScreenCtx): SkyScreen | null {
@@ -166,7 +167,7 @@ export class TerminalScreen implements Screen {
 
   result(seq: number, code: number, c: ScreenCtx): void {
     this.eye?.result(seq, code);
-    this.fab.result(seq, code, c.session?.tickClock ?? 0);
+    if (this.fab.result(seq, code, c.session?.tickClock ?? 0)) c.hear("error");
     this.tracker.result(seq, code);
     this.strike.result(seq, code);
   }
@@ -206,7 +207,7 @@ export class TerminalScreen implements Screen {
     if (kind !== 0 || button !== 0) return true;
     if (key >= KEY_TERMINAL_APP && key < KEY_TERMINAL_APP + TERMINAL_APPS.length) this.choose(TERMINAL_APPS[key - KEY_TERMINAL_APP]!, c);
     else if (key === KEY_TERMINAL_STAND) this.standUp(c);
-    else if (this.app === "fab") this.fab.press(key, s, reg);
+    else if (this.app === "fab") this.fab.press(key, s, reg, c.hear);
     else if (this.app === "track") this.tracker.press(key, s, this.view);
     else if (this.app === "strike") this.strike.press(key, s);
     return true;

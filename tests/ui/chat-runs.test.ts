@@ -1,7 +1,7 @@
 // A chat line in coloured runs, from the server's formatter through the wire to the rows of the chat box.
 
 import { expect, test } from "bun:test";
-import { KEY_CHAT_ROW, ChatState } from "../../client/core/ui/chat.ts";
+import { CHAT_HEARD, KEY_CHAT_ROW, ChatState, NOTICE_HEARD } from "../../client/core/ui/chat.ts";
 import { UiFrame, wrapRuns, wrapText, type UiNode } from "../../client/core/ui/nodes.ts";
 import { S_CHAT } from "../../client/core/ui/style.ts";
 import { loadConfig } from "../../server/settings/config.ts";
@@ -98,6 +98,27 @@ test("a notice and the message of the day still arrive as plain text", () => {
   expect(rows(chat).every((n) => n.runs === null)).toBe(true);
 });
 
+test("a line from someone else is heard as chat, one's own coming back is not", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  const ada = h.join("ada");
+  const bob = h.join("bob");
+  h.run(600);
+  const chat = new ChatState();
+  chat.absorb(ada);
+  chat.begin(TEXT_GLOBAL, ada);
+  chat.input = "  meet at   the tower ";
+  chat.submit(ada);
+  h.run(300);
+  expect(ada.log.at(-1)!.text).toContain("meet at the tower");
+  expect(chat.absorb(ada)).toBe(0);
+  bob.chat(TEXT_GLOBAL, "meet at the tower");
+  h.run(300);
+  expect(chat.absorb(ada)).toBe(CHAT_HEARD);
+  // A notice is heard as a notice, not as chat.
+  ada.chat(TEXT_TRIBE, "anyone?");
+  h.run(300);
+  expect(chat.absorb(ada)).toBe(NOTICE_HEARD);
+});
 
 test("The open radio keeps long history on one page with recent messages first", () => {
   const chat = new ChatState(), f = new UiFrame();

@@ -108,6 +108,10 @@ export class Falling {
   private readonly floors = new Float32Array(MAX_FALLING * FLOORS);
   private readonly floored = new Uint8Array(MAX_FALLING);
   private readonly settle = new Float32Array(MAX_FALLING);
+  /** Whether piece `i` has been told landing, in `landed`. */
+  private readonly met = new Uint8Array(MAX_FALLING);
+  /** Pieces that met the ground since the sounds last took them, four numbers a piece: kind, x, y, z. */
+  readonly landed: number[] = [];
   /** Scratch: how far each piece is from the eye, squared, and the keys `order` sorts. */
   private readonly off = new Float64Array(MAX_FALLING);
   private readonly keys = new Float64Array(MAX_FALLING);
@@ -294,6 +298,7 @@ export class Falling {
     this.low[i] = this.heightAt(x, z) - (this.halfY[kind] ?? 0);
     this.floored[i] = 0;
     this.settle[i] = 0;
+    this.met[i] = 0;
     if (!set) return;
     // The floor it stood on is no higher than its foot: a ray from inside what took its place says nothing.
     const n = set.groups.length, foot = y + set.boxes[n * 6 + 1]! - set.boxes[n * 6 + 4]!;
@@ -401,10 +406,22 @@ export class Falling {
       this.z[kept] = this.z0[kept]! + this.vz[kept]! * t;
       this.yaw[kept] = (this.yaw0[kept]! + Math.round(this.spin[kept]! * t)) & (YAW_UNITS - 1);
       this.held[kept] = t > 0 ? 0 : 1;
+      this.meets(kept, y);
       kept++;
     }
     for (let i = kept; i < this.count; i++) this.sets[i] = null;
     this.count = kept;
+  }
+
+  /** Tells piece `i`, at height `y` if whole, in `landed` the first step it has fallen to its floor. */
+  private meets(i: number, y: number): void {
+    if (this.met[i] === 1) return;
+    const kind = this.kind[i]!, half = this.halfY[kind] ?? 0;
+    // A whole piece meets the ground as its underside does; a set's fragments as the drop from where it stood is done.
+    const down = this.sets[i] ? this.since(i) >= this.wait[i]! + Math.sqrt((2 * Math.max(0.2, this.drop(i))) / FALL_GRAVITY) : y - half <= this.low[i]! + half;
+    if (!down) return;
+    this.met[i] = 1;
+    if (this.landed.length < 4 * 64) this.landed.push(kind, this.sets[i] ? this.x0[i]! : this.x[i]!, this.sets[i] ? this.under[i]! : y - half, this.sets[i] ? this.z0[i]! : this.z[i]!);
   }
 
   private move(from: number, to: number): void {
@@ -432,6 +449,7 @@ export class Falling {
     this.under[to] = this.under[from]!;
     this.floored[to] = this.floored[from]!;
     this.settle[to] = this.settle[from]!;
+    this.met[to] = this.met[from]!;
     this.floors.copyWithin(to * FLOORS, from * FLOORS, (from + 1) * FLOORS);
   }
 }

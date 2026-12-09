@@ -103,14 +103,18 @@ export function settingsValue(key: number, value: number, s: Settings): boolean 
   return slideRow(key-KEY_SETTINGS_SLIDER, value, s);
 }
 
-export function settingsClick(key: number, s: Settings): boolean {
-  if(key>=KEY_SETTINGS_TAB && key<KEY_SETTINGS_TAB+Math.min(SETTING_GROUPS.length,MOST_SETTING_TABS)){s.tab=key-KEY_SETTINGS_TAB;s.page=0;return true;}
+/** `hear` hears a tab changed, a switch flipped or a slider stepped. */
+export function settingsClick(key: number, s: Settings, hear?: (cue: string) => void): boolean {
+  if(key>=KEY_SETTINGS_TAB && key<KEY_SETTINGS_TAB+Math.min(SETTING_GROUPS.length,MOST_SETTING_TABS)){
+    if (s.tab !== key-KEY_SETTINGS_TAB) hear?.("tab");
+    s.tab=key-KEY_SETTINGS_TAB;s.page=0;return true;
+  }
   // The build keeps the page within the tab's pages.
   if(key===KEY_SETTINGS_PAGE || key===KEY_SETTINGS_PAGE+1){s.page+=key===KEY_SETTINGS_PAGE?-1:1;return true;}
-  return pressRow(key-KEY_SETTINGS_ROW, s);
+  return pressRow(key-KEY_SETTINGS_ROW, s, hear);
 }
 
 /** Horizontal navigation changes the value in that direction, regardless of which arrow has focus. */
-export function settingsAdjust(key:number,by:number,s:Settings):boolean {
-  return adjustRow(key-KEY_SETTINGS_ROW, by, s);
+export function settingsAdjust(key:number,by:number,s:Settings,hear?:(cue:string)=>void):boolean {
+  return adjustRow(key-KEY_SETTINGS_ROW, by, s, hear);
 }

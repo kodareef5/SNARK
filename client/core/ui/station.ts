@@ -331,11 +331,12 @@ export class StationPanel {
     }
   }
 
-  /** Returns true if the key was one of the panel's buttons. A greyed button does nothing. */
-  click(key: number, session: ClientSession, reg: Registry): boolean {
+  /** Returns true if the key was one of the panel's buttons. A greyed button does nothing. `hear` hears a view or a job asked for. */
+  click(key: number, session: ClientSession, reg: Registry, hear?: (cue: string) => void): boolean {
     const station = session.station;
     if (!station || !session.open) return false;
     if (key === KEY_STATION_VIEW || key === KEY_STATION_SLOTS) {
+      if (this.alone !== (key === KEY_STATION_VIEW)) hear?.("tab");
       this.alone = key === KEY_STATION_VIEW;
       return true;
     }
@@ -356,6 +357,7 @@ export class StationPanel {
     if (row.fired || row.why !== "" || count < 1 || row.can < count) return true;
     if (row.slot >= 0) session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(BOX_OPEN, 1), w.varint(row.slot), w.u8(count)));
     else session.command(CMD_CRAFT_AT, (w) => (w.u16(row.item), w.u8(count)));
+    hear?.("craft/queue");
     return true;
   }
 }

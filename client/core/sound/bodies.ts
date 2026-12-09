@@ -13,7 +13,7 @@ import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import type { RemoteSample } from "../session.ts";
 import { strideOf } from "../stride.ts";
-import { GROUND_NAMES, groundAt } from "./ground.ts";
+import { GROUND_NAMES, groundAt, type Floor } from "./ground.ts";
 
 /** Metres of water a stroke covers. */
 const STROKE = 1.6;
@@ -91,6 +91,9 @@ export class BodySounds {
    * `sex` gives 0 (male) or 1 (female) for a body's look. `self` is the player's body, or null while it has none.
    * `isPerson` says which kinds are people: heard as a survivor is, but their gestures speak in their own voices (people.ts).
    */
+  /** The built floor under a foot, as a ground kind (ground.ts Floor); null for none. */
+  floor: Floor | null = null;
+
   update(dt: number, remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, ownId: number, self: OwnBody | null, selfFemale: boolean, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, isPerson: (kind: number) => boolean = () => false): void {
     const frame = ++this.frame;
     const st = this.st;
@@ -188,7 +191,7 @@ export class BodySounds {
     } else if (grounded && !w.grounded) {
       // Landing: heard by how fast it fell.
       if (w.fall >= LAND_SPEED) {
-        const g = groundAt(hf, x, y, z);
+        const g = groundAt(hf, x, y, z, this.floor);
         hear(survivor, LAND[g]!, entity, x, y, z, lift, Math.min(1, w.fall / LAND_HURT_SPEED), flat);
         if (w.fall >= LAND_HURT_SPEED) hear(survivor, LAND_VOICE[sex]!, entity, x, y, z, 1.6, 1, flat);
       }
@@ -200,7 +203,7 @@ export class BodySounds {
       const stride = strideOf(stance);
       if (w.stride >= stride) {
         w.stride -= stride;
-        const g = groundAt(hf, x, y, z);
+        const g = groundAt(hf, x, y, z, this.floor);
         // Crouched and prone steps are softer; the player's own are a little quieter than another's would be at the ear.
         hear(survivor, STEP[g]!, entity, x, y, z, lift, (flat ? 0.6 : 0.9) * (stance === STANCE_CROUCH || stance === STANCE_PRONE ? 0.55 : 1), flat);
       }

@@ -7,7 +7,8 @@ import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { DASH_CODE } from "../dash-load.ts";
-import { ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG } from "./chat.ts";
+import { CHAT_HEARD, ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG, NOTICE_HEARD } from "./chat.ts";
+import { CraftWatch, HoverGate, SLIDER_GAP_MS, TribeWatch } from "./ui-sounds.ts";
 import { buildCombat } from "./combat.ts";
 import { buildHud, chatBand, hotbarCell, hotbarLeft, hotbarTop } from "./hud.ts";
 import type { TouchPlay } from "../touch.ts";
@@ -29,6 +30,19 @@ const CHAT_KEYS: Record<string, number> = { Enter: TEXT_GLOBAL, NumpadEnter: TEX
 export class GameUi {
   /** Hears an occasion of the interface by its cue (shared/sound/cues.ts): set by the app where there is sound. */
   hear: ((cue: string) => void) | null = null;
+  /** Milliseconds, for the sounds that follow time: hovers and sliders. */
+  clock: () => number = Date.now;
+  /** While a press is handled, its one sound: a click, or what the press did where that is heard. Null outside a press. */
+  private pressing: string | null = null;
+  /** Something was heard since Escape went down or a panel was dismissed. */
+  private keyHeard = false;
+  /** An error was heard since the last build, so a notice that came with it is not heard too. */
+  private erred = false;
+  private readonly hovers = new HoverGate();
+  private slidAt = -Infinity;
+  private readonly crafts = new CraftWatch();
+  private readonly tribeNews = new TribeWatch();
+  private harvestSeen = 0;
   readonly frame = new UiFrame();
   readonly console = new ConsoleState();
   readonly chat = new ChatState();
@@ -86,7 +100,7 @@ export class GameUi {
   private readonly ctx: ScreenCtx = {
     session: null, registry: null, palette: null, hud: null, settings: this.settings, focus: 0, inputDevice: 0, finger: 0, mods: 0,
     frame: this.frame, covered: false, focusPending: false,
-    hear: (cue) => this.hear?.(cue),
+    hear: (cue) => this.sound(cue),
     focusTo: (key) => this.focusTo(key),
     moveFocus: (by) => this.moveFocus(by),
     hover: (key) => (this.menuFocus = key),
@@ -215,10 +229,30 @@ export class GameUi {
     for (const s of this.screens) if (s !== keep && s.layer === "modal" && s.isOpen()) s.close(c);
   }
 
+  /** Hears `cue`, or within a press makes it the press's one sound. */
+  private sound(cue: string): void {
+    this.keyHeard = true;
+    if (cue === "error") this.erred = true;
+    if (this.pressing !== null) this.pressing = cue;
+    else this.hear?.(cue);
+  }
+
+  /** A press of an interactive node is heard as a click, unless what it does is heard. */
+  private clicked(): void {
+    if (this.pressing === "") this.pressing = "click";
+  }
+
+  /** One of the bag's pages the rail lists is up, not as the corner chart that keeps the field. */
+  private bagPaged(): boolean {
+    for (const s of this.screens) if (s.group === "bag" && s.hotkey && s.isOpen() && !s.keepsField) return true;
+    return false;
+  }
+
   /** Opens `s` of the bag at `tab` and shuts every other screen, or with null shuts them all. */
   openBag(s: Screen | null, tab: number, c: ScreenCtx): void {
     const shut = this.openNameIn("bag");
-    this.hear?.(s ? `screen/${s.sound ?? s.name}/open` : `screen/${shut || "inventory"}/close`);
+    // From one of the bag's pages to another is a change of tab.
+    this.sound(!s ? `screen/${shut || "inventory"}/close` : s.hotkey && this.bagPaged() ? "tab" : `screen/${s.sound ?? s.name}/open`);
     this.inspect = false;
     this.closeModals(c);
     s?.show?.(c);
@@ -302,8 +336,11 @@ export class GameUi {
     const screen = this.screens[owner];
     if (!screen?.isOpen()) return;
     const context = this.at(this.ctx.session);
+    this.keyHeard = false;
     if (screen.dismiss) screen.dismiss(context);
     else if (!screen.key?.("Escape", true, false, context)) screen.close(context);
+    // A page of the bag shut by a tap beside it is heard shutting, as by its key; any other step back as going back.
+    if (!this.keyHeard) this.sound(screen.group === "bag" && !screen.isOpen() ? `screen/${screen.sound ?? screen.name}/close` : "back");
   }
 
   /** A press on the world itself, where no node took it: the debug bar's drawer gives the pointer back to the game. */
@@ -369,6 +406,16 @@ export class GameUi {
 
   /** Returns true if the interface used the key. The shell must then suppress the browser's own handling. */
   key(code: string, down: boolean, repeat: boolean, session: ClientSession | null): boolean {
+    if (code !== "Escape" || !down || repeat) return this.keyed(code, down, repeat, session);
+    const open = this.screens.filter((s) => s.isOpen());
+    this.keyHeard = false;
+    const used = this.keyed(code, down, repeat, session);
+    // Escape that shut a screen with no sound of its own is heard going back.
+    if (!this.keyHeard && open.some((s) => !s.isOpen())) this.sound("back");
+    return used;
+  }
+
+  private keyed(code: string, down: boolean, repeat: boolean, session: ClientSession | null): boolean {
     this.join(session);
     // Left and right turn a sheet's figure while its dial has the focus (figure-box.ts).
     const figure = this.frame.figure;
@@ -492,6 +539,20 @@ export class GameUi {
    * `finger` is 0 for a mouse, else the touch's number; `mods` the keys held (MOD_ bits).
    */
   pointer(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger = 0, mods = 0): void {
+    if (kind === 2 && finger === 0 && this.frame.find(key)?.interactive && this.hovers.over(key, this.clock())) this.sound("hover");
+    // A press that comes from a press, as a key presses the focused button, is part of the first.
+    if (kind !== 0 || this.pressing !== null) return this.pointed(kind, key, x, y, button, session, finger, mods);
+    this.pressing = "";
+    try {
+      this.pointed(kind, key, x, y, button, session, finger, mods);
+    } finally {
+      const cue = this.pressing;
+      this.pressing = null;
+      if (cue) this.hear?.(cue);
+    }
+  }
+
+  private pointed(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger: number, mods: number): void {
     if (this.debug?.pointer(kind, key, x, y, button)) return;
     if (key === KEY_CONSOLE_DONE) { if (kind === 0) this.console.open = false; return; }
     if (key === KEY_UNMUTE) { if (kind === 0 && button === 0) { this.settings.muted = false; this.settings.changed(); } return; }
@@ -505,7 +566,10 @@ export class GameUi {
     }
     if (this.rail && screenRail.code?.press(this, this.rail, kind, key, button, this.at(session))) return;
     const top = this.takingAll();
-    if (top) return void top.pointer?.(kind, key, x, y, button, this.at(session));
+    if (top) {
+      if (kind === 0 && button === 0 && this.frame.find(key)?.interactive) this.clicked();
+      return void top.pointer?.(kind, key, x, y, button, this.at(session));
+    }
     if (kind === 0 && key === KEY_MENU_OPEN) return this.escaped();
     if (!session || this.console.open) return;
     if (kind === 0 && key === KEY_CHAT_OPEN && this.playingField) {
@@ -525,7 +589,7 @@ export class GameUi {
     // between a close and the next frame.
     const owner = this.frame.find(key)?.owner ?? -1;
     const listed = owner >= 0 ? this.screens[owner]! : null;
-    if (kind === 0 && key !== 0 && !listed?.quiet) this.hear?.("click");
+    if (kind === 0 && key !== 0 && !listed?.quiet) this.clicked();
     // While in the creator, nothing but the creator takes a press.
     if (this.creating && !listed) return;
     if (listed) {
@@ -545,7 +609,14 @@ export class GameUi {
     if(n?.kind===K_SLIDER) {
       if(value.trim()==="" || !Number.isFinite(Number(value)))return;
       const v=Math.max(0,Math.min(1,Math.round(Number(value)/n.step)*n.step));
-      if (this.slid(key, v)) n.value = v;
+      if (!this.slid(key, v)) return;
+      // A step heard, but not every step of a fast drag.
+      const now = this.clock();
+      if (v !== n.value && now - this.slidAt >= SLIDER_GAP_MS) {
+        this.slidAt = now;
+        this.sound("slider");
+      }
+      n.value = v;
       return;
     }
     if (key === KEY_CONSOLE_INPUT) this.console.edit(value);
@@ -567,7 +638,7 @@ export class GameUi {
     // A screen that came up by itself, as the inventory does with a container the server opens, shuts the others.
     for (const s of this.screens) if (s.absorb?.(this.at(session, hud))) this.closeModals(this.ctx, s);
     // A survivor still in the creator has no vitals, no position and nothing to aim at.
-    if (session) this.chat.absorb(session);
+    if (session) this.news(session, hud, this.chat.absorb(session));
     if (session && (this.creating || this.dead)) this.chat.wait(session.serverTick);
     if (this.hudHidden()) this.closeField();
     if (!this.hudHidden()) {
@@ -629,6 +700,17 @@ export class GameUi {
     if (session) this.console.absorb(session);
     this.console.build(f);
     if (this.focusNext) { const node = f.find(this.focusNext); if (node) node.focus = true; this.focusNext = 0; }
+  }
+
+  /** Hears what came since the last frame: a line from someone else, a notice, a craft finished, the tribe's news. */
+  private news(session: ClientSession, hud: HudModel, lines: number): void {
+    if (lines & CHAT_HEARD) this.sound("chat");
+    const shown = hud.combat.harvest?.shown ?? this.harvestSeen;
+    if ((lines & NOTICE_HEARD || shown !== this.harvestSeen) && !this.erred) this.sound("notice");
+    this.harvestSeen = shown;
+    if (this.crafts.done(session)) this.sound("craft/done");
+    if (this.tribeNews.news(session)) this.sound("tribe");
+    this.erred = false;
   }
 
   /** What the screens of the list draw with the HUD while the body is played. */

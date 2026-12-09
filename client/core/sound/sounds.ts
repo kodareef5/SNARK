@@ -27,7 +27,8 @@ import { FLAT, KIND_NAMES, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear 
 import { SoundPacket, type SoundSink } from "./packet.ts";
 import { earAxes, semitones } from "./place.ts";
 import { MusicDirector, type MusicState, type MusicTrack } from "./music.ts";
-import { paved } from "./ground.ts";
+import { paved, type Floor } from "./ground.ts";
+import { PropSounds } from "./props.ts";
 import { V_HEALTH } from "../../../shared/sim/vitals.ts";
 import { Resolver } from "./resolve.ts";
 import { VehicleSounds, type DriveView } from "./vehicles.ts";
@@ -113,10 +114,16 @@ export interface SoundView extends PeopleView {
   fields?: FieldsSeen | null;
   /** What the ambience reads of the map near the ear: the buildings and the pieces of the chunks held (ambience.ts). */
   map?: AmbienceMap | null;
+  /** The ground kind of the built piece under a foot, or -1 (ground.ts Floor). */
+  floor?: Floor;
+  /** The kind of a bed within a few metres of (x, y, z), or 0 for none. */
+  bedAt?: (x: number, y: number, z: number) => number;
+  /** The station the player has open, where it stands and whether it makes a unit now; null for none. */
+  station?: { kind: number; x: number; y: number; z: number; at: boolean } | null;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
-export type OwnedLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean) => void;
+export type OwnedLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs?: number) => void;
 
 /** What a late file hears each frame after the rest (mapevent-late.ts): given the ear, owners' numbers by id, hear and loop. */
 export interface SoundProducer {
@@ -177,6 +184,7 @@ export class Sounds {
   readonly suit = new SuitSounds();
   readonly actions: ActionSounds;
   readonly build: BuildSounds;
+  readonly props: PropSounds;
   readonly world: WorldSounds;
   readonly vehicles: VehicleSounds;
   /** What meets water (splashes.ts), from the water hits the app hands it (`waterHits`). */
@@ -281,6 +289,7 @@ export class Sounds {
     this.creatures = new CreatureSounds(reg, this.library, this.resolver, animOf, sheets);
     this.actions = new ActionSounds(reg, (id) => this.resolver.owner(id));
     this.build = new BuildSounds(reg, (id) => this.resolver.owner(id));
+    this.props = new PropSounds(reg, (id) => this.resolver.owner(id));
     this.vehicles = new VehicleSounds(reg, (id) => this.resolver.owner(id));
     this.splashes = new SplashSounds(reg, (id) => this.resolver.owner(id));
     this.people = new PeopleSounds(reg, (id) => this.resolver.owner(id));
@@ -317,9 +326,10 @@ export class Sounds {
     for (let s = 0; s < this.library.sounds.length; s++) if (this.library.sounds[s]!.id.startsWith(voice)) this.library.pin(s);
   }
 
-  /** Copies what the session queued since the last frame, before the hit marks, tracers and the scene take it. */
-  absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: number, blows: Parameters<PeopleSounds["absorb"]>[2] = []): void {
-    this.actions.absorb(events, fired, tamed);
+  /** Copies what the session queued since the last frame, before the hit marks, tracers and the scene take it; `tamed` the handles of new tames. */
+  absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: readonly number[], blows: Parameters<PeopleSounds["absorb"]>[2] = []): void {
+    this.actions.absorb(events, fired, tamed.length);
+    for (const t of tamed) this.creatures.tamed(handleIndex(t));
     this.people.absorb(events, fired, blows);
     for (const e of events) {
       if (e.kind === EVENT_HIT && e.zone === ZONE_NONE && !e.kill && e.struck) this.build.struck(e.struck, e.x, e.y, e.z, e.damage);
@@ -358,6 +368,7 @@ export class Sounds {
     p.mix(volumes.master, buses);
     // What was heard since the last frame (the interface hears between frames) is kept until it is played below.
     for (const l of this.loops.values()) l.target = 0;
+    this.creatures.floor = this.bodies.floor = view?.floor ?? null;
     this.creatures.update(remote, hf, ear.x, ear.y, ear.z, this.emit, this.want, corpses);
     this.vehicles.update(remote, hf, ear.x, ear.y, ear.z, view?.vehicle ?? -1, this.hear, (id, owner, key, x, y, z, level, on, flat, fadeMs) => this.loop(id, owner, key, x, y, z, level, on, flat, fadeMs), this.ahead, view?.drive ?? null);
     if (view) {
@@ -366,6 +377,10 @@ export class Sounds {
       this.bodies.update(dt, remote, hf, ear.x, ear.y, ear.z, view.ownId, view.body, view.own.female, this.survivor, this.isSurvivor, this.hear, this.isPerson);
       this.suit.update(remote, ear.x, ear.y, ear.z, view.ownId, view.suit ?? null, view.supply?.tick ?? view.own.tick, this.survivor, this.isSurvivor, this.hear, (id, key, x, y, z, level, on, flat) => this.loop(id, flat && key === SUIT_AIR ? this.resolver.owner("core:world") : this.survivor, key, x, y, z, level, on, flat));
       this.actions.update(remote, ear.x, ear.y, ear.z, view.own, view.ownId, this.ui, this.survivor, this.isSurvivor, this.hear, (id, owner, key, level, on) => this.loop(id, owner, key, 0, 0, 0, level, on, true), this.airLoop);
+      if (this.actions.respawned && view.body && view.bedAt) this.build.bed(view.bedAt(view.body.x, view.body.y, view.body.z));
+      this.build.open(view.own.open ?? 0);
+      const st = view.station;
+      this.build.station(st?.kind ?? 0, st?.x ?? 0, st?.y ?? 0, st?.z ?? 0, st?.at ?? false);
       this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, this.worldLoop, this.worldOnce, view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0, view.map ?? null, this.ambientOut);
       this.people.update(nowMs, remote, ear.x, ear.y, ear.z, view, this.world.night, this.survivor, this.isSurvivor, this.hear, this.peopleLoop);
     }
@@ -378,6 +393,7 @@ export class Sounds {
     WIELD.hearing?.update(this.ear, this.ownerOf, this.hear, this.airLoop);
     this.actions.nowMs = nowMs;
     this.build.update(ear.x, ear.y, ear.z, this.hear, (id, owner, key, x, y, z, on) => this.loop(1000 + id, owner < 0 ? this.ui : owner, key, x, y, z, 1, on, false), view?.lit ?? null);
+    this.props.update(remote, ear.x, ear.y, ear.z, this.hear, this.airLoop);
     for (const a of this.asked) {
       lib.want(a.sound, Infinity);
       if (lib.ready(a.sound)) this.push({ sound: a.sound, key: -1, owner: -1, kind: KIND_VOCAL, weight: 2, entity: -1, x: a.x, y: a.y, z: a.z, lift: 0, level: 1, rate: 1, delay: 0, flags: 0 });
@@ -391,6 +407,7 @@ export class Sounds {
     }
     this.pending.length = 0;
     this.crowd.clear();
+    this.uiHeard.clear();
     this.fade(dt, running, nowMs);
     // Music that would not be heard (muted, or its volume at nothing) is not streamed, and its director waits.
     p.music = this.music && view && !this.early && volumes.master > 0 && volumes.music > 0 ? this.music.update(nowMs, this.hearing(view, hf, ear, nowMs)) : null;
@@ -492,10 +509,15 @@ export class Sounds {
     this.asked.push({ sound, x, y, z, untilMs: nowMs + 5000 });
   }
 
-  /** Hears an occasion of the interface: a click, a panel, a craft. Never placed. */
+  /** Hears an occasion of the interface: a click, a panel, a craft. Never placed, and each cue at most once a frame. */
   hearUi(key: number): void {
+    if (this.uiHeard.has(key)) return;
+    this.uiHeard.add(key);
     this.hear(this.ui, key, -1, 0, 0, 0, 0, 1, true);
   }
+
+  /** The interface's cues heard since the last frame. */
+  private readonly uiHeard = new Set<number>();
 
   private push(e: Pending): void {
     // Each body has a voice of its own: two raptors calling together are two raptors, not one twice.
