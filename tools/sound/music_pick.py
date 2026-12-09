@@ -1,6 +1,6 @@
 """Choose each music layer's candidate by measure, and copy it to <layer>.wav for the layers made from it.
 
-    tools/sound/.venv-stable/bin/python tools/sound/music_pick.py <music brief.json> [--again]
+    tools/sound/.venv/bin/python tools/sound/music_pick.py <music brief.json> [--again]
 
 For each layer whose candidates (<layer>@<k>.wav, music.py) are made and which has no choice yet (or all, with
 --again), each candidate is measured:
@@ -10,7 +10,8 @@ For each layer whose candidates (<layer>@<k>.wav, music.py) are made and which h
 - for a layer made from its track's base: how its beats line up with the base's (onset correlation at no lag, so the
   director can cross on a bar), and whether it is louder and brighter than the layer below it, as a rise in intensity
   should be.
-The best score is kept; music/<track>/choices.json says why. The owner listens before anything merges.
+- for a track grown from the motif's guide: how closely it still follows the hook (motif.py's score), weighed most.
+The best score is kept; music/<track>/choices.json says why. It is heard in play, and the owner asks for redos.
 """
 
 import argparse
@@ -45,7 +46,10 @@ def brightness(mono, rate):
     return float(spec[f > 2000].sum() / (spec.sum() + 1e-12))
 
 
-def measure(path, base=None, below=None):
+MOTIF_WEIGHT = 40  # a 0.05 gain in following the hook outweighs a beat lined up a little better
+
+
+def measure(path, base=None, below=None, guide=None):
     x, rate = sf.read(str(path), dtype="float32", always_2d=True)
     mono = x.mean(axis=1)
     db = windows_db(mono, rate)
@@ -69,6 +73,11 @@ def measure(path, base=None, below=None):
         m["louder_db"] = round(rise, 1)
         m["brighter"] = round(bright, 3)
         score += 0.4 * max(-6, min(6, rise)) + 20 * max(-0.1, min(0.1, bright))
+    if guide is not None:
+        import motif
+
+        m["motif"] = motif.score(path, guide)
+        score += MOTIF_WEIGHT * (m["motif"] - 0.7)
     m["score"] = round(score, 3)
     return m
 
@@ -94,7 +103,8 @@ def main():
                 below = choices[name]["measures"]
                 continue
             base = d / f"{track['base']}.wav" if name != track["base"] else None
-            scored = [(measure(c, base, below), c) for c in cands]
+            guide = d / "guide.wav" if "guide" in track and (d / "guide.wav").exists() else None
+            scored = [(measure(c, base, below, guide), c) for c in cands]
             best_m, best = max(scored, key=lambda s: s[0]["score"])
             shutil.copyfile(best, chosen)
             shutil.copyfile(best.with_suffix(".json"), chosen.with_suffix(".json"))

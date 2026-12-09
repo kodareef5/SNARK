@@ -3,7 +3,8 @@
     tools/sound/.venv-stable/bin/python tools/sound/music.py <music brief.json> [--track ID] [--layer NAME] [--force]
 
 A track's base layer is made from its prompt, or from another track's chosen layer (`from`, with `from_noise`), so
-that tracks share a theme. Its further layers are made from its chosen base as their starting audio (`init_audio`,
+that tracks share a theme, or from the motif's guide audio (`guide`: bpm, shift, timbre and noise; motif.py), so that
+the whole score carries one hook. Tracks whose `model` is `ace` are made by ace.py, not here. Its further layers are made from its chosen base as their starting audio (`init_audio`,
 with `noise` from 0 to 1 saying how far each may depart), so every layer keeps the base's tempo, bars and key and the
 director can cross between them on a bar. Each layer is made `candidates` times (seeds apart) as <layer>@<k>.wav;
 music_pick.py measures them and copies the one it keeps to <layer>.wav. A layer whose source is not chosen yet waits
@@ -52,12 +53,34 @@ def music_dir(brief):
     return WORK / brief["asset"] / "music"
 
 
+def guide_path(brief, tid):
+    return music_dir(brief) / tid / "guide.wav"
+
+
+def render_guide(brief, tid):
+    """The track's motif guide, rendered once at its tempo, key and colour for as long as the track."""
+    import soundfile as sf
+
+    import motif
+
+    track = brief["tracks"][tid]
+    g = track["guide"]
+    path = guide_path(brief, tid)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        audio = motif.render(g.get("bpm", track["bpm"]), g.get("shift", 0), g.get("timbre", "metal"), float(track["seconds"]), g.get("drums", True))
+        sf.write(str(path), audio, motif.RATE, subtype="FLOAT")
+    return path
+
+
 def source_of(brief, tid, name):
     """The chosen file a layer is made from, and how far it may depart; (None, None) for a base from its prompt alone."""
     track = brief["tracks"][tid]
     layer = track["layers"][name]
     if name != track["base"]:
         return music_dir(brief) / tid / f"{track['base']}.wav", layer["noise"]
+    if "guide" in track:
+        return guide_path(brief, tid), track["guide"]["noise"]
     if "from" in track:
         other, other_layer = track["from"].split("/")
         return music_dir(brief) / other / f"{other_layer}.wav", track["from_noise"]
@@ -80,9 +103,12 @@ def main():
     from stable_audio_3 import StableAudioModel
 
     jobs = []
+    sys.path.insert(0, str(HERE))
     for tid, track in brief["tracks"].items():
-        if a.track and tid not in a.track:
+        if a.track and tid not in a.track or track.get("model") == "ace":
             continue
+        if "guide" in track:
+            render_guide(brief, tid)
         for name, layer in track["layers"].items():
             if a.layer and name not in a.layer:
                 continue

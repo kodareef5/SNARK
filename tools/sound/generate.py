@@ -29,7 +29,7 @@ MAC = sys.platform == "darwin"
 # The Mac runs one job at a time without a lock now; Linux shares its GPU with other jobs and keeps the render lock.
 LOCK = [] if MAC else ["flock", "-w", "7200", "/tmp/snark-render.lock"]
 TIME = ["/usr/bin/time", "-l" if MAC else "-v"]
-CHUNK = {("stable", "mlx"): 40, ("moss", "mlx"): 4, ("moss", "torch"): 32, ("voice", "torch"): 120}
+CHUNK = {("stable", "mlx"): 40, ("moss", "mlx"): 4, ("moss", "torch"): 32, ("voice", "torch"): 120, ("stable", "torch"): 200}
 
 
 def load_brief(path):
@@ -467,7 +467,12 @@ def worker(jobfile):
         import voice
         return voice.run_voice_torch(jobs)
 
-    by = {("stable", "mlx"): run_stable, ("moss", "mlx"): run_moss, ("moss", "torch"): run_moss_torch, ("voice", "torch"): run_voice_torch}
+    def run_stable_torch(jobs):
+        import stable_pt
+        return stable_pt.run_stable_torch(jobs)
+
+    by = {("stable", "mlx"): run_stable, ("moss", "mlx"): run_moss, ("moss", "torch"): run_moss_torch,
+          ("voice", "torch"): run_voice_torch, ("stable", "torch"): run_stable_torch}
     stages = by[(jobs[0]["model"], jobs[0].get("backend", "mlx"))](jobs)
     if stages:
         Path(jobfile).with_suffix(".stages").write_text(json.dumps(stages))
@@ -527,8 +532,8 @@ def main():
     if a.worker:
         return worker(a.worker)
     back = models.backend()
-    if back == "torch" and a.model not in ("moss", "voice"):
-        raise SystemExit("on the torch backend moss and voice are ported: pass --model moss or --model voice")
+    if back == "torch" and a.model not in ("moss", "voice", "stable"):
+        raise SystemExit("on the torch backend pass --model moss, voice or stable")
     jobs = [j for b in a.brief for j in jobs_for(load_brief(b), a.slot, a.model, a.prompt, back)]
     if not a.force:
         jobs = [j for j in jobs if not Path(j["out"]).exists()]

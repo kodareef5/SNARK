@@ -46,6 +46,18 @@ MODELS = {
         },
         "rate": 44100,
         "defaults": {"steps": 8, "cfg": 1.0, "apg": 1.0, "dit": "sm-sfx", "decoder": "same-s", "dit_dtype": "fp16"},
+        "torch": {
+            "name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+            "repo": "stabilityai/stable-audio-3-small-sfx",
+            "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+            "files": None,
+            # The stable_audio_3 package wants transformers 5, as the music does.
+            "python": ".venv-stable/bin/python",
+            "code": {"repo": "github.com/Stability-AI/stable-audio-3", "commit": STABLE_COMMIT,
+                     "path": "stable_audio_3 (StableAudioModel small-sfx)", "licence": "MIT"},
+            "defaults": {"steps": 8, "cfg": 1.0, "apg": 1.0},
+            "memory_gb": 6,
+        },
     },
     "moss": {
         "name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
