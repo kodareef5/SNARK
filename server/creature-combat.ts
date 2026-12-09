@@ -4,12 +4,13 @@ import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { boneToModel } from "../shared/anim/skeleton.ts";
 import { wieldNow } from "../shared/anim/wielded.ts";
 import type { CreatureAttackDef, CreatureGroundActions, CreatureModeDef, WieldCut } from "../shared/content/defs.ts";
-import { CHUNK_SIZE } from "../shared/coords.ts";
+import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { ACT_COOL, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
 import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } from "../shared/sim/wield.ts";
+import { crescentAcross, crescentEnd, crescentPoints, crescentReach, type Crescent } from "../shared/sim/wield-late.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
 import { heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
@@ -28,6 +29,16 @@ interface Swing {
   /** Where each of its points was a tick ago: the socket, or the points along a held blade. */
   was: Float64Array;
   hit: Set<number>; nodes: Set<number>; built: Set<number>;
+  /** A perfect sweep has thrown its crescent. */
+  thrown?: boolean;
+}
+/** A crescent in flight: an arc of energy a perfect sweep threw, level, along its thrower's facing. */
+interface Flight {
+  rec: EntityRecord; crescent: Crescent; attack: CreatureAttackDef;
+  /** Its middle as it left, the way it flies, the metres it flies in all and has flown, and the built piece that ends it, or -1. */
+  x: number; y: number; z: number; dx: number; dz: number; reach: number; flown: number; piece: number;
+  /** The bodies it has struck: each once. */
+  swing: Swing;
 }
 /** A held blade's blow this tick, swept after every blade's way is known so that two that cross both stop. */
 interface Blow {
@@ -45,9 +56,12 @@ export interface CreatureContactContext {
   /** Tests the posed target, returning its contacted zone and distance along the sweep. */
   test(target: number, from: Point, to: Point, radius: number): { zone: number; distance: number } | null;
   structure?(actor: EntityRecord, ref: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, power: number): void;
-  hit(actor: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number): void;
+  /** `flown` is a crescent's contact: its thrower may be far from it. */
+  hit(actor: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number, flown: boolean): void;
   /** Two held blades met at `point`: both blows have stopped, and each body was pushed back from the other. */
   clash?(a: number, b: number, point: Point): void;
+  /** Creature `e` threw a crescent this tick from `centre`, along `yaw` (65536 to a turn), to fly `reach` metres. */
+  crescent?(e: number, centre: Point, yaw: number, reach: number): void;
 }
 export class CreatureContacts {
   private readonly swings = new Map<number, Swing>();
@@ -64,6 +78,7 @@ export class CreatureContacts {
   private readonly from = new Float64Array(3 * 32);
   private readonly grip = new Float64Array(12);
   private readonly blows: Blow[] = [];
+  private readonly flights: Flight[] = [];
   private readonly maxTargetReach: number;
   readonly ctx: CreatureContactContext;
   constructor(ctx: CreatureContactContext) {
@@ -76,6 +91,7 @@ export class CreatureContacts {
     const { world, records } = this.ctx, ents = world.ents;
     const seen = this.seen;
     seen.clear();
+    if (this.flights.length > 0) this.fly();
     for (let at = 0; at < count; at++) {
       const e = active[at]!, kind = ents.kind[e]!, c = actionsOf(world.reg, kind, ents.hold[e]!);
       if (!c || (ents.flags[e]! & (F_ALIVE | F_HELD)) !== F_ALIVE) continue;
@@ -112,6 +128,12 @@ export class CreatureContacts {
       const was = swing.was;
       this.from.set(was);
       was.set(this.at.subarray(0, n * 3));
+      // A sweep let go on a glint throws its crescent from the blade's middle as it is posed on that tick.
+      const crescent = c.wield?.sweep?.crescent;
+      if (crescent && held && act === ACT_RELOAD && !swing.thrown && ticks >= crescent.at && ents.creaturePower[e]! & POWER_PERFECT) {
+        swing.thrown = true;
+        this.launch(e, rec, crescent, n);
+      }
       if (act !== ACT_HOLD && (ticks < attack.lands || ticks > attack.through)) continue;
       const radius = attack.radius * size, mode = c.modes?.[swing.mode];
       const origin: Point = [ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[kind]! * .5 * size, ents.z[e]!];
@@ -131,12 +153,55 @@ export class CreatureContacts {
     for (const e of this.swings.keys()) if (!seen.has(e)) this.swings.delete(e);
   }
 
-  /** One point's way this tick, from `from` to `to`: the bodies, the pieces built and the nodes it meets, each once a blow. */
-  private sweep(e: number, rec: EntityRecord, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, swing: Swing, from: Point, to: Point, radius: number, size: number, origin: Point, power: number): void {
+  /**
+   * Throws creature `e`'s crescent: from the middle of its blade, whose `n` points are in `at`, level, along its facing.
+   * Its reach is cut by what stands in its way as it leaves (crescentReach), and a built piece that cut it is kept to strike.
+   */
+  private launch(e: number, rec: EntityRecord, crescent: Crescent, n: number): void {
+    const world = this.ctx.world, ents = world.ents, at = this.at, last = n * 3 - 3;
+    const x = (at[0]! + at[last]!) / 2, y = (at[1]! + at[last + 1]!) / 2, z = (at[2]! + at[last + 2]!) / 2;
+    const yaw = ents.yaw[e]!, turn = (yaw / 65536) * TAU;
+    const reach = crescentReach(world, crescent, x, y, z, yaw);
+    this.flights.push({ rec, crescent, attack: crescentBlow(crescent), x, y, z, dx: detSin(turn), dz: detCos(turn), reach, flown: 0,
+      piece: crescentEnd.kind === HIT_STRUCTURE ? crescentEnd.ref : -1,
+      swing: { gen: ents.gen[e]!, pid: rec.pid, start: world.tick, act: ACT_RELOAD, mode: 0, was: this.at.slice(0, 0), hit: new Set(), nodes: new Set(), built: new Set() } });
+    this.ctx.crescent?.(e, [x, y, z], yaw, reach);
+  }
+
+  /**
+   * Flies each crescent a tick further: every point of its line from where it was to where it is, striking each body
+   * once and passing through it. At the end of its reach it is over, and strikes the built piece that cut its reach.
+   * A crescent whose thrower has gone harms nobody and is dropped.
+   */
+  private fly(): void {
+    const { world, records } = this.ctx, ents = world.ents, flights = this.flights;
+    let kept = 0;
+    for (const f of flights) {
+      const e = records.entOf.get(f.rec.pid), c = f.crescent;
+      if (e === undefined || f.rec.dead || ents.gen[e] !== f.swing.gen) continue;
+      const from = f.flown, to = Math.min(f.reach, from + c.speed / TICK_RATE), n = crescentPoints(c);
+      f.flown = to;
+      // What it strikes is in sight of its own middle a tick ago, not of its thrower.
+      const origin: Point = [f.x + f.dx * from, f.y, f.z + f.dz * from];
+      for (let k = 0; k < n && to > from; k++) {
+        const across = crescentAcross(c, k, n), x = f.x + f.dz * across, z = f.z - f.dx * across;
+        this.sweep(e, f.rec, f.attack, undefined, f.swing, [x + f.dx * from, f.y, z + f.dz * from], [x + f.dx * to, f.y, z + f.dz * to], c.radius, 1, origin, 1, true);
+      }
+      if (to < f.reach) flights[kept++] = f;
+      else if (f.piece >= 0) this.ctx.structure?.(f.rec, f.piece, f.attack, undefined, [f.x + f.dx * to, f.y, f.z + f.dz * to], 1);
+    }
+    flights.length = kept;
+  }
+
+  /**
+   * One point's way this tick, from `from` to `to`: the bodies, the pieces built and the nodes it meets, each once a blow.
+   * `flown` is a crescent's point: it flies free of its thrower, and meets bodies only.
+   */
+  private sweep(e: number, rec: EntityRecord, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, swing: Swing, from: Point, to: Point, radius: number, size: number, origin: Point, power: number, flown = false): void {
     const { world } = this.ctx, ents = world.ents;
     const x = to[0], y = to[1], z = to[2];
     // A teleport, a bad rig, or a discontinuity cannot sweep an attack across the world.
-    if (Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!) > attack.reach * size + 0.05 || Math.hypot(x - from[0], y - from[1], z - from[2]) > attack.reach * size) return;
+    if (!flown && (Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!) > attack.reach * size + 0.05 || Math.hypot(x - from[0], y - from[1], z - from[2]) > attack.reach * size)) return;
     this.targets(e, from, to, radius);
     for (const victim of this.candidates) {
       const pid = ents.pid[victim]!;
@@ -152,8 +217,9 @@ export class CreatureContacts {
       const targetPoint: Point = [ents.x[victim]!, Math.max(ents.y[victim]!, Math.min(ents.y[victim]! + world.reg.bodyHeight[ents.kind[victim]!]! * targetSize, point[1])), ents.z[victim]!];
       if (!this.clear(point, targetPoint)) continue;
       swing.hit.add(pid);
-      this.ctx.hit(rec, victim, attack, mode, point, contact.zone, power);
+      this.ctx.hit(rec, victim, attack, mode, point, contact.zone, power, flown);
     }
+    if (flown) return;
     if (this.ctx.structure) {
       const store = world.structs;
       const n = store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
@@ -231,7 +297,8 @@ export class CreatureContacts {
     for (const w of blows) {
       if (w.swing.act === ACT_NONE) continue;
       const ways = w.ways;
-      for (let k = 0; k < ways.length; k += 6) this.sweep(w.e, w.rec, w.attack, w.mode, w.swing, [ways[k]!, ways[k + 1]!, ways[k + 2]!], [ways[k + 3]!, ways[k + 4]!, ways[k + 5]!], w.radius, w.size, w.origin, w.power);
+      // A blow that throws its own wielder, as a parried one does, lands no more.
+      for (let k = 0; k < ways.length && ents.act[w.e] === w.swing.act; k += 6) this.sweep(w.e, w.rec, w.attack, w.mode, w.swing, [ways[k]!, ways[k + 1]!, ways[k + 2]!], [ways[k + 3]!, ways[k + 4]!, ways[k + 5]!], w.radius, w.size, w.origin, w.power);
     }
     blows.length = 0;
   }
@@ -355,12 +422,29 @@ function wieldPower(c: CreatureGroundActions, act: number, power: number): numbe
   return (power & POWER_FULL) === 0 ? m.sweep.quick : perfect ? m.sweep.perfect : 1;
 }
 
+const crescentBlows = new WeakMap<Crescent, CreatureAttackDef>();
+
+/** A crescent's blow as an attack, for the contact every creature's blow goes through. It has no clip and no socket. */
+function crescentBlow(c: Crescent): CreatureAttackDef {
+  let made = crescentBlows.get(c);
+  if (!made) {
+    const ticks = Math.ceil((c.reach / c.speed) * TICK_RATE) + 1;
+    made = { name: "Crescent", clip: "", socket: "", radius: c.radius, reach: c.reach, damage: c.damage, type: c.type, ticks, lands: 1, through: ticks - 1, stamina: 0, ...(c.knockback === undefined ? {} : { knockback: c.knockback }) };
+    crescentBlows.set(c, made);
+  }
+  return made;
+}
+
 /**
  * Sends wielder `e` to recovery `kind` of its moves (RECOVER_ in shared/sim/wield.ts) and stops its act. It is written
- * to the store, so a rider's client takes it as a correction.
+ * to the store, so a rider's client takes it as a correction. Struck out of an act whose sword is past the top of its
+ * flight, it keeps the side the sword was coming down on.
  */
 export function recover(world: ServerWorld, e: number, kind: number): void {
-  const ents = world.ents;
+  const ents = world.ents, m = actionsOf(world.reg, ents.kind[e]!, ents.hold[e]!)?.wield, act = ents.act[e];
+  const move = act === ACT_SWING ? m?.string[(ents.creaturePower[e]! & POWER_STEP) - 1] : act === ACT_RELOAD ? m?.sweep?.cut : act === ACT_EQUIP ? m?.toss : undefined;
+  const flight = move?.timing.regrip;
+  if (flight && flight.turns & 1 && ents.actTicks[e]! * 2 >= flight.from + flight.to) ents.creatureSide[e] = ents.creatureSide[e]! ^ 1;
   ents.act[e] = ACT_COOL;
   ents.actTicks[e] = 0;
   ents.creaturePower[e] = kind;

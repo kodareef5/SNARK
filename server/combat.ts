@@ -199,6 +199,8 @@ export interface Blow {
   blocked: number;
   wear: number;
   killed: boolean;
+  /** The share of it a raised guard let land: 1 where none stood in its way. */
+  through: number;
 }
 
 export class Combat {
@@ -222,7 +224,7 @@ export class Combat {
   mountScale = 1;
   /** Whether a mount's rounds harm what is built. */
   mountsHarmStructures = false;
-  readonly last: Blow = { by: 0, victim: 0, zone: 0, damage: 0, blocked: 0, wear: 0, killed: false };
+  readonly last: Blow = { by: 0, victim: 0, zone: 0, damage: 0, blocked: 0, wear: 0, killed: false, through: 1 };
 
   private readonly ctx: CombatContext;
   private readonly soles: SeatedSoles;
@@ -245,6 +247,8 @@ export class Combat {
   readonly onCreatureHit = new Signal<[by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined]>();
   damageModifier: ((rec: EntityRecord) => number) | null = null;
   resistanceModifier: ((rec: EntityRecord) => number) | null = null;
+  /** The share that lands of a hand's or a creature's blow on body `target`, which would take `full` points at (x, y, z): a raised guard's say (server/wield.ts). */
+  guard: ((src: Source, target: number, full: number, x: number, y: number, z: number) => number) | null = null;
   private readonly human: Uint8Array;
   /** Vehicle origins can be in an adjacent chunk even when their hull touches a ray. */
   private readonly vehicleReach: Float32Array;
@@ -1445,6 +1449,12 @@ export class Combat {
       hit.armor = reg.saddleArmor[victim.saddle]! * (QUALITY_MUL[victim.saddleQuality] ?? 1) * (hit.type === DMG_EXPLOSIVE ? SADDLE_BLAST : SADDLE_DIRECT);
     }
     resolveDamage();
+    // A raised guard takes its share of a blow, or all of one it parries.
+    const through = melee && this.guard && harm.health > 0 ? this.guard(src, target, harm.health, x, y, z) : 1;
+    if (through < 1) {
+      hit.rule *= through;
+      resolveDamage();
+    }
     if (harm.wear > 0 && hit.armor > 0 && vinv && vinv.armor >= 0) {
       if (piece >= 0) items.wear(victim, piece, harm.wear);
       else for (let k = 0; k < ARMOR_SLOTS; k++) if (vinv!.item[vinv!.armor + k] !== 0 && vinv!.dur[vinv!.armor + k]! > 0) items.wear(victim, vinv!.armor + k, Math.ceil(harm.wear / worn));
@@ -1480,6 +1490,7 @@ export class Combat {
     last.blocked = harm.blocked;
     last.wear = hit.armor > 0 ? harm.wear : 0;
     last.killed = killed;
+    last.through = through;
     // A blow the rules cancel provokes nobody and leaves no torpor or buff.
     if (!killed && hit.rule !== 0 && (ents.flags[target]! & F_ALIVE) !== 0) {
       creatures.provoke(target, ax, az, by && !src.unseen ? (records.entOf.get(by.pid) ?? -1) : -1);

@@ -222,7 +222,8 @@ test("a sweep let go early strikes softer, and one let go on a glint harder", ()
     const bits = ents.creaturePower[rex.e]! & (POWER_FULL | POWER_PERFECT);
     expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
     const landed = struck.filter((b) => b.pid === prey.rec.pid);
-    expect(landed.map((b) => b.attack.name)).toEqual([sweep.cut.name]);
+    // The blade strikes it once. A perfect sweep's crescent strikes it after (tests/creatures/wield-crescent.test.ts).
+    expect(landed.map((b) => b.attack.name)).toEqual(bits & POWER_PERFECT ? [sweep.cut.name, "Crescent"] : [sweep.cut.name]);
     return [landed[0]!.power, bits];
   };
   // A tap, a hold past the wind-up and short of the glint, and a hold into the glint.

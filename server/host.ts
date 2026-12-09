@@ -14,6 +14,7 @@ import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
 import { CreatureImpale } from "./creature-impale.ts";
 import { CreatureContacts, landCut, tellClash } from "./creature-combat.ts";
+import { Guards, tellCrescent } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
@@ -390,6 +391,8 @@ export interface Host {
   readonly carry: Carry;
   /** Things too heavy to carry, lying and dragged (server/heavy.ts). */
   readonly heavy: Heavy;
+  /** Sword play's guard: what it stops and parries (server/wield.ts). */
+  readonly guards: Guards;
   /** Who walks to a bed or a desk's chair and lies or sits there (server/rest.ts). */
   readonly rest: BedRest;
   readonly emotes: Emotes;
@@ -1274,6 +1277,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
   });
   combat.onCreatureHit.on((by, target, attack, mode) => {
+    // What a guard let through neither slows, pushes, lifts nor staggers.
+    if (combat.last.through < 1) return;
     const victim = records.byPid.get(world.ents.pid[target]!);
     const slow = mode?.slow ?? attack.slow;
     if (victim && slow) creatureTraits.applySlow(victim, slow.multiplier, slow.seconds);
@@ -1288,11 +1293,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
     landCut(world, target, attack, share);
   });
+  // A raised guard has its say on every hand's and creature's blow, and keeps a rider's for their lag.
+  const guards = new Guards({ world, game, records, combat, creatures });
+  combat.guard = (src, target, full, x, y, z) => guards.judge(src, target, full, x, y, z);
   const creatureContacts = new CreatureContacts({ world, records, harvest,
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
-    hit: (by, target, attack, mode, point, zone, power) => combat.creatureContact(by, target, attack, mode, point, zone, power),
+    hit: (by, target, attack, mode, point, zone, power, flown) => guards.contact(by, target, attack, mode, point, zone, power, flown),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
     clash: (_a, _b, point) => tellClash(game, point),
+    crescent: (e, centre, yaw, reach) => tellCrescent(game, world, e, centre, yaw, reach),
   });
   combat.onHarm.on((victim, points) => urban.harmed(victim.pid, points));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));
@@ -2688,6 +2697,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
   };
   const contacts = (): void => {
+    guards.step();
     creatureContacts.step(creatures.awake, creatures.awakeCount);
     for (const e of urban.contacts!.step()) {
       urban.syncAfterContact(e);
@@ -3441,6 +3451,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     holders,
     carry,
     heavy,
+    guards,
     rest,
     emotes,
     feces,
