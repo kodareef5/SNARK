@@ -1,0 +1,138 @@
+{
+  "voices": {
+    "air": {"seconds": 5, "attackMs": 1, "seed": 7, "noise": [0.5, 1000000000000.0, 900], "modes": []}
+  },
+  "layers": {
+    "flap": {
+      "a": [{"take": "flap/stable-48000", "start": 0.145, "end": 1.0, "rise": 0.1, "fade": 0.1}, {"take": "idle_mantle/stable-49102", "start": 0.3, "end": 0.61, "rate": 0.5, "highpass": 250, "gain": 8, "at": 0.12, "rise": 0.2, "fade": 0.3}],
+      "b": [{"take": "flap/stable-48001", "start": 0.23, "end": 1.0, "rise": 0.1, "fade": 0.08}, {"take": "idle_mantle/stable-49104", "start": 0.5, "end": 0.8, "rate": 0.5, "highpass": 250, "gain": 10, "at": 0.12, "rise": 0.2, "fade": 0.3}],
+      "c": [{"take": "flap/stable-48002", "start": 0.14, "end": 1.0, "rise": 0.1, "fade": 0.1}, {"take": "idle_mantle/stable-49106", "start": 0.9, "end": 1.179, "rate": 0.45, "highpass": 250, "gain": 10, "at": 0.12, "rise": 0.2, "fade": 0.3}],
+      "d": [{"take": "flap/stable-48006", "start": 0.15, "end": 1.0, "rise": 0.1, "fade": 0.1}, {"take": "take_off/stable-48507", "start": 0.13, "end": 0.6, "at": 0.205, "gain": -8, "highpass": 70, "rise": 0.03, "fade": 0.1}, {"take": "idle_mantle/stable-49107", "start": 0.4, "end": 0.71, "rate": 0.5, "highpass": 250, "gain": 10, "at": 0.12, "rise": 0.2, "fade": 0.3}],
+      "e": [{"take": "flap/stable-48004", "start": 0.0, "end": 0.45, "at": 0.27, "rise": 0.05, "fade": 0.12}, {"take": "take_off/stable-48505", "start": 0.15, "end": 0.6, "at": 0.228, "gain": -6, "highpass": 70, "rise": 0.03, "fade": 0.1}, {"take": "idle_mantle/stable-49100", "start": 1.0, "end": 1.31, "rate": 0.5, "highpass": 250, "gain": 10, "at": 0.12, "rise": 0.2, "fade": 0.3}]
+    },
+    "alight": {
+      "a": [{"take": "flap/stable-48002", "start": 0.1, "end": 1.0, "rate": 0.7, "rise": 0.15, "fade": 0.15}, {"take": "idle_mantle/stable-49105", "start": 0.2, "end": 0.64, "rate": 0.4, "highpass": 250, "gain": 10, "at": 0.15, "rise": 0.35, "fade": 0.5}],
+      "b": [{"take": "flap/stable-48000", "start": 0.1, "end": 1.0, "rate": 0.72, "rise": 0.15, "fade": 0.15}, {"take": "idle_mantle/stable-49101", "start": 0.6, "end": 1.062, "rate": 0.42, "highpass": 250, "gain": 10, "at": 0.15, "rise": 0.35, "fade": 0.5}]
+    },
+    "take_off": {
+      "a": [{"take": "step/stable-48222", "start": 0.125, "end": 0.45, "at": 0.45, "gain": -9, "fade": 0.1}, {"take": "step/stable-48225", "start": 0.125, "end": 0.45, "at": 0.65, "gain": -8, "fade": 0.1}, {"take": "step/stable-48220", "start": 0.125, "end": 0.45, "at": 0.85, "gain": -9, "fade": 0.1}, {"take": "idle_mantle/stable-49103", "start": 0.2, "end": 0.575, "rate": 0.5, "highpass": 250, "gain": 6, "at": 0.6, "rise": 0.45, "fade": 0.2}, {"take": "flap/stable-48001", "start": 0.23, "end": 1.0, "at": 1.07, "rise": 0.1, "fade": 0.08}, {"take": "take_off/stable-48500", "start": 0.1, "end": 0.5, "at": 1.36, "gain": -4, "highpass": 70, "rise": 0.03, "fade": 0.1}, {"take": "idle_mantle/stable-49105", "start": 0.9, "end": 1.215, "rate": 0.45, "highpass": 250, "gain": 11, "at": 1.2, "rise": 0.2, "fade": 0.4}],
+      "b": [{"take": "step/stable-48223", "start": 0.125, "end": 0.45, "at": 0.45, "gain": -9, "fade": 0.1}, {"take": "step/stable-48227", "start": 0.125, "end": 0.45, "at": 0.65, "gain": -8, "fade": 0.1}, {"take": "step/stable-48221", "start": 0.125, "end": 0.45, "at": 0.85, "gain": -7, "fade": 0.1}, {"take": "idle_mantle/stable-49106", "start": 0.2, "end": 0.575, "rate": 0.5, "highpass": 250, "gain": 6, "at": 0.6, "rise": 0.45, "fade": 0.2}, {"take": "flap/stable-48006", "start": 0.15, "end": 1.0, "at": 1.05, "rise": 0.1, "fade": 0.1}, {"take": "take_off/stable-48504", "start": 0.12, "end": 0.54, "at": 1.36, "gain": -4, "highpass": 70, "rise": 0.03, "fade": 0.1}, {"take": "idle_mantle/stable-49101", "start": 1.2, "end": 1.515, "rate": 0.45, "highpass": 250, "gain": 11, "at": 1.2, "rise": 0.2, "fade": 0.4}]
+    },
+    "land": {
+      "a": [{"take": "thump/stable-48405", "start": 0.65, "end": 1.25, "highpass": 60, "fade": 0.2}, {"take": "pounce/land/stable-48901", "start": 0.02, "end": 0.42, "at": 0.33, "gain": -6, "fade": 0.1}, {"take": "idle_mantle/stable-49102", "start": 0.9, "end": 1.175, "rate": 0.5, "highpass": 250, "gain": 6, "at": 0.02, "rise": 0.05, "fade": 0.3}],
+      "b": [{"take": "thump/stable-48407", "start": 0.75, "end": 1.25, "highpass": 60, "fade": 0.2}, {"take": "land/stable-48320", "start": 0.745, "end": 1.12, "at": 0.33, "gain": -4, "highpass": 60, "fade": 0.15}, {"take": "idle_mantle/stable-49106", "start": 0.3, "end": 0.575, "rate": 0.5, "highpass": 250, "gain": 8, "at": 0.02, "rise": 0.05, "fade": 0.3}],
+      "c": [{"take": "land/stable-48300", "start": 0.725, "end": 1.25, "highpass": 70, "fade": 0.2}, {"take": "pounce/land/stable-48902", "start": 0.02, "end": 0.42, "at": 0.33, "gain": -6, "fade": 0.1}, {"take": "idle_mantle/stable-49104", "start": 1.2, "end": 1.475, "rate": 0.5, "highpass": 250, "gain": 8, "at": 0.02, "rise": 0.05, "fade": 0.3}]
+    },
+    "thump": {
+      "a": [{"take": "thump/stable-48402", "start": 0.2, "end": 1.3, "highpass": 60, "fade": 0.2}, {"take": "idle_mantle/stable-49103", "start": 0.6, "end": 1.0, "rate": 0.5, "highpass": 250, "gain": 3, "at": 0.1, "rise": 0.1, "fade": 0.5}],
+      "b": [{"take": "land/stable-48304", "start": 0.09, "end": 1.3, "highpass": 70, "fade": 0.2}, {"take": "idle_mantle/stable-49107", "start": 1.0, "end": 1.4, "rate": 0.5, "highpass": 250, "gain": 5, "at": 0.1, "rise": 0.1, "fade": 0.5}]
+    },
+    "swipe": {
+      "a": [{"take": "swipe/stable-48101", "start": 0.035, "end": 0.5, "fade": 0.1}, {"take": "take_off/stable-48502", "start": 0.65, "end": 0.98, "at": 0.0, "gain": -1, "highpass": 70, "fade": 0.1}, {"take": "swipe/stable-48123", "start": 0.08, "end": 0.32, "rate": 0.6, "at": 0.05, "gain": 5, "rise": 0.03, "fade": 0.2}],
+      "b": [{"take": "swipe/stable-48104", "start": 0.035, "end": 0.5, "fade": 0.1}, {"take": "take_off/stable-48502", "start": 1.34, "end": 1.67, "at": 0.0, "gain": -1, "highpass": 70, "fade": 0.1}, {"take": "swipe/stable-48125", "start": 0.1, "end": 0.34, "rate": 0.6, "at": 0.05, "gain": 5, "rise": 0.03, "fade": 0.2}],
+      "c": [{"take": "swipe/stable-48103", "start": 0.045, "end": 0.5, "fade": 0.1}, {"take": "take_off/stable-48506", "start": 0.17, "end": 0.5, "at": 0.0, "gain": -2, "highpass": 70, "fade": 0.1}, {"take": "swipe/stable-48122", "start": 0.1, "end": 0.34, "rate": 0.6, "at": 0.05, "gain": 5, "rise": 0.03, "fade": 0.2}]
+    },
+    "stoop/open": {
+      "a": [{"take": "stoop/open/stable-48800", "start": 0.2, "end": 0.8, "fade": 0.15}, {"take": "stoop/open/stable-48824", "start": 0.105, "end": 0.95, "at": 0.05, "gain": -2, "highpass": 70, "rise": 0.02, "fade": 0.3}, {"take": "take_off/stable-48507", "start": 0.2, "end": 0.62, "at": 0.03, "gain": -3, "highpass": 70, "fade": 0.15}],
+      "b": [{"take": "stoop/open/stable-48807", "start": 0.2, "end": 0.8, "fade": 0.15}, {"take": "stoop/open/stable-48822", "start": 0.105, "end": 0.95, "at": 0.04, "gain": -2, "highpass": 70, "rise": 0.02, "fade": 0.3}, {"take": "take_off/stable-48505", "start": 0.2, "end": 0.62, "at": 0.024, "gain": -3, "highpass": 70, "fade": 0.15}]
+    },
+    "pounce/land": {
+      "a": [{"take": "pounce/land/stable-48906", "start": 0.0, "end": 0.45, "fade": 0.1}, {"take": "thump/stable-48402", "start": 0.25, "end": 0.62, "at": 0.063, "gain": -3, "highpass": 60, "fade": 0.12}],
+      "b": [{"take": "pounce/land/stable-48903", "start": 0.0, "end": 0.45, "fade": 0.1}, {"take": "land/stable-48305", "start": 0.105, "end": 0.4, "at": 0.045, "gain": -3, "highpass": 60, "fade": 0.1}]
+    },
+    "idle_mantle": {
+      "a": [{"take": "idle_mantle/stable-49100", "start": 0.1, "end": 0.55, "rate": 0.5, "highpass": 250, "gain": 0, "at": 0.5, "rise": 0.4, "fade": 0.4}, {"take": "idle_mantle/stable-49105", "start": 0.8, "end": 1.25, "rate": 0.5, "highpass": 250, "gain": -1, "at": 2.5, "rise": 0.3, "fade": 0.5}]
+    },
+    "preen_l": {
+      "a": [{"take": "preen_l/stable-49140", "start": 0.3, "end": 0.575, "rate": 0.5, "gain": 0, "rise": 0.15, "fade": 0.2}],
+      "b": [{"take": "preen_l/stable-49146", "start": 0.25, "end": 0.5, "rate": 0.5, "gain": 0, "rise": 0.15, "fade": 0.2}]
+    },
+    "preen_r": {
+      "a": [{"take": "preen_l/stable-49142", "start": 0.3, "end": 0.575, "rate": 0.5, "gain": 0, "rise": 0.15, "fade": 0.2}],
+      "b": [{"take": "preen_l/stable-49147", "start": 0.4, "end": 0.65, "rate": 0.5, "gain": 0, "rise": 0.15, "fade": 0.2}]
+    },
+    "idle_sway": {
+      "a": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.25, "rate": 0.75, "at": 0.05, "gain": -3, "fade": 0.1}, {"take": "attack/stable-49207", "start": 0.03, "end": 0.25, "rate": 0.75, "at": 0.33, "fade": 0.1}],
+      "b": [{"take": "attack/stable-49205", "start": 0.03, "end": 0.25, "rate": 0.72, "at": 0.05, "fade": 0.1}, {"take": "attack/stable-49204", "start": 0.03, "end": 0.25, "rate": 0.8, "at": 0.3, "gain": -4, "fade": 0.1}]
+    },
+    "step/stone": {
+      "a": [{"take": "step/stone/stable-48284", "start": 0.0, "end": 0.42, "at": 0.005, "fade": 0.1}, {"take": "step/stable-48260", "start": 0.147, "end": 0.547, "highpass": 70, "at": 0.005, "gain": 0, "fade": 0.15}],
+      "b": [{"take": "step/stone/stable-48286", "start": 0.0, "end": 0.42, "at": 0.005, "fade": 0.1}, {"take": "step/stable-48264", "start": 0.15, "end": 0.55, "highpass": 70, "at": 0.005, "gain": 0, "fade": 0.15}],
+      "c": [{"take": "step/stone/stable-48281", "start": 0.0, "end": 0.42, "at": 0.005, "fade": 0.1}, {"take": "step/stable-48267", "start": 0.15, "end": 0.55, "highpass": 70, "at": 0.005, "gain": 0, "fade": 0.15}],
+      "d": [{"take": "step/stone/stable-48289", "start": 0.0, "end": 0.42, "at": 0.005, "fade": 0.1}, {"take": "step/stable-48261", "start": 0.147, "end": 0.547, "highpass": 70, "at": 0.005, "gain": 0, "fade": 0.15}]
+    },
+    "glide": {
+      "air": [{"voice": "air", "highpass": 250}, {"take": "glide/stable-48622", "start": 0.3, "end": 5.0, "highpass": 300, "gain": 24}]
+    },
+    "call": {
+      "a": [{"take": "chase/moss-46900", "start": 8.98, "end": 9.53, "rate": 0.66, "at": 0.05, "gain": 0, "fade": 0.12}, {"take": "chase/moss-46900", "start": 10.25, "end": 10.75, "rate": 0.66, "at": 0.763, "gain": 0, "rise": 0.12, "fade": 0.25}, {"take": "growl/moss-46100", "start": 0.3, "end": 1.8, "rate": 1.0, "gain": -5, "rise": 0.1, "fade": 0.7}, {"take": "call/moss-46010", "start": 3.2, "end": 4.7, "rate": 1.0, "gain": -12, "rise": 0.2, "fade": 0.6}],
+      "b": [{"take": "chase/moss-46900", "start": 13.55, "end": 14.0, "rate": 0.5, "at": 0.05, "gain": 0, "fade": 0.12, "rise": 0.06}, {"take": "chase/moss-46900", "start": 14.75, "end": 15.11, "rate": 0.5, "at": 0.83, "gain": 0, "rise": 0.12, "fade": 0.25}, {"take": "growl/moss-46100", "start": 13.2, "end": 14.55, "rate": 0.9, "gain": -9, "rise": 0.1, "fade": 0.7}, {"take": "call/moss-46010", "start": 9.0, "end": 10.5, "rate": 1.0, "gain": -12, "rise": 0.2, "fade": 0.6}],
+      "c": [{"take": "chase/moss-46900", "start": 25.75, "end": 26.2, "rate": 0.5, "at": 0.05, "gain": 0, "fade": 0.12, "rise": 0.06}, {"take": "chase/moss-46900", "start": 27.08, "end": 27.44, "rate": 0.5, "at": 0.83, "gain": 0, "rise": 0.12, "fade": 0.25}, {"take": "growl/moss-46100", "start": 25.6, "end": 26.95, "rate": 0.9, "gain": -11, "rise": 0.1, "fade": 0.7}, {"take": "call/moss-46010", "start": 19.0, "end": 20.5, "rate": 1.0, "gain": -12, "rise": 0.2, "fade": 0.6}]
+    },
+    "hunt": {
+      "a": [{"take": "attack/moss-46500", "start": 4.497, "end": 5.2, "rate": 0.75, "at": 0.03, "fade": 0.3}],
+      "b": [{"take": "attack/moss-46500", "start": 24.043, "end": 24.843, "rate": 0.9, "at": 0.03, "fade": 0.3}],
+      "c": [{"take": "call/moss-46000", "start": 14.944, "end": 15.544, "rate": 0.62, "at": 0.03, "fade": 0.3}],
+      "d": [{"take": "call/moss-46000", "start": 23.7, "end": 24.3, "rate": 0.62, "at": 0.03, "fade": 0.3}]
+    },
+    "hurt": {
+      "a": [{"take": "hurt/moss-46600", "start": 8.626, "end": 9.306, "rate": 0.78, "at": 0.03, "fade": 0.3}],
+      "b": [{"take": "hurt/moss-46600", "start": 23.034, "end": 23.714, "rate": 0.78, "at": 0.03, "fade": 0.3}],
+      "c": [{"take": "hurt/moss-46600", "start": 1.369, "end": 1.889, "rate": 0.58, "at": 0.03, "fade": 0.3}],
+      "d": [{"take": "hurt/moss-46600", "start": 16.291, "end": 16.791, "rate": 0.55, "at": 0.03, "fade": 0.3}]
+    },
+    "startled": {
+      "a": [{"take": "startled/moss-46700", "start": 6.264, "end": 6.764, "rate": 0.55, "at": 0.03, "fade": 0.3}, {"take": "startled/stable-49126", "start": 0.0, "end": 0.6, "rate": 0.6, "highpass": 200, "gain": 16, "fade": 0.4}],
+      "b": [{"take": "startled/moss-46700", "start": 13.775, "end": 14.275, "rate": 0.55, "at": 0.03, "fade": 0.3}, {"take": "startled/stable-49124", "start": 0.0, "end": 0.6, "rate": 0.6, "highpass": 200, "gain": 16, "fade": 0.4}],
+      "c": [{"take": "startled/moss-46700", "start": 22.048, "end": 22.548, "rate": 0.55, "at": 0.03, "fade": 0.3}, {"take": "startled/stable-49120", "start": 0.0, "end": 0.6, "rate": 0.6, "highpass": 200, "gain": 16, "fade": 0.4}]
+    },
+    "growl": {
+      "a": [{"take": "growl/moss-46100", "start": 0.1, "end": 2.1, "rate": 1.0, "gain": 0, "rise": 0.1, "fade": 0.6}, {"take": "call/moss-46010", "start": 19.2, "end": 21.2, "rate": 1.0, "gain": -9, "rise": 0.2, "fade": 0.6}],
+      "b": [{"take": "growl/moss-46100", "start": 13.6, "end": 15.7, "rate": 1.0, "gain": 0, "rise": 0.15, "fade": 0.6}, {"take": "call/moss-46010", "start": 9.5, "end": 11.6, "rate": 1.0, "gain": -4, "rise": 0.2, "fade": 0.6}],
+      "c": [{"take": "growl/moss-46100", "start": 26.6, "end": 28.65, "rate": 1.0, "gain": 0, "rise": 0.15, "fade": 0.6}, {"take": "call/moss-46010", "start": 25.0, "end": 27.05, "rate": 1.0, "gain": -4, "rise": 0.2, "fade": 0.6}]
+    },
+    "attack": {
+      "a": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.3, "rate": 0.7, "fade": 0.12}, {"take": "attack/moss-46500", "start": 15.299, "end": 15.52, "rate": 0.9, "at": 0.0, "gain": -8, "fade": 0.12}],
+      "b": [{"take": "attack/stable-49205", "start": 0.03, "end": 0.3, "rate": 0.66, "fade": 0.12}, {"take": "call/moss-46000", "start": 0.596, "end": 0.82, "rate": 0.62, "at": 0.0, "gain": -8, "fade": 0.15}],
+      "c": [{"take": "attack/stable-49207", "start": 0.03, "end": 0.3, "rate": 0.72, "fade": 0.12}, {"take": "startled/moss-46700", "start": 28.941, "end": 29.181, "rate": 0.7, "at": 0.0, "gain": -8, "fade": 0.15}],
+      "d": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.3, "rate": 0.62, "fade": 0.12}, {"take": "attack/moss-46510", "start": 3.348, "end": 3.43, "rate": 0.5, "at": 0.0, "gain": -6, "fade": 0.15}],
+      "e": [{"take": "attack/stable-49207", "start": 0.03, "end": 0.3, "rate": 0.6, "fade": 0.12}, {"take": "attack/moss-46510", "start": 9.585, "end": 9.67, "rate": 0.5, "at": 0.0, "gain": -6, "fade": 0.15}]
+    },
+    "death": {
+      "a": [{"take": "hurt/moss-46600", "start": 16.291, "end": 16.85, "rate": 0.6, "at": 0.03, "fade": 0.25}, {"take": "chase/moss-46900", "start": 2.15, "end": 2.75, "rate": 0.42, "at": 0.7, "gain": -3, "rise": 0.2, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 8.3, "end": 9.4, "rate": 0.85, "at": 1.35, "gain": -6, "rise": 0.3, "fade": 0.6}, {"take": "death/moss-46810", "start": 1.2, "end": 1.85, "rate": 0.5, "at": 1.45, "gain": 7, "rise": 0.3, "fade": 0.7}],
+      "b": [{"take": "hurt/moss-46600", "start": 1.369, "end": 1.9, "rate": 0.62, "at": 0.03, "fade": 0.25}, {"take": "chase/moss-46900", "start": 27.3, "end": 27.9, "rate": 0.42, "at": 0.68, "gain": -3, "rise": 0.2, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 16.3, "end": 17.4, "rate": 0.85, "at": 1.35, "gain": -6, "rise": 0.3, "fade": 0.6}, {"take": "death/moss-46810", "start": 9.0, "end": 9.65, "rate": 0.5, "at": 1.45, "gain": 7, "rise": 0.3, "fade": 0.7}]
+    },
+    "torpor_in": {
+      "a": [{"take": "torpor_in/moss-47200", "start": 6.86, "end": 8.75, "rate": 0.88, "at": 0.03, "fade": 0.8}],
+      "b": [{"take": "torpor_in/moss-47200", "start": 23.66, "end": 25.6, "rate": 0.88, "at": 0.03, "fade": 0.8}]
+    },
+    "idle_tilt": {
+      "a": [{"take": "idle_tilt/moss-46330", "start": 3.11, "end": 3.85, "rate": 0.65, "at": 0.03, "rise": 0.04, "fade": 0.3}, {"take": "idle_sentry/moss-46200", "start": 10.6, "end": 11.75, "highpass": 90, "gain": -31, "rise": 0.2, "fade": 0.4}],
+      "b": [{"take": "idle_tilt/moss-46330", "start": 15.25, "end": 16.0, "rate": 0.65, "at": 0.03, "rise": 0.08, "fade": 0.3}, {"take": "idle_sentry/moss-46200", "start": 13.0, "end": 14.15, "highpass": 90, "gain": -24, "rise": 0.2, "fade": 0.4}],
+      "c": [{"take": "idle_tilt/moss-46330", "start": 4.15, "end": 4.85, "rate": 0.65, "at": 0.03, "rise": 0.08, "fade": 0.3}, {"take": "idle_sentry/moss-46200", "start": 22.0, "end": 23.1, "highpass": 90, "gain": -22, "rise": 0.2, "fade": 0.4}]
+    },
+    "idle_scent": {
+      "a": [{"take": "idle_scent/moss-46400", "start": 8.9, "end": 9.087, "rate": 0.85, "fade": 0.12, "rise": 0.06}, {"take": "idle_scent/moss-46400", "start": 9.5, "end": 9.687, "rate": 0.85, "at": 0.38, "gain": -1, "fade": 0.12, "rise": 0.06}, {"take": "idle_scent/moss-46400", "start": 14.75, "end": 15.217, "rate": 0.85, "at": 0.85, "rise": 0.06, "fade": 0.25}],
+      "b": [{"take": "idle_scent/moss-46400", "start": 0.5, "end": 0.687, "rate": 0.85, "fade": 0.12, "rise": 0.06}, {"take": "idle_scent/moss-46400", "start": 23.6, "end": 24.11, "rate": 0.85, "at": 0.45, "rise": 0.06, "fade": 0.25}]
+    },
+    "idle_sentry": {
+      "a": [{"take": "idle_sentry/moss-46200", "start": 10.5, "end": 12.3, "highpass": 90, "rise": 0.3, "fade": 0.6}, {"take": "snore/moss-47100", "start": 15.35, "end": 17.1, "at": 0.05, "gain": 14, "rise": 0.3, "fade": 0.5}, {"take": "growl/moss-46100", "start": 0.25, "end": 2.0, "rate": 1.0, "gain": -13, "rise": 0.4, "fade": 0.7}],
+      "b": [{"take": "idle_sentry/moss-46200", "start": 21.5, "end": 23.4, "highpass": 90, "rise": 0.3, "fade": 0.6}, {"take": "snore/moss-47100", "start": 20.95, "end": 22.8, "at": 0.05, "gain": 14, "rise": 0.3, "fade": 0.5}, {"take": "growl/moss-46100", "start": 27.3, "end": 29.15, "rate": 1.0, "gain": -12, "rise": 0.4, "fade": 0.7}]
+    },
+    "torpor_out": {
+      "a": [{"take": "idle_scent/moss-46400", "start": 23.4, "end": 24.505, "rate": 0.85, "at": 0.03, "rise": 0.15, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 14.0, "end": 15.2, "rate": 0.88, "at": 0.2, "gain": -10, "rise": 0.2, "fade": 0.6}],
+      "b": [{"take": "idle_scent/moss-46400", "start": 0.2, "end": 1.305, "rate": 0.85, "at": 0.03, "rise": 0.15, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 24.0, "end": 25.2, "rate": 0.88, "at": 0.2, "gain": -10, "rise": 0.2, "fade": 0.6}]
+    },
+    "pounce": {
+      "a": [{"take": "pounce/moss-47000", "start": 20.761, "end": 21.111, "rate": 0.75, "at": 0.02, "fade": 0.2}, {"take": "growl/moss-46100", "start": 0.15, "end": 0.6, "rate": 1.0, "gain": -4, "at": 0.02, "rise": 0.05, "fade": 0.25}],
+      "b": [{"take": "pounce/moss-47000", "start": 14.647, "end": 14.997, "rate": 0.75, "at": 0.02, "fade": 0.2}, {"take": "growl/moss-46100", "start": 13.7, "end": 14.15, "rate": 1.0, "gain": -8, "at": 0.02, "rise": 0.05, "fade": 0.25}],
+      "c": [{"take": "pounce/moss-47000", "start": 9.67, "end": 10.02, "rate": 0.78, "at": 0.02, "fade": 0.2}, {"take": "growl/moss-46100", "start": 26.7, "end": 27.15, "rate": 1.0, "gain": -10, "at": 0.02, "rise": 0.05, "fade": 0.25}]
+    },
+    "chase": {
+      "a": [{"take": "pounce/moss-47000", "start": 4.544, "end": 4.844, "rate": 0.8, "at": 0.02, "fade": 0.18}, {"take": "growl/moss-46100", "start": 1.3, "end": 1.72, "rate": 1.0, "gain": -13, "at": 0.02, "rise": 0.05, "fade": 0.25}],
+      "b": [{"take": "pounce/moss-47000", "start": 27.987, "end": 28.287, "rate": 0.8, "at": 0.02, "fade": 0.18}, {"take": "growl/moss-46100", "start": 14.2, "end": 14.62, "rate": 1.0, "gain": -13, "at": 0.02, "rise": 0.05, "fade": 0.25}],
+      "c": [{"take": "idle_scent/moss-46400", "start": 1.0, "end": 1.17, "rate": 0.85, "fade": 0.1, "rise": 0.06}, {"take": "idle_scent/moss-46400", "start": 14.4, "end": 14.587, "rate": 0.85, "at": 0.3, "fade": 0.12, "rise": 0.06}],
+      "d": [{"take": "hurt/moss-46600", "start": 27.6, "end": 27.82, "rate": 0.7, "at": 0.02, "fade": 0.15}, {"take": "growl/moss-46100", "start": 27.0, "end": 27.4, "rate": 1.0, "gain": -12, "at": 0.02, "rise": 0.05, "fade": 0.25}]
+    }
+  }
+}
