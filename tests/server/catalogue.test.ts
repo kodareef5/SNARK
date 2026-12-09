@@ -121,7 +121,8 @@ test("the core pack's definitions fall into the classes, each passing its row", 
   const brought: Record<string, number> = {};
   for (const d of CREATURES) brought[classOf(d)] = (brought[classOf(d)] ?? 0) + 1;
   expect(Object.keys(brought).filter((c) => !["species/creature", "prop/egg", "item/egg", "item/saddle", "item/ammo", "engram"].includes(c))).toEqual([]);
-  const files = readdirSync(join(import.meta.dir, "../../content/creatures")).filter((f) => f !== "index.ts");
+  // A file named `<species>-<part>.ts` is a part of that species' own file (rex-sword.ts: the Rex's sword clips' ticks).
+  const files = readdirSync(join(import.meta.dir, "../../content/creatures")).filter((f) => f !== "index.ts" && !f.includes("-"));
   expect(brought["species/creature"], "every file in content/creatures has one species and is listed in index.ts").toBe(files.length);
   expect(CORE_CONTENT.flatMap(defFaults)).toEqual([]);
   expect(compileContent(CORE_CONTENT).errors).toEqual([]);
