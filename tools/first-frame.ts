@@ -240,7 +240,7 @@ if (import.meta.main) {
   const row = (m: ModuleWeight): string => `  ${m.file.padEnd(48)} ${kb(m.bytes).padStart(10)} ${kb(m.raw).padStart(10)}`;
   if (leaves.length > 0) {
     const gone = new Set(leavesWith(leaves)), rows = modules.filter((m) => gone.has(m.file));
-    console.log(`With ${leaves.join(", ")}, ${gone.size} modules would leave the first frame, about ${kb(rows.reduce((n, m) => n + m.bytes, 0))} (estimated Brotli, minified):`);
+    console.log(`With ${leaves.join(", ")}, ${gone.size} module${gone.size === 1 ? "" : "s"} would leave the first frame, about ${kb(rows.reduce((n, m) => n + m.bytes, 0))} (estimated Brotli, minified):`);
     for (const m of rows) console.log(row(m));
   } else if (w) console.log(firstFrameLines(w, most).join("\n"));
   else {

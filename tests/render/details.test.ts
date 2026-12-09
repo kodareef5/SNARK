@@ -187,18 +187,27 @@ function play(tier: string, birds: number, set: (s: AnimState, t: number, k: num
   return { details, p, most, fill, draws, cut };
 }
 
-artTest("details made before their code make and draw nothing, name effects the same, and are whole on the frame after it comes", () => {
-  const whole = new Details(reg, pack.header.details, pack.palette, animOf);
+/** Runs `gap` as before the details' code has come. */
+function before<T>(gap: () => T): T {
   const code = DETAILS_CODE.late;
   DETAILS_CODE.late = null;
-  const details = new Details(reg, pack.header.details, pack.palette, animOf);
+  try {
+    return gap();
+  } finally {
+    DETAILS_CODE.late = code;
+  }
+}
+
+artTest("details made before their code make and draw nothing, name effects the same, and are whole on the frame after it comes", () => {
+  const whole = new Details(reg, pack.header.details, pack.palette, animOf);
+  const details = before(() => new Details(reg, pack.header.details, pack.palette, animOf));
   const p = new FramePacket(), cam = new Camera(), y = hf.heightAt(X, Z);
   [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [X, y + 1.7, Z - 6, 0, -0.25];
   cam.update();
   p.tier = tierOf("medium");
   const frame = (d: Details, ms: number): number => d.frame(p, cam, null, [], [], null, hf, p.tier, ms);
   const sparks = details.effectOf("core:details/blast_sparks");
-  try {
+  before(() => {
     p.detailCount = p.detailOwn = 5;
     expect([frame(details, 0), p.detailCount, p.detailOwn, p.detailFill, details.pool !== undefined]).toEqual([0, 0, 0, 0, false]);
     details.clash(X, y + 1, Z, 1);
@@ -207,9 +216,7 @@ artTest("details made before their code make and draw nothing, name effects the 
     // An effect has the number it will have, so a caller that looked one up early is right later.
     const ids = (d: Details): (string | undefined)[] => Array.from({ length: 64 }, (_, i) => d.effectAt(i)?.id);
     expect([sparks >= 0, ids(details)]).toEqual([true, ids(whole)]);
-  } finally {
-    DETAILS_CODE.late = code;
-  }
+  });
   // The same object is the whole class from its next frame: what is thrown then is what one made whole throws.
   const made = [details, whole].map((d) => {
     frame(d, 32);
@@ -222,10 +229,7 @@ artTest("details made before their code make and draw nothing, name effects the 
 });
 
 artTest("a plunge found before the details' code came is not splashed when it comes, and the next one is", () => {
-  const code = DETAILS_CODE.late;
-  DETAILS_CODE.late = null;
-  const details = new Details(reg, pack.header.details, pack.palette, animOf), ring = new WaterHitRing();
-  DETAILS_CODE.late = code;
+  const details = before(() => new Details(reg, pack.header.details, pack.palette, animOf)), ring = new WaterHitRing();
   details.hits = ring;
   let [x, z] = [172, 250];
   for (let zz = 256; zz < 300; zz++) for (let xx = 140; xx < 200; xx++) if (hf.heightAt(xx, zz) < hf.waterAt(xx, zz) - 0.6 && hf.heightAt(xx + 3, zz) > hf.waterAt(xx + 3, zz)) [x, z] = [xx, zz - 6];
