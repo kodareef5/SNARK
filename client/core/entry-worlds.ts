@@ -24,13 +24,13 @@ export const worldKey = (w: MapRow): string => (w.cluster ? originOf(w.address) 
 
 const open = (m: MapRow): boolean => m.online !== false && (m.max === 0 || m.players < m.max);
 
-/** One row per world, in the rows' order. A world of one map is that map's own row; a larger one sums its maps and lists them. */
+/** One row per world, in the rows' order. A world of one map is that map's row, named as its world; a larger one sums its maps and lists them. */
 export function groupWorlds<W extends MapRow>(rows: readonly W[]): (W & { maps?: W[] })[] {
   const groups = new Map<string, W[]>();
   for (const w of rows) groups.set(worldKey(w), [...(groups.get(worldKey(w)) ?? []), w]);
   return [...groups.values()].map((maps) => {
     const first = maps[0]!;
-    if (maps.length === 1) return first;
+    if (maps.length === 1) return first.cluster && first.world ? { ...first, name: first.world } : first;
     const sum = (n: (m: W) => number) => maps.reduce((t, m) => t + n(m), 0);
     return {
       ...first,

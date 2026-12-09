@@ -200,7 +200,8 @@ test("one cluster's maps make one world card, and a lone map stays its own row",
   expect(worlds[0]).toMatchObject({ address: miami.address, name: "Fifty", players: 3, max: 20, signin: { method: "discord" } });
   expect(worlds[0]!.maps!.map((m) => m.map)).toEqual(["Miami", "Las Vegas"]);
   expect(worlds[1]).toBe(lone);
-  expect(worlds[2]).toBe(far);
+  // A cluster with one map up is still named as its world.
+  expect(worlds[2]).toMatchObject({ address: far.address, name: "Fifty", map: "Las Vegas" });
   expect(groupWorlds([{ ...miami, max: 0 }, vegas])[0]!.max).toBe(0);
 });
 
