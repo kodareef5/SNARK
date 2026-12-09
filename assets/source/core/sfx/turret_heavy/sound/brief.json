@@ -1,0 +1,80 @@
+{
+  "asset": "core/sfx/turret_heavy",
+  "about": "The heavy auto turret: a big gun on a powered mount firing four rounds a shot; and several firing past the three nearest the ear, heard as one loop.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. fire plays the weapon family's rifle and battery the same take looped faster until these have takes. A shot is a fast burst of four rounds, so fire is a voice slot, whose rounds merge into one event.",
+  "slots": {
+    "fire": {
+      "kind": "voice",
+      "range": 260,
+      "level": -8,
+      "vary": 0.4,
+      "want": "a heavy mounted gun's fast burst of four rounds",
+      "prompts": [
+        {
+          "id": "w1-63300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63300,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate short bursts with a second and a half of silence between them: a heavy machine gun on a steel mount fires four rounds in a fast burst, deep booming cracks and the heavy clank of its action. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy mounted machine gun fires a fast burst of four rounds, deep booming cracks and a heavy clank of its action, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63320,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "battery": {
+      "kind": "impact",
+      "range": 260,
+      "level": -10,
+      "vary": 0.0,
+      "want": "several heavy turrets firing together, heard as one",
+      "prompts": [
+        {
+          "id": "w1-63400",
+          "models": [
+            "moss"
+          ],
+          "seed": 63400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Several heavy machine guns firing together a short way off: a continuous deep pounding roar of overlapping heavy shots, unbroken and steady, no explosions, no pauses. Dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-63420",
+          "models": [
+            "moss"
+          ],
+          "seed": 63420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Sustained heavy automatic gunfire from a line of mounted guns: a dense thudding rumble of shots, unchanging, no explosions, no pauses. Dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    }
+  }
+}

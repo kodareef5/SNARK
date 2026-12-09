@@ -3,7 +3,7 @@
   "review": "../ref/sound",
   "about": "Explosions by size and kind, far and under water, fuses, rockets, debris after, the shockwave and the ringing ears.",
   "bits": 16,
-  "notes": "v4 library (2026-11-15 night): many takes of many sounds, picked by measure and kept for the team to choose from, trim and wire. Nothing in the catalogue asks for these yet unless it says so.",
+  "notes": "v4 library (2026-11-15 night): many takes of many sounds, picked by measure and kept for the team to choose from, trim and wire. Nothing in the catalogue asks for these yet unless it says so. Round w1 (2026-12-09): rocket/fly, a motor in flight, which plays the supply capsule's jet at 1.3 of its rate until it has a take (the cue already falls to core:explosion/rocket/fly first); and energy, a Tek bolt's blast (cue burst/energy), which plays the plasma rifle's crack at 0.6 of its rate until it has takes. Energy is a voice slot so its whump, sizzle and ring stay one event.",
   "slots": {
     "small": {
       "kind": "impact",
@@ -312,6 +312,100 @@
       ],
       "whole": true,
       "space": "ear"
+    },
+    "rocket/fly": {
+      "kind": "impact",
+      "range": 150,
+      "level": -12,
+      "vary": 0.0,
+      "want": "a rocket motor in flight: a harsh roaring hiss",
+      "prompts": [
+        {
+          "id": "w1-63600",
+          "models": [
+            "moss"
+          ],
+          "seed": 63600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small rocket motor burning steadily in flight: a harsh continuous roaring hiss with a coarse crackle of solid fuel, steady thrust, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-63620",
+          "models": [
+            "moss"
+          ],
+          "seed": 63620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "The steady tearing roar of a solid-fuel motor: a rough sputtering hiss over a hollow rumble, constant and unchanging, no whistle, no explosion, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-63640",
+          "models": [
+            "moss"
+          ],
+          "seed": 63640,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A large firework rocket motor burning continuously: a dense fizzing roar with fine crackles, steady, no bang, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "energy": {
+      "kind": "voice",
+      "range": 200,
+      "level": -10,
+      "vary": 0.3,
+      "want": "an energy bolt's blast: a deep electric whump with a crackling sizzle and a crystalline ring",
+      "prompts": [
+        {
+          "id": "w1-63700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63700,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate blasts with a second of silence between them: a bolt of plasma bursts against the ground, a deep electric whump, a crackling sizzle of discharge and a short crystalline ring. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a plasma bolt bursts against the ground: a deep electric whump, a crackling sizzle of discharge and a short crystalline ring, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63720,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63740",
+          "models": [
+            "moss"
+          ],
+          "seed": 63740,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a high-voltage arc flashes over with a violent crack and a thick buzzing roar that cuts off. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
     }
   }
 }

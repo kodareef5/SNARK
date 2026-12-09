@@ -1,0 +1,59 @@
+{
+  "asset": "core/sfx/turret_tek",
+  "about": "The Tek turret: a crystal lens on a powered mount that gathers a glow and fires an energy bolt.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. bolt plays the plasma rifle's crack at 0.8 of its rate until it has takes; a Tek turret is never in the battery loop. Crack and ring must merge into one event: a voice slot.",
+  "slots": {
+    "bolt": {
+      "kind": "voice",
+      "range": 200,
+      "level": -10,
+      "vary": 0.3,
+      "want": "a Tek turret's energy bolt leaving: a crystalline crack and a bright electric snap",
+      "prompts": [
+        {
+          "id": "w1-63500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a crystal energy cannon fires one bolt of plasma, a sharp crystalline crack with a bright electric snap and a short descending zing. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a crystal energy cannon fires one plasma bolt, a sharp crystalline crack, a bright electric snap and a short descending zing, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a heavy energy weapon discharges one bolt, a deep electric thump with a ringing glassy whine. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy energy weapon discharges one bolt, a deep electric thump with a ringing glassy whine, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63540",
+          "models": [
+            "moss"
+          ],
+          "seed": 63540,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate blasts with pauses between them: a capacitor bank releases through a crystal lens with a sizzling zap and a fast rising whine cut short by a snap. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    }
+  }
+}

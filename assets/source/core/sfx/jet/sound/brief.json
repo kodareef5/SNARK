@@ -1,0 +1,353 @@
+{
+  "asset": "core/sfx/jet",
+  "about": "The XF-51 jet: its turbine at idle, low, middle and full power, its start and shutdown, the cockpit in flight, a pass overhead, its gear and its touchdown.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). The jet is of the plane family by its words (shared/sound/cues.ts VEHICLE_FAMILIES), so it plays the propeller plane's takes now. This folder is its own (core:jet), found first, so no family row is needed. client/core/sound/vehicles.ts fades the four engine layers across by engine speed up to full military thrust (JET_FULL), where engine/high is whole; nothing marks the afterburner yet. It plays engine/start and engine/stop and the cockpit from inside (vehicle/cabin, found as cabin); flyby, gear and touchdown wait for the client to fire them. Layers and the cabin are long steady beds cut to loop; start, stop and the pass are one event each, kept whole.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 150,
+      "level": -16,
+      "vary": 0.0,
+      "want": "the turbine idling",
+      "prompts": [
+        {
+          "id": "w1-65400",
+          "models": [
+            "moss"
+          ],
+          "seed": 65400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A jet fighter's turbine engine idling on the ground: a steady high whine of the spinning compressor over a soft low rumble of exhaust, constant pitch, no change, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65420",
+          "models": [
+            "moss"
+          ],
+          "seed": 65420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A small turbojet engine running at idle: a smooth even whistling whine with a breathy hiss and a low hum, unchanging, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 300,
+      "level": -14,
+      "vary": 0.0,
+      "want": "the turbine at low power",
+      "prompts": [
+        {
+          "id": "w1-65500",
+          "models": [
+            "moss"
+          ],
+          "seed": 65500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A jet aircraft's turbine at low power while taxiing: a loud steady whine with a rushing roar of exhaust beneath, constant pitch, no change, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65520",
+          "models": [
+            "moss"
+          ],
+          "seed": 65520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A turbine engine at low thrust: an even howling whine over a deep steady rumble of hot air, unchanging, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 450,
+      "level": -12,
+      "vary": 0.0,
+      "want": "the turbine at cruise power",
+      "prompts": [
+        {
+          "id": "w1-65600",
+          "models": [
+            "moss"
+          ],
+          "seed": 65600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A jet fighter's engine at cruise power: a powerful steady roar of exhaust with a high turbine whine riding on top, constant, no change, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65620",
+          "models": [
+            "moss"
+          ],
+          "seed": 65620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A turbojet running at medium thrust: a dense rushing roar with a ripping edge and a steady metallic whine, unchanging, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 600,
+      "level": -8,
+      "vary": 0.0,
+      "want": "the turbine at full military power",
+      "prompts": [
+        {
+          "id": "w1-65700",
+          "models": [
+            "moss"
+          ],
+          "seed": 65700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A jet fighter's engine at full military power: a thunderous continuous roar of exhaust with a harsh crackle and a deep rumble, constant thrust, no change, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65720",
+          "models": [
+            "moss"
+          ],
+          "seed": 65720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A jet engine at full thrust on a test stand: a massive steady tearing roar with low rumbling buffeting and a high piercing edge, unchanging, no pauses. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 150,
+      "level": -14,
+      "vary": 0.0,
+      "want": "the turbine spooling up and lighting",
+      "prompts": [
+        {
+          "id": "w1-65800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 10,
+          "text": "A jet fighter's engine is started: an electric starter whirs, the turbine spools up with a rising whine, the fuel lights with a soft whoomp and it settles into a steady idle whine, one start. Recorded from just outside, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a jet engine starts: a rising turbine whine spooling up, a soft whoomp as it lights, settling to a steady idle whine, close, dry, no music, no voices",
+          "seconds_stable": 8,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-65820",
+          "models": [
+            "moss"
+          ],
+          "seed": 65820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 10,
+          "text": "A small turbojet engine winds up from silence: a whistling whine climbing steadily in pitch over several seconds with a rumble of ignition joining in, then holding steady, one time. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "whole": true
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 150,
+      "level": -14,
+      "vary": 0.0,
+      "want": "the turbine shut down and winding down",
+      "prompts": [
+        {
+          "id": "w1-65900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 10,
+          "text": "A jet fighter's engine is shut down: the roar cuts out and the turbine whine falls slowly in pitch and fades to silence, one shutdown. Recorded from just outside, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a jet engine shuts down: the roar cuts out and the turbine whine falls slowly in pitch and fades to silence, close, dry, no music, no voices",
+          "seconds_stable": 6,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-65920",
+          "models": [
+            "moss"
+          ],
+          "seed": 65920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 10,
+          "text": "A turbine engine spins down: a high whistling whine sliding down in pitch with a soft rattle as it slows to a stop, one time. Recorded from just outside, dry, no music, no voices, quiet background."
+        }
+      ],
+      "whole": true
+    },
+    "cabin": {
+      "kind": "impact",
+      "range": 1,
+      "level": -22,
+      "vary": 0.0,
+      "want": "the cockpit in flight",
+      "prompts": [
+        {
+          "id": "w1-66000",
+          "models": [
+            "moss"
+          ],
+          "seed": 66000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Inside the sealed cockpit of a jet fighter in flight: a dense steady rumble of the engine behind and a smooth rush of air over the canopy, muffled, constant, no change, no pauses. Close-miked, dry, no music, no voices."
+        },
+        {
+          "id": "w1-66020",
+          "models": [
+            "moss"
+          ],
+          "seed": 66020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Inside a small jet aircraft at cruise: a low even roar and a soft high turbine whine through the hull, steady and unchanging, no pauses. Close-miked, dry, no music, no voices."
+        }
+      ],
+      "loop": true,
+      "space": "ear"
+    },
+    "flyby": {
+      "kind": "impact",
+      "range": 900,
+      "level": -8,
+      "vary": 0.0,
+      "want": "a jet passing fast and low",
+      "prompts": [
+        {
+          "id": "w1-66100",
+          "models": [
+            "moss"
+          ],
+          "seed": 66100,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 10,
+          "text": "A jet fighter flies fast and low overhead: a rising roar, a tearing blast as it passes with a sharp drop in pitch, then a rumble fading into the distance, one pass. Recorded outdoors from the ground, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66120,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 10,
+          "text": "A military jet streaks past at low height: a growing whine, a thunderous ripping roar overhead and a long fading rumble, one time. Recorded outdoors from the ground, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a military jet streaks past low overhead: a growing whine, a thunderous ripping roar and a long fading rumble, close, dry, no music, no voices",
+          "seconds_stable": 8,
+          "takes_stable-pt": 12
+        }
+      ],
+      "whole": true
+    },
+    "gear": {
+      "kind": "voice",
+      "range": 40,
+      "level": -18,
+      "vary": 0.3,
+      "want": "the landing gear lowering and locking",
+      "prompts": [
+        {
+          "id": "w1-66200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66200,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with two seconds of silence between them: a jet's landing gear lowers with a hydraulic whine and locks with a heavy metal clunk, about two seconds. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a jet's landing gear lowers with a hydraulic whine and locks with a heavy metal clunk, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-66220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66220,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: heavy hydraulic struts extend with a rising servo hum, a rattle and a solid lock. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, heavy hydraulic struts extend with a rising servo hum, a rattle and a solid lock, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "touchdown": {
+      "kind": "impact",
+      "range": 120,
+      "level": -12,
+      "vary": 0.3,
+      "want": "the wheels touching the runway at speed",
+      "prompts": [
+        {
+          "id": "w1-66300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66300,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate touchdowns with a second and a half of silence between them: a fast jet's wheels hit the runway, a sharp double tyre screech and a heavy thump. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a fast jet's wheels hit the runway: a sharp tyre screech and a heavy thump, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-66320",
+          "models": [
+            "moss"
+          ],
+          "seed": 66320,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with pauses between them: heavy landing gear slams onto concrete with a hard rubber chirp and a deep jolt. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 4
+    }
+  }
+}

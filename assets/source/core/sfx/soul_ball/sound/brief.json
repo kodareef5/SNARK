@@ -1,0 +1,124 @@
+{
+  "asset": "core/sfx/soul_ball",
+  "about": "The soul ball, a small Tek capsule: the throw, and its pop as it opens to keep or loose a tame, heard again at half the level as it snaps shut.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). ball/keep and ball/loose play the tech family's shimmer and pulse until keep and loose have takes (cues.ts falls to core:soul_ball/keep and core:soul_ball/loose first). The throw is the empty ball's swing (hold tool), found as {owner}/swing before the weapon family's tool swing; the full ball (core:soul_ball_full) is another owner and keeps the tool swing. The same take sounds at the pop and, at half the level, at the shut, so each is a short pop under a second. Pop, crackle and shimmer must merge into one event: voice slots.",
+  "slots": {
+    "keep": {
+      "kind": "voice",
+      "range": 40,
+      "level": -12,
+      "vary": 0.3,
+      "want": "a soul ball pops open to keep a tame: a bright pop and a glassy shimmer drawing inward",
+      "prompts": [
+        {
+          "id": "w1-62800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62800,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a small metal capsule pops open with a bright snap, a flash of electric crackle and a short glassy shimmer that sweeps inward and stops, under a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small metal capsule pops open with a bright snap, an electric crackle and a short glassy shimmer sweeping inward, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62820,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a sealed sphere unlatches with a crisp click and pop, then a quick rising whoosh of energy being drawn in. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sealed sphere unlatches with a crisp click and pop, then a quick rising whoosh of energy drawn in, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "loose": {
+      "kind": "voice",
+      "range": 40,
+      "level": -12,
+      "vary": 0.3,
+      "want": "a soul ball pops open to loose a tame: a bright pop and an outward bloom of energy",
+      "prompts": [
+        {
+          "id": "w1-62900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62900,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a small metal capsule bursts open with a bright pop and an outward bloom of crackling energy, a soft falling shimmer, under a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small metal capsule bursts open with a bright pop and an outward bloom of crackling energy, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62920,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a sphere snaps open and releases a puff of energy, a crisp pop, a soft deep whoomp and a sparkle fading out. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sphere snaps open and releases a puff of energy, a crisp pop, a soft deep whoomp and a fading sparkle, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "swing": {
+      "kind": "impact",
+      "range": 20,
+      "level": -20,
+      "vary": 0.6,
+      "want": "the ball thrown: a quick swish of the arm and the ball whirring away",
+      "prompts": [
+        {
+          "id": "w1-63000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63000,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Five separate throws with a second of silence between them: a person throws a small hard ball overhand, a quick light swish of the arm through the air and a faint whir of the ball spinning away. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small ball thrown hard, a sharp bright airy swish over a soft rush of wind, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63020",
+          "models": [
+            "moss"
+          ],
+          "seed": 63020,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Six separate quick swishes with pauses between them: an arm whips through the air throwing something small, a short airy whoosh with a faint high whistle. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    }
+  }
+}

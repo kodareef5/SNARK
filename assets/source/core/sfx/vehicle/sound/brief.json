@@ -2,7 +2,7 @@
   "asset": "core/sfx/vehicle",
   "review": "../ref/sound",
   "about": "Wheeled vehicles: engine layers by revs (looped, crossfaded and pitched by rpm), starting, stopping, shifting, tyres by surface, brakes, horn, doors, crashes. Every vehicle without its own sounds falls back here.",
-  "notes": "v2. Engine and roll layers are 20 s beds cut to loop; a car's own engine goes in its own folder.",
+  "notes": "v2. Engine and roll layers are 20 s beds cut to loop; a car's own engine goes in its own folder. Round w1 (2026-12-09): tyre skids on dirt, grass, mud and sand, which play the asphalt squeal now. The cue loops while the wheels slip, so these ask for one long steady slide and are cut to loop, where asphalt and gravel were short slides joined by hand. No ground class maps to grass yet (client/core/sound/vehicles.ts ROADS), so its skid waits.",
   "slots": {
     "engine/idle": {
       "kind": "impact",
@@ -597,6 +597,134 @@
       ],
       "loop": true,
       "space": "ear"
+    },
+    "tire/skid/dirt": {
+      "kind": "impact",
+      "range": 50,
+      "level": -18,
+      "vary": 0.0,
+      "want": "tyres sliding on dirt",
+      "prompts": [
+        {
+          "id": "w1-66400",
+          "models": [
+            "moss"
+          ],
+          "seed": 66400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car slides sideways across packed dirt in a long steady drift: a continuous gritty scraping crunch of tyres and a hiss of sprayed grit, constant, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66420",
+          "models": [
+            "moss"
+          ],
+          "seed": 66420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Tyres skid steadily over a dusty dirt road: a dry rough grinding rush with spattering pebbles, unchanging, no squeal, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "tire/skid/grass": {
+      "kind": "impact",
+      "range": 40,
+      "level": -22,
+      "vary": 0.0,
+      "want": "tyres sliding on grass",
+      "prompts": [
+        {
+          "id": "w1-66500",
+          "models": [
+            "moss"
+          ],
+          "seed": 66500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car's tyres slide across a damp grass field in a steady skid: a continuous soft tearing swish of turf and a damp rubbing squeak, constant, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66520",
+          "models": [
+            "moss"
+          ],
+          "seed": 66520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Wheels slipping over a lawn: a steady muffled ripping of grass and soft earth with a rubbery drag, unchanging, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "tire/skid/mud": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.0,
+      "want": "tyres sliding in mud",
+      "prompts": [
+        {
+          "id": "w1-66600",
+          "models": [
+            "moss"
+          ],
+          "seed": 66600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car's tyres spin and slide through deep wet mud: a continuous thick squelching slosh with sprays of wet muck, steady, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66620",
+          "models": [
+            "moss"
+          ],
+          "seed": 66620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Tyres skidding in sticky mud: a steady sloppy sucking churn and splatter, unchanging, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "tire/skid/sand": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.0,
+      "want": "tyres sliding on sand",
+      "prompts": [
+        {
+          "id": "w1-66700",
+          "models": [
+            "moss"
+          ],
+          "seed": 66700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car slides sideways across loose sand in a steady drift: a continuous soft hissing rush of sand pushed aside by the tyres with a fine gritty spray, constant, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66720",
+          "models": [
+            "moss"
+          ],
+          "seed": 66720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Tyres skidding on a sandy beach: a steady dry shushing slide with a whisper of grains, unchanging, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
     }
   }
 }

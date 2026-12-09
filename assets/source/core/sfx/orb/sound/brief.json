@@ -2,7 +2,7 @@
   "asset": "core/sfx/orb",
   "about": "The orb, the great lit sphere on the Las Vegas map: the hum of its skin of lamps, heard at the nearest point of the sphere.",
   "bits": 16,
-  "notes": "Asked 2026-11-24. No take is made yet, so there is no sounds.json here: the cue orb/hum plays core:tech/sound/obelisk at 0.8 of its rate until this slot has one (shared/sound/cues.ts). The hum should be low, plain mains, with no shimmer and no pulse, so that it does not pass for a Tide Eye or a drop's shaft.",
+  "notes": "Asked 2026-11-24; run-ready 2026-12-09 (round w1): four takes a prompt and two prompts more. No take is made yet, so there is no sounds.json here: the cue orb/hum plays core:tech/sound/obelisk at 0.8 of its rate until this slot has one (shared/sound/cues.ts). The hum should be low, plain mains, with no shimmer and no pulse, so that it does not pass for a Tide Eye, a drop's shaft or a Tek shield's field.",
   "slots": {
     "hum": {
       "kind": "impact",
@@ -17,10 +17,32 @@
             "moss"
           ],
           "seed": 28000,
-          "takes": 2,
-          "takes_moss-pt": 2,
+          "takes": 4,
+          "takes_moss-pt": 4,
           "seconds": 20,
           "text": "A vast wall of electric lamps and their power supplies hums: a low steady mains hum with a faint electrical buzz over it and soft fan air beneath, constant and unchanging. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-28020",
+          "models": [
+            "moss"
+          ],
+          "seed": 28020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Rows of large electric lamps and their transformers hum together: a low even mains hum with a thin electrical buzz and a soft whir of cooling fans, constant and unchanging, no pulse, no shimmer, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-28040",
+          "models": [
+            "moss"
+          ],
+          "seed": 28040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A big outdoor electric display at night: the low steady drone of its power supplies and ballasts with a faint fizz, constant, no change, no pulse, no pauses. Close-miked, dry, no music, no voices, quiet background."
         }
       ],
       "loop": true
