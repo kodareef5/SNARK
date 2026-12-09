@@ -7,7 +7,7 @@ import type { WieldFacet } from "../../../shared/content/creature-combat.ts";
 import type { CreatureGroundActions } from "../../../shared/content/defs.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_RELOAD, ACT_SWING } from "../../../shared/sim/weapon.ts";
-import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN } from "../../../shared/sim/wield.ts";
+import { CUT_JOINED, GUARD_BLOCKED, GUARD_PARRIED, HEIGHT_HIGH, HEIGHT_LOW, LOWER_GUARD, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN } from "../../../shared/sim/wield.ts";
 import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_PANEL, textWidth, type UiFrame } from "../ui/nodes.ts";
@@ -98,7 +98,7 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
     // A new cut: another step, or its ticks begun again. A correction may take a tick or two back.
     if (step !== sw.step || t < sw.ticks - 2) {
       // One that began on the join tick was chained in time, and says so until a press of its own is judged.
-      sw.earned = height !== CUT_JOINED ? NONE : cut.perfect !== undefined && p & POWER_PERFECT ? PERFECT : TIMED;
+      sw.earned = !(height & CUT_JOINED) ? NONE : cut.perfect !== undefined && p & POWER_PERFECT ? PERFECT : TIMED;
       sw.at = -1;
       sw.flags = sw.head = 0;
     }
@@ -139,9 +139,14 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
         sw.word = EARNED[PERFECT]!;
         sw.tone = TONE_GOOD;
       } else if (sweep && !(p & POWER_FULL)) sw.word = "Quick";
-    } else if (act === ACT_HOLD && w.guard) sw.title = "Guard";
-    else if (act === ACT_COOL && RECOVERS[step]) {
-      sw.title = RECOVERS[step]!;
+    } else if (act === ACT_HOLD && w.guard) {
+      // The server says in the height bits what a blow on the guard came to.
+      sw.title = "Guard";
+      sw.word = height === GUARD_PARRIED ? "Parry" : height === GUARD_BLOCKED ? "Blocked" : "";
+      if (height === GUARD_PARRIED) sw.tone = TONE_GOOD;
+    } else if (act === ACT_COOL && RECOVERS[step]) {
+      // Thrown from a guard is a guard broken; thrown from a cut is a blow parried.
+      sw.title = step === RECOVER_THROWN && height === LOWER_GUARD ? "Guard broken" : RECOVERS[step]!;
       sw.value = head / w.recover[step]!.ticks;
     }
   }
