@@ -1274,6 +1274,7 @@ export class Combat {
         st.unpack(past.anim, past.cue);
         if (this.anims[kind]?.aquatic && !st.out && !st.dead && Number.isFinite(past.tilt)) st.pitch = past.tilt;
         st.seed = bodySeed(i);
+        st.ridden = world.ents.driven[i] !== 0;
         // A young creature is its kind's shape scaled down about its position. The ray is scaled up about that
         // point instead, and the hit distance is scaled back.
         const fallen = past.react === REACT_CREATURE_DOWN ? this.downPose(i, Math.floor(tick)) : null;

@@ -5,7 +5,9 @@ import { wieldMovesFaults } from "./kinds/wield-faults.ts";
 
 export function groundActionsOf(d: SpeciesDef): CreatureGroundActions | undefined {
   const secondary = d.bite?.secondary;
-  return d.combat ?? (secondary && { secondary, ai: secondary.rear && { rear: secondary.rear } });
+  const c: CreatureGroundActions | undefined = d.combat ?? (secondary && { secondary, ai: secondary.rear && { rear: secondary.rear } });
+  // A flyer with moves fights by them too: its step is then shared/sim/soar-late.ts.
+  return c && d.fly?.soar ? { ...c, soar: d.fly.soar } : c;
 }
 
 /** A species' wield as the registry keeps it (Registry.wield): its item's content index, and its attacks as ground actions. */
@@ -89,7 +91,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
   };
   const c = groundActionsOf(d);
   if (c) {
-    if (d.class !== "creature" || d.fly || d.vehicle) errors.push(`${d.id}: combat is for a ground creature`);
+    if (d.class !== "creature" || (d.fly && !d.fly.soar) || d.vehicle) errors.push(`${d.id}: combat is for a ground creature`);
     if (c.primary) attack(c.primary);
     else if (d.combat) errors.push(`${d.id}: combat needs a primary attack`);
     if (c.secondary) attack(c.secondary);

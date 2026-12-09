@@ -109,6 +109,8 @@ export function seatOn(anim: CreatureAnim | null, seat: Seat, st: AnimState, tic
   const rig = anim?.rig;
   const socket = seat.socket !== undefined ? rig?.sockets.get(seat.socket) : undefined;
   if (!anim || !rig || !socket) return anchorFrame(seat.anchor, x, y, z, yaw, out);
+  // What is sat on has a rider.
+  st.ridden = true;
   poseCreatureOn(anim, st, tick, world, x, y, z, yaw);
   seatFrame(rig.solved, socket, x, y, z, yaw, out);
 }

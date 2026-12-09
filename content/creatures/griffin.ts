@@ -5,14 +5,31 @@ import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 // stats, speeds, attacks and drops, and Module:TamingTable/creatures for its taming. Metres and seconds. A number with no
 // source there says it was chosen. Its rig and measures are assets/source/core/creatures/griffin/ref/DESIGN.md.
 //
-// This is its first stage: a ground creature an admin spawns and a tribe rides bareback. It has no wild spawn, no
-// saddle and no egg. Its flight and its other attacks come in later stages (planning/workstreams/griffin.md).
+// An admin spawns it and a tribe rides it bareback. It has no wild spawn, no saddle and no egg. It flies and fights by
+// a heavy flyer's moves (shared/sim/soar.ts): planning/workstreams/griffin.md says what was chosen and why.
 
 /** Metres a second on the ground: ARK's walk of 300 units, and its sprint of 750. */
 export const GRIFFIN_WALK = 3;
 export const GRIFFIN_RUN = 7.5;
 /** ARK's Ta for speed: what a tame's speed stat starts above 1. Its tamed sprint is 1,023.75 units. */
 const SPEED_TA = 0.365;
+/** Metres a second in the air: ARK's 750 units, and its sprint of 1,500, wild and tamed. A tame's speed stat makes that 2,047.5. */
+export const GRIFFIN_FLY = 7.5;
+export const GRIFFIN_FLY_SPRINT = 15;
+/**
+ * The travel the kit's root gave its take-off and its alighting, which import.py took off the clips: metres forward and
+ * up at every fourth tick, read from the kit at this size (ref/DESIGN.md).
+ */
+const TAKE_OFF = {
+  every: 4,
+  forward: [0, 0.04, 0.142, 0.282, 0.452, 0.656, 0.888, 1.145, 1.476, 1.884, 2.353, 2.83, 3.303, 3.767, 4.218, 4.657, 5.086, 5.507, 5.922, 6.334, 6.744],
+  up: [0, 0, 0, 0, 0, 0, 0, 0.002, 0.069, 0.221, 0.436, 0.689, 0.94, 1.158, 1.338, 1.482, 1.59, 1.667, 1.72, 1.75, 1.76],
+};
+const ALIGHT = {
+  every: 4,
+  forward: [0, 0.019, 0.071, 0.151, 0.255, 0.376, 0.51, 0.652, 0.796, 0.938, 1.072, 1.192, 1.294, 1.373, 1.423, 1.44, 1.44, 1.44, 1.44, 1.44, 1.44, 1.44],
+  up: [1.6, 1.6, 1.6, 1.573, 1.463, 1.285, 1.061, 0.814, 0.566, 0.339, 0.154, 0.034, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+};
 /** Its plumage's brown, the mean of its base colour picture. */
 const color = nearestColour(defaultPalette(), 154, 102, 69);
 
@@ -34,7 +51,46 @@ export const GRIFFIN: readonly Def[] = [
     stamina: { sprint: 6, regen: 8, jump: 6 },
     // Its peck: 27, every 0.75 s, for 5 stamina. The bite is the kit's middle beak strike over 23 ticks, the beak farthest
     // out on tick 11: its tip is then 2.06 m ahead of the middle of its body and 1.42 m below the eye, 2.5 m from it.
+    // A mind reads its reach from here. Its blows are its combat's.
     fists: 27, bite: { harvest: "carrion", reach: 2.5, ticks: 23, lands: 11, stamina: 5 },
+    combat: {
+      // The beak, ARK's peck, by the look: level it is the bite's clip, which ends 2.05 m up and as far ahead. Looking
+      // above 8 degrees it strikes 3.25 m up and 1.6 m ahead, and below 22 degrees 0.85 m up and 1.9 m ahead. Those two
+      // clips are the kit's at 2.4 times their speed, as the bite's is, so all three land on tick 11.
+      primary: { name: "Beak", clip: "attack", heights: { high: "beak_high", low: "beak_low", above: 8, below: -22, rate: 2.4 },
+        socket: "beak_tip", radius: 0.45, reach: 4.3, damage: 27, type: "melee", ticks: 23, lands: 11, through: 13, stamina: 5 },
+      // Chosen, ARK has one claw swipe with its peck's numbers: a fore foot swept out and across 1.1 m up and 2 m ahead,
+      // left and right in turn. The kit's clip at 1.375 times its speed is 40 ticks, the foot across from 15 to 23.
+      secondary: { name: "Talons", clip: "talon_l", alternateClip: "talon_r", socket: "fore_sole_l", alternateSocket: "fore_sole_r", rate: 1.375,
+        radius: 0.6, reach: 3, damage: 42, type: "melee", ticks: 40, lands: 15, through: 23, stamina: 8, knockback: 2 },
+      // Chosen, ARK has none: a leap of 6 m that rises 0.66 m as the kit's hop did, in the air from tick 15 to 51, both
+      // fore feet coming down on what is there. 25 stamina, and 5 s before the next.
+      pounce: { ticks: 69, leaves: 15, touch: 51, forward: 6, up: 0.66, stamina: 25, cooldown: 150,
+        attack: { name: "Pounce", clip: "pounce", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 0.8, reach: 3.5, damage: 60, type: "melee", ticks: 69, lands: 49, through: 54, stamina: 0, knockback: 4 } },
+    },
+    // Flying costs 0.325 a second, and none comes back for 10 s after it lands (ARK's flyers, ASE 256.0). ARK's page gives
+    // the walking row 6 and the flying row 0.325: the sprint in the air is read as 6, as the Pteranodon's was. A grab is
+    // 60. It has no barrel roll. Chosen, as ARK publishes none: the acceleration and the turn, slow for its size.
+    fly: { speed: GRIFFIN_FLY, sprintMul: GRIFFIN_FLY_SPRINT / GRIFFIN_FLY, accel: 8, turn: 75, stamina: { fly: 0.325, sprint: 6, roll: 0, grab: 60 }, wait: 10,
+      soar: {
+        takeOff: { ticks: 80, lifts: 29, travel: TAKE_OFF },
+        alight: { ticks: 83, touch: 46, travel: ALIGHT, sink: 6 },
+        // Chosen: coasting it loses 1.5 m/s a second and sinks 1.2 m/s, slides sideways at 4 m/s, brakes at 20 m/s a
+        // second, and its path turns 55 degrees a second, slower than it faces, so it banks wide.
+        glide: { slow: 1.5, sink: 1.2 }, strafe: 4, brake: 20, steer: 55,
+        // ARK's dive: "fly in a certain height and sprint down", which gains speed that "keeps for some seconds". Chosen,
+        // as ARK gives no numbers: it begins 30 degrees below level and ends 12 below, gains 14 m/s a second straight
+        // down, to 36 m/s at most, and past its sprint then loses 3 m/s a second.
+        stoop: { enter: 30, exit: 12, pull: 14, top: 36, keep: 3, fold: 24, open: 48, ticks: 72 },
+        // In the air both fore feet come forward under it, 1.3 m ahead, from tick 18 to 31 of the kit's rake: ARK's claw
+        // swipe, 27 for 5 stamina. From a stoop it is ARK's diving claw swipe: 188 at the top speed, for 30 stamina.
+        rake: { name: "Rake", clip: "attack_air", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 0.7, reach: 3, damage: 27, type: "melee", ticks: 50, lands: 18, through: 31, stamina: 5 },
+        swoop: { damage: 188, stamina: 30, from: 12, lands: 5, through: 18 },
+        // ARK's dive bomb, 115 "around the impact point". Chosen: from 18 m/s, within 4 m.
+        slam: { speed: 18, radius: 4, damage: 115 },
+        // Preening brings the beak to the wing beside a rider's leg, and the scent tips its riders forward.
+        bare: ["idle_preen_l", "idle_preen_r", "idle_scent"],
+      } },
     playable: true,
     // Ridden with no saddle, by seats of its own (planning/workstreams/bareback.md): the rider on the neck's ruff ahead of
     // the wings, hands in the ruff and feet against the shoulders, and one passenger in the hollow between the wing

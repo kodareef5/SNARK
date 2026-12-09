@@ -1,5 +1,6 @@
-// The griffin's first stage (planning/workstreams/griffin.md): a ground creature on ARK's numbers that an admin spawns,
-// with no wild spawn and no saddle, ridden bareback by seats of its own on its rig's sockets.
+// The griffin on the ground (planning/workstreams/griffin.md): ARK's numbers, spawned by an admin, with no wild spawn
+// and no saddle, ridden bareback by seats of its own on its rig's sockets. Its flight is griffin-flight.test.ts, its
+// attacks griffin-combat.test.ts.
 
 import { expect } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -17,10 +18,10 @@ import { camp, find, id, pilot, pos, ride, survivor, tame, until } from "../kit/
 const reg = coreRegistry();
 const kind = id("griffin");
 
-test("the species is a ground creature with no saddle, no egg and no wild spawn", () => {
+test("the species walks and gallops at ARK's speeds, with no saddle, no egg and no wild spawn", () => {
   const def = reg.defs[kind]!;
   if (def.type !== "species") throw new Error("core:griffin is not a species");
-  expect([def.walkSpeed, def.walkSpeed * def.sprintMul, def.fly, def.breeds]).toEqual([GRIFFIN_WALK, GRIFFIN_RUN, undefined, undefined]);
+  expect([def.walkSpeed, def.walkSpeed * def.sprintMul, def.breeds]).toEqual([GRIFFIN_WALK, GRIFFIN_RUN, undefined]);
   expect(reg.defs.some((d) => d?.type === "item" && d.saddle?.fits === "core:griffin")).toBe(false);
   expect(JSON.stringify(SPAWNS).includes("core:griffin")).toBe(false);
   // Its bite is the length of its clip, and lands inside it.

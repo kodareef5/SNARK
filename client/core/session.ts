@@ -478,6 +478,21 @@ export class RemoteSample {
   pose(st: AnimState, i: number): void {
     st.unpack(this.anim[i]!, this.cue[i]!, this.emote[i]!, this.react[i]!, this.stride[i]!);
     if (Number.isFinite(this.tilt[i])) st.pitch = this.tilt[i]!;
+    st.ridden = this.ridden(i);
+  }
+
+  /** The seat numbers (an id and one) that bodies in view sit on, found once for each sample. */
+  private readonly sat = new Set<number>();
+  private satAt = Number.NaN;
+
+  /** Whether a body in view sits on body `i`: a rider or a passenger, not one held or impaled. The own survivor is in no view. */
+  ridden(i: number): boolean {
+    if (this.satAt !== this.tick) {
+      this.satAt = this.tick;
+      this.sat.clear();
+      for (let j = 0; j < this.count; j++) if (this.seat[j] !== 0 && this.seatSlot[j] !== 0 && this.seatSlot[j] !== IMPALE_SLOT && !atDoor(this.seatSlot[j]!)) this.sat.add(this.seat[j]!);
+    }
+    return this.sat.has(this.id[i]! + 1);
   }
   readonly cue = new Uint32Array(MAX_VIEW);
   /** A survivor's emote, packed as `AnimState.packEmote` does; 0 for none. */

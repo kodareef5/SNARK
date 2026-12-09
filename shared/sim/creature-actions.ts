@@ -7,6 +7,7 @@ import type { CollisionWorld } from "../world/collide.ts";
 import { copyMoveSize, type SizedMove } from "./move-size.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody, type Body, type MoveParams } from "./character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "./weapon.ts";
+import { SOAR } from "./soar.ts";
 import { WIELD, WIELD_BRACED, WIELD_FREE } from "./wield.ts";
 
 /** Modes occupy the upper two hold bits, attack side the low one; 7 remains reserved for carrying. */
@@ -66,6 +67,8 @@ export function usesBite(c: CreatureGroundActions | null | undefined, act: numbe
 
 /** A fixed tick. `paid` is true for a ridden creature; `quiet` cancels input-driven abilities on disconnect or input loss. */
 export function stepCreature(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, pitch: number, buttons: number, pressed: number, p: MoveParams, c: CreatureGroundActions, dt: number, paid = true, quiet = false): void {
+  // A flyer with moves is stepped whole by its own step, which comes late to a client (soar-late.ts).
+  if (c.soar && SOAR.step) return SOAR.step(w, b, mx, mz, yaw, pitch, buttons, pressed, p, c, dt, paid, quiet);
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (b.creaturePrimaryCooldown > 0) b.creaturePrimaryCooldown--;
   if (b.creatureMode >= (c.modes?.length ?? 1)) b.creatureMode = 0;

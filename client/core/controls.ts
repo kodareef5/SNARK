@@ -11,6 +11,8 @@ const BOARD_BINDINGS: Record<string, number> = { ...BINDINGS, ShiftRight: BTN_SP
 const SWIM_BINDINGS: Record<string, number> = { ...BINDINGS, KeyC: BTN_ROLL };
 /** A flyer takes off or lands with Space and rolls or brakes while C or X is held. */
 const FLYER_BINDINGS: Record<string, number> = { ...BINDINGS, Space: 0, KeyC: BTN_ROLL, KeyX: BTN_BRAKE };
+/** A flyer with moves (shared/sim/soar.ts): G strikes as the left button does and Q as the right, and C on the ground pounces. */
+const SOAR_BINDINGS: Record<string, number> = { ...FLYER_BINDINGS, KeyG: BTN_PRIMARY, KeyQ: BTN_SECONDARY };
 const HELICOPTER_BINDINGS: Record<string, number> = { Space: BTN_JUMP, ControlLeft: BTN_CROUCH, ControlRight: BTN_CROUCH, ShiftLeft: BTN_SPRINT, ShiftRight: BTN_SPRINT, KeyE: BTN_USE, KeyQ: BTN_PRIMARY, KeyR: BTN_SECONDARY, KeyX: BTN_PRONE, KeyC: 0 };
 /**
  * Flying a jet (planning/workstreams/jet.md): W/S throttle and A/D roll, the mouse aims, Shift lights the afterburner,
@@ -34,7 +36,7 @@ const MOUSE: readonly number[] = [BTN_PRIMARY, 0, BTN_SECONDARY];
 export class Controls {
   /** The keys the body or vehicle being driven now takes as buttons. A key one claims is no one else's (client/core/app.ts). */
   bindings(): Record<string, number> {
-    return this.wielding ? WIELD_BINDINGS : this.board ? BOARD_BINDINGS : this.flyingJet ? JET_BINDINGS : this.helicopter ? HELICOPTER_BINDINGS : this.flyer ? FLYER_BINDINGS : this.onSwimmer ? SWIM_BINDINGS : this.thrusters ? THRUSTER_BINDINGS : BINDINGS;
+    return this.wielding ? WIELD_BINDINGS : this.board ? BOARD_BINDINGS : this.flyingJet ? JET_BINDINGS : this.helicopter ? HELICOPTER_BINDINGS : this.flyer ? (this.soars ? SOAR_BINDINGS : FLYER_BINDINGS) : this.onSwimmer ? SWIM_BINDINGS : this.thrusters ? THRUSTER_BINDINGS : BINDINGS;
   }
 
   /** Whether what is driven now takes `code` as one of its buttons. */
@@ -59,6 +61,8 @@ export class Controls {
    */
   wing = false;
   private flyer = false;
+  /** The flyer driven has moves of its own, and takes G and Q too. */
+  private soars = false;
   onSwimmer = false;
   swim(on: boolean): void {
     if (on === this.onSwimmer) return;
@@ -163,8 +167,9 @@ export class Controls {
    * Gives Space, C and X their flying meaning while `on` (driving a flyer), and back again once off. `aloft` says whether
    * the flyer is in the air as it is taken over, so a mount found on the ground stays there until Space (ASE 312.65).
    */
-  fly(on: boolean, aloft: boolean): void {
+  fly(on: boolean, aloft: boolean, soars = false): void {
     this.flyer = on;
+    this.soars = on && soars;
     this.wing = on && aloft;
     // A stance chosen on foot would be a roll held for good.
     this.stance = 0;

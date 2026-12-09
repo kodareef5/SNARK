@@ -146,6 +146,7 @@ export function ownBody(d: Director, f: AppFrame): void {
     // A wielder with moves carries its wield word where its look would be, as the server's pose of it does.
     if (hold === HOLD_WIELD && reg.wield[session.bodyKind]?.actions.wield) body.state.pitch = wieldBits(session.own.creatureSide, session.own.creaturePower);
     body.state.seed = bodySeed(body.id);
+    body.state.ridden = true;
     // The mount's colours, its saddle and its cues come from its remote copy.
     body.colors.fill(0);
     body.state.unpackCue(0);

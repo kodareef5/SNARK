@@ -19,7 +19,7 @@ import { PI, TAU } from "../../shared/math/scalar.ts";
 import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { WANT_CUDDLE, WANT_FOOD, WANT_WALK, youngScale } from "../../shared/sim/breeding.ts";
-import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { motionProgress, motionTicks } from "../../shared/sim/motion.ts";
 import { IMPALE_SLOT, type Seat } from "../../shared/sim/seats.ts";
@@ -46,6 +46,7 @@ import type { FieldDock } from "./ui/field-dock.ts";
 import type { EmoteBase } from "./ui/emote-base.ts";
 import { DASH_CODE, type Placement } from "./dash-load.ts";
 import { HEAVY_CODE } from "./heavy-load.ts";
+import { SOAR_CODE } from "./soar-load.ts";
 import { lookAt, riddenOf } from "./vehicle-look.ts";
 import { WHEEL_CODE, askWheel } from "./tame-wheel-load.ts";
 
@@ -471,6 +472,7 @@ export class Prompts implements FramePart {
       const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
       return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${inv}${pad ? "Y" : "E"} get off`;
     }
+    if (combat?.soar && SOAR_CODE.code) return SOAR_CODE.code.words(combat, s.own.mode === MODE_FLYER, inv, f.device);
     if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   ${inv}E get off`;
     if (pulse) return `LMB bite   RMB plasma pulse   ${inv}E get off`;
     if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   ${inv}E get off`;

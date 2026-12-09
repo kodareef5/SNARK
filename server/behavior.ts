@@ -11,7 +11,7 @@ import { Rng } from "../shared/rng.ts";
 import { DMG_MELEE } from "../shared/sim/damage.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, aquaticFloor, stanceEye, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, wider } from "../shared/sim/entities.ts";
-import { ACT_NONE } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_NONE } from "../shared/sim/weapon.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { GROUND_FREE, GROUND_SOLID, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, ROUTE_MARGIN, PathFinder, groundAt, shapeStamp } from "../shared/world/path.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
@@ -135,6 +135,14 @@ const PHASE_REST = 0;
 const PHASE_CRUISE = 1;
 const PHASE_APPROACH = 2;
 const PHASE_DESCEND = 3;
+/** Metres within which a flyer that fights on the ground comes down beside its prey, the speed it must be under, and how far its prey may go before it takes wing again. */
+const AFOOT_NEAR = 9;
+const AFOOT_SLOW = 12;
+const AFOOT_KEEP = 20;
+/** What afoot answers: by air, coming down, on foot. */
+const AFOOT_NOT = 0;
+const AFOOT_DOWN = 1;
+const AFOOT_ON = 2;
 /** Metres. A wild flyer's points lie within WANDER of its home, CRUISE_LOW to CRUISE_HIGH over what is under them. */
 const WANDER = 150;
 const CRUISE_LOW = 12;
@@ -1408,7 +1416,11 @@ export class Behavior {
       // It gives up when led past its leash, when the prey is too far, or when the hunt has run too long. Then it rests.
       // One ordered to the hunt keeps on wherever it leads until its time is up.
       if ((this.ordered[e] === 0 && (hx * hx + hz * hz > leash * leash || flat > reg.sight[kind]! * KEEP)) || tick >= this.until[e]!) return this.rest(e, tick, REST_TICKS);
-      if (flyer) return this.stoop(e, tick, act, prey);
+      if (flyer) {
+        const how = this.afoot(e, prey, flat);
+        if (how === AFOOT_NOT) return this.stoop(e, tick, act, prey);
+        if (how === AFOOT_DOWN) return;
+      }
       // Within reach it stops and bites, else it runs at the prey. Reach counts from its eye to half a radius inside the prey,
       // along the bite's slant: a tall hunter's eye is well above a small prey.
       const reach = reg.reach[kind]! * creatureSize(this.world, e) + reg.bodyRadius[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.5;
@@ -1931,6 +1943,21 @@ export class Behavior {
     this.buttons[e] = BTN_JUMP;
     this.pitch[e] = 0;
     this.look[e] = yaw;
+  }
+
+  /**
+   * How a flyer that fights on the ground too (CreatureGroundActions.soar) hunts `prey`, `flat` metres off, this turn.
+   * On the ground it stays on foot while its prey is within AFOOT_KEEP and not in the air. In the air, once it is near
+   * and no longer fast, it lets its jump go and comes down beside its prey. Else it hunts by air, as any flyer.
+   */
+  private afoot(e: number, prey: number, flat: number): number {
+    const ents = this.world.ents;
+    if (!this.reg.groundActions[ents.kind[e]!]?.soar || this.aloft(prey)) return AFOOT_NOT;
+    if (ents.mode[e] !== MODE_FLYER) return flat <= AFOOT_KEEP && ents.mode[e] === MODE_WALK ? AFOOT_ON : AFOOT_NOT;
+    if (flat > AFOOT_NEAR || (ents.act[e] !== ACT_NONE && ents.act[e] !== ACT_COOL) || Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) > AFOOT_SLOW) return AFOOT_NOT;
+    this.move[e] = 0;
+    this.buttons[e] = 0;
+    return AFOOT_DOWN;
   }
 
   /**

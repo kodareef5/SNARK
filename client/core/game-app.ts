@@ -85,6 +85,7 @@ import { IonPart } from "./ion-load.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import { HeavyPart } from "./heavy-load.ts";
+import { SoarPart } from "./soar-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
 import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base.ts";
@@ -204,6 +205,8 @@ export class GameApp {
   readonly mounts = new MountsPart(this);
   /** Things too heavy to carry: their code fetched when one is in view (heavy-load.ts). */
   readonly heavy = new HeavyPart();
+  /** A flyer with moves: its code fetched when one is in view (soar-load.ts). */
+  readonly soar = new SoarPart();
   get visor(): Visor { return this.sight.visor; }
   get glass(): Glass { return this.sight.glass; }
   get visorOptic(): OpticFacet | null { return this.sight.visorOptic; }
@@ -792,7 +795,7 @@ export class GameApp {
     const s = this.session;
     const c = this.controls;
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
-    if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER);
+    if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
     this.flying = flyer;
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
@@ -997,6 +1000,7 @@ export class GameApp {
       ["teleports", this.teleports],
       // Who drags a heavy thing in its mouth, before any creature is posed, the own mount first among them.
       ["heavy", this.heavy],
+      ["soar", this.soar],
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
       ["fallen", this.fallen],

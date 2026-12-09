@@ -277,23 +277,27 @@ test("a flyer's clips are named among a rig's, each once, and asked for of a spe
   const row = classRow("species/creature")!;
   expect([row.slots.flight!.keys, row.slots.flight!.when, row.slots.saddled!.from, row.slots.saddled!.when, row.slots.saddled!.fallback]).toEqual([flight, "fly", "{mesh}/saddled", "skeleton", ["#body"]]);
   const uses = slotsOf(CORE_CONTENT);
-  expect(uses.filter((u) => u.slot === "flight").map((u) => u.owner).every((o) => o === "core:pteranodon")).toBe(true);
-  expect(uses.filter((u) => u.slot === "flight").length).toBe(flight.length);
+  // The two that fly ask for them: the pteranodon and the griffin.
+  const flyers = ["core:griffin", "core:pteranodon"];
+  expect([...new Set(uses.filter((u) => u.slot === "flight").map((u) => u.owner))].sort()).toEqual(flyers);
+  for (const owner of flyers) expect(uses.filter((u) => u.slot === "flight" && u.owner === owner).length).toBe(flight.length);
   expect(uses.filter((u) => u.slot === "saddled").map((u) => [u.owner, u.id]).sort()).toEqual([["core:brachio", "core:brachio/saddled"], ["core:carbonemys", "core:carbonemys/saddled"], ["core:dodo", "core:dodo/saddled"], ["core:great_white_shark", "core:great_white_shark/saddled"], ["core:griffin", "core:griffin/saddled"], ["core:parasaur", "core:parasaur/saddled"], ["core:pitbull", "core:pitbull/saddled"], ["core:pteranodon", "core:pteranodon/saddled"], ["core:raptor", "core:raptor/saddled"], ["core:rex", "core:rex/saddled"], ["core:spino", "core:spino/saddled"], ["core:stego", "core:stego/saddled"], ["core:tek_anky", "core:tek_anky/saddled"], ["core:tek_parasaur", "core:tek_parasaur/saddled"], ["core:tek_stego", "core:tek_stego/saddled"], ["core:tek_trike", "core:tek_trike/saddled"], ["core:trike", "core:trike/saddled"]]);
   expect(classRow("item/saddle")!.slots.worn!.from).toBe("{id}/worn");
 });
 
-test("flight remains exclusive to the pteranodon while the Stego also defends eggs and has a stamina-priced bite", () => {
+test("the pteranodon's flight is ARK's, and nothing but it and the griffin flies; the Stego also defends eggs and has a stamina-priced bite", () => {
   const ptera = at("core:pteranodon");
   const m = reg.move[ptera]!;
   expect([m.flies, m.flySpeed, m.flySprintMul, reg.tamedMove[ptera]!.flySprintMul, m.accelFly, m.flyTurnRate, m.staminaFly, m.staminaFlySprint, m.staminaRoll, m.staminaGrab, m.regenWaitTicks, m.rollBurst, m.rollTicks]).toEqual([true, 6, 2.75, 3.1625, 12, 728, 11, 200, 90000, 40000, 300, 10, 210]);
   const none = { flies: false, flySpeed: 0, flySprintMul: 0, accelFly: 0, flyTurnRate: 0, staminaFly: 0, staminaFlySprint: 0, staminaRoll: 0, staminaGrab: 0, regenWaitTicks: 0, rollBurst: 0, rollTicks: 0 };
   for (let i = 1; i < reg.defs.length; i++) {
     if (i === ptera) continue;
-    if (reg.move[i]) expect([reg.ids[i], reg.move[i]!]).toMatchObject([reg.ids[i], none]);
+    // The griffin's flight is its own test's (griffin-flight.test.ts).
+    const flies = reg.ids[i] === "core:griffin";
+    if (reg.move[i] && !flies) expect([reg.ids[i], reg.move[i]!]).toMatchObject([reg.ids[i], none]);
     // A Tek variant bites and defends its eggs as its base species does; the Tek Anky has a bite of its own.
     const d = reg.defs[i], as = d?.type === "species" ? d.family?.base ?? d.id : reg.ids[i]!;
-    expect([reg.ids[i], reg.flies[i], reg.grabDrag[i], reg.grabReach[i], reg.defendsEgg[i], reg.riderWeight[i], reg.biteStamina[i], reg.rollDamage[i], reg.missileMul[i], reg.biteStructureMul[i]]).toEqual([reg.ids[i], 0, 0, 0, ["core:stego", "core:carbonemys"].includes(as) ? 1 : 0, 1, as === "core:carbonemys" ? 6000 : as === "core:great_white_shark" ? 8000 : as === "core:griffin" ? 5000 : ["core:stego", "core:rex", "core:spino", "core:brachio", "core:tek_anky"].includes(as) ? 12000 : 0, 0, 1, 1]);
+    expect([reg.ids[i], reg.flies[i] === (flies ? 1 : 0) ? 0 : 1, reg.grabDrag[i], reg.grabReach[i], reg.defendsEgg[i], reg.riderWeight[i], reg.biteStamina[i], reg.rollDamage[i], reg.missileMul[i], reg.biteStructureMul[i]]).toEqual([reg.ids[i], 0, 0, 0, ["core:stego", "core:carbonemys"].includes(as) ? 1 : 0, 1, as === "core:carbonemys" ? 6000 : as === "core:great_white_shark" ? 8000 : as === "core:griffin" ? 5000 : ["core:stego", "core:rex", "core:spino", "core:brachio", "core:tek_anky"].includes(as) ? 12000 : 0, 0, 1, 1]);
   }
   // ARK's roll does 50 to what it passes, and a rider weighs 0.85 on it (FL2).
   expect([reg.rollDamage[ptera], reg.riderWeight[ptera]]).toEqual([50, Math.fround(0.85)]);
