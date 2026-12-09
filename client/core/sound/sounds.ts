@@ -551,12 +551,14 @@ export class Sounds {
     const lib = this.library;
     const seconds = new Map(songs.map((s) => [s.id, s.seconds]));
     const lines = new Map<string, readonly number[] | null>();
+    const index = (this.radioLines = new Map());
     const catalog: RadioCatalog = {
       song: (track) => seconds.get(track) ?? 0,
       line: (slot) => {
         let takes = lines.get(slot);
         if (takes === undefined) {
           const s = lib.index.get(`${ONAIR}/sound/${slot}`);
+          if (s !== undefined) index.set(slot, s);
           const row = s === undefined ? undefined : lib.sounds[s]!;
           lines.set(slot, (takes = row && row.takes.length > 0 ? row.takes.map((t) => t.samples / row.rate) : null));
         }
@@ -567,6 +569,9 @@ export class Sounds {
   }
 
   private readonly radioSources: RadioSource[] = [];
+  /** A line's slot to its sound, filled as the schedule asks of the catalog, so a frame builds no key. */
+  private radioLines = new Map<string, number>();
+  private readonly radioAt = { x: 0, y: 0, z: 0 };
   private radioView: RadioView | null = null;
   private readonly radioHour = (seconds: number): number => (this.radioView ? hourOfDay(seconds * TICK_RATE, this.radioView.dayOffset, this.radioView.scales) : 12);
   /** The line voice playing, the play of the schedule it is, and whether it is heard at the ear. */
@@ -612,12 +617,12 @@ export class Sounds {
     // The lines to come are held before they are due, each up to the take it will play.
     const lib = this.library;
     for (const slot of plan.soon) {
-      const sound = lib.index.get(`${ONAIR}/sound/${slot}`);
+      const sound = this.radioLines.get(slot);
       if (sound === undefined) continue;
       lib.want(sound, 20);
       if (slot === plan.line && lib.takes(sound) <= plan.take) lib.grow(sound);
     }
-    const line = plan.line === "" ? undefined : lib.index.get(`${ONAIR}/sound/${plan.line}`);
+    const line = plan.line === "" ? undefined : this.radioLines.get(plan.line);
     if (this.radioSerial !== 0 && (line === undefined || plan.lineItem !== this.radioItem || plan.flat !== this.radioFlat)) {
       this.mixer.end(this.radioSerial, this.packet);
       this.radioSerial = 0;
@@ -633,7 +638,11 @@ export class Sounds {
       }
     } else if (this.radioSerial !== 0) {
       lib.played(line!);
-      if (!this.mixer.gain(this.radioSerial, plan.level, { x: plan.wx, y: plan.wy, z: plan.wz })) this.radioSerial = 0;
+      const at = this.radioAt;
+      at.x = plan.wx;
+      at.y = plan.wy;
+      at.z = plan.wz;
+      if (!this.mixer.gain(this.radioSerial, plan.level, at)) this.radioSerial = 0;
     }
     return plan;
   }

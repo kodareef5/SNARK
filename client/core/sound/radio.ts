@@ -236,6 +236,12 @@ export function layoutBlock(data: RadioData, st: RadioStation, catalog: RadioCat
   return items;
 }
 
+/** The last song of an hour's items, or "" where it has none. */
+function lastSong(items: readonly RadioItem[]): string {
+  for (let k = items.length - 1; k >= 0; k--) if (items[k]!.segment === "song") return items[k]!.song;
+  return "";
+}
+
 /** The item of `items` playing `into` seconds into its block, or -1 for a gap between two. */
 export function itemAt(items: readonly RadioItem[], into: number): number {
   let lo = 0;
@@ -321,7 +327,8 @@ export class RadioPlayer {
   /** By station index: whether it has anything to play in this build. */
   playable: readonly boolean[] = [];
   readonly plan = new RadioPlan();
-  private readonly blocks = new Map<number, { block: number; items: RadioItem[] }>();
+  /** By station index: the hour laid out, and its last song as the next hour sees it (laid out alone), once known. */
+  private readonly blocks = new Map<number, { block: number; items: RadioItem[]; last: string | null }>();
   private key = NaN;
   private city = "";
   readonly data: RadioData;
@@ -343,13 +350,15 @@ export class RadioPlayer {
   /** The items of station `index` in block `block`, laid out once while the clock and the city hold. */
   items(index: number, block: number, city: string, hourAt: (seconds: number) => number): readonly RadioItem[] {
     const kept = this.blocks.get(index);
-    if (kept && kept.block === block) return kept.items;
     const st = this.data.stations[index]!;
-    const before = block > 0 ? layoutBlock(this.data, st, this.catalog, block - 1, city, hourAt) : [];
-    let last = "";
-    for (let k = before.length - 1; k >= 0 && last === ""; k--) if (before[k]!.segment === "song") last = before[k]!.song;
+    if (kept && kept.block === block) {
+      // Worked out a frame after the hour's own layout, so the hour's turn costs one layout.
+      kept.last ??= lastSong(layoutBlock(this.data, st, this.catalog, block, city, hourAt));
+      return kept.items;
+    }
+    const last = kept && kept.block === block - 1 && kept.last !== null ? kept.last : block > 0 ? lastSong(layoutBlock(this.data, st, this.catalog, block - 1, city, hourAt)) : "";
     const items = layoutBlock(this.data, st, this.catalog, block, city, hourAt, last);
-    this.blocks.set(index, { block, items });
+    this.blocks.set(index, { block, items, last: null });
     return items;
   }
 
@@ -361,6 +370,7 @@ export class RadioPlayer {
   update(seconds: number, sources: readonly RadioSource[], ear: { x: number; y: number; z: number }, city: string, hourAt: (seconds: number) => number, key: number): RadioPlan {
     const p = this.plan;
     p.song = p.line = "";
+    p.item = -1;
     p.station = RADIO_OFF;
     p.inside = false;
     p.soon.length = 0;

@@ -70,6 +70,14 @@ test("a station's schedule is the same for the same station and hour on any clie
     expect([pa.song, pa.line, pa.item, pa.lineItem]).toEqual([pb.song, pb.line, pb.item, pb.lineItem]);
     expect(pa.song === "" ? pa.lineInto : pa.offset).toBeCloseTo(pb.song === "" ? pb.lineInto : pb.offset, 9);
   }
+  // One listens through each hour's turn, one tunes in after it: the new hour is the same for both.
+  const ear = { x: 0, y: 0, z: 0 }, through = new RadioPlayer(DATA, catalog());
+  const heard = (p: RadioPlayer, s: number): unknown[] => { const q = p.update(s, car, ear, "core:miami", noon, 0); return [q.song, q.line, q.item]; };
+  for (let h = 1; h <= 40; h++) {
+    heard(through, h * BLOCK_SECONDS - 1);
+    heard(through, h * BLOCK_SECONDS + 1);
+    for (const into of [1, 1800, 3500]) expect(heard(through, h * BLOCK_SECONDS + into)).toEqual(heard(new RadioPlayer(DATA, catalog()), h * BLOCK_SECONDS + into));
+  }
 });
 
 test("an hour is filled in order, none overlapping and none past its end", () => {
