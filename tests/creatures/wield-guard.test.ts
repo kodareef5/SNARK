@@ -111,8 +111,8 @@ test("a guard takes a blade from the front, not from behind, for stamina", () =>
   expect(ridden.length).toBeGreaterThan(0);
   expect(ridden.every((b) => b.through === GUARD.through)).toBe(true);
   expect(guards.stats).toMatchObject({ blocked: taken.length + ridden.length, parried: 0, broken: 0 });
-  // Stamina for each point stopped, the rider's too, beside the guard's own by the second.
-  const stopped = [...taken, ...ridden].reduce((sum, b) => sum + b.full * (1 - GUARD.through), 0);
+  // Stamina for each point stopped of its own blows, and none for the rider's, beside the guard's own by the second.
+  const stopped = taken.reduce((sum, b) => sum + b.full * (1 - GUARD.through), 0);
   const held = ((h.world.tick - from) * GUARD.staminaPerSecond) / TICK_RATE;
   expect(stamina - d.stamina()).toBeCloseTo(stopped * GUARD.staminaPerDamage + held, 0);
   // No blow pushed it or reeled it, the finisher's neither: it stood its ground with its guard up.

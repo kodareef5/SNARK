@@ -106,8 +106,8 @@ export class Guards {
    * - In the parry's ticks of a guard that has taken no blow yet, with the parry's wait over: none lands. The body
    *   whose blade, jaws or tail it was is thrown or stopped (`interrupt`); a crescent's thrower is not.
    * - While the parry's clip plays: none lands, and nothing more comes of it.
-   * - Otherwise the guard's share lands, and a ridden guard pays stamina for each point stopped. Without that much
-   *   stamina the blow lands whole and the guard is thrown.
+   * - Otherwise the guard's share lands, and a ridden guard pays stamina for each point stopped of a blow on itself.
+   *   Without that much stamina the blow lands whole and the guard is thrown.
    */
   judge(src: Source, target: number, full: number, x: number, y: number, z: number): number {
     const { world, records } = this.ctx, ents = world.ents, g = this.before(target);
@@ -127,8 +127,9 @@ export class Guards {
       return 0;
     }
     if (parry && took === GUARD_PARRIED && age < parry.timing.frames) return 0;
-    // A tame's guard, which nobody steers, pays nothing, as its other moves pay nothing.
-    const cost = this.riderOf(g) ? Math.round(full * (1 - guard.through) * guard.staminaPerDamage * STAMINA_UNITS) : 0;
+    // It pays for the points it stops of a blow on itself: none for its rider's. A tame's guard, which nobody steers,
+    // pays nothing, as its other moves pay nothing.
+    const cost = g === target && this.riderOf(g) ? Math.round(full * (1 - guard.through) * guard.staminaPerDamage * STAMINA_UNITS) : 0;
     if (ents.stamina[g]! < cost) {
       ents.creaturePrimaryCooldown[g] = parry?.cooldown ?? 0;
       recover(world, g, RECOVER_THROWN);
