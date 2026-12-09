@@ -1506,7 +1506,8 @@ export class Combat {
 
     if (play && vkind === this.survivor && src.sport && !killed) this.onSportImpact(target, src.sport, spared ? null : by);
     this.impact(src, target, taken, killed, x, y, z, impact, play, melee);
-    if (!present && !killed) return;
+    // A parried blow did not land: its attacker is told by the guard's own event, not of a hit.
+    if ((!present && !killed) || through === 0) return;
     const game = this.ctx.game;
     const shown = Math.min(65535, Math.max(taken > 0 ? 1 : 0, Math.round(taken)));
     // A mount's owner is told nothing of its hits.
