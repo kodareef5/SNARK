@@ -277,7 +277,7 @@ function rumbleRig(rumble = true) {
   return { ...r, asked, felt };
 }
 
-test("a knock of the view plays once on both motors, longer and heavier the harder it is", () => {
+test("a knock of the view plays once on both motors, heavier the harder it is", () => {
   const r = rumbleRig();
   r.felt.felt = 0.25;
   r.step();
@@ -291,7 +291,7 @@ test("a knock of the view plays once on both motors, longer and heavier the hard
   expect(r.felt).toEqual({ felt: 0, hum: 0 });
 });
 
-test("a hum holds the heavy motor alone, renewed before each burst ends, and waits out a knock", () => {
+test("a hum holds the heavy motor alone, renewed in time, and waits out a knock", () => {
   const r = rumbleRig();
   r.felt.felt = 0.9;
   r.step();
@@ -306,7 +306,7 @@ test("a hum holds the heavy motor alone, renewed before each burst ends, and wai
   expect(hums.length).toBeLessThan(6);
 });
 
-test("with the view's shake off, or a pad with no motors, nothing plays and what was felt is let go", () => {
+test("with the view's shake off, or no motors, nothing plays", () => {
   const off = rumbleRig(false);
   off.felt.felt = 1;
   off.felt.hum = 1;

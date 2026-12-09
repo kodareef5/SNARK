@@ -280,7 +280,7 @@ test("a guard raised inside its rider's lag after the blow met still parries", (
   expect(late.guards.stats.kept).toBeGreaterThan(0);
 });
 
-test("a hand's blow on a ridden guard is kept for its rider's lag and judged by the guard as it is then", () => {
+test("a hand's blow on a ridden guard is judged after its rider's lag", () => {
   const f = guarding(), { h, rex, ents, p, at, guards } = f;
   const bob = survivor(h, "bob", { items: { pike: 1 }, at: { x: at.x, z: at.z + 5 } });
   takeInHand(h, bob, id("pike"));

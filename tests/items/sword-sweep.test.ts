@@ -31,7 +31,7 @@ const TICK_MS = 1000 / TICK_RATE;
 const LEFT = 0, RIGHT = 1;
 const DEGREES = 180 / Math.PI;
 
-test("a client draws the sweep's arc as a level ring at each height, seen from the seat and from the side", () => {
+test("a client draws the sweep's arc as a level ring at each height", () => {
   const rex = swordPlay(), { anim, wield, held } = rex, blade = rex.facet.blade!;
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } }, place = Float64Array.of(0, 0, 0, 0, 1);
   const pose = new Pose(anim.rig.bones), solved = new Solved(anim.rig.bones), sword = new Float64Array(12);
@@ -64,7 +64,7 @@ test("a client draws the sweep's arc as a level ring at each height, seen from t
   expect([heights[1]! - heights[0]! > 1, heights[2]! - heights[1]! > 1]).toEqual([true, true]);
 });
 
-test("a quick sweep looks and sounds lighter than a wound one, and one let go on a glint more than either", () => {
+test("a quick sweep is lighter than a wound one, and a perfect one more than either", () => {
   const rex = swordPlay(), { anim, wield, held } = rex, blade = rex.facet.blade!;
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } }, place = Float64Array.of(0, 0, 0, 0, 1), cam = { x: -20, y: 4, z: 2, fovY: 1 };
   const pose = new Pose(anim.rig.bones), solved = new Solved(anim.rig.bones), sword = new Float64Array(12), tick = 15;
@@ -106,7 +106,7 @@ test("a glint is drawn on just the ticks a release would be judged perfect", () 
   expect(glintTicks(sweep).length).toBeGreaterThan(1);
 });
 
-test("a release's glint is outlined dark, ringed and at least 70 pixels long each way however far it is", () => {
+test("a release's glint is outlined, ringed and 70 pixels long at any distance", () => {
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } }, blade = { from: 1.3, to: 6.95 };
   /** A glint `big` times a cut's on a sword lying across the view `far` metres ahead: its cards, its longest in pixels, and its dark ones. */
   const glint = (big: number, far: number) => {
@@ -149,7 +149,7 @@ test("a wind-up hums as long as it is held, rising, and stops as it is let go", 
   expect(loops.length).toBe(5);
 });
 
-test("a sweep let go on a glint flashes, and its rider sees its crescent leave at once and break where the server's does", async () => {
+test("a perfect sweep's rider sees its crescent at once, ending where the server's", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
@@ -190,7 +190,7 @@ test("a sweep let go on a glint flashes, and its rider sees its crescent leave a
   expect([drawn, flashed > 0]).toEqual([1, true]);
 });
 
-test("a parry told flashes and rings where the blow met, holds both bodies and is heard; a block and a break are told too", async () => {
+test("a parry told flashes, holds both bodies and is heard; a block and a break too", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
@@ -212,12 +212,22 @@ test("a parry told flashes and rings where the blow met, holds both bodies and i
   told(GUARD_BROKEN);
   h.run(100);
   expect([show.stats.guards, show.stats.parries, ["block", "broken"].every((move) => show.moments.some((m) => m.move === move))]).toEqual([3, 1, true]);
+  // On foot and far off, a parry whose attacker is gone (handle 0) is nobody's of hers: her view does not shake.
+  h.host.riding.dismount(h.client(ada)!);
+  h.run(3000);
+  const shake = view.app.scene!.fx!.blasts.shake;
+  expect([ada.driving, shake.ringing(view.app.nowMs)]).toEqual([-1, false]);
+  s.events.push({ kind: EVENT_GUARD, x: ents.x[rex.e]! + 60, y: ents.y[rex.e]! + 3, z: ents.z[rex.e]!, seed: ents.handleOf(trike.e), thrower: 0, far: 0, id: GUARD_PARRIED, item: 0 } as unknown as CombatEvent);
+  let rang = false;
+  const ringing = (): void => void (rang ||= shake.ringing(view.app.nowMs));
+  h.run(100, ringing);
+  expect([show.stats.parries, rang]).toEqual([2, false]);
 });
 
 /** A line with lag and jitter, as a far player's. */
 const POOR = { latencyMs: 120, jitterMs: 20 };
 
-test("over a poor link the rider's client and the server agree through a wind-up, a perfect release, a toss and a guard", async () => {
+test("over a poor link client and server agree through a sweep, a toss and a guard", async () => {
   await askHeavy();
   const { h, ada } = camp({ link: POOR });
   const ents = h.world.ents, p = pilot(h, ada);
