@@ -1,0 +1,46 @@
+{
+  "track": "city_day",
+  "layer": "calm",
+  "candidate": 5,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: Adventure. For a light-hearted survival game, a sunny walk through a ruined city overrun by dinosaurs, the main theme made playful, pizzicato strings and marimba play the theme, light hand percussion, warm and easygoing. 104 BPM, A minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 104,
+  "key": "A minor",
+  "seed": 74005,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "city_day/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "6b22e76aa46d3eb28098b8ca57615a23c45470857c5e08f29f2d3574616fb6a6",
+  "chosen": "calm@5.wav",
+  "measures": {
+    "loudness_db": -14.7,
+    "dropouts": 0.0,
+    "stray_db": 2.26,
+    "clipped": 0,
+    "brightness": 0.068,
+    "motif": 0.8491,
+    "real": 0.116,
+    "score": 5.768
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

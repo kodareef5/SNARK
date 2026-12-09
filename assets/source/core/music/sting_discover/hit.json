@@ -1,0 +1,46 @@
+{
+  "track": "sting_discover",
+  "layer": "hit",
+  "candidate": 3,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs, a short sweeping phrase of strings and harp, a new place opens up. 90 BPM, E minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 8,
+  "bpm": 90,
+  "key": "E minor",
+  "seed": 87003,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "sting_discover/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 0.6,
+  "gpu_peak_gb": 5.41,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "825dc1e01d09bf25b66aba22cb014e4088b3b228d085d1c0d3275264d84c7e85",
+  "chosen": "hit@3.wav",
+  "measures": {
+    "loudness_db": -27.8,
+    "dropouts": 0.188,
+    "stray_db": 4.93,
+    "clipped": 0,
+    "brightness": 0.11,
+    "motif": 0.6145,
+    "real": 0.152,
+    "score": -12.359
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

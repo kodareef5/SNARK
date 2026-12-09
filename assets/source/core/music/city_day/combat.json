@@ -1,0 +1,49 @@
+{
+  "track": "city_day",
+  "layer": "combat",
+  "candidate": 6,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: Adventure. For a light-hearted survival game, a sunny walk through a ruined city overrun by dinosaurs, the main theme made playful, trouble on the street: brass and drums take the theme, quick and bold. 104 BPM, A minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 104,
+  "key": "A minor",
+  "seed": 74206,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "city_day/calm.wav",
+  "init_noise_level": 0.72,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "157a7396b97842b264782e055dedeb9b8851d8b7b7ceae9539ac86336e821035",
+  "chosen": "combat@6.wav",
+  "measures": {
+    "loudness_db": -17.9,
+    "dropouts": 0.0,
+    "stray_db": 2.06,
+    "clipped": 0,
+    "brightness": 0.073,
+    "beat_with_base": 0.062,
+    "louder_db": -2.0,
+    "brighter": -0.059,
+    "motif": 0.8677,
+    "real": 0.327,
+    "score": 7.132
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

@@ -1,0 +1,46 @@
+{
+  "track": "sting_kill",
+  "layer": "hit",
+  "candidate": 5,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs, a short heavy hit: guitars and brass slam the theme's opening once, then ring out. 96 BPM, D minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 8,
+  "bpm": 96,
+  "key": "D minor",
+  "seed": 83005,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "sting_kill/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 0.5,
+  "gpu_peak_gb": 5.41,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "12de4bcc3fc413de7da7d964733a7c45680d4b029115f8c9d60392572e90e76f",
+  "chosen": "hit@5.wav",
+  "measures": {
+    "loudness_db": -21.1,
+    "dropouts": 0.188,
+    "stray_db": 3.61,
+    "clipped": 0,
+    "brightness": 0.073,
+    "motif": 0.5657,
+    "real": 0.235,
+    "score": -12.689
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

@@ -1,0 +1,46 @@
+{
+  "track": "camp",
+  "layer": "calm",
+  "candidate": 10,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Folk, Genre: Orchestral, Genre: Cinematic. For a survival game, resting at your own base at dusk, the main theme made homely, acoustic guitar and soft piano play the theme, a warm cello under it, gentle, no drums. 80 BPM, D minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 80,
+  "key": "D minor",
+  "seed": 75010,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "camp/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.47,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "1d6050245c54bce57cafd0a11e6be81f8245bc1b26bfddd205092e35a28e45f0",
+  "chosen": "calm@10.wav",
+  "measures": {
+    "loudness_db": -17.0,
+    "dropouts": 0.0,
+    "stray_db": 2.16,
+    "clipped": 0,
+    "brightness": 0.006,
+    "motif": 0.8784,
+    "real": 0.27,
+    "score": 8.537
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

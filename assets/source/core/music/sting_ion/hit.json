@@ -1,0 +1,46 @@
+{
+  "track": "sting_ion",
+  "layer": "hit",
+  "candidate": 1,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs, a short huge ominous swell: low brass, choir and a deep boom, the sky is about to strike. 66 BPM, D minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 8,
+  "bpm": 66,
+  "key": "D minor",
+  "seed": 86001,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "sting_ion/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 0.6,
+  "gpu_peak_gb": 5.41,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "6f5af843805176a10a42b34bdf80443bb13bd169c31ecfd8661391b9da5ce5e4",
+  "chosen": "hit@1.wav",
+  "measures": {
+    "loudness_db": -22.2,
+    "dropouts": 0.125,
+    "stray_db": 5.17,
+    "clipped": 0,
+    "brightness": 0.03,
+    "motif": 0.6837,
+    "real": 0.414,
+    "score": -4.613
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

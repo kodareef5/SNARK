@@ -1,0 +1,49 @@
+{
+  "track": "abyss",
+  "layer": "tense",
+  "candidate": 1,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Orchestral, Genre: Cinematic. For a survival game, deep under water among sea monsters, the main theme far away, something large circles below: the theme in low strings, a slow heartbeat drum. 66 BPM, D minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 66,
+  "key": "D minor",
+  "seed": 73101,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "abyss/calm.wav",
+  "init_noise_level": 0.6,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "1aed1d64f9e792888ba58ca5e73b9a84491cab25c7b0267a9c5a64529de03a33",
+  "chosen": "tense@1.wav",
+  "measures": {
+    "loudness_db": -13.9,
+    "dropouts": 0.008,
+    "stray_db": 1.27,
+    "clipped": 0,
+    "brightness": 0.009,
+    "beat_with_base": 0.143,
+    "louder_db": 0.4,
+    "brighter": 0.0,
+    "motif": 0.9276,
+    "real": 0.287,
+    "score": 11.893
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

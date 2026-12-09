@@ -1,0 +1,49 @@
+{
+  "track": "city_night",
+  "layer": "combat",
+  "candidate": 3,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Noir Jazz, Genre: Cinematic. For a survival game, an empty city at night under neon, the main theme curious and wary, ambush in the dark: the theme on brass and a distorted bass, heavy drums. 88 BPM, C minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 88,
+  "key": "C minor",
+  "seed": 79203,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "city_night/calm.wav",
+  "init_noise_level": 0.72,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.47,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "88ca4e4853b131fd36fe8862adbea667609bdc55d5577abe7fedf4b7cce98bd0",
+  "chosen": "combat@3.wav",
+  "measures": {
+    "loudness_db": -21.5,
+    "dropouts": 0.0,
+    "stray_db": 1.83,
+    "clipped": 0,
+    "brightness": 0.009,
+    "beat_with_base": 0.321,
+    "louder_db": -1.9,
+    "brighter": 0.0,
+    "motif": 0.8322,
+    "real": 0.18,
+    "score": 7.157
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}
