@@ -123,8 +123,8 @@ bun run sounds
   steady tone are skipped. Where `judge.py` has scored the slot, takes under the floor (0.15, or the slot's
   `judge_floor`) are skipped and the rest are ranked by the judge first. `--prefix` limits it to one model's
   candidates (default `moss-pt`; `""` for every model).
-- **`judge.py`** scores how well each candidate matches its prompt with CLAP (`laion/larger_clap_general`; the music
-  model for `--music`): its similarity to the prompt, less any lead a stray text has over it (music, speech, hiss,
+- **`judge.py`** scores how well each candidate matches its prompt with CLAP (`laion/larger_clap_general`, for music
+  too: the music model's text side gives every text nearly the same embedding): its similarity to the prompt, less any lead a stray text has over it (music, speech, hiss,
   silence and the like by kind). Scores go to `.work/<asset>/judge.json`. Round one's accepted takes score 0.14 at the
   5th percentile and 0.34 at the median, which set the floor.
 - **`accept.py`** stores each pick as a cut (`cut.py`: the event plus 50 ms each side, mono, 24-bit or the brief's
@@ -193,7 +193,8 @@ The score shares one theme. `motif.py` holds it as notes (an 8-bar hook and its 
 audio at any tempo, key and timbre (`motif.py render out.wav --bpm 96 --timbre metal`). A track with `guide` starts
 from that audio instead of noise, so the theme is in it; `guide.noise` says how far the model may move from it.
 `music_pick.py` scores how much of the theme each candidate keeps (chroma against the guide under time warping,
-0 to 1; the same notes in another timbre score 0.99) and weighs it into the pick.
+0 to 1; the same notes in another timbre score 0.99, unrelated music in the same key about 0.79) and weighs it into
+the pick. On the title, Stable Audio kept the theme at a guide noise of 0.7 (0.91 to 0.97) and lost it at 0.8 and 0.9.
 
 A track with `"model": "ace"` is made by ACE-Step 1.5 instead (`tools/sound/.venv-ace/bin/python tools/sound/ace.py
 <brief>`): from its prompt, or as a cover of the guide or another track's layer (`strength`, how much the source
@@ -302,7 +303,7 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
 | Stable Audio 3 Medium | music | CUDA | `.venv-stable` | about 5 s for two minutes | Stability AI Community: free under US$1M annual revenue, registration for commercial use, outputs ours |
 | Stable Audio 3 Small SFX | effects, foley, steps | CUDA (upstream PyTorch), Mac (MLX) | `.venv-stable` on CUDA, `.venv` on a Mac | 0.2 s a take on CUDA, 1 s on a Mac | Stability AI Community |
 | ACE-Step 1.5 (turbo DiT, 0.6B planner LM) | score tracks as covers of the guide, sung songs | CUDA | `.venv-ace` | measured in `planning/workstreams/sound-round-2.md` | MIT |
-| CLAP (`laion/larger_clap_general`, `larger_clap_music`) | the judge's prompt-match score | CPU or CUDA | `.venv` | under a second for a slot's takes | Apache-2.0 |
+| CLAP (`laion/larger_clap_general`) | the judge's prompt-match score | CPU or CUDA | `.venv` | under a second for a slot's takes | Apache-2.0 |
 | Whisper large-v3-turbo | checks what a spoken take says | CPU or CUDA | `.venv` | 15 s a take on the CPU | MIT |
 
 ## What has been learned

@@ -27,8 +27,10 @@ import generate  # noqa: E402
 
 CLAP = {
     "general": ("laion/larger_clap_general", "ada0c23a36c4e8582805bb38fec3905903f18b41"),
-    "music": ("laion/larger_clap_music", "a0b4534a14f58e20944452dff00a22a06ce629d1"),
 }
+# laion/larger_clap_music's text side gives every text nearly one embedding here (0.999 between "metal" and "a dog
+# barking"), so music is judged by the general model, which tells them apart.
+CLAP["music"] = CLAP["general"]
 STRAY = {
     "general": ["music playing", "a person talking", "static noise", "silence", "wind blowing into a microphone"],
     "voice": ["music playing", "static noise", "silence", "a machine humming"],
