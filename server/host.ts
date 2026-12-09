@@ -874,6 +874,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     say,
     ...(opts.discord?.now ? { now: opts.discord.now } : {}),
     ...(opts.discord?.page ? { page: opts.discord.page } : {}),
+    peers: () => cluster?.destinations() ?? [],
     config: () => ({
       clientId: rules.text("DiscordClientId").trim(),
       secret: opts.discord?.secret || rules.text("DiscordClientSecret"),
@@ -939,6 +940,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         wornSeen.delete(rec.pid);
       },
       say,
+      signin: () => signin.announced(),
     },
     loaded!.fresh,
   );
@@ -2238,11 +2240,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (!hasBrowserHash(rec, hash)) addBrowserHash(rec, hash);
     records.dirty.add(rec.pid);
   };
+  // The account each session came in as, so a survivor made in the creator is that account's even if the sign-in ends meanwhile.
+  const enteredAs = new WeakMap<Client, string>();
   // Remember the owner after admission for both a new session and a reconnect.
   const signedInAs = (c: Client): void => {
+    enteredAs.set(c, subjectOfKey(c.key));
     const rec = recordOf(c.name);
     if (rec) takeFor(rec, c.key);
   };
+  // A name is the world's: one any map of the cluster has registered is taken, in any case.
+  game.sessions.nameTaken = (name) => permissionStore.issuedNamed(name).length > 0;
   game.sessions.onEnter.on(signedInAs);
   game.sessions.onRelink.on(signedInAs);
   if (cluster) {
@@ -2268,6 +2275,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       if (persistence) persistence.bindSurvivor(c.name, rec.pid);
       else names.set(c.name, rec.pid);
       made.add(rec.pid);
+      const subject = enteredAs.get(c) ?? "";
+      if (subject !== "") setOwner(rec, subject);
     }
     if (!rec.keyHash) {
       rec.keyHash = hashKey(c.key);

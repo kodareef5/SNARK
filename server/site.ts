@@ -20,6 +20,11 @@ export interface SiteWorld {
   address: string;
   players: number;
   max: number;
+  /** The cluster id, or "" for a map alone, and the world's name: a cluster's maps are one world. */
+  cluster: string;
+  world: string;
+  /** How the map signs survivors in, where it asks more than the browser key. */
+  signin?: { method: string };
 }
 
 /** The first parts of a path the site answers itself, so no world may be reached at one. */

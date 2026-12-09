@@ -87,8 +87,8 @@ test("the start screen lists each world with its count and goes to its path, and
   expect([linkOf(" /wiki/ "), linkOf("https://git.example.com/snark"), linkOf("javascript:alert(1)"), linkOf("wiki"), linkOf(""), linkOf("//elsewhere.example/"), linkOf("/\\elsewhere.example/")]).toEqual(["/wiki/", "https://git.example.com/snark", "", "", "", "", ""]);
   const page = startPage(
     [
-      { id: 1, name: "Miami", map: "Miami", mapId: "core:miami", address: "/miami/", players: 3, max: 70 },
-      { id: 2, name: "<Tampa>", map: "Tampa", mapId: "core:tampa", address: "/tampa/", players: 70, max: 70 },
+      { id: 1, name: "Miami", map: "Miami", mapId: "core:miami", address: "/miami/", players: 3, max: 70, cluster: "c", world: "Coast" },
+      { id: 2, name: "<Tampa>", map: "Tampa", mapId: "core:tampa", address: "/tampa/", players: 70, max: 70, cluster: "c", world: "Coast" },
     ],
     { wiki: "/wiki/", repository: "" },
   );
@@ -117,7 +117,7 @@ test("a server reached at /miami answers its world under it, sends /miami on wit
   const said = { name: "Miami", map: "proving:1", settings: {} };
   expect([await (await get(`${at}/miami/settings.json`)).json(), await (await get(`${at}/settings.json`)).json()]).toEqual([said, said]);
   // The worlds running, as the start screen lists them, for the wiki's maps: with no cluster, this one alone.
-  const alone = [{ id: "local", name: "Miami", map: "proving:1", mapId: "proving:1", address: "/miami/", players: 0, max: 70 }];
+  const alone = [{ id: "local", name: "Miami", map: "proving:1", mapId: "proving:1", address: "/miami/", players: 0, max: 70, cluster: "", world: "Miami" }];
   expect([await (await get(`${at}/miami/worlds.json`)).json(), await (await get(`${at}/worlds.json`)).json()]).toEqual([alone, alone]);
   // Its sockets are under its path, and not at the root, which is the site's.
   expect([await opens(`ws://127.0.0.1:${s.port}/miami/ws`, null), await opens(`ws://127.0.0.1:${s.port}/ws`, null)]).toEqual([true, false]);
@@ -281,6 +281,14 @@ test("the front sends each path to its world and the site to the lowest world, s
   // And so does the list the wiki's maps are marked from, each world by its map's id.
   const listed = (await (await get(`${at}/worlds.json`)).json()) as { id: number; name: string; mapId: string; address: string }[];
   expect(listed.map((w) => [w.id, w.name, w.mapId, w.address])).toEqual([[miami.host.cluster!.world, "Miami", miami.host.world.mapId, "/miami/"], [tampa.host.cluster!.world, "Tampa", tampa.host.world.mapId, "/tampa/"]]);
+  // The maps of a cluster are one world on the start page, by its ClusterName, and each says how it signs in.
+  miami.host.setSetting("ClusterName", "Gulf Coast");
+  tampa.host.setSetting("SignIn", "discord");
+  tampa.host.cluster!.step(0);
+  const rows = (await (await get(`${at}/miami/entry-worlds.json`)).json()) as { cluster: string; world: string; signin?: { method: string } }[];
+  expect(rows.map((w) => [w.cluster, w.world, w.signin?.method ?? ""])).toEqual([["site", "Gulf Coast", ""], ["site", "Gulf Coast", "discord"]]);
+  expect(await (await get(`${at}/miami/entry-world.json`)).json()).toMatchObject({ cluster: "site", world: "Gulf Coast" });
+  tampa.host.setSetting("SignIn", "key");
   const admin = await get(`${at}/cluster/admin?world=tampa`);
   expect([admin.status, admin.headers.get("location")]).toEqual([308, "/admin/?world=tampa"]);
   expect(await (await get(`${at}/cluster/admin/cluster.js`)).text()).toBe("export {};");

@@ -240,7 +240,7 @@ function showInspector(): void {
   const name = (historic ? past?.name : now?.name) ?? now?.name ?? past?.name ?? `Survivor ${pid}`;
   $("inspector-name").textContent = name;
   const liveInfo = !historic && now
-    ? `<dt>ID</dt><dd>${esc(now.id || "—")}</dd><dt>Tribe</dt><dd>${esc(now.tribe || "Unaffiliated")}</dd><dt>Level</dt><dd>${now.level}</dd><dt>Presence</dt><dd>${esc(seenText(now, S.people!.at))}</dd><dt>Played</dt><dd>${esc(playedText(now)) || "—"}</dd>` : "";
+    ? `<dt>ID</dt><dd>${esc(now.id || "—")}</dd>${now.account ? `<dt>Account</dt><dd>${esc(now.account)}</dd>` : ""}<dt>Tribe</dt><dd>${esc(now.tribe || "Unaffiliated")}</dd><dt>Level</dt><dd>${now.level}</dd><dt>Presence</dt><dd>${esc(seenText(now, S.people!.at))}</dd><dt>Played</dt><dd>${esc(playedText(now)) || "—"}</dd>` : "";
   const session = historic && past ? sessionAt(past, S.timeline.at, S.timeline.to) : null;
   const words: Record<number, string> = { [DOT_AWAY]: "Away", [DOT_DEAD]: "Dead", [DOT_OUT]: "Unconscious", [DOT_SPECTATING]: "Spectating" };
   const pastInfo = !historic ? "" : `<dt>Presence</dt><dd>${d ? words[d.state] ?? "Online" : session ? "Online" : "Offline"}</dd>`

@@ -4,6 +4,7 @@
 // machinery carries any record.
 
 import { afterAll, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -18,8 +19,9 @@ import { rowOf } from "../../server/settings/catalog.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { RANK_MEMBER, RANK_OWNER } from "../../server/tribes.ts";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
+import { SurvivorAccess } from "../../server/survivor-access.ts";
 import { compileContent } from "../../shared/content/registry.ts";
-import { REJECT_FULL, REJECT_TRAVEL, RESULT_FAR } from "../../shared/net/protocol.ts";
+import { REJECT_FULL, REJECT_NAME, REJECT_TRAVEL, RESULT_FAR } from "../../shared/net/protocol.ts";
 import { OBELISK, TRAVEL_TERMINAL } from "../../shared/world/obelisks.ts";
 import { TestCluster, beat, commit, keyAt, places, rec, rise, travel } from "../fixtures/cluster.ts";
 import { testKey } from "../fixtures/net.ts";
@@ -197,6 +199,34 @@ test("a ticket works once, for its own name, before it expires, and not for a su
   b.h.host.shutdown();
 });
 
+test("a new survivor may not take a name another map of the cluster has, in any case", async () => {
+  const clock = { ms: Date.now() };
+  const a = t.server("Island", "names", clock);
+  const b = t.server("Miami", "names", clock);
+  const ada = t.survivor(a, "ada");
+  a.h.run(2);
+  for (const opts of [{ intent: "create" as const, createRequest: testKey("draft") }, {}]) {
+    for (const name of ["ada", "ADA"]) {
+      const s = b.h.join(name, {}, { key: testKey(`another ${name}`), ...opts });
+      b.h.run(300);
+      expect([s.state, s.closeReason]).toEqual(["closed", REJECT_NAME]);
+    }
+  }
+  const available = async (name: string): Promise<unknown> => {
+    const req = new Request("https://play.example/survivors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "available", name, key: Buffer.from(testKey("page")).toString("hex") }) });
+    return ((await (await new SurvivorAccess(b.h.host).answer(req, "203.0.113.9")).json()) as { available: boolean }).available;
+  };
+  expect([await available("Ada"), await available("bo")]).toEqual([false, true]);
+  // Ada herself still arrives there with her ticket.
+  beat(a, b);
+  const ticket = travel(a, ada.session, b.world) as Uint8Array;
+  const there = b.h.join("ada", {}, { key: keyAt("ada", b.world), ticket });
+  b.h.run(400);
+  expect(there.state).toBe("active");
+  a.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
 test("a destination that will not take a survivor refuses before it leaves where that can be known, and otherwise it comes back whole", () => {
   const clock = { ms: Date.now() };
   // The servers run content with a thing that may not leave its server, but for one.
@@ -210,7 +240,10 @@ test("a destination that will not take a survivor refuses before it leaves where
   const { session, me } = t.survivor(a, "ada");
   const zed = t.survivor(a, "zed");
   a.h.host.items.mint(me, own.index.get("core:keepsake")!, 3);
-  // The name ada on Miami is someone else's.
+  // The name ada on Miami is someone else's: a clash from before names were the cluster's, so the register forgets Island's ada.
+  const register = new Database(join(folder.root, "permissions.sqlite"));
+  register.query("DELETE FROM issued WHERE name = 'ada'").run();
+  register.close();
   b.h.join("ada", {}, { key: testKey("another ada") });
   b.h.run(300);
   beat(a, b, c, d);

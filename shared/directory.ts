@@ -155,11 +155,12 @@ const dueAt = (w: Kept, now: number) => w.online || now - w.tried >= Math.min(RE
 const rowAt = (w: Kept, now: number, online: boolean): Listing & { online: boolean } => ({
   address: w.address, name: w.name, map: w.map, mapId: w.mapId, version: w.version, password: w.password, players: w.players, max: w.max, seen: w.seen,
   featured: w.featured, pve: w.pve, about: w.about, discord: w.discord, tags: w.tags, since: w.since, peaks: peaksAt({ peaks: w.peaks, hour: w.hour }, hourOf(now)).peaks, online,
+  ...(w.cluster && w.world ? { cluster: w.cluster, world: w.world } : {}),
 });
 /** A good read of a world at `now`, written into what the list keeps of it. */
 function heard(w: Kept, { lists: _, ...said }: Said, now: number): void {
   const { peaks, hour } = peaksAt({ peaks: w.peaks, hour: w.hour }, hourOf(now), said.players);
-  Object.assign(w, said, { peaks, hour, seen: now, tried: now, online: true });
+  Object.assign(w, { cluster: undefined, world: undefined }, said, { peaks, hour, seen: now, tried: now, online: true });
 }
 const byAddress = (a: Kept, b: Kept) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0);
 const byName = (a: Kept, b: Kept) => Number(b.featured) - Number(a.featured) || (a.name < b.name ? -1 : a.name > b.name ? 1 : byAddress(a, b));

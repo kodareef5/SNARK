@@ -23,6 +23,9 @@ export interface Listed {
   /** Its Discord invite, or "". */
   discord: string;
   tags: Tags;
+  /** The cluster it is a map of, and the cluster's name: a title shows a cluster's maps at one origin as one world. */
+  cluster?: string;
+  world?: string;
 }
 
 export const ABOUT_MAX = 300;
@@ -32,6 +35,7 @@ const TAG_VALUE_MAX = 40;
 const DISCORD = /^https:\/\/(discord\.gg\/[A-Za-z0-9-]{2,32}|discord\.com\/invite\/[A-Za-z0-9-]{2,32})$/;
 const MAP_ID = /^[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_-]{0,47}$/;
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const CLUSTER = /^[A-Za-z0-9._-]{1,40}$/;
 
 /** The list `--list` names: the one a host joins without naming any. "" is none. */
 export const OFFICIAL_DIRECTORY = "https://getsnark.com/directory";
@@ -101,5 +105,7 @@ export function listing(w: Record<string, unknown>): Listed | null {
     players = count(w.players),
     max = count(w.max);
   if (!name || !map || !Number.isInteger(players) || !Number.isInteger(max) || players < 0 || max < 1 || max > 10000 || players > max) return null;
-  return { name, map, mapId: mapIdOf(w.mapId), version: versionOf(w.version), players, max, password: w.password === true, pve: w.pve === true, about: cut(plain(w.about), ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags) };
+  const cluster = typeof w.cluster === "string" && CLUSTER.test(w.cluster) ? w.cluster : "",
+    world = cut(plain(w.world), 80);
+  return { name, map, mapId: mapIdOf(w.mapId), version: versionOf(w.version), players, max, password: w.password === true, pve: w.pve === true, about: cut(plain(w.about), ABOUT_MAX), discord: discordOf(w.discord), tags: tagsOf(w.tags), ...(cluster && world ? { cluster, world } : {}) };
 }
