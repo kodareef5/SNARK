@@ -1,8 +1,8 @@
 {
  "asset": "core/radio/onair",
  "bits": 16,
- "about": "What the radio says: each station's DJ (station IDs, links into and out of songs, morning and night lines, traffic and weather reports by city), call-ins with their callers, and sixteen ads for the game's own brands. Voices are designed from a description (MOSS-VoiceGenerator). Slots are dj/<station>/<kind>/<n>, dj/<station>/call/<n>/<part> and ad/<brand>/<n>[/<part>].",
- "notes": "v1 (2026-12-09). Every line of one station's DJ shares one description and one seed, so its takes come out as alike as the model allows. Callers in nonsense are not checked for words.",
+ "about": "What the radio says: each station's DJ (station IDs, links into and out of songs, morning and night lines, traffic and weather reports by city), call-ins with their callers, and sixteen ads for the game's own brands. Voices are made by VoxCPM2: a voice with many lines is designed once and its lines cloned from that take. Slots are dj/<station>/<kind>/<n>, dj/<station>/call/<n>/<part> and ad/<brand>/<n>[/<part>].",
+ "notes": "v2 (2026-12-09). VoxCPM2, after the voice bake-off: the clearest of six designed takes of one line per DJ or announcer, cut to its words, is the voice every other line of theirs clones (references). Callers in nonsense are not checked for words.",
  "slots": {
   "dj/clutch/id/1": {
    "kind": "voice",
@@ -23,7 +23,7 @@
      "text": "Clutch, ninety-seven three. Fresh out the shell.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -47,7 +47,7 @@
      "text": "You're listening to Clutch, ninety-seven three. No skips. No cap.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -71,7 +71,7 @@
      "text": "Clutch, ninety-seven three. Lowkey the best station. Highkey the best station.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -95,7 +95,7 @@
      "text": "This is Clutch. Ninety-seven three. Stay hydrated. Stay imprinted.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -119,7 +119,7 @@
      "text": "Clutch, ninety-seven three. Music for main characters, and the NPCs who love them.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -143,7 +143,7 @@
      "text": "Clutch. Ninety-seven three. Turn it up, it's literally fine.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -167,7 +167,7 @@
      "text": "Clutch, ninety-seven three. Born this morning. Already famous.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -191,7 +191,7 @@
      "text": "Clutch, ninety-seven three. Your ears asked for this. We checked.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -215,7 +215,7 @@
      "text": "Okay, this next one ate. Left no crumbs. Listen.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -239,7 +239,7 @@
      "text": "Here's a song that's going to live in your head rent free. It pays in vibes.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -263,7 +263,7 @@
      "text": "Up next, a certified bop. I'm not being delulu. Okay, a little.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -287,7 +287,7 @@
      "text": "This one goes out to everybody stuck behind a trike right now. Breathe. Bop.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -311,7 +311,7 @@
      "text": "New one. I've played it eleven times today. Twelve. Here.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -335,7 +335,7 @@
      "text": "Say less. Here it is.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -359,7 +359,7 @@
      "text": "That was a whole vibe. I need to lie down.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -383,7 +383,7 @@
      "text": "Okay, that song understood the assignment.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -407,7 +407,7 @@
      "text": "Real ones know. You're on Clutch, ninety-seven three.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -431,7 +431,7 @@
      "text": "If that didn't hit, check your speakers. Then check on yourself. Kindly.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -455,7 +455,7 @@
      "text": "I've had that song stuck in my head since I was literally an egg.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -479,7 +479,7 @@
      "text": "Go touch grass after that one. Not that grass. Something's eating that grass.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -503,7 +503,7 @@
      "text": "Good morning, it's Clutch. If you're awake right now, that's so brave of you.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -522,12 +522,12 @@
     {
      "id": "radio-dj-clutch-morning-2",
      "seed": 60000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 9,
      "text": "Morning, besties. Coffee, sunscreen, and look through the peephole before you open the door.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -551,7 +551,7 @@
      "text": "Rise and shine. Or just rise. Shine is optional before ten.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -575,7 +575,7 @@
      "text": "It's late. Lock the door, set everyone to passive, and let's be soft for a bit.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -599,7 +599,7 @@
      "text": "Night shift, this one's for you. Clutch, ninety-seven three. Still up. Still delulu.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -623,7 +623,7 @@
      "text": "It's after midnight. Something big just walked past the window. Don't look. Just vibe.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -647,7 +647,7 @@
      "text": "Traffic on the causeway is slow because a trike is parked across two lanes again. He's fine. He's just like that.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -671,7 +671,7 @@
      "text": "Heads up, Los Angeles. The one-oh-one is stop and go. A pteranodon dropped a couch in the carpool lane. Not even its couch.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -695,7 +695,7 @@
      "text": "San Francisco, a stego is stuck on Lombard Street. Like, on the curvy part. He's chilling. You're not getting through.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -719,7 +719,7 @@
      "text": "Tampa, Bayshore Boulevard is closed for a dodo crossing. There are like forty. It's honestly cute. Take Dale Mabry.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -743,7 +743,7 @@
      "text": "Vegas, the Strip is moving, except outside the ball, where a raptor pack is filming content. Let them cook.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -767,7 +767,7 @@
      "text": "Weather today: sunny, warm, and a light chance of compys. Close your snacks.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -791,7 +791,7 @@
      "text": "Clutch, ninety-seven three, you're on the air.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -815,7 +815,7 @@
      "text": "Hi! Can you play something for my tribe? We just finished the roof. It's like ninety percent of a roof.",
      "instruction": "A man in his early twenties with an eager, bright voice, speaking English with a General American accent. Excited and a little out of breath, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -839,7 +839,7 @@
      "text": "Ninety percent is a roof. That's the energy. This one's for you.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -863,7 +863,7 @@
      "text": "Clutch, you're on.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -887,7 +887,7 @@
      "text": "Mee-mo-mo! Bweeta skee, skee la frop? Frop-frop!",
      "instruction": "A young woman in her twenties with a bubbly, bright voice, General American accent, speaking a made-up nonsense language, gushing and excited, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -911,7 +911,7 @@
      "text": "Oh my gosh, same. Okay, playing it now.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -935,7 +935,7 @@
      "text": "Hi, you're on Clutch.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -959,7 +959,7 @@
      "text": "Hiya! I'm on holiday in Miami and something keeps following me. It's green, it's got a little frill. Is that normal?",
      "instruction": "A woman in her early twenties with a quick, lively voice, speaking English with a working-class London accent. Chatty and a bit puzzled, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -983,7 +983,7 @@
      "text": "Babe, that's a fan. Just don't let it sneeze on you. Here's a song.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1007,7 +1007,7 @@
      "text": "Clutch, go ahead.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1031,7 +1031,7 @@
      "text": "Hey, um. I set my whole heart to follow, and she set hers to passive.",
      "instruction": "A man in his twenties with a mellow, sincere voice, speaking English with a General American accent. A little shy and heartbroken, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1055,7 +1055,7 @@
      "text": "Oof. Passive is so cold. This one's for you, bestie.",
      "instruction": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1079,7 +1079,7 @@
      "text": "Low Perch. Eighty-eight three. Beats to incubate to.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1103,7 +1103,7 @@
      "text": "You're on Low Perch, eighty-eight three. Stay warm.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1127,7 +1127,7 @@
      "text": "Low Perch, eighty-eight three. Turn it down a little. There you go.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1151,7 +1151,7 @@
      "text": "This is Low Perch. Nothing's happening. That's the point.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1175,7 +1175,7 @@
      "text": "Low Perch, eighty-eight three. For studying, napping, and sitting very still until it leaves.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1199,7 +1199,7 @@
      "text": "Eighty-eight three, Low Perch. Turn yourself over twice a day.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1223,7 +1223,7 @@
      "text": "Low Perch. We keep it low. Like the perch.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1247,7 +1247,7 @@
      "text": "Low Perch, eighty-eight three. Somewhere warm. Somewhere quiet.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1271,7 +1271,7 @@
      "text": "Here's another one. Close your eyes. Unless you're driving.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1295,7 +1295,7 @@
      "text": "This one's soft. Like, really soft.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1319,7 +1319,7 @@
      "text": "Okay. Slower one coming up. Get comfy.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1343,7 +1343,7 @@
      "text": "Here's a beat for the long way home.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1367,7 +1367,7 @@
      "text": "This one has a little hum in it. You'll see.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1391,7 +1391,7 @@
      "text": "Next up. No words. Well. Some sounds.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1415,7 +1415,7 @@
      "text": "Mm. Yeah. That one.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1439,7 +1439,7 @@
      "text": "That was nice. Let's just sit with that for a second.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1463,7 +1463,7 @@
      "text": "If you fell asleep during that, good. Good for you.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1487,7 +1487,7 @@
      "text": "That's Low Perch. Still here. Still low.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1511,7 +1511,7 @@
      "text": "That song was about nothing, and it got it exactly right.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1535,7 +1535,7 @@
      "text": "Okay. Stretch your neck. Your long neck, if you've got one.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1559,7 +1559,7 @@
      "text": "Morning. It's early. You don't have to do anything yet.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1583,7 +1583,7 @@
      "text": "Good morning. The kettle's on. Somewhere, something is hatching. Take your time.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1607,7 +1607,7 @@
      "text": "It's morning on Low Perch. Ease in. Slowly.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1631,7 +1631,7 @@
      "text": "It's late. Keep the lights low and the doors shut. Here's some music.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1650,12 +1650,12 @@
     {
      "id": "radio-dj-low-perch-night-2",
      "seed": 61000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 9,
      "text": "Night, everyone. If something is breathing on your window, it's probably the fog. Probably.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1679,7 +1679,7 @@
      "text": "Still up? Me too. Let's be quiet together.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1703,7 +1703,7 @@
      "text": "Traffic on Biscayne is slow. A family of stegos is crossing. All of them. It's going to be a while. That's okay.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1727,7 +1727,7 @@
      "text": "Sunset Boulevard is backed up near the hills. A rex is asleep across both lanes. Let him sleep.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1751,7 +1751,7 @@
      "text": "Fog on the Golden Gate this morning, and a couple of pteranodons riding the cables. Drive slow. Don't honk.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1775,7 +1775,7 @@
      "text": "Westbound on the Howard Frankland, there's a turtle. A big one. It's doing its best.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1799,7 +1799,7 @@
      "text": "Fremont Street is quiet tonight. A few raptors under the canopy. They're just looking at the lights.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1823,7 +1823,7 @@
      "text": "Weather: warm, still, and a little humid. Perfect for an egg. Or a nap.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1847,7 +1847,7 @@
      "text": "Low Perch. You're on.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1871,7 +1871,7 @@
      "text": "Hello, love. Could you play something soft? The little one won't settle. He keeps chewing the curtains.",
      "instruction": "An old woman in her seventies with a warm, crackly voice, speaking English with an Irish accent. Gentle and fond, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1895,7 +1895,7 @@
      "text": "Yeah. I've got just the thing. Sweet dreams to the little one. And the curtains.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1919,7 +1919,7 @@
      "text": "Hey. You're on Low Perch.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1943,7 +1943,7 @@
      "text": "Mmm-hm. Snoo-fa... wubba-lo. Mm. Lo-lo.",
      "instruction": "A man in his thirties with a deep, sleepy, mumbling voice, General American accent, speaking a made-up nonsense language, drowsy and content, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1967,7 +1967,7 @@
      "text": "Yeah. I feel that. Keeping it slow.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -1991,7 +1991,7 @@
      "text": "Low Perch, go ahead.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2015,7 +2015,7 @@
      "text": "Hey, mate. I'm whispering because there's a pack outside my car. Can you play something quiet?",
      "instruction": "A man in his thirties with a calm, low voice, speaking English with an Australian accent. Whispering urgently, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2039,7 +2039,7 @@
      "text": "Of course. Stay low. Stay still. Here you go.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2063,7 +2063,7 @@
      "text": "You're on.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2087,7 +2087,7 @@
      "text": "Hiya. I've been studying all night with your station on, and I just wanted to say, it's working. I've learned nothing. I feel amazing.",
      "instruction": "A woman in her twenties with a sleepy, soft voice, speaking English with a Scottish accent. Worn out but happy, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2111,7 +2111,7 @@
      "text": "That's what it's for. Keep going.",
      "instruction": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2135,7 +2135,7 @@
      "text": "La Cresta, ciento cuatro punto siete. Miami suena con cresta.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2159,7 +2159,7 @@
      "text": "Wepa! You're on La Cresta, one oh four seven.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2183,7 +2183,7 @@
      "text": "La Cresta, one oh four seven. The hottest station in the city. The city is very hot.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2207,7 +2207,7 @@
      "text": "Esto es La Cresta. Turn it up, mi gente.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2231,7 +2231,7 @@
      "text": "La Cresta, one oh four seven. Tail up, windows down.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2255,7 +2255,7 @@
      "text": "You're listening to La Cresta. Dale, dale.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2279,7 +2279,7 @@
      "text": "La Cresta, one oh four seven. Every song with a little cresta on top.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2303,7 +2303,7 @@
      "text": "Oye! La Cresta. One oh four seven. No te vayas.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2327,7 +2327,7 @@
      "text": "This next one, mi gente, is fuego. Pure fuego.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2351,7 +2351,7 @@
      "text": "Okay, everybody on the dance floor. Yes, you too, in the back with the tail.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2375,7 +2375,7 @@
      "text": "Here's one for the abuelas. And the abuelos. And the big guy outside the bakery.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2399,7 +2399,7 @@
      "text": "Ay, I love this song. Sube el volumen.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2423,7 +2423,7 @@
      "text": "A classic from this summer. This summer has been very long.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2447,7 +2447,7 @@
      "text": "This one goes out to everybody stuck on Calle Ocho. Dance in the car.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2471,7 +2471,7 @@
      "text": "Qué rico. That's La Cresta.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2495,7 +2495,7 @@
      "text": "Ay, sí. That one never gets old. It just gets louder.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2519,7 +2519,7 @@
      "text": "If you didn't move your hips to that, check your pulse, mi amor.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2543,7 +2543,7 @@
      "text": "That was a vibe. Que siga la fiesta.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2567,7 +2567,7 @@
      "text": "Wepa! Okay, I need water. Somebody bring me water.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2591,7 +2591,7 @@
      "text": "That's how we do it on La Cresta. Con cresta.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2615,7 +2615,7 @@
      "text": "Buenos días, mi gente! The café is ready, the sun is ready, and the dodos are already arguing outside.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2639,7 +2639,7 @@
      "text": "Good morning! Put on sunscreen. Put on two.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2663,7 +2663,7 @@
      "text": "Arriba, arriba. It's morning on La Cresta, and it's already ninety degrees.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2687,7 +2687,7 @@
      "text": "It's late, mi gente. The music is loud, the beach is full of eyes, and nobody goes in the water.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2711,7 +2711,7 @@
      "text": "Buenas noches. One more song. Then one more. Then one more.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2735,7 +2735,7 @@
      "text": "It's past midnight. If you're still out, dance close to the lights.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2759,7 +2759,7 @@
      "text": "Traffic on the Dolphin Expressway is slow. Two parasaurs are honking at each other near the airport. Nobody knows who started it.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2783,7 +2783,7 @@
      "text": "Los Angeles, Whittier Boulevard is moving, but a stego is doing a slow cruise in the right lane. Respect the cruise.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2807,7 +2807,7 @@
      "text": "San Francisco, Mission Street is packed. A trike is parked outside the taquería, and nobody is asking him to move.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2831,7 +2831,7 @@
      "text": "Tampa, Seventh Avenue in Ybor is closed for the parade. The parade is mostly raptors. Nobody planned this.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2855,7 +2855,7 @@
      "text": "Vegas, the Strip is jammed outside the ball. A trike stopped to look at himself on the screen. He's beautiful. Let him have this.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2874,12 +2874,12 @@
     {
      "id": "radio-dj-la-cresta-report-6",
      "seed": 62000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 9,
      "text": "El tiempo: hot, sunny, and a small chance of spit near the marsh. Bring your glasses.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2903,7 +2903,7 @@
      "text": "La Cresta, quién habla?",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2927,7 +2927,7 @@
      "text": "Mija, it's Carmen. Play something for my husband? He's been on the roof since Tuesday, waiting for the big bird to bring his car back.",
      "instruction": "An old woman in her seventies with a warm, quick, crackly voice, speaking English with a Cuban-American Miami accent. Affectionate and talkative, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2951,7 +2951,7 @@
      "text": "Ay, Carmen, this one's for him. He'll be home soon. The car too.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2975,7 +2975,7 @@
      "text": "La Cresta, you're on the air.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -2999,7 +2999,7 @@
      "text": "Wepa! Shout out to my tribe on Collins Avenue! We just tamed a stego, and we named him Papo!",
      "instruction": "A man in his twenties with a bright, excited voice, speaking English with a Puerto Rican Spanish accent. Loud and happy, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3023,7 +3023,7 @@
      "text": "Felicidades, Papo! Welcome to the family.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3047,7 +3047,7 @@
      "text": "Oye, you're on La Cresta.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3071,7 +3071,7 @@
      "text": "Bwee-bop! Zooka-zooka, dee-dah! Wa-hoo, fofo-lay!",
      "instruction": "A man in his forties with a big, joyful voice, Cuban-American Miami accent, speaking a made-up nonsense language, celebrating, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3095,7 +3095,7 @@
      "text": "Sí, señor. I agree completely. Here's your song.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3119,7 +3119,7 @@
      "text": "La Cresta, dime.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3143,7 +3143,7 @@
      "text": "Hi! I just want to say the bachata you played yesterday made my parasaur cry. In a good way.",
      "instruction": "A woman in her thirties with a lively, warm voice, speaking English with a Dominican Spanish accent. Sweet and earnest, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3167,7 +3167,7 @@
      "text": "That's the power of bachata, mi amor.",
      "instruction": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3191,7 +3191,7 @@
      "text": "The Bask, ninety-five nine. Warm music for cold-blooded nights.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3215,7 +3215,7 @@
      "text": "You're basking with ninety-five nine. Find a warm rock. Stay a while.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3239,7 +3239,7 @@
      "text": "The Bask. Ninety-five nine. Smooth enough to sit on.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3263,7 +3263,7 @@
      "text": "Ninety-five nine, The Bask. Windows down. Tail in.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3287,7 +3287,7 @@
      "text": "This is The Bask. The heat lamp of the airwaves.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3311,7 +3311,7 @@
      "text": "The Bask, ninety-five nine. For the long drive, and the longer night.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3335,7 +3335,7 @@
      "text": "You're on The Bask. Lower your shoulders. Lower. There.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3359,7 +3359,7 @@
      "text": "The Bask, ninety-five nine. Keeping you at a pleasant ninety-one degrees.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3383,7 +3383,7 @@
      "text": "Here's one for the coast road at night.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3407,7 +3407,7 @@
      "text": "Slide into this one.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3431,7 +3431,7 @@
      "text": "This next song has a saxophone solo. Brace yourself.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3455,7 +3455,7 @@
      "text": "Let's keep it smooth. Here's another.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3474,12 +3474,12 @@
     {
      "id": "radio-dj-the-bask-intro-5",
      "seed": 63000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 10,
      "text": "For everybody on the overpass, waiting for the herd to finish crossing. This one's long enough.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3503,7 +3503,7 @@
      "text": "Here's a song about a boat. Most of them are.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3527,7 +3527,7 @@
      "text": "Mm. That's how you do it.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3551,7 +3551,7 @@
      "text": "Smooth. Like a stone in the sun.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3575,7 +3575,7 @@
      "text": "That song has never once been in a hurry. Neither have I.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3599,7 +3599,7 @@
      "text": "That's The Bask. If you're cold, we're here.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3623,7 +3623,7 @@
      "text": "Beautiful. Somebody get that saxophone a towel.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3647,7 +3647,7 @@
      "text": "I'd call that perfectly warmed through.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3671,7 +3671,7 @@
      "text": "Good morning. The sun's up. Go lie on something warm. Gently.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3695,7 +3695,7 @@
      "text": "Morning on The Bask. Slow start. Long day. Let's bring the blood up to temperature.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3719,7 +3719,7 @@
      "text": "It's early. Nobody's blood is moving yet. That's fine. We'll wait.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3743,7 +3743,7 @@
      "text": "It's late, and the city's cooling off. Stay close to the speakers.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3767,7 +3767,7 @@
      "text": "Midnight on The Bask. The streetlights are warm, the roads are empty, and something enormous is asleep on the shoulder. Drive gentle.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3791,7 +3791,7 @@
      "text": "This is the hour for driving with nowhere to be. You, the lights, and the long dark.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3815,7 +3815,7 @@
      "text": "Ocean Drive is gridlocked tonight. Everybody slowed down to look at a mosasaur off the beach. Can't blame them. Can blame the honking.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3839,7 +3839,7 @@
      "text": "Mulholland is clear, except for one brachio at the scenic lookout. He's taking in the view. So should you.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3863,7 +3863,7 @@
      "text": "Fog's rolling over the Bay Bridge, and the eastbound lanes are slow behind a herd of parasaurs singing to it. It's actually lovely.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3887,7 +3887,7 @@
      "text": "The Courtney Campbell Causeway is open, the water's flat, and a pteranodon is riding your slipstream. Let him.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3911,7 +3911,7 @@
      "text": "Las Vegas Boulevard is crawling. The ball is running its midnight brightness test, and every rex in town stopped to stare.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3935,7 +3935,7 @@
      "text": "Tonight's forecast: clear, cool, and a little lonely. Warm up with us.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3959,7 +3959,7 @@
      "text": "The Bask, you're on.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -3983,7 +3983,7 @@
      "text": "Evening. I'm driving the coast with the top down, and there's a pteranodon keeping pace with the car. I think we're friends now.",
      "instruction": "A man in his sixties with a soft, wistful voice, speaking English with a Southern English accent. Relaxed and content, driving, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4007,7 +4007,7 @@
      "text": "That's beautiful. This one's for both of you.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4031,7 +4031,7 @@
      "text": "Late night on The Bask. Go ahead.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4055,7 +4055,7 @@
      "text": "Hello. I am on my boat. Something very large just passed underneath it. Can you play something calming?",
      "instruction": "A woman in her forties with a low, smoky voice, speaking English with a French accent. Calm but uneasy, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4079,7 +4079,7 @@
      "text": "Of course. Keep your hands inside the boat.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4103,7 +4103,7 @@
      "text": "You're on The Bask.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4127,7 +4127,7 @@
      "text": "Oooh, sha-ba-da-bwee. Mmm, bwee-ba-doo.",
      "instruction": "A man in his fifties with a smooth, crooning, velvety voice, General American accent, speaking a made-up nonsense language, romantic and dreamy, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4151,7 +4151,7 @@
      "text": "Couldn't have said it better. Here you go.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4175,7 +4175,7 @@
      "text": "The Bask, hello.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4199,7 +4199,7 @@
      "text": "Yeah, I drive the night tow. Got a trike in the back. He likes the saxophone ones.",
      "instruction": "A man in his thirties with a tired, deep voice, speaking English with a New York accent. Friendly and plain-spoken, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4223,7 +4223,7 @@
      "text": "Then this one's for him. And for you.",
      "instruction": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4247,7 +4247,7 @@
      "text": "The Gizzard, ninety-nine five. Country with grit in it.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4271,7 +4271,7 @@
      "text": "You're listening to The Gizzard. Ninety-nine five. Chew on that.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4295,7 +4295,7 @@
      "text": "The Gizzard, ninety-nine five. Three chords and a whole lot of gravel.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4319,7 +4319,7 @@
      "text": "The Gizzard. If it ain't got grit, we don't grind it.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4343,7 +4343,7 @@
      "text": "This is The Gizzard. Ninety-nine five. Boots on, saddle up, mind the tail.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4367,7 +4367,7 @@
      "text": "The Gizzard, ninety-nine five. Pickup trucks, broken hearts, and big old feet.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4391,7 +4391,7 @@
      "text": "You're on The Gizzard. Real country, from real far out.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4415,7 +4415,7 @@
      "text": "The Gizzard. Ninety-nine point five. Long live the long haul.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4439,7 +4439,7 @@
      "text": "Here's one for the long haulers.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4463,7 +4463,7 @@
      "text": "This next one'll make you call your mama. Call her after the song.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4487,7 +4487,7 @@
      "text": "Here's a slow one. Grab your partner. Mind the claws.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4511,7 +4511,7 @@
      "text": "Got a new one here, fresh out of the panhandle.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4535,7 +4535,7 @@
      "text": "Here's a song about a truck. Well. Sort of a truck.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4559,7 +4559,7 @@
      "text": "Let's kick up some dust with this one.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4583,7 +4583,7 @@
      "text": "Now that's country.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4607,7 +4607,7 @@
      "text": "That song's been through some things. Haven't we all.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4631,7 +4631,7 @@
      "text": "Whoo. That one'll put gravel in your gizzard.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4655,7 +4655,7 @@
      "text": "The Gizzard, ninety-nine five. Keep your hat on.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4679,7 +4679,7 @@
      "text": "Good song. Sad song. Same thing, round here.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4703,7 +4703,7 @@
      "text": "That one always makes the herd stop and listen. Watch your mirrors.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4727,7 +4727,7 @@
      "text": "Morning. Coffee's black, sky's blue, and there's a stego eating my mailbox. Good day so far.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4751,7 +4751,7 @@
      "text": "Rise and shine, cowboys and cowgirls. Feed the animals before they feed themselves.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4775,7 +4775,7 @@
      "text": "Early start on The Gizzard. The roosters are up. So's everything bigger than a rooster.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4799,7 +4799,7 @@
      "text": "Getting late. Bring the herd in, lock the gate, and leave the radio on. They like it.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4818,12 +4818,12 @@
     {
      "id": "radio-dj-the-gizzard-night-2",
      "seed": 64000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 10,
      "text": "Nighttime on The Gizzard. Stars out, porch light on, slingshot by the door. Just in case.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4847,7 +4847,7 @@
      "text": "Late night truckers, this one's for you. Keep it between the lines, and keep clear of the big ones.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4871,7 +4871,7 @@
      "text": "Down in Miami, Brickell Avenue's slow. A trike's hauling a sedan on his horns, and he's in no hurry.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4895,7 +4895,7 @@
      "text": "Out in LA, the Five is backed up near Burbank. A herd of brachios is grazing the median. Honk all you like. They can't hear you up there.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4919,7 +4919,7 @@
      "text": "Out in San Francisco, a stego's following the streetcar tracks down Market Street, stopping at every stop. Polite fella.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4943,7 +4943,7 @@
      "text": "Tampa, Interstate Four's a parking lot by the fairgrounds. Somebody's mammoth sat down in the carpool lane. He's got four riders on his back, so technically, he's allowed.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4967,7 +4967,7 @@
      "text": "Vegas, the Strip's backed up again. A raptor pack is using the crosswalk. All of it. Real slow.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -4991,7 +4991,7 @@
      "text": "Weather out here: dry, hot, and windy, with a good chance of argentavis by afternoon. Tie down your laundry.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5015,7 +5015,7 @@
      "text": "The Gizzard. Talk to me.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5039,7 +5039,7 @@
      "text": "Boone, I want to dedicate a song to my old trike, Daisy. She passed. Well, she passed my truck. She's on the highway somewhere.",
      "instruction": "An old man in his seventies with a slow, drawling, gravelly voice, speaking English with a Southern United States accent. Heartfelt, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5063,7 +5063,7 @@
      "text": "Come on home, Daisy. This one's for you.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5087,7 +5087,7 @@
      "text": "You're on The Gizzard.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5111,7 +5111,7 @@
      "text": "Hey, Boone! My husband tamed a dodo this morning, and he's crying. My husband, not the dodo.",
      "instruction": "A woman in her thirties with a bright, cheerful voice, speaking English with an Appalachian accent. Laughing a little, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5135,7 +5135,7 @@
      "text": "Well, that's love. Here's one for the both of them.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5159,7 +5159,7 @@
      "text": "Gizzard. Go ahead.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5183,7 +5183,7 @@
      "text": "Well hoo-dee, hoo-dee hum! Dang-a-lang a doo, a-dooby, a-doo!",
      "instruction": "A man in his forties with a hearty, booming voice, Southern United States accent, speaking a made-up nonsense language, jolly and rambling, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5207,7 +5207,7 @@
      "text": "I hear you, partner. I hear you.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5231,7 +5231,7 @@
      "text": "The Gizzard, you're on.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5255,7 +5255,7 @@
      "text": "G'day, Boone. Aussie trucker here, out on Interstate Ten. I just got overtaken by a bird. A big bird. Is that normal here?",
      "instruction": "A man in his forties with a laid-back, easy voice, speaking English with an Australian accent. Amused, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5279,7 +5279,7 @@
      "text": "Yep. Give him a wave. They like a wave.",
      "instruction": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5303,7 +5303,7 @@
      "text": "Squawkback, AM twelve forty. Every caller is heard. Some are understood.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5327,7 +5327,7 @@
      "text": "You're listening to Squawkback. AM twelve forty. The lines are open.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5351,7 +5351,7 @@
      "text": "Squawkback, twelve forty AM. Talk to us, in whatever you've got.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5375,7 +5375,7 @@
      "text": "This is Squawkback, the city's open line. AM twelve forty.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5399,7 +5399,7 @@
      "text": "Squawkback, AM twelve forty. We listen, so you don't have to.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5423,7 +5423,7 @@
      "text": "AM twelve forty, Squawkback. Your call is important to us. Your words are optional.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5447,7 +5447,7 @@
      "text": "Squawkback. You call. We'll call it a conversation.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5471,7 +5471,7 @@
      "text": "You're on Squawkback, AM twelve forty. Hold the line. Hold it gently.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5495,7 +5495,7 @@
      "text": "Let's go to the phones.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5519,7 +5519,7 @@
      "text": "The lines are lit up today. Let's take another call.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5543,7 +5543,7 @@
      "text": "We have a caller who's been holding for a while. Thank you for your patience.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5567,7 +5567,7 @@
      "text": "Let's see who's next.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5591,7 +5591,7 @@
      "text": "Let's hear from the city.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5615,7 +5615,7 @@
      "text": "Another call. I have a good feeling about this one.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5639,7 +5639,7 @@
      "text": "Thank you for that. Very thoughtful.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5663,7 +5663,7 @@
      "text": "Well. I think a lot of people feel that way.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5687,7 +5687,7 @@
      "text": "And that's what this show is for.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5711,7 +5711,7 @@
      "text": "Strong words. I respect it.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5735,7 +5735,7 @@
      "text": "I'll be thinking about that one all afternoon.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5759,7 +5759,7 @@
      "text": "Thanks for calling. Please don't call from the roof again.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5778,12 +5778,12 @@
     {
      "id": "radio-dj-squawkback-morning-1",
      "seed": 65000,
-     "takes": 3,
+     "takes": 6,
      "seconds": 9,
      "text": "Good morning, and welcome to Squawkback. The coffee's on, the phones are on. Let's talk.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5807,7 +5807,7 @@
      "text": "It's morning in the city. The trucks are moving, the herds are moving, and you're moving the conversation.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5831,7 +5831,7 @@
      "text": "Morning, everybody. Today's topic: what's in your yard, and is it yours?",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5855,7 +5855,7 @@
      "text": "Good evening. This is Squawkback after dark. The calls get stranger. We get calmer.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5879,7 +5879,7 @@
      "text": "It's late, you're up, and so is whatever's on your roof. Give us a call.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5903,7 +5903,7 @@
      "text": "Overnight on Squawkback. If you can't sleep, you're in good company. Some of it is very large.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5927,7 +5927,7 @@
      "text": "Traffic on the causeway is stopped. A raptor is refusing to pay the toll. Police are negotiating.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5951,7 +5951,7 @@
      "text": "In Los Angeles, the Hollywood Freeway is slow both ways. A pteranodon is circling a convertible. The driver says they've met before.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5975,7 +5975,7 @@
      "text": "San Francisco, there's a brachio standing at the cable car stop on Powell. He's been there since Tuesday. We think he's waiting for someone.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -5999,7 +5999,7 @@
      "text": "Tampa, Dale Mabry is moving again after a standoff between a dodo and a city bus. Nobody won.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6023,7 +6023,7 @@
      "text": "Las Vegas, Fremont Street is closed. A rex wandered into a wedding chapel. The couple are going ahead. He's a witness now.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6047,7 +6047,7 @@
      "text": "The forecast: sunny, with scattered pteranodons and a high of ninety-four. Low of whatever's under your car.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6071,7 +6071,7 @@
      "text": "Squawkback, you're on the air.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6095,7 +6095,7 @@
      "text": "Yeah, hi, long-time listener. My neighbor's got a mammoth, and every winter my side of the house gets cold. I want to know who owns the heat.",
      "instruction": "A man in his sixties with a gravelly, irritated voice, speaking English with a New York accent. A long-time caller with a grievance, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6119,7 +6119,7 @@
      "text": "That's a great question, Sal. Legally, the heat belongs to the mammoth.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6143,7 +6143,7 @@
      "text": "That's what I was afraid of.",
      "instruction": "A man in his sixties with a gravelly, irritated voice, speaking English with a New York accent. A long-time caller with a grievance, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6167,7 +6167,7 @@
      "text": "You're on Squawkback. Go ahead.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6191,7 +6191,7 @@
      "text": "Brabba-dab! Fwip, fwip, nuh-nuh, tooka-mooka zibble. Zibble!",
      "instruction": "A woman in her forties with a sharp, indignant voice, General American accent, speaking a made-up nonsense language, complaining passionately, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6215,7 +6215,7 @@
      "text": "I hear you, and you're right. The city should have fixed that months ago.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6239,7 +6239,7 @@
      "text": "Mm-hm! Zibble.",
      "instruction": "A woman in her forties with a sharp, indignant voice, General American accent, speaking a made-up nonsense language, complaining passionately, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6263,7 +6263,7 @@
      "text": "Squawkback, hello.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6287,7 +6287,7 @@
      "text": "Hi! First time caller. I parked on the street for twenty minutes, and when I came back, my car was on a roof.",
      "instruction": "A woman in her twenties with a bright, chatty voice, speaking English with a General American accent. Cheerful and a little baffled, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6311,7 +6311,7 @@
      "text": "Was it your roof?",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6335,7 +6335,7 @@
      "text": "No.",
      "instruction": "A woman in her twenties with a bright, chatty voice, speaking English with a General American accent. Cheerful and a little baffled, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6359,7 +6359,7 @@
      "text": "Then I'd call Forkhorn. They'll get it down. Eventually.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6383,7 +6383,7 @@
      "text": "Next caller, you're on.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6407,7 +6407,7 @@
      "text": "Hmmm. Wuh-baba... loo. Loo-loo-pa. Ahh, pa.",
      "instruction": "An old man in his seventies with a thin, creaky voice, General American accent, speaking a made-up nonsense language, slow and wistful, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6431,7 +6431,7 @@
      "text": "That's beautiful. I think a lot of us miss the old neighborhood.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6455,7 +6455,7 @@
      "text": "You're on the air.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6479,7 +6479,7 @@
      "text": "Hello, yes. I ordered a sofa through Apronwing Freight, and it arrived in my pool. I would like to know if that counts as delivered.",
      "instruction": "A man in his forties with a polite, precise voice, speaking English with an Indian English accent. Calm and reasonable, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6503,7 +6503,7 @@
      "text": "Did the box have a handle?",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6527,7 +6527,7 @@
      "text": "It did, yes.",
      "instruction": "A man in his forties with a polite, precise voice, speaking English with an Indian English accent. Calm and reasonable, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6551,7 +6551,7 @@
      "text": "Then I'm afraid it counts.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6575,7 +6575,7 @@
      "text": "Squawkback, go ahead, caller.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6599,7 +6599,7 @@
      "text": "Ooh, lalla-binka, mm-mm! Shoo-shoo, tibba-dee, hee-hee!",
      "instruction": "A woman in her fifties with a warm, gossipy voice, Southern United States accent, speaking a made-up nonsense language, conspiratorial and delighted, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6623,7 +6623,7 @@
      "text": "No. She did not. Well, good for her.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6647,7 +6647,7 @@
      "text": "Squawkback, you're on.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6671,7 +6671,7 @@
      "text": "Marjorie, my son brought home an egg from the beach, and now it's knocking. From the inside.",
      "instruction": "A woman in her fifties with a worried, warm voice, speaking English with a General American accent. Flustered, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6695,7 +6695,7 @@
      "text": "Keep it warm, and keep the dog outside. Congratulations, Grandma.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6719,7 +6719,7 @@
      "text": "Grandma?",
      "instruction": "A woman in her fifties with a worried, warm voice, speaking English with a General American accent. Flustered, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6743,7 +6743,7 @@
      "text": "Caller, you're on Squawkback.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6767,7 +6767,7 @@
      "text": "Duuude. Wobba-wobba, flim-flam. Sploosh? Sploosh.",
      "instruction": "A man in his twenties with a relaxed, drawling voice, Southern Californian accent, speaking a made-up nonsense language, laid-back and curious, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6791,7 +6791,7 @@
      "text": "Yes, the water's warm. No, I wouldn't go in.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6815,7 +6815,7 @@
      "text": "You're on Squawkback.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6839,7 +6839,7 @@
      "text": "Hiya. I'm visiting from Glasgow. Is it normal for the bus tour to stop where the world ends?",
      "instruction": "A man in his thirties with a lively, friendly voice, speaking English with a Scottish accent. A puzzled tourist, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6863,7 +6863,7 @@
      "text": "That's Rim Fare. That's the whole tour.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6887,7 +6887,7 @@
      "text": "Ah. Lovely view, to be fair.",
      "instruction": "A man in his thirties with a lively, friendly voice, speaking English with a Scottish accent. A puzzled tourist, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6911,7 +6911,7 @@
      "text": "Go ahead, caller.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6935,7 +6935,7 @@
      "text": "Tsk, tsk! Mobba-lobba, fiddle-dee, tsk! Hoo-hoo-hah.",
      "instruction": "An old woman in her seventies with a frail, wavering voice, General American accent, speaking a made-up nonsense language, scolding and stern, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6959,7 +6959,7 @@
      "text": "You're absolutely right, and I'll pass that on to the mayor.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -6983,7 +6983,7 @@
      "text": "Squawkback, hello.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7007,7 +7007,7 @@
      "text": "Good evening. I am calling to report that the raptors outside my office have started waiting at the crosswalk. They press the button. They wait for the signal.",
      "instruction": "A man in his forties with a calm, measured, deep voice, speaking English with a Nigerian English accent. Composed and polite, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7031,7 +7031,7 @@
      "text": "Well, that's progress.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7055,7 +7055,7 @@
      "text": "Yes. But they are waiting for me.",
      "instruction": "A man in his forties with a calm, measured, deep voice, speaking English with a Nigerian English accent. Composed and polite, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7079,7 +7079,7 @@
      "text": "Last call of the hour. You're on.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7103,7 +7103,7 @@
      "text": "Okay, so. Blibba-blabba, fazoo, fazoo! Nah-nah-nah, kerplonk. Kerplonk!",
      "instruction": "A woman in her thirties with a fast, passionate voice, New York accent, speaking a made-up nonsense language, ranting, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7127,7 +7127,7 @@
      "text": "Mm. Kerplonk is right. We'll be right back.",
      "instruction": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7151,7 +7151,7 @@
      "text": "Hi, yeah, my car's in the canal off Biscayne. Do you need me to bring a jack?",
      "instruction": "A woman in her thirties with a bright, slightly frazzled voice, speaking English with a General American accent. Out of breath, on the phone.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7175,7 +7175,7 @@
      "text": "Ma'am, we haven't owned a jack in eleven years. Stay where you are, and whatever you do, don't whistle. Forkhorn Recovery. Three horns. No jack.",
      "instruction": "A man in his fifties with a deep, gruff, unhurried voice, speaking English with a New York accent. Calm and deadpan, a tow dispatcher who has seen everything.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7199,7 +7199,7 @@
      "text": "Apronwing Freight delivers anywhere in the city. Door to door. Roof to roof. Couches, pianos, small boats, your cousin. We don't ask what's in the box. We only ask that it has a handle. Mammoths pending review. Apronwing Freight. If it fits, it flies.",
      "instruction": "A woman in her forties with a crisp, brisk, cheerful voice, speaking English with a General American accent. A confident commercial announcer, quick and efficient.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7223,7 +7223,7 @@
      "text": "I just wanted a quiet dinner for one. One little tin. One little handful.",
      "instruction": "A man in his thirties with a soft, nervous, sheepish voice, speaking English with a General American accent. Quiet and a little overwhelmed.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7247,7 +7247,7 @@
      "text": "Peck and Portion. The kibble that brings everybody. Serves one. Attracts thirty-six more. Peck and Portion. Table for thirty-seven.",
      "instruction": "A man in his forties with a rich, smooth, deep announcer's voice, speaking English with a General American accent. Warm and deadpan.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7271,7 +7271,7 @@
      "text": "This winter, skip the furnace. Every Molt and Marrow home comes with a full-size heating unit that walks itself in, lies down by the couch, and runs all night on hay. Quiet operation. Occasional trumpeting. Please set to Passive before adjusting the thermostat. Molt and Marrow. Walk-in central heating.",
      "instruction": "A woman in her sixties with a warm, cozy, grandmotherly voice, speaking English with a General American accent. Gentle and reassuring, a home furnishings commercial.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7295,7 +7295,7 @@
      "text": "Fen and Frill field eyewear. Polarized, scratch resistant, and rated for light to moderate spit. Wear them to the park. Wear them to the marsh. Wear them to meet the frilly little fellow by the fountain who seems so friendly. Left lens covered. Right lens sold separately. Fen and Frill. Clear skies. Localized spit.",
      "instruction": "A woman in her thirties with a cool, low, stylish voice, speaking English with a light French accent. Chic and unbothered, a fashion commercial.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7319,7 +7319,7 @@
      "text": "Running late? Light's green? Curb Canary reminds you: the light was never in charge. One short toot on a Curb Canary horn tells the street you're there. Then you wait. One. Two. Three. Four. Five. Six. Now go. Curb Canary. Let the pack pass.",
      "instruction": "A man in his forties with a friendly, steady, clear voice, speaking English with a General American accent. A calm public safety announcer.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7343,7 +7343,7 @@
      "text": "Everything you own, safe in a Morrowmoth vault. Your gear. Your trophies. Your life's work. And when the world starts over, as it sometimes does, you keep the key. Solid brass. Engraved. Yours. The vault is exactly where we left it. We just don't know where that is anymore. Morrowmoth Storage. Tomorrow, you'll own this key.",
      "instruction": "A man in his sixties with a soft, grave, reassuring voice, speaking English with a Southern English accent. Slow and trustworthy, like a bank advertisement.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7367,7 +7367,7 @@
      "text": "Rim Fare Coaches takes you farther than any bus in the state. Past the suburbs. Past the desert. Past the last gas station, the last road, and the last thing anybody drew. Then we stop, and we look. Return tickets valid on the last solid ground. Rim Fare Coaches. The end is a scheduled stop.",
      "instruction": "A woman in her forties with a bright, chirpy voice, speaking English with an Australian accent. An upbeat tour guide, cheerful and unflappable.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7391,7 +7391,7 @@
      "text": "At Penthouse Plumb, every resident enjoys a private lift. Every resident waits for it. And every resident watches management glide past in a velvet chair. That's the view you're paying for. Upper floors require special privileges. Gravity is a guest setting. Penthouse Plumb. Management rides for free.",
      "instruction": "A woman in her forties with a crisp, posh, cool voice, speaking English with a Southern English accent. Superior and quietly amused, a luxury property commercial.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7415,7 +7415,7 @@
      "text": "Stake and Satin mattresses. So deep. So soft. So quiet, you won't hear a thing. Not the door. Not the bidding. Not the gentleman measuring your bedroom for his couch. Mattress sold separately. Usually by the neighbors. Stake and Satin. Sleep through the auction.",
      "instruction": "A man in his forties with a soft, velvety, sleepy voice, speaking English with a General American accent. Slow and quiet, almost a whisper, soothing.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7439,7 +7439,7 @@
      "text": "Her mother won Best in Show. Her father won Best in Show. And she's a level two. And we love her very much.",
      "instruction": "A man in his forties with a big, proud voice, speaking English with a Southern United States accent. Sincere and a little choked up.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7463,7 +7463,7 @@
      "text": "Cinder Cradle precision incubators. Perfect heat, every time. The rest is a family matter. Cinder Cradle. Two champions. One level two.",
      "instruction": "A woman in her forties with a clear, calm, polished announcer's voice, speaking English with a General American accent. Warm and deadpan.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7487,7 +7487,7 @@
      "text": "They said I broke the rules. I say I was standing near the rules.",
      "instruction": "A man in his fifties with a gravelly, weary voice, speaking English with a New York accent. Indignant but tired.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7511,7 +7511,7 @@
      "text": "Velvet Rope Appeals hears every case in person. Ring once, take a number, and have a seat. Please note: active bans prevent entry. Velvet Rope Appeals. Your chair is waiting.",
      "instruction": "A woman in her sixties with a dry, precise, clipped voice, speaking English with a Mid-Atlantic American accent. A patient government clerk, utterly deadpan.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7535,7 +7535,7 @@
      "text": "Dozehaven Motor Court, just off the highway. Clean rooms. Cold ice. A front desk that's open all night. We haven't been raided in three years. Most nights. Ask about our seven a.m. wake-up call. We ring until somebody answers. Dozehaven Motor Court. Wake-up calls go to the new owners.",
      "instruction": "A man in his fifties with a slow, easygoing, raspy voice, speaking English with a Southern United States accent. A friendly motel night manager.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7559,7 +7559,7 @@
      "text": "Fell through the sidewalk on Ocean Drive? Don't panic. You're just in time for the second seating. Strata Supper Club. The finest dining in the city, one floor below everything. We seat you by your last known position. Fall-ins welcome. Strata Supper Club. Dinner is one floor down.",
      "instruction": "A man in his fifties with a smooth, velvety voice, speaking English with a light French accent. An elegant, unflappable head waiter.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7583,7 +7583,7 @@
      "text": "At Nestegg Savings and Loan, we know saving is hard. So we keep it simple. Put it somewhere warm. Turn it twice a day. Don't let anyone near it with a frying pan. And above all, sit on it. Nestegg Savings and Loan. Sit on it.",
      "instruction": "A man in his sixties with a warm, slow, trustworthy voice, speaking English with a General American accent. A kindly small-town banker, earnest.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
@@ -7607,10 +7607,18 @@
      "text": "That little chip in your windshield? It's growing. Every day it's a little bigger. Then one morning there's a crack. Then a tap. Then something looking back at you. Don't wait. Call Shellguard Auto Glass. Shellguard. We fix it before it hatches.",
      "instruction": "A woman in her forties with a fast, friendly, no-nonsense voice, speaking English with a New York accent. A chatty auto shop owner.",
      "models": [
-      "voice"
+      "voxcpm"
      ]
     }
    ]
   }
+ },
+ "references": {
+  "0": "dj/squawkback/morning/1",
+  "1": "dj/clutch/morning/2",
+  "2": "dj/low_perch/night/2",
+  "3": "dj/la_cresta/report/6",
+  "4": "dj/the_bask/intro/5",
+  "5": "dj/the_gizzard/night/2"
  }
 }
