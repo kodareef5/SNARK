@@ -24,7 +24,7 @@ test("the shipped sounds include the cues fired during driving and collisions", 
   }
 });
 
-test("unused vehicle cues and survivor sounds nothing plays stay out of the game bank, and the voice bank ships whole", () => {
+test("unused vehicle and survivor sounds stay out; voice and on-air banks ship whole", () => {
   // A vehicle is asked only the vehicle cues: the helicopter's alarm and landing are not a creature's startle and landing.
   for (const id of ["core:helicopter/sound/alarm", "core:helicopter/sound/land", "core:truck/sound/engine/brake", "core:survivor/sound/voice/male/cough"]) {
     expect(ids).toContain(id);
@@ -36,7 +36,11 @@ test("unused vehicle cues and survivor sounds nothing plays stay out of the game
   const bank = ids.filter((id) => id.startsWith("core:voices/"));
   expect(bank.length).toBeGreaterThan(700);
   expect([...heard].filter((id) => id.startsWith("core:voices/")).sort()).toEqual(bank.sort());
-  expect([...heard].filter((id) => !id.startsWith("core:voices/")).length).toBeLessThan(ids.length / 4);
+  // The radio may play any on-air line in its hour (client/core/sound/radio.ts).
+  const onair = ids.filter((id) => id.startsWith("core:onair/"));
+  expect(onair.length).toBeGreaterThan(300);
+  expect([...heard].filter((id) => id.startsWith("core:onair/")).sort()).toEqual(onair.sort());
+  expect([...heard].filter((id) => !id.startsWith("core:voices/") && !id.startsWith("core:onair/")).length).toBeLessThan(ids.length / 4);
 });
 
 test("a skateboard's tricks ship, and no other vehicle is asked them", () => {

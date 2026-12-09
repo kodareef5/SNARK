@@ -1,0 +1,2221 @@
+{
+  "sounds": {
+    "dj/clutch/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/1/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 3.13},
+        {"file": "takes/dj/clutch/id/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.04}
+      ]
+    },
+    "dj/clutch/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/2/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/clutch/id/2/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.0}
+      ]
+    },
+    "dj/clutch/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/3/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 5.05},
+        {"file": "takes/dj/clutch/id/3/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.64}
+      ]
+    },
+    "dj/clutch/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/4/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.8},
+        {"file": "takes/dj/clutch/id/4/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16}
+      ]
+    },
+    "dj/clutch/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/5/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 5.21},
+        {"file": "takes/dj/clutch/id/5/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.48}
+      ]
+    },
+    "dj/clutch/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/6/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 3.93},
+        {"file": "takes/dj/clutch/id/6/voxcpm-pt-60000-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.09}
+      ]
+    },
+    "dj/clutch/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/7/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.25},
+        {"file": "takes/dj/clutch/id/7/voxcpm-pt-60000-00140.wav", "from": "voxcpm", "start": 0.05, "end": 3.91}
+      ]
+    },
+    "dj/clutch/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/id/8/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.09},
+        {"file": "takes/dj/clutch/id/8/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.48}
+      ]
+    },
+    "dj/clutch/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/1/voxcpm-pt-60002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 3.03},
+        {"file": "takes/dj/clutch/intro/1/voxcpm-pt-60000-00160.wav", "from": "voxcpm", "start": 0.05, "end": 2.93}
+      ]
+    },
+    "dj/clutch/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/2/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/clutch/intro/2/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.68}
+      ]
+    },
+    "dj/clutch/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/3/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 3.61},
+        {"file": "takes/dj/clutch/intro/3/voxcpm-pt-60000-00160.wav", "from": "voxcpm", "start": 0.05, "end": 3.89}
+      ]
+    },
+    "dj/clutch/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/4/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.68},
+        {"file": "takes/dj/clutch/intro/4/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/clutch/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/5/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.25},
+        {"file": "takes/dj/clutch/intro/5/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.68}
+      ]
+    },
+    "dj/clutch/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/intro/6/voxcpm-pt-60000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 1.71},
+        {"file": "takes/dj/clutch/intro/6/voxcpm-pt-60002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+      ]
+    },
+    "dj/clutch/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 2.4},
+        {"file": "takes/dj/clutch/outro/1/voxcpm-pt-60000-00120.wav", "from": "voxcpm", "start": 0.05, "end": 2.65}
+      ]
+    },
+    "dj/clutch/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/2/voxcpm-pt-60002-00080.wav", "from": "voxcpm", "start": 0.05, "end": 2.53},
+        {"file": "takes/dj/clutch/outro/2/voxcpm-pt-60001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 2.31}
+      ]
+    },
+    "dj/clutch/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/3/voxcpm-pt-60002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.88},
+        {"file": "takes/dj/clutch/outro/3/voxcpm-pt-60001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 3.01}
+      ]
+    },
+    "dj/clutch/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/4/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/clutch/outro/4/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.0}
+      ]
+    },
+    "dj/clutch/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/5/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.04},
+        {"file": "takes/dj/clutch/outro/5/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 2.88}
+      ]
+    },
+    "dj/clutch/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/outro/6/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/clutch/outro/6/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.64}
+      ]
+    },
+    "dj/clutch/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/morning/1/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/clutch/morning/1/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.0}
+      ]
+    },
+    "dj/clutch/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/morning/2/voxcpm-pt-60005-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16},
+        {"file": "takes/dj/clutch/morning/2/voxcpm-pt-60003-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64}
+      ]
+    },
+    "dj/clutch/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/morning/3/voxcpm-pt-60002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16},
+        {"file": "takes/dj/clutch/morning/3/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 3.93}
+      ]
+    },
+    "dj/clutch/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/night/1/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.64},
+        {"file": "takes/dj/clutch/night/1/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.48}
+      ]
+    },
+    "dj/clutch/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/night/2/voxcpm-pt-60001-00160.wav", "from": "voxcpm", "start": 0.05, "end": 5.81},
+        {"file": "takes/dj/clutch/night/2/voxcpm-pt-60000-00120.wav", "from": "voxcpm", "start": 0.05, "end": 5.21}
+      ]
+    },
+    "dj/clutch/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/night/3/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64},
+        {"file": "takes/dj/clutch/night/3/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.48}
+      ]
+    },
+    "dj/clutch/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/1/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92},
+        {"file": "takes/dj/clutch/report/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 5.76}
+      ]
+    },
+    "dj/clutch/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/2/voxcpm-pt-60001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 7.65},
+        {"file": "takes/dj/clutch/report/2/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 6.72}
+      ]
+    },
+    "dj/clutch/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/3/voxcpm-pt-60002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.6},
+        {"file": "takes/dj/clutch/report/3/voxcpm-pt-60001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 5.83}
+      ]
+    },
+    "dj/clutch/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/4/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 6.56},
+        {"file": "takes/dj/clutch/report/4/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08}
+      ]
+    },
+    "dj/clutch/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/5/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 5.76},
+        {"file": "takes/dj/clutch/report/5/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08}
+      ]
+    },
+    "dj/clutch/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/report/6/voxcpm-pt-60001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 4.29},
+        {"file": "takes/dj/clutch/report/6/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.16}
+      ]
+    },
+    "dj/clutch/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/1/1/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 2.97},
+        {"file": "takes/dj/clutch/call/1/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 2.72}
+      ]
+    },
+    "dj/clutch/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/1/2/voxcpm-pt-70001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08},
+        {"file": "takes/dj/clutch/call/1/2/voxcpm-pt-70000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.8}
+      ]
+    },
+    "dj/clutch/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/1/3/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.84},
+        {"file": "takes/dj/clutch/call/1/3/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.68}
+      ]
+    },
+    "dj/clutch/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/2/1/voxcpm-pt-60001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 1.49},
+        {"file": "takes/dj/clutch/call/2/1/voxcpm-pt-60000-00120.wav", "from": "voxcpm", "start": 0.05, "end": 1.37}
+      ]
+    },
+    "dj/clutch/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/2/2/voxcpm-pt-70010-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.84},
+        {"file": "takes/dj/clutch/call/2/2/voxcpm-pt-70012-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.28}
+      ]
+    },
+    "dj/clutch/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/2/3/voxcpm-pt-60001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 2.79},
+        {"file": "takes/dj/clutch/call/2/3/voxcpm-pt-60000-00160.wav", "from": "voxcpm", "start": 0.05, "end": 2.77}
+      ]
+    },
+    "dj/clutch/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/3/1/voxcpm-pt-60000-00140.wav", "from": "voxcpm", "start": 0.05, "end": 1.51},
+        {"file": "takes/dj/clutch/call/3/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.44}
+      ]
+    },
+    "dj/clutch/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/3/2/voxcpm-pt-70021-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.36},
+        {"file": "takes/dj/clutch/call/3/2/voxcpm-pt-70022-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.38}
+      ]
+    },
+    "dj/clutch/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/3/3/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/clutch/call/3/3/voxcpm-pt-60002-00080.wav", "from": "voxcpm", "start": 0.05, "end": 3.65}
+      ]
+    },
+    "dj/clutch/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/4/1/voxcpm-pt-60000-00140.wav", "from": "voxcpm", "start": 0.05, "end": 1.35},
+        {"file": "takes/dj/clutch/call/4/1/voxcpm-pt-60002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.28}
+      ]
+    },
+    "dj/clutch/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/4/2/voxcpm-pt-70031-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.78},
+        {"file": "takes/dj/clutch/call/4/2/voxcpm-pt-70030-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.36}
+      ]
+    },
+    "dj/clutch/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/clutch/call/4/3/voxcpm-pt-60001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/clutch/call/4/3/voxcpm-pt-60002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.68}
+      ]
+    },
+    "dj/low_perch/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/1/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 5.19},
+        {"file": "takes/dj/low_perch/id/1/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 5.59}
+      ]
+    },
+    "dj/low_perch/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/2/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 4.63},
+        {"file": "takes/dj/low_perch/id/2/voxcpm-pt-61000-00600.wav", "from": "voxcpm", "start": 0.05, "end": 4.41}
+      ]
+    },
+    "dj/low_perch/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/3/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 6.83},
+        {"file": "takes/dj/low_perch/id/3/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 6.31}
+      ]
+    },
+    "dj/low_perch/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/4/voxcpm-pt-61002-00900.wav", "from": "voxcpm", "start": 0.05, "end": 6.19},
+        {"file": "takes/dj/low_perch/id/4/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.75}
+      ]
+    },
+    "dj/low_perch/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/5/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 8.15},
+        {"file": "takes/dj/low_perch/id/5/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 8.59}
+      ]
+    },
+    "dj/low_perch/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/6/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 6.23},
+        {"file": "takes/dj/low_perch/id/6/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 5.71}
+      ]
+    },
+    "dj/low_perch/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/7/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.11},
+        {"file": "takes/dj/low_perch/id/7/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 5.11}
+      ]
+    },
+    "dj/low_perch/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/id/8/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 6.71},
+        {"file": "takes/dj/low_perch/id/8/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 6.63}
+      ]
+    },
+    "dj/low_perch/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/1/voxcpm-pt-61000-00640.wav", "from": "voxcpm", "start": 0.05, "end": 4.69},
+        {"file": "takes/dj/low_perch/intro/1/voxcpm-pt-61002-01120.wav", "from": "voxcpm", "start": 0.05, "end": 4.37}
+      ]
+    },
+    "dj/low_perch/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/2/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.11},
+        {"file": "takes/dj/low_perch/intro/2/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.19}
+      ]
+    },
+    "dj/low_perch/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/3/voxcpm-pt-61000-00900.wav", "from": "voxcpm", "start": 0.05, "end": 4.27},
+        {"file": "takes/dj/low_perch/intro/3/voxcpm-pt-61001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76}
+      ]
+    },
+    "dj/low_perch/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/4/voxcpm-pt-61002-00520.wav", "from": "voxcpm", "start": 0.05, "end": 2.25},
+        {"file": "takes/dj/low_perch/intro/4/voxcpm-pt-61000-00600.wav", "from": "voxcpm", "start": 0.05, "end": 2.49}
+      ]
+    },
+    "dj/low_perch/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/5/voxcpm-pt-61002-01000.wav", "from": "voxcpm", "start": 0.05, "end": 3.37},
+        {"file": "takes/dj/low_perch/intro/5/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 2.63}
+      ]
+    },
+    "dj/low_perch/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/intro/6/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 4.47},
+        {"file": "takes/dj/low_perch/intro/6/voxcpm-pt-61000-00580.wav", "from": "voxcpm", "start": 0.05, "end": 5.55}
+      ]
+    },
+    "dj/low_perch/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/1/voxcpm-pt-61001-02140.wav", "from": "voxcpm", "start": 0.05, "end": 1.75},
+        {"file": "takes/dj/low_perch/outro/1/voxcpm-pt-61002-01520.wav", "from": "voxcpm", "start": 0.05, "end": 1.73}
+      ]
+    },
+    "dj/low_perch/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/2/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 3.79},
+        {"file": "takes/dj/low_perch/outro/2/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.15}
+      ]
+    },
+    "dj/low_perch/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/3/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.03},
+        {"file": "takes/dj/low_perch/outro/3/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 4.77}
+      ]
+    },
+    "dj/low_perch/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/4/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 4.77},
+        {"file": "takes/dj/low_perch/outro/4/voxcpm-pt-61002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.28}
+      ]
+    },
+    "dj/low_perch/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/5/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.35},
+        {"file": "takes/dj/low_perch/outro/5/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 4.23}
+      ]
+    },
+    "dj/low_perch/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/outro/6/voxcpm-pt-61001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92},
+        {"file": "takes/dj/low_perch/outro/6/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.15}
+      ]
+    },
+    "dj/low_perch/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/morning/1/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 5.07},
+        {"file": "takes/dj/low_perch/morning/1/voxcpm-pt-61000-00560.wav", "from": "voxcpm", "start": 0.05, "end": 5.09}
+      ]
+    },
+    "dj/low_perch/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/morning/2/voxcpm-pt-61001-00800.wav", "from": "voxcpm", "start": 0.05, "end": 7.89},
+        {"file": "takes/dj/low_perch/morning/2/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 8.35}
+      ]
+    },
+    "dj/low_perch/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/morning/3/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 4.77},
+        {"file": "takes/dj/low_perch/morning/3/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 3.59}
+      ]
+    },
+    "dj/low_perch/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/night/1/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 6.37},
+        {"file": "takes/dj/low_perch/night/1/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 6.59}
+      ]
+    },
+    "dj/low_perch/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/night/2/voxcpm-pt-61002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.48},
+        {"file": "takes/dj/low_perch/night/2/voxcpm-pt-61005-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56}
+      ]
+    },
+    "dj/low_perch/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/night/3/voxcpm-pt-61001-00620.wav", "from": "voxcpm", "start": 0.05, "end": 4.55},
+        {"file": "takes/dj/low_perch/night/3/voxcpm-pt-61000-00640.wav", "from": "voxcpm", "start": 0.05, "end": 4.85}
+      ]
+    },
+    "dj/low_perch/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/1/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 9.83},
+        {"file": "takes/dj/low_perch/report/1/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 9.73}
+      ]
+    },
+    "dj/low_perch/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/2/voxcpm-pt-61002-01100.wav", "from": "voxcpm", "start": 0.05, "end": 8.39},
+        {"file": "takes/dj/low_perch/report/2/voxcpm-pt-61001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.64}
+      ]
+    },
+    "dj/low_perch/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/3/voxcpm-pt-61002-00560.wav", "from": "voxcpm", "start": 0.05, "end": 8.93},
+        {"file": "takes/dj/low_perch/report/3/voxcpm-pt-61000-00740.wav", "from": "voxcpm", "start": 0.05, "end": 9.15}
+      ]
+    },
+    "dj/low_perch/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/4/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 8.03},
+        {"file": "takes/dj/low_perch/report/4/voxcpm-pt-61000-00660.wav", "from": "voxcpm", "start": 0.05, "end": 6.91}
+      ]
+    },
+    "dj/low_perch/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/5/voxcpm-pt-61000-00640.wav", "from": "voxcpm", "start": 0.05, "end": 7.41},
+        {"file": "takes/dj/low_perch/report/5/voxcpm-pt-61001-00860.wav", "from": "voxcpm", "start": 0.05, "end": 8.47}
+      ]
+    },
+    "dj/low_perch/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/report/6/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 5.79},
+        {"file": "takes/dj/low_perch/report/6/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 8.45}
+      ]
+    },
+    "dj/low_perch/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/1/1/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 2.23},
+        {"file": "takes/dj/low_perch/call/1/1/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 2.53}
+      ]
+    },
+    "dj/low_perch/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/1/2/voxcpm-pt-70041-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56},
+        {"file": "takes/dj/low_perch/call/1/2/voxcpm-pt-70040-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.36}
+      ]
+    },
+    "dj/low_perch/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/1/3/voxcpm-pt-61002-00540.wav", "from": "voxcpm", "start": 0.05, "end": 7.51},
+        {"file": "takes/dj/low_perch/call/1/3/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 6.15}
+      ]
+    },
+    "dj/low_perch/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/2/1/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 2.31},
+        {"file": "takes/dj/low_perch/call/2/1/voxcpm-pt-61001-00760.wav", "from": "voxcpm", "start": 0.05, "end": 2.97}
+      ]
+    },
+    "dj/low_perch/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/2/2/voxcpm-pt-70052-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.24},
+        {"file": "takes/dj/low_perch/call/2/2/voxcpm-pt-70051-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.24}
+      ]
+    },
+    "dj/low_perch/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/2/3/voxcpm-pt-61000-00620.wav", "from": "voxcpm", "start": 0.05, "end": 4.23},
+        {"file": "takes/dj/low_perch/call/2/3/voxcpm-pt-61002-00880.wav", "from": "voxcpm", "start": 0.05, "end": 3.97}
+      ]
+    },
+    "dj/low_perch/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/3/1/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 2.35},
+        {"file": "takes/dj/low_perch/call/3/1/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 1.91}
+      ]
+    },
+    "dj/low_perch/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/3/2/voxcpm-pt-70060-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.8},
+        {"file": "takes/dj/low_perch/call/3/2/voxcpm-pt-70061-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.6}
+      ]
+    },
+    "dj/low_perch/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/3/3/voxcpm-pt-61001-00740.wav", "from": "voxcpm", "start": 0.05, "end": 6.03},
+        {"file": "takes/dj/low_perch/call/3/3/voxcpm-pt-61002-00480.wav", "from": "voxcpm", "start": 0.05, "end": 6.29}
+      ]
+    },
+    "dj/low_perch/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/4/1/voxcpm-pt-61002-00220.wav", "from": "voxcpm", "start": 0.05, "end": 0.79},
+        {"file": "takes/dj/low_perch/call/4/1/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 0.77}
+      ]
+    },
+    "dj/low_perch/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/4/2/voxcpm-pt-70070-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.12},
+        {"file": "takes/dj/low_perch/call/4/2/voxcpm-pt-70071-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.92}
+      ]
+    },
+    "dj/low_perch/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/low_perch/call/4/3/voxcpm-pt-61002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 2.75},
+        {"file": "takes/dj/low_perch/call/4/3/voxcpm-pt-61001-00720.wav", "from": "voxcpm", "start": 0.05, "end": 2.69}
+      ]
+    },
+    "dj/la_cresta/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/1/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16},
+        {"file": "takes/dj/la_cresta/id/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16}
+      ]
+    },
+    "dj/la_cresta/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/2/voxcpm-pt-62002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.36}
+      ]
+    },
+    "dj/la_cresta/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/3/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.96},
+        {"file": "takes/dj/la_cresta/id/3/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08}
+      ]
+    },
+    "dj/la_cresta/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/4/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.56},
+        {"file": "takes/dj/la_cresta/id/4/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.88}
+      ]
+    },
+    "dj/la_cresta/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/5/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/la_cresta/id/5/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/la_cresta/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/6/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.72},
+        {"file": "takes/dj/la_cresta/id/6/voxcpm-pt-62002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.04}
+      ]
+    },
+    "dj/la_cresta/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/7/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.32},
+        {"file": "takes/dj/la_cresta/id/7/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.32}
+      ]
+    },
+    "dj/la_cresta/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/id/8/voxcpm-pt-62001-00180.wav", "from": "voxcpm", "start": 0.05, "end": 4.03},
+        {"file": "takes/dj/la_cresta/id/8/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/la_cresta/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/1/voxcpm-pt-62001-00160.wav", "from": "voxcpm", "start": 0.05, "end": 3.73},
+        {"file": "takes/dj/la_cresta/intro/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/la_cresta/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/2/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16},
+        {"file": "takes/dj/la_cresta/intro/2/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.32}
+      ]
+    },
+    "dj/la_cresta/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/3/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.8},
+        {"file": "takes/dj/la_cresta/intro/3/voxcpm-pt-62001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.64}
+      ]
+    },
+    "dj/la_cresta/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/4/voxcpm-pt-62001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 2.63},
+        {"file": "takes/dj/la_cresta/intro/4/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4}
+      ]
+    },
+    "dj/la_cresta/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/5/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.36},
+        {"file": "takes/dj/la_cresta/intro/5/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2}
+      ]
+    },
+    "dj/la_cresta/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/intro/6/voxcpm-pt-62001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 4.07},
+        {"file": "takes/dj/la_cresta/intro/6/voxcpm-pt-62002-00200.wav", "from": "voxcpm", "start": 0.05, "end": 3.85}
+      ]
+    },
+    "dj/la_cresta/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/1/voxcpm-pt-62001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 1.99},
+        {"file": "takes/dj/la_cresta/outro/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.92}
+      ]
+    },
+    "dj/la_cresta/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/2/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/la_cresta/outro/2/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.88}
+      ]
+    },
+    "dj/la_cresta/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/3/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2},
+        {"file": "takes/dj/la_cresta/outro/3/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2}
+      ]
+    },
+    "dj/la_cresta/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/4/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.92},
+        {"file": "takes/dj/la_cresta/outro/4/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.08}
+      ]
+    },
+    "dj/la_cresta/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/5/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2},
+        {"file": "takes/dj/la_cresta/outro/5/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2}
+      ]
+    },
+    "dj/la_cresta/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/outro/6/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.56},
+        {"file": "takes/dj/la_cresta/outro/6/voxcpm-pt-62001-00160.wav", "from": "voxcpm", "start": 0.05, "end": 2.77}
+      ]
+    },
+    "dj/la_cresta/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/morning/1/voxcpm-pt-62002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 6.72},
+        {"file": "takes/dj/la_cresta/morning/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92}
+      ]
+    },
+    "dj/la_cresta/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/morning/2/voxcpm-pt-62002-00100.wav", "from": "voxcpm", "start": 0.05, "end": 2.83},
+        {"file": "takes/dj/la_cresta/morning/2/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4}
+      ]
+    },
+    "dj/la_cresta/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/morning/3/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.96},
+        {"file": "takes/dj/la_cresta/morning/3/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.8}
+      ]
+    },
+    "dj/la_cresta/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/night/1/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.44},
+        {"file": "takes/dj/la_cresta/night/1/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76}
+      ]
+    },
+    "dj/la_cresta/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/night/2/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.04},
+        {"file": "takes/dj/la_cresta/night/2/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.8}
+      ]
+    },
+    "dj/la_cresta/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/night/3/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.84},
+        {"file": "takes/dj/la_cresta/night/3/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.84}
+      ]
+    },
+    "dj/la_cresta/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.72},
+        {"file": "takes/dj/la_cresta/report/1/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.88}
+      ]
+    },
+    "dj/la_cresta/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/2/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92},
+        {"file": "takes/dj/la_cresta/report/2/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.72}
+      ]
+    },
+    "dj/la_cresta/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/3/voxcpm-pt-62002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 6.24},
+        {"file": "takes/dj/la_cresta/report/3/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56}
+      ]
+    },
+    "dj/la_cresta/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/4/voxcpm-pt-62001-00200.wav", "from": "voxcpm", "start": 0.05, "end": 6.73},
+        {"file": "takes/dj/la_cresta/report/4/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56}
+      ]
+    },
+    "dj/la_cresta/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/5/voxcpm-pt-62002-00160.wav", "from": "voxcpm", "start": 0.05, "end": 7.25},
+        {"file": "takes/dj/la_cresta/report/5/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.04}
+      ]
+    },
+    "dj/la_cresta/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/report/6/voxcpm-pt-62003-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.28},
+        {"file": "takes/dj/la_cresta/report/6/voxcpm-pt-62001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.28}
+      ]
+    },
+    "dj/la_cresta/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/1/1/voxcpm-pt-62001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 1.83},
+        {"file": "takes/dj/la_cresta/call/1/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+      ]
+    },
+    "dj/la_cresta/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/1/2/voxcpm-pt-70080-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.36},
+        {"file": "takes/dj/la_cresta/call/1/2/voxcpm-pt-70081-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.52}
+      ]
+    },
+    "dj/la_cresta/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/1/3/voxcpm-pt-62001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 3.91},
+        {"file": "takes/dj/la_cresta/call/1/3/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68}
+      ]
+    },
+    "dj/la_cresta/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/2/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/la_cresta/call/2/1/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76}
+      ]
+    },
+    "dj/la_cresta/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/2/2/voxcpm-pt-70090-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.2},
+        {"file": "takes/dj/la_cresta/call/2/2/voxcpm-pt-70092-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76}
+      ]
+    },
+    "dj/la_cresta/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/2/3/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.56},
+        {"file": "takes/dj/la_cresta/call/2/3/voxcpm-pt-62001-00200.wav", "from": "voxcpm", "start": 0.05, "end": 2.89}
+      ]
+    },
+    "dj/la_cresta/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/3/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/la_cresta/call/3/1/voxcpm-pt-62001-00180.wav", "from": "voxcpm", "start": 0.05, "end": 1.47}
+      ]
+    },
+    "dj/la_cresta/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/3/2/voxcpm-pt-70101-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64},
+        {"file": "takes/dj/la_cresta/call/3/2/voxcpm-pt-70100-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/la_cresta/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/3/3/voxcpm-pt-62002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.2},
+        {"file": "takes/dj/la_cresta/call/3/3/voxcpm-pt-62001-00160.wav", "from": "voxcpm", "start": 0.05, "end": 2.93}
+      ]
+    },
+    "dj/la_cresta/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/4/1/voxcpm-pt-62000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.44},
+        {"file": "takes/dj/la_cresta/call/4/1/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.28}
+      ]
+    },
+    "dj/la_cresta/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/4/2/voxcpm-pt-70111-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.52},
+        {"file": "takes/dj/la_cresta/call/4/2/voxcpm-pt-70110-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.52}
+      ]
+    },
+    "dj/la_cresta/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/la_cresta/call/4/3/voxcpm-pt-62001-00160.wav", "from": "voxcpm", "start": 0.05, "end": 2.13},
+        {"file": "takes/dj/la_cresta/call/4/3/voxcpm-pt-62002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4}
+      ]
+    },
+    "dj/the_bask/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/1/voxcpm-pt-63002-00480.wav", "from": "voxcpm", "start": 0.05, "end": 5.15},
+        {"file": "takes/dj/the_bask/id/1/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 4.49}
+      ]
+    },
+    "dj/the_bask/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/2/voxcpm-pt-63001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 4.93},
+        {"file": "takes/dj/the_bask/id/2/voxcpm-pt-63002-00580.wav", "from": "voxcpm", "start": 0.05, "end": 4.91}
+      ]
+    },
+    "dj/the_bask/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/3/voxcpm-pt-63000-00420.wav", "from": "voxcpm", "start": 0.05, "end": 4.11},
+        {"file": "takes/dj/the_bask/id/3/voxcpm-pt-63002-00480.wav", "from": "voxcpm", "start": 0.05, "end": 4.37}
+      ]
+    },
+    "dj/the_bask/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/4/voxcpm-pt-63000-00420.wav", "from": "voxcpm", "start": 0.05, "end": 4.39},
+        {"file": "takes/dj/the_bask/id/4/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 4.67}
+      ]
+    },
+    "dj/the_bask/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/5/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 3.55},
+        {"file": "takes/dj/the_bask/id/5/voxcpm-pt-63002-00420.wav", "from": "voxcpm", "start": 0.05, "end": 3.21}
+      ]
+    },
+    "dj/the_bask/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/6/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 4.95},
+        {"file": "takes/dj/the_bask/id/6/voxcpm-pt-63002-00480.wav", "from": "voxcpm", "start": 0.05, "end": 5.33}
+      ]
+    },
+    "dj/the_bask/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/7/voxcpm-pt-63002-00560.wav", "from": "voxcpm", "start": 0.05, "end": 4.11},
+        {"file": "takes/dj/the_bask/id/7/voxcpm-pt-63001-00360.wav", "from": "voxcpm", "start": 0.05, "end": 4.57}
+      ]
+    },
+    "dj/the_bask/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/id/8/voxcpm-pt-63002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 5.15},
+        {"file": "takes/dj/the_bask/id/8/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 4.99}
+      ]
+    },
+    "dj/the_bask/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/1/voxcpm-pt-63000-00580.wav", "from": "voxcpm", "start": 0.05, "end": 2.21},
+        {"file": "takes/dj/the_bask/intro/1/voxcpm-pt-63002-00640.wav", "from": "voxcpm", "start": 0.05, "end": 2.09}
+      ]
+    },
+    "dj/the_bask/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/2/voxcpm-pt-63000-00080.wav", "from": "voxcpm", "start": 0.05, "end": 1.41},
+        {"file": "takes/dj/the_bask/intro/2/voxcpm-pt-63001-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.38}
+      ]
+    },
+    "dj/the_bask/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/3/voxcpm-pt-63001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 4.09},
+        {"file": "takes/dj/the_bask/intro/3/voxcpm-pt-63002-00480.wav", "from": "voxcpm", "start": 0.05, "end": 4.03}
+      ]
+    },
+    "dj/the_bask/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/4/voxcpm-pt-63000-00380.wav", "from": "voxcpm", "start": 0.05, "end": 2.51},
+        {"file": "takes/dj/the_bask/intro/4/voxcpm-pt-63002-00540.wav", "from": "voxcpm", "start": 0.05, "end": 2.49}
+      ]
+    },
+    "dj/the_bask/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/5/voxcpm-pt-63000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.44},
+        {"file": "takes/dj/the_bask/intro/5/voxcpm-pt-63005-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.12}
+      ]
+    },
+    "dj/the_bask/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/intro/6/voxcpm-pt-63000-00580.wav", "from": "voxcpm", "start": 0.05, "end": 2.61},
+        {"file": "takes/dj/the_bask/intro/6/voxcpm-pt-63002-00640.wav", "from": "voxcpm", "start": 0.05, "end": 3.07}
+      ]
+    },
+    "dj/the_bask/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/1/voxcpm-pt-63000-00380.wav", "from": "voxcpm", "start": 0.05, "end": 2.01},
+        {"file": "takes/dj/the_bask/outro/1/voxcpm-pt-63001-00300.wav", "from": "voxcpm", "start": 0.05, "end": 2.11}
+      ]
+    },
+    "dj/the_bask/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/2/voxcpm-pt-63001-00020.wav", "from": "voxcpm", "start": 0.02, "end": 2.72},
+        {"file": "takes/dj/the_bask/outro/2/voxcpm-pt-63002-00240.wav", "from": "voxcpm", "start": 0.05, "end": 2.37}
+      ]
+    },
+    "dj/the_bask/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/3/voxcpm-pt-63002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 4.03},
+        {"file": "takes/dj/the_bask/outro/3/voxcpm-pt-63000-00520.wav", "from": "voxcpm", "start": 0.05, "end": 3.69}
+      ]
+    },
+    "dj/the_bask/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/4/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 3.39},
+        {"file": "takes/dj/the_bask/outro/4/voxcpm-pt-63002-00200.wav", "from": "voxcpm", "start": 0.05, "end": 3.21}
+      ]
+    },
+    "dj/the_bask/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/5/voxcpm-pt-63002-00460.wav", "from": "voxcpm", "start": 0.05, "end": 3.27},
+        {"file": "takes/dj/the_bask/outro/5/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 3.41}
+      ]
+    },
+    "dj/the_bask/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/outro/6/voxcpm-pt-63001-00420.wav", "from": "voxcpm", "start": 0.05, "end": 2.35},
+        {"file": "takes/dj/the_bask/outro/6/voxcpm-pt-63000-00520.wav", "from": "voxcpm", "start": 0.05, "end": 2.09}
+      ]
+    },
+    "dj/the_bask/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/morning/1/voxcpm-pt-63000-00560.wav", "from": "voxcpm", "start": 0.05, "end": 4.65},
+        {"file": "takes/dj/the_bask/morning/1/voxcpm-pt-63001-00520.wav", "from": "voxcpm", "start": 0.05, "end": 4.79}
+      ]
+    },
+    "dj/the_bask/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/morning/2/voxcpm-pt-63002-00540.wav", "from": "voxcpm", "start": 0.05, "end": 5.85},
+        {"file": "takes/dj/the_bask/morning/2/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 5.71}
+      ]
+    },
+    "dj/the_bask/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/morning/3/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 5.13},
+        {"file": "takes/dj/the_bask/morning/3/voxcpm-pt-63002-00320.wav", "from": "voxcpm", "start": 0.05, "end": 4.85}
+      ]
+    },
+    "dj/the_bask/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/night/1/voxcpm-pt-63000-00360.wav", "from": "voxcpm", "start": 0.05, "end": 4.55},
+        {"file": "takes/dj/the_bask/night/1/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 4.47}
+      ]
+    },
+    "dj/the_bask/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/night/2/voxcpm-pt-63001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 9.17},
+        {"file": "takes/dj/the_bask/night/2/voxcpm-pt-63000-00560.wav", "from": "voxcpm", "start": 0.05, "end": 8.27}
+      ]
+    },
+    "dj/the_bask/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/night/3/voxcpm-pt-63000-00440.wav", "from": "voxcpm", "start": 0.05, "end": 6.01},
+        {"file": "takes/dj/the_bask/night/3/voxcpm-pt-63001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 5.31}
+      ]
+    },
+    "dj/the_bask/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/1/voxcpm-pt-63001-00480.wav", "from": "voxcpm", "start": 0.05, "end": 8.69},
+        {"file": "takes/dj/the_bask/report/1/voxcpm-pt-63002-00680.wav", "from": "voxcpm", "start": 0.05, "end": 8.81}
+      ]
+    },
+    "dj/the_bask/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/2/voxcpm-pt-63002-00540.wav", "from": "voxcpm", "start": 0.05, "end": 6.23},
+        {"file": "takes/dj/the_bask/report/2/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 7.19}
+      ]
+    },
+    "dj/the_bask/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/3/voxcpm-pt-63001-00480.wav", "from": "voxcpm", "start": 0.05, "end": 7.97},
+        {"file": "takes/dj/the_bask/report/3/voxcpm-pt-63000-00540.wav", "from": "voxcpm", "start": 0.05, "end": 8.43}
+      ]
+    },
+    "dj/the_bask/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/4/voxcpm-pt-63002-00500.wav", "from": "voxcpm", "start": 0.05, "end": 6.69},
+        {"file": "takes/dj/the_bask/report/4/voxcpm-pt-63001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 7.03}
+      ]
+    },
+    "dj/the_bask/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/5/voxcpm-pt-63000-00420.wav", "from": "voxcpm", "start": 0.05, "end": 7.63},
+        {"file": "takes/dj/the_bask/report/5/voxcpm-pt-63001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.0}
+      ]
+    },
+    "dj/the_bask/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/report/6/voxcpm-pt-63000-00560.wav", "from": "voxcpm", "start": 0.05, "end": 5.47},
+        {"file": "takes/dj/the_bask/report/6/voxcpm-pt-63002-00660.wav", "from": "voxcpm", "start": 0.05, "end": 5.95}
+      ]
+    },
+    "dj/the_bask/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/1/1/voxcpm-pt-63002-00360.wav", "from": "voxcpm", "start": 0.05, "end": 1.73},
+        {"file": "takes/dj/the_bask/call/1/1/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 1.71}
+      ]
+    },
+    "dj/the_bask/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/1/2/voxcpm-pt-70122-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.0},
+        {"file": "takes/dj/the_bask/call/1/2/voxcpm-pt-70121-00080.wav", "from": "voxcpm", "start": 0.05, "end": 8.45}
+      ]
+    },
+    "dj/the_bask/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/1/3/voxcpm-pt-63000-00360.wav", "from": "voxcpm", "start": 0.05, "end": 2.89},
+        {"file": "takes/dj/the_bask/call/1/3/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 2.91}
+      ]
+    },
+    "dj/the_bask/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/2/1/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 2.45},
+        {"file": "takes/dj/the_bask/call/2/1/voxcpm-pt-63000-00380.wav", "from": "voxcpm", "start": 0.05, "end": 2.39}
+      ]
+    },
+    "dj/the_bask/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/2/2/voxcpm-pt-70132-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.42},
+        {"file": "takes/dj/the_bask/call/2/2/voxcpm-pt-70131-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.0}
+      ]
+    },
+    "dj/the_bask/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/2/3/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 2.77},
+        {"file": "takes/dj/the_bask/call/2/3/voxcpm-pt-63002-00260.wav", "from": "voxcpm", "start": 0.05, "end": 2.83}
+      ]
+    },
+    "dj/the_bask/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/3/1/voxcpm-pt-63002-00580.wav", "from": "voxcpm", "start": 0.05, "end": 1.23},
+        {"file": "takes/dj/the_bask/call/3/1/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 1.31}
+      ]
+    },
+    "dj/the_bask/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/3/2/voxcpm-pt-70140-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64},
+        {"file": "takes/dj/the_bask/call/3/2/voxcpm-pt-70141-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.12}
+      ]
+    },
+    "dj/the_bask/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/3/3/voxcpm-pt-63001-00500.wav", "from": "voxcpm", "start": 0.05, "end": 2.27},
+        {"file": "takes/dj/the_bask/call/3/3/voxcpm-pt-63000-00560.wav", "from": "voxcpm", "start": 0.05, "end": 2.29}
+      ]
+    },
+    "dj/the_bask/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/4/1/voxcpm-pt-63000-00420.wav", "from": "voxcpm", "start": 0.05, "end": 1.47},
+        {"file": "takes/dj/the_bask/call/4/1/voxcpm-pt-63001-00320.wav", "from": "voxcpm", "start": 0.05, "end": 1.33}
+      ]
+    },
+    "dj/the_bask/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/4/2/voxcpm-pt-70151-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.44},
+        {"file": "takes/dj/the_bask/call/4/2/voxcpm-pt-70150-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92}
+      ]
+    },
+    "dj/the_bask/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_bask/call/4/3/voxcpm-pt-63000-00380.wav", "from": "voxcpm", "start": 0.05, "end": 3.19},
+        {"file": "takes/dj/the_bask/call/4/3/voxcpm-pt-63001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 2.75}
+      ]
+    },
+    "dj/the_gizzard/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/1/voxcpm-pt-64002-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.91},
+        {"file": "takes/dj/the_gizzard/id/1/voxcpm-pt-64000-01080.wav", "from": "voxcpm", "start": 0.05, "end": 4.57}
+      ]
+    },
+    "dj/the_gizzard/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/2/voxcpm-pt-64002-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.59},
+        {"file": "takes/dj/the_gizzard/id/2/voxcpm-pt-64001-01520.wav", "from": "voxcpm", "start": 0.05, "end": 4.13}
+      ]
+    },
+    "dj/the_gizzard/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/3/voxcpm-pt-64000-01040.wav", "from": "voxcpm", "start": 0.05, "end": 4.77},
+        {"file": "takes/dj/the_gizzard/id/3/voxcpm-pt-64002-00740.wav", "from": "voxcpm", "start": 0.05, "end": 6.03}
+      ]
+    },
+    "dj/the_gizzard/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/4/voxcpm-pt-64002-00740.wav", "from": "voxcpm", "start": 0.05, "end": 3.79},
+        {"file": "takes/dj/the_gizzard/id/4/voxcpm-pt-64001-00440.wav", "from": "voxcpm", "start": 0.05, "end": 4.09}
+      ]
+    },
+    "dj/the_gizzard/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/5/voxcpm-pt-64000-01040.wav", "from": "voxcpm", "start": 0.05, "end": 7.33},
+        {"file": "takes/dj/the_gizzard/id/5/voxcpm-pt-64002-00720.wav", "from": "voxcpm", "start": 0.05, "end": 6.21}
+      ]
+    },
+    "dj/the_gizzard/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/6/voxcpm-pt-64000-01100.wav", "from": "voxcpm", "start": 0.05, "end": 6.47},
+        {"file": "takes/dj/the_gizzard/id/6/voxcpm-pt-64001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.88}
+      ]
+    },
+    "dj/the_gizzard/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/7/voxcpm-pt-64001-01520.wav", "from": "voxcpm", "start": 0.05, "end": 4.93},
+        {"file": "takes/dj/the_gizzard/id/7/voxcpm-pt-64000-01040.wav", "from": "voxcpm", "start": 0.05, "end": 4.29}
+      ]
+    },
+    "dj/the_gizzard/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/id/8/voxcpm-pt-64001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 5.33},
+        {"file": "takes/dj/the_gizzard/id/8/voxcpm-pt-64000-01040.wav", "from": "voxcpm", "start": 0.05, "end": 4.85}
+      ]
+    },
+    "dj/the_gizzard/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/1/voxcpm-pt-64000-00520.wav", "from": "voxcpm", "start": 0.05, "end": 2.25},
+        {"file": "takes/dj/the_gizzard/intro/1/voxcpm-pt-64002-00680.wav", "from": "voxcpm", "start": 0.05, "end": 2.09}
+      ]
+    },
+    "dj/the_gizzard/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/2/voxcpm-pt-64000-01520.wav", "from": "voxcpm", "start": 0.05, "end": 5.57},
+        {"file": "takes/dj/the_gizzard/intro/2/voxcpm-pt-64001-01520.wav", "from": "voxcpm", "start": 0.05, "end": 4.45}
+      ]
+    },
+    "dj/the_gizzard/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/3/voxcpm-pt-64001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.09},
+        {"file": "takes/dj/the_gizzard/intro/3/voxcpm-pt-64002-00740.wav", "from": "voxcpm", "start": 0.05, "end": 4.23}
+      ]
+    },
+    "dj/the_gizzard/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/4/voxcpm-pt-64000-00900.wav", "from": "voxcpm", "start": 0.05, "end": 3.15},
+        {"file": "takes/dj/the_gizzard/intro/4/voxcpm-pt-64002-00720.wav", "from": "voxcpm", "start": 0.05, "end": 3.43}
+      ]
+    },
+    "dj/the_gizzard/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/5/voxcpm-pt-64000-00820.wav", "from": "voxcpm", "start": 0.05, "end": 4.35},
+        {"file": "takes/dj/the_gizzard/intro/5/voxcpm-pt-64001-00120.wav", "from": "voxcpm", "start": 0.05, "end": 4.25}
+      ]
+    },
+    "dj/the_gizzard/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/intro/6/voxcpm-pt-64001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 2.23},
+        {"file": "takes/dj/the_gizzard/intro/6/voxcpm-pt-64002-00920.wav", "from": "voxcpm", "start": 0.05, "end": 2.09}
+      ]
+    },
+    "dj/the_gizzard/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/1/voxcpm-pt-64001-00840.wav", "from": "voxcpm", "start": 0.05, "end": 1.45},
+        {"file": "takes/dj/the_gizzard/outro/1/voxcpm-pt-64002-00760.wav", "from": "voxcpm", "start": 0.05, "end": 1.37}
+      ]
+    },
+    "dj/the_gizzard/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/2/voxcpm-pt-64002-00940.wav", "from": "voxcpm", "start": 0.05, "end": 3.75},
+        {"file": "takes/dj/the_gizzard/outro/2/voxcpm-pt-64000-01280.wav", "from": "voxcpm", "start": 0.05, "end": 3.89}
+      ]
+    },
+    "dj/the_gizzard/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/3/voxcpm-pt-64000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/the_gizzard/outro/3/voxcpm-pt-64001-00340.wav", "from": "voxcpm", "start": 0.05, "end": 3.71}
+      ]
+    },
+    "dj/the_gizzard/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/4/voxcpm-pt-64000-01220.wav", "from": "voxcpm", "start": 0.05, "end": 4.27},
+        {"file": "takes/dj/the_gizzard/outro/4/voxcpm-pt-64001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 4.21}
+      ]
+    },
+    "dj/the_gizzard/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/5/voxcpm-pt-64000-00300.wav", "from": "voxcpm", "start": 0.05, "end": 4.71},
+        {"file": "takes/dj/the_gizzard/outro/5/voxcpm-pt-64002-00280.wav", "from": "voxcpm", "start": 0.05, "end": 4.89}
+      ]
+    },
+    "dj/the_gizzard/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/outro/6/voxcpm-pt-64000-01060.wav", "from": "voxcpm", "start": 0.05, "end": 4.91},
+        {"file": "takes/dj/the_gizzard/outro/6/voxcpm-pt-64002-00760.wav", "from": "voxcpm", "start": 0.05, "end": 5.21}
+      ]
+    },
+    "dj/the_gizzard/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/morning/1/voxcpm-pt-64002-00560.wav", "from": "voxcpm", "start": 0.05, "end": 9.09},
+        {"file": "takes/dj/the_gizzard/morning/1/voxcpm-pt-64001-00400.wav", "from": "voxcpm", "start": 0.05, "end": 7.49}
+      ]
+    },
+    "dj/the_gizzard/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/morning/2/voxcpm-pt-64000-00680.wav", "from": "voxcpm", "start": 0.05, "end": 6.09},
+        {"file": "takes/dj/the_gizzard/morning/2/voxcpm-pt-64002-00660.wav", "from": "voxcpm", "start": 0.05, "end": 6.57}
+      ]
+    },
+    "dj/the_gizzard/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/morning/3/voxcpm-pt-64001-00400.wav", "from": "voxcpm", "start": 0.05, "end": 6.05},
+        {"file": "takes/dj/the_gizzard/morning/3/voxcpm-pt-64002-00460.wav", "from": "voxcpm", "start": 0.05, "end": 5.67}
+      ]
+    },
+    "dj/the_gizzard/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/night/1/voxcpm-pt-64000-01080.wav", "from": "voxcpm", "start": 0.05, "end": 7.29},
+        {"file": "takes/dj/the_gizzard/night/1/voxcpm-pt-64001-00660.wav", "from": "voxcpm", "start": 0.05, "end": 7.39}
+      ]
+    },
+    "dj/the_gizzard/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/night/2/voxcpm-pt-64001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.4},
+        {"file": "takes/dj/the_gizzard/night/2/voxcpm-pt-64004-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.72}
+      ]
+    },
+    "dj/the_gizzard/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/night/3/voxcpm-pt-64000-01520.wav", "from": "voxcpm", "start": 0.05, "end": 7.17},
+        {"file": "takes/dj/the_gizzard/night/3/voxcpm-pt-64002-00760.wav", "from": "voxcpm", "start": 0.05, "end": 8.25}
+      ]
+    },
+    "dj/the_gizzard/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/1/voxcpm-pt-64002-00760.wav", "from": "voxcpm", "start": 0.05, "end": 7.61},
+        {"file": "takes/dj/the_gizzard/report/1/voxcpm-pt-64000-00920.wav", "from": "voxcpm", "start": 0.05, "end": 7.61}
+      ]
+    },
+    "dj/the_gizzard/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/2/voxcpm-pt-64001-00400.wav", "from": "voxcpm", "start": 0.05, "end": 9.25},
+        {"file": "takes/dj/the_gizzard/report/2/voxcpm-pt-64000-00640.wav", "from": "voxcpm", "start": 0.05, "end": 9.97}
+      ]
+    },
+    "dj/the_gizzard/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/3/voxcpm-pt-64000-00660.wav", "from": "voxcpm", "start": 0.05, "end": 8.99},
+        {"file": "takes/dj/the_gizzard/report/3/voxcpm-pt-64002-00900.wav", "from": "voxcpm", "start": 0.05, "end": 8.75}
+      ]
+    },
+    "dj/the_gizzard/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/4/voxcpm-pt-64001-00400.wav", "from": "voxcpm", "start": 0.05, "end": 12.77},
+        {"file": "takes/dj/the_gizzard/report/4/voxcpm-pt-64000-00520.wav", "from": "voxcpm", "start": 0.05, "end": 12.17}
+      ]
+    },
+    "dj/the_gizzard/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/5/voxcpm-pt-64002-00420.wav", "from": "voxcpm", "start": 0.05, "end": 8.91},
+        {"file": "takes/dj/the_gizzard/report/5/voxcpm-pt-64000-00380.wav", "from": "voxcpm", "start": 0.05, "end": 7.99}
+      ]
+    },
+    "dj/the_gizzard/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/report/6/voxcpm-pt-64001-00420.wav", "from": "voxcpm", "start": 0.05, "end": 7.31},
+        {"file": "takes/dj/the_gizzard/report/6/voxcpm-pt-64002-00640.wav", "from": "voxcpm", "start": 0.05, "end": 9.49}
+      ]
+    },
+    "dj/the_gizzard/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/1/1/voxcpm-pt-64000-01000.wav", "from": "voxcpm", "start": 0.05, "end": 1.61},
+        {"file": "takes/dj/the_gizzard/call/1/1/voxcpm-pt-64001-01520.wav", "from": "voxcpm", "start": 0.05, "end": 2.53}
+      ]
+    },
+    "dj/the_gizzard/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/1/2/voxcpm-pt-70161-00000.wav", "from": "voxcpm", "start": 0.0, "end": 12.16},
+        {"file": "takes/dj/the_gizzard/call/1/2/voxcpm-pt-70162-00000.wav", "from": "voxcpm", "start": 0.0, "end": 11.52}
+      ]
+    },
+    "dj/the_gizzard/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/1/3/voxcpm-pt-64002-00440.wav", "from": "voxcpm", "start": 0.05, "end": 2.81},
+        {"file": "takes/dj/the_gizzard/call/1/3/voxcpm-pt-64001-00140.wav", "from": "voxcpm", "start": 0.05, "end": 3.11}
+      ]
+    },
+    "dj/the_gizzard/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/2/1/voxcpm-pt-64000-01520.wav", "from": "voxcpm", "start": 0.05, "end": 1.57},
+        {"file": "takes/dj/the_gizzard/call/2/1/voxcpm-pt-64002-00760.wav", "from": "voxcpm", "start": 0.05, "end": 1.37}
+      ]
+    },
+    "dj/the_gizzard/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/2/2/voxcpm-pt-70172-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.36},
+        {"file": "takes/dj/the_gizzard/call/2/2/voxcpm-pt-70171-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.88}
+      ]
+    },
+    "dj/the_gizzard/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/2/3/voxcpm-pt-64002-00920.wav", "from": "voxcpm", "start": 0.05, "end": 3.61},
+        {"file": "takes/dj/the_gizzard/call/2/3/voxcpm-pt-64001-00420.wav", "from": "voxcpm", "start": 0.05, "end": 3.15}
+      ]
+    },
+    "dj/the_gizzard/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/3/1/voxcpm-pt-64000-00800.wav", "from": "voxcpm", "start": 0.05, "end": 1.65},
+        {"file": "takes/dj/the_gizzard/call/3/1/voxcpm-pt-64002-00320.wav", "from": "voxcpm", "start": 0.05, "end": 1.49}
+      ]
+    },
+    "dj/the_gizzard/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/3/2/voxcpm-pt-70182-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.28},
+        {"file": "takes/dj/the_gizzard/call/3/2/voxcpm-pt-70181-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.36}
+      ]
+    },
+    "dj/the_gizzard/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/3/3/voxcpm-pt-64000-00140.wav", "from": "voxcpm", "start": 0.05, "end": 2.31},
+        {"file": "takes/dj/the_gizzard/call/3/3/voxcpm-pt-64002-00820.wav", "from": "voxcpm", "start": 0.05, "end": 3.39}
+      ]
+    },
+    "dj/the_gizzard/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/4/1/voxcpm-pt-64000-01060.wav", "from": "voxcpm", "start": 0.05, "end": 1.87},
+        {"file": "takes/dj/the_gizzard/call/4/1/voxcpm-pt-64001-00460.wav", "from": "voxcpm", "start": 0.05, "end": 1.83}
+      ]
+    },
+    "dj/the_gizzard/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/4/2/voxcpm-pt-70192-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.16},
+        {"file": "takes/dj/the_gizzard/call/4/2/voxcpm-pt-70191-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.48}
+      ]
+    },
+    "dj/the_gizzard/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/the_gizzard/call/4/3/voxcpm-pt-64002-00300.wav", "from": "voxcpm", "start": 0.05, "end": 3.91},
+        {"file": "takes/dj/the_gizzard/call/4/3/voxcpm-pt-64001-00440.wav", "from": "voxcpm", "start": 0.05, "end": 5.05}
+      ]
+    },
+    "dj/squawkback/id/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/1/voxcpm-pt-65002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 5.58},
+        {"file": "takes/dj/squawkback/id/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.6}
+      ]
+    },
+    "dj/squawkback/id/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/2/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.64},
+        {"file": "takes/dj/squawkback/id/2/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.8}
+      ]
+    },
+    "dj/squawkback/id/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/3/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.92},
+        {"file": "takes/dj/squawkback/id/3/voxcpm-pt-65002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.48}
+      ]
+    },
+    "dj/squawkback/id/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/4/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.82},
+        {"file": "takes/dj/squawkback/id/4/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 3.79}
+      ]
+    },
+    "dj/squawkback/id/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/5/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.48},
+        {"file": "takes/dj/squawkback/id/5/voxcpm-pt-65001-00020.wav", "from": "voxcpm", "start": 0.02, "end": 4.48}
+      ]
+    },
+    "dj/squawkback/id/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/6/voxcpm-pt-65000-00080.wav", "from": "voxcpm", "start": 0.05, "end": 6.05},
+        {"file": "takes/dj/squawkback/id/6/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.2}
+      ]
+    },
+    "dj/squawkback/id/7": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/7/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.68},
+        {"file": "takes/dj/squawkback/id/7/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.52}
+      ]
+    },
+    "dj/squawkback/id/8": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/id/8/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 5.28},
+        {"file": "takes/dj/squawkback/id/8/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.32}
+      ]
+    },
+    "dj/squawkback/intro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/1/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.76},
+        {"file": "takes/dj/squawkback/intro/1/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 1.59}
+      ]
+    },
+    "dj/squawkback/intro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/2/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2},
+        {"file": "takes/dj/squawkback/intro/2/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.2}
+      ]
+    },
+    "dj/squawkback/intro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/3/voxcpm-pt-65000-00260.wav", "from": "voxcpm", "start": 0.05, "end": 4.27},
+        {"file": "takes/dj/squawkback/intro/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.84}
+      ]
+    },
+    "dj/squawkback/intro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/4/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.44},
+        {"file": "takes/dj/squawkback/intro/4/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.6}
+      ]
+    },
+    "dj/squawkback/intro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/5/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 1.59},
+        {"file": "takes/dj/squawkback/intro/5/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.76}
+      ]
+    },
+    "dj/squawkback/intro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/intro/6/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 3.19},
+        {"file": "takes/dj/squawkback/intro/6/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 3.31}
+      ]
+    },
+    "dj/squawkback/outro/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/1/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 2.03},
+        {"file": "takes/dj/squawkback/outro/1/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 2.23}
+      ]
+    },
+    "dj/squawkback/outro/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/2/voxcpm-pt-65000-00260.wav", "from": "voxcpm", "start": 0.05, "end": 2.51},
+        {"file": "takes/dj/squawkback/outro/2/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 2.56}
+      ]
+    },
+    "dj/squawkback/outro/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/3/voxcpm-pt-65002-00160.wav", "from": "voxcpm", "start": 0.05, "end": 1.81},
+        {"file": "takes/dj/squawkback/outro/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.92}
+      ]
+    },
+    "dj/squawkback/outro/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/4/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.08},
+        {"file": "takes/dj/squawkback/outro/4/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4}
+      ]
+    },
+    "dj/squawkback/outro/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/5/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 2.55},
+        {"file": "takes/dj/squawkback/outro/5/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4}
+      ]
+    },
+    "dj/squawkback/outro/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/outro/6/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 2.83},
+        {"file": "takes/dj/squawkback/outro/6/voxcpm-pt-65001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 3.33}
+      ]
+    },
+    "dj/squawkback/morning/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/morning/1/voxcpm-pt-65004-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08},
+        {"file": "takes/dj/squawkback/morning/1/voxcpm-pt-65002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64}
+      ]
+    },
+    "dj/squawkback/morning/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/morning/2/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 5.75},
+        {"file": "takes/dj/squawkback/morning/2/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76}
+      ]
+    },
+    "dj/squawkback/morning/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/morning/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.62},
+        {"file": "takes/dj/squawkback/morning/3/voxcpm-pt-65000-00240.wav", "from": "voxcpm", "start": 0.05, "end": 4.29}
+      ]
+    },
+    "dj/squawkback/night/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/night/1/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 5.59},
+        {"file": "takes/dj/squawkback/night/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.92}
+      ]
+    },
+    "dj/squawkback/night/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/night/2/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 3.67},
+        {"file": "takes/dj/squawkback/night/2/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 4.11}
+      ]
+    },
+    "dj/squawkback/night/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/night/3/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 5.87},
+        {"file": "takes/dj/squawkback/night/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.74}
+      ]
+    },
+    "dj/squawkback/report/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/1/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 6.23},
+        {"file": "takes/dj/squawkback/report/1/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 6.39}
+      ]
+    },
+    "dj/squawkback/report/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/2/voxcpm-pt-65000-00520.wav", "from": "voxcpm", "start": 0.05, "end": 8.01},
+        {"file": "takes/dj/squawkback/report/2/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 7.79}
+      ]
+    },
+    "dj/squawkback/report/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 7.84},
+        {"file": "takes/dj/squawkback/report/3/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 8.47}
+      ]
+    },
+    "dj/squawkback/report/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/4/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 6.87},
+        {"file": "takes/dj/squawkback/report/4/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 6.55}
+      ]
+    },
+    "dj/squawkback/report/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/5/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 8.16},
+        {"file": "takes/dj/squawkback/report/5/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 7.52}
+      ]
+    },
+    "dj/squawkback/report/6": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/report/6/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 6.24},
+        {"file": "takes/dj/squawkback/report/6/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.4}
+      ]
+    },
+    "dj/squawkback/call/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/1/1/voxcpm-pt-65002-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.92},
+        {"file": "takes/dj/squawkback/call/1/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.92}
+      ]
+    },
+    "dj/squawkback/call/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/1/2/voxcpm-pt-70202-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.24},
+        {"file": "takes/dj/squawkback/call/1/2/voxcpm-pt-70201-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.96}
+      ]
+    },
+    "dj/squawkback/call/1/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/1/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.84},
+        {"file": "takes/dj/squawkback/call/1/3/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 4.11}
+      ]
+    },
+    "dj/squawkback/call/1/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/1/4/voxcpm-pt-70200-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.4},
+        {"file": "takes/dj/squawkback/call/1/4/voxcpm-pt-70202-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76}
+      ]
+    },
+    "dj/squawkback/call/2/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/2/1/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 2.08},
+        {"file": "takes/dj/squawkback/call/2/1/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 2.08}
+      ]
+    },
+    "dj/squawkback/call/2/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/2/2/voxcpm-pt-70210-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.28},
+        {"file": "takes/dj/squawkback/call/2/2/voxcpm-pt-70212-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76}
+      ]
+    },
+    "dj/squawkback/call/2/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/2/3/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 4.43},
+        {"file": "takes/dj/squawkback/call/2/3/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 4.15}
+      ]
+    },
+    "dj/squawkback/call/2/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/2/4/voxcpm-pt-70211-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/2/4/voxcpm-pt-70210-00080.wav", "from": "voxcpm", "start": 0.05, "end": 1.89}
+      ]
+    },
+    "dj/squawkback/call/3/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/3/1/voxcpm-pt-65002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/3/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+      ]
+    },
+    "dj/squawkback/call/3/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/3/2/voxcpm-pt-70221-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.08},
+        {"file": "takes/dj/squawkback/call/3/2/voxcpm-pt-70222-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.68}
+      ]
+    },
+    "dj/squawkback/call/3/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/3/3/voxcpm-pt-65000-00100.wav", "from": "voxcpm", "start": 0.05, "end": 1.23},
+        {"file": "takes/dj/squawkback/call/3/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.12}
+      ]
+    },
+    "dj/squawkback/call/3/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/3/4/voxcpm-pt-70220-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2},
+        {"file": "takes/dj/squawkback/call/3/4/voxcpm-pt-70221-00000.wav", "from": "voxcpm", "start": 0.0, "end": 0.8}
+      ]
+    },
+    "dj/squawkback/call/3/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/3/5/voxcpm-pt-65001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 3.17},
+        {"file": "takes/dj/squawkback/call/3/5/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 3.2}
+      ]
+    },
+    "dj/squawkback/call/4/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/4/1/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/4/1/voxcpm-pt-65001-00060.wav", "from": "voxcpm", "start": 0.05, "end": 1.75}
+      ]
+    },
+    "dj/squawkback/call/4/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/4/2/voxcpm-pt-70232-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.12},
+        {"file": "takes/dj/squawkback/call/4/2/voxcpm-pt-70230-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.12}
+      ]
+    },
+    "dj/squawkback/call/4/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/4/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.36},
+        {"file": "takes/dj/squawkback/call/4/3/voxcpm-pt-65000-00080.wav", "from": "voxcpm", "start": 0.05, "end": 3.65}
+      ]
+    },
+    "dj/squawkback/call/5/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/5/1/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 0.96},
+        {"file": "takes/dj/squawkback/call/5/1/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.12}
+      ]
+    },
+    "dj/squawkback/call/5/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/5/2/voxcpm-pt-70240-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.32},
+        {"file": "takes/dj/squawkback/call/5/2/voxcpm-pt-70241-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.32}
+      ]
+    },
+    "dj/squawkback/call/5/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/5/3/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 1.75},
+        {"file": "takes/dj/squawkback/call/5/3/voxcpm-pt-65001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 1.55}
+      ]
+    },
+    "dj/squawkback/call/5/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/5/4/voxcpm-pt-70240-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.44},
+        {"file": "takes/dj/squawkback/call/5/4/voxcpm-pt-70241-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.44}
+      ]
+    },
+    "dj/squawkback/call/5/5": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/5/5/voxcpm-pt-65000-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/5/5/voxcpm-pt-65001-00080.wav", "from": "voxcpm", "start": 0.05, "end": 1.71}
+      ]
+    },
+    "dj/squawkback/call/6/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/6/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.08},
+        {"file": "takes/dj/squawkback/call/6/1/voxcpm-pt-65000-00080.wav", "from": "voxcpm", "start": 0.05, "end": 2.21}
+      ]
+    },
+    "dj/squawkback/call/6/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/6/2/voxcpm-pt-70252-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.32},
+        {"file": "takes/dj/squawkback/call/6/2/voxcpm-pt-70251-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.12}
+      ]
+    },
+    "dj/squawkback/call/6/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/6/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.04},
+        {"file": "takes/dj/squawkback/call/6/3/voxcpm-pt-65000-00240.wav", "from": "voxcpm", "start": 0.05, "end": 3.01}
+      ]
+    },
+    "dj/squawkback/call/7/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/7/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/7/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76}
+      ]
+    },
+    "dj/squawkback/call/7/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/7/2/voxcpm-pt-70261-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.04},
+        {"file": "takes/dj/squawkback/call/7/2/voxcpm-pt-70260-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.88}
+      ]
+    },
+    "dj/squawkback/call/7/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/7/3/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 3.99},
+        {"file": "takes/dj/squawkback/call/7/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.16}
+      ]
+    },
+    "dj/squawkback/call/7/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/7/4/voxcpm-pt-70260-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2},
+        {"file": "takes/dj/squawkback/call/7/4/voxcpm-pt-70262-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.2}
+      ]
+    },
+    "dj/squawkback/call/8/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/8/1/voxcpm-pt-65000-00080.wav", "from": "voxcpm", "start": 0.05, "end": 1.89},
+        {"file": "takes/dj/squawkback/call/8/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+      ]
+    },
+    "dj/squawkback/call/8/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/8/2/voxcpm-pt-70270-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.32},
+        {"file": "takes/dj/squawkback/call/8/2/voxcpm-pt-70271-00160.wav", "from": "voxcpm", "start": 0.05, "end": 3.89}
+      ]
+    },
+    "dj/squawkback/call/8/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/8/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.2},
+        {"file": "takes/dj/squawkback/call/8/3/voxcpm-pt-65000-00480.wav", "from": "voxcpm", "start": 0.05, "end": 3.57}
+      ]
+    },
+    "dj/squawkback/call/9/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/9/1/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 1.44}
+      ]
+    },
+    "dj/squawkback/call/9/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/9/2/voxcpm-pt-70280-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56},
+        {"file": "takes/dj/squawkback/call/9/2/voxcpm-pt-70281-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.4}
+      ]
+    },
+    "dj/squawkback/call/9/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/9/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.08},
+        {"file": "takes/dj/squawkback/call/9/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 2.4}
+      ]
+    },
+    "dj/squawkback/call/9/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/9/4/voxcpm-pt-70282-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.48},
+        {"file": "takes/dj/squawkback/call/9/4/voxcpm-pt-70280-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0}
+      ]
+    },
+    "dj/squawkback/call/10/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/10/1/voxcpm-pt-65002-00060.wav", "from": "voxcpm", "start": 0.05, "end": 1.11},
+        {"file": "takes/dj/squawkback/call/10/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.12}
+      ]
+    },
+    "dj/squawkback/call/10/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/10/2/voxcpm-pt-70290-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.28},
+        {"file": "takes/dj/squawkback/call/10/2/voxcpm-pt-70292-00080.wav", "from": "voxcpm", "start": 0.05, "end": 7.01}
+      ]
+    },
+    "dj/squawkback/call/10/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/10/3/voxcpm-pt-65001-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.52},
+        {"file": "takes/dj/squawkback/call/10/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.2}
+      ]
+    },
+    "dj/squawkback/call/11/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
+        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+      ]
+    },
+    "dj/squawkback/call/11/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/11/2/voxcpm-pt-70300-00000.wav", "from": "voxcpm", "start": 0.0, "end": 8.64},
+        {"file": "takes/dj/squawkback/call/11/2/voxcpm-pt-70302-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.28}
+      ]
+    },
+    "dj/squawkback/call/11/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/11/3/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.42},
+        {"file": "takes/dj/squawkback/call/11/3/voxcpm-pt-65000-00260.wav", "from": "voxcpm", "start": 0.05, "end": 1.71}
+      ]
+    },
+    "dj/squawkback/call/11/4": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/11/4/voxcpm-pt-70302-00000.wav", "from": "voxcpm", "start": 0.0, "end": 3.16},
+        {"file": "takes/dj/squawkback/call/11/4/voxcpm-pt-70300-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.88}
+      ]
+    },
+    "dj/squawkback/call/12/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/12/1/voxcpm-pt-65001-00000.wav", "from": "voxcpm", "start": 0.0, "end": 2.24},
+        {"file": "takes/dj/squawkback/call/12/1/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 2.4}
+      ]
+    },
+    "dj/squawkback/call/12/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/12/2/voxcpm-pt-70310-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.0},
+        {"file": "takes/dj/squawkback/call/12/2/voxcpm-pt-70311-00040.wav", "from": "voxcpm", "start": 0.04, "end": 4.96}
+      ]
+    },
+    "dj/squawkback/call/12/3": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/dj/squawkback/call/12/3/voxcpm-pt-65002-00040.wav", "from": "voxcpm", "start": 0.04, "end": 3.52},
+        {"file": "takes/dj/squawkback/call/12/3/voxcpm-pt-65000-00240.wav", "from": "voxcpm", "start": 0.05, "end": 3.33}
+      ]
+    },
+    "ad/forkhorn_recovery/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/forkhorn_recovery/1/1/voxcpm-pt-80002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.76},
+        {"file": "takes/ad/forkhorn_recovery/1/1/voxcpm-pt-80000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.24}
+      ]
+    },
+    "ad/forkhorn_recovery/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/forkhorn_recovery/1/2/voxcpm-pt-80012-00000.wav", "from": "voxcpm", "start": 0.0, "end": 11.76},
+        {"file": "takes/ad/forkhorn_recovery/1/2/voxcpm-pt-80010-00000.wav", "from": "voxcpm", "start": 0.0, "end": 13.44}
+      ]
+    },
+    "ad/apronwing_freight/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/apronwing_freight/1/voxcpm-pt-80022-00000.wav", "from": "voxcpm", "start": 0.0, "end": 13.6},
+        {"file": "takes/ad/apronwing_freight/1/voxcpm-pt-80020-00080.wav", "from": "voxcpm", "start": 0.05, "end": 12.13}
+      ]
+    },
+    "ad/peck_and_portion/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/peck_and_portion/1/1/voxcpm-pt-80030-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.24},
+        {"file": "takes/ad/peck_and_portion/1/1/voxcpm-pt-80032-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.08}
+      ]
+    },
+    "ad/peck_and_portion/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/peck_and_portion/1/2/voxcpm-pt-80041-01100.wav", "from": "voxcpm", "start": 0.05, "end": 7.47},
+        {"file": "takes/ad/peck_and_portion/1/2/voxcpm-pt-80042-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.36}
+      ]
+    },
+    "ad/molt_and_marrow/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/molt_and_marrow/1/voxcpm-pt-80050-00000.wav", "from": "voxcpm", "start": 0.0, "end": 19.84},
+        {"file": "takes/ad/molt_and_marrow/1/voxcpm-pt-80051-00000.wav", "from": "voxcpm", "start": 0.0, "end": 20.14}
+      ]
+    },
+    "ad/fen_and_frill/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/fen_and_frill/1/voxcpm-pt-80060-00000.wav", "from": "voxcpm", "start": 0.0, "end": 23.0},
+        {"file": "takes/ad/fen_and_frill/1/voxcpm-pt-80062-00000.wav", "from": "voxcpm", "start": 0.0, "end": 26.82}
+      ]
+    },
+    "ad/curb_canary/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/curb_canary/1/voxcpm-pt-80071-00020.wav", "from": "voxcpm", "start": 0.02, "end": 22.46},
+        {"file": "takes/ad/curb_canary/1/voxcpm-pt-80072-00000.wav", "from": "voxcpm", "start": 0.0, "end": 21.1}
+      ]
+    },
+    "ad/morrowmoth_storage/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/morrowmoth_storage/1/voxcpm-pt-80081-00000.wav", "from": "voxcpm", "start": 0.0, "end": 27.0},
+        {"file": "takes/ad/morrowmoth_storage/1/voxcpm-pt-80082-00000.wav", "from": "voxcpm", "start": 0.0, "end": 28.48}
+      ]
+    },
+    "ad/rim_fare_coaches/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/rim_fare_coaches/1/voxcpm-pt-80090-00000.wav", "from": "voxcpm", "start": 0.0, "end": 20.76},
+        {"file": "takes/ad/rim_fare_coaches/1/voxcpm-pt-80092-00000.wav", "from": "voxcpm", "start": 0.0, "end": 17.28}
+      ]
+    },
+    "ad/penthouse_plumb/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/penthouse_plumb/1/voxcpm-pt-80100-00000.wav", "from": "voxcpm", "start": 0.0, "end": 17.28},
+        {"file": "takes/ad/penthouse_plumb/1/voxcpm-pt-80101-00020.wav", "from": "voxcpm", "start": 0.02, "end": 19.2}
+      ]
+    },
+    "ad/stake_and_satin/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/stake_and_satin/1/voxcpm-pt-80110-00000.wav", "from": "voxcpm", "start": 0.0, "end": 20.0},
+        {"file": "takes/ad/stake_and_satin/1/voxcpm-pt-80112-00000.wav", "from": "voxcpm", "start": 0.0, "end": 23.68}
+      ]
+    },
+    "ad/cinder_cradle/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/cinder_cradle/1/1/voxcpm-pt-80121-00000.wav", "from": "voxcpm", "start": 0.0, "end": 7.04},
+        {"file": "takes/ad/cinder_cradle/1/1/voxcpm-pt-80120-00000.wav", "from": "voxcpm", "start": 0.0, "end": 6.56}
+      ]
+    },
+    "ad/cinder_cradle/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/cinder_cradle/1/2/voxcpm-pt-80130-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.28},
+        {"file": "takes/ad/cinder_cradle/1/2/voxcpm-pt-80132-00000.wav", "from": "voxcpm", "start": 0.0, "end": 9.6}
+      ]
+    },
+    "ad/velvet_rope_appeals/1/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/velvet_rope_appeals/1/1/voxcpm-pt-80140-00000.wav", "from": "voxcpm", "start": 0.0, "end": 5.4},
+        {"file": "takes/ad/velvet_rope_appeals/1/1/voxcpm-pt-80141-00000.wav", "from": "voxcpm", "start": 0.0, "end": 4.64}
+      ]
+    },
+    "ad/velvet_rope_appeals/1/2": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/velvet_rope_appeals/1/2/voxcpm-pt-80150-00000.wav", "from": "voxcpm", "start": 0.0, "end": 14.88},
+        {"file": "takes/ad/velvet_rope_appeals/1/2/voxcpm-pt-80152-00000.wav", "from": "voxcpm", "start": 0.0, "end": 12.84}
+      ]
+    },
+    "ad/dozehaven_motor_court/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/dozehaven_motor_court/1/voxcpm-pt-80160-00000.wav", "from": "voxcpm", "start": 0.0, "end": 21.04},
+        {"file": "takes/ad/dozehaven_motor_court/1/voxcpm-pt-80161-00000.wav", "from": "voxcpm", "start": 0.0, "end": 17.6}
+      ]
+    },
+    "ad/strata_supper_club/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/strata_supper_club/1/voxcpm-pt-80172-00000.wav", "from": "voxcpm", "start": 0.0, "end": 19.84},
+        {"file": "takes/ad/strata_supper_club/1/voxcpm-pt-80170-00000.wav", "from": "voxcpm", "start": 0.0, "end": 21.12}
+      ]
+    },
+    "ad/nestegg_savings/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/nestegg_savings/1/voxcpm-pt-80182-00000.wav", "from": "voxcpm", "start": 0.0, "end": 18.4},
+        {"file": "takes/ad/nestegg_savings/1/voxcpm-pt-80180-00000.wav", "from": "voxcpm", "start": 0.0, "end": 16.96}
+      ]
+    },
+    "ad/shellguard_auto_glass/1": {
+      "range": 1, "level": -18, "vary": 0,
+      "takes": [
+        {"file": "takes/ad/shellguard_auto_glass/1/voxcpm-pt-80192-00000.wav", "from": "voxcpm", "start": 0.0, "end": 11.2},
+        {"file": "takes/ad/shellguard_auto_glass/1/voxcpm-pt-80190-00000.wav", "from": "voxcpm", "start": 0.0, "end": 13.92}
+      ]
+    }
+  }
+}

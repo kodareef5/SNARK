@@ -38,6 +38,9 @@ def match(want, heard):
     a, b = words(want), words(heard)
     if not a or not b:
         return 0.0
+    # The same letters spaced otherwise ("Squawkback" heard as "Squawk back") are the line said.
+    if "".join(a) == "".join(b):
+        return 1.0
     return round(SequenceMatcher(None, a, b, autojunk=False).ratio(), 3)
 
 
