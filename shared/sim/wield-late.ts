@@ -11,7 +11,7 @@ import { HIT_NONE, castWorld, rayHit } from "../world/ray.ts";
 import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, STAMINA_UNITS, type Body } from "./character.ts";
 import { begin, spend } from "./creature-actions.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "./weapon.ts";
-import { CUT_JOINED, GIVE_GUARD, GIVE_SHIFT, GIVE_TOSS, GIVE_WIND, GUARD_PARRIED, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_GIVES, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, QUICK_TICKS, RECOVER_LOWER, WIELD, WIELD_BRACED, WIELD_FREE, WIELD_ROOTED } from "./wield.ts";
+import { CUT_JOINED, GIVE_GUARD, GIVE_TOSS, GIVE_WIND, GUARD_PARRIED, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_GIVES, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, QUICK_TICKS, RECOVER_LOWER, WIELD, WIELD_BRACED, WIELD_FREE, WIELD_ROOTED } from "./wield.ts";
 
 /** How an act ends: where it began, or with the blade out the other side. */
 const ENDED = 1;
@@ -47,8 +47,8 @@ export function stepWieldAct(b: Body, pitch: number, buttons: number, pressed: n
     const next = m.string[step], press = next && cut.timing.press, over = t >= cut.ticks, join = cut.timing.join ?? 0;
     // From its window on a cut is asked to give way. What was asked is kept, and the string is dropped.
     const asked = !press || t < press[0] ? 0 : crouch ? GIVE_GUARD : toss && pressed & BTN_RELOAD ? GIVE_TOSS : pressed & BTN_SECONDARY && b.creatureCooldown === 0 ? GIVE_WIND : 0;
-    const kept = p & POWER_GIVES ? p >> GIVE_SHIFT : 0, yields = asked > kept ? asked : kept;
-    if (yields !== kept) p = (p & (POWER_GIVES - 1)) | POWER_GIVES | (yields << GIVE_SHIFT);
+    const kept = p & POWER_GIVES, yields = asked > kept ? asked : kept;
+    p = (p & ~POWER_GIVES) | yields;
     const timed = !yields && press !== undefined && t === join && (p & (POWER_QUEUED | POWER_SPOILED)) === POWER_QUEUED;
     if (next && !yields && (timed || (over && (p & POWER_QUEUED || buttons & BTN_PRIMARY))) && spend(b, next.stamina, paid)) {
       // The next cut starts from the side this one carried the blade to. It is perfect if every chain so far was timed.

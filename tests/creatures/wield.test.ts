@@ -13,7 +13,7 @@ import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_USE, Body, MF_O
 import { HOLD_WIELD, cancelCreatureAction, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { EntityStore } from "../../shared/sim/entities.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { CUT_JOINED, GIVE_GUARD, GIVE_SHIFT, GIVE_TOSS, GIVE_WIND, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_GIVES, QUICK_TICKS, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
+import { CUT_JOINED, GIVE_GUARD, GIVE_TOSS, GIVE_WIND, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_GIVES, QUICK_TICKS, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import "../../shared/sim/wield-late.ts";
@@ -365,11 +365,11 @@ test("from its window on a cut gives way to a toss, a guard or a wind-up on its 
     tick();
     // A tap in it is kept while the sword turns over in the air: the cut goes on, its blade out the side it began on.
     tick(button);
-    expect([...now(), b.actTicks, b.creaturePower & POWER_GIVES, b.creaturePower >> GIVE_SHIFT]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.press[0] + 1, POWER_GIVES, gives]);
-    // The string is dropped: a press of primary chains nothing.
+    expect([...now(), b.actTicks, b.creaturePower]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.press[0] + 1, 1 | gives]);
+    // The string is dropped: a press of primary chains nothing, and leaves no mark of a press.
     tick(BTN_PRIMARY);
     run(SLICE.join - SLICE.press[0] - 3);
-    expect([...now(), b.actTicks, b.creaturePower >> GIVE_SHIFT]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.join - 1, gives]);
+    expect([...now(), b.actTicks, b.creaturePower]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.join - 1, 1 | gives]);
     // On the join tick the sword is in the jaws again, out the other side, and the move starts there. Its step says
     // which cut it took over from, for its pose.
     tick();
@@ -386,13 +386,23 @@ test("from its window on a cut gives way to a toss, a guard or a wind-up on its 
     expect([b.act, b.actTicks, b.creatureSide, b.creaturePower]).toEqual([act, 0, RIGHT, 0]);
   }
   // The back cut's join is its own. Of two moves asked for, the guard comes before the toss and the toss before the wind-up.
+  expect([GIVE_WIND < GIVE_TOSS, GIVE_TOSS < GIVE_GUARD, GIVE_GUARD === POWER_GIVES, POWER_GIVES & (POWER_STEP | JOINED | POWER_PERFECT | POWER_QUEUED | POWER_SPOILED)]).toEqual([true, true, true, 0]);
   const two = wielder();
   two.run(SLICE.frames + 1, BTN_PRIMARY);
   two.run(BACK.press[0] - 1);
   two.tick(BTN_SECONDARY);
   two.tick(BTN_RELOAD);
   two.tick(BTN_SECONDARY);
-  expect([...two.now(), two.b.actTicks, two.b.creaturePower >> GIVE_SHIFT]).toEqual([ACT_SWING, 2, RIGHT, false, BACK.press[0] + 2, GIVE_TOSS]);
+  expect([...two.now(), two.b.actTicks, two.b.creaturePower & POWER_GIVES]).toEqual([ACT_SWING, 2, RIGHT, false, BACK.press[0] + 2, GIVE_TOSS]);
+  // A press timed in the window, then a move asked for: the cut gives way, and its press's mark stays as it was.
+  const both = wielder();
+  both.tick(BTN_PRIMARY);
+  both.run(SLICE.press[0] - 1);
+  both.tick(BTN_PRIMARY);
+  both.tick(BTN_RELOAD);
+  expect(both.b.creaturePower).toBe(1 | POWER_QUEUED | GIVE_TOSS);
+  both.run(SLICE.join - SLICE.press[0] - 1);
+  expect([both.b.act, both.b.creatureSide, both.b.creaturePower]).toEqual([ACT_EQUIP, RIGHT, 1]);
   two.run(BACK.join - BACK.press[0] - 3);
   expect(two.b.act).toBe(ACT_SWING);
   two.tick();

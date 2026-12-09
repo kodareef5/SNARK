@@ -10,7 +10,7 @@ import { STAMINA_UNITS } from "../shared/sim/character.ts";
 import { actionsOf } from "../shared/sim/creature-actions.ts";
 import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { ACT_HOLD, ACT_NONE } from "../shared/sim/weapon.ts";
-import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, POWER_HEIGHT_SHIFT, POWER_STEP, RECOVER_THROWN } from "../shared/sim/wield.ts";
+import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, LOWER_GUARD, POWER_HEIGHT_SHIFT, POWER_STEP, RECOVER_THROWN } from "../shared/sim/wield.ts";
 import type { Combat, Source } from "./combat.ts";
 import { recover } from "./creature-combat.ts";
 import type { Creatures } from "./creatures.ts";
@@ -132,6 +132,9 @@ export class Guards {
     if (ents.stamina[g]! < cost) {
       ents.creaturePrimaryCooldown[g] = parry?.cooldown ?? 0;
       recover(world, g, RECOVER_THROWN);
+      // The throw says it is a guard's, for whoever words it.
+      ents.creaturePower[g] = RECOVER_THROWN | (LOWER_GUARD << POWER_HEIGHT_SHIFT);
+      ents.pose(g, world.tick);
       this.stats.broken++;
       this.tell(GUARD_BROKEN, x, y, z, g, by);
       return 1;

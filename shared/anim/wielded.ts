@@ -328,7 +328,7 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
       now.flight = cut.timing.regrip ?? null;
       now.crosses = true;
       // A cut chained in time starts in the pose the cut before had on its join tick.
-      now.in = height === CUT_JOINED ? 0 : FADE_IN;
+      now.in = height & CUT_JOINED ? 0 : FADE_IN;
     }
   } else if (act === ACT_DRAW && sweep) {
     // The wind-up, then the loop it is held wound in.

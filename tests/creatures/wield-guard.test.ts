@@ -186,6 +186,8 @@ test("a guard stops what comes from inside its arc, does not parry while it wait
   fresh(0);
   ents.actTicks[rex.e] = PARRY.ticks;
   expect([blow(0), d.thrown(rex.e), ents.creaturePrimaryCooldown[rex.e]]).toEqual([1, true, PARRY.cooldown]);
+  // Its throw says it is a guard's own, which a parried attacker's does not.
+  expect([ents.creaturePower[rex.e], ents.creaturePower[rival.e]! & ~POWER_STEP]).toEqual([RECOVER_THROWN | (LOWER_GUARD << POWER_HEIGHT_SHIFT), 0]);
   expect(guards.stats).toMatchObject({ blocked: kept.blocked, parried: kept.parried, broken: 1 });
   // Its rider's client takes the throw as a correction, and it runs whole though the key is still down.
   expect(until(h, () => ada.own.act === ACT_COOL && (ada.own.creaturePower & POWER_STEP) === RECOVER_THROWN, 2)).toBe(true);
