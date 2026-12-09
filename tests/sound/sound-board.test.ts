@@ -105,6 +105,9 @@ artTest("the board lists every owner by its folder, and each occasion by how the
   expect(card.loose).toEqual([]);
   const surface = groups.flatMap((g) => g.cards).find((c) => c.id === "core:surface")!;
   expect(surface.occasions.find((o) => o.name === "step/{ground}")!.variants.every((v) => v.by === "none")).toBe(true);
+  // A family's sound under a gun's kind is listed as one under its name: one row of pumps.
+  const weapon = groups.flatMap((g) => g.cards).find((c) => c.id === "core:weapon")!;
+  expect(weapon.occasions.filter((o) => o.name.startsWith("pump/")).map((o) => o.name)).toEqual(["pump/{name}"]);
   const takes = takesOf(built.sounds.find((s) => s.id === "core:dodo/sound/call")!, dodo);
   expect(takes[0]!.seconds).toBeGreaterThan(0.2);
   expect(takes.map((t) => t.from)).toEqual(["moss", "stable"]);

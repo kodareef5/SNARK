@@ -48,6 +48,14 @@ test("the catalogue is sound: no name twice, every variable known, every fallbac
   expect(candidates("core:shotgun", KEYS[cueKey("fire/rifle")]!).map((c) => c.id)).toEqual(["core:shotgun/sound/fire/rifle", "core:shotgun/sound/fire", "core:weapon/sound/fire/shotgun", "core:weapon/sound/fire/rifle"]);
 });
 
+test("a pump gun pumps as its kind does, and a gun of no pumping kind is still", () => {
+  const r = new Resolver(new Map([["core:weapon/sound/pump/shotgun", 2]]));
+  // Every gun asks for a pump after its shot (actions.ts); the pump-action finds the shotgun's take by its first word.
+  expect(r.find(r.owner("core:shotgun_pump"), cueKey("pump"))).toBe(2);
+  expect(r.find(r.owner("core:shotgun"), cueKey("pump"))).toBe(2);
+  for (const gun of ["core:rifle", "core:rifle_assault", "core:pistol", "core:jet_cannon"]) expect(r.find(r.owner(gun), cueKey("pump"))).toBe(-1);
+});
+
 test("a vehicle is heard by its own sounds, then its families' nearest first, then the shared car's", () => {
   // A family is found by the vehicle's id or an alias; the compact names none and is heard by core:vehicle.
   expect(vehicleFamilies("core:compact", ["compact", "car"])).toEqual([]);
@@ -66,7 +74,11 @@ test("a vehicle is heard by its own sounds, then its families' nearest first, th
 test("every occasion the client fires by a literal name is in the catalogue, and so is every screen the interface names", () => {
   const dir = join(import.meta.dir, "../../client/core/sound");
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
-    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/cueKey\("([^"]+)"\)/g)) expect(() => cueKey(m[1]!)).not.toThrow();
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/cueKey\("([^"]+)"\)/g)) {
+      expect(() => cueKey(m[1]!)).not.toThrow();
+      // The client's sound file holds only what a fired cue reaches (shared/sound/reach.ts).
+      expect(`${m[1]} ${KEYS[cueKey(m[1]!)]!.cue.status}`).not.toMatch(/ waits:/);
+    }
   }
   const ui = readFileSync(join(import.meta.dir, "../../client/core/ui/ui.ts"), "utf8");
   for (const m of ui.matchAll(/this\.hear\?\.\("([^"]+)"\)/g)) expect(() => cueKey(m[1]!)).not.toThrow();
@@ -112,7 +124,9 @@ test("a water hit is heard by its kind and size: a body's splash, a vehicle's, a
   // Each finds a take the sound library has: the body's, the movement family's, a hull's family's.
   expect(candidates("core:dodo", KEYS[cueKey("splash/in/small")]!).map((c) => c.id)).toContain("core:body/sound/splash/in/small");
   expect(candidates("core:stego", KEYS[cueKey("wade")]!).map((c) => c.id)).toContain("core:movement/sound/wade");
-  expect(candidates("core:riptide", KEYS[cueKey("vehicle/slam")]!, ["core:speedboat", "core:boat"]).map((c) => c.id)).toContain("core:speedboat/sound/slam");
+  const riptide = reg.defs[kind("core:riptide")]!;
+  const families = vehicleFamilies(riptide.id, "aliases" in riptide ? (riptide.aliases ?? []) : []);
+  expect(candidates("core:riptide", KEYS[cueKey("vehicle/slam")]!, families).map((c) => c.id)).toContain("core:speedboat/sound/slam");
   for (const n of ["splash/in/small", "splash/in/large", "wade", "vehicle/splash", "vehicle/slam", "land/water", "impact/water"]) expect(KEYS[cueKey(n)]!.cue.status).toBe("fire");
 });
 
@@ -392,10 +406,14 @@ test("a looping bed fades in when it is wanted and out when it is not, and the i
 });
 
 test("coverage counts the occasions heard through shared sounds, by owners' own only, and not at all", () => {
-  const c = coverage(["core:surface/sound/step/grass", "core:dodo/sound/call", "core:ui/sound/click"]);
+  const classes: Record<string, string> = { "core:dodo": "species/creature", "core:ui": "family", "core:surface": "family", "core:world": "family", "core:boss": "family" };
+  const c = coverage(["core:surface/sound/step/grass", "core:dodo/sound/call", "core:ui/sound/click", "core:world/sound/fire", "core:boss/sound/slam", "core:speedboat/sound/slam"], (o) => classes[o] ?? "");
   const row = (k: string) => c.rows.find((r) => r.key === k)!;
   expect(row("step/grass").shared).toBe("core:surface/sound/step/grass");
   expect(row("call").owners).toEqual(["core:dodo"]);
+  // An owner counts only for the occasions of its class: the world's fire is no gun's, a boss's slam no hull's.
+  expect(row("fire/bow").owners).toEqual([]);
+  expect(row("vehicle/slam").owners).toEqual(["core:speedboat"]);
   expect(row("click").shared).toBe("core:ui/sound/click");
   expect(row("thunder").shared).toBeNull();
   expect(c.shared + c.ownOnly + c.silent).toBe(KEYS.length);
@@ -578,14 +596,14 @@ test("the owner hears its wave once at the ear without a remote body row", () =>
 test("an energy blast is heard by the plasma rifle's take, slower, which the weapon family's sheet has", () => {
   const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
   const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
-  const row = coverage(ids).rows.find((r) => r.key === "burst/energy")!;
+  const row = coverage(ids, () => "family").rows.find((r) => r.key === "burst/energy")!;
   expect([row.shared, row.rate, row.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.6, "fire"]);
 });
 
 test("a Tek turret's bolt is heard by the plasma rifle's take, lower, but not as low as its blast", () => {
   const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
   const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
-  const rows = coverage(ids).rows, bolt = rows.find((r) => r.key === "mount/bolt")!, blast = rows.find((r) => r.key === "burst/energy")!;
+  const rows = coverage(ids, () => "family").rows, bolt = rows.find((r) => r.key === "mount/bolt")!, blast = rows.find((r) => r.key === "burst/energy")!;
   expect([bolt.shared, bolt.rate, bolt.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.8, "fire"]);
   expect(bolt.rate).not.toBe(blast.rate);
 });

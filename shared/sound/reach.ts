@@ -2,16 +2,19 @@
 // sound is heard when a cue the client fires (status built or fire, shared/sound/cues.ts) finds it first for an owner
 // that asks: any definition, the interface or the world. A creature's own sounds are all heard, since its idles and its
 // cue sheet name them by its clips. Every vehicle is asked the vehicle cues the client fires (client/core/sound/vehicles.ts),
-// falling back through its families to the shared car's.
+// falling back through its families to the shared car's, and a skateboard its tricks as well.
 
 import type { Registry } from "../content/registry.ts";
-import { KEYS, candidates, vehicleFamilies, type CueKey } from "./cues.ts";
+import { isSkateboard } from "../sim/vehicle.ts";
+import { BOARD_CUES, KEYS, candidates, vehicleFamilies, type CueKey } from "./cues.ts";
 
 const FIRED = KEYS.filter((k) => k.cue.status === "built" || k.cue.status === "fire");
 const SHARED = FIRED.filter((k) => !k.cue.on.includes("species/vehicle"));
-const VEHICLE = FIRED.filter((k) => k.cue.on.includes("species/vehicle"));
+/** A skateboard is asked every vehicle cue the client fires, any other vehicle all but a board's tricks. */
+const BOARD = FIRED.filter((k) => k.cue.on.includes("species/vehicle"));
+const VEHICLE = BOARD.filter((k) => !BOARD_CUES.has(k.cue.name));
 /** Keys whose fallbacks name the asking owner's name, so that one with no sounds of its own may still find its own. */
-const NAMED = SHARED.filter((k) => k.cue.falls.some((f) => f.includes("{name}")));
+const NAMED = SHARED.filter((k) => k.cue.falls.some((f) => f.includes("{name}") || f.includes("{base}")));
 
 /** The ids of `ids` the game with `reg` can play. */
 export function soundsHeard(ids: readonly string[], reg: Registry): Set<string> {
@@ -30,7 +33,7 @@ export function soundsHeard(ids: readonly string[], reg: Registry): Set<string> 
     const d = reg.defs[kind];
     if (!d) continue;
     const v = reg.vehicle[kind];
-    if (v) ask(d.id, VEHICLE, vehicleFamilies(d.id, "aliases" in d ? (d.aliases ?? []) : []));
+    if (v) ask(d.id, isSkateboard(v) ? BOARD : VEHICLE, vehicleFamilies(d.id, "aliases" in d ? (d.aliases ?? []) : []));
     else ask(d.id, owners.has(d.id) ? SHARED : NAMED);
     if (d.type === "species" && d.class === "creature") for (const id of have) if (id.startsWith(`${d.id}/sound/`)) out.add(id);
   }

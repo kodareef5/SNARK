@@ -26,6 +26,22 @@ test("every livery and wreck is heard by its vehicle's family before the shared 
   expect(r.find(r.owner("core:compact"), cueKey("engine/idle"))).toBe(9);
 });
 
+test("a jet ski is heard as a speedboat by its aliases, and the hidden jet as a plane", () => {
+  const reg = flatWorld().reg;
+  // As the client finds a vehicle's families (client/core/sound/sounds.ts): from its id and its definition's aliases.
+  const families = (id: string): string[] => {
+    const d = reg.defs[reg.index.get(id)!]!;
+    return vehicleFamilies(id, "aliases" in d ? (d.aliases ?? []) : []);
+  };
+  expect(families("core:riptide")).toEqual(["core:speedboat", "core:boat"]);
+  expect(families("core:jet")).toEqual(["core:plane"]);
+  const ids = ["core:plane/sound/engine/idle", "core:speedboat/sound/engine/idle", "core:speedboat/sound/slam", "core:boat/sound/hull/slow"];
+  const r = new Resolver(new Map(ids.map((id, i) => [id, i])), families);
+  const riptide = r.owner("core:riptide"), jet = r.owner("core:jet");
+  expect([cueKey("engine/idle"), cueKey("vehicle/slam"), cueKey("vehicle/hull/slow")].map((k) => r.find(riptide, k))).toEqual([1, 2, 3]);
+  expect(r.find(jet, cueKey("engine/idle"))).toBe(0);
+});
+
 /** One vehicle in a sample, and what a frame of `VehicleSounds` asks for it: one-shots, and the loops it keeps on. */
 function hearing(id: string, hf = flatWorld().hf) {
   const w = flatWorld(), r = new RemoteSample(), v = new VehicleSounds(w.reg, (o) => (o === id ? 5 : -1));

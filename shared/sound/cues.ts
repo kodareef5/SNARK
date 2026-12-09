@@ -5,10 +5,12 @@
 //
 // Names may hold variables in braces, filled from VARIANTS. A fallback is `<owner>/<name>`, where `{owner}` is the asking
 // owner and `{name}` its id without the pack (`shotgun` for `core:shotgun`), so a shared family may hold one owner's
-// sound under its name; `{family}` is each shared family the owner belongs to, nearest first (a speedboat's
+// sound under its name; `{base}` is the first word of that name (`shotgun` for `core:shotgun_pump`), so a variant is
+// heard as its kind; `{family}` is each shared family the owner belongs to, nearest first (a speedboat's
 // core:speedboat, then core:boat: vehicleFamilies). A fallback may end in `@<rate>` to play the stand-in at that rate (a
 // death cried with its pain is lower).
 
+import type { Def } from "../content/defs.ts";
 import { HOLD_NAMES } from "../sim/weapon.ts";
 
 /** The words a cue name's variables are filled from. Add a word here and every cue that uses the variable gains it. */
@@ -51,6 +53,17 @@ export interface Cue {
   /** Tried in turn when the owner has no sound of this name. */
   falls: readonly string[];
   status: CueStatus;
+}
+
+/** Where an owner's sound folder lies in its pack says its class, for one the content does not define yet. */
+const FOLDER_CLASS: Readonly<Record<string, string>> = { creatures: "species/creature", humans: "species/survivor", structures: "structure", items: "item", nodes: "node", sfx: "family", world: "family", music: "family" };
+
+/**
+ * An owner's class, as a cue's `on` names it: its definition's, else `family` for a shared family, else what `place`
+ * says, the folder its sound folder lies in (`creatures`); "" for none.
+ */
+export function ownerClass(def: Def | null, family: boolean, place: string): string {
+  return def ? (def.type === "species" ? `species/${def.class}` : def.type) : family ? "family" : (FOLDER_CLASS[place] ?? "");
 }
 
 const C: Cue[] = [];
@@ -214,7 +227,7 @@ cue("kill", "ui", "ui", "ear", "fire", "EVENT_HIT with the killed bit, or EVENT_
 cue("break", "item", "item", "ear", "hook", "a held item's durability reaches 0", { falls: ["core:structure/demolish@1.3"] });
 cue("auto", "item", "weapon", "world", "waits:W2", "automatic fire");
 cue("pellets", "item", "weapon", "world", "waits:W3", "a shotgun's burst");
-cue("pump", ["item", ...BODIES], "weapon", "body", "fire", "a pump gun fired: its pump follows the shot", { falls: ["{owner}/pump", "core:weapon/pump/{name}"] });
+cue("pump", ["item", ...BODIES], "weapon", "body", "fire", "a pump gun fired: its pump follows the shot", { falls: ["{owner}/pump", "core:weapon/pump/{name}", "core:weapon/pump/{base}"] });
 cue("shell", ["item", ...BODIES], "item", "body", "fire", "a spent case falls after the player's own gunshot", { falls: ["{owner}/shell", "core:weapon/shell/eject"] });
 cue("bola", "item", "weapon", "world", "hook", "a bola wraps a body (the root buff appears)", { falls: ["core:weapon/bola/wrap"] });
 cue("smoke", "prop", "weapon", "world", "hook", "a smoke or poison cloud near the ear", { loop: true, falls: ["core:weapon/gas/hiss"] });
@@ -308,7 +321,9 @@ const VEHICLE = "species/vehicle";
 const WAITS_VEHICLES = "waits:vehicles";
 // Every vehicle fires these from its snapshot state (client/core/sound/vehicles.ts).
 const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/door/open", "vehicle/door/close", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst", "vehicle/splash", "vehicle/slam", "vehicle/crash/light", "vehicle/crash/heavy", "vehicle/glass/break"]);
-const vstatus = (name: string): CueStatus => (FIRED.has(name) ? "fire" : WAITS_VEHICLES);
+/** The cues only a skateboard fires, from its rider's move (vehicles.ts): no other vehicle is asked them. */
+export const BOARD_CUES: ReadonlySet<string> = new Set(["vehicle/roll/rough", "vehicle/roll/smooth", "vehicle/push", "vehicle/ollie", "vehicle/land", "vehicle/grind", "vehicle/flip", "vehicle/catch", "vehicle/revert", "vehicle/grind/loop", "vehicle/slide/loop"]);
+const vstatus = (name: string): CueStatus => (FIRED.has(name) || BOARD_CUES.has(name) ? "fire" : WAITS_VEHICLES);
 const vfalls = (n: string, shared = true): string[] => [`{owner}/${n}`, `{family}/${n}`, ...(shared ? [`core:vehicle/${n}`] : [])];
 cue("engine/{revs}", VEHICLE, "vehicle", "body", vstatus("engine/{revs}"), "a running engine (a rotor, a propeller, an outboard): four layers looped and faded across by rpm, not yet pitched to it", { loop: true, falls: vfalls("engine/{revs}") });
 for (const n of ["start", "stop", "rev", "stall"]) cue(`engine/${n}`, VEHICLE, "vehicle", "body", vstatus(`engine/${n}`), `the engine: ${n} (the snapshot's engine state)`, { falls: vfalls(`engine/${n}`) });
@@ -322,7 +337,7 @@ cue("vehicle/cabin", VEHICLE, "bed", "ear", vstatus("vehicle/cabin"), "the engin
 // Each family's own occasions: a rotor's wash, a hull in the water, a raft's paddle and sail, a ship's anchor, a board's tricks.
 const VEHICLE_ONCE: Readonly<Record<string, string>> = {
   flyby: "a helicopter or plane passes fast and low, heard by those it passes",
-  land: "it comes down onto the ground: a helicopter's skids, a skateboard after a jump",
+  land: "it comes down onto the ground: a skateboard after a jump (a helicopter's skids are not heard yet)",
   gear: "a plane's landing gear lowers or rises",
   touchdown: "a plane's wheels meet the runway",
   stall: "a plane's stall warning, as it slows too far in the air",
@@ -339,6 +354,9 @@ const VEHICLE_ONCE: Readonly<Record<string, string>> = {
   push: "a rider pushes a skateboard on",
   ollie: "a skateboard leaves the ground",
   grind: "a skateboard grinds along an edge",
+  flip: "a skateboard turning under its rider in a trick",
+  catch: "a rider's feet meeting the deck again after a trick",
+  revert: "a skateboard's wheels scraping round in a revert",
 };
 for (const [n, when] of Object.entries(VEHICLE_ONCE)) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", vstatus(`vehicle/${n}`), when, { falls: vfalls(n, false) });
 const VEHICLE_LOOPS: Readonly<Record<string, string>> = {
@@ -353,18 +371,10 @@ const VEHICLE_LOOPS: Readonly<Record<string, string>> = {
   pedal: "a bicycle being pedalled",
   "roll/rough": "a skateboard rolling on rough ground",
   "roll/smooth": "a skateboard rolling on smooth ground",
+  "grind/loop": "a skateboard grinding along an edge, held",
+  "slide/loop": "a skateboard sliding across an edge, held",
 };
 for (const [n, when] of Object.entries(VEHICLE_LOOPS)) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", vstatus(`vehicle/${n}`), when, { loop: true, falls: vfalls(n, false) });
-// A board's tricks, each standing in for a sound of its own until it has takes: the pop's crack quicker for a flip, the
-// landing's quicker for the feet catching the deck, a slow push for a revert's scrape, and the grind's take held.
-const SKATE_ONCE: Readonly<Record<string, readonly [string, string]>> = {
-  flip: ["a skateboard turning under its rider in a trick", "ollie@1.5"],
-  catch: ["a rider's feet meeting the deck again after a trick", "land@1.3"],
-  revert: ["a skateboard's wheels scraping round in a revert", "push@.75"],
-};
-for (const [n, [when, stand]] of Object.entries(SKATE_ONCE)) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", WAITS_VEHICLES, when, { falls: [...vfalls(n, false), `{family}/${stand}`] });
-cue("vehicle/grind/loop", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "a skateboard grinding along an edge, held", { loop: true, falls: [...vfalls("grind/loop", false), "{family}/grind"] });
-cue("vehicle/slide/loop", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "a skateboard sliding across an edge, held", { loop: true, falls: [...vfalls("slide/loop", false), "{family}/grind@.8"] });
 // A thruster car's cold gas (shared/sim/vehicle-thrusters.ts), until it has takes of its own: the supply capsule's jets.
 cue("vehicle/thruster/boost", VEHICLE, "vehicle", "body", vstatus("vehicle/thruster/boost"), "a thruster car's boost: compressed air roaring from its tail nozzles", { loop: true, falls: [...vfalls("thruster/boost", false), "core:supply/jet"] });
 cue("vehicle/thruster/burst", VEHICLE, "vehicle", "body", vstatus("vehicle/thruster/burst"), "a thruster car's burst: a sharp blast of compressed air that hops it and turns it over", { falls: [...vfalls("thruster/burst", false), "core:supply/ignite"] });
@@ -385,16 +395,15 @@ export const VEHICLE_FAMILIES: Readonly<Record<string, { words: readonly string[
 };
 
 /** A vehicle's families, nearest first (`core:speedboat`, then `core:boat`), from its id and its definition's aliases: the
- * first family one of them names, and the family that one falls back to. A name is a word whole and each of its parts, so
- * a livery or a wreck (`core:helicopter_rescue`, `core:boat_wreck`) is of its vehicle's family. None for a vehicle no word
- * places (the compact). */
+ * first family one of them names, and the family that one falls back to. A name is a word whole, then each of its
+ * parts, so a livery or a wreck (`core:helicopter_rescue`, `core:boat_wreck`) is of its vehicle's family, and a
+ * `jet_ski` is a jetski before it is a jet. None for a vehicle no word places (the compact). */
 export function vehicleFamilies(id: string, aliases: readonly string[] = []): string[] {
-  const words = [id.slice(id.indexOf(":") + 1), ...aliases].flatMap((w) => {
-    const lower = w.toLowerCase();
-    return [lower.replace(/[^a-z0-9]/g, ""), ...lower.split(/[^a-z0-9]+/)];
-  });
-  for (const [f, def] of Object.entries(VEHICLE_FAMILIES)) {
-    if (def.words.some((w) => words.includes(w))) return [`core:${f}`, ...(def.also ? [`core:${def.also}`] : [])];
+  const names = [id.slice(id.indexOf(":") + 1), ...aliases].map((w) => w.toLowerCase());
+  for (const words of [names.map((w) => w.replace(/[^a-z0-9]/g, "")), names.flatMap((w) => w.split(/[^a-z0-9]+/))]) {
+    for (const [f, def] of Object.entries(VEHICLE_FAMILIES)) {
+      if (def.words.some((w) => words.includes(w))) return [`core:${f}`, ...(def.also ? [`core:${def.also}`] : [])];
+    }
   }
   return [];
 }
@@ -446,8 +455,8 @@ export function cueKey(key: string): number {
 
 /** The sound ids a key looks for when asked of `owner`, in order, with the playback rate of each. */
 export function candidates(owner: string, k: CueKey, families: readonly string[] = []): { id: string; rate: number }[] {
-  const name = owner.slice(owner.indexOf(":") + 1);
-  const fill = (s: string, family: string): string => s.replace(/\{(\w+)\}/g, (_, v: string) => (v === "owner" ? owner : v === "name" ? name : v === "family" ? family : (k.vars[v] ?? `{${v}}`)));
+  const name = owner.slice(owner.indexOf(":") + 1), base = name.split("_")[0]!;
+  const fill = (s: string, family: string): string => s.replace(/\{(\w+)\}/g, (_, v: string) => (v === "owner" ? owner : v === "name" ? name : v === "base" ? base : v === "family" ? family : (k.vars[v] ?? `{${v}}`)));
   const out = [{ id: `${owner}/sound/${k.key}`, rate: 1 }];
   for (const f of k.cue.falls) {
     const [path, rate] = f.split("@") as [string, string | undefined];
@@ -475,7 +484,7 @@ export function cueFaults(): string[] {
     }
     for (const f of c.falls) {
       if (!/^(\{owner\}|\{family\}|[a-z0-9_]+:[a-z0-9_]+)\/[a-z0-9_/{}]+(@[0-9.]+)?$/.test(f)) out.push(`${c.name}: fallback ${f} is not <owner>/<name>[@rate]`);
-      for (const m of f.matchAll(/\{(\w+)\}/g)) if (m[1] !== "owner" && m[1] !== "name" && m[1] !== "family" && !c.name.includes(`{${m[1]}}`)) out.push(`${c.name}: fallback ${f} uses {${m[1]}}, which the name does not fill`);
+      for (const m of f.matchAll(/\{(\w+)\}/g)) if (m[1] !== "owner" && m[1] !== "name" && m[1] !== "base" && m[1] !== "family" && !c.name.includes(`{${m[1]}}`)) out.push(`${c.name}: fallback ${f} uses {${m[1]}}, which the name does not fill`);
     }
   }
   if (new Set(KEYS.map((k) => k.key)).size !== KEYS.length) out.push("two cues expand to the same key");

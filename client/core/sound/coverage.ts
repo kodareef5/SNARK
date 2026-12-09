@@ -1,8 +1,8 @@
 // How far the catalogue (shared/sound/cues.ts) is covered by the sounds of a build: for each occasion, the shared sound
-// any owner falls back to, the owners with a sound of their own, and so whether it is heard at all. The sound board
-// (client/sound/board.ts) draws this, and `bun run sounds` prints it.
+// any owner falls back to, the owners of its class with a sound of their own, and so whether it is heard at all.
+// `bun run sounds` prints it.
 
-import { KEYS, candidates, type CueKey } from "../../../shared/sound/cues.ts";
+import { KEYS, candidates, vehicleFamilies, type CueKey } from "../../../shared/sound/cues.ts";
 
 /** An owner with no sounds of its own: what it is heard by is what every owner of its class falls back to. */
 const NOBODY = "core:nobody";
@@ -13,7 +13,7 @@ export interface CoverageRow {
   /** The sound any owner falls back to, and the rate it plays at; null where there is none. */
   shared: string | null;
   rate: number;
-  /** Owners that have a sound of their own for it: by its name, or by a name its fallbacks give `{owner}`. */
+  /** Owners of its class with a sound of their own for it: by its name, or by a name its fallbacks give `{owner}`. */
   owners: string[];
 }
 
@@ -28,8 +28,11 @@ export interface Coverage {
   owners: Map<string, string[]>;
 }
 
-/** The coverage of the catalogue by sounds with these ids (`core:dodo/sound/call`). */
-export function coverage(ids: readonly string[]): Coverage {
+/**
+ * The coverage of the catalogue by sounds with these ids (`core:dodo/sound/call`). `classOf` gives an owner's class as
+ * a cue's `on` names it (shared/sound/cues.ts ownerClass); a vehicle family is a vehicle's.
+ */
+export function coverage(ids: readonly string[], classOf: (owner: string) => string): Coverage {
   const have = new Set(ids);
   const owners = new Map<string, string[]>();
   for (const id of ids) {
@@ -38,6 +41,7 @@ export function coverage(ids: readonly string[]): Coverage {
     const o = id.slice(0, at);
     owners.set(o, [...(owners.get(o) ?? []), id.slice(at + 7)]);
   }
+  const cls = new Map([...owners.keys()].map((o) => [o, vehicleFamilies(o).includes(o) ? "species/vehicle" : classOf(o)]));
   const rows: CoverageRow[] = [];
   let shared = 0;
   let ownOnly = 0;
@@ -47,6 +51,7 @@ export function coverage(ids: readonly string[]): Coverage {
     const fallback = candidates(NOBODY, k).find((c) => !c.id.startsWith(`${NOBODY}/`) && have.has(c.id));
     const own: string[] = [];
     for (const o of owners.keys()) {
+      if (!k.cue.on.includes(cls.get(o)!)) continue;
       const mine = candidates(o, k).filter((c) => c.id.startsWith(`${o}/sound/`));
       if (mine.some((c) => have.has(c.id)) && !candidates(NOBODY, k).some((c) => c.id.startsWith(`${o}/sound/`))) own.push(o);
     }

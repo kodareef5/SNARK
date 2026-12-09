@@ -160,7 +160,8 @@ function familyOccasions(id: string, have: ReadonlyMap<string, ManifestSound>): 
       // A vehicle family holds what `{family}` stands for as well as what names it.
       const at = f.startsWith(`${id}/`) ? id.length + 1 : vehicle && f.startsWith("{family}/") ? 9 : -1;
       if (at < 0) continue;
-      const pattern = f.slice(at).split("@")[0]!;
+      // A sound under an owner's kind (`{base}`) is one under a name, as `{name}`'s are.
+      const pattern = f.slice(at).split("@")[0]!.replace("{base}", "{name}");
       const row = rows.get(pattern) ?? { cues: [] };
       if (!row.cues.includes(c)) row.cues.push(c);
       rows.set(pattern, row);
