@@ -31,7 +31,7 @@ import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, RECOVER_REEL, RECOVER_THROW
 import { crescentFlown, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
 import type { AppFrame } from "./frame.ts";
 import type { Shake } from "./view/shake.ts";
-import { FOLLOW } from "./view/wield-view.ts";
+import { FOLLOW, wieldRest } from "./view/wield-view.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
@@ -289,8 +289,10 @@ export class WieldShow implements WieldHeard {
     // In over the first sixth of its time, to all of it, and out over the rest. A wind-up narrows it as it winds.
     if (f.settings.viewShake && wide >= 0 && wide < 1) f.cam.fovY *= 1 + this.widen * (wide < WIDENS ? wide / WIDENS : ((1 - wide) / (1 - WIDENS)) ** 2);
     if (f.settings.viewShake && this.narrow > 0) f.cam.fovY *= 1 - this.narrow;
+    // The director leans the view only while a mount is ridden (view/place.ts), so what it kept is let go otherwise.
+    if (!f.alive || f.session.driving < 0) wieldRest();
     // After a perfect sweep's crescent, as the view goes after it (view/wield-view.ts).
-    f.cam.fovY *= 1 - FOLLOW.zoom;
+    if (f.settings.viewShake) f.cam.fovY *= 1 - FOLLOW.zoom;
   }
 
   /** The rider's own move, as its client predicts it: what the view feels, its crescent, and the hold as its blade meets a body. */
@@ -530,7 +532,8 @@ export class WieldShow implements WieldHeard {
     for (const fl of this.flights) {
       // Across its line, and along its way from where it left to where it ends.
       const ax = x - fl.x, ay = y - fl.y, az = z - fl.z, along = ax * fl.dx + az * fl.dz, across = Math.abs(ax * fl.dz - az * fl.dx);
-      if (across <= fl.c.width / 2 + CRESCENT_MEETS && along >= -CRESCENT_MEETS && along <= fl.reach + CRESCENT_MEETS && Math.abs(ay) <= CRESCENT_MEETS + 2) return fl;
+      // Not behind where it has flown to: the server's is ahead of the one drawn, never behind it.
+      if (across <= fl.c.width / 2 + CRESCENT_MEETS && along >= fl.flown - 2 * CRESCENT_MEETS && along <= fl.reach + CRESCENT_MEETS && Math.abs(ay) <= CRESCENT_MEETS + 2) return fl;
     }
     return null;
   }
@@ -554,7 +557,7 @@ export class WieldShow implements WieldHeard {
    */
   private guarded(f: AppFrame, x: number, y: number, z: number, guard: number, by: number, what: number): void {
     const s = f.session, scene = f.scene, details = scene.details, effects = this.thrown(scene), look = arcLook(scene.assets.tier), seed = seedOf(x, z, f.sceneMs);
-    const mine = guard === s.driving || by === s.driving, shake = scene.fx?.blasts.shake, far = Math.hypot(x - f.cam.x, y - f.cam.y, z - f.cam.z);
+    const mine = s.driving >= 0 && (guard === s.driving || by === s.driving), shake = scene.fx?.blasts.shake, far = Math.hypot(x - f.cam.x, y - f.cam.y, z - f.cam.z);
     const felt = (amount: number): void => {
       if (mine) seen(shake, amount, f.nowMs);
       else if (far < SHAKES) shake?.add(amount * (1 - far / SHAKES) ** 2, f.nowMs);

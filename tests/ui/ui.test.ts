@@ -45,6 +45,7 @@ import { Inventory } from "../../shared/sim/items.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { WANT_CUDDLE } from "../../shared/sim/breeding.ts";
 import { coreRegistry } from "../fixtures/world.ts";
+import { barebackRegistry } from "../fixtures/bareback.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
@@ -1380,6 +1381,20 @@ test("the tame wheel lists the turtle's shell, and shuts on a creature that is n
     wheel = holdWheel(ui, session, tameSample("core:raptor", team));
     expect([wheel.open, ui.frame.find(KEY_WHEEL_DISC)]).toEqual([false, null]);
   }
+});
+
+test("a species with seats is ridden bare from the wheel; a saddle species needs it", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  const ui = newUi(), pressed: string[] = [];
+  // The stand-in Raptor has seats and no saddle is made for it (tests/fixtures/bareback.ts).
+  ui.registry = barebackRegistry();
+  ui.pressKey = (code) => pressed.push(code);
+  let wheel = holdWheel(ui, session, tameSample("core:raptor"));
+  expect(wheel.cells[0]).toEqual({ word: "Ride", state: "", says: "Ride Rex", able: true });
+  ui.key("Digit1", true, false, session);
+  expect([wheel.open, pressed, sent.length]).toEqual([false, ["KeyE"], 0]);
+  wheel = holdWheel(ui, session, tameSample("core:trike"));
+  expect(wheel.cells[0]).toEqual({ word: "Ride", state: "no saddle", says: "It cannot be ridden: no saddle", able: false });
 });
 
 test("the tame wheel fits touch screens with safe areas: every cell a thumb wide, and a tap on one chooses it", () => {

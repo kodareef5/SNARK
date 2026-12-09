@@ -305,7 +305,7 @@ test("a ridden Rex lifts it crosswise in its jaws with E, cuts with it, and E dr
   lying(h);
 });
 
-test("a mount that wields it takes it by the grip though the handle's end lies a little nearer", () => {
+test("a mount that wields it takes it by the grip, with the handle's end nearer", () => {
   const facet = coreRegistry().heavy[SWORD]!, grip = liftPoint(facet), f = new Float64Array(9);
   // The sword lies along +Z with its grip's centre at the origin; its other mouth point is 0.6 m back along it.
   heavyFrame(0, 0, f);

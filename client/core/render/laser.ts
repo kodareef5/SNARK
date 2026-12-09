@@ -10,7 +10,7 @@
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import { AnimState, PITCH_STEPS } from "../../../shared/anim/pose.ts";
-import { saddleSeat } from "../../../shared/anim/seat.ts";
+import { mountSeat } from "../../../shared/anim/seat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
 import { stanceEye } from "../../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../../shared/sim/entities.ts";
@@ -102,7 +102,7 @@ export class Lasers {
       if (remote.seat[i] && remote.seatSlot[i]) {
         let allowed = false;
         for (let host = 0; host < remote.count; host++) if (remote.id[host] === remote.seat[i]! - 1 && remote.gen[host] === remote.seatGen[i]) {
-          const seat = reg.vehicle[remote.kind[host]!]?.seats[remote.seatSlot[i]! - 1] ?? saddleSeat(reg, remote.gear[host * GEAR_COUNT + GEAR_WORN]!, remote.seatSlot[i]!);
+          const seat = reg.vehicle[remote.kind[host]!]?.seats[remote.seatSlot[i]! - 1] ?? mountSeat(reg, remote.kind[host]!, remote.gear[host * GEAR_COUNT + GEAR_WORN]!, remote.seatSlot[i]!);
           allowed = !!seat && !seat.driver && seat.weapons !== false; break;
         }
         if (!allowed) continue;

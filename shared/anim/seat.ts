@@ -4,7 +4,7 @@
 
 import type { Registry } from "../content/registry.ts";
 import { detCos, detSin } from "../math/scalar.ts";
-import type { Seat } from "../sim/seats.ts";
+import { MAX_SEATS, type Seat } from "../sim/seats.ts";
 import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "./rider-targets.ts";
 import type { Rig } from "./rigs.ts";
 import { poseCreatureOn, type CreatureAnim } from "./creature.ts";
@@ -74,9 +74,31 @@ export function anchorFrame(anchor: readonly [number, number, number], x: number
   out[11] = c;
 }
 
-/** Seat `slot` (1 for its first) of the saddle `saddle` (an item), or null. */
-export function saddleSeat(reg: Registry, saddle: number, slot: number): Seat | null {
-  return reg.saddleSeats[saddle]?.[slot - 1] ?? null;
+/** The registry's two lists of seats: a saddle's by its item, a species' own by the species. */
+export type SeatLists = Pick<Registry, "saddleSeats" | "speciesSeats">;
+
+/** The seats a creature of species `kind` has wearing the saddle `saddle` (an item, 0 for none): its saddle's, or with no saddle its species' own. */
+export function mountSeats(reg: SeatLists, kind: number, saddle: number): readonly Seat[] | null {
+  return (saddle !== 0 ? reg.saddleSeats[saddle] : reg.speciesSeats[kind]) ?? null;
+}
+
+/** Seat `slot` (1 for its first) of mountSeats, or null. */
+export function mountSeat(reg: SeatLists, kind: number, saddle: number, slot: number): Seat | null {
+  return mountSeats(reg, kind, saddle)?.[slot - 1] ?? null;
+}
+
+/** One number for seat `slot` of mountSeats, by the content that gives the seats: the saddle, or with none the species. */
+export function seatProfile(kind: number, saddle: number, slot: number): number {
+  return (saddle || kind) * (MAX_SEATS + 1) + slot;
+}
+
+/** The content a seatProfile's seats are from. */
+export const profileFrom = (profile: number): number => Math.floor(profile / (MAX_SEATS + 1));
+
+/** The seat a seatProfile names, or null. */
+export function profileSeat(reg: SeatLists, profile: number): Seat | null {
+  const from = profileFrom(profile);
+  return (reg.saddleSeats[from] ?? reg.speciesSeats[from])?.[profile % (MAX_SEATS + 1) - 1] ?? null;
 }
 
 /**
