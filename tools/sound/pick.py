@@ -180,6 +180,7 @@ def main():
     ap.add_argument("brief")
     ap.add_argument("--out")
     ap.add_argument("--prefix", default="moss-pt", help="only candidates whose name starts so; '' for every model")
+    ap.add_argument("--slot", action="append", help="pick only these slots; the others keep what they have")
     a = ap.parse_args()
     brief = generate.load_brief(a.brief)
     meas = json.loads((generate.work_dir(brief) / "measures.json").read_text())
@@ -189,6 +190,8 @@ def main():
     judge = json.loads(judge_file.read_text()) if judge_file.exists() else {}
     picks = {}
     for slot, spec in brief["slots"].items():
+        if a.slot and slot not in a.slot:
+            continue
         cands = {t: m for t, m in meas.get(slot, {}).items() if t.startswith(a.prefix)}
         chosen, why = pick_slot(slot, spec, cands, None if heard is None else heard.get(slot, {}), brief, judge.get(slot))
         if chosen:
