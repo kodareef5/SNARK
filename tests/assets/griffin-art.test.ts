@@ -139,8 +139,9 @@ test("the material carries the hurt and decay layer", () => {
 
 test("the art archive list carries the pack, the close mesh, the maps and the normal's steps", () => {
   const folder = "assets/source/core/creatures/griffin/";
+  // Its sound takes ride in the same archive: tests/sound/griffin-sound.test.ts holds those.
   const listed = readFileSync(new URL("../../distribution/source-files.txt", import.meta.url), "utf8").trimEnd().split("\n")
-    .filter((line) => line.startsWith(folder)).map((line) => line.slice(folder.length));
+    .filter((line) => line.startsWith(folder) && !line.startsWith(`${folder}sound/`)).map((line) => line.slice(folder.length));
   const maps = ["base", "decay", "hurt", "mask", "mask2", "normal", "packed"].map((m) => `tex/griffin_${m}.png`);
   const steps = Array.from({ length: 12 }, (_, level) => `tex/normal/${2 ** level}.png`);
   expect(listed.sort()).toEqual(["CREDIT.txt", "griffin.snpk", "low0.npz", "source.glb", ...maps, ...steps].sort());

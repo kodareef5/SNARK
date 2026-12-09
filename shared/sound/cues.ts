@@ -100,6 +100,18 @@ cue("mate", CREATURE, "vocal", "body", "hook", "the mating step bits rise", { fa
 cue("lay", CREATURE, "item", "world", "waits:breeding", "an egg prop appears beside it", { falls: ["core:body/thump/small"] });
 cue("hatch", CREATURE, "vocal", "world", "waits:breeding", "an egg prop goes and a young one appears", { falls: ["{owner}/call@1.3"] });
 cue("carried", CREATURE, "vocal", "body", "hook", "CUE_HELD is set", { falls: ["{owner}/startled"] });
+// A flyer that runs to take off, glides, stoops and strikes with its feet (planning/workstreams/griffin.md), heard by
+// its own takes. Each waits for its move to fire it.
+const soar = (name: string, kind: CueKind, when: string, opt: Opt): void => cue(name, CREATURE, kind, "body", "waits:soar", when, opt);
+soar("take_off", "step", "a take-off that runs begins: its footfalls, its wings thrown open, one down-stroke", { falls: ["{owner}/flap"] });
+soar("alight", "step", "it flares to land, before its feet plant", { falls: ["{owner}/flap@0.8"] });
+soar("glide", "step", "it coasts on still wings, louder the faster it goes", { loop: true, falls: ["core:movement/fall"] });
+soar("stoop", "hit", "it dives with its wings folded, higher and louder the faster it falls", { loop: true, falls: ["core:movement/fall@1.3"] });
+soar("stoop/open", "hit", "its wings open as a stoop ends", { falls: ["core:movement/parachute"] });
+soar("hunt", "vocal", "it flies at its prey: a cry now and then, as `chase` is on the ground", { falls: ["{owner}/call"] });
+soar("swipe", "hit", "a fore foot's talons sweep, on the ground or in the air", { falls: ["{owner}/attack", "core:weapon/swing/hands"] });
+soar("pounce", "vocal", "it springs into a pounce", { falls: ["{owner}/attack"] });
+soar("pounce/land", "hit", "a pounce's fore feet strike", { falls: ["{owner}/land", "core:body/thump/medium"] });
 
 // ---- The survivor (species/survivor). Others hear these placed; the player hears their own at the ear.
 cue("voice/{sex}/hurt", SURVIVOR, "vocal", "body", "fire", "the player takes a hit or a driver is pulled out of a vehicle");
