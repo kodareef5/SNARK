@@ -31,7 +31,7 @@ const PITCH_DOWN = 50 * DEGREE;
 const ROLL_MOST = 32 * DEGREE;
 /** A stoop's own pitch: the most its body goes nose down, and what its clip already holds of that. */
 const STOOP_DOWN = 75 * DEGREE;
-const STOOP_OWN = 30 * DEGREE;
+const STOOP_OWN = 15 * DEGREE;
 /** Ticks an alighting comes in over from its flare, and a landing from a drop. */
 const ALIGHT_FADE = 10;
 const DROP_FADE = 4;
