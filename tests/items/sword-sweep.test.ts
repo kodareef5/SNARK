@@ -4,6 +4,7 @@
 
 import { expect, test } from "bun:test";
 import { askHeavy } from "../../client/core/heavy-load.ts";
+import { DETAIL, DETAIL_FLOATS } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 import { SwordArcs } from "../../client/core/render/sword-arcs.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
@@ -103,6 +104,30 @@ test("a glint is drawn on just the ticks a release would be judged perfect", () 
   // A release is seen on the tick after the one drawn: one drawn anywhere in tick s is judged on tick s + 1.
   for (let s = 0; s < sweep.most - 1; s++) expect([s, glintAt(sweep, s + 0.5) >= 0]).toEqual([s, perfectAt(s + 1)]);
   expect(glintTicks(sweep).length).toBeGreaterThan(1);
+});
+
+test("a release's glint is outlined dark and at least 45 pixels long each way however far it is", () => {
+  const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } }, blade = { from: 1.3, to: 6.95 };
+  /** A glint `big` times a cut's on a sword lying across the view `far` metres ahead: its cards, its longest in pixels, and its dark ones. */
+  const glint = (big: number, far: number) => {
+    arcs.start({ tier, cam: { x: 0, y: 0, z: 0, fovY: 1 }, viewHeight: 900, now: 0, world: { hf: null } } as unknown as Frame);
+    arcs.glint(Float64Array.of(0, 0, far, 0, 1, 0, 0, 1, 0, 1, 0, 0), blade, 1, 0.5, 1, big);
+    const { cards, words } = arcs as unknown as { cards: Float32Array; words: Uint32Array }, metre = (far * 2 * Math.tan(0.5)) / 900;
+    let longest = 0, dark = 0;
+    for (let n = 0; n < arcs.count; n++) {
+      const o = n * DETAIL_FLOATS;
+      longest = Math.max(longest, Math.hypot(cards[o + DETAIL.across]!, cards[o + DETAIL.across + 1]!, cards[o + DETAIL.across + 2]!) / metre);
+      // The arcs' dark ink, red lowest.
+      if ((words[o + DETAIL.colourA]! & 0xffffff) === (3 | (8 << 8) | (34 << 16))) dark++;
+    }
+    return { cards: arcs.count, longest, dark };
+  };
+  // A cut's glint has no outline; a wind-up's, which a release is timed on, has, and keeps its size on the screen far off.
+  expect(glint(1, 30).dark).toBe(0);
+  for (const far of [20, 60, 120]) {
+    const cue = glint(3.2, far);
+    expect([far, cue.dark, cue.longest >= 44]).toEqual([far, 3, true]);
+  }
 });
 
 test("a wind-up hums as long as it is held, rising, and stops as it is let go", () => {

@@ -458,6 +458,15 @@ test("a client names the Rex's sword keys, and draws the sword in its jaws", asy
   expect(h.world.ents.hold[rex.e]).toBe(HOLD_WIELD);
   h.run(300);
   expect(view.app.hud.prompt).toBe("LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword");
+  // While a move plays the words go, so they do not stand over the mount and what it fights.
+  pilot(h, ada).buttons |= BTN_PRIMARY;
+  expect(until(h, () => ada.own.act === ACT_SWING, 2)).toBe(true);
+  pilot(h, ada).buttons &= ~BTN_PRIMARY;
+  h.run(100);
+  expect(view.app.hud.prompt).toBe("");
+  expect(until(h, () => ada.own.act === ACT_NONE, 4)).toBe(true);
+  h.run(100);
+  expect(view.app.hud.prompt).toBe("LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword");
   const pass = view.app.scene!.heavyPass as HeavyPass;
   expect([pass.drawn, pass.lifted]).toEqual([1, 1]);
   press(h, ada, BTN_USE);

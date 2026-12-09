@@ -30,11 +30,13 @@ import type { Shake } from "./shake.ts";
 /**
  * The view while the sword is held: how many times the mount's own distance it stands back, metres higher, and radians
  * it looks further down. The finisher swings it `turn` radians round; the second attack stands it back `wide` times
- * further. A perfect sweep's crescent takes it `ahead` metres forward and in from `wide`, from `early` ticks before the
- * crescent leaves to `late` ticks after it breaks. Above the level it rises by `rise` of what the look rises. Milliseconds
- * the view takes to come in or go, the leans to come in, the crescent's to come in, and each to settle back after.
+ * further. A perfect sweep's crescent takes it in from `wide`, `near` times nearer and down to the plain view's height,
+ * and forward after the crescent, `ahead` metres and `chase` of the way the crescent has flown, from `early` ticks
+ * before it leaves to `late` ticks after it breaks. Above the
+ * level it rises by `rise` of what the look rises. Milliseconds the view takes to come in or go, the leans to come in,
+ * the crescent's to come in, and each to settle back after.
  */
-export const WIELD_VIEW = { back: 1.1, up: 4, down: 0.3, turn: 0.35, wide: 1.6, ahead: 7, early: 3, late: 6, rise: 0.6, ms: 500, leanMs: 350, followMs: 250, settleMs: 800 };
+export const WIELD_VIEW = { back: 1.1, up: 4, down: 0.3, turn: 0.35, wide: 1.6, near: 0.7, ahead: 4, chase: 0.8, early: 4, late: 6, rise: 0.6, ms: 500, leanMs: 350, followMs: 150, settleMs: 800 };
 
 /** How hard each moment is felt, 0 to 1, by RECOVER_ and by GUARD_; a toss's catch; and the hum's least and most. */
 const RECOVERED: Record<number, number> = { [RECOVER_RECOIL]: 0.8, [RECOVER_REEL]: 0.9, [RECOVER_THROWN]: 1 };
@@ -45,7 +47,7 @@ const CAUGHT = 0.2, HUM_LOW = 0.1, HUM_HIGH = 0.45;
  * The mount ridden last frame and its move then: its act, the tick it began, its power and its ticks. How far each
  * lean is in, 0 to 1, and the way the finisher swings the view: 1 to the right, -1 to the left.
  */
-const was = { mount: -1, act: 0, start: 0, power: 0, ticks: 0, swing: 0, wide: 0, follow: 0, way: 1 };
+const was = { mount: -1, act: 0, start: 0, power: 0, ticks: 0, swing: 0, wide: 0, follow: 0, flown: 0, way: 1 };
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const toward = (now: number, on: boolean, dt: number, inMs: number, outMs: number): number => (on ? Math.min(1, now + dt / inMs) : Math.max(0, now - dt / outMs));
@@ -61,10 +63,13 @@ function feel(shake: Shake, m: WieldMoves, act: number, fresh: boolean, power: n
   if (act === ACT_DRAW && m.sweep) shake.hum = Math.max(shake.hum, HUM_LOW + (HUM_HIGH - HUM_LOW) * Math.min(1, ticks / m.sweep.wind.timing.frames));
 }
 
-/** The ticks of a perfect sweep the view follows its crescent through, from its first; none where it throws none. */
-function followed(m: WieldMoves | undefined): [number, number] | null {
+/**
+ * The ticks of a perfect sweep the view follows its crescent through, its first and its end; the tick it leaves, the
+ * metres it flies a tick and the metres it flies. Null where it throws none.
+ */
+function followed(m: WieldMoves | undefined): [number, number, number, number, number] | null {
   const c = m?.sweep?.crescent;
-  return c ? [c.at - WIELD_VIEW.early, c.at + Math.ceil((c.reach * TICK_RATE) / c.speed) + WIELD_VIEW.late] : null;
+  return c ? [c.at - WIELD_VIEW.early, c.at + Math.ceil((c.reach * TICK_RATE) / c.speed) + WIELD_VIEW.late, c.at, c.speed / TICK_RATE, c.reach] : null;
 }
 
 /** A point in the world a view must see, and metres round it. NaN for none. */
@@ -140,6 +145,8 @@ export function wieldLean(_d: Director, f: AppFrame, view: Director["mount"]): v
   was.swing = toward(was.swing, finishing, dt, v.leanMs, v.settleMs);
   was.wide = toward(was.wide, !!moves && (o.act === ACT_DRAW || o.act === ACT_RELOAD) && !(flight && o.actTicks >= flight[0]), dt, v.leanMs, v.settleMs);
   was.follow = toward(was.follow, following, dt, v.followMs, v.settleMs);
+  // Where the crescent is, by the tick the mount is drawn at, so the view goes after it smoothly.
+  if (following) was.flown = Math.max(0, Math.min(flight[4], (o.actTicks + Math.max(0, Math.min(1, s.tickClock - s.simTick)) - flight[2]) * flight[3]));
   view.wield = toward(view.wield, wields, dt, v.ms, v.ms);
   was.mount = s.driving;
   was.act = o.act;
@@ -158,11 +165,11 @@ export function wieldLean(_d: Director, f: AppFrame, view: Director["mount"]): v
   through.round = f.reg.bodyRadius[s.bodyKind] ?? 1;
   if (k <= 0) return;
   const follow = smooth(was.follow);
-  view.boom *= (1 + (v.back - 1) * k) * (1 + (v.wide - 1) * k * smooth(was.wide) * (1 - follow));
-  view.up += v.up * k;
+  view.boom *= (1 + (v.back - 1) * k) * (1 + (v.wide - 1) * k * smooth(was.wide) * (1 - follow)) * (1 - (1 - v.near) * k * follow);
+  view.up += v.up * k * (1 - follow);
   view.down = k * (v.down + (1 - v.rise) * Math.max(0, f.lookPitch));
   view.turn = v.turn * k * smooth(was.swing) * was.way;
-  view.forward += v.ahead * k * follow;
+  view.forward += k * follow * (v.ahead + v.chase * was.flown);
 }
 
 MOUNT_VIEW.lean = wieldLean;
