@@ -1,0 +1,403 @@
+{
+  "asset": "core/sfx/sportscar",
+  "about": "Sports cars and the flying roadster: a high-revving engine by revs, its start and stop, horn, brakes, handbrake, gear change and stiff springs.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 60,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a high-revving sports car engine, idling",
+      "prompts": [
+        {
+          "id": "v60000",
+          "models": [
+            "moss"
+          ],
+          "seed": 60000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A high-revving sports car engine idles with a crisp, slightly uneven burble from the twin exhausts, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60020",
+          "models": [
+            "moss"
+          ],
+          "seed": 60020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady crisp burbling sports car idle with no change, from a high-revving sports car engine idling at rest. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 120,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a high-revving sports car engine, at low revs",
+      "prompts": [
+        {
+          "id": "v60100",
+          "models": [
+            "moss"
+          ],
+          "seed": 60100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A high-revving sports car engine pulls gently at low revs, a smooth throaty hum with a little exhaust crackle, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60120",
+          "models": [
+            "moss"
+          ],
+          "seed": 60120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady throaty low-rev sports engine hum with no change, from a high-revving sports car engine cruising in a low gear. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 180,
+      "level": -15,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a high-revving sports car engine, at mid revs",
+      "prompts": [
+        {
+          "id": "v60200",
+          "models": [
+            "moss"
+          ],
+          "seed": 60200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A high-revving sports car engine holds mid revs, a hard smooth snarl from the exhaust, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60220",
+          "models": [
+            "moss"
+          ],
+          "seed": 60220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady hard smooth sports engine snarl at mid revs with no change, from a high-revving sports car engine held under load. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 260,
+      "level": -13,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a high-revving sports car engine, near the limit",
+      "prompts": [
+        {
+          "id": "v60300",
+          "models": [
+            "moss"
+          ],
+          "seed": 60300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A high-revving sports car engine screams near its rev limit, a high metallic wail, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60320",
+          "models": [
+            "moss"
+          ],
+          "seed": 60320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady high metallic sports engine wail near the limit with no change, from a high-revving sports car engine flat out. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 60,
+      "level": -16,
+      "vary": 0.03,
+      "want": "a sports car starting up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60400",
+          "models": [
+            "moss"
+          ],
+          "seed": 60400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A sports car engine is started: a quick starter whirr, a sharp rev flare and a settling burble, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60420",
+          "models": [
+            "moss"
+          ],
+          "seed": 60420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A high-revving engine catches with a bark, flares its revs and drops to a crisp idle, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a sports car switched off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60500",
+          "models": [
+            "moss"
+          ],
+          "seed": 60500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A sports car engine is switched off: the burble cuts and the exhaust ticks once, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v60520",
+          "models": [
+            "moss"
+          ],
+          "seed": 60520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A sports engine idling is cut off, a short fall and a pop from the exhaust, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "horn": {
+      "kind": "impact",
+      "range": 150,
+      "level": -12,
+      "vary": 0.03,
+      "want": "a sports car's horn",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A sports car's bright twin-tone horn, four separate honks, short and long, with two seconds of silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a bright twin-tone car horn",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v60620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small loud two-note car horn, bright and sharp, a short tap, a long press, a double beep and another tap, each alone with pauses between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a bright twin-tone car horn, one press",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "brake": {
+      "kind": "impact",
+      "range": 50,
+      "level": -18,
+      "vary": 0.03,
+      "want": "a sports car's brakes squealing to a stop",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A fast car's brakes squeal hard as it stops, the tyres scrubbing, four separate stops with silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car's brakes squealing as it stops hard",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v60720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Hot brake discs squeal sharply as a light car stops from speed, three separate hard stops, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car's brakes squealing as it stops hard, short",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "handbrake": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.03,
+      "want": "a sports car's handbrake pulled up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car handbrake lever pulled up, a fast metal ratchet clicking, five separate pulls with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car handbrake lever ratchet clicking up",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v60820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A handbrake lever is yanked up, the ratchet clicking quickly and locking, four separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "shift": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a sports car's gear change",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v60900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A short-throw gear lever snaps into gear with a tight metal click and a clunk, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a gear lever snapping into gear, metal click",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v60920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 60920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A sports car gearbox shifts, a quick mechanical snick and a soft clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a gear lever snapping into gear, metal click, single",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "suspension": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a sports car landing hard on its springs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v61000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A low car lands on its stiff springs, a hard thump and a short metal rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car landing hard on its suspension, thud",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v61020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A stiff car suspension bottoms out, a deep thud and a creak, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car landing hard on its suspension, thud, heavy",
+          "seconds_stable": 2
+        }
+      ]
+    }
+  }
+}

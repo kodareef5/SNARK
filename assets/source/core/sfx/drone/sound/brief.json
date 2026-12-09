@@ -1,0 +1,203 @@
+{
+  "asset": "core/sfx/drone",
+  "about": "Drones: small fans buzzing by power, spinning up and down.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 30,
+      "level": -24,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small camera drone, hovering",
+      "prompts": [
+        {
+          "id": "v70000",
+          "models": [
+            "moss"
+          ],
+          "seed": 70000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small camera drone hovers, a steady high buzzing whir of small spinning rotors, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70020",
+          "models": [
+            "moss"
+          ],
+          "seed": 70020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady high buzzing whir of small drone rotors with no change, from a small camera drone hovering in place. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 60,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small camera drone, climbing gently",
+      "prompts": [
+        {
+          "id": "v70100",
+          "models": [
+            "moss"
+          ],
+          "seed": 70100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small camera drone climbs gently, a fuller buzzing hum from its rotors, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70120",
+          "models": [
+            "moss"
+          ],
+          "seed": 70120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady fuller buzzing drone rotor hum with no change, from a small camera drone climbing gently. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 90,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small camera drone, flying fast",
+      "prompts": [
+        {
+          "id": "v70200",
+          "models": [
+            "moss"
+          ],
+          "seed": 70200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small camera drone flies fast, a loud high whine from its ducted fans, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70220",
+          "models": [
+            "moss"
+          ],
+          "seed": 70220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady loud high whine of ducted fans with no change, from a small camera drone flying fast. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 120,
+      "level": -16,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small camera drone, at full power",
+      "prompts": [
+        {
+          "id": "v70300",
+          "models": [
+            "moss"
+          ],
+          "seed": 70300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small camera drone pulls at full power, a harsh piercing whine from its fans, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70320",
+          "models": [
+            "moss"
+          ],
+          "seed": 70320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady harsh piercing drone fan whine with no change, from a small camera drone at full power. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a small drone starting up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v70400",
+          "models": [
+            "moss"
+          ],
+          "seed": 70400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small drone's rotors spin up from silence to a buzzing whir, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70420",
+          "models": [
+            "moss"
+          ],
+          "seed": 70420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A camera drone's motors start, a rising whine to a steady buzz, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a small drone switched off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v70500",
+          "models": [
+            "moss"
+          ],
+          "seed": 70500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small drone's rotors spin down from a buzz to silence, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v70520",
+          "models": [
+            "moss"
+          ],
+          "seed": 70520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A camera drone's motors stop, a falling whine and a soft click, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    }
+  }
+}

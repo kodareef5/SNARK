@@ -1,0 +1,87 @@
+{
+  "asset": "core/sfx/trailer",
+  "about": "Towed trailers: a steel box on its springs and knocked. A trailer runs no engine.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "suspension": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a towed container trailer bouncing on its springs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v74000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 74000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An empty container trailer bounces over a bump, a heavy leaf spring thump and the steel box booming, four separate bumps with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a steel container trailer bouncing on its springs, clang",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v74020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 74020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A towed steel trailer lands hard on its axles, a deep clang and chains rattling, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a towed trailer jolting over a bump, heavy clang",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "crash/light": {
+      "kind": "impact",
+      "range": 60,
+      "level": -16,
+      "vary": 0.03,
+      "want": "a steel container knocked",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v74200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 74200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A steel shipping container is struck a glancing blow, a hollow metal bang and a ringing scrape, four separate knocks with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a hollow steel container bang",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v74220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 74220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A heavy steel box trailer bumps into a wall, a deep hollow boom and a rattle, three separate hits, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a steel box knocked, hollow boom",
+          "seconds_stable": 2
+        }
+      ]
+    }
+  }
+}

@@ -1438,7 +1438,9 @@ export class GameApp {
     if (!this.sound || !this.sounds) return;
     const set = this.volumes;
     set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume;
-    this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, GameApp.late!.soundView(this.session, this.sky), scene.characters.fallen);
+    const view = GameApp.late!.soundView(this.session, this.sky);
+    view.drive = f.dash;
+    this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, view, scene.characters.fallen);
   }
 
   /** The first fault each guarded part met, by its name. */

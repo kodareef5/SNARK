@@ -57,8 +57,9 @@ test("a pump gun pumps as its kind does, and a gun of no pumping kind is still",
 });
 
 test("a vehicle is heard by its own sounds, then its families' nearest first, then the shared car's", () => {
-  // A family is found by the vehicle's id or an alias; the compact names none and is heard by core:vehicle.
-  expect(vehicleFamilies("core:compact", ["compact", "car"])).toEqual([]);
+  // A family is found by the vehicle's id or an alias; one that names none is heard by core:vehicle.
+  expect(vehicleFamilies("core:compact", ["compact", "car"])).toEqual(["core:smallcar"]);
+  expect(vehicleFamilies("core:hovercraft")).toEqual([]);
   expect(vehicleFamilies("core:heli")).toEqual(["core:helicopter"]);
   expect(vehicleFamilies("core:runabout", ["Speed-boat", "speedboat"])).toEqual(["core:speedboat", "core:boat"]);
   const jet = vehicleFamilies("core:runabout", ["speedboat"]);

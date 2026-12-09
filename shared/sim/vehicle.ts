@@ -407,7 +407,8 @@ export function thrustersOf(def: VehicleDefinition | null | undefined): VehicleT
 }
 
 export const isSkateboard = (d: VehicleDefinition | null | undefined): d is WheelVehicleDefinition & { frame: "skateboard" } => !!d && isWheelVehicle(d) && d.frame === "skateboard";
-
+/** A car or a boat has a horn its driver sounds (VEHICLE_HORN); a board or an aircraft has none. */
+export const hasHorn = (d: VehicleDefinition | null | undefined): boolean => !!d && (isBoatVehicle(d) || isWheelVehicle(d) && !isSkateboard(d));
 
 /** Physical surface values, independent of terrain palette or art material names. */
 export interface VehicleSurface {

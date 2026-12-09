@@ -1,0 +1,403 @@
+{
+  "asset": "core/sfx/smallcar",
+  "about": "Small cars and taxis: a light buzzing engine by revs, its start and stop, horn, brakes, handbrake, gear change and soft springs.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 40,
+      "level": -22,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small four-cylinder car engine, idling",
+      "prompts": [
+        {
+          "id": "v62000",
+          "models": [
+            "moss"
+          ],
+          "seed": 62000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small four-cylinder car engine idles with a light buzzing hum, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62020",
+          "models": [
+            "moss"
+          ],
+          "seed": 62020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady light buzzing small car idle with no change, from a small four-cylinder car engine idling at rest. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 80,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small four-cylinder car engine, at low revs",
+      "prompts": [
+        {
+          "id": "v62100",
+          "models": [
+            "moss"
+          ],
+          "seed": 62100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small four-cylinder car engine pulls at low revs, a thin busy drone, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62120",
+          "models": [
+            "moss"
+          ],
+          "seed": 62120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady thin busy small engine drone with no change, from a small four-cylinder car engine cruising in town. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 120,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small four-cylinder car engine, at mid revs",
+      "prompts": [
+        {
+          "id": "v62200",
+          "models": [
+            "moss"
+          ],
+          "seed": 62200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small four-cylinder car engine holds mid revs, a strained buzzing hum, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62220",
+          "models": [
+            "moss"
+          ],
+          "seed": 62220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady strained buzzing small engine with no change, from a small four-cylinder car engine held under load. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 180,
+      "level": -16,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a small four-cylinder car engine, revved hard",
+      "prompts": [
+        {
+          "id": "v62300",
+          "models": [
+            "moss"
+          ],
+          "seed": 62300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small four-cylinder car engine is revved hard, a thin high whine and rattle, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62320",
+          "models": [
+            "moss"
+          ],
+          "seed": 62320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady thin high small engine whine with no change, from a small four-cylinder car engine flat out. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 40,
+      "level": -18,
+      "vary": 0.03,
+      "want": "a small car starting up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62400",
+          "models": [
+            "moss"
+          ],
+          "seed": 62400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car engine is started: the starter cranks briefly and the little engine catches with a buzz, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62420",
+          "models": [
+            "moss"
+          ],
+          "seed": 62420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small hatchback starts, a short churning crank and a light rattling catch, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a small car switched off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62500",
+          "models": [
+            "moss"
+          ],
+          "seed": 62500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car engine is switched off: the hum stops with a shudder and a click, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v62520",
+          "models": [
+            "moss"
+          ],
+          "seed": 62520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A little car engine is turned off, a short shake and silence, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "horn": {
+      "kind": "impact",
+      "range": 120,
+      "level": -12,
+      "vary": 0.03,
+      "want": "a small car's horn",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car's thin high horn, four separate honks, short and long, with two seconds of silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a thin single-tone small car horn",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v62620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A little hatchback's single-tone horn, thin and nasal, a short tap, a long press, a double beep and another tap, each alone with pauses between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a thin single-tone small car horn, one press",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "brake": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a small car's brakes squealing to a stop",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car's brakes squeal thinly as it stops, the tyres chirping, four separate stops with silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a small car's brakes squealing to a stop",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v62720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Worn brake pads squeal as a light car stops quickly, three separate hard stops, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a small car's brakes squealing to a stop, short",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "handbrake": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.03,
+      "want": "a small car's handbrake pulled up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A car handbrake lever pulled up, a metal ratchet clicking, five separate pulls with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car handbrake lever ratchet clicking up",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v62820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A handbrake lever is pulled, the ratchet clicking and locking, four separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "shift": {
+      "kind": "impact",
+      "range": 20,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a small car's gear change",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v62900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A worn gear lever clunks into gear with a rattle, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a worn gear lever clunking into gear",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v62920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car's gearbox shifts, a soft clunk and a loose rattle, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a worn gear lever clunking into gear, single",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "suspension": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a small car landing hard on its springs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v63000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small car lands on its soft springs, a hollow thump and a body rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a small car landing hard on its springs, thump",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v63020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A light car's suspension bottoms out, a thump and a tinny clatter, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a small car landing hard on its springs, thump, heavy",
+          "seconds_stable": 2
+        }
+      ]
+    }
+  }
+}

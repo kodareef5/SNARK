@@ -1,0 +1,403 @@
+{
+  "asset": "core/sfx/electric",
+  "about": "Electric cars: a motor's whine by speed with no combustion, powering on and off, horn, brakes, parking brake, drive selector and springs.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 15,
+      "level": -30,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an electric car's motor, standing",
+      "prompts": [
+        {
+          "id": "v68000",
+          "models": [
+            "moss"
+          ],
+          "seed": 68000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electric car's motor stands ready, a faint high electrical hum and a soft fan, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68020",
+          "models": [
+            "moss"
+          ],
+          "seed": 68020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady faint high electrical hum with no change, from an electric car's motor standing ready. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 30,
+      "level": -26,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an electric car's motor, at low speed",
+      "prompts": [
+        {
+          "id": "v68100",
+          "models": [
+            "moss"
+          ],
+          "seed": 68100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electric car's motor pulls at low speed, a soft rising electric whine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68120",
+          "models": [
+            "moss"
+          ],
+          "seed": 68120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady soft electric motor whine with no change, from an electric car's motor pulling at low speed. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 60,
+      "level": -22,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an electric car's motor, at mid speed",
+      "prompts": [
+        {
+          "id": "v68200",
+          "models": [
+            "moss"
+          ],
+          "seed": 68200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electric car's motor holds mid speed, a clean smooth electric whine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68220",
+          "models": [
+            "moss"
+          ],
+          "seed": 68220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady clean smooth electric motor whine with no change, from an electric car's motor at mid speed. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 100,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an electric car's motor, at high speed",
+      "prompts": [
+        {
+          "id": "v68300",
+          "models": [
+            "moss"
+          ],
+          "seed": 68300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electric car's motor runs hard at speed, a high bright electric whine with gear hum, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68320",
+          "models": [
+            "moss"
+          ],
+          "seed": 68320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady high bright electric motor whine with no change, from an electric car's motor at full power. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 15,
+      "level": -22,
+      "vary": 0.03,
+      "want": "an electric car starting up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68400",
+          "models": [
+            "moss"
+          ],
+          "seed": 68400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric car powers on: a relay clunk, a soft rising electrical hum and a short chime, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68420",
+          "models": [
+            "moss"
+          ],
+          "seed": 68420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric vehicle is switched on, a contactor clicks and a quiet inverter whine rises, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.03,
+      "want": "an electric car switched off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68500",
+          "models": [
+            "moss"
+          ],
+          "seed": 68500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric car powers off: the hum falls away and a relay clicks, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v68520",
+          "models": [
+            "moss"
+          ],
+          "seed": 68520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric vehicle is switched off, a soft falling whine and a contactor click, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "horn": {
+      "kind": "impact",
+      "range": 120,
+      "level": -12,
+      "vary": 0.03,
+      "want": "an electric car's horn",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A modern electric car's clean electronic horn, four separate honks, short and long, with two seconds of silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a clean modern car horn",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v68620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A quiet modern car's bright single horn note, a short tap, a long press, a double beep and another tap, each alone with pauses between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a clean modern car horn, one press",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "brake": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "an electric car's brakes squealing to a stop",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric car's brakes squeal softly as it stops, with a whine of the motor slowing, four separate stops with silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a modern car's brakes squealing softly to a stop",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v68720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Light brakes squeak as a quiet car stops quickly, three separate hard stops, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a modern car's brakes squealing softly to a stop, short",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "handbrake": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.03,
+      "want": "an electric car's handbrake pulled up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An electric parking brake engages with a short motor buzz and a click, five separate pulls with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, an electric parking brake buzz and click",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v68820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A parking brake button pressed, a small servo whirr and a clunk, four separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, an electric parking brake buzz and click, quick",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "shift": {
+      "kind": "impact",
+      "range": 10,
+      "level": -26,
+      "vary": 0.03,
+      "want": "an electric car's gear change",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v68900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A drive selector is moved, a soft electronic click and a relay, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a soft electronic gear selector click",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v68920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 68920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A gear selector clicks into drive, a quiet click and a short tone, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a soft electronic gear selector click, single",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "suspension": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.03,
+      "want": "an electric car landing hard on its springs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v69000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 69000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A heavy electric car lands on its springs, a deep solid thump, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy car landing on its suspension, dull thud",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v69020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 69020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A heavy low car's suspension bottoms out, a dull thud and a creak, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy car landing on its suspension, dull thud, heavy",
+          "seconds_stable": 2
+        }
+      ]
+    }
+  }
+}

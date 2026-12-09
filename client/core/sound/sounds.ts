@@ -28,7 +28,7 @@ import { MusicDirector, type MusicState, type MusicTrack } from "./music.ts";
 import { paved } from "./ground.ts";
 import { V_HEALTH } from "../../../shared/sim/vitals.ts";
 import { Resolver } from "./resolve.ts";
-import { VehicleSounds } from "./vehicles.ts";
+import { VehicleSounds, type DriveView } from "./vehicles.ts";
 import { WorldSounds } from "./world.ts";
 import type { AirSupportView } from "../../../shared/sim/air-support.ts";
 import { AirSounds } from "./air-support.ts";
@@ -40,7 +40,8 @@ import { FieldSounds } from "./fields.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { ZONE_NONE } from "../../../shared/anim/human.ts";
-import { EVENT_HIT } from "../../../shared/net/protocol.ts";
+import { EVENT_HIT, EVENT_HORN } from "../../../shared/net/protocol.ts";
+import { handleIndex } from "../../../shared/ids.ts";
 import type { SupplyList } from "../../../shared/sim/supply.ts";
 import type { OrbSite } from "../../../shared/world/orb.ts";
 import { WIELD } from "../wield-hooks.ts";
@@ -98,6 +99,8 @@ export interface SoundView {
   lit?: Lit;
   /** The vehicle the player sits in, or -1. */
   vehicle?: number;
+  /** The car the player drives, as predicted, or null. */
+  drive?: DriveView | null;
   /** The supply drops the session is told of, and the tick they are heard at (supply.ts). */
   airSupport?: AirSupportView;
   supply?: { list: SupplyList; tick: number };
@@ -295,7 +298,10 @@ export class Sounds {
   /** Copies what the session queued since the last frame, before the hit marks and tracers take it. */
   absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: number): void {
     this.actions.absorb(events, fired, tamed);
-    for (const e of events) if (e.kind === EVENT_HIT && e.zone === ZONE_NONE && !e.kill && e.struck) this.build.struck(e.struck, e.x, e.y, e.z, e.damage);
+    for (const e of events) {
+      if (e.kind === EVENT_HIT && e.zone === ZONE_NONE && !e.kill && e.struck) this.build.struck(e.struck, e.x, e.y, e.z, e.damage);
+      else if (e.kind === EVENT_HORN) this.vehicles.honk(handleIndex(e.id));
+    }
   }
 
   /** One frame: what everything did is heard by `ear` at `volumes`, and the device is told in one packet. */
@@ -330,7 +336,7 @@ export class Sounds {
     // What was heard since the last frame (the interface hears between frames) is kept until it is played below.
     for (const l of this.loops.values()) l.target = 0;
     this.creatures.update(remote, hf, ear.x, ear.y, ear.z, this.emit, this.want, corpses);
-    this.vehicles.update(remote, hf, ear.x, ear.y, ear.z, view?.vehicle ?? -1, this.hear, (id, owner, key, x, y, z, level, on, flat) => this.loop(id, owner, key, x, y, z, level, on, flat), this.ahead);
+    this.vehicles.update(remote, hf, ear.x, ear.y, ear.z, view?.vehicle ?? -1, this.hear, (id, owner, key, x, y, z, level, on, flat, fadeMs) => this.loop(id, owner, key, x, y, z, level, on, flat, fadeMs), this.ahead, view?.drive ?? null);
     if (view) {
       if (!this.early) this.pinVoice(view.own.female);
       if (view.own.alive) this.actions.ahead(view.own, this.ui, this.survivor, this.ahead);

@@ -324,12 +324,15 @@ const WAITS_VEHICLES = "waits:vehicles";
 const FIRED = new Set(["engine/{revs}", "engine/start", "engine/stop", "vehicle/door/open", "vehicle/door/close", "vehicle/cabin", "vehicle/wash", "vehicle/wash/water", "vehicle/hull/slow", "vehicle/hull/fast", "vehicle/thruster/boost", "vehicle/thruster/burst", "vehicle/splash", "vehicle/slam", "vehicle/crash/light", "vehicle/crash/heavy", "vehicle/glass/break"]);
 /** The cues only a skateboard fires, from its rider's move (vehicles.ts): no other vehicle is asked them. */
 export const BOARD_CUES: ReadonlySet<string> = new Set(["vehicle/roll/rough", "vehicle/roll/smooth", "vehicle/push", "vehicle/ollie", "vehicle/land", "vehicle/grind", "vehicle/flip", "vehicle/catch", "vehicle/revert", "vehicle/grind/loop", "vehicle/slide/loop"]);
+// The driver's horn, the predicted car's brakes, gears and springs, a beeper backing up, and a plane's gear and passes
+// (planning/workstreams/vehicle-voices.md).
+for (const n of ["vehicle/horn", "vehicle/brake", "vehicle/handbrake", "shift", "vehicle/reverse", "vehicle/suspension", "vehicle/gear", "vehicle/touchdown", "vehicle/flyby"]) FIRED.add(n);
 const vstatus = (name: string): CueStatus => (FIRED.has(name) || BOARD_CUES.has(name) ? "fire" : WAITS_VEHICLES);
 const vfalls = (n: string, shared = true): string[] => [`{owner}/${n}`, `{family}/${n}`, ...(shared ? [`core:vehicle/${n}`] : [])];
 cue("engine/{revs}", VEHICLE, "vehicle", "body", vstatus("engine/{revs}"), "a running engine (a rotor, a propeller, an outboard): four layers looped and faded across by rpm, not yet pitched to it", { loop: true, falls: vfalls("engine/{revs}") });
 for (const n of ["start", "stop", "rev", "stall"]) cue(`engine/${n}`, VEHICLE, "vehicle", "body", vstatus(`engine/${n}`), `the engine: ${n} (the snapshot's engine state)`, { falls: vfalls(`engine/${n}`) });
 cue("engine/brake", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "a truck slowing on its engine brake", { falls: vfalls("engine/brake", false) });
-cue("shift", VEHICLE, "vehicle", "body", WAITS_VEHICLES, "the gear changes", { falls: vfalls("shift") });
+cue("shift", VEHICLE, "vehicle", "body", vstatus("shift"), "the driven car's gear changes, as its prediction has it", { falls: vfalls("shift") });
 cue("tire/roll/{road}", VEHICLE, "vehicle", "body", "fire", "wheels on the ground at speed, by the surface under them (urban:asphalt, gravel, mud)", { loop: true, falls: ["core:vehicle/tire/roll/{road}", "core:vehicle/tire/roll/dirt"] });
 cue("tire/skid/{road}", VEHICLE, "vehicle", "body", "fire", "the wheels slip", { loop: true, falls: ["core:vehicle/tire/skid/{road}", "core:vehicle/tire/skid/asphalt"] });
 for (const n of ["brake", "handbrake", "horn", "door/open", "door/close", "crash/light", "crash/heavy", "glass/break", "suspension", "splash"]) cue(`vehicle/${n}`, VEHICLE, "vehicle", "body", vstatus(`vehicle/${n}`), n === "splash" ? "it falls into water (client/core/water-hits.ts plunge)" : `the vehicle: ${n.replace("/", " ")}`, { falls: vfalls(n) });
@@ -379,6 +382,10 @@ for (const [n, when] of Object.entries(VEHICLE_LOOPS)) cue(`vehicle/${n}`, VEHIC
 // A thruster car's cold gas (shared/sim/vehicle-thrusters.ts), until it has takes of its own: the supply capsule's jets.
 cue("vehicle/thruster/boost", VEHICLE, "vehicle", "body", vstatus("vehicle/thruster/boost"), "a thruster car's boost: compressed air roaring from its tail nozzles", { loop: true, falls: [...vfalls("thruster/boost", false), "core:supply/jet"] });
 cue("vehicle/thruster/burst", VEHICLE, "vehicle", "body", vstatus("vehicle/thruster/burst"), "a thruster car's burst: a sharp blast of compressed air that hops it and turns it over", { falls: [...vfalls("thruster/burst", false), "core:supply/ignite"] });
+// A patrol vehicle's siren rides on its lights (PATROL_LIGHT_MODES), while it runs. Until the police family has takes,
+// the ruins' far siren stands in, which only those inside hear.
+cue("vehicle/siren", VEHICLE, "vehicle", "body", "fire", "a patrol vehicle runs with its lights at Response: the siren wails", { loop: true, falls: [...vfalls("siren", false), "core:ruins/siren"] });
+cue("vehicle/siren/yelp", VEHICLE, "vehicle", "body", "fire", "a patrol vehicle runs with its lights at Pursuit: the siren yelps", { loop: true, falls: [...vfalls("siren/yelp", false), "{family}/siren@1.4", "core:ruins/siren@1.4"] });
 
 /** The shared families a vehicle may belong to, each by the words that name it, and the family each one also falls back to. */
 export const VEHICLE_FAMILIES: Readonly<Record<string, { words: readonly string[]; also?: string }>> = {
@@ -393,12 +400,22 @@ export const VEHICLE_FAMILIES: Readonly<Record<string, { words: readonly string[
   skateboard: { words: ["skateboard", "longboard"] },
   truck: { words: ["truck", "lorry", "pickup", "semi", "bus"] },
   muscle: { words: ["muscle", "musclecar", "hotrod"] },
+  // A patrol car's siren over a muscle car's engine. The police come before the small car, and a trailer before the drone
+  // that a drone trailer names.
+  police: { words: ["police", "patrol", "sheriff", "cop"], also: "muscle" },
+  sportscar: { words: ["sportscar", "supercar", "berlinetta", "veloce", "fastback", "roadster", "zephyr", "flyingcar"] },
+  smallcar: { words: ["smallcar", "compact", "hatchback", "subcompact", "taxi", "cab"] },
+  van: { words: ["van", "minivan", "panelvan", "cargovan", "caravan"] },
+  electric: { words: ["electric", "ev", "concept", "concept003"] },
+  heavylift: { words: ["heavylift", "carrier", "lifter", "skycrane", "tandem"], also: "helicopter" },
+  trailer: { words: ["trailer"] },
+  drone: { words: ["drone", "quadcopter", "multirotor", "uav"] },
 };
 
 /** A vehicle's families, nearest first (`core:speedboat`, then `core:boat`), from its id and its definition's aliases: the
  * first family one of them names, and the family that one falls back to. A name is a word whole, then each of its
  * parts, so a livery or a wreck (`core:helicopter_rescue`, `core:boat_wreck`) is of its vehicle's family, and a
- * `jet_ski` is a jetski before it is a jet. None for a vehicle no word places (the compact). */
+ * `jet_ski` is a jetski before it is a jet. None for a vehicle no word places. */
 export function vehicleFamilies(id: string, aliases: readonly string[] = []): string[] {
   const names = [id.slice(id.indexOf(":") + 1), ...aliases].map((w) => w.toLowerCase());
   for (const words of [names.map((w) => w.replace(/[^a-z0-9]/g, "")), names.flatMap((w) => w.split(/[^a-z0-9]+/))]) {
