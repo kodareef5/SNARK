@@ -4,6 +4,9 @@
 // and the wild one's, are in griffin-flight.slow.test.ts.
 
 import { expect } from "bun:test";
+import "../../client/core/hud/soar.ts";
+import type { ClientSession } from "../../client/core/session.ts";
+import { SOAR_CODE } from "../../client/core/soar-load.ts";
 import { GRIFFIN_FLY, GRIFFIN_FLY_SPRINT } from "../../content/creatures/griffin.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
@@ -21,6 +24,26 @@ const kind = GRIFFIN, def = GRIFFIN_DEF, soar = SOAR;
 let shared: ReturnType<typeof mounted> | null = null;
 const world = (): ReturnType<typeof mounted> => (shared ??= mounted());
 
+/** The HUD's line for the griffin a session rides, as its late code fills it. */
+function said(s: ClientSession): string {
+  const m = { actionKind: 0, actionFraction: 0, ammo: "" } as Parameters<NonNullable<typeof SOAR_CODE.code>["fill"]>[0];
+  SOAR_CODE.code!.fill(m, s, COMBAT);
+  return m.ammo;
+}
+
+test("the prompt names each move by its key on a keyboard and a pad, and is one line while a bar shows", () => {
+  const words = SOAR_CODE.code!.words, flat = (s: string): string => s.replace("\n", "   ");
+  // A keyboard has a key for each mouse button: a trackpad has no right button to hold.
+  expect(flat(words(COMBAT, false, "", 0, ACT_NONE))).toBe("LMB/G beak   RMB/Q talons   C pounce   Space take off   E get off");
+  expect(flat(words(COMBAT, true, "", 0, ACT_NONE))).toBe("LMB/G rake   Shift + look down stoop   X brake   Space land   E get off");
+  expect(flat(words(COMBAT, false, "", 1, ACT_NONE))).toBe("RT beak   LT talons   RS pounce   A take off   Y get off");
+  expect(flat(words(COMBAT, true, "", 1, ACT_NONE))).toBe("RT rake   LS + look down stoop   LB + RS brake   A land   Y get off");
+  // A finger's buttons say the moves.
+  expect(words(COMBAT, true, "", 2, ACT_NONE)).toBe("E get off");
+  // A take-off's bar and a stoop's are drawn where a second line would be.
+  for (const act of [ACT_EQUIP, ACT_HOLD]) expect(words(COMBAT, true, "F inventory   ", 0, act)).toBe("LMB/G rake   Shift + look down stoop   X brake   Space land");
+});
+
 test("it flies on ARK's numbers, with no barrel roll", () => {
   const m = reg.move[kind]!, tamed = reg.tamedMove[kind]!;
   // 750 units a second and a sprint of 1,500, 0.325 stamina a second and 6 sprinting, and 10 s before any comes back.
@@ -37,13 +60,14 @@ test("ridden, it leaves the ground inside its take-off, flies, sprints, glides, 
   // Space: its take-off begins at once, and its feet stay on the ground until the clip's tick for it.
   p.yaw = p.pitch = 0;
   p.buttons |= BTN_JUMP;
-  let left = -1, high = 0;
+  let left = -1, high = 0, line = "";
   run(soar.takeOff.ticks * TICK_MS + 100, () => {
+    if (ada.own.act === ACT_EQUIP) line = said(ada);
     if (ents.act[e] !== ACT_EQUIP) return;
     if (up() > 0.02 && left < 0) left = ents.actTicks[e]!;
     high = Math.max(high, up());
   });
-  expect([acts.has(ACT_EQUIP), left > soar.takeOff.lifts - 3 && left < soar.takeOff.lifts + 8, ents.mode[e], ents.act[e]]).toEqual([true, true, MODE_FLYER, ACT_NONE]);
+  expect([acts.has(ACT_EQUIP), left > soar.takeOff.lifts - 3 && left < soar.takeOff.lifts + 8, ents.mode[e], ents.act[e], line]).toEqual([true, true, MODE_FLYER, ACT_NONE, "Taking off"]);
   // It has gone where the clip's root went: 6.74 m forward and 1.76 m up.
   expect([Math.abs(pos(h, e).z - from.z - 6.74) < 0.4, Math.abs(up() - 1.76) < 0.1]).toEqual([true, true]);
   // Forward along the look it flies at 750 units a second times its speed stat, and sprinting at 1,500.
@@ -61,7 +85,7 @@ test("ridden, it leaves the ground inside its take-off, flies, sprints, glides, 
   p.moveZ = 0;
   const fast = speed(), was = up();
   run(2000);
-  expect([ents.creatureMode[e], Math.abs(fast - speed() - 2 * soar.glide.slow) < 0.3, was - up() > 1.5 && was - up() < 3.5]).toEqual([SOAR_GLIDE, true, true]);
+  expect([ents.creatureMode[e], Math.abs(fast - speed() - 2 * soar.glide.slow) < 0.3, was - up() > 1.5 && was - up() < 3.5, said(ada)]).toEqual([SOAR_GLIDE, true, true, "Gliding"]);
   // A turn: its path lags its facing, which its pose shows as a bank to that side.
   p.moveZ = 1;
   p.yaw = Math.PI / 2;
@@ -87,6 +111,8 @@ test("ridden, it leaves the ground inside its take-off, flies, sprints, glides, 
   });
   expect([ways.has(SOAR_SINK), began > 1 && began <= soar.alight.travel.up[0]!, touched, ents.mode[e], ents.act[e], up() < 0.01]).toEqual([true, true, soar.alight.touch, MODE_WALK, ACT_NONE, true]);
   expect([agrees(h, ada, e), ada.stats.corrections - settled]).toEqual([true, 0]);
+  // On the ground the line says how long until its stamina comes back.
+  expect(said(ada)).toMatch(/^Stamina returns in \d+ s$/);
 });
 
 
@@ -106,7 +132,7 @@ test("the stoop: sprinting with the look steep it folds and gains speed past its
   p.pitch = -1;
   run(600);
   const early = speed();
-  expect([ents.act[e], early > sprint]).toEqual([ACT_HOLD, true]);
+  expect([ents.act[e], early > sprint, said(ada)]).toEqual([ACT_HOLD, true, `Stoop · ${Math.round(Math.hypot(ada.own.vx, ada.own.vy, ada.own.vz))} m/s`]);
   run(1200);
   expect([ents.act[e], speed() > early + 5, speed() <= soar.stoop.top + 0.01]).toEqual([ACT_HOLD, true, true]);
   // The look raised: the pull-out, its path coming round at its own rate, and what it gained bleeding off slowly.

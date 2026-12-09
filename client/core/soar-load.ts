@@ -10,7 +10,7 @@ import type { ClientSession } from "./session.ts";
 export const SOAR_CODE: {
   code: {
     fill(m: ActionModel & { ammo: string }, session: ClientSession, c: CreatureGroundActions): void;
-    words(c: CreatureGroundActions, flying: boolean, inv: string, device: number): string;
+    words(c: CreatureGroundActions, flying: boolean, inv: string, device: number, act: number): string;
   } | null;
 } = { code: null };
 

@@ -57,15 +57,17 @@ const NAMES = [["LMB/G", "RMB/Q", "C", "Space", "Shift", "X", "E"], ["RT", "LT",
 /**
  * The prompt while it is ridden: on the ground its three attacks and the take-off, in the air its rake, its stoop,
  * its brake and the landing, each by the device's name for it, then `inv` and the key that gets off. A finger
- * (device 2) is told only of getting off: its buttons say the moves.
+ * (device 2) is told only of getting off: its buttons say the moves. In a take-off or a stoop it is one line: the
+ * action's bar is drawn where a second would be.
  */
-function words(c: CreatureGroundActions, flying: boolean, inv: string, device: number): string {
+function words(c: CreatureGroundActions, flying: boolean, inv: string, device: number, act: number): string {
   if (device === 2) return "E get off";
   const k = NAMES[device]!, s = c.soar!, name = (n: string | undefined): string => (n ?? "attack").toLowerCase();
   const first = flying
     ? `${k[0]} ${name(s.rake.name)}   ${k[4]} + look down stoop   ${k[5]} brake   ${k[3]} land`
     : `${k[0]} ${name(c.primary?.name)}   ${c.secondary ? `${k[1]} ${name(c.secondary.name)}   ` : ""}${c.pounce ? `${k[2]} pounce   ` : ""}${k[3]} take off`;
   const last = `${inv}${k[6]} get off`;
+  if (flying && (act === ACT_EQUIP || act === ACT_HOLD)) return first;
   return textWidth(`${first}   ${last}`, S_PROMPT) <= PROMPT_WIDE ? `${first}   ${last}` : `${first}\n${last}`;
 }
 

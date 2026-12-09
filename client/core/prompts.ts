@@ -472,7 +472,7 @@ export class Prompts implements FramePart {
       const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
       return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${inv}${pad ? "Y" : "E"} get off`;
     }
-    if (combat?.soar && SOAR_CODE.code) return SOAR_CODE.code.words(combat, s.own.mode === MODE_FLYER, inv, f.device);
+    if (combat?.soar && SOAR_CODE.code) return SOAR_CODE.code.words(combat, s.own.mode === MODE_FLYER, inv, f.device, s.own.act);
     if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   ${inv}E get off`;
     if (pulse) return `LMB bite   RMB plasma pulse   ${inv}E get off`;
     if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   ${inv}E get off`;
