@@ -3,8 +3,9 @@
     tools/sound/.venv/bin/python tools/sound/batch.py <queue.json> [--only ID] [--no-accept]
     tools/sound/.venv/bin/python tools/sound/batch.py --check
 
-A queue is {"items": [{"id", "brief", "models": ["moss", "stable", "voice"], "slots"?, "prefix"?, "replace"?}]},
-in the order the GPU should take them; paths are from the root of the clone. The GPU makes one item's takes after
+A queue is {"items": [{"id", "brief", "models": ["moss", "stable", "voice"], "slots"?, "prompts"?, "prefix"?,
+"replace"?}]}, in the order the GPU should take them; `prompts` makes only those prompt ids (new prompts in a slot whose
+old takes are accepted but not in .work); paths are from the root of the clone. The GPU makes one item's takes after
 another while a second thread measures, judges, picks and accepts what is made, in order. generate.py stops a run
 when the lock or the memory never comes free or a worker fails; the runner runs it again (finished takes are
 kept), up to RETRIES times, then moves on and marks the item failed. Logs go to .work/logs/, the state of every item
@@ -73,7 +74,8 @@ def slots_args(item):
 def make(item, log):
     ok = True
     for model in item["models"]:
-        ok &= run([PY, "-W", "ignore", str(HERE / "generate.py"), item["brief"], "--model", model, *slots_args(item)], log, RETRIES)
+        prompts = [a for p in item.get("prompts", []) for a in ("--prompt", p)]
+        ok &= run([PY, "-W", "ignore", str(HERE / "generate.py"), item["brief"], "--model", model, *slots_args(item), *prompts], log, RETRIES)
     return ok
 
 
