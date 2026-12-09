@@ -8,7 +8,8 @@ in the order the GPU should take them; paths are from the root of the clone. The
 another while a second thread measures, judges, picks and accepts what is made, in order. generate.py stops a run
 when the lock or the memory never comes free or a worker fails; the runner runs it again (finished takes are
 kept), up to RETRIES times, then moves on and marks the item failed. Logs go to .work/logs/, the state of every item
-to .work/status.json. Touch .work/STOP to stop after the item on the GPU.
+to .work/status-<queue name>.json, so several queues may share the GPU. Touch .work/STOP to stop every runner after
+the item on its GPU.
 """
 
 import argparse
@@ -29,7 +30,6 @@ import models  # noqa: E402
 PY = str(HERE / ".venv" / "bin" / "python")
 RETRIES = 4
 LOGS = models.WORK / "logs"
-STATUS = models.WORK / "status.json"
 STOP = models.WORK / "STOP"
 LOCK = ["flock", "-w", "7200", "/tmp/snark-render.lock"]
 
@@ -37,14 +37,15 @@ LOCK = ["flock", "-w", "7200", "/tmp/snark-render.lock"]
 class Status:
     def __init__(self, q):
         self.lock = threading.Lock()
-        old = json.loads(STATUS.read_text()) if STATUS.exists() else {}
+        self.path = models.WORK / f"status-{Path(q).stem}.json"
+        old = json.loads(self.path.read_text()) if self.path.exists() else {}
         self.data = {"queue": str(q), "started": now(), "items": old.get("items", {})}
 
     def set(self, iid, **kw):
         with self.lock:
             row = self.data["items"].setdefault(iid, {})
             row.update(kw, updated=now())
-            STATUS.write_text(json.dumps(self.data, indent=1) + "\n")
+            self.path.write_text(json.dumps(self.data, indent=1) + "\n")
 
 
 def now():
