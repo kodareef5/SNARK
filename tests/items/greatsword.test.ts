@@ -14,7 +14,7 @@ import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP } from "../../shared/sim/wield.ts";
-import { dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt, mouthIn } from "../../shared/sim/heavy.ts";
+import { MOUTH_REACH, dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, liftPoint, mouthAt, mouthIn, nearestDrag } from "../../shared/sim/heavy.ts";
 import { fitsSlot } from "../../shared/sim/items.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { camp, creature, find, look, pilot, pos, press, record, restart, ride, screen, seen, send, survivor, tame, tap, until, use, yard, type Body } from "../kit/kit.ts";
@@ -26,6 +26,7 @@ import { SoundLibrary } from "../../client/core/sound/library.ts";
 import { Resolver } from "../../client/core/sound/resolve.ts";
 import { SWORD, lifted, median, swordPass, tipSteps, turning, uneven } from "../fixtures/greatsword.ts";
 import type { Harness } from "../fixtures/net.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
 const TAU = Math.PI * 2;
 
@@ -302,6 +303,17 @@ test("a ridden Rex lifts it crosswise in its jaws with E, cuts with it, and E dr
   expect(ents.hold[rex.e]).toBe(0);
   expect(ada.driving).toBe(rex.e);
   lying(h);
+});
+
+test("a mount that wields it takes it by the grip though the handle's end lies a little nearer", () => {
+  const facet = coreRegistry().heavy[SWORD]!, grip = liftPoint(facet), f = new Float64Array(9);
+  // The sword lies along +Z with its grip's centre at the origin; its other mouth point is 0.6 m back along it.
+  heavyFrame(0, 0, f);
+  const pick = (x: number, z: number, prefer: number): number => nearestDrag(facet.mouth, f, 0, 0, 0, x, 0, z, true, prefer, MOUTH_REACH);
+  // A mouth beside the handle, its end 0.17 m nearer than the grip: one that wields it lifts it, any other drags it.
+  expect([pick(0.4, -0.45, grip), pick(0.4, -0.45, -1) === grip]).toEqual([grip, false]);
+  // A mouth past the handle's end takes it there, and a grip out of reach is never taken.
+  expect([pick(0, -0.75, grip) === grip, pick(0, -1.9, grip) === grip]).toEqual([false, false]);
 });
 
 test("a ridden Rex drags it by the handle's end, head aside, blade beside it", () => {

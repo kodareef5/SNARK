@@ -69,6 +69,8 @@ const OWN_SLACK = 15;
 const SHED = 2.5, CRESCENT_MEETS = 2;
 /** Ticks before its launch and after it past which a crescent told is dropped as out of step. */
 const STALE = 90;
+/** Moments kept for the sounds at most. */
+const MOMENTS = 64;
 const BLADE_EFFECTS = ["core:details/soul_sparks", "core:details/soul_flash", "core:details/soul_ring", "core:details/dust_ring", "core:details/blast_sparks"] as const;
 const SPARKS = 0, FLASH = 1, RING = 2, DUST = 3, METAL = 4;
 /** A colour word, red lowest: the pale cold blue shards are thrown in. */
@@ -257,6 +259,8 @@ export class WieldShow implements WieldHeard {
   step(f: AppFrame): void {
     this.attach(f.scene);
     this.nowMs = f.nowMs;
+    // A client that hears nothing takes no moments: the newest are kept.
+    if (this.moments.length > MOMENTS) this.moments.splice(0, this.moments.length - MOMENTS);
     this.rider(f);
     this.landed(f);
     this.fly(f);

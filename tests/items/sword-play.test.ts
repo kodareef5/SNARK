@@ -174,5 +174,11 @@ test("the arc of a cut chained in time is brighter and larger than an untimed on
     expect(path.peak).toBeLessThanOrEqual(tick);
     expect([step, drawn[0]!.shine > 5, drawn[1]!.shine > 1.25 * drawn[0]!.shine, drawn[2]!.shine > 1.1 * drawn[1]!.shine]).toEqual([step, true, true, true]);
     expect([step, drawn[1]!.cards > drawn[0]!.cards]).toEqual([step, true]);
+    // On a phone's tier too a cut chained in time has its second line, which takes cards of its own.
+    const phone = [TIMED_NOT, TIMED_JOINED].map((timed) => {
+      arcs.start({ tier: { name: "lowpoly", details: { pool: 384 } }, cam, viewHeight: 900, now: 0, world: { hf: null } } as unknown as Frame);
+      return arcs.swing(anim, held, blade, cut, tick, timed, sword, root, place);
+    });
+    expect([step, phone[1]! > phone[0]!]).toEqual([step, true]);
   }
 });
