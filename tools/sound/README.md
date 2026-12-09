@@ -96,8 +96,9 @@ runs. A Mac runs without the lock, a few takes at a time.
 Every command runs from the root of the clone. A run is **make, measure, pick, accept**: candidates go to
 `tools/sound/.work/<asset>/` and are never committed. Only what `accept.py` writes into the asset folder is kept.
 
-On Linux, `generate.py` needs `--model moss` (effects) or `--model voice` (spoken lines). Stable Audio's effects model
-runs only on a Mac; Stable Audio's music model runs on CUDA through `music.py`.
+On Linux, `generate.py` needs `--model moss` (effects), `--model stable` (Stable Audio's effects model, in
+`.venv-stable`) or `--model voice` (spoken lines). Stable Audio's music model runs through `music.py`, ACE-Step through
+`ace.py`. A long run of many briefs goes through `batch.py` ([below](#many-briefs-batchpy)).
 
 ### Effects (MOSS-SoundEffect)
 
@@ -119,7 +120,13 @@ bun run sounds
   asset's review folder.
 - **`pick.py`** chooses by measure, not by ear: the loudest clean events, one from each file first; a seamless
   stretch for a loop; the whole file for a slot that keeps whole. Clipped files, noisy floors and impacts over a
-  steady tone are skipped. `--prefix` limits it to one model's candidates (default `moss-pt`).
+  steady tone are skipped. Where `judge.py` has scored the slot, takes under the floor (0.15, or the slot's
+  `judge_floor`) are skipped and the rest are ranked by the judge first. `--prefix` limits it to one model's
+  candidates (default `moss-pt`; `""` for every model).
+- **`judge.py`** scores how well each candidate matches its prompt with CLAP (`laion/larger_clap_general`; the music
+  model for `--music`): its similarity to the prompt, less any lead a stray text has over it (music, speech, hiss,
+  silence and the like by kind). Scores go to `.work/<asset>/judge.json`. Round one's accepted takes score 0.14 at the
+  5th percentile and 0.34 at the median, which set the floor.
 - **`accept.py`** stores each pick as a cut (`cut.py`: the event plus 50 ms each side, mono, 24-bit or the brief's
   `bits`) under the asset's `sound/takes/<slot>/`, and writes `sounds.json` and `recipes.json`. Picks are added to
   the takes already accepted; `--replace` starts the picked slots afresh. Files under `takes/` that no take names
@@ -164,7 +171,7 @@ its words match the line, and where the line is, because the model often opens w
 `pick.py` then cuts to that span, and in a slot marked `"words": true` drops a take that did not say its line.
 Without `--cuda` Whisper runs on the CPU (about 15 s a take) and needs no lock.
 
-### Music (Stable Audio 3 Medium)
+### Music (Stable Audio 3 Medium, ACE-Step 1.5)
 
 ```sh
 py=tools/sound/.venv-stable/bin/python
@@ -180,7 +187,31 @@ its tempo, bars and key and the game can cross between them on a bar. `music.py`
 `music_pick.py` measures them (dropouts, steadiness, clipping, beats against the base, a rise in loudness and
 brightness) and copies the one it keeps. A layer whose source is not chosen yet waits for the next round.
 `music_export.py` encodes the chosen layers to Opus, cut to loop on a bar. `music_demo.py <brief> <track>` writes a
-walk through the intensities to hear.
+walk through the intensities to hear. `music_pick.py` runs in `.venv` (it needs librosa).
+
+The score shares one theme. `motif.py` holds it as notes (an 8-bar hook and its chords in D minor) and renders guide
+audio at any tempo, key and timbre (`motif.py render out.wav --bpm 96 --timbre metal`). A track with `guide` starts
+from that audio instead of noise, so the theme is in it; `guide.noise` says how far the model may move from it.
+`music_pick.py` scores how much of the theme each candidate keeps (chroma against the guide under time warping,
+0 to 1; the same notes in another timbre score 0.99) and weighs it into the pick.
+
+A track with `"model": "ace"` is made by ACE-Step 1.5 instead (`tools/sound/.venv-ace/bin/python tools/sound/ace.py
+<brief>`): from its prompt, or as a cover of the guide or another track's layer (`strength`, how much the source
+steers; `noise`, how near the source it starts). Its `lyrics` are sung; `think` lets ACE-Step's planner write the song
+first. Radio songs are ACE-Step tracks with lyrics.
+
+### Many briefs (`batch.py`)
+
+```sh
+tools/sound/.venv/bin/python tools/sound/batch.py <queue.json>      # --check runs its self-checks
+```
+
+A queue is `{"items": [{"id", "brief", "models", "slots"?, "prefix"?, "replace"?}]}` in the order to make them. One
+thread makes each item's takes through `generate.py`, retrying an abort (the lock, the memory wait, a worker) up to
+four times; takes already made are kept, so a retry or a rerun loses nothing. A second thread finishes each made item
+while the next is on the GPU: `review.py --out`, Whisper for worded slots, `judge.py`, `pick.py` and `accept.py`.
+Logs go to `.work/logs/<id>.log` and the state of each item to `.work/status-<queue>.json`. Several queues may run at
+once and share the GPU through the lock. Touch `.work/STOP` to stop them after their current items.
 
 ## Briefs
 
@@ -205,7 +236,9 @@ Each asset that has sounds has `sound/brief.json` beside its `sounds.json`. The 
 
 ## Listening
 
-**The owner listens before anything merges.** The picks are measured, not heard.
+**The owner hears picks in play and asks for a redo.** Picks are made by measure and the judge, and a wave merges
+once its checks pass. A redo is the slot run again through a queue with new prompts or seeds, accepted with
+`--replace`.
 
 ```sh
 bun install --frozen-lockfile
@@ -265,7 +298,9 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
 | MOSS-SoundEffect v2.0 | effects, steps, creature calls | CUDA (upstream PyTorch), Mac (MLX) | `.venv` | 32 s a take after a first that compiles (about 100 s); GPU peak 5.8 GB | Apache-2.0 |
 | MOSS-VoiceGenerator, with MOSS-Audio-Tokenizer | spoken lines from a described voice | CUDA | `.venv-stable` | about 1.5 s a line; 4.3 GB sampling, 7.3 GB decoding | Apache-2.0 |
 | Stable Audio 3 Medium | music | CUDA | `.venv-stable` | about 5 s for two minutes | Stability AI Community: free under US$1M annual revenue, registration for commercial use, outputs ours |
-| Stable Audio 3 Small SFX | effects, foley, steps | Mac (MLX) only | `.venv` | about 1 s a take | Stability AI Community |
+| Stable Audio 3 Small SFX | effects, foley, steps | CUDA (upstream PyTorch), Mac (MLX) | `.venv-stable` on CUDA, `.venv` on a Mac | 0.2 s a take on CUDA, 1 s on a Mac | Stability AI Community |
+| ACE-Step 1.5 (turbo DiT, 0.6B planner LM) | score tracks as covers of the guide, sung songs | CUDA | `.venv-ace` | measured in `planning/workstreams/sound-round-2.md` | MIT |
+| CLAP (`laion/larger_clap_general`, `larger_clap_music`) | the judge's prompt-match score | CPU or CUDA | `.venv` | under a second for a slot's takes | Apache-2.0 |
 | Whisper large-v3-turbo | checks what a spoken take says | CPU or CUDA | `.venv` | 15 s a take on the CPU | MIT |
 
 ## What has been learned
@@ -330,4 +365,5 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
 - No outside encoder in `bun run build`. The models and ffmpeg are for making art only.
 - No personal details in any prompt, and no game's audio as an input or reference.
 - One heavy job on the GPU at a time, under the render lock; no process holds a model between jobs.
-- Nothing merges until the owner has listened.
+- Takes are picked by measure and the judge; the owner hears them in play and asks for redos.
+- Only weights whose licence allows selling the game's output; non-commercial models are not used.
