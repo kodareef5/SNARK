@@ -96,7 +96,7 @@ test("hit stop holds the drawn clock and never the simulation", async () => {
   expect(show.stats.blows).toBe(1);
 });
 
-test("hit stop holds nothing on a blow at a body of the rider's own tribe, which the server spares", async () => {
+test("hit stop holds nothing on a blow at the rider's own tribe", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
