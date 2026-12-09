@@ -446,8 +446,9 @@ export interface CreatureWieldDef {
   readonly spine: readonly [number, number, number];
   /** An additive clip that closes the jaw on the grip while it is held, over these bones. */
   readonly hold?: { readonly clip: string; readonly bones: readonly string[] };
-  readonly primary: CreatureAttackDef;
-  readonly secondary: CreatureAttackDef;
+  /** Its two attacks. Moves take the place of `primary`, and a sweep of `secondary`: either may then be left out. */
+  readonly primary?: CreatureAttackDef;
+  readonly secondary?: CreatureAttackDef;
   readonly ai?: CreatureGroundActions["ai"];
   /** Sword play. With it the primary button is the string and `primary` is not read; `secondary` is read only where there is no sweep. */
   readonly moves?: WieldMovesDef;

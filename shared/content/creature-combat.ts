@@ -154,13 +154,14 @@ function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], atta
     const along = unit("along", w.along), spine = unit("spine", w.spine);
     if (along && spine && Math.abs(along[0]! * spine[0]! + along[1]! * spine[1]! + along[2]! * spine[2]!) > .05) errors.push(`${d.id}: wields along and spine must be square to each other`);
     if (w.hold && (!w.hold.clip || !Array.isArray(w.hold.bones) || w.hold.bones.length === 0 || w.hold.bones.some((x: unknown) => typeof x !== "string" || !x))) errors.push(`${d.id}: wields hold needs its clip and the bones it closes`);
-    attack(w.primary);
-    attack(w.secondary);
+    // Moves stand in for the first attack, and their sweep for the second.
+    if (!w.moves || w.primary) attack(w.primary);
+    if (!w.moves?.sweep || w.secondary) attack(w.secondary);
     for (const a of [w.primary, w.secondary]) {
       if (a && (a.alternateClip || a.bones || a.impale)) errors.push(`${d.id}: a wielded attack moves the whole body, with one clip and no impale`);
       if (a && a.socket !== w.socket) errors.push(`${d.id}: a wielded attack's socket is the grip's`);
     }
-    ai({ primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
     if (w.moves) errors.push(...wieldMovesFaults(d, w, attack));
+    ai(w.moves?.string?.[0]?.timing ? wieldOf(d, new Map())!.actions : { primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
   }
 }

@@ -1,7 +1,7 @@
-import type { CreatureAttackDef, Def, WieldCutDef, WieldMoveDef, WieldMovesDef } from "../../shared/content/defs.ts";
+import type { Def, WieldCutDef, WieldMoveDef, WieldMovesDef } from "../../shared/content/defs.ts";
 import { crafting } from "../craft.ts";
 import { eggs, region } from "../creature-traits.ts";
-import { REX_SWORD, type RexSwordClip } from "./rex-sword.ts";
+import { CRESCENT_TICK, GLINT_TICKS, REX_SWEEP, REX_SWORD, type RexSwordClip } from "./rex-sword.ts";
 
 // Each region's first colour is the palette's nearest brown to the model's own, measured by
 // assets/source/core/creatures/rex/ref/paint.py, so a wild Rex looks as the model was painted. Where the nearest is olive
@@ -27,21 +27,28 @@ export const REX_RIDER_SEATS = [{
 const move = (name: RexSwordClip): WieldMoveDef => ({ clip: `${name}_l`, alternateClip: `${name}_r`, timing: REX_SWORD[name] });
 const cut = (name: string, clip: RexSwordClip, damage: number, stamina: number, knockback: number, more: Partial<WieldCutDef> = {}): WieldCutDef =>
   ({ ...move(clip), name, radius: 1, reach: 14, damage, type: "melee", stamina, knockback, ...more });
-/** A cut from the left as a plain attack: its ticks and its blow are its timing's. */
-const plain = ({ alternateClip: _, timing, stagger: _s, lift: _l, perfect: _p, ...c }: WieldCutDef): CreatureAttackDef =>
-  ({ ...c, socket: "grip", ticks: timing.frames, lands: timing.hit![0], through: timing.hit![1] });
 
 /**
- * The Rex's sword play (planning/workstreams/greatsword.md): three cuts on primary, each carrying the blade to its
- * other side. A press timed after a cut lands starts the next cut early. Game values to tune in play.
+ * The Rex's sword play (planning/workstreams/greatsword.md). Primary is three cuts, each carrying the blade to its
+ * other side: a press timed after a cut lands starts the next early. Secondary held winds up a sweep all round at the
+ * height the look picks, and one let go on a glint throws a crescent. Reload tosses the blade across. Crouch guards.
+ * Game values to tune in play.
  */
-export const REX_SLICES: WieldMovesDef = {
+export const REX_MOVES: WieldMovesDef = {
   rest: move("sword_idle"),
   string: [
     cut("Slice", "sword_slice_1", 110, 15, 3),
     cut("Back cut", "sword_slice_2", 120, 15, 3),
     cut("Finisher", "sword_finish", 220, 30, 9, { radius: 1.2, stagger: true, lift: 6, perfect: 1.25 }),
   ],
+  sweep: {
+    wind: move("sword_wind"), wound: move("sword_wound"), min: 12, glint: GLINT_TICKS, most: 150,
+    cut: cut("Sweep", "sword_sweep", 150, 60, 10, { cooldown: 150 }),
+    look: { high: 4, low: -14 }, lean: { high: REX_SWEEP.high.lean, low: REX_SWEEP.low.lean }, quick: 0.7, perfect: 1.25,
+    crescent: { at: CRESCENT_TICK, width: 6, radius: 0.8, speed: 30, reach: 15, damage: 60, type: "energy", knockback: 4 },
+  },
+  toss: { ...move("sword_toss"), stamina: 5 },
+  guard: { ...move("sword_guard"), min: 6, most: 200, staminaPerSecond: 8, staminaPerDamage: 0.25, arc: 70, through: 0.2, parry: { ...move("sword_parry"), ticks: 8, cooldown: 45 } },
   // By RECOVER_ (shared/sim/wield.ts): the blade lowered, a clash's recoil, a reel from a heavy blow, thrown by a parry.
   recover: [
     { ticks: 10 },
@@ -62,15 +69,10 @@ export const REX: readonly Def[] = [
     fists: 62, bite: { harvest: "carrion", reach: 6.2, ticks: 23, lands: 10, stamina: 12 },
     roar: { range: 12, maxDrag: 200, cooldown: 8, immunity: 12, interrupt: 1 },
     // It lifts the greatsword crosswise in its jaws, the blade out to the jaw's left and the edge along the jaw, and
-    // fights with it (planning/workstreams/greatsword.md). Primary is the string of cuts in `moves`. Secondary is the
-    // spin: a whole round in two hops, the blade sweeping all round from tick 32.
+    // fights with it by `moves`, which stand in for a wield's two plain attacks.
     wields: [{
       item: "core:greatsword", socket: "grip", along: [1, 0, 0], spine: [0, 0.26, -0.966], hold: { clip: "sword_hold", bones: ["jaw"] },
-      // The schema asks for a primary. With moves the string is read in its place.
-      primary: plain(REX_SLICES.string[0]!),
-      secondary: { name: "Spin", clip: "sword_spin", socket: "grip", radius: 1, reach: 14, damage: 120, type: "melee",
-        ticks: 91, lands: 32, through: 67, stamina: 120, cooldown: 300, braced: true, knockback: 10 },
-      moves: REX_SLICES,
+      moves: REX_MOVES,
       ai: { primary: { bearing: 0, distance: 8, arc: 20 }, rear: { minDistance: 2, maxDistance: 10, arc: 90 } },
     }],
     playable: true,
