@@ -2,7 +2,7 @@
   "asset": "core/creatures/stego",
   "review": "../ref/sound",
   "about": "A plated plant-eating dinosaur with a spiked tail; it hoots softly and swings its tail with a whoosh.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. W1 (2026-12-09): torpor_in and torpor_out of its own; until now every species played hurt@0.8 and call@0.85 for them. Its cues.json names hurt for down, which overrides torpor_in in the game: switch down to torpor_in once its takes are accepted (the build refuses a sheet name sounds.json lacks).",
   "slots": {
     "call": {
       "kind": "voice",
@@ -225,6 +225,70 @@
         }
       ],
       "keep": 4
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 90,
+      "level": -20,
+      "vary": 0.5,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9800",
+          "models": [
+            "moss"
+          ],
+          "seed": 9800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9810",
+          "models": [
+            "moss"
+          ],
+          "seed": 9810,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large plated dinosaur is falling unconscious: one long soft hoot that drags, drops in pitch and dies away, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 90,
+      "level": -20,
+      "vary": 0.5,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9820",
+          "models": [
+            "moss"
+          ],
+          "seed": 9820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large plated plant-eating dinosaur wakes up groggy: a confused snort and a soft low hoot, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9830",
+          "models": [
+            "moss"
+          ],
+          "seed": 9830,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large plated dinosaur comes round dazed: a heavy snort, then a short questioning moan, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
     }
   }
 }

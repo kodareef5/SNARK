@@ -1,0 +1,437 @@
+{
+  "asset": "core/creatures/great_white_shark",
+  "review": "../ref/sound",
+  "about": "A great white shark, 5 m long and 1.1 t, that hunts swimmers offshore and can be ridden; a ridden one surges and breaches over boats. A shark has no voice: it is heard by water and body: a fast swish and surge, a tail thrash, the bite's crunch and water slap, a breach and the fall back, a hurt thrash.",
+  "notes": "W1 (2026-12-09): its first brief. splash/out is its breach and splash/in its fall back (client/core/sound/splashes.ts asks its owner first). Thump falls to land, which is a breached shark slamming onto a deck or beach. Chase needs a body on the ground (creatures.ts calls), so a swimming shark may never play it. It has no call clip and no idles, so no call; no growl, since it has no voice and growls need a body walking. surge answers the request row core:great_white_shark/sound/surge; no cue fires it yet. Impact prompts avoid \"deep\".",
+  "slots": {
+    "startled": {
+      "kind": "voice",
+      "range": 40,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a sudden tail thrash at the surface",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10400",
+          "models": [
+            "moss"
+          ],
+          "seed": 10400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark is startled at the surface of the sea: one sudden hard whip of its tail and a burst of churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10410",
+          "models": [
+            "moss"
+          ],
+          "seed": 10410,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large fish five metres long bolts away: a sharp slap of a huge tail fin on the water and a rush of spray, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10420",
+          "models": [
+            "moss"
+          ],
+          "seed": 10420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A great tail fin thrashes once on the surface of calm water: a heavy whooshing slap and splash, three separate thrashes with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 45,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a hurt thrash: churning water and a body slapping it",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10430",
+          "models": [
+            "moss"
+          ],
+          "seed": 10430,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10440",
+          "models": [
+            "moss"
+          ],
+          "seed": 10440,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge fish jerks in pain: a sudden twisting splash and a hard slap of its tail, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "death": {
+      "kind": "voice",
+      "range": 45,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a last weak thrash, then water settling",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10450",
+          "models": [
+            "moss"
+          ],
+          "seed": 10450,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark dies at the surface of the sea: a last weak thrash of its tail, then water sloshing slowly over its still body, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10460",
+          "models": [
+            "moss"
+          ],
+          "seed": 10460,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "attack": {
+      "kind": "impact",
+      "range": 35,
+      "level": -14,
+      "vary": 0.5,
+      "want": "the bite: a wet crunch and a water slap",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10470",
+          "models": [
+            "moss"
+          ],
+          "seed": 10470,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark bites a carcass at the surface: huge jaws clamp shut with a wet crunch of bone and a slap of water, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10480",
+          "models": [
+            "moss"
+          ],
+          "seed": 10480,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large shark lunges and bites: a heavy splash and a hard wet crunch of teeth through meat, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10490",
+          "models": [
+            "moss"
+          ],
+          "seed": 10490,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Powerful jaws snap shut on a big fish in the water: a wet tearing crunch and a sharp water slap, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "land": {
+      "kind": "impact",
+      "range": 40,
+      "level": -14,
+      "vary": 0.5,
+      "want": "a breached shark slamming onto a deck or beach; also its thump",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10500",
+          "models": [
+            "moss"
+          ],
+          "seed": 10500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10510",
+          "models": [
+            "moss"
+          ],
+          "seed": 10510,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark flops onto a sandy beach: a heavy wet thump and a slap of its body, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 30,
+      "level": -22,
+      "vary": 0.5,
+      "want": "going limp: weakening tail swishes and a gurgle",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10520",
+          "models": [
+            "moss"
+          ],
+          "seed": 10520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10530",
+          "models": [
+            "moss"
+          ],
+          "seed": 10530,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge fish slowly stops swimming: a few lazy weakening swishes of water and a quiet slosh as it settles, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.5,
+      "want": "jerking awake: a flurry of tail beats",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10540",
+          "models": [
+            "moss"
+          ],
+          "seed": 10540,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10550",
+          "models": [
+            "moss"
+          ],
+          "seed": 10550,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge fish comes to and twists away: a quick hard swish and a splash, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "eat": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.6,
+      "want": "tearing meat: a wet rip and a gulp",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10560",
+          "models": [
+            "moss"
+          ],
+          "seed": 10560,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark tears at a chunk of meat in shallow water: a wet ripping bite and a gulp, three separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10570",
+          "models": [
+            "moss"
+          ],
+          "seed": 10570,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 40,
+      "level": -18,
+      "vary": 0.6,
+      "want": "a fast swish of the tail and a rush of water",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10580",
+          "models": [
+            "moss"
+          ],
+          "seed": 10580,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10590",
+          "models": [
+            "moss"
+          ],
+          "seed": 10590,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large fish cuts through the sea at speed: a sharp watery whoosh as its fin slices the surface, four separate passes with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "splash/out": {
+      "kind": "impact",
+      "range": 60,
+      "level": -12,
+      "vary": 0.5,
+      "want": "the breach: bursting out with water pouring off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10600",
+          "models": [
+            "moss"
+          ],
+          "seed": 10600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge shark bursts straight up out of the sea: a big rushing upward splash and a sheet of water pouring off its body, three separate breaches with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10610",
+          "models": [
+            "moss"
+          ],
+          "seed": 10610,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10620",
+          "models": [
+            "moss"
+          ],
+          "seed": 10620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Something huge erupts from the surface of the ocean: a powerful whoosh of water and a rain of heavy drops, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "splash/in": {
+      "kind": "impact",
+      "range": 60,
+      "level": -12,
+      "vary": 0.5,
+      "want": "the fall back: a heavy body crashing into the sea",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10630",
+          "models": [
+            "moss"
+          ],
+          "seed": 10630,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge shark falls back into the sea from the air: a heavy crashing belly-flop splash and water slapping down, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10640",
+          "models": [
+            "moss"
+          ],
+          "seed": 10640,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A heavy body five metres long crashes into the water on its side: a huge slapping splash and churning foam, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        },
+        {
+          "id": "w1-10650",
+          "models": [
+            "moss"
+          ],
+          "seed": 10650,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine."
+        }
+      ]
+    },
+    "surge": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.0,
+      "want": "water rushing past the rider as it speeds toward the surface; a 2 to 4 s loop",
+      "keep": 1,
+      "loop": true,
+      "prompts": [
+        {
+          "id": "w1-10660",
+          "models": [
+            "moss"
+          ],
+          "seed": 10660,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 6,
+          "text": "Water rushes past a big shark speeding up toward the surface: a steady powerful rush and swirl of flowing water, continuous and even, no single splashes. Close-miked, dry, no music, no human voices, no wind, no bubbles bursting."
+        },
+        {
+          "id": "w1-10670",
+          "models": [
+            "moss"
+          ],
+          "seed": 10670,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 6,
+          "text": "A strong continuous surge of water streaming past a fast swimmer just under the surface: a full steady whoosh and flow, unbroken. Close-miked, dry, no music, no human voices, no wind, no bubbles bursting."
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
   "asset": "core/creatures/raptor",
   "review": "../ref/sound",
   "about": "A fast feathered hunting dinosaur the size of a person; it chirps and screeches to its pack.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. W1 (2026-12-09): torpor_in and torpor_out of its own; until now every species played hurt@0.8 and call@0.85 for them.",
   "slots": {
     "call": {
       "kind": "voice",
@@ -225,6 +225,70 @@
         }
       ],
       "keep": 4
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 60,
+      "level": -22,
+      "vary": 0.5,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9600",
+          "models": [
+            "moss"
+          ],
+          "seed": 9600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A person-sized feathered hunting dinosaur grows drowsy and slumps down: a slurred, slowing chirping growl that sinks into a low trill and fades, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9610",
+          "models": [
+            "moss"
+          ],
+          "seed": 9610,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A feathered predator dinosaur is falling unconscious: one long weakening screech that drags, drops in pitch and dies into a rattle, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 60,
+      "level": -22,
+      "vary": 0.5,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9620",
+          "models": [
+            "moss"
+          ],
+          "seed": 9620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A person-sized feathered hunting dinosaur wakes up groggy: a confused snort and a sharp questioning chirp, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9630",
+          "models": [
+            "moss"
+          ],
+          "seed": 9630,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A feathered predator dinosaur comes round dazed: a quick clicking trill and a short bark, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
     }
   }
 }

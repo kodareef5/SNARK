@@ -1,0 +1,243 @@
+{
+  "asset": "core/creatures/trilobite",
+  "review": "../ref/sound",
+  "about": "A grey stand-in trilobite with no model yet: an armoured sea bug 60 cm across and 30 kg, like a horseshoe crab with many small legs, found in fives on beaches. It has no voice and never attacks: chitin clicks, the scurry of many hard legs, a shell that cracks.",
+  "notes": "W1 (2026-12-09): its first brief. A grey box has no clips, so it is heard only by its cue word: no call, steps or eating. It never attacks and flees, so no attack and no growl. Thump falls to land. Prompts name a horseshoe crab or a lobster for the body: the models know them, and a trilobite is extinct.",
+  "slots": {
+    "startled": {
+      "kind": "voice",
+      "range": 25,
+      "level": -20,
+      "vary": 0.8,
+      "want": "a sudden clatter of hard legs and a shell click",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10800",
+          "models": [
+            "moss"
+          ],
+          "seed": 10800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large horseshoe crab is startled on wet sand: a sudden quick clatter of many hard little legs and a sharp click of its shell, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10810",
+          "models": [
+            "moss"
+          ],
+          "seed": 10810,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10820",
+          "models": [
+            "moss"
+          ],
+          "seed": 10820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A hard-shelled sea creature clamps its shell shut in alarm: a hollow click and a quick scratch of claws, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "impact",
+      "range": 25,
+      "level": -18,
+      "vary": 0.8,
+      "want": "a chitin crack with a wet squelch",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10830",
+          "models": [
+            "moss"
+          ],
+          "seed": 10830,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big hard crab shell is struck with a club: a sharp chitin crack with a wet squelch, four separate blows with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10840",
+          "models": [
+            "moss"
+          ],
+          "seed": 10840,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large lobster shell cracks under a blow: a hard crunchy snap, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "death": {
+      "kind": "impact",
+      "range": 25,
+      "level": -18,
+      "vary": 0.6,
+      "want": "a shell caving in, a last twitch of legs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10850",
+          "models": [
+            "moss"
+          ],
+          "seed": 10850,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big armoured crab shell crunches and caves in: a wet crunching crack and a last twitching rattle of legs, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10860",
+          "models": [
+            "moss"
+          ],
+          "seed": 10860,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "land": {
+      "kind": "impact",
+      "range": 20,
+      "level": -22,
+      "vary": 0.8,
+      "want": "a hollow shell clack on the ground; also its thump",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10870",
+          "models": [
+            "moss"
+          ],
+          "seed": 10870,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A heavy hard-shelled crab the size of a car tyre is dropped on the ground: a hollow shell clack and a dull thud, four separate drops with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10880",
+          "models": [
+            "moss"
+          ],
+          "seed": 10880,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large horseshoe crab lands on wet sand: a flat hollow knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.6,
+      "want": "a rattle of legs that slows and stops",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10890",
+          "models": [
+            "moss"
+          ],
+          "seed": 10890,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10900",
+          "models": [
+            "moss"
+          ],
+          "seed": 10900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large horseshoe crab weakens: slower and slower clicks of its shell and legs, fading out, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.6,
+      "want": "a twitch awake: a quick rattle of legs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10910",
+          "models": [
+            "moss"
+          ],
+          "seed": 10910,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big armoured crab twitches awake: a sudden quick rattle of many hard legs and a shell click, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10920",
+          "models": [
+            "moss"
+          ],
+          "seed": 10920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 25,
+      "level": -22,
+      "vary": 0.8,
+      "want": "scurrying away: many hard legs over sand and pebbles",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10930",
+          "models": [
+            "moss"
+          ],
+          "seed": 10930,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large horseshoe crab scurries away fast: a clattering patter of many hard little legs over sand and pebbles, four separate short bursts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        },
+        {
+          "id": "w1-10940",
+          "models": [
+            "moss"
+          ],
+          "seed": 10940,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves."
+        }
+      ]
+    }
+  }
+}
