@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 
+import cv2
 import numpy as np
 from PIL import Image
 from scipy.ndimage import find_objects, gaussian_filter, zoom
@@ -24,6 +25,12 @@ NAME = 'griffin'
 LUMA = np.array([.2126, .7152, .0722])
 # The most of a texel's colour a dye takes: the rest stays the kit's, so a dyed feather keeps its markings.
 DYE = .85
+# How much of a texel's own hue the base keeps beside its brightness, and the most that hue may differ from grey.
+HUE = (1., 10.)
+# How much of a region's own tint the base keeps.
+TINT = 1.
+# How strongly the stored base is denoised.
+SMOOTH = 0
 # The kit's bones under each part that is told by its bones.
 HIDE = ('Pelvis', 'Loin', 'Haunch.', 'Hind.', 'Tail.01', 'Tail.02', 'Tail.03', 'Tail.04', 'Tail.05', 'Tail.06', 'Tail.07')
 TUFT = ('Tail.08', 'Tail.09', 'Tail.10')
@@ -168,7 +175,20 @@ def dyed(colour, share_of, reference):
         # The strength at which the darkest channel of the dye still leaves the base under white.
         room = np.where(cast < 1, (1 - colour / .97) / np.maximum(1 - cast, 1e-6), np.inf).min(-1)
         small, masks = as_stored(share_of * np.clip(np.minimum(DYE, room), 0, 1)[..., None])
-        base = np.clip(colour / (1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey), 0, 1)
+        dye = 1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey
+        exact = colour / dye
+        # A base of many hues packs badly, so it is laid out as brightness times its region's own tint, which makes up
+        # for a palette colour that is off the kit's, and as much of the texel's own hue beside that as HUE allows.
+        light = (exact @ LUMA)[..., None]
+        tints = np.stack([(exact * masks[..., k:k + 1]).sum((0, 1)) / max((light * masks[..., k:k + 1]).sum(), 1e-9)
+                          for k in range(masks.shape[-1])])
+        taken = masks.sum(-1, keepdims=True)
+        tint = np.where(taken > 1e-4, (masks @ tints ** TINT) / np.maximum(taken, 1e-4), 1)
+        own = exact / tint - light
+        limited = tint * (light + HUE[0] * np.clip(own, -HUE[1] * light, HUE[1] * light))
+        # What no dye reaches keeps its colour whole: an eye, a claw.
+        taken = np.clip(taken / DYE, 0, 1)
+        base = np.clip(taken * limited + (1 - taken) * exact, 0, 1)
         small_base, small_masks = shrunk(base @ LUMA, len(base) // 256), shrunk(masks.sum(-1), len(base) // 256)
         measured = (small_base * small_masks).sum() / small_masks.sum()
         if abs(measured - grey) < 1e-5:
@@ -241,7 +261,10 @@ def paint(low, baked, out, scratch, normal=True):
     error = np.abs(srgb(shown) - srgb(colour))[known]
     print(f'paint: under its reference dyes the base is {error.mean() * 255:.2f} of 255 from the kit\'s colour, a channel, '
           f'and {np.percentile(error, 99.9) * 255:.1f} at its worst thousandth', flush=True)
-    picture(srgb(base)).save(out / f'{NAME}_base.png')
+    stored = np.asarray(picture(srgb(base)))
+    if SMOOTH:
+        stored = cv2.fastNlMeansDenoisingColored(stored, None, SMOOTH, SMOOTH, 5, 15)
+    Image.fromarray(stored).save(out / f'{NAME}_base.png')
     picture(masks[..., :3]).save(out / f'{NAME}_mask.png')
     picture(masks[..., 3:]).save(out / f'{NAME}_mask2.png')
     picture(shrunk(baked['packed'], 2)).save(out / f'{NAME}_packed.png')
