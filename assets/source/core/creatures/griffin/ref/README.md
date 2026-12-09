@@ -40,8 +40,9 @@ nice -n 20 bun run art -- core:griffin --no-sheet --relayout
 `content/creatures/griffin.ts`, run it so the base still gives the kit's colours back.
 
 The base is the kit's colour divided by what the regions' first colours cast, as the Carbonemys' is, so the griffin
-in its first colours is the kit's. It takes the bake's shade, and its colour grain is denoised so its 1024 and 2048
-steps pass the picture gate; its two smaller steps are stored as blocks. The normal's steps are tried against the
+in its first colours is the kit's. It takes the bake's shade, and its colour is evened among neighbours of like
+brightness: a block of the player's holds one line of colour from dark to light, and the scan's colour grain strays
+from it. Its 1024 and 2048 steps then pass the picture gate; its two smaller steps are stored as blocks. The normal's steps are tried against the
 build's own AVIF writer (`tex/gate.ts`), whichever Python runs the bake, and a step that misses is evened until it
 passes.
 

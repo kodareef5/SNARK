@@ -27,8 +27,8 @@ NAME = 'griffin'
 LUMA = np.array([.2126, .7152, .0722])
 # The most of a texel's colour a dye takes: the rest stays the kit's, so a dyed feather keeps its markings.
 DYE = .85
-# How strongly the stored base's light and its colour are denoised. The scan's colour grain is what the blocks cannot hold.
-SMOOTH = (1, 12)
+# The stored base's colour is evened among texels this alike in brightness, of CIE L's 100, over this many texels.
+EVEN = (6, 4)
 # The darkest and the lightest the dyed base's mean brightness may be. A darker base loses its steps in 8 bits.
 GREY = (.06, .6)
 # How strongly the normal map is denoised before its steps are made.
@@ -209,6 +209,19 @@ def dyed(colour, share_of, reference):
     return small, base, 1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey
 
 
+def one_line(stored):
+    """The stored base with its colour evened among neighbours of like brightness, and its brightness as it was.
+
+    A block of the player's holds one line of colour from dark to light. A crevice and the feather over it lie along
+    such a line and are not mixed; the scan's colour grain strays from it and is evened out.
+    """
+    lab = cv2.cvtColor(stored.astype('f4') / 255, cv2.COLOR_RGB2LAB)
+    # The filter weighs neighbours by all three planes, so the colour planes are made slight and brightness decides.
+    slight = np.array([1, .05, .05], 'f4')
+    lab[..., 1:] = (cv2.bilateralFilter(lab * slight, -1, EVEN[0], EVEN[1]) / slight)[..., 1:]
+    return np.rint(np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB), 0, 1) * 255).astype('u1')
+
+
 def packed_map(packed):
     """The packed map as stored: no shade, the roughness where it changes broadly, no metal.
 
@@ -340,9 +353,7 @@ def paint(low, baked, out, scratch, normal=True):
     # The bake's base colour runs on into its gutters, and so do the base and the masks made from it here.
     colour = shaded(baked['base'].astype('f8'), baked['packed'])
     masks, base, dye = dyed(colour, share_of.astype('f8'), reference_colours())
-    stored = np.asarray(picture(srgb(base)))
-    if any(SMOOTH):
-        stored = cv2.fastNlMeansDenoisingColored(stored, None, SMOOTH[0], SMOOTH[1], 5, 15)
+    stored = one_line(np.asarray(picture(srgb(base))))
     Image.fromarray(stored).save(out / f'{NAME}_base.png')
     error = np.abs(srgb(linear(stored / 255) * dye) - srgb(colour))[known]
     print(f'paint: under its reference dyes the stored base is {error.mean() * 255:.2f} of 255 from the kit\'s colour, a '
