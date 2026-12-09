@@ -9,7 +9,7 @@ import { SPAWNS } from "../../content/spawns.ts";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { CreatureAnim, creaturePose, idleOf } from "../../shared/anim/creature.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
-import { mountSeats } from "../../shared/anim/seat.ts";
+import { SEAT_DROP, mountSeats } from "../../shared/anim/seat.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_SPRINT } from "../../shared/sim/character.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
@@ -108,10 +108,11 @@ test("a tribe rides a tamed griffin bareback at a walk and a gallop, two up", ()
   ride(h, ada, mine.e);
   ride(h, bob, mine.e);
   expect([ada.driving, ents.seatSlot[h.ent(ada)], ents.seatSlot[h.ent(bob)], bob.driving, riding.riders(mine.e).length]).toEqual([mine.e, 1, 2, -1, 2]);
-  // The rider sits on the ruff, well off the ground, and the passenger lower and behind.
+  // The rider sits in the ruff, a seat's drop under its anchor, and the passenger lower and behind.
   h.run(500);
   const up = (s: ClientSession): number => ents.y[h.ent(s)]! - ents.y[mine.e]!;
-  expect([up(ada) > 1.9 && up(ada) < 2.9, up(bob) > 1.3 && up(bob) < up(ada)]).toEqual([true, true]);
+  const [front, back] = mountSeats(reg, kind, 0)!.map((seat) => seat.anchor[1] - SEAT_DROP) as [number, number];
+  expect([Math.abs(up(ada) - front) < 0.3, Math.abs(up(bob) - back) < 0.3, up(bob) < up(ada)]).toEqual([true, true, true]);
   // A tame's speed stat starts above a wild one's, so its paces are at least the species'.
   const walked = pace(h, ada, mine.e, 0), ran = pace(h, ada, mine.e, BTN_SPRINT);
   expect([walked > GRIFFIN_WALK * 0.9 && walked < GRIFFIN_WALK * 1.5, ran > GRIFFIN_RUN * 0.9 && ran < GRIFFIN_RUN * 1.5, ada.stats.corrections]).toEqual([true, true, 0]);

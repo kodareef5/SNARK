@@ -1,6 +1,6 @@
 """Opens the kit's griffin and gives it the game's size, names and clips. Its shape, weights and motion are kept.
 
-- The model, its rig and the joint travel in its clips are scaled by SCALE.
+- The model, its rig and the joint travel in its clips are scaled by rig.py's SCALE, the species' GRIFFIN_SIZE.
 - Bones get the game's names (bone_name), and the vertex groups and clips follow them.
 - The glTF importer reads clips at the scene's 30 frames a second, the game's tick. The kit was keyed at 24, so half
   its clips end between ticks: each is rounded to whole ticks so a loop closes, which changes its speed by under 2%.
@@ -18,14 +18,11 @@ import sys
 import bpy
 from mathutils import Matrix, Vector
 
-from rig import BODY, MATERIAL, RIG, fcurves
+from rig import BODY, MATERIAL, RIG, SCALE, fcurves
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(FOLDER, "source.glb")
 SHA256 = "943bfe5336804084f42de48c8fa78569163e17609fe050632eb0fd2e8bb5b2d8"
-# The kit stands 2.72 m at the back. The game's griffin is this share of it (ref/DESIGN.md).
-SCALE = 0.8
-
 AXIAL = {
     "Root": "root", "Pelvis": "pelvis", "Loin": "loin", "Chest": "chest", "Withers": "withers",
     "Neck.Base": "neck_1", "Neck.Nape": "neck_2", "Neck.Crown": "neck_3", "Skull": "skull", "Beak.Lower": "jaw",

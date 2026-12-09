@@ -2,14 +2,18 @@
 // and renamed, and those keyed on its rig. `bun tools/griffin/measure.ts` prints what these tests hold them to.
 
 import { expect } from "bun:test";
+import { kit } from "../../content/creatures/griffin.ts";
 import { FADE } from "../../shared/anim/creature.ts";
 import { closure, clearance, slides } from "../../tools/griffin/measure.ts";
 import { FROM_STANDING, GAITS, apart, clip, joints, rig } from "../fixtures/griffin.ts";
 import { test } from "../fixtures/needs-art.ts";
 
-/** Each clip's length in ticks. A loop holds that many frames, and a clip played once one more. */
+/**
+ * Each clip's length in ticks. A loop holds that many frames, and a clip played once one more. The wingbeat's two are
+ * the kit's 40 and 26 made quicker for a griffin 0.56 of it (clips.py BEAT).
+ */
 const TICKS: Readonly<Record<string, number>> = {
-  idle: 120, walk: 35, run: 28, swim: 40, swim_idle: 84, fall: 40, torpor_idle: 96, hover: 45, fly: 40, fly_fast: 26, glide: 80, dive: 73, carry: 48,
+  idle: 120, walk: 35, run: 28, swim: 40, swim_idle: 84, fall: 40, torpor_idle: 96, hover: 45, fly: 33, fly_fast: 22, glide: 80, dive: 73, carry: 48,
   amble: 48, stalk: 73, strut: 55, bank_l: 60, bank_r: 60, strafe_l: 90, strafe_r: 90,
   idle_tilt: 105, idle_scent: 110, idle_sentry: 140, idle_mantle: 120, idle_preen_l: 103, idle_preen_r: 103, idle_sway: 110,
   attack: 23, call: 54, startled: 34, flinch: 17, land: 37, turn: 36, torpor_in: 62, torpor_eat: 44, torpor_out: 82, death: 58,
@@ -33,13 +37,14 @@ test("a loop closes: its last frame meets its first as its frames meet each othe
 });
 
 test("a planted foot holds in the walk and the run", () => {
-  // The walk is the kit's trot and the run its gallop, each stretched to a longer stride by leg IK.
+  // The walk is the kit's trot and the run its gallop, each stretched to a longer stride by leg IK: on the kit, 2.54 m
+  // by 1.5 and 4.385 m by 1.55.
   for (const name of ["walk", "run"]) {
     for (const s of slides(name)) {
-      expect([name, s.sole, s.planted >= 4, s.along < 0.02, s.across < 0.01]).toEqual([name, s.sole, true, true, true]);
+      expect([name, s.sole, s.planted >= 4, s.along < kit(0.025), s.across < kit(0.0125)]).toEqual([name, s.sole, true, true, true]);
     }
   }
-  expect([rig.strides.get("walk"), rig.strides.get("run"), GAITS.every((g) => rig.strides.has(g))]).toEqual([2.54, 4.74, true]);
+  expect([rig.strides.get("walk"), rig.strides.get("run"), GAITS.every((g) => rig.strides.has(g))]).toEqual([kit(3.81), kit(6.797), true]);
 });
 
 test("the turn ends where it starts", () => {
@@ -77,7 +82,8 @@ test("a layer starts and ends at rest", () => {
 });
 
 test("the wings stay clear of the rider as it spreads them", () => {
-  // The mantle raises both wings beside the seat. Every ground clip is in the slow file.
-  expect(clearance("idle_mantle", "seat").least).toBeGreaterThan(0.25);
-  expect(clearance("idle_mantle", "seat_2").least).toBeGreaterThan(0.15);
+  // The mantle raises both wings beside the seat. A rider is no smaller on a smaller griffin, so the room is less
+  // than the wings' own size gives. Every ground clip is in the slow file.
+  expect(clearance("idle_mantle", "seat").least).toBeGreaterThan(0.2);
+  expect(clearance("idle_mantle", "seat_2").least).toBeGreaterThan(0.1);
 });

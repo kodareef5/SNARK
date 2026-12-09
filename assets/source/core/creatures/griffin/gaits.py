@@ -1,7 +1,7 @@
 """Lengthens the steps of the walk and the run. Runs after import.py.
 
-The kit's gaits cover little ground a turn: its trot 2.03 m and its gallop 3.51 m at the game's size. At the speeds the
-game moves the body they would turn over too fast for an animal this big. Each foot's path is stretched fore and aft
+The kit's gaits cover little ground a turn: its trot 2.54 m and its gallop 4.39 m at the kit's own size, and less at
+the game's. At the speeds the game moves the body they would turn over too fast for an animal this big. Each foot's path is stretched fore and aft
 by GAIN, so a turn of the clip covers that much more ground. Height, sideways place and timing stay the kit's.
 
 - The kit's fore feet work ahead of the shoulder and are nearly straight at their farthest forward. They keep that
@@ -11,14 +11,20 @@ by GAIN, so a turn of the clip covers that much more ground. Height, sideways pl
   foot to a line already, so a stretched one holds too.
 """
 
+import json
+import os
+
 import bpy
 from mathutils import Vector
 
-from rig import LEGS, play
+from rig import LEGS, SCALE, play
 
-# Clip to how much longer its steps are, and the kit's stride at the game's size (ref/DESIGN.md).
-GAIN = {"walk": 1.25, "run": 1.35}
-KIT_STRIDE = {"walk": 2.032, "run": 3.508}
+# Clip to how much longer its steps are, and the kit's stride at the kit's own size (ref/DESIGN.md). rig-spec.ts reads
+# the same file for the strides the game plays them at.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ref", "gaits.json")) as f:
+    STRETCHED = json.load(f)
+GAIN = {name: gait["gain"] for name, gait in STRETCHED.items()}
+KIT_STRIDE = {name: gait["kit"] for name, gait in STRETCHED.items()}
 # The share of its full length a leg may reach: the kit's own gallop reaches 0.994. Past straight the foot falls short.
 REACH = 0.997
 
@@ -103,7 +109,8 @@ def stretch(rig, action, gain):
         bpy.data.objects.remove(target)
         # The build writes every action in the file, so the targets' own go too.
         bpy.data.actions.remove(made)
-    print(f"griffin: {action.name} stride {KIT_STRIDE[action.name]:.3f} m stretched to {KIT_STRIDE[action.name] * gain:.3f} m")
+    stride = KIT_STRIDE[action.name] * SCALE
+    print(f"griffin: {action.name} stride {stride:.3f} m stretched to {stride * gain:.3f} m")
 
 
 def build():

@@ -41,9 +41,12 @@ const RAD_YAW = 65536 / (Math.PI * 2);
 /** A tame with a sweep uses it on a target whose middle is this many metres over its feet, and on one with another body to fight this near it. */
 const SWEEP_ABOVE = 4;
 const SWEEP_CROWD = 6;
-/** A pounce is tried from this much short of its leap to this much past it, where its fore feet come down, within this of its own height, and this far off its facing (65536 to a turn). */
+/**
+ * A pounce is tried from this much short of its leap to this many of its blow's radius past it, where its fore feet come
+ * down, within this of its own height, and this far off its facing (65536 to a turn).
+ */
 const POUNCE_SHORT = 0;
-const POUNCE_LONG = 2.2;
+export const POUNCE_LONG = 1.8;
 const POUNCE_LEVEL = 2;
 const POUNCE_AHEAD = 2731;
 /** Ticks of a wild flyer's fight on the ground that go to its beak twice, then to its talons once. */
@@ -569,7 +572,7 @@ export class Creatures {
     const ents = this.world.ents, target = this.mind.targetOf(e), q = combat.pounce!;
     if (target < 0 || ents.mode[e] !== MODE_WALK || ents.act[e] !== ACT_NONE || ents.creatureCooldown[e] !== 0 || (ents.flags[e]! & F_GROUNDED) === 0) return;
     const dx = ents.x[target]! - ents.x[e]!, dz = ents.z[target]! - ents.z[e]!, far = Math.hypot(dx, dz), size = creatureSize(this.world, e);
-    if (far < (q.forward - POUNCE_SHORT) * size || far > (q.forward + POUNCE_LONG) * size || Math.abs(ents.y[target]! - ents.y[e]!) > POUNCE_LEVEL) return;
+    if (far < (q.forward - POUNCE_SHORT) * size || far > (q.forward + POUNCE_LONG * q.attack.radius) * size || Math.abs(ents.y[target]! - ents.y[e]!) > POUNCE_LEVEL) return;
     if (Math.abs(angleDelta(Math.round(Math.atan2(dx, dz) * RAD_YAW) & 65535, ents.yaw[e]!)) > POUNCE_AHEAD) return;
     this.input.pressed |= BTN_POUNCE;
   }

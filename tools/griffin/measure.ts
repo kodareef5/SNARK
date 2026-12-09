@@ -1,12 +1,16 @@
 // Prints what the griffin's clip tests hold it to, measured on the built pack: each clip's length, how a loop closes,
-// how far the planted feet slide in each gait, how far a clip's ends are from the idle, and how near the wings come to
-// a rider. Run it after a build that changed the clips, and read it beside tests/creatures/griffin-clips.test.ts.
+// how far the planted feet slide in each gait, how far a clip's ends are from the idle, how near the wings come to
+// a rider, where it stands and sits, and where each of its blows lands. Run it after a build that changed the clips or
+// the size, and read it beside tests/creatures/griffin-clips.test.ts and content/creatures/griffin.ts.
 //   bun tools/griffin/measure.ts
 
+import { GRIFFIN_RUN, GRIFFIN_SIZE, GRIFFIN_WALK, kit } from "../../content/creatures/griffin.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { coreRegistry } from "../../tests/fixtures/world.ts";
 import { FROM_STANDING, GAITS, GROUND, SOLES, apart, clip, joints, posed, rig, socketAt, wingClearance } from "../../tests/fixtures/griffin.ts";
 
-/** A sole within this of the lowest it goes is taken as planted, metres. */
-export const PLANTED = 0.006;
+/** A sole within this of the lowest it goes is taken as planted, metres: 7.5 mm on the kit. */
+export const PLANTED = kit(0.0075);
 
 /** How far each sole slides while planted in a gait played at its stride: the widest it strays along and across, metres. */
 export function slides(name: string): { sole: string; planted: number; along: number; across: number }[] {
@@ -76,6 +80,27 @@ if (import.meta.main) {
   for (const [name, at, other, frame] of [["torpor_in", "first", "idle", 0], ["torpor_in", "last", "torpor_idle", 0], ["torpor_out", "first", "torpor_idle", 0], ["torpor_out", "last", "idle", 0], ["death", "first", "idle", 0], ["land", "last", "idle", 0], ["take_off", "first", "idle", 0], ["take_off", "last", "fly", 0], ["alight", "first", "fly", 0], ["alight", "last", "idle", 0]] as const) {
     console.log(`  ${name.padEnd(13)} ${at} is ${cm(apart(joints(name, at === "first" ? 0 : clip(name).frames - 1), joints(other, frame)))} from ${other}'s first`);
   }
+  const m = (v: number): string => v.toFixed(2);
+  const where = (name: string): string => { const p = socketAt(name); return `${m(p[0])} left, ${m(p[1])} up, ${m(p[2])} ahead`; };
+  console.log(`\nsize: ${GRIFFIN_SIZE} of the kit. Standing, each socket:`);
+  posed("idle", 0);
+  for (const name of rig.sockets.keys()) if (!name.endsWith("_r")) console.log(`  ${name.padEnd(12)} ${where(name)}`);
+  console.log("\npaces: turns of each gait a second at the species' speeds");
+  for (const [name, speed] of [["walk", GRIFFIN_WALK], ["run", GRIFFIN_RUN]] as const) console.log(`  ${name.padEnd(5)} stride ${m(rig.strides.get(name)!)} m at ${speed} m/s: ${m(speed / rig.strides.get(name)!)} a second`);
+  for (const name of ["fly", "fly_fast", "hover"]) console.log(`  ${name.padEnd(8)} ${clip(name).frames} ticks${name === "hover" ? ", played over fly's" : `: ${m(TICK_RATE / clip(name).frames)} beats a second`}`);
+  const reg = coreRegistry(), combat = reg.groundActions[reg.index.get("core:griffin")!]!;
+  console.log("\nblows: where each strike's socket is from the tick before it lands to its last");
+  const blow = (label: string, name: string, socket: string, rate: number, lands: number, through: number): void => {
+    const at = [lands - 1, lands, through].map((t) => (posed(name, t * rate), socketAt(socket)));
+    console.log(`  ${label.padEnd(10)} ${at.map((p) => `${m(p[1])} up ${m(p[2])} ahead`).join(", ")}`);
+  };
+  const beak = combat.primary!, talons = combat.secondary!, pounce = combat.pounce!.attack, rake = combat.soar!.rake;
+  blow("beak high", beak.heights!.high, beak.socket, beak.heights!.rate ?? 1, beak.lands, beak.through);
+  blow("beak", beak.clip, beak.socket, 1, beak.lands, beak.through);
+  blow("beak low", beak.heights!.low, beak.socket, beak.heights!.rate ?? 1, beak.lands, beak.through);
+  blow("talons", talons.clip, talons.socket, talons.rate ?? 1, talons.lands, talons.through);
+  blow("pounce", pounce.clip, pounce.socket, 1, pounce.lands, pounce.through);
+  blow("rake", rake.clip, rake.socket, 1, rake.lands, rake.through);
   console.log("\nwings: the least room between them and a rider's trunk, and a passenger's");
   for (const name of GROUND) console.log(`  ${name.padEnd(13)} rider ${cm(clearance(name, "seat").least)} at ${clearance(name, "seat").frame}, passenger ${cm(clearance(name, "seat_2").least)} at ${clearance(name, "seat_2").frame}`);
 }

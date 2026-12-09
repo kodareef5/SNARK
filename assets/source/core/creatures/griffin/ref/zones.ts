@@ -7,6 +7,7 @@
 // passes. Run it after a build that changed the skin or the bones, and build again.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { kit } from "../../../../../../content/creatures/griffin.ts";
 import { parsePack } from "../../../../../../shared/pack/pack.ts";
 import type { ZoneName } from "../../../../../../tools/art/spec.ts";
 import { unpackMeshes } from "../../../../../../tools/pack/write.ts";
@@ -17,7 +18,7 @@ const END_IN = 1 / 3;
 
 // Each capsule: its zone, the bone that carries it, the bones whose skin it covers, and the joint its line runs to.
 // `share` is how much of the skin the radius holds, where it isn't RADIUS_SHARE. `radius` states it, for a bone that
-// moves too little skin to fit one to.
+// moves too little skin to fit one to: written as the kit's.
 type Want = { zone: ZoneName; on: string; covers: string[]; to?: string; share?: number; radius?: number };
 const wants: Want[] = [
   { zone: "torso", on: "pelvis", covers: ["pelvis", "haunch_l", "haunch_r"], to: "loin", share: 0.8 },
@@ -40,7 +41,7 @@ const wants: Want[] = [
       { zone: `hand${side}`, on: `fore_radius_${s}`, covers: [`fore_radius_${s}`], to: `fore_pastern_${s}` },
       { zone: `hand${side}`, on: `fore_pastern_${s}`, covers: [`fore_pastern_${s}`], to: `fore_palm_${s}` },
       { zone: `hand${side}`, on: `fore_palm_${s}`, covers: [`fore_palm_${s}`, ...talons], share: 0.8 },
-      { zone: `leg${side}`, on: `hind_thigh_${s}`, covers: [`hind_thigh_${s}`], to: `hind_tibia_${s}`, radius: 0.26 },
+      { zone: `leg${side}`, on: `hind_thigh_${s}`, covers: [`hind_thigh_${s}`], to: `hind_tibia_${s}`, radius: kit(0.325) },
       { zone: `leg${side}`, on: `hind_tibia_${s}`, covers: [`hind_tibia_${s}`], to: `hind_hock_${s}` },
       { zone: `foot${side}`, on: `hind_hock_${s}`, covers: [`hind_hock_${s}`], to: `hind_paw_${s}` },
       { zone: `foot${side}`, on: `hind_paw_${s}`, covers: [`hind_paw_${s}`], share: 0.8 },

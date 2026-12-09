@@ -9,6 +9,16 @@ import { region } from "../creature-traits.ts";
 // An admin spawns it and a tribe rides it bareback. It has no wild spawn, no saddle and no egg. It flies and fights by
 // a heavy flyer's moves (shared/sim/soar.ts): planning/workstreams/griffin.md says what was chosen and why.
 
+/**
+ * Its share of the size of the kit it is built from: 0.56 puts its back 1.54 m up and its head 2.8 m. This is the one
+ * place its size is written. Its art is built at it (assets/source/core/creatures/griffin/rig.py reads it), and every
+ * length below that is its body's is written as the kit's and brought to it by `kit`. After changing it, build the art
+ * again and fit the seats again (ref/DESIGN.md): a rider does not change size with it.
+ */
+export const GRIFFIN_SIZE = 0.56;
+/** Metres on the griffin as built, to the millimetre, from metres on the kit. */
+export const kit = (metres: number): number => Math.round(metres * GRIFFIN_SIZE * 1000) / 1000;
+
 /** Metres a second on the ground: ARK's walk of 300 units, and its sprint of 750. */
 export const GRIFFIN_WALK = 3;
 export const GRIFFIN_RUN = 7.5;
@@ -19,17 +29,18 @@ export const GRIFFIN_FLY = 7.5;
 export const GRIFFIN_FLY_SPRINT = 15;
 /**
  * The travel the kit's root gave its take-off and its alighting, which import.py took off the clips: metres forward and
- * up at every fourth tick, read from the kit at this size (ref/DESIGN.md).
+ * up at every fourth tick, read from the kit (ref/DESIGN.md). The take-off goes 8.43 m on and 2.2 m up on the kit, and
+ * the alighting comes down 2 m.
  */
 const TAKE_OFF = {
   every: 4,
-  forward: [0, 0.04, 0.142, 0.282, 0.452, 0.656, 0.888, 1.145, 1.476, 1.884, 2.353, 2.83, 3.303, 3.767, 4.218, 4.657, 5.086, 5.507, 5.922, 6.334, 6.744],
-  up: [0, 0, 0, 0, 0, 0, 0, 0.002, 0.069, 0.221, 0.436, 0.689, 0.94, 1.158, 1.338, 1.482, 1.59, 1.667, 1.72, 1.75, 1.76],
+  forward: [0, 0.05, 0.177, 0.352, 0.565, 0.82, 1.11, 1.431, 1.845, 2.355, 2.941, 3.538, 4.129, 4.709, 5.272, 5.821, 6.357, 6.884, 7.402, 7.917, 8.43].map(kit),
+  up: [0, 0, 0, 0, 0, 0, 0, 0.003, 0.086, 0.276, 0.545, 0.861, 1.175, 1.447, 1.673, 1.852, 1.988, 2.084, 2.15, 2.188, 2.2].map(kit),
 };
 const ALIGHT = {
   every: 4,
-  forward: [0, 0.019, 0.071, 0.151, 0.255, 0.376, 0.51, 0.652, 0.796, 0.938, 1.072, 1.192, 1.294, 1.373, 1.423, 1.44, 1.44, 1.44, 1.44, 1.44, 1.44, 1.44],
-  up: [1.6, 1.6, 1.6, 1.573, 1.463, 1.285, 1.061, 0.814, 0.566, 0.339, 0.154, 0.034, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  forward: [0, 0.024, 0.089, 0.189, 0.319, 0.47, 0.637, 0.815, 0.995, 1.172, 1.34, 1.49, 1.617, 1.716, 1.779, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8, 1.8].map(kit),
+  up: [2, 2, 2, 1.966, 1.829, 1.606, 1.326, 1.017, 0.707, 0.424, 0.192, 0.043, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(kit),
 };
 /** Its plumage's brown, the mean of its base colour picture. */
 const color = nearestColour(defaultPalette(), 154, 102, 69);
@@ -51,37 +62,39 @@ export const GRIFFIN: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:griffin", tag: "griffin", aliases: ["Griffin_Character_BP_C"],
     mesh: "core:griffin", skeleton: "griffin", color, regions: GRIFFIN_REGIONS,
-    // Standing, the top of its head is 3.96 m up, its crest 4.23 m and its eye 3.45 m. Its body is 1.7 m across at the
-    // ruff and its folded wings 2.7 m.
-    radius: 0.95, height: 3.9, eyeHeight: 3.45, drag: 200,
-    // Chosen: ARK's page gives no mass.
-    mass: 500,
+    // Standing, the kit's head is 4.95 m up at its top, its crest 5.29 m and its eye 4.31 m. Its body is 2.13 m across at
+    // the ruff and its folded wings 3.38 m. At 0.56 those are 2.77 m, 2.96 m, 2.41 m, 1.19 m and 1.89 m.
+    radius: kit(1.19), height: kit(4.875), eyeHeight: kit(4.31), drag: 200,
+    // Chosen, as ARK's page gives none: a lion's build at the height of its back, 1.54 m, which is a horse's.
+    mass: 400,
     // From its rump to its fore talons, the tail left to the pose.
-    footprint: { back: -2.05, front: 1.45, radius: 0.95, head: { ahead: 1.6, up: 3.45, radius: 0.5 } },
+    footprint: { back: kit(-2.56), front: kit(1.81), radius: kit(1.19), head: { ahead: kit(2), up: kit(4.31), radius: kit(0.625) } },
     // Swimming is ARK's 300 units. Chosen, as ARK publishes none: its turning rate, and the depth it swims at, which puts
     // the water along its back.
-    walkSpeed: GRIFFIN_WALK, sprintMul: GRIFFIN_RUN / GRIFFIN_WALK, swimSpeed: 3, swimDepth: 2.3, swimEyeHeight: 3.3, turn: 120, strafe: false, jumpSpeed: 0,
+    walkSpeed: GRIFFIN_WALK, sprintMul: GRIFFIN_RUN / GRIFFIN_WALK, swimSpeed: 3, swimDepth: kit(2.875), swimEyeHeight: kit(4.125), turn: 120, strafe: false, jumpSpeed: 0,
     // Sprinting on the ground costs 6 a second.
     stamina: { sprint: 6, regen: 8, jump: 6 },
     // Its peck: 27, every 0.75 s, for 5 stamina. The bite is the kit's middle beak strike over 23 ticks, the beak farthest
-    // out on tick 11: its tip is then 2.06 m ahead of the middle of its body and 1.42 m below the eye, 2.5 m from it.
-    // A mind reads its reach from here. Its blows are its combat's.
-    fists: 27, bite: { harvest: "carrion", reach: 2.5, ticks: 23, lands: 11, stamina: 5 },
+    // out on tick 11: the kit's tip is then 2.57 m ahead of the middle of its body and 1.78 m below the eye, 3.125 m from
+    // it. A mind reads its reach from here. Its blows are its combat's.
+    fists: 27, bite: { harvest: "carrion", reach: kit(3.125), ticks: 23, lands: 11, stamina: 5 },
     combat: {
-      // The beak, ARK's peck, by the look: level it is the bite's clip, which ends 2.05 m up and as far ahead. Looking
-      // above 8 degrees it strikes 3.25 m up and 1.6 m ahead, and below 22 degrees 0.85 m up and 1.9 m ahead. Those two
-      // clips are the kit's at 2.4 times their speed, as the bite's is, so all three land on tick 11.
+      // The beak, ARK's peck, by the look: level it is the bite's clip, above 8 degrees the high one and below 22 down
+      // the low one. Those two are the kit's at 2.4 times their speed, as the bite's is, so all three land on tick 11.
+      // At 0.56 the three strike 2.27 m, 1.42 m and 0.59 m up, and 1.14 m, 1.44 m and 1.32 m ahead: over a survivor's
+      // head and onto a parasaur's back, at a survivor's chest, and at its shins.
       primary: { name: "Beak", clip: "attack", heights: { high: "beak_high", low: "beak_low", above: 8, below: -22, rate: 2.4 },
-        socket: "beak_tip", radius: 0.45, reach: 4.3, damage: 27, type: "melee", ticks: 23, lands: 11, through: 13, stamina: 5 },
-      // Chosen, ARK has one claw swipe with its peck's numbers: a fore foot swept out and across 1.1 m up and 2 m ahead,
-      // left and right in turn. The kit's clip at 1.375 times its speed is 40 ticks, the foot across from 15 to 23.
+        socket: "beak_tip", radius: kit(0.5625), reach: kit(5.375), damage: 27, type: "melee", ticks: 23, lands: 11, through: 13, stamina: 5 },
+      // Chosen, ARK has one claw swipe with its peck's numbers: a fore foot swept out and across, left and right in turn,
+      // 1.375 m up and 2.5 m ahead on the kit. The kit's clip at 1.375 times its speed is 40 ticks, the foot across from 15
+      // to 23.
       secondary: { name: "Talons", clip: "talon_l", alternateClip: "talon_r", socket: "fore_sole_l", alternateSocket: "fore_sole_r", rate: 1.375,
-        radius: 0.6, reach: 3, damage: 42, type: "melee", ticks: 40, lands: 15, through: 23, stamina: 8, knockback: 2 },
-      // Chosen, ARK has none: a leap of 6 m that rises 0.66 m as the kit's hop did, in the air from tick 15 to 51, both
-      // fore feet coming down on what is there. A big animal stops the leap short of it, so each foot's blow is 1.2 m
-      // round. 25 stamina, and 5 s before the next.
-      pounce: { ticks: 69, leaves: 15, touch: 51, forward: 6, up: 0.66, stamina: 25, cooldown: 150,
-        attack: { name: "Pounce", clip: "pounce", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 1.2, reach: 3.5, damage: 60, type: "melee", ticks: 69, lands: 49, through: 54, stamina: 0, knockback: 4 } },
+        radius: kit(0.75), reach: kit(3.75), damage: 42, type: "melee", ticks: 40, lands: 15, through: 23, stamina: 8, knockback: 2 },
+      // Chosen, ARK has none: a leap of 6 m, in the air from tick 15 to 51, both fore feet coming down on what is there.
+      // It rises as the kit's hop did, 0.825 m on the kit. A big animal stops the leap short of it, so each foot's blow
+      // is wide, 1.5 m round on the kit. 25 stamina, and 5 s before the next.
+      pounce: { ticks: 69, leaves: 15, touch: 51, forward: 6, up: kit(0.825), stamina: 25, cooldown: 150,
+        attack: { name: "Pounce", clip: "pounce", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: kit(1.5), reach: kit(4.375), damage: 60, type: "melee", ticks: 69, lands: 49, through: 54, stamina: 0, knockback: 4 } },
     },
     // Flying costs 0.325 a second, and none comes back for 10 s after it lands (ARK's flyers, ASE 256.0). ARK's page gives
     // the walking row 6 and the flying row 0.325: the sprint in the air is read as 6, as the Pteranodon's was. A grab is
@@ -97,22 +110,26 @@ export const GRIFFIN: readonly Def[] = [
         // as ARK gives no numbers: it begins 30 degrees below level and ends 12 below, gains 14 m/s a second straight
         // down, to 36 m/s at most, and past its sprint then loses 3 m/s a second.
         stoop: { enter: 30, exit: 12, pull: 14, top: 36, keep: 3, fold: 24, open: 48, ticks: 72 },
-        // In the air both fore feet come forward under it, 1.3 m ahead, from tick 18 to 31 of the kit's rake: ARK's claw
-        // swipe, 27 for 5 stamina. From a stoop it is ARK's diving claw swipe: 188 at the top speed, for 30 stamina.
-        rake: { name: "Rake", clip: "attack_air", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 0.7, reach: 3, damage: 27, type: "melee", ticks: 50, lands: 18, through: 31, stamina: 5 },
+        // In the air both fore feet come forward under it, from tick 18 to 31 of the kit's rake, 1.6 m ahead on the kit:
+        // ARK's claw swipe, 27 for 5 stamina. From a stoop it is ARK's diving claw swipe: 188 at the top speed, for 30
+        // stamina.
+        rake: { name: "Rake", clip: "attack_air", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: kit(0.875), reach: kit(3.75), damage: 27, type: "melee", ticks: 50, lands: 18, through: 31, stamina: 5 },
         swoop: { damage: 188, stamina: 30, from: 12, lands: 5, through: 18 },
-        // ARK's dive bomb, 115 "around the impact point". Chosen: from 18 m/s, within 4 m.
-        slam: { speed: 18, radius: 4, damage: 115 },
+        // ARK's dive bomb, 115 "around the impact point". Chosen: from 18 m/s, and as far out as a spread wing's tip, 5 m
+        // on the kit.
+        slam: { speed: 18, radius: kit(5), damage: 115 },
         // Preening brings the beak to the wing beside a rider's leg, and the scent tips its riders forward.
         bare: ["idle_preen_l", "idle_preen_r", "idle_scent"],
       } },
     playable: true,
-    // Ridden with no saddle, by seats of its own (planning/workstreams/bareback.md): the rider on the neck's ruff ahead of
-    // the wings, hands in the ruff and feet against the shoulders, and one passenger in the hollow between the wing
-    // roots. Each anchor is its socket on the standing animal; a rider gets on and off at the entry.
+    // Ridden with no saddle, by seats of its own (planning/workstreams/bareback.md): the rider in the neck's ruff ahead of
+    // the wings, hands in the ruff and legs down the shoulders, and one passenger behind, on the loin between the folded
+    // wings. Each anchor is its socket on the standing animal; a rider gets on and off at the entry. A rider is the same
+    // size whatever the griffin's, so these are fitted at 0.56 and not the kit's: after a change of size, fit them again
+    // (assets/source/core/creatures/griffin/ref/rider.json).
     seats: [
-      { id: "rider", driver: true, socket: "seat", anchor: [0, 2.93, 0.16], entry: [1.85, 0, 0.16], rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] } },
-      { id: "passenger", socket: "seat_2", anchor: [0, 2.3, -0.78], entry: [-1.85, 0, -0.78] },
+      { id: "rider", driver: true, socket: "seat", anchor: [0, 2.03, 0.08], entry: [1.55, 0, 0.08], rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] } },
+      { id: "passenger", socket: "seat_2", anchor: [0, 1.455, -0.62], entry: [-1.55, 0, -0.62] },
     ],
     // Aggressive. Chosen: how far it sees.
     temper: "hunts", sight: 30, takes: { bullet: 0.7 },

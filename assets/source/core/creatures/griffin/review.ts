@@ -1,10 +1,12 @@
 // Draws the packed griffin for review: bun assets/source/core/creatures/griffin/review.ts OUT [--old DIR]
 // Each view of ref/views.json at each level by day and by night, each dye region changed in turn, the hurt and decay
 // layers and a turntable. --old DIR is an asset folder with the kit's mesh as delivered (ref/README.md): its views are
-// drawn with the same cameras, at the kit's size, as `old-<view>.png`.
+// drawn with the same cameras, at the kit's size, as `old-<view>.png`. The cameras were set on a griffin `scale` of the
+// kit (ref/views.json), and are brought to the size built.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { GRIFFIN_SIZE } from "../../../../../content/creatures/griffin.ts";
 import { sampleClip } from "../../../../../shared/anim/clip.ts";
 import { buildRig, type Rig } from "../../../../../shared/anim/rigs.ts";
 import { solve } from "../../../../../shared/anim/skeleton.ts";
@@ -22,6 +24,8 @@ import { encodePng } from "../../../../../tools/snap/png.ts";
 import views from "./ref/views.json";
 
 const SIZE = [1200, 900] as const;
+/** What brings a camera of ref/views.json to the griffin as built. */
+const OWN = GRIFFIN_SIZE / views.scale;
 const HOURS = { day: 12, night: 23 } as const;
 type View = { pose: string; around: number; above: number; centre: number[]; radius: number };
 
@@ -96,20 +100,20 @@ for (const [name, v] of Object.entries(views.views) as [string, View][]) {
   for (const [time, hour] of Object.entries(HOURS)) {
     // The close views are of the finest level alone: nothing coarser is drawn that near.
     const far = ["rest", "folded", "mantle", "flight"].includes(name) ? levels : 1;
-    for (let level = 0; level < far; level++) shoot(made, `${name}-${time}-${level}`, v, clip, frame, 1, { level, hour });
+    for (let level = 0; level < far; level++) shoot(made, `${name}-${time}-${level}`, v, clip, frame, OWN, { level, hour });
   }
 }
 const rest = views.views.rest as View;
 const folded = views.views.folded as View;
 for (const [k, [r, g, b]] of views.dyes.entries()) {
   const colors = natural.map((c, q) => (q === k ? nearestColour(made.pack.palette, r!, g!, b!) : c));
-  shoot(made, `dye-${k}`, rest, null, 0, 1, { colors });
-  shoot(made, `dye-${k}-back`, folded, "idle_sentry", 40, 1, { colors, around: 215 });
+  shoot(made, `dye-${k}`, rest, null, 0, OWN, { colors });
+  shoot(made, `dye-${k}-back`, folded, "idle_sentry", 40, OWN, { colors, around: 215 });
 }
-shoot(made, "dye-all", rest, null, 0, 1, { colors: views.dyes.map(([r, g, b]) => nearestColour(made.pack.palette, r!, g!, b!)) });
-shoot(made, "hurt", folded, "idle_sentry", 40, 1, { layer: 48 });
-shoot(made, "decay", folded, "idle_sentry", 40, 1, { layer: 96 });
-for (const around of views.turntable.around) shoot(made, `turn-${around}`, { ...views.turntable, around } as View, null, 0, 1);
+shoot(made, "dye-all", rest, null, 0, OWN, { colors: views.dyes.map(([r, g, b]) => nearestColour(made.pack.palette, r!, g!, b!)) });
+shoot(made, "hurt", folded, "idle_sentry", 40, OWN, { layer: 48 });
+shoot(made, "decay", folded, "idle_sentry", 40, OWN, { layer: 96 });
+for (const around of views.turntable.around) shoot(made, `turn-${around}`, { ...views.turntable, around } as View, null, 0, OWN);
 
 if (oldAt) {
   const old = await load(oldAt, join(oldAt, ".cache"));
