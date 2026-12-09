@@ -5,7 +5,7 @@ import { SCREEN_PATHS } from "../video/routes.ts";
 import { PEOPLE_PATHS } from "./people-routes.ts";
 import { OLD_PERMISSIONS_PATHS } from "../../shared/permissions/page.ts";
 import { DISCORD_PATHS } from "../../shared/discord-feeds.ts";
-import { adminPath, refused, type AdminGate } from "./gate.ts";
+import { adminPath, refused, signIn, type AdminGate } from "./gate.ts";
 
 const WORLD_PAGES = {
   map: "index.html",
@@ -118,6 +118,7 @@ export function adminSite(req: Request, url: URL, o: AdminSite): Promise<Respons
     return mayRead(req) ? redirect((path === "/admin/chat" ? "/admin/chat/" : "/admin/") + url.search) : refuseMethod();
   }
   if (path === "/admin/" || path === "/admin/chat/") return mayRead(req) ? serveFile(o.dir, req, "/admin/cluster.html") : refuseMethod();
+  if (path === "/admin/signin") return mayRead(req) ? signIn(req, o.who, o.gate) : refuseMethod();
   if (path === "/admin/scenes/api" || path === "/cluster/admin/scenes/api") return refused(req, o.who, o.gate) ?? o.scenes(req);
   if (["/admin/scenes", "/admin/scenes/", "/cluster/admin/scenes", "/cluster/admin/scenes/"].includes(path)) {
     return refused(req, o.who, o.gate) ?? (!mayRead(req) ? refuseMethod() : path === "/admin/scenes/" ? privatePage(o.dir, req, "scene-studio.html") : redirect(`/admin/scenes/${url.search}`));
