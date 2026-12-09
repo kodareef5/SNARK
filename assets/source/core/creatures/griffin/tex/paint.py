@@ -39,6 +39,13 @@ SOFTER = (.4, .55, .7, .9, 1.2)
 ROUGH_EVEN = 4.
 # How much of the bake's shade darkens the base colour.
 SHADE = .8
+# A wound's three strokes: a hint of where it lies and which way they run, in the kit's frame, and half their length
+# in metres. The breast, both haunches, the back behind the seat, the neck's side and each wing's coverts.
+WOUNDS = (((0, 3.3, 2.), (1, -.6, 0), .45), ((.9, 2.2, -1.6), (0, -.5, -1), .4), ((-.9, 2.2, -1.6), (0, -.5, -1), .4),
+          ((0, 3., -1.2), (1, 0, -.5), .4), ((.9, 4.2, .5), (0, -1, .3), .4),
+          ((2.3, 4.3, .6), (1, -.6, 0), .5), ((-2.3, 4.3, .6), (1, .6, 0), .5))
+# A stroke's half width and the gap between two of a wound's, in metres. The layer's texels are 3.5 cm on the wings.
+STROKE = (.022, .15)
 # The kit's bones under each part that is told by its bones.
 HIDE = ('Pelvis', 'Loin', 'Haunch.', 'Hind.', 'Tail.01', 'Tail.02', 'Tail.03', 'Tail.04', 'Tail.05', 'Tail.06', 'Tail.07')
 TUFT = ('Tail.08', 'Tail.09', 'Tail.10')
@@ -218,31 +225,34 @@ def shaded(colour, packed):
     return colour * (1 - SHADE * (1 - packed[..., :1]))
 
 
-def layers(low, baked, side=256):
-    """The hurt and decay layers: talon rakes across the flanks, breast and wings, and a mottled rot."""
+def layers(low, baked, side=512):
+    """The hurt and decay layers: talon rakes where they show in any pose, and a mottled rot."""
     by = len(baked['face']) // side
     face = baked['face'][by // 2::by, by // 2::by]
     bary = baked['bary'][by // 2::by, by // 2::by]
     seen = face >= 0
+    corners = low['points'][low['tri']]
     at = np.zeros((side, side, 3), 'f4')
-    at[seen] = np.einsum('nkc,nk->nc', low['points'][low['tri'][face[seen]]], bary[seen])
+    at[seen] = np.einsum('nkc,nk->nc', corners[face[seen]], bary[seen])
     x, y, z = at[..., 0], at[..., 1], at[..., 2]
     # Brightness as the eye has it, so the rot keeps the skin's light and dark.
     light = srgb(shrunk(baked['base'] @ LUMA, by))
     rake = np.zeros((side, side))
-    # Three parallel strokes a wound: on each flank, across the breast and over each wing's coverts.
-    for cx, cy, cz, along, across, length in [
-        (.55, 2.45, -1.15, (0, .5, -1), (0, 1, .5), .34), (-.55, 2.45, -1.15, (0, .5, -1), (0, 1, .5), .34),
-        (.0, 3.1, .78, (1, -.35, 0), (.35, 1, 0), .26),
-        (2.3, 4.3, .17, (1, -.6, 0), (.6, 1, 0), .5), (-2.3, 4.3, .17, (1, .6, 0), (-.6, 1, 0), .5),
-    ]:
-        along, across = np.array(along) / np.linalg.norm(along), np.array(across) / np.linalg.norm(across)
-        offset = at - np.array([cx, cy, cz])
-        u, v = offset @ along / length, offset @ across
-        depth = np.abs(offset @ np.cross(along, across))
-        for lane in (-.09, 0, .09):
-            stroke = np.exp(-np.minimum(60, ((v - lane - .02 * np.sin(5 * u)) / .016) ** 2 + u ** 4))
-            rake = np.maximum(rake, stroke * (depth < .45))
+    width, gap = STROKE
+    for hint, run, length in WOUNDS:
+        # The wound lies on the skin nearest its hint, and its strokes run along the skin there.
+        far = np.where(seen, np.linalg.norm(at - np.array(hint, 'f4'), axis=-1), np.inf)
+        centre = np.unravel_index(np.argmin(far), far.shape)
+        a, b, c = corners[face[centre]]
+        out = np.cross(b - a, c - a)
+        out /= np.linalg.norm(out)
+        along = np.array(run, 'f8') - np.dot(run, out) * out
+        along /= np.linalg.norm(along)
+        offset = at - at[centre]
+        u, v, depth = offset @ along / length, offset @ np.cross(out, along), np.abs(offset @ out)
+        for lane in (-gap, 0, gap):
+            stroke = np.exp(-np.minimum(60, ((v - lane - .03 * np.sin(5 * u)) / width) ** 2 + u ** 4))
+            rake = np.maximum(rake, stroke * (depth < .3))
     hurt = np.dstack([.36 + .2 * light, .05 + .1 * light, .04 + .07 * light, .95 * rake])
     mottle = np.sin(31 * z + 17 * y) * np.cos(23 * x + 19 * y)
     decay = np.dstack([.16 + .34 * light, .17 + .26 * light, .11 + .16 * light, .30 + .24 * mottle + .16 * light])

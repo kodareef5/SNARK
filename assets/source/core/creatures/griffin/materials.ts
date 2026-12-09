@@ -24,5 +24,5 @@ export const flat = 2;
 
 export const budgets = {
   triangles: [60000, 20000, 7000, 2400, 800],
-  texture: { top: 2048, megabytes: 35, layer: 256 },
+  texture: { top: 2048, megabytes: 35, layer: 512 },
 } satisfies CreatureAsset["budgets"];

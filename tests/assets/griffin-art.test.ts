@@ -90,9 +90,9 @@ test("every level's surface is closed and faces outward", () => {
   }
 });
 
-test("the textures are a 2048 base and normal, 1024 packed map and masks and a 256 layer", () => {
+test("the textures are a 2048 base and normal, 1024 packed map and masks and a 512 layer", () => {
   const tops = Object.fromEntries(built.pack.header.textures!.filter((t) => t.id.startsWith("core:griffin/")).map((t) => [t.role, t.top]));
-  expect(tops).toEqual({ base: 2048, normal: 2048, mro: 1024, mask: 1024, mask2: 1024, layer: 256 });
+  expect(tops).toEqual({ base: 2048, normal: 2048, mro: 1024, mask: 1024, mask2: 1024, layer: 512 });
   expect(built.spec.budgets.texture!.top).toBe(2048);
 });
 

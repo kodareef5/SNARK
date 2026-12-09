@@ -31,5 +31,5 @@ for (const role of ["base", "normal", "mro"] as const) {
       if (!part) missed.push(side);
     }
     expect(missed).toEqual([]);
-  }, 240_000);
+  });
 }
