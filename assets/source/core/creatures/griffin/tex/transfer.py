@@ -253,7 +253,8 @@ def bake(low, frames, scan, side):
     packed[:, 0] = 1 - SHADE_KEEP * (1 - packed[:, 0])
     square = (side, side)
     known = known.reshape(square)
-    packed[:, 0] = nearest(packed[:, 0].reshape(square), shaded.reshape(square) | ~known).ravel()
+    # A rim texel the first pass missed takes the shade of the nearest one it reached.
+    packed[:, 0] = nearest(packed[:, 0].reshape(square), shaded.reshape(square)).ravel()
     print(f'bake: {high.missed} of {high.cast} samples ({high.missed / high.cast:.2%}) missed the scan and took its '
           f'nearest face; {below / high.cast:.2%} lay below the close mesh\'s horizon', flush=True)
     centre_face, centre_bary = raster(uv, side, (.5, .5))

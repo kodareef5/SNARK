@@ -1,6 +1,6 @@
 // The griffin's skin as asset.ts takes it: its one material, its dye regions, its levels and its texture budget.
 // tex/bake.py makes the pictures from the kit's scan, on the close mesh mesh.py puts in place of the kit's.
-import { GRIFFIN_REGIONS } from "../../../../../content/creatures/griffin-skin.ts";
+import { GRIFFIN_REGIONS } from "../../../../../content/creatures/griffin.ts";
 import type { CreatureAsset, MaterialSpec } from "../../../../../tools/art/spec.ts";
 
 const tops = { normal: 2048 };

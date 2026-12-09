@@ -11,10 +11,13 @@ import { solve } from "../../../../../shared/anim/skeleton.ts";
 import { parsePack, type Pack } from "../../../../../shared/pack/pack.ts";
 import { nearestColour } from "../../../../../shared/pack/palette.ts";
 import { checkAsset } from "../../../../../tools/art/check.ts";
-import { materialsOf } from "../../../../../tools/art/materials.ts";
+import { materialsOf, mipsOf } from "../../../../../tools/art/materials.ts";
 import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
+import { decodeBc5, decodeBc7 } from "../../../../../tools/pack/bc.ts";
+import { eachTexture } from "../../../../../tools/pack/encode.ts";
+import { pictureBlocks, picturePython } from "../../../../../tools/pack/pictures.ts";
+import { rgbaPicture } from "../../../../../tools/pack/texture.ts";
 import { ModelView } from "../../../../../tools/snap.ts";
-import { rgbaOf } from "../../../../../tools/snap/files.ts";
 import { encodePng } from "../../../../../tools/snap/png.ts";
 import views from "./ref/views.json";
 
@@ -26,8 +29,12 @@ const out = resolve(process.argv[2] ?? "var/griffin/stage2");
 const oldAt = process.argv.includes("--old") ? resolve(process.argv[process.argv.indexOf("--old") + 1]!) : null;
 mkdirSync(out, { recursive: true });
 
-/** A packed griffin ready to draw: its pack, rig and a view with its textures on the card. */
-async function load(dir: string): Promise<{ pack: Pack; rig: Rig; view: ModelView; spec: CreatureAsset; body: number; parts: number[]; sha: string }> {
+/**
+ * A packed griffin ready to draw: its pack, rig and a view with its textures on the card as a desktop player gets
+ * them, each step through the build's encoder: AVIF where it passed the picture gate, then the card's blocks.
+ * `cache` keeps the encoded steps of a pack that is not the game's out of the build's cache.
+ */
+async function load(dir: string, cache?: string): Promise<{ pack: Pack; rig: Rig; view: ModelView; spec: CreatureAsset; body: number; parts: number[]; sha: string }> {
   const name = basename(dir);
   const file = join(dir, `${name}.snpk`);
   const spec = (await import(join(dir, "asset.ts"))).default as CreatureAsset;
@@ -35,10 +42,19 @@ async function load(dir: string): Promise<{ pack: Pack; rig: Rig; view: ModelVie
   const pack = parsePack(new Uint8Array(bytes));
   const materials = materialsOf({ id: `core:${name}`, name, dir, file, spec });
   const view = new ModelView(pack, SIZE[0], SIZE[1], [0.74, 0.8, 0.82]);
-  for (const [slot, t] of pack.header.textures!.entries()) {
+  const sources = pack.header.textures!.map((t) => {
     const material = materials.find((m) => t.id === `${m.id}/${t.role}`)!;
-    view.texture(slot, t.role, rgbaOf(material, t.role, t.top).pictures);
-  }
+    return { ...t, mips: () => mipsOf(material, t.role, t.top) };
+  });
+  const slots = new Map(sources.map((t, slot) => [t.role, slot]));
+  await eachTexture(sources, { workers: 3, pictures: true, python: picturePython, cache }, async ({ bc }) => {
+    view.texture(slots.get(bc.role)!, bc.role, bc.pictures.map((part, k) => {
+      const side = 1 << k;
+      const picture = k >= 8 && ((bc.pictureSteps ?? 0) & (1 << (k - 6))) !== 0;
+      const blocks = picture ? pictureBlocks(part, side, bc.role) : part;
+      return rgbaPicture(bc.role, (bc.role === "normal" ? decodeBc5 : decodeBc7)(blocks, side, side));
+    }));
+  });
   const body = pack.header.meshes.findIndex((m) => m.id === `core:${name}`);
   // The kit as delivered is cut into a body and worn parts: all of them are drawn.
   const parts = pack.header.meshes.map((_, i) => i).filter((i) => i !== body);
@@ -79,7 +95,7 @@ for (const [name, v] of Object.entries(views.views) as [string, View][]) {
   const { clip, frame } = views.poses[v.pose as keyof typeof views.poses];
   for (const [time, hour] of Object.entries(HOURS)) {
     // The close views are of the finest level alone: nothing coarser is drawn that near.
-    const far = ["rest", "folded", "flight"].includes(name) ? levels : 1;
+    const far = ["rest", "folded", "mantle", "flight"].includes(name) ? levels : 1;
     for (let level = 0; level < far; level++) shoot(made, `${name}-${time}-${level}`, v, clip, frame, 1, { level, hour });
   }
 }
@@ -96,7 +112,7 @@ shoot(made, "decay", folded, "idle_sentry", 40, 1, { layer: 96 });
 for (const around of views.turntable.around) shoot(made, `turn-${around}`, { ...views.turntable, around } as View, null, 0, 1);
 
 if (oldAt) {
-  const old = await load(oldAt);
+  const old = await load(oldAt, join(oldAt, ".cache"));
   // The kit's clips have their own names in the old pack: its import keeps the three these views use.
   for (const [name, v] of Object.entries(views.views) as [string, View][]) {
     const { clip, frame } = views.poses[v.pose as keyof typeof views.poses];

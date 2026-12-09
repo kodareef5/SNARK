@@ -75,7 +75,7 @@ def sheet(name, title, rows, width, notes=()):
 
 def levels(time):
     rows = []
-    for view in ('rest', 'folded', 'flight'):
+    for view in ('rest', 'folded', 'mantle', 'flight'):
         row = [(f'{view}: the kit, Blender', f'kit-{view}', None), ('the kit as delivered, in the game', f'old-{view}-{time}', None)]
         for k, level in enumerate(record['levels']):
             start = level['starts'][2]

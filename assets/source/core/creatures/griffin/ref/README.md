@@ -2,7 +2,7 @@
 
 The griffin's skin is one close mesh, one material and one 2048 atlas baked from the kit's 2-million-triangle generation.
 The game's reducer makes four more levels from the close mesh on the same texture coordinates.
-[Sources](SOURCES.md) records where the kit came from. [The note](../../../../../../planning/workstreams/griffin-skin.md) has the measures and the choices.
+[The design](DESIGN.md) has the rig and its measures. [Art credit](../CREDIT.txt)
 
 ## How it is made
 
@@ -20,7 +20,7 @@ The game's reducer makes four more levels from the close mesh on the same textur
 `mesh.py` gives the import its `skin(body)`: it puts `low0.npz` in place of the kit's mesh at the size the import gave
 that, and each point takes the skin of the nearest place on the kit's surface. It reads no bone names.
 `materials.ts` exports the `materials`, `regions`, `flat` and `budgets` of `asset.ts`.
-The species takes its regions from `content/creatures/griffin-skin.ts`.
+The species' `GRIFFIN_REGIONS` in `content/creatures/griffin.ts` names the regions and their colours.
 
 ## Bake it again
 
@@ -37,7 +37,7 @@ nice -n 20 bun run art -- core:griffin --no-sheet --relayout
 ```
 
 `--from paint` repaints the regions without baking again. After a change to the regions' first colours in
-`content/creatures/griffin-skin.ts`, run it so the base still gives the kit's colours back.
+`content/creatures/griffin.ts`, run it so the base still gives the kit's colours back.
 
 ## Check and weigh it
 
