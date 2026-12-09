@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { GamepadInput, padAxis, type PadTarget } from "../../client/core/gamepad.ts";
 import { Controls } from "../../client/core/controls.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_ROLL, BTN_BRAKE } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_ROLL, BTN_BRAKE, BTN_SECONDARY } from "../../shared/sim/character.ts";
 
 function rig() {
   const controls = new Controls(), driver = new GamepadInput(), actions: string[] = [];
@@ -232,4 +232,39 @@ test("the driver's triggers are analog pedals and release when leaving the wheel
   r.step();
   expect(r.controls.moveZ).toBe(-1);
   expect(r.controls.buttons).toBe(0);
+});
+
+test("a wielder's pad: the triggers are its attacks, A cuts, X tosses, and LB holds the guard and is no modifier", () => {
+  const r = rig(), b = r.pad.buttons;
+  r.controls.wield(true);
+  Object.assign(r.target, { wielding: true });
+  r.step();
+  // Each trigger is held as long as it is, so the left one winds up and lets go.
+  b[7]!.value = b[6]!.value = 1; r.step();
+  expect(r.controls.buttons).toBe(BTN_PRIMARY | BTN_SECONDARY);
+  b[7]!.value = b[6]!.value = 0; r.step();
+  expect(r.controls.buttons).toBe(0);
+  b[0]!.pressed = true; r.step();
+  expect(r.controls.buttons).toBe(BTN_PRIMARY);
+  b[0]!.pressed = false; r.step();
+  // LB is the guard while it is down. With it the d-pad still picks from the first four slots.
+  b[4]!.pressed = true; r.step();
+  expect(r.controls.buttons).toBe(BTN_CROUCH);
+  b[12]!.pressed = true; r.step();
+  expect(r.actions.slice(-2)).toEqual(["Digit1:true", "Digit1:false"]);
+  b[12]!.pressed = b[4]!.pressed = false; r.step();
+  expect(r.controls.buttons).toBe(0);
+  // A tap of X is the toss, for a frame.
+  b[2]!.pressed = true; r.step(); b[2]!.pressed = false; r.step();
+  expect(r.controls.buttons).toBe(BTN_RELOAD);
+  r.step();
+  expect(r.controls.buttons).toBe(0);
+  // With the sword down LB holds nothing and is the modifier again.
+  r.controls.wield(false);
+  Object.assign(r.target, { wielding: false });
+  r.step();
+  b[4]!.pressed = true; r.step();
+  expect(r.controls.buttons).toBe(0);
+  b[12]!.pressed = true; r.step();
+  expect(r.actions.slice(-2)).toEqual(["Digit5:true", "Digit5:false"]);
 });

@@ -104,10 +104,7 @@ export class TouchPlay {
   /** A long press picks a built piece under the contact. */
   private lookSince = 0;
   private lookLong = false;
-  /** Where the finger on Attack was last, which turns the view as it drags. */
-  private aimX = 0;
-  private aimY = 0;
-  /** The same for the finger on the whistle to one, which with a piece in hand is the forms' button: held, its drag chooses on their wheel. */
+  /** Where the finger on the whistle to one was last. With a piece in hand it is the forms' button: held, its drag chooses on their wheel. */
   private formX = 0;
   private formY = 0;
   private sprinting = false;
@@ -115,8 +112,9 @@ export class TouchPlay {
   private readonly finger = new Int32Array(T_COUNT);
   private readonly since = new Float64Array(T_COUNT);
   private readonly long = new Uint8Array(T_COUNT);
-  private readonly tapX = new Float32Array(T_COUNT);
-  private readonly tapY = new Float32Array(T_COUNT);
+  /** Where each button's finger went down. On Attack and on the second attack, where it was last: its drag turns the view. */
+  private readonly tapX = new Float64Array(T_COUNT);
+  private readonly tapY = new Float64Array(T_COUNT);
   private readonly slid = new Uint8Array(T_COUNT);
   /** Aim stays on from one press to the next, and so do the cluster's second page and the way of going that Shift holds. */
   aiming = false;
@@ -194,7 +192,7 @@ export class TouchPlay {
     if (kind === 0 && this.finger[b] === 0) {
       this.finger[b] = who; this.since[b] = nowMs; this.long[b] = this.slid[b] = 0;
       this.tapX[b] = x; this.tapY[b] = y;
-      if (b === T_ATTACK) { this.primaryPulse = false; t.mouse(0, true); this.aimX = x; this.aimY = y; }
+      if (b === T_ATTACK) { this.primaryPulse = false; t.mouse(0, true); }
       else if (b === T_PULSE) t.mouse(2, true);
       else if (HELD[b]) {
         t.key(HELD[b]!, true);
@@ -202,9 +200,10 @@ export class TouchPlay {
         if (b === T_JUMP) this.rimShift(t);
       }
     } else if (who !== this.finger[b]) return true;
-    else if (kind === 2 && b === T_ATTACK) {
-      t.look((x - this.aimX) * unit * LOOK_GAIN, (y - this.aimY) * unit * LOOK_GAIN);
-      this.aimX = x; this.aimY = y;
+    else if (kind === 2 && (b === T_ATTACK || b === T_PULSE)) {
+      // The second attack's finger turns the view too: a wielder's look picks the height of the sweep it holds.
+      t.look((x - this.tapX[b]!) * unit * LOOK_GAIN, (y - this.tapY[b]!) * unit * LOOK_GAIN);
+      this.tapX[b] = x; this.tapY[b] = y;
     }
     else if (kind === 2 && b === T_FOLLOW_ONE) {
       t.look((x - this.formX) * unit * LOOK_GAIN, (y - this.formY) * unit * LOOK_GAIN);
