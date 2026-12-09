@@ -27,6 +27,7 @@ import { FLAT, KIND_NAMES, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear 
 import { SoundPacket, type SoundSink } from "./packet.ts";
 import { earAxes, semitones } from "./place.ts";
 import { MusicDirector, type MusicState, type MusicTrack } from "./music.ts";
+import type { RadioPlayer } from "./radio.ts";
 import { paved } from "./ground.ts";
 import { V_HEALTH } from "../../../shared/sim/vitals.ts";
 import { Resolver } from "./resolve.ts";
@@ -183,6 +184,8 @@ export class Sounds {
   readonly splashes: SplashSounds;
   /** The music director, once the build's music.json has come (setMusic); null for none. */
   music: MusicDirector | null = null;
+  /** The radio, once the build's stations have come (setRadio); null for none. */
+  radio: RadioPlayer | null = null;
   private readonly musicState: MusicState = { alive: false, place: "grass", night: false, hunters: 0, chasers: 0, apex: false, sinceHurt: Infinity, sinceFight: Infinity, health: 1, home: false };
   /** Plays only the takes made by this (a take's `from`, as "moss"), where a sound has any, or "" for every take. */
   from = "";
