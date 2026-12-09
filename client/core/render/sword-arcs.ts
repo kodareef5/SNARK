@@ -107,8 +107,8 @@ const SWEEP_VEIL = 0.55;
  * tube, at EDGE_ON and under all of it, and under THIN the bands go, which are a hairline by then.
  */
 const FACED = 0.32, EDGE_ON = 0.1, THIN = 0.25;
-/** The cards a glint takes. */
-export const GLINT_CARDS = 11;
+/** The cards a glint takes, and the lengths a release's glint's ring is drawn in. */
+export const GLINT_CARDS = 27, CUE_RING = 8;
 /** Glints drawn at once, the metres a glint's star is long each way, and its light as the eye sees it a metre off by night. */
 const GLINTS = 4, GLINT_LONG = 0.8, GLINT_LIGHT = 3;
 /**
@@ -427,6 +427,24 @@ export class SwordArcs extends VehicleCards {
       this.card(x, y, z, px * long * 0.55, py * long * 0.55, pz * long * 0.55, drawn[9]! * thin, drawn[10]! * thin, drawn[11]! * thin, WHITE, DETAIL_POOL, 70, shows);
     }
     this.flare(x, y, z, shows, this.look.glow > 0, GLINT_LONG * big * size);
+    // A release's glint stands in a ring, pale over dark, for as long as a release is perfect.
+    if (cue && far > 1e-6) {
+      let rx = -z, rz = x;
+      const rl = Math.hypot(rx, rz) || 1, radius = long * 0.8, wide = CUE_THIN * far * this.pixel * 0.6;
+      rx /= rl;
+      rz /= rl;
+      const ux = (-rz * y) / far, uy = (rz * x - rx * z) / far, uz = (rx * y) / far;
+      // The dark ring first, then the pale one over it.
+      for (let layer = 0; layer < 2; layer++) {
+        const colour = layer === 0 ? INK : WHITE, half = layer === 0 ? wide * 2.2 : wide, grey = layer === 0 ? 255 : 160, part = layer === 0 ? 0.7 : 1;
+        for (let p = 0; p < CUE_RING; p++) {
+          const a0 = (p / CUE_RING) * Math.PI * 2, a1 = ((p + 1) / CUE_RING) * Math.PI * 2;
+          const x0 = x + radius * (Math.cos(a0) * rx + Math.sin(a0) * ux), y0 = y + radius * Math.sin(a0) * uy, z0 = z + radius * (Math.cos(a0) * rz + Math.sin(a0) * uz);
+          const x1 = x + radius * (Math.cos(a1) * rx + Math.sin(a1) * ux), y1 = y + radius * Math.sin(a1) * uy, z1 = z + radius * (Math.cos(a1) * rz + Math.sin(a1) * uz);
+          this.ribbon((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, half, colour, DETAIL_WIRE, grey, part * shows);
+        }
+      }
+    }
     // A large one has a white heart that faces the eye, so it shows whichever way the blade is turned.
     if (big > 1.5) {
       const r = Math.max(0.12 * big * size, 3 * CUE_THIN * far * this.pixel), dl = far || 1;

@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { askHeavy } from "../../client/core/heavy-load.ts";
 import { DETAIL, DETAIL_FLOATS } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
-import { SwordArcs } from "../../client/core/render/sword-arcs.ts";
+import { CUE_RING, SwordArcs } from "../../client/core/render/sword-arcs.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
 import { HUM_RATE, WIELD_OWNER, WieldHearing, type WieldHeard, type WieldSwing } from "../../client/core/sound/wield.ts";
 import { TIMED_NOT, cutOf, glintAt, glintTicks, pathOf, swordAt } from "../../client/core/wield-cuts.ts";
@@ -106,7 +106,7 @@ test("a glint is drawn on just the ticks a release would be judged perfect", () 
   expect(glintTicks(sweep).length).toBeGreaterThan(1);
 });
 
-test("a release's glint is outlined dark and at least 70 pixels long each way however far it is", () => {
+test("a release's glint is outlined dark, ringed and at least 70 pixels long each way however far it is", () => {
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } }, blade = { from: 1.3, to: 6.95 };
   /** A glint `big` times a cut's on a sword lying across the view `far` metres ahead: its cards, its longest in pixels, and its dark ones. */
   const glint = (big: number, far: number) => {
@@ -126,7 +126,7 @@ test("a release's glint is outlined dark and at least 70 pixels long each way ho
   expect(glint(1, 30).dark).toBe(0);
   for (const far of [20, 60, 120]) {
     const cue = glint(3.2, far);
-    expect([far, cue.dark, cue.longest >= 69]).toEqual([far, 3, true]);
+    expect([far, cue.dark, cue.longest >= 69]).toEqual([far, 3 + CUE_RING, true]);
   }
 });
 
