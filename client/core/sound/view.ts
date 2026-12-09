@@ -48,6 +48,10 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
     supply: { list: session.supply, tick: session.tickClock },
     orbs: session.world?.orbs,
     fields: FIELDS_SEEN.of?.(session) ?? null,
+    // People are heard by the lines they say, the talk open and the bodies gone out cold (people.ts).
+    speech: session.speech,
+    talk: session.talk,
+    outs: session.outs,
     hour: sky ? sky.hour : hourOfDay(session.serverTick, session.dayOffset, session.clock),
     turned: sky?.turned ?? false,
     trees: (x, z, r) => (field ? field.store.query(x - r, z - r, x + r, z + r, found) : 0),

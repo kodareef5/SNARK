@@ -160,6 +160,7 @@ import { deriveRegistry, tuningText, type Tuning } from "../shared/content/tunin
 import { withSurfaces } from "../shared/world/structures.ts";
 import { formatHour, hourOfDay, offsetForHour } from "../shared/sim/clock.ts";
 import { CAUSE_WORDS, Survival, refreshMods, wornCarry, type WornCarry } from "./survival.ts";
+import { tellOut } from "./out-told.ts";
 import { createMapWorld, provingFile, type ServerWorld } from "./world.ts";
 import { reachBarred, settle, settleNear } from "./place.ts";
 import { Spawner, wildStep } from "./spawner.ts";
@@ -1713,6 +1714,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         world.ents.vx[e] = world.ents.vz[e] = 0;
       }
       creatures.knocked(e, out);
+      // A person's going down is told to others (EVENT_OUT); a creature's is in its cue word.
+      const d = reg.defs[rec.kind];
+      if (d?.type === "species" && (d.class === "survivor" || d.class === "civilian")) tellOut(game, e, out);
     }
   };
   survival.onInjured = (rec, on) => void (on ? buffs.give(rec, injured) : buffs.take(rec, injured));

@@ -168,7 +168,7 @@ test("each door sounds at the latch and a torn hinge stays quiet", () => {
   expect(heard).toHaveLength(3);
 });
 
-test("the driver and a watcher hear one thump and the driver's hurt voice", () => {
+test("the driver and a watcher hear one thump, and a survivor pulled out its hurt voice", () => {
   const w = flatWorld(), a = new ActionSounds(w.reg, () => 0), r = new RemoteSample();
   const own = { alive: true, x: 0, y: 0, z: 0, act: 0, actTicks: 0, held: 0, female: false, react: 0, vitals: null, tick: 0, level: 1, engrams: 0 };
   r.count = 2;
@@ -182,7 +182,8 @@ test("the driver and a watcher hear one thump and the driver's hurt voice", () =
   own.react = r.react[0] = r.react[1] = packSeatMove(JACKED_OUT, 10, 9);
   frame();
   frame();
-  expect(heard).toEqual(["ear thump", "ear voice/male/hurt", "10 thump", "10 voice/female/hurt"]);
+  // A person pulled out cries in its own voice (sound/people.ts), not a survivor's.
+  expect(heard).toEqual(["ear thump", "ear voice/male/hurt", "10 thump"]);
 });
 
 test("tyre roll follows travel and a sliding axle adds a surface skid", () => {

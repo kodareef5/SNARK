@@ -132,6 +132,7 @@ import {
   EVENT_COLLAPSE,
   EVENT_GROAN,
   EVENT_IMPACT,
+  EVENT_OUT,
   EVENT_SPORT_CONTACT,
   EVENT_BALL,
   OWN_KEPT,
@@ -903,6 +904,8 @@ export class ClientSession {
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
+  /** Bodies near that went out cold or came round, oldest first (EVENT_OUT). Sound takes them (sound/people.ts). */
+  readonly outs: { id: number; out: boolean }[] = [];
   readonly strikes = new StrikeRing();
   /**
    * Collapses told since they were last taken (EVENT_COLLAPSE), for the dust drawn over them from afar: the middle of what
@@ -2903,6 +2906,12 @@ export class ClientSession {
       if (r.overflow) return;
       if (this.groans.length >= 8) this.groans.shift();
       this.groans.push(gave);
+      return;
+    } else if (kind === EVENT_OUT) {
+      const handle = r.u32(), out = r.bool();
+      if (r.overflow) return;
+      if (this.outs.length >= 8) this.outs.shift();
+      this.outs.push({ id: handleIndex(handle), out });
       return;
     } else if (kind === EVENT_IMPACT) {
       // Not a combat event: where a blow landed on a body, for its draw to snap back from it (render/impact-springs.ts).
