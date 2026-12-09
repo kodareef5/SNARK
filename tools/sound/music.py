@@ -34,6 +34,8 @@ REVISIONS = {
 }
 LICENCE = {"name": "Stability AI Community License", "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"}
 NEGATIVE = "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words"
+# The most a take peaks at once scaled whole (-0.2 dBFS): the codec and the mixer then never meet a flattened peak.
+PEAK = 0.98
 
 
 def pin():
@@ -72,6 +74,23 @@ def render_guide(brief, tid):
         audio = motif.render(g.get("bpm", track["bpm"]), g.get("shift", 0), g.get("timbre", "metal"), float(track["seconds"]), g.get("drums", True))
         sf.write(str(path), audio, motif.RATE, subtype="FLOAT")
     return path
+
+
+def unclamped(torch):
+    """Stable Audio clamps its decoded audio to full scale, flattening a loud take's peaks; while this is held, the one
+    clamp on that path (model.generate's last) gives the audio back as decoded, to be scaled under full scale whole."""
+    real = torch.Tensor.clamp
+
+    def clamp(self, *a, **k):
+        return self if a == (-1, 1) and not k and self.dtype == torch.float32 and self.dim() == 3 else real(self, *a, **k)
+
+    class Held:
+        def __enter__(self):
+            torch.Tensor.clamp = clamp
+
+        def __exit__(self, *_):
+            torch.Tensor.clamp = real
+    return Held()
 
 
 def model_of(track, layer):
@@ -157,10 +176,14 @@ def main():
             kw = {"init_audio": (sr, torch.from_numpy(audio.T.copy())), "init_noise_level": float(noise)}
         torch.cuda.reset_peak_memory_stats()
         t = time.time()
-        result = model.generate(prompt=prompt, negative_prompt=track.get("negative", NEGATIVE), duration=float(track["seconds"]),
-                                steps=int(track.get("steps", 8)), cfg_scale=float(track.get("cfg", 1.0)), seed=seed, **kw)
+        with unclamped(torch):
+            result = model.generate(prompt=prompt, negative_prompt=track.get("negative", NEGATIVE), duration=float(track["seconds"]),
+                                    steps=int(track.get("steps", 8)), cfg_scale=float(track.get("cfg", 1.0)), seed=seed, **kw)
         secs = time.time() - t
         wav = result[0] if result.dim() == 3 else result
+        peak = float(wav.abs().max())
+        if peak > PEAK:
+            wav = wav * (PEAK / peak)
         rate = int(model.model.sample_rate)
         out.parent.mkdir(parents=True, exist_ok=True)
         sf.write(str(out), wav.float().cpu().numpy().T, rate, subtype="FLOAT")
