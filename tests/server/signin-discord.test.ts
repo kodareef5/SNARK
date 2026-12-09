@@ -2,11 +2,11 @@
 import { afterAll, expect, test } from "bun:test";
 import { defaultLook, setFace } from "../../shared/anim/look.ts";
 import { hashKey } from "../../server/records.ts";
-import { NOT_MEMBER, NOT_SET_UP, NO_ROLE, SIGN_IN, UNREACHABLE } from "../../server/signin/discord.ts";
+import { NOT_MEMBER, NOT_SET_UP, NO_CHANNEL, NO_ROLE, PENDING, SIGN_IN, UNREACHABLE } from "../../server/signin/discord.ts";
 import { SurvivorAccess, ownerOf } from "../../server/survivor-access.ts";
 import { REJECT_DENIED, REJECT_SIGNIN } from "../../shared/net/protocol.ts";
 import { TestCluster, keyAt, rec, travel } from "../fixtures/cluster.ts";
-import { FakeDiscord, PAGE, discordReturn, discordWorld, hexKey, signInAs, signinPost, startSignIn } from "../fixtures/discord.ts";
+import { ADMINISTRATOR, FakeDiscord, PAGE, VIEW_CHANNEL, discordReturn, discordWorld, hexKey, signInAs, signinPost, startSignIn, type Overwrite } from "../fixtures/discord.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 
@@ -14,6 +14,8 @@ const ADA = "4400000000000000001";
 const BEN = "4400000000000000002";
 const SURVIVOR = "3300000000000000003";
 const HELPER = "3300000000000000004";
+const LOBBY = "5500000000000000001";
+const HALL = "5500000000000000002";
 
 /** Lets what waits on Discord's answer go on. */
 const settle = async (): Promise<void> => {
@@ -330,6 +332,175 @@ test("DiscordClientSecret and DiscordBotToken are read from the host's files, an
   const key = testKey("ada-laptop");
   expect((await signInAs(h.host, fake, key, ADA)).body).toMatchObject({ signed: true, ok: true });
   expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
+});
+
+const deny = (id: string, type: 0 | 1 = 0): Overwrite => ({ id, type, allow: "0", deny: String(VIEW_CHANNEL) });
+const allow = (id: string, type: 0 | 1 = 0): Overwrite => ({ id, type, allow: String(VIEW_CHANNEL), deny: "0" });
+
+/** What the server says of `id` once it has signed in on a browser of its own. */
+const verdict = async (h: Harness, fake: FakeDiscord, id: string): Promise<unknown> => {
+  const { body } = await signInAs(h.host, fake, testKey(`browser-${id}`), id);
+  return body.why;
+};
+
+test("channel access follows Discord's order: owner, administrator, then overwrites", async () => {
+  const fake = new FakeDiscord();
+  const ADMIN = "3300000000000000005";
+  const [cy, dee] = ["4400000000000000003", "4400000000000000004"];
+  fake.roles.push({ id: ADMIN, name: "Admin", permissions: String(ADMINISTRATOR) });
+  fake.channels.set(LOBBY, { name: "lobby", overwrites: [deny(fake.guildId), allow(SURVIVOR), deny(cy, 1)] });
+  fake.members.set(fake.ownerId, []).set(ADA, []).set(BEN, [SURVIVOR]).set(cy, [SURVIVOR]).set(dee, [ADMIN]);
+  const clock = { ms: 1_700_000_000_000 };
+  const h = discordWorld(fake, { DiscordChannel: LOBBY }, clock);
+  // The owner and an administrator pass whatever the overwrites say.
+  expect(await verdict(h, fake, fake.ownerId)).toBe("");
+  expect(await verdict(h, fake, dee)).toBe("");
+  // @everyone is denied, Survivor is allowed over that, and Cy's own deny is over Survivor's allow.
+  expect(await verdict(h, fake, ADA)).toBe(NO_CHANNEL);
+  expect(await verdict(h, fake, BEN)).toBe("");
+  expect(await verdict(h, fake, cy)).toBe(NO_CHANNEL);
+  // The server's roles and the channel were asked for once for all five.
+  expect(fake.calls.filter((c) => c.includes(`/channels/${LOBBY}`))).toHaveLength(1);
+  expect(await joined(h, "Ada", testKey(`browser-${ADA}`))).toEqual(["closed", REJECT_SIGNIN]);
+
+  // With DiscordRoles set too, a member needs the role and the channel both.
+  expect(h.host.setSetting("DiscordRoles", HELPER)).toBe("");
+  fake.members.set(ADA, [HELPER]).set(BEN, [SURVIVOR]).set(cy, [HELPER, SURVIVOR]);
+  fake.channels.get(LOBBY)!.overwrites.pop();
+  expect(await verdict(h, fake, ADA)).toBe(NO_CHANNEL);
+  expect(await verdict(h, fake, BEN)).toBe(NO_ROLE);
+  // The overwrites asked for a moment ago still deny Cy, and a minute later they do not.
+  expect(await verdict(h, fake, cy)).toBe(NO_CHANNEL);
+  clock.ms += 61_000;
+  expect(await verdict(h, fake, cy)).toBe("");
+});
+
+test("a channel the bot cannot read lets nobody in; a new channel drops old answers", async () => {
+  const fake = new FakeDiscord();
+  fake.members.set(ADA, []);
+  fake.channels.set(LOBBY, { name: "lobby", overwrites: [] }).set(HALL, { name: "hall", overwrites: [], hidden: true });
+  const clock = { ms: 1_700_000_000_000 };
+  const h = discordWorld(fake, { DiscordChannel: HALL }, clock);
+  const key = testKey("ada-laptop");
+  expect((await signInAs(h.host, fake, key, ADA)).body).toMatchObject({ ok: false, why: NOT_SET_UP });
+  fake.channels.set(HALL, { name: "hall", overwrites: [], guild: "2200000000000000009" });
+  clock.ms += 11_000;
+  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toMatchObject({ ok: false, why: NOT_SET_UP });
+  expect(h.host.setSetting("DiscordChannel", LOBBY)).toBe("");
+  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toMatchObject({ ok: true, why: "" });
+  fake.down = true;
+  expect(h.host.setSetting("DiscordChannel", HALL)).toBe("");
+  expect(await joined(h, "Ada", key)).toEqual(["closed", REJECT_SIGNIN]);
+  expect(h.host.setSetting("DiscordChannel", "lobby")).toBe("");
+  expect(h.host.discord.fault()).toBe("DiscordChannel is not a Discord channel's id");
+});
+
+test("a member who has not passed the rules screen is told to finish it", async () => {
+  const fake = new FakeDiscord();
+  fake.members.set(ADA, []);
+  fake.pending.add(ADA);
+  const clock = { ms: 1_700_000_000_000 };
+  const h = discordWorld(fake, {}, clock);
+  const key = testKey("ada-laptop");
+  expect((await signInAs(h.host, fake, key, ADA)).body).toMatchObject({ signed: true, ok: false, why: PENDING });
+  expect(await joined(h, "Ada", key)).toEqual(["closed", REJECT_SIGNIN]);
+  fake.pending.delete(ADA);
+  clock.ms += 11_000;
+  expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
+});
+
+/** Runs the world past a sweep, lets Discord answer, and runs it past the next. */
+async function sweeps(h: Harness): Promise<void> {
+  h.run(1100);
+  await settle();
+  h.run(1100);
+}
+
+test("a member who loses the role is put out at the next sweep, but not in an outage", async () => {
+  const fake = new FakeDiscord();
+  fake.members.set(ADA, [SURVIVOR]).set(BEN, [SURVIVOR]);
+  const clock = { ms: 1_700_000_000_000 };
+  const h = discordWorld(fake, { DiscordRoles: SURVIVOR, DiscordOutageHours: "1" }, clock);
+  const [adaKey, benKey] = [testKey("ada-laptop"), testKey("ben-laptop")];
+  await signInAs(h.host, fake, adaKey, ADA);
+  await signInAs(h.host, fake, benKey, BEN, "Ben");
+  const [ada, ben] = [h.join("Ada", {}, { key: adaKey }), h.join("Ben", {}, { key: benKey })];
+  await sweeps(h);
+  expect([ada.state, ben.state]).toEqual(["active", "active"]);
+  const asked = (): number => fake.calls.filter((c) => c.includes("/members/")).length;
+  const before = asked();
+
+  // Each account is asked once in DiscordRecheckMinutes, the two half a period apart.
+  fake.down = true;
+  clock.ms += 5 * 60_000;
+  await sweeps(h);
+  expect(asked()).toBe(before + 1);
+  clock.ms += 150_000;
+  await sweeps(h);
+  expect(asked()).toBe(before + 2);
+  expect([ada.state, ben.state]).toEqual(["active", "active"]);
+  // Past DiscordOutageHours the old answers no longer count, and still nobody is put out without an answer.
+  clock.ms += 3_600_000;
+  await sweeps(h);
+  clock.ms += 150_000;
+  await sweeps(h);
+  expect(asked()).toBe(before + 4);
+  expect([ada.state, ben.state]).toEqual(["active", "active"]);
+
+  fake.down = false;
+  fake.members.set(ADA, []);
+  clock.ms += 150_000;
+  await sweeps(h);
+  expect([ada.state, ada.closeReason, ben.state]).toEqual(["closed", REJECT_SIGNIN, "active"]);
+  // The entry page is told why.
+  expect((await signinPost(h.host, { action: "status", key: hexKey(adaKey) })).body).toMatchObject({ signed: true, ok: false, why: NO_ROLE });
+});
+
+test("while Discord is down, an answer older than DiscordOutageHours lets nobody in", async () => {
+  const fake = new FakeDiscord();
+  fake.members.set(ADA, []);
+  const clock = { ms: 1_700_000_000_000 };
+  const h = discordWorld(fake, { DiscordOutageHours: "2" }, clock);
+  const key = testKey("ada-laptop");
+  await signInAs(h.host, fake, key, ADA);
+  const status = async () => (await signinPost(h.host, { action: "status", key: hexKey(key) })).body;
+  fake.down = true;
+  clock.ms += 119 * 60_000;
+  expect(await status()).toMatchObject({ ok: true });
+  clock.ms += 2 * 60_000;
+  expect(await status()).toMatchObject({ ok: false, why: UNREACHABLE });
+  expect(await joined(h, "Ada", key)).toEqual(["closed", REJECT_SIGNIN]);
+  fake.down = false;
+  expect(await status()).toMatchObject({ ok: true });
+});
+
+test("the sign-in after Use another Discord account asks Discord to show its screen", async () => {
+  const fake = new FakeDiscord();
+  const h = discordWorld(fake);
+  const prompt = async (body: object): Promise<string | null> => new URL(String((await signinPost(h.host, { action: "start", key: hexKey(testKey("ada")), ...body })).body.url)).searchParams.get("prompt");
+  expect(await prompt({})).toBe("none");
+  expect(await prompt({ another: true })).toBe("consent");
+});
+
+test("the discord report warns of @everyone, names the channel, lists redirects used", async () => {
+  const fake = new FakeDiscord();
+  fake.channels.set(LOBBY, { name: "lobby", overwrites: [] });
+  const h = discordWorld(fake, { DiscordRoles: `${fake.guildId} ${SURVIVOR}` });
+  await startSignIn(h.host, testKey("ada"));
+  expect(await h.host.discord.report()).toEqual([
+    "discord: the bot Reef Gate is in Reef Club; asks for @everyone or Survivor",
+    `  ${SURVIVOR}  Survivor`,
+    `  ${HELPER}  Helper`,
+    `discord: DiscordRoles lists ${fake.guildId}, which is @everyone: no member holds it as a role. Leave DiscordRoles empty to let every member in.`,
+    "discord: the application's redirects must list <the address players open>/signin/discord/callback",
+    `discord: a sign-in since the start used the redirect ${PAGE}/signin/discord/callback`,
+  ]);
+  expect(h.host.setSetting("DiscordRoles", "")).toBe("");
+  expect(h.host.setSetting("DiscordChannel", LOBBY)).toBe("");
+  const [first, , , channel] = await h.host.discord.report();
+  expect([first, channel]).toEqual(["discord: the bot Reef Gate is in Reef Club; any member who can see DiscordChannel may join", "discord: DiscordChannel is #lobby, and the bot can read it; a member must see it to join"]);
+  fake.channels.get(LOBBY)!.hidden = true;
+  expect(await h.host.discord.report()).toContain("discord: the bot cannot read the channel DiscordChannel names; give it View Channel there");
 });
 
 const cluster = new TestCluster();

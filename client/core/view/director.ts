@@ -98,7 +98,8 @@ export class Director implements FramePart {
   /** A ridden board's last frame: on the ground, and how fast it was falling. */
   boardGrounded = true;
   boardFall = 0;
-  readonly mount = { up: 0, boom: 0, forward: 0 };
+  /** A mount's framing: metres up, back and ahead; radians the view swings round from behind and looks below the look; how far its wielder's view is in, 0 to 1. */
+  readonly mount = { up: 0, boom: 0, forward: 0, turn: 0, down: 0, wield: 0 };
   readonly local = new Float64Array(3);
   readonly posedEye = new Float64Array(4);
   readonly lastHaulEye = new Float64Array(5);

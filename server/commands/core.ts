@@ -289,7 +289,7 @@ export function addCoreCommands(con: Console): void {
     {
       name: "discord",
       usage: "",
-      help: "Say how Discord sign-in is set up, as Discord sees it: the bot, the Discord server, and its roles with the ids DiscordRoles takes.",
+      help: "Say how Discord sign-in is set up, as Discord sees it: the bot, the Discord server, its roles with the ids DiscordRoles takes, the channel, and the redirects sign-ins used.",
       admin: true,
       run(ctx) {
         const c = ctx.client;
