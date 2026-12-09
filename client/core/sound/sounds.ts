@@ -474,7 +474,7 @@ export class Sounds {
    * them, so the world's sounds rise from silence when it comes back.
    */
   hush(sink: SoundSink): void {
-    if (this.loops.size === 0 && this.mixer.playing === 0) return;
+    if (this.loops.size === 0 && this.mixer.playing === 0 && !this.radio?.plan.song) return;
     const p = this.packet;
     p.clear();
     this.mixer.silence(p);
