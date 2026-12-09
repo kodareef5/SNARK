@@ -20,7 +20,7 @@ import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { heldWorld } from "../../shared/sim/heavy.ts";
 import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
+import { CUT_JOINED, GIVE_GUARD, GIVE_WIND, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { swordPlay } from "../fixtures/rex-sword.ts";
 import { inJaws, showOf, start } from "../fixtures/sword-effects.ts";
@@ -152,6 +152,8 @@ test("the arc of a cut chained in time is brighter and larger than an untimed on
   expect([timedOf(back, ACT_SWING, wieldBits(RIGHT, 2)), timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED]);
   expect([timedOf(last, ACT_SWING, wieldBits(LEFT, 3)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT]);
   expect(timedOf(spin, ACT_RELOAD, wieldBits(LEFT, JOINED))).toBe(TIMED_NOT);
+  // A cut asked to give way keeps the move asked for beside the joined bit: it is as timed as it was.
+  expect([timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | GIVE_WIND)), timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | JOINED | GIVE_WIND)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT | GIVE_GUARD))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT]);
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } };
   // An eye 14 m to the Rex's right and 5 m up, looking at it.
   const cam = { x: -14, y: 5, z: 4, fovY: 1 }, pose = new Pose(anim.rig.bones), solved = new Solved(anim.rig.bones), sword = new Float64Array(12), place = Float64Array.of(0, 0, 0, 0, 1);

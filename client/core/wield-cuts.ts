@@ -120,7 +120,8 @@ export function cutOf(anim: CreatureAnim, wield: WieldFacet, act: number, word: 
  * strike harder: the cut before the last is perfect whenever it is timed, and is not told apart for it.
  */
 export function timedOf(cut: Cut, act: number, word: number): number {
-  if (act !== ACT_SWING || wordHeight(word) !== CUT_JOINED) return TIMED_NOT;
+  // A cut asked to give way keeps what was asked in the height bits too (POWER_GIVES).
+  if (act !== ACT_SWING || (wordHeight(word) & CUT_JOINED) === 0) return TIMED_NOT;
   return cut.perfects && wordPerfect(word) ? TIMED_PERFECT : TIMED_JOINED;
 }
 

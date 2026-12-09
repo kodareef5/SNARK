@@ -161,7 +161,8 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
   expect([show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([true, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
-  // A cut that gives way to the spin in its window: the spin's clip starts far from where the cut has the blade.
+  // A cut asked for the spin in its window gives way to it on its join tick, with the sword in the jaws again and
+  // out the right. The spin's clip starts on the left, far from there.
   ents.creatureCooldown[e] = 0;
   ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
   h.run(300);
@@ -170,12 +171,13 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   from = tipDrawn(h, view);
   begun = show.fade.begun;
   p.buttons |= BTN_SECONDARY;
-  expect(until(h, () => ents.act[e] === ACT_RELOAD, 2)).toBe(true);
+  let cutTicks = 0;
+  expect(until(h, () => (ents.act[e] === ACT_SWING ? ((cutTicks = ents.actTicks[e]!), false) : ents.act[e] === ACT_RELOAD), 2)).toBe(true);
   p.buttons &= ~BTN_SECONDARY;
   most = mostStep(h, view, FADE_TICKS + 3);
   to = tipDrawn(h, view);
   far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
-  expect([ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([LEFT, true, true, true]);
+  expect([cutTicks + 1, ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([cut.timing.join!, LEFT, true, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
   // A cut to the right, and the sword let go from there: the Rex's head comes round to its own idle over the fade.
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
