@@ -1,0 +1,135 @@
+{
+  "asset": "core/sfx/police",
+  "about": "Patrol cars: the siren on wail and on yelp, and the horn. Their engine is the muscle car's and the rest the shared car's.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "siren": {
+      "kind": "impact",
+      "range": 600,
+      "level": -8,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an emergency siren wailing",
+      "prompts": [
+        {
+          "id": "v66000",
+          "models": [
+            "moss"
+          ],
+          "seed": 66000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electronic emergency siren wails, rising and falling slowly and evenly, a steady siren with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v66020",
+          "models": [
+            "moss"
+          ],
+          "seed": 66020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A patrol car's siren held on wail, a long rise and fall repeating at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v66040",
+          "models": [
+            "moss"
+          ],
+          "seed": 66040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A loud emergency vehicle siren sweeping slowly up and down over and over, a steady wail with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "siren/yelp": {
+      "kind": "impact",
+      "range": 600,
+      "level": -8,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an emergency siren yelping",
+      "prompts": [
+        {
+          "id": "v66100",
+          "models": [
+            "moss"
+          ],
+          "seed": 66100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An electronic emergency siren on yelp, a fast rising and falling whoop repeating quickly and evenly, a steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v66120",
+          "models": [
+            "moss"
+          ],
+          "seed": 66120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A patrol car's siren switched to yelp, a rapid sweeping warble at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v66140",
+          "models": [
+            "moss"
+          ],
+          "seed": 66140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A loud fast emergency siren warble going up and down quickly over and over, a steady yelp with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "horn": {
+      "kind": "impact",
+      "range": 250,
+      "level": -9,
+      "vary": 0.03,
+      "want": "a patrol car's air horn",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v66200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A patrol car's loud electronic air horn blasts, four separate blasts, short and long, with two seconds of silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, an emergency vehicle air horn blast",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v66220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "An emergency vehicle's deep air horn, a short blast, a long blast, a double blast and another, each alone with pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+          "seconds_stable": 3
+        }
+      ]
+    }
+  }
+}

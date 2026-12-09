@@ -117,7 +117,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, EVENT_HORN, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -2873,6 +2873,9 @@ export class ClientSession {
       return;
     } else if (kind === EVENT_HAND_PICK) {
       ev.id = r.u16() * 65536 + r.u8();
+    } else if (kind === EVENT_HORN) {
+      // A vehicle near sounded its horn: `id` is its handle (client/core/sound/vehicles.ts).
+      ev.id = r.u32();
     } else if (kind === EVENT_CLASH) {
       ev.x = r.f32();
       ev.y = r.f32();

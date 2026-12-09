@@ -671,6 +671,8 @@ export const VEHICLE_DOOR = 8;
 export const VEHICLE_PACK = 9;
 /** Set the board kit in a slot down at the session's feet and ride it, followed by the slot (u8) and the yaw (u16). */
 export const VEHICLE_RIDE = 10;
+/** Sound the horn of the car or boat the session drives, followed by its handle: others near are told by EVENT_HORN. */
+export const VEHICLE_HORN = 11;
 
 /** The only boxes a slot command can address. No ids travel. */
 export const BOX_SELF = 0;
@@ -1021,6 +1023,10 @@ export const EVENT_CLASH = eventKind();
  */
 export const EVENT_CRESCENT = eventKind();
 export const EVENT_GUARD = eventKind();
+/** HORN, to sessions within HORN_HEARD of a vehicle but its driver's (VEHICLE_HORN): the vehicle's handle u32. */
+export const EVENT_HORN = eventKind();
+/** Metres from a vehicle within which its horn is told. */
+export const HORN_HEARD = 400;
 export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */

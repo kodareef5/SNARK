@@ -1,0 +1,238 @@
+{
+  "asset": "core/sfx/heavylift",
+  "about": "The tandem-rotor carrier: two big rotors and a turbine by power, starting, stopping and passing over. Its wash and cabin are the helicopter's.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 150,
+      "level": -16,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a heavy tandem-rotor lifter, idling on the ground",
+      "prompts": [
+        {
+          "id": "v72000",
+          "models": [
+            "moss"
+          ],
+          "seed": 72000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy tandem-rotor lifter idles on the ground, two big rotors turning slowly with a deep heavy whump and a turbine whine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72020",
+          "models": [
+            "moss"
+          ],
+          "seed": 72020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady deep heavy whump of two slow big rotors with no change, from a heavy tandem-rotor lifter idling on the ground. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 300,
+      "level": -14,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a heavy tandem-rotor lifter, hovering",
+      "prompts": [
+        {
+          "id": "v72100",
+          "models": [
+            "moss"
+          ],
+          "seed": 72100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy tandem-rotor lifter hovers, two big rotors beating a deep doubled thudding chop over a turbine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72120",
+          "models": [
+            "moss"
+          ],
+          "seed": 72120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady deep doubled thudding rotor chop with no change, from a heavy tandem-rotor lifter hovering low. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 400,
+      "level": -12,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a heavy tandem-rotor lifter, climbing",
+      "prompts": [
+        {
+          "id": "v72200",
+          "models": [
+            "moss"
+          ],
+          "seed": 72200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy tandem-rotor lifter climbs with a load, a hard heavy doubled rotor beat and a straining turbine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72220",
+          "models": [
+            "moss"
+          ],
+          "seed": 72220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady hard heavy doubled rotor beat with no change, from a heavy tandem-rotor lifter climbing loaded. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 500,
+      "level": -10,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a heavy tandem-rotor lifter, at full power",
+      "prompts": [
+        {
+          "id": "v72300",
+          "models": [
+            "moss"
+          ],
+          "seed": 72300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy tandem-rotor lifter flies at full power, a thunderous rotor beat and a loud turbine roar, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72320",
+          "models": [
+            "moss"
+          ],
+          "seed": 72320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady thunderous rotor beat and turbine roar with no change, from a heavy tandem-rotor lifter at full power. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 150,
+      "level": -14,
+      "vary": 0.0,
+      "want": "a heavy lifter starting up",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v72400",
+          "models": [
+            "moss"
+          ],
+          "seed": 72400,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "A heavy tandem-rotor aircraft starts up: a big turbine winds up with a rising whine and two huge rotors begin to turn, their whumps getting faster, one start. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72420",
+          "models": [
+            "moss"
+          ],
+          "seed": 72420,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "Two big rotors start turning slowly and speed up, a turbine whine rising under them, one start up. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "whole": true
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 150,
+      "level": -14,
+      "vary": 0.0,
+      "want": "a heavy lifter shutting down",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v72500",
+          "models": [
+            "moss"
+          ],
+          "seed": 72500,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "A heavy tandem-rotor aircraft shuts down: the turbine whine falls away and two huge rotors slow, their whumps getting slower until they stop, one shutdown. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72520",
+          "models": [
+            "moss"
+          ],
+          "seed": 72520,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "Two big rotors wind down slowly, the turbine falling quiet, one shutdown. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "whole": true
+    },
+    "flyby": {
+      "kind": "impact",
+      "range": 600,
+      "level": -10,
+      "vary": 0.0,
+      "want": "a heavy lifter passing low overhead",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v72600",
+          "models": [
+            "moss"
+          ],
+          "seed": 72600,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "A heavy tandem-rotor aircraft flies low overhead and away: a deep doubled rotor beat grows loud, passes over with a Doppler sweep and fades, one pass. Recorded outdoors from the ground, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v72620",
+          "models": [
+            "moss"
+          ],
+          "seed": 72620,
+          "takes": 3,
+          "takes_moss-pt": 3,
+          "seconds": 12,
+          "text": "A big two-rotor lifter roars past low overhead, the heavy rotor thudding swelling and falling away, one pass. Recorded from the ground, dry, no music, no voices, quiet background."
+        }
+      ],
+      "whole": true
+    }
+  }
+}

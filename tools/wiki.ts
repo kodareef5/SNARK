@@ -102,8 +102,8 @@ export async function buildWiki(dist = join(ROOT, "client/dist"), maps = join(RO
       entries.map((e) => {
         const def = CORE_CONTENT.find((d) => d.id === e.id);
         const own = e.kind === "vehicles" ? vehicleFamilies(e.id, def && "aliases" in def ? (def.aliases ?? []) : []) : [];
-        // A vehicle of no family of its own sounds as the shared car does.
-        const families = e.kind === "vehicles" && own.length === 0 ? ["core:vehicle"] : own;
+        // A vehicle of no family with sounds of its own sounds as the shared car does.
+        const families = e.kind === "vehicles" && !sounds.some((s) => own.includes(s.owner)) ? [...own, "core:vehicle"] : own;
         const name = e.id.slice(e.id.indexOf(":") + 1);
         const ours = (s: Sound): boolean => e.owners.includes(s.owner) || families.includes(s.owner) || s.id.endsWith(`/${name}`) || s.id.includes(`/${name}/`);
         return [e.id, sounds.filter((s) => s.game && ours(s)).map((s) => s.id)] as const;

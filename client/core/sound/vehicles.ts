@@ -1,16 +1,18 @@
 // Vehicles as they are heard, from the state each snapshot carries: the engine's four layers faded across by rotor or
 // engine speed, its start and stop, a rotor's downwash over ground or water and its cabin for whoever is inside, and the
-// water at a hull. Each is asked of the vehicle's own id, which falls back to its family (core:helicopter, core:boat, by
-// vehicleFamilies) before the shared car's, so a livery is heard as its vehicle is. Each loop is wanted only within its
-// own range (Sounds.loop).
+// water at a hull; a patrol car's siren by its lights, a beeper backing up, hard landings, a plane's gear and touchdown,
+// and a fast pass. The horn comes as told (EVENT_HORN), and the driven car's brakes and gears from its prediction. Each is
+// asked of the vehicle's own id, which falls back to its family (core:helicopter, core:boat, by vehicleFamilies) before
+// the shared car's, so a livery is heard as its vehicle is. Each loop is wanted only within its own range (Sounds.loop).
 
 import type { RoadImpact } from "../../../shared/net/car-crash.ts";
 import { GLASS_CRASH, HEAVY_CRASH } from "../../../shared/sim/car-crash.ts";
 import { CUE_DEAD } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { TICK_RATE } from "../../../shared/coords.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
 import { BAIL, FLIP, GRAB, GRIND, OLLIE, PUSH, REVERT, ROLL, SLIDE, SPECIAL } from "../../../shared/sim/skate-state.ts";
-import { isBoatVehicle, isJetVehicle, isRotorVehicle, thrustersOf } from "../../../shared/sim/vehicle.ts";
+import { hasHorn, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, thrustersOf } from "../../../shared/sim/vehicle.ts";
 import { vehicleWouldRun } from "../../../shared/sim/vehicle-presentation.ts";
 import { DEFAULT_DRIVETRAIN } from "../../../shared/sim/vehicle-drivetrain.ts";
 import { missingDoor } from "../../../shared/sim/vehicle-panels.ts";
@@ -21,6 +23,21 @@ import type { Hear } from "./bodies.ts";
 
 /** Plays a loop while `on`, keyed by `id`, at (x, y, z), or at the ear where `flat`. `fadeMs` is how long it takes to come up and go, where not the loops' own. */
 export type Place = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs?: number) => void;
+
+/** The car the player drives as its prediction has it (hud/vehicle.ts VehicleTelemetry): its brakes, gears and springs. */
+export interface DriveView {
+  readonly active: boolean;
+  readonly id: number;
+  /** Metres a second over the ground, and upward. */
+  readonly speed: number;
+  readonly vertical: number;
+  /** 0 to 1, the service brake or the handbrake. */
+  readonly brake: number;
+  readonly handbrake: boolean;
+  /** -1 reverse, 0 neutral, then the forward gears. */
+  readonly gear: number;
+  readonly grounded: boolean;
+}
 
 const LAYERS = ["idle", "low", "mid", "high"].map((r) => cueKey(`engine/${r}`));
 /** The engine's speed, as a share of its full speed, at which each layer is loudest, and how far either side it fades out. */
@@ -42,6 +59,29 @@ const TYRE_SKID = ROADS.map(road => cueKey(`tire/skid/${road}`));
 const K_SLAM = cueKey("vehicle/slam");
 const K_BOOST = cueKey("vehicle/thruster/boost");
 const K_BURST = cueKey("vehicle/thruster/burst");
+const K_HORN = cueKey("vehicle/horn"), K_SIREN = cueKey("vehicle/siren"), K_YELP = cueKey("vehicle/siren/yelp");
+const K_BRAKE = cueKey("vehicle/brake"), K_HANDBRAKE = cueKey("vehicle/handbrake"), K_SHIFT = cueKey("shift");
+const K_REVERSE = cueKey("vehicle/reverse"), K_THUMP = cueKey("vehicle/suspension");
+const K_GEAR = cueKey("vehicle/gear"), K_TOUCHDOWN = cueKey("vehicle/touchdown"), K_FLYBY = cueKey("vehicle/flyby");
+/** A patrol vehicle's lights (PATROL_LIGHT_MODES) at which its siren wails, and at which it yelps. */
+const RESPONSE = 2, PURSUIT = 3;
+/** Milliseconds a siren takes to come up or go, so a change of mode is heard at once. */
+const SIREN_FADE = 250;
+/** Metres a second a car backs up at, at least, for its beeper. */
+const REVERSING = 0.3;
+/** The brakes squeal when pressed this far down at this speed or more, in metres a second. */
+const BRAKE_HARD = 0.5;
+const SQUEAL_SPEED = 6;
+/** A landing this fast, in metres a second down, thumps the springs; one this fast or faster is the loudest. */
+const HARD_LANDING = 4;
+const HARDEST_LANDING = 14;
+/** A plane's wheels meeting the ground this fast along it, or this fast down, are a touchdown. */
+const TOUCHDOWN_SPEED = 12;
+const TOUCHDOWN_FALL = 3;
+/** A plane or a rotorcraft at this speed or more is heard passing as it closes within FLYBY_NEAR, and again once it has been twice as far. */
+const FLYBY_JET = 45;
+const FLYBY_ROTOR = 25;
+const FLYBY_NEAR = 120;
 /** Downwash is heard from this height over what is under the rotor down to it, from this share of rotor speed. */
 const WASH_HEIGHT = 15;
 const WASH_SPIN = 0.6;
@@ -54,7 +94,10 @@ const REACH = 400;
 const NEAR = 40;
 /** Inside, the engine is heard through the cabin and the outside layers this much quieter. */
 const INSIDE = 0.35;
-/** Loop ids from here: eight for each entity. */
+/**
+ * Loop ids from here: eight for each entity. 0 to 3 are the engine's layers; 4 a cabin, or a car's beeper; 5 and 6 the
+ * wheels, a rotor's wash or a hull; 7 a thruster car's boost, or a patrol car's siren.
+ */
 export const VEHICLE_LOOPS = 1_000_000;
 const ROTOR = 1;
 const BOAT = 2;
@@ -68,6 +111,31 @@ const skateLand = cueKey("vehicle/land"), skatePush = cueKey("vehicle/push"), sk
 const skateGrind = cueKey("vehicle/grind"), skateCrash = cueKey("vehicle/crash/light");
 const skateFlip = cueKey("vehicle/flip"), skateCatch = cueKey("vehicle/catch"), skateRevert = cueKey("vehicle/revert");
 const skateGrindLoop = cueKey("vehicle/grind/loop"), skateSlideLoop = cueKey("vehicle/slide/loop");
+
+/** What is kept of a vehicle's motion between frames, for its landings, its gear and its passes. */
+interface Motion {
+  x: number;
+  y: number;
+  z: number;
+  tick: number;
+  /** Metres a second along its way, and down at the most since it left the ground. */
+  speed: number;
+  fall: number;
+  /** Metres from the ear, this frame and the last. */
+  d: number;
+  was: number;
+  grounded: boolean;
+  gear: number;
+  /** This frame: it came down, how fast it was falling, and its gear changed. */
+  landed: boolean;
+  landing: number;
+  geared: boolean;
+  /** A pass may be heard: it has been far enough off since the last. */
+  armed: boolean;
+}
+
+/** A hard landing's level, by how fast it came down. */
+const thumpLevel = (fall: number): number => Math.min(1, 0.35 + 0.65 * (fall - HARD_LANDING) / (HARDEST_LANDING - HARD_LANDING));
 
 /** The level of each engine layer at engine speed `share` (0 at rest, 1 at full). */
 export function engineLayers(share: number, out: number[] = [0, 0, 0, 0]): number[] {
@@ -95,6 +163,13 @@ export class VehicleSounds {
   /** By content index, 1 for a car with thrusters; by entity, the burst tick last heard, so a burst is heard once. */
   private readonly thrusters: Uint8Array;
   private readonly burst = new Map<number, number>();
+  /** By content index, 1 for a vehicle with a horn, 2 for one with a horn and a patrol car's lights. */
+  private readonly horn: Uint8Array;
+  /** Vehicles whose horn sounded since the last frame, by entity. */
+  private readonly honks = new Set<number>();
+  private readonly motion = new Map<number, Motion>();
+  /** The driven car as its prediction had it last frame. */
+  private readonly driven = { id: -1, brake: 0, handbrake: false, gear: 0, grounded: true, fall: 0 };
 
   constructor(reg: Registry, ownerOf: (id: string) => number) {
     this.reg = reg;
@@ -104,6 +179,7 @@ export class VehicleSounds {
     this.full = new Float32Array(n);
     this.driver = new Uint8Array(n);
     this.thrusters = new Uint8Array(n);
+    this.horn = new Uint8Array(n);
     for (let kind = 0; kind < n; kind++) {
       const v = reg.vehicle[kind];
       if (!v) continue;
@@ -112,7 +188,13 @@ export class VehicleSounds {
       this.full[kind] = isRotorVehicle(v) ? v.spec.rotorRpm : isBoatVehicle(v) ? v.spec.maxRpm : isJetVehicle(v) ? JET_FULL : (v.spec.drivetrain ?? DEFAULT_DRIVETRAIN).redlineRpm;
       this.driver[kind] = v.seats.findIndex((s) => s.driver) + 1;
       this.thrusters[kind] = thrustersOf(v) ? 1 : 0;
+      this.horn[kind] = hasHorn(v) ? (isWheelVehicle(v) && v.emergencyLights?.length ? 2 : 1) : 0;
     }
+  }
+
+  /** The horn of vehicle `entity` sounded: it is heard where the vehicle is drawn, this frame. */
+  honk(entity: number): void {
+    this.honks.add(entity);
   }
 
   crash(hit: RoadImpact, hear: Hear): void {
@@ -122,8 +204,11 @@ export class VehicleSounds {
     if (hit.speed >= GLASS_CRASH) hear(owner, K_GLASS, -1, hit.x, hit.y, hit.z, 0, .8, false);
   }
 
-  /** `inside` is the entity the ear sits in, or -1. `want` is told of what may be heard soon, and how far off it is. */
-  update(remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, inside: number, hear: Hear, place: Place, want: (owner: number, key: number, metres: number) => void): void {
+  /**
+   * `inside` is the entity the ear sits in, or -1. `want` is told of what may be heard soon, and how far off it is.
+   * `drive` is the car the player drives, as predicted.
+   */
+  update(remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, inside: number, hear: Hear, place: Place, want: (owner: number, key: number, metres: number) => void, drive: DriveView | null = null): void {
     this.seen.clear();
     this.taken.clear();
     for (let i = 0; i < remote.count; i++) if (remote.seat[i]! > 0) this.taken.add((remote.seat[i]! - 1) * 256 + remote.seatSlot[i]!);
@@ -161,7 +246,8 @@ export class VehicleSounds {
         this.skating.set(id, { move, phase, ground, flipped }); this.seen.add(id);
         continue;
       }
-      const def = this.reg.vehicle[kind]!;
+      const def = this.reg.vehicle[kind]!, flat = id === inside;
+      if (this.honks.has(id)) hear(owner, K_HORN, id, x, y, z, 1, 1, flat);
       if (d < NEAR) {
         want(owner, K_START, d);
         want(owner, K_STOP, d);
@@ -169,6 +255,7 @@ export class VehicleSounds {
           want(owner, K_OPEN, d);
           want(owner, K_CLOSE, d);
         }
+        if (this.horn[kind]) want(owner, K_HORN, d);
       }
       this.seen.add(id);
       // A car has no switch: its engine runs while it has fuel and its driver's seat is taken.
@@ -189,6 +276,7 @@ export class VehicleSounds {
         was.on = on;
         was.doors = doors;
       } else this.running.set(id, { gen, on, doors });
+      const m = this.moved(id, remote.tick, x, y, z, d, remote.vehicleGrounded[i] !== 0, remote.vehicleGear[i]!);
       const heard = share > 0.01;
       const layers = engineLayers(share, this.levels);
       for (let l = 0; l < 4; l++) place(base + l, owner, LAYERS[l]!, x, y + (rotor ? 2 : 0), z, layers[l]! * (rotor && id === inside ? INSIDE : 1), heard && layers[l]! > 0.01, false);
@@ -198,10 +286,21 @@ export class VehicleSounds {
         if (speed > .8) {
           place(base + 5, owner, TYRE_ROLL[road] ?? TYRE_ROLL[0]!, x, y, z, Math.min(.8, speed / 30) * (1 - skid * .5), true, false);
           if (skid > 0) place(base + 6, owner, TYRE_SKID[road] ?? TYRE_SKID[0]!, x, y, z, skid, true, false);
-          if (d < NEAR) { want(owner, K_CRASH, d); want(owner, K_HEAVY, d); want(owner, K_GLASS, d); }
+          if (d < NEAR) { want(owner, K_CRASH, d); want(owner, K_HEAVY, d); want(owner, K_GLASS, d); want(owner, K_THUMP, d); }
         }
       }
+      if (car) {
+        // The siren rides on a patrol car's lights while it runs: Response wails and Pursuit yelps.
+        const mode = remote.vehicleLightMode[i]!;
+        if (this.horn[kind] === 2) place(base + 7, owner, mode === PURSUIT ? K_YELP : K_SIREN, x, y + 1, z, 1, on && mode >= RESPONSE, flat, SIREN_FADE);
+        const own = drive?.active && drive.id === id ? drive : null;
+        const backing = (own ? own.gear : remote.vehicleGear[i]!) < 0 && (own ? own.speed : remote.tyreSpeed[i]!) > REVERSING;
+        place(base + 4, owner, K_REVERSE, x, y, z, 1, on && backing, flat);
+        if (own) this.drove(own, owner, id, x, y, z, hear, want);
+        else if (m.landed && m.landing >= HARD_LANDING) hear(owner, K_THUMP, id, x, y, z, 0, thumpLevel(m.landing), flat);
+      }
       const ground = hf.heightAt(x, z), water = hf.waterTop(x, y, z), wet = water > ground;
+      if (this.how[kind] === JET || rotor) this.flew(this.how[kind] === JET, m, owner, id, x, y, z, d, flat, hear, want);
       if (this.how[kind] === JET) place(base + 4, owner, K_CABIN, 0, 0, 0, Math.max(0.2, Math.min(1, share)), heard && id === inside, true);
       else if (rotor) {
         place(base + 4, owner, K_CABIN, 0, 0, 0, Math.max(0.2, Math.min(1, share)), heard && id === inside, true);
@@ -227,5 +326,65 @@ export class VehicleSounds {
     for (const id of this.skating.keys()) if (!this.seen.has(id)) this.skating.delete(id);
     for (const id of this.running.keys()) if (!this.seen.has(id)) this.running.delete(id);
     for (const id of this.burst.keys()) if (!this.seen.has(id)) this.burst.delete(id);
+    for (const id of this.motion.keys()) if (!this.seen.has(id)) this.motion.delete(id);
+    this.honks.clear();
+    if (!drive?.active) this.driven.id = -1;
+  }
+
+  /** Vehicle `id`'s motion, moved on to this frame: its speed from the ticks between, and whether it came down or changed gear. */
+  private moved(id: number, tick: number, x: number, y: number, z: number, d: number, grounded: boolean, gear: number): Motion {
+    let m = this.motion.get(id);
+    if (!m) {
+      m = { x, y, z, tick, speed: 0, fall: 0, d, was: d, grounded, gear, landed: false, landing: 0, geared: false, armed: d > FLYBY_NEAR };
+      this.motion.set(id, m);
+      return m;
+    }
+    const dt = (tick - m.tick) / TICK_RATE;
+    if (dt > 0) {
+      m.speed = Math.hypot(x - m.x, y - m.y, z - m.z) / dt;
+      if (!grounded) m.fall = Math.max(m.fall, (m.y - y) / dt);
+    }
+    m.landed = grounded && !m.grounded;
+    m.landing = m.fall;
+    m.geared = gear !== m.gear;
+    if (grounded) m.fall = 0;
+    m.x = x; m.y = y; m.z = z; m.tick = tick; m.was = m.d; m.d = d; m.grounded = grounded; m.gear = gear;
+    return m;
+  }
+
+  /** A plane's gear going down or up and its wheels meeting the ground, and a plane or a rotorcraft passing fast and close. */
+  private flew(jet: boolean, m: Motion, owner: number, id: number, x: number, y: number, z: number, d: number, flat: boolean, hear: Hear, want: (owner: number, key: number, metres: number) => void): void {
+    if (jet) {
+      want(owner, K_GEAR, d);
+      want(owner, K_TOUCHDOWN, d);
+      if (m.geared) hear(owner, K_GEAR, id, x, y, z, 0, 1, flat);
+      if (m.landed && (m.speed >= TOUCHDOWN_SPEED || m.landing >= TOUCHDOWN_FALL)) hear(owner, K_TOUCHDOWN, id, x, y, z, 0, Math.min(1, 0.5 + m.speed / 80), flat);
+    }
+    const fast = m.speed >= (jet ? FLYBY_JET : FLYBY_ROTOR);
+    if (fast && !flat) want(owner, K_FLYBY, d);
+    if (d > 2 * FLYBY_NEAR) m.armed = true;
+    else if (m.armed && fast && !flat && !m.grounded && d < FLYBY_NEAR && d < m.was) {
+      m.armed = false;
+      hear(owner, K_FLYBY, id, x, y, z, 0, 1, false);
+    }
+  }
+
+  /** The driven car's handbrake pulled, its brakes pressed hard at speed, a gear changed and a hard landing, all at the ear. */
+  private drove(own: DriveView, owner: number, id: number, x: number, y: number, z: number, hear: Hear, want: (owner: number, key: number, metres: number) => void): void {
+    const was = this.driven;
+    for (const key of [K_BRAKE, K_HANDBRAKE, K_SHIFT, K_THUMP]) want(owner, key, 0);
+    if (was.id === id) {
+      if (own.handbrake && !was.handbrake) hear(owner, K_HANDBRAKE, id, x, y, z, 0, 1, true);
+      const pressed = own.handbrake ? 0 : own.brake;
+      if (pressed >= BRAKE_HARD && was.brake < BRAKE_HARD && own.speed >= SQUEAL_SPEED) hear(owner, K_BRAKE, id, x, y, z, 0, Math.min(1, 0.4 + own.speed / 40), true);
+      if (own.gear !== was.gear && own.gear !== 0 && was.gear !== 0) hear(owner, K_SHIFT, id, x, y, z, 0, 0.8, true);
+      if (own.grounded && !was.grounded && was.fall >= HARD_LANDING) hear(owner, K_THUMP, id, x, y, z, 0, thumpLevel(was.fall), true);
+    }
+    was.id = id;
+    was.brake = own.handbrake ? 0 : own.brake;
+    was.handbrake = own.handbrake;
+    was.gear = own.gear;
+    was.fall = own.grounded ? 0 : Math.max(was.grounded ? 0 : was.fall, -own.vertical);
+    was.grounded = own.grounded;
   }
 }

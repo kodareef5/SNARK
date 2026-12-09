@@ -4,8 +4,8 @@
 
 import { atDoor } from "../../shared/sim/seats.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { CMD_OPEN, CMD_ORDER, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
-import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
+import { CMD_OPEN, CMD_ORDER, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_HORN, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
+import { hasHorn, isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { orderMove } from "./courses.ts";
 import { BUILD_FIRST_KEYS, BUILD_KEYS, HAMMER_KEYS } from "./editor-keys.ts";
 import { GLASS_KEYS } from "./glass.ts";
@@ -40,6 +40,22 @@ const INTERFACE: KeyRow = {
     if (!c.ui.key(code, down, repeat, c.session)) return undefined;
     // A screen that captures the keyboard releases the body's keys and a push-to-talk microphone.
     if (c.ui.captureKeyboard) c.blur();
+    return true;
+  },
+};
+
+// At the wheel of a car or a boat in play H is its horn, ahead of the inspect HUD: the driver hears it at once, and
+// everyone near is told (EVENT_HORN).
+const HORN: KeyRow = {
+  name: "horn",
+  keys: ["KeyH"],
+  when: (c) => c.session.driving >= 0 && c.ui.wantsPointerLock && !c.ui.captureKeyboard && hasHorn(c.reg.vehicle[c.session.bodyKind]),
+  press(c, _code, down, repeat) {
+    const r = c.remote, i = r.id.subarray(0, r.count).indexOf(c.session.driving);
+    if (down && !repeat && i >= 0) {
+      c.session.command(CMD_VEHICLE, (w) => { w.u8(VEHICLE_HORN); w.u32(makeHandle(c.session.driving, r.gen[i]!)); });
+      c.sounds?.vehicles.honk(c.session.driving);
+    }
     return true;
   },
 };
@@ -297,6 +313,7 @@ export const KEY_ROWS: readonly KeyRow[] = [
   DEBUG,
   ...PLACEMENT_KEYS,
   ...BUILD_FIRST_KEYS,
+  HORN,
   INTERFACE,
   INSPECT_ZOOM,
   TYPING,
