@@ -81,12 +81,12 @@ def finish(item, log, accept=True):
     """Measure, hear the words, judge, pick and accept one item's takes."""
     brief = generate.load_brief(item["brief"])
     work = generate.work_dir(brief)
-    steps = [[PY, "-W", "ignore", str(HERE / "review.py"), item["brief"], "--out", str(work / "review")]]
+    steps = [[PY, "-W", "ignore", str(HERE / "review.py"), item["brief"], "--out", str(work / "review"), *slots_args(item)]]
     if "voice" in item["models"] and any(s.get("words") or s.get("trim") for s in brief["slots"].values()):
         steps.append(LOCK + [PY, "-W", "ignore", str(HERE / "transcribe.py"), item["brief"], "--cuda"])
     steps.append([PY, "-W", "ignore", str(HERE / "judge.py"), item["brief"], *slots_args(item)])
     picks = work / "picks.json"
-    steps.append([PY, "-W", "ignore", str(HERE / "pick.py"), item["brief"], "--prefix", item.get("prefix", ""), "--out", str(picks)])
+    steps.append([PY, "-W", "ignore", str(HERE / "pick.py"), item["brief"], "--prefix", item.get("prefix", ""), "--out", str(picks), *slots_args(item)])
     if accept:
         steps.append([PY, "-W", "ignore", str(HERE / "accept.py"), item["brief"], str(picks)] + (["--replace"] if item.get("replace") else []))
     for cmd in steps:
