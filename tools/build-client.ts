@@ -203,6 +203,13 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     // The lab goes beside the files it plays: assets/music/listen.html on the dev server.
     cpSync(music, join(dist, "assets/music"), { recursive: true, filter: (f) => statSync(f).isDirectory() || (/\.(opus|json|js|html)$/.test(f) && !f.slice(music.length).includes(`${sep}sound${sep}`)) });
   }
+  // The radio as it is played: its stations, and its songs and jingles whole as Opus with songs.json listing them.
+  const radio = join(root, "assets/source/core/radio");
+  if (existsSync(join(radio, "stations.json"))) {
+    mkdirSync(join(dist, "assets/radio"), { recursive: true });
+    cpSync(join(radio, "stations.json"), join(dist, "assets/radio/stations.json"));
+    if (ART && existsSync(join(radio, "songs/songs.json"))) cpSync(join(radio, "songs"), join(dist, "assets/radio/songs"), { recursive: true, filter: (f) => statSync(f).isDirectory() || /\.(opus|json)$/.test(f) });
+  }
   const starter = copyStarterMedia(join(root, "assets/source/core/screens"), dist);
   console.log(`screens      ${starter ? `${starter} default items in media/` : "no default screen media: the art is not installed (bun run media art core-screens)"}`);
   const { registry, errors } = compileContent(CORE_CONTENT);

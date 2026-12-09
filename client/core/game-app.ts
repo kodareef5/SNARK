@@ -96,6 +96,7 @@ import type { SoundSink } from "./sound/packet.ts";
 import type { Sounds } from "./sound/sounds.ts";
 import type { SoundDecoder } from "./sound/library.ts";
 import type { MusicTrack } from "./sound/music.ts";
+import type { RadioData } from "./sound/radio.ts";
 import { SkyClock } from "./sky.ts";
 import type { SoundCode } from "./sound-late.ts";
 import { SplitPort } from "./sound/split.ts";
@@ -578,6 +579,15 @@ export class GameApp {
   soundDecoder: SoundDecoder | null = null;
   /** The music tracks the build lists (assets/music/music.json), once fetched; null for none. */
   musicTracks: readonly MusicTrack[] | null = null;
+  /** The radio's stations and the songs and jingles the build has (assets/radio/), once fetched; null for no radio. */
+  radioData: RadioData | null = null;
+  radioSongs: readonly { id: string; seconds: number }[] = [];
+  /** The radio's files came: stations.json, and songs.json's tracks (none where it is missing). */
+  radioArrived(data: RadioData | null, songs: readonly { id: string; seconds: number }[]): void {
+    if (!data || !Array.isArray(data.stations)) return;
+    this.radioData = data;
+    this.radioSongs = songs;
+  }
   /** The page's side of the screens' video (client/shell/screen-video.ts), set on a map with an orb, and the player made with it. */
   screenHost: VideoHost | null = null;
   private screenPlayer: ScreenPlayer | null = null;
@@ -586,7 +596,7 @@ export class GameApp {
   /** The page's side of the prints on garments (client/shell/picture-array.ts), set before the first frame. */
   printHost: PrintHost | null = null;
   /** The volumes the sounds play at, as the settings have them this frame. */
-  private readonly volumes = { master: 0, effects: 0, ambience: 0, music: 0, interface: 0 };
+  private readonly volumes = { master: 0, effects: 0, ambience: 0, music: 0, interface: 0, radio: 0 };
   /** Tames already heard of the session's queue, which the naming prompt empties. */
   private tamedHeard = 0;
   talking = false;
@@ -1434,10 +1444,11 @@ export class GameApp {
   private hear(f: AppFrame): void {
     const vol = this.ui.settings, scene = f.scene;
     if (this.sounds && this.musicTracks && !this.sounds.music) this.sounds.setMusic(this.musicTracks);
+    if (this.sounds && this.radioData && !this.sounds.radio) this.sounds.setRadio(this.radioData, this.radioSongs);
     if (this.sounds) this.sounds.assetsIdle = scene.assets.residency.flying === 0 && scene.assets.residency.waiting === 0;
     if (!this.sound || !this.sounds) return;
     const set = this.volumes;
-    set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume;
+    set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume; set.radio = vol.radioVolume;
     const view = GameApp.late!.soundView(this.session, this.sky);
     view.drive = f.dash;
     this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, view, scene.characters.fallen);

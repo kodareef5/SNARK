@@ -2,14 +2,15 @@
 // move and stop, and where the ear is. client/sound carries it out with the browser's own audio and decides nothing.
 
 import type { MusicPlan } from "./music.ts";
+import type { RadioPlan } from "./radio.ts";
 
 /**
  * Numbers per voice in `starts`: voice, buffer, delay in seconds, playback rate, gain, x, y, z, low-pass in Hz, bus, and
  * flags (mixer.ts: FLAT, not placed; LOOP, plays until stopped).
  */
 export const START_FIELDS = 11;
-/** The buses a voice goes through, each with its own volume: effects, ambience, music, the interface. */
-export const BUSES = 4;
+/** The buses a voice goes through, each with its own volume: effects, ambience, music, the interface, the radio. */
+export const BUSES = 5;
 /** Numbers per voice in `moves`: voice, gain, x, y, z, low-pass in Hz. */
 export const MOVE_FIELDS = 6;
 
@@ -46,15 +47,17 @@ export class SoundPacket {
   /** Gain over everything. A device starts silent, and so does this, so the first volumes rise from silence. */
   volume = 0;
   /** Gain of each bus, under `volume`. */
-  readonly buses = [0, 0, 0, 0];
+  readonly buses = [0, 0, 0, 0, 0];
   /** Seconds `volume` and each bus took to reach what it is, from its last change (volumeSeconds). */
   volumeSeconds = UNMUTE_SECONDS;
-  readonly busSeconds = [UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS];
+  readonly busSeconds = [UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS];
   /** Whether `volume` or `buses` changed since the last packet, and whether `ear` did. */
   mixed = true;
   turned = true;
   /** The music to play (music.ts): a track and its layers' gains, or null for no music system. */
   music: MusicPlan | null = null;
+  /** The radio to stream (radio.ts), or null for no radio system. */
+  radio: RadioPlan | null = null;
 
   /** The volume over everything and each bus's, `buses` in bus order, with the seconds each takes to reach it. */
   mix(volume: number, buses: readonly number[]): void {

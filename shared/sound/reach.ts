@@ -2,7 +2,8 @@
 // sound is heard when a cue the client fires (status built or fire, shared/sound/cues.ts) finds it first for an owner
 // that asks: any definition, the interface or the world. A creature's own sounds are all heard, since its idles and its
 // cue sheet name them by its clips. Every vehicle is asked the vehicle cues the client fires (client/core/sound/vehicles.ts),
-// falling back through its families to the shared car's, and a skateboard its tricks as well.
+// falling back through its families to the shared car's, and a skateboard its tricks as well. The radio's spoken lines
+// (core:onair) are all heard, since its stations name them by slot (client/core/sound/radio.ts).
 
 import type { Registry } from "../content/registry.ts";
 import { isSkateboard } from "../sim/vehicle.ts";
@@ -37,5 +38,6 @@ export function soundsHeard(ids: readonly string[], reg: Registry): Set<string> 
     else ask(d.id, owners.has(d.id) ? SHARED : NAMED);
     if (d.type === "species" && d.class === "creature") for (const id of have) if (id.startsWith(`${d.id}/sound/`)) out.add(id);
   }
+  for (const id of have) if (id.startsWith("core:onair/sound/")) out.add(id);
   return out;
 }

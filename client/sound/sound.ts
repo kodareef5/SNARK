@@ -10,6 +10,7 @@
 import type { MusicPlan } from "../core/sound/music.ts";
 import { ease } from "../core/sound/ease.ts";
 import { BUSES, HIDE_SECONDS, MOVE_FIELDS, SHOW_SECONDS, START_FIELDS, type SoundPacket, type SoundSink } from "../core/sound/packet.ts";
+import { RadioStream, playOnce } from "./radio-stream.ts";
 
 /** Flags of a start (client/core/sound/mixer.ts). */
 const FLAT = 1;
@@ -33,6 +34,10 @@ export class SoundIo implements SoundSink {
   /** The music: the track streaming, and each of its layers as a media element through a gain into the music bus. */
   private track = "";
   private layers: { el: HTMLAudioElement; source: MediaElementAudioSourceNode; gain: GainNode; at: number }[] = [];
+  /** The stingers asked for so far, and the duck the layers were last set under. */
+  private stings = 0;
+  private duck = 1;
+  private radio: RadioStream | null = null;
   private meter: AnalyserNode | null = null;
   /** The loudest sample `listen` has found leaving the volume, for the self-check: proof that a sound played. */
   peak = 0;
@@ -62,12 +67,13 @@ export class SoundIo implements SoundSink {
     this.bus = new GainNode(ctx, { gain: 0 });
     this.bus.connect(ctx.destination);
     for (let b = 0; b < BUSES; b++) this.buses.push(new GainNode(ctx, { gain: 0 }));
-    // Effects and ambience share the compressor; music and the interface pass round it.
+    // Effects and ambience share the compressor; music, the interface and the radio pass round it.
     this.buses[0]!.connect(squeeze);
     this.buses[1]!.connect(squeeze);
     squeeze.connect(this.bus);
     this.buses[2]!.connect(this.bus);
     this.buses[3]!.connect(this.bus);
+    this.buses[4]!.connect(this.bus);
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => {
         this.synced = false;
@@ -163,6 +169,7 @@ export class SoundIo implements SoundSink {
       for (let b = 0; b < BUSES; b++) ease(this.buses[b]!.gain, p.buses[b]!, p.busSeconds[b]!, now);
     }
     if (p.music) this.music(ctx, p.music, now);
+    if (p.radio) (this.radio ??= new RadioStream(ctx, this.buses[4]!, this.model)).apply(p.radio, now);
     if (p.turned || all) this.turn(ctx.listener, p.ear, now);
     for (const serial of p.stops) {
       const v = this.voices.get(serial);
@@ -204,6 +211,13 @@ export class SoundIo implements SoundSink {
 
   /** Streams the plan's track, all its layers together, and fades each to its gain; a new track crosses the old, which is let go once faded. */
   private music(ctx: AudioContext, plan: MusicPlan, now: number): void {
+    // A stinger plays once over the music, which ducks under it as the plan says.
+    if (plan.stings !== this.stings) {
+      this.stings = plan.stings;
+      if (plan.sting !== "") playOnce(ctx, `assets/music/${plan.sting}/${plan.stingLayer}.opus`, this.buses[2]!, 1);
+    }
+    const ducked = plan.duck !== this.duck;
+    this.duck = plan.duck;
     if (plan.track !== this.track) {
       for (const l of this.layers) {
         l.gain.gain.setTargetAtTime(0, now, plan.fade / 3);
@@ -228,8 +242,8 @@ export class SoundIo implements SoundSink {
     // The silent layers keep the heard one's clock, so a change lands in time; the heard one is never moved.
     const lead = this.layers[plan.gains.indexOf(1)]?.el;
     this.layers.forEach((l, k) => {
-      const g = plan.gains[k] ?? 0;
-      if (g !== l.at) l.gain.gain.setTargetAtTime((l.at = g), now, plan.fade / 3);
+      const g = (plan.gains[k] ?? 0) * plan.duck;
+      if (g !== l.at) l.gain.gain.setTargetAtTime((l.at = g), now, ducked ? 0.1 : plan.fade / 3);
       if (lead && g === 0 && Math.abs(l.el.currentTime - lead.currentTime) > 0.05) l.el.currentTime = lead.currentTime;
     });
   }

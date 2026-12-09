@@ -23,11 +23,12 @@ import { BuildSounds, type Lit } from "./build.ts";
 import { CreatureSounds } from "./creatures.ts";
 import { PeopleSounds, type PeopleView } from "./people.ts";
 import { InlineDecoder, SoundLibrary, type SoundDecoder } from "./library.ts";
-import { FLAT, KIND_NAMES, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
+import { FLAT, KIND_NAMES, KIND_RADIO, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
 import { SoundPacket, type SoundSink } from "./packet.ts";
-import { earAxes, semitones } from "./place.ts";
+import { TOP_HZ, earAxes, semitones } from "./place.ts";
 import { MusicDirector, type MusicState, type MusicTrack } from "./music.ts";
-import type { RadioPlayer } from "./radio.ts";
+import { ONAIR, RadioPlayer, type RadioCatalog, type RadioData, type RadioPlan, type RadioSource, type RadioView } from "./radio.ts";
+import { hourOfDay } from "../../../shared/sim/clock.ts";
 import { paved } from "./ground.ts";
 import { V_HEALTH } from "../../../shared/sim/vitals.ts";
 import { Resolver } from "./resolve.ts";
@@ -84,6 +85,8 @@ export interface Volumes {
   ambience: number;
   music: number;
   interface: number;
+  /** The radio's bus; absent, the music's. */
+  radio?: number;
 }
 
 /** What the producers read of the player each frame (view.ts makes it from the session). Null while there is none. */
@@ -114,6 +117,8 @@ export interface SoundView extends PeopleView {
   fields?: FieldsSeen | null;
   /** What the ambience reads of the map near the ear: the buildings and the pieces of the chunks held (ambience.ts). */
   map?: AmbienceMap | null;
+  /** The clocks and the map, for the radio's schedule (radio.ts). */
+  radio?: RadioView;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
@@ -148,6 +153,12 @@ const FADE_MS = 1500;
 const SPLASH_SOUNDS = ["core:body/sound/splash/", "core:surface/sound/land/water", "core:surface/sound/impact/water", "core:ballistic/sound/impact/water", "core:movement/sound/wade", "core:vehicle/sound/splash"];
 /** What is wanted ahead of time (the start set, the music, what the hand and a near vehicle may make) waits until the asset library has nothing coming, or this long after the first frame. */
 const AHEAD_MS = 5000;
+/** The score's share under a radio played where the listener sits (about -14 dB). */
+const RADIO_DUCK = 0.2;
+/** A caller's turn is heard down a phone line, no brighter than this. */
+const PHONE_HZ = 3400;
+/** Seconds into a line within which it may still start: one tuned in later waits for the next. */
+const LINE_LATE = 0.3;
 
 interface Looping {
   owner: number;
@@ -167,7 +178,7 @@ interface Looping {
 export class Sounds {
   readonly packet = new SoundPacket();
   /** Each bus's volume this frame, in bus order. */
-  private readonly busLevels = [0, 0, 0, 0];
+  private readonly busLevels = [0, 0, 0, 0, 0];
   readonly library: SoundLibrary;
   readonly mixer = new Mixer();
   readonly resolver: Resolver;
@@ -195,6 +206,7 @@ export class Sounds {
   readonly survivor: number;
   private readonly isSurvivor: (kind: number) => boolean;
   private readonly isPerson: (kind: number) => boolean;
+  private readonly isVehicle: (kind: number) => boolean;
   private readonly ear: Ear = { x: 0, y: 0, z: 0 };
   private readonly rng = new Rng(11);
   /** The last two takes of each sound played, so the next is another. */
@@ -297,6 +309,7 @@ export class Sounds {
     const survivor = reg.defs.find((d) => d?.type === "species" && (d as { class?: string }).class === "survivor");
     this.survivor = this.resolver.owner(survivor?.id ?? "core:survivor");
     this.isSurvivor = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "survivor" && reg.defs[kind]?.type === "species";
+    this.isVehicle = (kind) => reg.vehicle[kind] !== undefined && reg.vehicle[kind] !== null;
     this.isPerson = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "civilian" && reg.defs[kind]?.type === "species";
     // Held so that they are never late, with the voice of the player's own sex (pinVoice); the suit's and glider's long loops load when first heard.
     const own = `${this.resolver.owners[this.survivor]}/sound/`;
@@ -358,6 +371,10 @@ export class Sounds {
     buses[1] = volumes.ambience;
     buses[2] = volumes.music;
     buses[3] = volumes.interface;
+    buses[4] = volumes.radio ?? volumes.music;
+    // The radio is heard only while its volume is up, and the score makes way for one played where the listener sits.
+    p.radio = this.radio ? this.hearRadio(view, remote, nowMs, sink.running && volumes.master > 0 && buses[4] > 0) : null;
+    if (p.radio?.inside && p.radio.station !== 0) buses[2] *= RADIO_DUCK;
     p.mix(volumes.master, buses);
     // What was heard since the last frame (the interface hears between frames) is kept until it is played below.
     for (const l of this.loops.values()) l.target = 0;
@@ -465,6 +482,89 @@ export class Sounds {
     this.loops.clear();
     this.pending.length = 0;
     sink.apply(p);
+  }
+
+  /** Starts the radio on the stations of stations.json and the songs and jingles songs.json lists; the lines are core:onair's. */
+  setRadio(data: RadioData, songs: readonly { id: string; seconds: number }[]): void {
+    const lib = this.library;
+    const seconds = new Map(songs.map((s) => [s.id, s.seconds]));
+    const lines = new Map<string, readonly number[] | null>();
+    const catalog: RadioCatalog = {
+      song: (track) => seconds.get(track) ?? 0,
+      line: (slot) => {
+        let takes = lines.get(slot);
+        if (takes === undefined) {
+          const s = lib.index.get(`${ONAIR}/sound/${slot}`);
+          const row = s === undefined ? undefined : lib.sounds[s]!;
+          lines.set(slot, (takes = row && row.takes.length > 0 ? row.takes.map((t) => t.samples / row.rate) : null));
+        }
+        return takes;
+      },
+    };
+    this.radio = new RadioPlayer(data, catalog);
+  }
+
+  private readonly radioSources: RadioSource[] = [];
+  private radioView: RadioView | null = null;
+  private readonly radioHour = (seconds: number): number => (this.radioView ? hourOfDay(seconds * TICK_RATE, this.radioView.dayOffset, this.radioView.scales) : 12);
+  /** The line voice playing, the play of the schedule it is, and whether it is heard at the ear. */
+  private radioSerial = 0;
+  private radioItem = -1;
+  private radioFlat = false;
+
+  /** The radio this frame: the station of the vehicle the listener is in or the radio held, else the nearest playing. */
+  private hearRadio(view: SoundView | null, remote: RemoteSample, nowMs: number, heard: boolean): RadioPlan {
+    const radio = this.radio!;
+    const rv = (this.radioView = view?.radio ?? null);
+    const sources = this.radioSources;
+    let n = 0;
+    if (rv && heard && view) {
+      const tuned = remote.radio;
+      for (let i = 0; i < remote.count; i++) {
+        const station = tuned[i]!;
+        if (station === 0) continue;
+        const id = remote.id[i]!;
+        const s = (sources[n] ??= { station: 0, x: 0, y: 0, z: 0, inside: false, held: false });
+        s.station = station;
+        s.x = remote.x[i]!;
+        s.y = remote.y[i]! + 1;
+        s.z = remote.z[i]!;
+        s.inside = id === view.vehicle || id === view.ownId;
+        s.held = !this.isVehicle(remote.kind[i]!);
+        n++;
+      }
+    }
+    sources.length = n;
+    const s = rv ? rv.tick / TICK_RATE : 0;
+    const key = rv ? rv.dayOffset * 64 + rv.scales.cycle * 8 + rv.scales.day * 2 + rv.scales.night : 0;
+    const plan = radio.update(s, sources, this.ear, rv?.city ?? "", this.radioHour, key);
+    // The lines to come are held before they are due, each up to the take it will play.
+    const lib = this.library;
+    for (const slot of plan.soon) {
+      const sound = lib.index.get(`${ONAIR}/sound/${slot}`);
+      if (sound === undefined) continue;
+      lib.want(sound, 20);
+      if (slot === plan.line && lib.takes(sound) <= plan.take) lib.grow(sound);
+    }
+    const line = plan.line === "" ? undefined : lib.index.get(`${ONAIR}/sound/${plan.line}`);
+    if (this.radioSerial !== 0 && (line === undefined || plan.lineItem !== this.radioItem || plan.flat !== this.radioFlat)) {
+      this.mixer.end(this.radioSerial, this.packet);
+      this.radioSerial = 0;
+    }
+    if (line !== undefined && plan.lineItem !== this.radioItem) {
+      this.radioItem = plan.lineItem;
+      this.radioFlat = plan.flat;
+      if (heard && plan.lineInto < LINE_LATE && lib.takes(line) > plan.take) {
+        const buffer = lib.first[line]! + plan.take;
+        const dull = plan.phone ? PHONE_HZ : plan.flat ? TOP_HZ : plan.low;
+        this.radioSerial = this.mixer.play(this.packet, this.ear, nowMs, line, buffer, lib.seconds[buffer]!, plan.range, KIND_RADIO, 2, -1, plan.wx, plan.wy, plan.wz, 0, plan.level, 1, 0, plan.flat ? FLAT : 0, dull);
+        if (this.radioSerial !== 0) lib.played(line);
+      }
+    } else if (this.radioSerial !== 0) {
+      lib.played(line!);
+      if (!this.mixer.gain(this.radioSerial, plan.level, { x: plan.wx, y: plan.wy, z: plan.wz })) this.radioSerial = 0;
+    }
+    return plan;
   }
 
   /** Starts the music director on the tracks the build lists. */
