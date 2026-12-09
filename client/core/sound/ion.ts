@@ -38,6 +38,8 @@ export class IonHearing implements SoundProducer {
   private readonly humming = new Set<number>();
   private readonly cracked = new Set<number>();
   private readonly kept = new Set<number>();
+  /** The music's stinger for a beam seen coming down within hearing (music.ts), until the sounds take it. */
+  sting = "";
 
   /** `from` holds the strikes as last handed on (ion-part.ts). */
   constructor(from: { readonly shown: IonShown | null }) {
@@ -67,6 +69,7 @@ export class IonHearing implements SoundProducer {
       const delay = Math.min(CRACK_LATEST, meet / SOUND_SPEED) - gone;
       // Told of a fall long past, or one whose sound would have reached the ear already: nothing is heard now.
       if (delay < -CRACK_FRESH) continue;
+      if (gone < CRACK_FRESH && meet < ION_REACH) this.sting = "sting_ion";
       const level = Math.max(0.15, ionLoudness(meet * 0.5));
       const s = meet > 1 ? 1 / meet : 0;
       hear(who, K.crack, -1, ear.x + dx * s, ear.y + (k.y - ear.y) * s, ear.z + dz * s, 0, level, false, Math.max(0, delay));

@@ -186,6 +186,9 @@ export class CreatureSounds {
   hunters = 0;
   chasers = 0;
   apex = false;
+  /** The player's tribe (0 for none) and the body it rides (-1 for none): neither its tames nor its mount is a threat. */
+  team = 0;
+  riding = -1;
   /** By content index, or null for a kind with no sounds. */
   readonly books: (Book | null)[];
   readonly bodies = new Map<number, Heard>();
@@ -221,6 +224,11 @@ export class CreatureSounds {
     const owner = d.family?.base ?? d.id;
     const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY);
     return book.reach > 0 ? book : null;
+  }
+
+  /** Whether body `id` of `kind` stands as tall as an apex, grown as it was last heard: the music marks a kill of one. */
+  big(kind: number, id: number): boolean {
+    return (this.reg.bodyHeight[kind] ?? 0) * (this.bodies.get(id)?.size ?? 1) >= APEX_HEIGHT;
   }
 
   /**
@@ -305,7 +313,8 @@ export class CreatureSounds {
       b.actStart = st.actionStart;
       b.out = st.out;
       b.kind = kind;
-      if (this.reg.temper[kind] === TEMPER_HUNTS && st.speed > 0 && !st.out && d < THREAT_NEAR) {
+      const ours = id === this.riding || (this.team !== 0 && remote.team[i] === this.team);
+      if (this.reg.temper[kind] === TEMPER_HUNTS && st.speed > 0 && !st.out && d < THREAT_NEAR && !ours) {
         this.hunters++;
         // Running and nearer than last frame: it runs at the ear.
         if (st.speed * SPEED_STEP >= (book.anim?.runAt ?? 6) * 0.8 && d < CHASE_NEAR && d < b.lastD) this.chasers++;

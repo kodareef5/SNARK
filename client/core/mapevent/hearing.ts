@@ -30,6 +30,8 @@ export class MapEventHearing implements SoundProducer {
   private readonly ears = new EventEars();
   private readonly events = new Map<number, EventHeard>();
   private last: MapEventsShown | null = null;
+  /** The music's stinger for an event whose notice was heard (music.ts), until the sounds take it. */
+  sting = "";
 
   /** `from` holds the events as last read (mapevent/part.ts). */
   constructor(from: { readonly shown: MapEventsShown | null }) {
@@ -59,7 +61,10 @@ export class MapEventHearing implements SoundProducer {
         was = { owner: owner(row.sound || EVENT_OWNER), live: false, over: false };
         this.events.set(row.id, was);
         // Just told of it: its notice is heard if it was only now called, and nothing it did before is.
-        if (row.state === MAPEVENT_NOTICE && tick - row.called < NOTICE_FRESH * TICK_RATE) hear(was.owner, K.notice, -1, 0, 0, 0, 0, 1, true);
+        if (row.state === MAPEVENT_NOTICE && tick - row.called < NOTICE_FRESH * TICK_RATE) {
+          hear(was.owner, K.notice, -1, 0, 0, 0, 0, 1, true);
+          this.sting = "sting_ufo";
+        }
         if (row.ended > 0 && tick >= row.ended) was.over = true;
       }
       if (was.over) continue;

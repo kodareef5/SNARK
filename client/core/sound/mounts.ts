@@ -30,6 +30,8 @@ export interface MountsHeard {
   readonly firing: number[];
   /** The owner's id each ref is heard as: its structure's kind. */
   ownerOf(ref: number): string;
+  /** Mounts holding on the player this frame, and those of them firing at it (music.ts). */
+  readonly threat?: { readonly aimed: number; readonly firing: number };
 }
 
 export class MountSounds implements SoundProducer {
@@ -49,6 +51,10 @@ export class MountSounds implements SoundProducer {
 
   constructor(from: MountsHeard) {
     this.from = from;
+  }
+
+  get threat(): { readonly aimed: number; readonly firing: number } | undefined {
+    return this.from.threat;
   }
 
   update(ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear, loop: OwnedLoop): void {

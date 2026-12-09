@@ -22,11 +22,14 @@ import { SUIT_AIR, SuitSounds, type SuitBody } from "./suit.ts";
 import { BuildSounds, type Lit } from "./build.ts";
 import { CreatureSounds } from "./creatures.ts";
 import { PeopleSounds, type PeopleView } from "./people.ts";
+import { ArmedThreats } from "./threats.ts";
+import { AMBIENCE_FACTS } from "../../../shared/sound/ambience.ts";
+import { JET_CUIRASS, MODE_SWIM } from "../../../shared/sim/character.ts";
 import { InlineDecoder, SoundLibrary, type SoundDecoder } from "./library.ts";
 import { FLAT, KIND_NAMES, KIND_RADIO, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
 import { SoundPacket, type SoundSink } from "./packet.ts";
 import { TOP_HZ, earAxes, semitones } from "./place.ts";
-import { MusicDirector, type MusicState, type MusicTrack } from "./music.ts";
+import { MusicDirector, type MusicState, type MusicTrack, type Travel } from "./music.ts";
 import { ONAIR, RadioPlayer, type RadioCatalog, type RadioData, type RadioPlan, type RadioSource, type RadioView } from "./radio.ts";
 import { hourOfDay } from "../../../shared/sim/clock.ts";
 import { paved } from "./ground.ts";
@@ -120,6 +123,24 @@ export interface SoundView extends PeopleView {
   /** The clocks and the map, for the radio's schedule (radio.ts), and the station of the radio in the player's hand. */
   radio?: RadioView;
   ownRadio?: number;
+  /** A menu shows with no body in play: the creator, or the screen where a body rises (music.ts). */
+  menu?: boolean;
+  /** The player's tribe, 0 for none: its tames and its people are no threat. */
+  team?: number;
+  /** What the player drives or rides, or null on foot. */
+  ride?: Ride | null;
+  /** Counts the structures within about `r` metres of (x, z) that the player's tribe owns, and the Tek ones. */
+  built?: (x: number, z: number, r: number, out: BuiltNear) => void;
+}
+
+/** What the player drives or rides, as the music hears travel: how it goes, and its speed over the ground in m/s. */
+export interface Ride {
+  way: "car" | "air" | "board" | "beast";
+  speed: number;
+}
+export interface BuiltNear {
+  own: number;
+  tek: number;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
@@ -128,6 +149,10 @@ export type OwnedLoop = (id: number, owner: number, key: number, x: number, y: n
 /** What a late file hears each frame after the rest (mapevent-late.ts): given the ear, owners' numbers by id, hear and loop. */
 export interface SoundProducer {
   update(ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear, loop: OwnedLoop): void;
+  /** What it has holding on the player this frame, and firing at it, which the music counts as threats. */
+  readonly threat?: { readonly aimed: number; readonly firing: number };
+  /** A stinger it asks of the music, by track id, until the sounds take it. */
+  sting?: string;
 }
 
 /** What became of an occasion asked for: the sound board and the in-game log read these. */
@@ -160,6 +185,22 @@ const RADIO_DUCK = 0.2;
 const PHONE_HZ = 3400;
 /** Seconds into a line within which it may still start: one tuned in later waits for the next. */
 const LINE_LATE = 0.3;
+/** The ambience's fact of a city, and how long a change of it must hold before the music takes it, in ms. */
+const F_CITY = Object.keys(AMBIENCE_FACTS).indexOf("city");
+const CITY_HOLD_MS = 2000;
+/** Metres round the ear the player's base and Tek are looked for, the player's pieces there that make a base, and metres past an orb's skin it is near. */
+const BUILT_NEAR = 35;
+const BASE_PIECES = 3;
+const ORB_NEAR = 80;
+/** Metres a second a car or a board must go for its ride to begin, and ms aloft on foot that make a flight. */
+const RIDE_MOVING = 4;
+const ALOFT_MS = 2000;
+/** Ms between the music's hearings past which what happened was not heard; metres within which a drop called is near. */
+const STALE_MS = 500;
+const SUPPLY_NEAR = 1000;
+/** Metres from a killing blow a body may stand and be the one it felled, and killing blows kept a frame at most. */
+const KILL_NEAR = 6;
+const KILLS_KEPT = 8;
 
 interface Looping {
   owner: number;
@@ -198,7 +239,19 @@ export class Sounds {
   music: MusicDirector | null = null;
   /** The radio, once the build's stations have come (setRadio); null for none. */
   radio: RadioPlayer | null = null;
-  private readonly musicState: MusicState = { alive: false, place: "grass", night: false, hunters: 0, chasers: 0, apex: false, sinceHurt: Infinity, sinceFight: Infinity, health: 1, home: false };
+  private readonly musicState: MusicState = { alive: false, menu: false, place: "grass", night: false, city: false, travel: "", tek: false, home: false, hunters: 0, chasers: 0, apex: false, sinceHurt: Infinity, sinceFight: Infinity, health: 1 };
+  /** What the music hears besides: others' weapons on the player, the player's base and Tek near, and its kills and tames. */
+  private readonly armed = new ArmedThreats();
+  private readonly isBody = (kind: number): boolean => this.isSurvivor(kind) || this.isPerson(kind);
+  private readonly builtNear = { own: 0, tek: 0 };
+  private builtAtMs = -Infinity;
+  private cityAtMs = 0;
+  private aloftMs = -1;
+  private airOrder = 0;
+  private heardMs = -Infinity;
+  private tamedNow = 0;
+  /** Where the player's killing blows landed since the music last heard, x, y and z each. */
+  private readonly kills: number[] = [];
   /** Plays only the takes made by this (a take's `from`, as "moss"), where a sound has any, or "" for every take. */
   from = "";
   /** The last occasions asked for, newest last: key, owner, sound (-1 for none) and what became of it. */
@@ -338,8 +391,10 @@ export class Sounds {
   absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: number, blows: Parameters<PeopleSounds["absorb"]>[2] = []): void {
     this.actions.absorb(events, fired, tamed);
     this.people.absorb(events, fired, blows);
+    this.tamedNow += tamed;
     for (const e of events) {
       if (e.kind === EVENT_HIT && e.zone === ZONE_NONE && !e.kill && e.struck) this.build.struck(e.struck, e.x, e.y, e.z, e.damage);
+      else if (e.kind === EVENT_HIT && e.kill && !e.struck && this.kills.length < KILLS_KEPT * 3) this.kills.push(e.x, e.y, e.z);
       else if (e.kind === EVENT_HORN) this.vehicles.honk(handleIndex(e.id));
     }
   }
@@ -414,7 +469,7 @@ export class Sounds {
     this.crowd.clear();
     this.fade(dt, running, nowMs);
     // Music that would not be heard (muted, or its volume at nothing) is not streamed, and its director waits.
-    p.music = this.music && view && !this.early && volumes.master > 0 && volumes.music > 0 ? this.music.update(nowMs, this.hearing(view, hf, ear, nowMs)) : null;
+    p.music = this.music && view && !this.early && volumes.master > 0 && volumes.music > 0 ? this.music.update(nowMs, this.hearing(view, hf, ear, nowMs, remote)) : null;
     this.mixer.follow(p, this.ear, this.locate);
     lib.end(p);
     sink.apply(p);
@@ -588,22 +643,116 @@ export class Sounds {
     this.music = new MusicDirector(tracks, new Rng(23));
   }
 
-  /** What the player is going through, for the music, from what the producers saw this frame. */
-  private hearing(view: SoundView, hf: Heightfield, ear: Listener, nowMs: number): MusicState {
+  /** What the player is going through, for the music, from what the producers saw this frame; and the stingers it asks. */
+  private hearing(view: SoundView, hf: Heightfield, ear: Listener, nowMs: number, remote: RemoteSample): MusicState {
     const m = this.musicState;
     const w = this.world;
-    m.alive = view.own.alive;
+    const own = view.own;
+    m.alive = own.alive;
+    m.menu = view.menu ?? false;
     m.place = w.under ? "under" : w.openSea ? "sea" : paved(hf, ear.x, ear.z) ? "ruins" : (["beach", "jungle", "grass"] as const)[w.biome] ?? "grass";
     m.night = w.night;
-    m.hunters = this.creatures.hunters;
-    m.chasers = this.creatures.chasers;
-    m.apex = this.creatures.apex;
+    // The city as the ambience last surveyed it, taken once it has held a while, so that its edge does not flicker.
+    const city = w.ambience ? w.ambience.facts[F_CITY] === 1 : m.place === "ruins";
+    if (city === m.city) this.cityAtMs = nowMs;
+    else if (nowMs - this.cityAtMs >= CITY_HOLD_MS) {
+      m.city = city;
+      this.cityAtMs = nowMs;
+    }
+    m.travel = this.travel(view, nowMs);
+    if (nowMs - this.builtAtMs >= 1000) {
+      this.builtAtMs = nowMs;
+      const b = this.builtNear;
+      b.own = b.tek = 0;
+      view.built?.(ear.x, ear.z, BUILT_NEAR, b);
+      let orb = false;
+      for (const o of view.orbs ?? []) if (Math.hypot(o.x - ear.x, o.z - ear.z) < o.radius + ORB_NEAR) orb = true;
+      m.home = b.own >= BASE_PIECES;
+      m.tek = b.tek > 0 || orb;
+    }
+    // Threats: hunting creatures but the player's own, others' weapons on the player, and turrets on it.
+    const c = this.creatures;
+    c.team = view.team ?? 0;
+    c.riding = view.vehicle ?? -1;
+    let aimed = 0, firing = 0;
+    if (own.alive) {
+      this.armed.update(remote, view.ownId, view.team ?? 0, own.x, own.y, own.z, this.isBody);
+      aimed = this.armed.aiming;
+      firing = this.armed.firing;
+      for (const p of this.producers) {
+        aimed += p.threat?.aimed ?? 0;
+        firing += p.threat?.firing ?? 0;
+      }
+    }
+    m.hunters = c.hunters + aimed;
+    m.chasers = c.chasers + firing;
+    m.apex = c.apex;
     m.sinceHurt = (nowMs - this.actions.hurtAtMs) / 1000;
     m.sinceFight = (nowMs - this.actions.fightAtMs) / 1000;
-    const v = view.own.vitals;
-    m.health = v ? v.at(V_HEALTH, view.own.tick) / (v.max[V_HEALTH] || 1) : 1;
-    m.home = this.build.fireNear;
+    const v = own.vitals;
+    m.health = v ? v.at(V_HEALTH, own.tick) / (v.max[V_HEALTH] || 1) : 1;
+    this.stingers(view, remote, nowMs);
     return m;
+  }
+
+  /** How the player travels: a ride on the ground once it moves, one in the air at once, and on foot a while aloft. */
+  private travel(view: SoundView, nowMs: number): Travel {
+    const r = view.ride;
+    if (r) {
+      this.aloftMs = -1;
+      if (r.way === "air") return "flight";
+      if (r.way === "beast") return "";
+      const t = r.way === "board" ? "skate" : "drive";
+      return this.musicState.travel === t || r.speed >= RIDE_MOVING ? t : "";
+    }
+    const s = view.suit;
+    const aloft = !!s && view.own.alive && !s.grounded && !s.seat && s.mode !== MODE_SWIM && (s.glide !== 0 || (s.jetGear & JET_CUIRASS) !== 0);
+    if (!aloft) this.aloftMs = -1;
+    else if (this.aloftMs < 0) this.aloftMs = nowMs;
+    return aloft && nowMs - this.aloftMs >= ALOFT_MS ? "flight" : "";
+  }
+
+  /**
+   * The stingers what happened since the last frame asks: a tame, a kill of a player or a big creature, a supply drop
+   * called near or freight ordered, and what the producers ask (an event's notice, an ion strike). What happened while
+   * the music was not heard asks none.
+   */
+  private stingers(view: SoundView, remote: RemoteSample, nowMs: number): void {
+    const music = this.music!;
+    const fresh = nowMs - this.heardMs < STALE_MS && view.own.alive;
+    this.heardMs = nowMs;
+    const order = view.airSupport?.order ?? 0;
+    if (fresh) {
+      if (this.tamedNow > 0) music.sting("sting_tame", nowMs);
+      if (this.felled(remote, view.ownId)) music.sting("sting_kill", nowMs);
+      if (this.supply.called < SUPPLY_NEAR || (order !== 0 && this.airOrder === 0)) music.sting("sting_supply", nowMs);
+      for (const p of this.producers) if (p.sting) music.sting(p.sting, nowMs);
+    }
+    for (const p of this.producers) if (p.sting) p.sting = "";
+    this.tamedNow = 0;
+    this.kills.length = 0;
+    this.supply.called = Infinity;
+    this.airOrder = order;
+  }
+
+  /** Whether a killing blow of the player's felled another player or a big creature: the body nearest where it landed. */
+  private felled(remote: RemoteSample, ownId: number): boolean {
+    const k = this.kills;
+    for (let j = 0; j < k.length; j += 3) {
+      let best = -1;
+      let bd = KILL_NEAR;
+      for (let i = 0; i < remote.count; i++) {
+        const d = Math.hypot(remote.x[i]! - k[j]!, remote.z[i]! - k[j + 2]!), up = k[j + 1]! - remote.y[i]!;
+        if (remote.id[i] !== ownId && d < bd && up > -1 && up < KILL_NEAR) {
+          best = i;
+          bd = d;
+        }
+      }
+      if (best < 0) continue;
+      const kind = remote.kind[best]!;
+      if (this.isSurvivor(kind) || this.creatures.big(kind, remote.id[best]!)) return true;
+    }
+    return false;
   }
 
   /** Plays a sound at (x, y, z) as soon as it is held, or not at all if that takes more than five seconds. */

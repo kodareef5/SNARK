@@ -461,11 +461,11 @@ export function vehicleFamilies(id: string, aliases: readonly string[] = []): st
   return [];
 }
 
-// ---- Music, never placed.
-cue("music/explore/{biome}/{time}", "music", "music", "ear", "waits:music", "quiet stretches, rarely");
-cue("music/combat/{time}", "music", "music", "ear", "waits:music", "hostile creatures aware of the player, or recent harm");
-cue("music/death", "music", "music", "ear", "waits:music", "the player dies");
-cue("music/menu", "music", "music", "ear", "waits:music", "the title and creation screens");
+// ---- Music, never placed. The director (client/core/sound/music.ts) streams music.json's tracks for these; no take of the library plays.
+cue("music/explore/{biome}/{time}", "music", "music", "ear", "fire", "calm: a pass of the place's track (wilds, the shore, a city by day or night, the player's base, Tek near, a ride), then a rest");
+cue("music/combat/{time}", "music", "music", "ear", "fire", "hunters, others' weapons or turrets on the player, a fight or recent harm: a danger track, or the place's raised");
+cue("music/death", "music", "music", "ear", "fire", "the player dies: the lament, once");
+cue("music/menu", "music", "music", "ear", "fire", "the creator and the screen where a body rises: the title's piano");
 
 // A turret's shots (client/core/sound/mounts.ts): nothing is sent for them; each client finds them from the mounts' rows.
 cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of the three firing nearest the ear", { falls: ["{owner}/fire", "core:weapon/fire/rifle"] });

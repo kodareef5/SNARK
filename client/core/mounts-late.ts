@@ -248,6 +248,8 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
   readonly shots: number[] = [];
   readonly bolts: number[] = [];
   readonly firing: number[] = [];
+  /** This frame's mounts holding on the player's own body, and those of them firing at it, for the music. */
+  readonly threat = { aimed: 0, firing: 0 };
   /** Every shot drawn, as ref and tick, while a test keeps a list here. */
   log: number[] | null = null;
   readonly sounds: MountSounds;
@@ -349,6 +351,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     this.take(s, this.shown, now);
     this.index(f.remote);
     this.shots.length = this.bolts.length = this.firing.length = 0;
+    this.threat.aimed = this.threat.firing = 0;
     this.turn(f, dt, now, lines);
     const pass = this.passOf(f.scene, f.reg);
     this.lines(f, now);
@@ -455,6 +458,10 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
           yaw = this.aimYaw;
           pitch = this.aimPitch;
           if (state === MOUNT_FIRING && fires.speed <= 0) this.firing.push(ref, m.x, m.y, m.z);
+          if (this.target === -2) {
+            this.threat.aimed++;
+            if (state === MOUNT_FIRING) this.threat.firing++;
+          }
         }
       }
       // A told aim is held a moment, so the head drawn is where the round left.
