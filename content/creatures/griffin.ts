@@ -20,7 +20,7 @@ export const GRIFFIN: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:griffin", tag: "griffin", aliases: ["Griffin_Character_BP_C"],
     mesh: "core:griffin", skeleton: "griffin", color,
-    // Standing, the top of its head is 3.96 m up, its crest 4.23 m and its eye 3.45 m. Its body is 1.5 m across at the
+    // Standing, the top of its head is 3.96 m up, its crest 4.23 m and its eye 3.45 m. Its body is 1.7 m across at the
     // ruff and its folded wings 2.7 m.
     radius: 0.95, height: 3.9, eyeHeight: 3.45, drag: 200,
     // Chosen: ARK's page gives no mass.
