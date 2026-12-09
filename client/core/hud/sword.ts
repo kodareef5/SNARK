@@ -184,9 +184,12 @@ function box(f: UiFrame, key: number, x: number, y: number, w: number, h: number
   n.alpha = alpha;
 }
 
-/** Where the panel's top is: in the sky over the rider, below the HUD's top row, where a board's tricks are told (skate.ts). */
-export function swordTop(at: HudLayout): number {
-  return Math.max(at.top + 70, Math.round(at.H * 0.16));
+/**
+ * Where the panel's top is: in the sky over the rider, below the HUD's top row, where a board's tricks are told
+ * (skate.ts). A phone on its side has no room there above its thumb's cluster, so there it stands under the top row.
+ */
+function swordTop(at: HudLayout): number {
+  return at.touch && at.W > at.H ? at.top + 4 : Math.max(at.top + 70, Math.round(at.H * 0.16));
 }
 
 function build(f: UiFrame, m: HudModel, at: HudLayout): void {

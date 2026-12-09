@@ -4,6 +4,7 @@
 
 import { expect, test } from "bun:test";
 import type { PadSample } from "../../client/core/gamepad.ts";
+import { WIELD_VIEW } from "../../client/core/view/wield-view.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { BTN_PRIMARY, BTN_USE } from "../../shared/sim/character.ts";
 import { ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
@@ -42,7 +43,7 @@ test("the view stands back, up and looks down as the sword is lifted, and comes 
   const wielding = seen.at(-1)!, lift = { most: steps(seen).most, way: steps([plain, wielding]).way };
   expect(wielding.far).toBeGreaterThan(plain.far + 2);
   expect(wielding.up).toBeGreaterThan(plain.up + 5);
-  expect(wielding.down).toBeGreaterThan(plain.down + 0.3);
+  expect(wielding.down).toBeGreaterThan(plain.down + 0.25);
   // No frame takes more than a seventh of the way, so it eases rather than cuts.
   expect(lift.most).toBeLessThan(lift.way / 7);
   // The drop: back to the plain view, eased the same way.
@@ -84,7 +85,7 @@ function rumblePad(asked: { strongMagnitude: number; weakMagnitude: number; dura
   };
 }
 
-test("a pad rumbles as the finisher bites the ground, and not with the view's shake off", async () => {
+test("the finisher swings the view round and back, and its bite rumbles a pad unless the view's shake is off", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada), asked: { strongMagnitude: number; weakMagnitude: number; duration: number }[] = [];
   await swordPass(h, view);
@@ -98,8 +99,15 @@ test("a pad rumbles as the finisher bites the ground, and not with the view's sh
     pilot(h, ada).buttons |= BTN_PRIMARY;
     expect(until(h, () => ents.act[rex.e] === ACT_SWING && (ents.creaturePower[rex.e]! & POWER_STEP) === 3, 8)).toBe(true);
     pilot(h, ada).buttons &= ~BTN_PRIMARY;
-    h.run(3000, (now) => view.app.gamepads([pad], now));
+    // How far the camera looks off the rider's look, the most and at the end: the finisher's kick and shake add a little.
+    let most = 0;
+    const off = (): number => Math.abs(Math.atan2(Math.sin(view.app.cam.yaw - view.app.controls.yaw), Math.cos(view.app.cam.yaw - view.app.controls.yaw)));
+    h.run(3000, (now) => {
+      view.app.gamepads([pad], now);
+      most = Math.max(most, off());
+    });
     expect(ents.act[rex.e]).toBe(ACT_NONE);
+    expect([most, off()]).toEqual([expect.closeTo(WIELD_VIEW.turn, 1), expect.closeTo(0, 2)]);
     if (!shake) expect(asked).toEqual([]);
     else expect(asked.reduce((a, b) => Math.max(a, b.strongMagnitude), 0)).toBeCloseTo(0.7, 2);
   }

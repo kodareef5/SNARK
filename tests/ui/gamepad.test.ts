@@ -268,3 +268,52 @@ test("a wielder's pad: the triggers are its attacks, A cuts, X tosses, and LB ho
   b[12]!.pressed = true; r.step();
   expect(r.actions.slice(-2)).toEqual(["Digit5:true", "Digit5:false"]);
 });
+
+/** A rig whose pad has motors, which keep what they are asked for, and whose view shakes into `felt`. */
+function rumbleRig(rumble = true) {
+  const r = rig(), asked: { duration: number; strongMagnitude: number; weakMagnitude: number }[] = [], felt = { felt: 0, hum: 0 };
+  Object.assign(r.pad, { vibrationActuator: { playEffect: (_type: string, params: (typeof asked)[number]) => (asked.push(params), Promise.resolve()) } });
+  Object.assign(r.target, { felt, rumble });
+  return { ...r, asked, felt };
+}
+
+test("a knock of the view plays once on both motors, longer and heavier the harder it is", () => {
+  const r = rumbleRig();
+  r.felt.felt = 0.25;
+  r.step();
+  r.felt.felt = 0.7;
+  r.step();
+  r.step();
+  expect(r.asked.length).toBe(2);
+  expect(r.asked[1]!.strongMagnitude).toBe(0.7);
+  expect(r.asked[1]!.duration).toBeGreaterThan(r.asked[0]!.duration);
+  expect(r.asked[0]!.weakMagnitude).toBeGreaterThan(r.asked[0]!.strongMagnitude);
+  expect(r.felt).toEqual({ felt: 0, hum: 0 });
+});
+
+test("a hum holds the heavy motor alone, renewed before each burst ends, and waits out a knock", () => {
+  const r = rumbleRig();
+  r.felt.felt = 0.9;
+  r.step();
+  for (let k = 0; k < 30; k++) {
+    r.felt.hum = 0.3;
+    r.step();
+  }
+  const hums = r.asked.slice(1);
+  expect(hums.every((a) => a.weakMagnitude === 0 && a.strongMagnitude === 0.3)).toBe(true);
+  // The knock's burst, 277 ms for 0.9, nearly ends before the first hum: in 480 ms there is room for a few.
+  expect(hums.length).toBeGreaterThan(0);
+  expect(hums.length).toBeLessThan(6);
+});
+
+test("with the view's shake off, or a pad with no motors, nothing plays and what was felt is let go", () => {
+  const off = rumbleRig(false);
+  off.felt.felt = 1;
+  off.felt.hum = 1;
+  off.step();
+  expect([off.asked, off.felt]).toEqual([[], { felt: 0, hum: 0 }]);
+  const bare = rig(), felt = { felt: 1, hum: 0 };
+  Object.assign(bare.target, { felt, rumble: true });
+  expect(() => bare.step()).not.toThrow();
+  expect(felt.felt).toBe(0);
+});

@@ -81,4 +81,3 @@ export function wieldLean(_d: Director, f: AppFrame, view: Director["mount"]): v
 }
 
 MOUNT_VIEW.lean = wieldLean;
-(globalThis as { wieldView?: unknown }).wieldView = WIELD_VIEW;

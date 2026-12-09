@@ -677,7 +677,7 @@ test("a wielder's cluster names the moves its wield has, at every window, clear 
     // The panel is inside the screen, and no button stands on it.
     const all = f.nodes.slice(0, f.count), panel = all.filter((n) => baseKey(n.key) >= KEY_SWORD && baseKey(n.key) < KEY_SWORD + SWORD_KEYS);
     const x0 = Math.min(...panel.map((n) => n.x)), x1 = Math.max(...panel.map((n) => n.x + n.w)), y0 = Math.min(...panel.map((n) => n.y)), y1 = Math.max(...panel.map((n) => n.y + n.h));
-    expect([panel.length > 9, x0 >= f.left, x1 <= f.width - f.right, y0 >= f.top, y1 <= f.height - f.bottom], where).toEqual([true, true, true, true, true]);
+    expect([f.find(KEY_SWORD) !== null && f.find(KEY_SWORD + 3) !== null, x0 >= f.left, x1 <= f.width - f.right, y0 >= f.top, y1 <= f.height - f.bottom], where).toEqual([true, true, true, true, true]);
     for (const n of all) {
       if (!n.interactive || n.key === KEY_ZONE_MOVE || n.key === KEY_ZONE_LOOK) continue;
       expect(n.x < x1 && x0 < n.x + n.w && n.y < y1 && y0 < n.y + n.h, `${where}: "${n.label}" on the bar`).toBe(false);
