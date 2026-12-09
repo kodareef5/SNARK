@@ -17,8 +17,13 @@ import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
 import { DASH_CODE, KEY_VEHICLE } from "../../client/core/dash-load.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
+import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { ACT_SWING } from "../../shared/sim/weapon.ts";
+import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_STEP } from "../../shared/sim/wield.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
+import { SPAN_KEYS, SWORD_JOIN, SWORD_PRESS, SWORD_SPAN, SWORD_TITLE, SWORD_WORD, swordRider } from "../fixtures/sword-hud.ts";
 
 const pack = parsePack(corePackBytes());
 
@@ -204,4 +209,41 @@ test("the item feed clears the radio as chat rows appear", () => {
     const f = d.build(), gain = f.nodes.slice(0, f.count).find(n => n.text === "+3 Wood")!;
     expect(gain.y + gain.h + 4).toBeLessThanOrEqual(f.find(KEY_CHAT_OPEN)!.y);
   }
+});
+
+test("a cut's bar marks the window a press chains in, and names a press in time, early and late", () => {
+  const slice = REX_SWORD.sword_slice_1, [open, shut] = slice.press, ticks = slice.frames;
+  // The primary pressed as the bar's end stands `at` ticks into the first cut: what the panel shows, and what the rules made of it.
+  const press = (at: number) => {
+    const r = swordRider();
+    r.tick(BTN_PRIMARY);
+    while (r.head() < at) r.tick();
+    const before = r.draw(), shown = [before.find(SWORD_TITLE)?.text, before.find(SWORD_WORD), before.find(SWORD_PRESS), before.find(SWORD_SPAN + SPAN_KEYS)];
+    r.tick(BTN_PRIMARY);
+    const f = r.draw(), mark = r.span(f.find(SWORD_SPAN)!, ticks), fell = r.span(f.find(SWORD_PRESS)!, ticks), join = r.span(f.find(SWORD_JOIN)!, ticks)[0];
+    const word = f.find(SWORD_WORD)!.text, ink = f.find(SWORD_WORD)!.style;
+    while (r.b.act === ACT_SWING && (r.b.creaturePower & POWER_STEP) === 1) r.tick();
+    // Whether the next cut began on the join tick, not as the clip ended.
+    const joined = r.b.act === ACT_SWING && ((r.b.creaturePower >> POWER_HEIGHT_SHIFT) & 3) === CUT_JOINED;
+    const next = r.draw();
+    return { shown, mark, fell: (fell[0] + fell[1]) / 2, join, word, ink, joined, then: [next.find(SWORD_TITLE)?.text, next.find(SWORD_WORD)?.text] };
+  };
+  // One window is marked, a tick before the rules' own: a press is seen on the tick after the one drawn.
+  const timed = press(open - 0.5);
+  expect(timed.shown).toEqual(["Slice", null, null, null]);
+  expect(timed.mark[0]).toBeCloseTo(open - 1, 0);
+  expect(timed.mark[1]).toBeCloseTo(shut, 0);
+  expect(timed.join).toBeCloseTo(slice.join, 0);
+  // In time: its mark stands in the window, and the back cut starts on the join tick with the word kept.
+  expect([timed.word, timed.joined, timed.then]).toEqual(["In time", true, ["Back cut", "In time"]]);
+  expect(timed.fell).toBeGreaterThan(timed.mark[0]);
+  expect(timed.fell).toBeLessThan(timed.mark[1]);
+  // Early and late: the mark stands outside the window on its own side, in another ink, and no cut joins.
+  const early = press(open - 2.5), late = press(shut + 0.5);
+  expect([early.word, early.joined, late.word, late.joined]).toEqual(["Early", false, "Late", false]);
+  expect(early.fell).toBeLessThan(early.mark[0]);
+  expect(late.fell).toBeGreaterThan(late.mark[1]);
+  expect([early.ink === late.ink, early.ink === timed.ink]).toEqual([true, false]);
+  // The window's two ends: its last moment is in time, and the moment before it opens is not.
+  expect([press(shut - 0.5).word, press(open - 1.5).word]).toEqual(["In time", "Early"]);
 });

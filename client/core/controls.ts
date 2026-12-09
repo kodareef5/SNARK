@@ -20,6 +20,8 @@ const HELICOPTER_BINDINGS: Record<string, number> = { Space: BTN_JUMP, ControlLe
 const JET_BINDINGS: Record<string, number> = { Space: BTN_JUMP, KeyC: BTN_CROUCH, ControlLeft: BTN_PRONE, ControlRight: BTN_PRONE, ShiftLeft: BTN_SPRINT, ShiftRight: BTN_SPRINT, KeyE: BTN_USE, KeyN: 0 };
 /** At the wheel of a car with thrusters: Shift boosts (sprint's bit), and Q flips, as does G, a pad's right bumper. */
 const THRUSTER_BINDINGS: Record<string, number> = { ...BINDINGS, ShiftRight: BTN_SPRINT, KeyQ: BTN_BURST, KeyG: BTN_BURST };
+/** Riding a creature with a sword in its jaws (shared/sim/wield-late.ts): Space cuts, Q is the second attack, and C held guards. R tosses. */
+export const WIELD_BINDINGS: Record<string, number> = { ...BINDINGS, Space: BTN_PRIMARY, KeyQ: BTN_SECONDARY, KeyC: BTN_CROUCH };
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 /** A press toggles the stance. */
 const STANCE_KEYS: Record<string, number> = { KeyC: BTN_CROUCH, KeyX: BTN_PRONE };
@@ -32,7 +34,7 @@ const MOUSE: readonly number[] = [BTN_PRIMARY, 0, BTN_SECONDARY];
 export class Controls {
   /** The keys the body or vehicle being driven now takes as buttons. A key one claims is no one else's (client/core/app.ts). */
   bindings(): Record<string, number> {
-    return this.board ? BOARD_BINDINGS : this.flyingJet ? JET_BINDINGS : this.helicopter ? HELICOPTER_BINDINGS : this.flyer ? FLYER_BINDINGS : this.onSwimmer ? SWIM_BINDINGS : this.thrusters ? THRUSTER_BINDINGS : BINDINGS;
+    return this.wielding ? WIELD_BINDINGS : this.board ? BOARD_BINDINGS : this.flyingJet ? JET_BINDINGS : this.helicopter ? HELICOPTER_BINDINGS : this.flyer ? FLYER_BINDINGS : this.onSwimmer ? SWIM_BINDINGS : this.thrusters ? THRUSTER_BINDINGS : BINDINGS;
   }
 
   /** Whether what is driven now takes `code` as one of its buttons. */
@@ -61,6 +63,16 @@ export class Controls {
   swim(on: boolean): void {
     if (on === this.onSwimmer) return;
     this.onSwimmer = on;
+    this.stance = 0;
+    this.refresh();
+  }
+  private wielding = false;
+  get onWield(): boolean { return this.wielding; }
+  /** Gives Space, Q and C a wielder's meaning while `on`, and back again once the sword is down or the rider is off. */
+  wield(on: boolean): void {
+    if (on === this.wielding) return;
+    this.wielding = on;
+    // A stance chosen before would be a guard held for good.
     this.stance = 0;
     this.refresh();
   }
@@ -169,7 +181,7 @@ export class Controls {
   /** Returns true if the key is bound. */
   key(code: string, down: boolean, source = 0): boolean {
     const held = source === 1 ? this.padHeld : this.held;
-    const stance = this.board || this.flyer || this.onSwimmer || this.helicopter || this.flyingJet ? undefined : STANCE_KEYS[code];
+    const stance = this.wielding || this.board || this.flyer || this.onSwimmer || this.helicopter || this.flyingJet ? undefined : STANCE_KEYS[code];
     if (this.helicopter && code === "KeyC") {
       if (down && !held.has(code)) this.directFlight = !this.directFlight;
     } else if (this.flyingJet && code === "KeyN") {

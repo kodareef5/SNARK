@@ -13,13 +13,24 @@ import "../../client/core/ui/screen-rail.ts";
 import { keyBinding } from "../../client/core/ui/controls-guide.ts";
 import { TAB_ENGRAMS, TAB_MAKE, TAB_STATS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
-import { BTN_MOD, BTN_PRONE } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import type { OpticFacet } from "../../shared/content/defs.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { SPORT_OVERARM } from "../../shared/sim/sport-profile.ts";
-import { ACT_DRAW, ACT_NONE } from "../../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { askHeavy } from "../../client/core/heavy-load.ts";
+import { wieldWords } from "../../client/core/hud/sword.ts";
+import { textWidth } from "../../client/core/ui/nodes.ts";
+import { S_PROMPT } from "../../client/core/ui/style.ts";
+import type { WieldFacet } from "../../shared/content/creature-combat.ts";
+import { F_HELD } from "../../shared/sim/entities.ts";
+import { lifted } from "../fixtures/greatsword.ts";
+import { SWORD_SPAN, SWORD_TITLE } from "../fixtures/sword-hud.ts";
+import { movesRegistry } from "../fixtures/sword-moves.ts";
+import { coreRegistry } from "../fixtures/world.ts";
+import { camp, screen, tap, until } from "../kit/kit.ts";
 
 const pack = parsePack(corePackBytes());
 
@@ -347,4 +358,68 @@ test("stepping through the tabs keeps the survivor walking", () => {
     run(40);
   }
   expect([app.ui.screen<CharacterScreen>("character").tab, app.controls.moveZ]).toEqual([TAB_MAKE, walking]);
+});
+
+test("a wielder's keys: Space cuts, Q is its second attack, R tosses and C held guards, until the sword is dropped", async () => {
+  const { h, ada } = camp({ screen: true, registry: movesRegistry() }), view = screen(h, ada), app = view.app, c = app.controls, ents = h.world.ents;
+  try {
+    await askHeavy();
+    const { rex, sword } = lifted(h, ada);
+    // The box that asks a new tame's name has the keyboard until it is answered.
+    tap(h, view, "Escape");
+    expect([until(h, () => c.onWield, 2), app.ui.wantsPointerLock]).toEqual([true, true]);
+    // Each key is its button while it is down, and none is a toggle.
+    const held = (code: string): number => {
+      app.key(code, true);
+      const buttons = c.buttons;
+      app.key(code, false);
+      return buttons;
+    };
+    expect([held("Space"), held("KeyQ"), held("KeyR"), held("KeyC"), c.buttons]).toEqual([BTN_PRIMARY, BTN_SECONDARY, BTN_RELOAD, BTN_CROUCH, 0]);
+    // The prompt names every move by the device last played with. A finger's buttons say them, so it is told of the drop alone.
+    const said = [0, 1, 2].map((device) => {
+      app.ui.inputDevice = device;
+      h.run(50);
+      return app.hud.prompt;
+    });
+    expect(said).toEqual([
+      "LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword",
+      "RT slice   hold LT sweep   X toss   hold LB guard\nY drop the greatsword",
+      "E drop the greatsword",
+    ]);
+    // C held is the guard, on the server too, and it comes down when the key is let go.
+    app.key("KeyC", true);
+    expect(until(h, () => ents.act[rex.e] === ACT_HOLD, 2)).toBe(true);
+    expect(app.ui.frame.find(SWORD_TITLE)?.text).toBe("Guard");
+    app.key("KeyC", false);
+    expect(until(h, () => ents.act[rex.e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
+    // Space cuts, and the panel under the crosshair shows the cut with its window.
+    app.key("Space", true);
+    expect(until(h, () => ents.act[rex.e] === ACT_SWING, 2)).toBe(true);
+    app.key("Space", false);
+    h.run(50);
+    expect([app.ui.frame.find(SWORD_TITLE)?.text, app.ui.frame.find(SWORD_SPAN) !== null]).toEqual(["Slice", true]);
+    expect(until(h, () => ents.act[rex.e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
+    // E drops the sword, and the keys are a mount's again: Space jumps, Q is nothing, and C is a stance kept.
+    tap(h, view, "KeyE");
+    expect(until(h, () => (ents.flags[sword]! & F_HELD) === 0 && !c.onWield, 2)).toBe(true);
+    expect([held("Space"), held("KeyQ"), held("KeyC"), c.buttons, app.ui.frame.find(SWORD_TITLE)]).toEqual([BTN_JUMP, 0, BTN_CROUCH, BTN_CROUCH, null]);
+  } finally { h.host.shutdown(); }
+});
+
+test("the prompt lists only the moves a wielder has, and names its old second attack", () => {
+  const rex = coreRegistry().index.get("core:rex")!, plain = coreRegistry().wield[rex]!, all = movesRegistry().wield[rex]!, m = all.actions.wield!;
+  // A string and no more, as a first stage ships it: the wield's own second attack stays.
+  const slices: WieldFacet = { ...all, actions: { ...all.actions, secondary: plain.actions.secondary!, wield: { rest: m.rest, string: m.string, recover: m.recover } } };
+  const parts = (wield: WieldFacet, pulse: boolean, device: number): string[] => {
+    const words = wieldWords(wield, "greatsword", pulse, device);
+    // No line is wider than the prompt's.
+    for (const line of words.split("\n")) expect(textWidth(line, S_PROMPT), line).toBeLessThanOrEqual(300);
+    return words.split(/\n| {3}/);
+  };
+  expect(parts(slices, false, 0)).toEqual(["LMB slice", "RMB spin", "E drop the greatsword"]);
+  expect(parts(plain, false, 0)).toEqual(["LMB chop", "RMB spin", "E drop the greatsword"]);
+  expect(parts(plain, true, 1)).toEqual(["RT chop", "LT spin", "RB plasma pulse", "Y drop the greatsword"]);
+  expect(parts(all, true, 0)).toEqual(["LMB slice", "hold RMB sweep", "R toss", "hold C guard", "G plasma pulse", "E drop the greatsword"]);
+  expect(parts(all, true, 2)).toEqual(["E drop the greatsword"]);
 });

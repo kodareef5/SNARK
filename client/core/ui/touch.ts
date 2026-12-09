@@ -200,7 +200,9 @@ function touchContacts(f: UiFrame, t: TouchPlay, item = "", showFixed = true): v
  */
 export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: Situation, hotbarRight: number, hotbarTop: number, mapFoot: number, creature = false, controlsVisible = true): number {
   const driving = m.vehicle?.active === true, v = driving ? m.vehicle! : null;
-  const auxiliary = t.tools || driving || situation !== "foot";
+  // What a wielder's buttons say (hud/sword.ts): the cut, the second attack, the toss and the guard.
+  const sword = !driving && m.sword?.on ? m.sword.touch : null;
+  const auxiliary = t.tools || driving || situation !== "foot" || sword !== null;
   // The right wheel's hub keeps its column at the edge.
   const rim = touchDock.actionRimWidth(f.unit) + touchDock.RIM_PADDING;
   const left = f.left + MARGIN, right = f.width - f.right - Math.max(MARGIN + 35, rim / f.unit);
@@ -219,13 +221,13 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   // Where the far arc's top would reach the minimap (a small phone on its side), its two highest places lie along
   // the cluster's foot instead, left of the lowest.
   const low = bottom - CLUSTER_H < mapFoot + GAP, last = FAR[FAR.length - 1]! * RADIANS;
-  // A button on the near arc (`place` 0 to 2) or the far one (3 to 6), `d` across.
-  const at = (b: number, place: number, d: number, icon: number, label: string, lit = false): void => {
+  // A button on the near arc (`place` 0 to 2) or the far one (3 to 6), `d` across. With `caption` it shows its label, not its glyph.
+  const at = (b: number, place: number, d: number, icon: number, label: string, lit = false, caption = v?.board): void => {
     const far = place >= NEAR.length, angle = (far ? FAR[place - NEAR.length]! : NEAR[place]!) * RADIANS, out = far ? OUTER : ARC;
-    if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit, v?.board);
-    else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit, v?.board);
+    if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit, caption);
+    else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit, caption);
   };
-  const corner = (b: number, icon: number, label: string): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label, false, v?.board); };
+  const corner = (b: number, icon: number, label: string, caption = v?.board): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label, false, caption); };
   if (v?.board) {
     // The stick picks each trick's variant as it is pressed; in the air it spins the rider.
     corner(T_JUMP, I_JUMP, "Ollie");
@@ -287,7 +289,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   } else if (m.playButton) {
     at(T_RELOAD, 0, BUTTON, I_ROTATE, m.playButton);
   } else if (auxiliary) {
-    corner(T_ATTACK, I_ATTACK, "Attack");
+    corner(T_ATTACK, I_ATTACK, sword?.[0] || "Attack", sword !== null);
     at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);
     if (t.more) {
       // The second page: a blow by hand, the view and the orbit camera, and the whistles to every creature that hears.
@@ -298,6 +300,12 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
       if (creature) { at(T_FOLLOW_ONE, 4, SMALL, I_WHISTLE, "Whistle: this one follow"); at(T_STAY_ONE, 5, SMALL, I_ANCHOR, "Whistle: this one stay"); }
       else { at(T_FOLLOW, 4, SMALL, I_WHISTLE, "Whistle: all follow"); at(T_STAY, 5, SMALL, I_ANCHOR, "Whistle: all stay"); }
       at(T_SIC, 6, SMALL, I_CREATURE, "Whistle: attack this target");
+    } else if (sword) {
+      // A mount with a sword in its jaws: a button for each move its wield has, by the move's name. The second attack
+      // is held and let go for a sweep, and its finger's drag picks the height. The guard is up while its button is held.
+      if (sword[2]) at(T_RELOAD, 0, BUTTON, I_ROTATE, sword[2], false, true);
+      if (sword[3]) at(T_ROLL, 1, BUTTON, I_CROUCH, sword[3], false, true);
+      if (sword[1]) at(T_PULSE, 2, BUTTON, I_AIM, sword[1], false, true);
     } else {
       const flyer = situation === "flyer";
       at(T_JUMP, 0, BUTTON, flyer ? I_WINGS : I_JUMP, flyer ? "Take off or land" : "Jump");

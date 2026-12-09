@@ -14,6 +14,8 @@ export interface PadTarget {
   readonly patrol: boolean;
   readonly drivingCar?: boolean;
   readonly skating?: boolean;
+  /** It rides a creature with a sword in its jaws: LB holds the guard, and is no modifier. */
+  readonly wielding?: boolean;
   readonly jet?: boolean;
   readonly airRadio?: boolean;
   readonly airMarking?: boolean;
@@ -42,6 +44,8 @@ export const PAD_DEAD_ZONE=.18;
 export const PAD_BUILD: Readonly<Record<number, string>> = { 1: "KeyX", 2: "KeyE", 3: "KeyT", 12: "ArrowUp", 13: "ArrowDown", 14: "KeyQ" };
 const SKATE_KEYS: Readonly<Record<number, string>> = { 0: "Space", 2: "KeyQ", 3: "KeyE", 4: "KeyX", 5: "KeyC", 6: "KeyG", 7: "KeyR", 10: "ShiftLeft" };
 const JET_KEYS: Readonly<Record<number, string>> = { 2: "ControlLeft", 5: "KeyC", 11: "KeyN" };
+/** Sword play: RT cuts and LT is the second attack, as they attack and aim. X tosses, as it reloads, and Y drops, as it uses. */
+const WIELD_KEYS: Readonly<Record<number, string>> = { 4: "KeyC" };
 const PAD_SLOTS:Readonly<Record<number,number>>={12:0,15:1,13:2,14:3};
 export function padAxis(value: number): number {
   if(!Number.isFinite(value))return 0;
@@ -78,7 +82,7 @@ export class GamepadInput {
     const touchpad=pad.buttons.length>17 && /054c|DualSense|DualShock|Sony/i.test(pad.id??"");
     const down=(i:number):boolean=>{const b=pad.buttons[i===8 && touchpad?17:i];return !!b && (b.pressed || b.value>.55);};
     if(target.inMenu!==this.menu){this.release(target,target.inspecting);this.menu=target.inMenu;}
-    const vehicleKeys = target.jet ? JET_KEYS : target.skating ? SKATE_KEYS : undefined;
+    const vehicleKeys = target.jet ? JET_KEYS : target.skating ? SKATE_KEYS : target.wielding ? WIELD_KEYS : undefined;
     if (vehicleKeys !== this.vehicleKeys || !!target.drivingCar !== this.drivingCar) {
       this.drivingCar = !!target.drivingCar;
       this.release(target);
@@ -139,7 +143,7 @@ export class GamepadInput {
         // The d-pad's right picks the built piece looked at, as the middle mouse button does.
         if (i === 15) { target.mouse(1, true); target.mouse(1, false); continue; }
       }
-      const modifier=down(4);
+      const modifier=down(4) && !target.wielding;
       // A raised sight's zoom on the d-pad's up and down; LB and the right stick's press hold a helmet's visor up, as the
       // middle mouse button does (client/core/visor.ts).
       if((i===12 || i===13) && target.zooming){target.zoom?.(i===12?-1:1,modifier);continue;}
