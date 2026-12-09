@@ -197,7 +197,9 @@ from that audio instead of noise, so the theme is in it; `guide.noise` says how 
 
 A track with `"model": "ace"` is made by ACE-Step 1.5 instead (`tools/sound/.venv-ace/bin/python tools/sound/ace.py
 <brief>`): from its prompt, or as a cover of the guide or another track's layer (`strength`, how much the source
-steers; `noise`, how near the source it starts). Its `lyrics` are sung; `think` lets ACE-Step's planner write the song
+steers; `noise`, how far from the source it starts, 1 being fresh noise as in `music.py`). A layer may name its own
+`model`, so a track can make its base with ACE-Step and its further layers with Stable Audio on the base's bars. Its
+`lyrics` are sung; `think` lets ACE-Step's planner write the song
 first. Radio songs are ACE-Step tracks with lyrics.
 
 ### Many briefs (`batch.py`)

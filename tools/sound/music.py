@@ -4,7 +4,8 @@
 
 A track's base layer is made from its prompt, or from another track's chosen layer (`from`, with `from_noise`), so
 that tracks share a theme, or from the motif's guide audio (`guide`: bpm, shift, timbre and noise; motif.py), so that
-the whole score carries one hook. Tracks whose `model` is `ace` are made by ace.py, not here. Its further layers are made from its chosen base as their starting audio (`init_audio`,
+the whole score carries one hook. Layers whose `model` (or whose track's) is `ace` are made by ace.py, not here. Its
+further layers are made from its chosen base as their starting audio (`init_audio`,
 with `noise` from 0 to 1 saying how far each may depart), so every layer keeps the base's tempo, bars and key and the
 director can cross between them on a bar. Each layer is made `candidates` times (seeds apart) as <layer>@<k>.wav;
 music_pick.py measures them and copies the one it keeps to <layer>.wav. A layer whose source is not chosen yet waits
@@ -73,6 +74,11 @@ def render_guide(brief, tid):
     return path
 
 
+def model_of(track, layer):
+    """Which worker makes a layer: `stable` here, `ace` in ace.py."""
+    return layer.get("model", track.get("model", "stable"))
+
+
 def source_of(brief, tid, name):
     """The chosen file a layer is made from, and how far it may depart; (None, None) for a base from its prompt alone."""
     track = brief["tracks"][tid]
@@ -105,12 +111,12 @@ def main():
     jobs = []
     sys.path.insert(0, str(HERE))
     for tid, track in brief["tracks"].items():
-        if a.track and tid not in a.track or track.get("model") == "ace":
+        if a.track and tid not in a.track:
             continue
         if "guide" in track:
             render_guide(brief, tid)
         for name, layer in track["layers"].items():
-            if a.layer and name not in a.layer:
+            if a.layer and name not in a.layer or model_of(track, layer) != "stable":
                 continue
             src, noise = source_of(brief, tid, name)
             if src is not None and not src.exists():

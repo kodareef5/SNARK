@@ -1,11 +1,11 @@
-"""Make music and songs with ACE-Step 1.5 on CUDA: the tracks of a music brief whose `model` is `ace`.
+"""Make music and songs with ACE-Step 1.5 on CUDA: the layers of a music brief whose `model` (or whose track's) is `ace`.
 
     tools/sound/.venv-ace/bin/python tools/sound/ace.py <brief.json> [--track ID] [--layer NAME] [--force]
 
 A track is made as music.py makes one. Its base comes from its prompt (text to music), from another track's chosen
 layer (`from`), or from the motif's guide (`guide`); its further layers come from its chosen base. A layer made from
-audio is ACE-Step's cover task: `strength` says how much the source's codes steer it, `noise` how close to the source
-it starts (1 is the source itself). A track's `lyrics` are sung; without them it is instrumental. `think` lets the
+audio is ACE-Step's cover task: `strength` says how much the source's codes steer it, `noise` how far from the source
+it starts (1 is fresh noise, as in music.py). A track may make its base here and its further layers in music.py. A track's `lyrics` are sung; without them it is instrumental. `think` lets the
 planner LM write the song's codes first. Candidates are written as <layer>@<k>.wav for music_pick.py. Weights and code
 are pinned; a run holds the render lock from loading to its last take.
 """
@@ -38,12 +38,12 @@ LICENCE = {"name": "MIT", "terms": "code and weights under MIT; the model card s
 def jobs_of(brief, a):
     jobs = []
     for tid, track in brief["tracks"].items():
-        if track.get("model") != "ace" or (a.track and tid not in a.track):
+        if a.track and tid not in a.track:
             continue
         if "guide" in track:
             music.render_guide(brief, tid)
         for name, layer in track["layers"].items():
-            if a.layer and name not in a.layer:
+            if a.layer and name not in a.layer or music.model_of(track, layer) != "ace":
                 continue
             src, _ = music.source_of(brief, tid, name)
             if src is not None and not src.exists():
@@ -59,7 +59,7 @@ def jobs_of(brief, a):
 
 def settings_of(track, layer, src):
     """The layer's own settings over its track's: how a cover holds its source."""
-    s = {"strength": 0.7, "noise": 0.0, "steps": 8, "think": False}
+    s = {"strength": 0.7, "noise": 1.0, "steps": 8, "think": False}
     for k in s:
         if k in track:
             s[k] = track[k]
@@ -117,7 +117,7 @@ def main():
                 bpm=int(track["bpm"]), keyscale=track.get("key", ""), timesignature="4",
                 duration=float(track["seconds"]), seed=seed, inference_steps=int(s["steps"]), thinking=bool(s["think"] and llm),
                 src_audio=str(src) if src is not None else None,
-                audio_cover_strength=float(s["strength"]), cover_noise_strength=float(s["noise"]))
+                audio_cover_strength=float(s["strength"]), cover_noise_strength=1.0 - float(s["noise"]))
             config = GenerationConfig(batch_size=1, use_random_seed=False, seeds=[seed], audio_format="wav32")
             torch.cuda.reset_peak_memory_stats()
             t = time.time()
