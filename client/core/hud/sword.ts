@@ -213,9 +213,9 @@ function build(f: UiFrame, m: HudModel, at: HudLayout): void {
     box(f, KEY_SWORD + MARKS + i, place(from), top - OVER, Math.max(rule, place(to) - place(from)), high + OVER * 2, inside ? WHITE : sw.ink, inside ? 0.95 : 0.6);
   }
   if (sw.parry >= 0) box(f, KEY_SWORD + 8, x, top - OVER, Math.max(rule, f.snap(w * PARRY_SHARE * sw.parry)), high + OVER * 2, GOOD, 0.9);
-  if (sw.join >= 0) box(f, KEY_SWORD + 4, place(sw.join) - rule / 2, top - PAST, rule, high + PAST * 2, WHITE, 0.9);
-  box(f, KEY_SWORD + 7, head - rule / 2, top - 1, rule, high + 2, WHITE);
-  if (sw.press >= 0) box(f, KEY_SWORD + 5, place(sw.press) - rule, top - PAST - 2, rule * 2, high + PAST * 2 + 4, sw.tone === TONE_BAD ? BAD : GOOD);
+  if (sw.join >= 0) box(f, KEY_SWORD + 4, f.snap(place(sw.join) - rule / 2), top - PAST, rule, high + PAST * 2, WHITE, 0.9);
+  box(f, KEY_SWORD + 7, f.snap(head - rule / 2), top - 1, rule, high + 2, WHITE);
+  if (sw.press >= 0) box(f, KEY_SWORD + 5, f.snap(place(sw.press) - rule), top - PAST - 2, rule * 2, high + PAST * 2 + 4, sw.tone === TONE_BAD ? BAD : GOOD);
 }
 
 /** The prompt's line (hud/prompt.ts), in units. */
