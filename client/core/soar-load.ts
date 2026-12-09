@@ -2,11 +2,13 @@
 // view. Until it comes such a flyer is stepped and posed as any flyer, and the server corrects its rider.
 
 import type { CreatureGroundActions } from "../../shared/content/defs.ts";
+import type { Registry } from "../../shared/content/registry.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import type { ActionModel } from "./hud/action.ts";
-import type { ClientSession } from "./session.ts";
+import type { ClientSession, RemoteSample } from "./session.ts";
+import type { SoundProducer, Sounds } from "./sound/sounds.ts";
 
-/** What the late file gives the HUD: the action line's words, and the prompt's for a device. */
+/** What the late file gives the HUD: the action line's words, and the prompt's for a device in an act. */
 export const SOAR_CODE: {
   code: {
     fill(m: ActionModel & { ammo: string }, session: ClientSession, c: CreatureGroundActions): void;
@@ -14,13 +16,35 @@ export const SOAR_CODE: {
   } | null;
 } = { code: null };
 
+/** What the late sounds read each frame: the bodies in view. */
+export interface SoarSeen {
+  remote: RemoteSample | null;
+}
+
+/** What the late file gives the sounds (sound/soar.ts): what hears such flyers' moves. */
+export const SOAR_SOUND: { hearing: ((reg: Registry, seen: SoarSeen) => SoundProducer) | null } = { hearing: null };
+
 let asked: Promise<unknown> | null = null;
 
 /** Asks for the code once such a flyer is among the bodies in view. A fetch that fails is asked again. */
 export class SoarPart implements FramePart {
   private frame = 0;
+  private readonly seen: SoarSeen = { remote: null };
+  private readonly sounds: () => Sounds | null;
+  private heard: Sounds | null = null;
+
+  /** `sounds` gives the app's sounds, or null while it has none. */
+  constructor(sounds: () => Sounds | null) {
+    this.sounds = sounds;
+  }
 
   step(f: AppFrame): void {
+    this.seen.remote = f.remote;
+    const sounds = this.sounds();
+    if (SOAR_SOUND.hearing && sounds !== null && sounds !== this.heard) {
+      this.heard = sounds;
+      sounds.producers.push(SOAR_SOUND.hearing(f.reg, this.seen));
+    }
     if (asked || (this.frame++ & 7) !== 0) return;
     const r = f.remote, moves = f.reg.groundActions;
     for (let i = 0; i < r.count; i++) {

@@ -275,6 +275,8 @@ export class CreatureSounds {
       const layer = (remote.cue[i]! >>> 12) & 0x3ff;
       const act = st.action & 7;
       const mouthFull = full.has(id) || (book.anim !== null && mouthFullOf(book.anim, st, false));
+      // A flyer with moves is heard taking off, striking with its feet and on still wings by its own cues (soar.ts).
+      const soars = !!this.reg.groundActions[kind]?.soar;
       const play = (o: number, delay = 0, level = 1): void => {
         const s = book.sound[o]!;
         if (s >= 0) emit(s, KIND[o]!, WEIGHT[o]!, id, x, y, z, KIND[o] === KIND_VOCAL ? book.height * size * 0.8 : book.height * size * 0.3, level * quiet, book.rate[o]! * pitch, delay);
@@ -285,7 +287,7 @@ export class CreatureSounds {
             if (!mouthFull) play(O_ROAR);
           } else if (st.cue === CUE_STARTLE) play(O_STARTLED);
           else if (st.cue === CUE_LAND && st.mode !== MODE_SWIM) play(O_LAND);
-          else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER) play(O_FLAP);
+          else if (st.cue === CUE_TAKEOFF && st.mode === MODE_FLYER && !soars) play(O_FLAP);
           else if (st.cue === CUE_TORPOR && st.out) {
             play(O_TORPOR_IN);
             // Knocked out off the ground, its body is heard as it lands.
@@ -295,7 +297,7 @@ export class CreatureSounds {
         if (layer !== b.layer && st.layer === LAYER_FLINCH) play(O_HURT);
         else if (layer !== b.layer && st.layer === LAYER_EAT) play(O_EAT);
         const combat = this.reg.combat[kind];
-        const attacking = combat ? act === ACT_SWING || act === ACT_RELOAD || (act === ACT_HOLD && !!combat.charge) : act !== ACT_NONE;
+        const attacking = soars ? act === ACT_SWING && st.mode !== MODE_FLYER : combat ? act === ACT_SWING || act === ACT_RELOAD || (act === ACT_HOLD && !!combat.charge) : act !== ACT_NONE;
         // With its mouth full it has no bite to voice: a wielder's blows are heard by their own cues (wield.ts).
         if (attacking && !mouthFull && (b.act !== act || st.actionStart !== b.actStart)) play(O_ATTACK, book.strike);
       }
@@ -312,9 +314,10 @@ export class CreatureSounds {
         if (this.reg.bodyHeight[kind]! >= APEX_HEIGHT) this.apex = true;
       }
       b.lastD = d;
-      this.calls(book, b, st, remote.tick / TICK_RATE, first, d, this.reg.temper[kind] === TEMPER_HUNTS, play);
+      // A ridden hunter stalks nothing: it goes where its rider takes it.
+      this.calls(book, b, st, remote.tick / TICK_RATE, first, d, this.reg.temper[kind] === TEMPER_HUNTS && !remote.ridden(i), play);
       if (book.anim) this.idles(book, book.anim, b, st, remote.tick, first, id, x, y, z, size, pitch, quiet, emit, mouthFull);
-      if (book.anim?.flies && book.sound[O_FLAP]! >= 0) this.flaps(book.anim, b, st, remote.tick, first, play);
+      if (book.anim?.flies && book.sound[O_FLAP]! >= 0) this.flaps(book.anim, b, st, remote.tick, first, play, soars);
       if (ground >= 0 && book.anim) this.steps(book, book.anim, b, st, remote.tick, remote.yaw[i]!, size, ground, d, id, x, y, z, pitch, quiet, emit);
     }
     // Those that left the view because they died are heard dying where they were last.
@@ -363,10 +366,14 @@ export class CreatureSounds {
     }
   }
 
-  /** A flyer's wingbeat at the top of each stroke: one a beat of its flight, two flying fast, none on still wings. */
-  private flaps(anim: CreatureAnim, b: Heard, st: AnimState, tick: number, first: boolean, play: (o: number) => void): void {
+  /**
+   * A flyer's wingbeat at the top of each stroke: one a beat of its flight, two flying fast, none on still wings. One
+   * with moves (`soars`) says when its wings are still: in a glide, sinking, and through any act.
+   */
+  private flaps(anim: CreatureAnim, b: Heard, st: AnimState, tick: number, first: boolean, play: (o: number) => void, soars: boolean): void {
     const speed = st.speed * FLY_SPEED_STEP;
-    if (st.mode !== MODE_FLYER || st.out || (speed > 0 && st.pitch <= STILL_WINGS)) {
+    const still = soars ? (st.action & 7) !== ACT_NONE || ((st.action >> 4) & 3) !== 0 : speed > 0 && st.pitch <= STILL_WINGS;
+    if (st.mode !== MODE_FLYER || st.out || still) {
       b.stroke = -1;
       return;
     }

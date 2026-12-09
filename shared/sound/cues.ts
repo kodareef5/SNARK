@@ -102,7 +102,7 @@ cue("hatch", CREATURE, "vocal", "world", "waits:breeding", "an egg prop goes and
 cue("carried", CREATURE, "vocal", "body", "hook", "CUE_HELD is set", { falls: ["{owner}/startled"] });
 // A flyer that runs to take off, glides, stoops and strikes with its feet (planning/workstreams/griffin.md), heard by
 // its own takes. Each waits for its move to fire it.
-const soar = (name: string, kind: CueKind, when: string, opt: Opt): void => cue(name, CREATURE, kind, "body", "waits:soar", when, opt);
+const soar = (name: string, kind: CueKind, when: string, opt: Opt): void => cue(name, CREATURE, kind, "body", "fire", when, opt);
 soar("take_off", "step", "a take-off that runs begins: its footfalls, its wings thrown open, one down-stroke", { falls: ["{owner}/flap"] });
 soar("alight", "step", "it flares to land, before its feet plant", { falls: ["{owner}/flap@0.8"] });
 soar("glide", "step", "it coasts on still wings, louder the faster it goes", { loop: true, falls: ["core:movement/fall"] });

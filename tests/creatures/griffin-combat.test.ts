@@ -31,7 +31,7 @@ test("its attacks are ARK's peck and claw, at the ticks its clips strike", () =>
 });
 
 test("the beak strikes high, middle or low by the rider's look, at that height only", () => {
-  const { h, ada, e, ents, p } = world();
+  const { h, ada, e, ents, p, ears } = world();
   // Three bodies ahead of its beak: on the ground, 1.9 m up and 3 m up.
   const bodies = [held(h, e, 0, 0, 1.85), held(h, e, 0, 1.9, 1.85), held(h, e, 0, 3, 1.85)];
   const beak = COMBAT.primary!;
@@ -49,13 +49,15 @@ test("the beak strikes high, middle or low by the rider's look, at that height o
   };
   // Looking up, level and down.
   expect([strike(0.3), strike(0), strike(-0.6)]).toEqual([[BEAK_HIGH, 1, [0, 0, 1], beak.stamina], [BEAK_MID, 1, [0, 1, 0], beak.stamina], [BEAK_LOW, 1, [1, 0, 0], beak.stamina]]);
+  // The beak is heard as any creature's attack is: it asks for none of a flyer's own sounds.
+  expect(ears.wild.heard).toEqual([]);
   p.pitch = 0;
   for (const b of bodies) b.gone();
 });
 
 test("the talons swipe right and left in turn, each foot at what is on its side", () => {
-  const { h, ada, e, ents } = world();
-  const left = held(h, e, 0.85, 0, 1.85), right = held(h, e, -0.85, 0, 1.85);
+  const { h, ada, e, ents, ears } = world();
+  const left = held(h, e, 0.85, 0, 1.85), right = held(h, e, -0.85, 0, 1.85), before = ears.rider.count("swipe");
   const swipe = (): number[] => {
     const before = [left.lost(), right.lost()];
     tap(h, ada, BTN_SECONDARY);
@@ -68,13 +70,16 @@ test("the talons swipe right and left in turn, each foot at what is on its side"
   const swipes = [swipe(), swipe(), swipe().slice(0, 2)];
   expect(swipes).toEqual([[ACT_RELOAD, first, first ^ 1, first], [ACT_RELOAD, first ^ 1, first, first ^ 1], [ACT_RELOAD, first]]);
   expect(ents.act[e]).toBe(ACT_NONE);
+  // Each sweep is heard as the foot goes across.
+  const swept = COMBAT.secondary!.lands;
+  expect([ears.wild.heard, ears.rider.count("swipe") - before]).toEqual([[["swipe", swept], ["swipe", swept], ["swipe", swept]], 3]);
   left.gone();
   right.gone();
 });
 
 test("the pounce leaps alike on server and client, strikes there, and then waits", () => {
-  const { h, ada, e, ents } = world();
-  const q = COMBAT.pounce!, from = pos(h, e), settled = ada.stats.corrections;
+  const { h, ada, e, ents, ears } = world();
+  const q = COMBAT.pounce!, from = pos(h, e), settled = ada.stats.corrections, heard = ears.wild.heard.length;
   // What stands a leap and a foot's reach ahead.
   const prey = held(h, e, 0, 0, q.forward + 1.2);
   const spent = tap(h, ada, BTN_POUNCE);
@@ -88,6 +93,8 @@ test("the pounce leaps alike on server and client, strikes there, and then waits
   const to = pos(h, e);
   expect([ents.act[e], Math.abs(to.z - from.z - q.forward) < 0.6, Math.abs(top - q.up) < 0.08, airborne > 20, Math.abs(to.x - from.x) < 0.05]).toEqual([ACT_NONE, true, true, true, true]);
   expect([Math.hypot(ada.own.x - ents.x[e]!, ada.own.z - ents.z[e]!) < 0.05, ada.stats.corrections - settled, prey.lost() > 0]).toEqual([true, 0, true]);
+  // Its cry as it springs, a tick after its feet leave, and its fore feet striking as it touches down.
+  expect([ears.wild.heard.slice(heard), ears.rider.count("pounce"), ears.rider.count("pounce/land")]).toEqual([[["pounce", q.leaves + 1], ["pounce/land", q.touch]], 1, 1]);
   // Pressed again at once it does nothing: 5 s must pass.
   tap(h, ada, BTN_POUNCE);
   expect([ents.act[e], ents.creatureCooldown[e]! > 0]).toEqual([ACT_NONE, true]);
@@ -111,7 +118,8 @@ test("the pounce strikes a standing animal that stops the leap short of it", () 
 });
 
 test("in the air its rake strikes what is below and ahead, not what is at its back", () => {
-  const { h, ada, e, ents, p, up } = world();
+  const { h, ada, e, ents, p, up, ears } = world();
+  const heard = ears.wild.heard.length;
   p.buttons |= BTN_JUMP;
   h.run(SOAR.takeOff.ticks * TICK_MS + 1200);
   expect([ents.mode[e], up() > 1.5]).toEqual([MODE_FLYER, true]);
@@ -121,6 +129,8 @@ test("in the air its rake strikes what is below and ahead, not what is at its ba
   expect([ents.act[e], ents.creatureSide[e]]).toEqual([ACT_SWING, 0]);
   h.run(SOAR.rake.ticks * TICK_MS);
   expect([below.lost() > 0, other.lost() > 0, level.lost(), ents.act[e], ents.mode[e]]).toEqual([true, true, 0, ACT_NONE, MODE_FLYER]);
+  // The rake is heard as its feet come through.
+  expect(ears.wild.heard.slice(heard)).toEqual([["take_off", 0], ["swipe", SOAR.rake.lands]]);
   h.host.shutdown();
   shared = null;
 });

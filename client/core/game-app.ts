@@ -206,7 +206,7 @@ export class GameApp {
   /** Things too heavy to carry: their code fetched when one is in view (heavy-load.ts). */
   readonly heavy = new HeavyPart();
   /** A flyer with moves: its code fetched when one is in view (soar-load.ts). */
-  readonly soar = new SoarPart();
+  readonly soar = new SoarPart(() => this.sounds);
   get visor(): Visor { return this.sight.visor; }
   get glass(): Glass { return this.sight.glass; }
   get visorOptic(): OpticFacet | null { return this.sight.visorOptic; }

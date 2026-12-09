@@ -2,11 +2,15 @@
 // wild and the riderless tame, which fly by the wild flyer's mind (server/behavior.ts) with the griffin's own moves.
 
 import { expect } from "bun:test";
+import { RemoteSample } from "../../client/core/session.ts";
+import { CreatureSounds } from "../../client/core/sound/creatures.ts";
+import { SoundLibrary } from "../../client/core/sound/library.ts";
+import { Resolver } from "../../client/core/sound/resolve.ts";
 import { CMD_ORDER, ORDER_FOLLOW } from "../../shared/net/protocol.ts";
-import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MF_WINDED, MODE_FLYER, MODE_WALK, STAMINA_UNITS } from "../../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_WINDED, MODE_FLYER, MODE_WALK, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { SOAR_SINK } from "../../shared/sim/soar.ts";
 import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE } from "../../shared/sim/weapon.ts";
-import { SOAR, agrees, flown, mounted } from "../fixtures/griffin-ridden.ts";
+import { SOAR, TICK_MS, agrees, flown, mounted, tap } from "../fixtures/griffin-ridden.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { BAD_LINK, camp, creature, pilot, tame, until } from "../kit/kit.ts";
 
@@ -111,5 +115,58 @@ test("a wild one that hunts comes down beside its prey and fights on the ground"
   const stands = (): boolean => (wild.acts.add(ents.act[wild.e]!), ents.mode[wild.e] === MODE_WALK && ents.act[wild.e] !== ACT_COOL && wild.acts.has(ACT_COOL));
   expect(until(h, stands, 40)).toBe(true);
   expect([Math.hypot(ents.x[wild.e]! - ents.x[prey.e]!, ents.z[wild.e]! - ents.z[prey.e]!) < 22, ents.mode[her]]).toEqual([true, MODE_WALK]);
+  h.host.shutdown();
+});
+
+test("ridden it does not growl, its wings are heard only as they beat, and only its beak as an attack", () => {
+  const { h, ada, e, ents, p } = mounted();
+  // What any creature is heard by (client/core/sound/creatures.ts), with the griffin's growl, wingbeat and strike.
+  const names = ["growl", "flap", "attack"];
+  const lib = new SoundLibrary({ sounds: names.map((name) => ({ id: `core:griffin/sound/${name}`, file: 1, at: 8, rate: 32000, range: 150, vary: 0, takes: [] })) }, null);
+  /** Hears Ada's own view from beside the griffin: as it is, with her on its back, or `bare`, with nobody seated in it. */
+  const listener = (bare: boolean) => {
+    const voice = new CreatureSounds(h.reg, lib, new Resolver(lib.index), (kind) => h.world.anims[kind] ?? null), view = new RemoteSample(), heard: string[] = [];
+    const hear = (): void => {
+      ada.sampleRemote(view);
+      if (bare) view.seat.fill(0, 0, view.count);
+      voice.update(view, h.world.hf, ents.x[e]!, ents.y[e]! + 2, ents.z[e]! + 3, (sound) => void heard.push(names[sound]!), () => {});
+    };
+    return { hear, count: (name: string): number => heard.filter((n) => n === name).length };
+  };
+  const rider = listener(false), stranger = listener(true);
+  const run = h.run.bind(h);
+  h.run = (ms, each) => run(ms, (now) => {
+    rider.hear();
+    stranger.hear();
+    each?.(now);
+  });
+  // Walked slowly for six seconds, a hunter with no rider growls at what is near it: at its full walk it calls as a runner.
+  p.moveZ = 0.5;
+  h.run(6000);
+  p.moveZ = 0;
+  expect([rider.count("growl"), stranger.count("growl") > 0]).toEqual([0, true]);
+  // Its talons are not its beak's clack, and its beak is.
+  tap(h, ada, BTN_SECONDARY);
+  h.run(1500);
+  expect(rider.count("attack")).toBe(0);
+  tap(h, ada, BTN_PRIMARY);
+  h.run(900);
+  expect(rider.count("attack")).toBe(1);
+  // Its take-off has its own sound: no wingbeat is heard through it. Flying on beating wings, each stroke is.
+  p.buttons |= BTN_JUMP;
+  h.run(soar.takeOff.ticks * TICK_MS);
+  expect([ents.mode[e], rider.count("flap")]).toEqual([MODE_FLYER, 0]);
+  p.moveZ = 1;
+  h.run(3000);
+  const beats = rider.count("flap");
+  expect(beats).toBeGreaterThan(1);
+  // Coasting on still wings it is heard by its glide's wind, and by no beat. Nor in the air is its rake its beak's clack.
+  p.moveZ = 0;
+  h.run(400);
+  const still = rider.count("flap");
+  h.run(1500);
+  tap(h, ada, BTN_PRIMARY);
+  h.run(600);
+  expect([rider.count("flap") - still, rider.count("attack")]).toEqual([0, 1]);
   h.host.shutdown();
 });

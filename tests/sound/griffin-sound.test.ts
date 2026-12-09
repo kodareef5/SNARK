@@ -1,9 +1,10 @@
 // What the griffin is heard by (assets/source/core/creatures/griffin/sound): a sound of its own for each occasion the
-// game fires for it, for each idle it plays, and for each cue its flight and combat wait to fire.
+// game fires for it, for each idle it plays, and for each cue its flight and combat fire.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { GROUND_NAMES } from "../../client/core/sound/ground.ts";
+import { SOAR_CUES } from "../../client/core/sound/soar.ts";
 import { CUES, KEYS, candidates, cueKey } from "../../shared/sound/cues.ts";
 import { rig } from "../fixtures/griffin.ts";
 import { artTest } from "../fixtures/needs-art.ts";
@@ -21,10 +22,10 @@ test("each occasion the game fires for the griffin has a sound of its own", () =
   expect([own("step/stone"), own("step/grass"), own("roar")]).toEqual(["step/stone", "step", "call"]);
 });
 
-test("each cue its flight and combat wait to fire has a sound, looped where the cue loops", () => {
-  const waiting = CUES.filter((c) => c.status === "waits:soar");
-  expect(waiting.length).toBeGreaterThan(0);
-  for (const c of waiting) expect([c.name, c.name in sheet, sheet[c.name]?.loop === true]).toEqual([c.name, true, c.loop === true]);
+test("each cue its flight and combat fire has a sound, looped where the cue loops", () => {
+  const fired = CUES.filter((c) => (SOAR_CUES as readonly string[]).includes(c.name));
+  expect(fired.map((c) => [c.name, c.status])).toEqual(SOAR_CUES.map((name) => [name, "fire"]));
+  for (const c of fired) expect([c.name, c.name in sheet, sheet[c.name]?.loop === true]).toEqual([c.name, true, c.loop === true]);
   // Lying knocked out, it breathes.
   expect(sheet.snore?.loop).toBe(true);
 });

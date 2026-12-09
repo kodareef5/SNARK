@@ -485,7 +485,7 @@ export class RemoteSample {
   private readonly sat = new Set<number>();
   private satAt = Number.NaN;
 
-  /** Whether a body in view sits on body `i`: a rider or a passenger, not one held or impaled. The own survivor is in no view. */
+  /** Whether a body in view sits on body `i`: a rider or a passenger, not one held or impaled. A rider's own view holds the rider. */
   ridden(i: number): boolean {
     if (this.satAt !== this.tick) {
       this.satAt = this.tick;

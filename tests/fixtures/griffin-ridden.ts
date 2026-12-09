@@ -5,7 +5,9 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { MODE_FLYER, MODE_NONE, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import type { ClientSession } from "../../client/core/session.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { SOAR_CUES, SoarHearing } from "../../client/core/sound/soar.ts";
+import { cueKey } from "../../shared/sound/cues.ts";
 import type { Harness } from "./net.ts";
 import { coreRegistry } from "./world.ts";
 import { camp, creature, id, pilot, pos, ride, tame, type CampOptions } from "../kit/kit.ts";
@@ -33,7 +35,44 @@ export function flown(h: Harness, e: number) {
   return { e, ents, up, speed, acts, ways, run };
 }
 
-/** Ada on a tamed griffin of her tribe that faces north (+z), rested. */
+const NAMES = new Map(SOAR_CUES.map((name) => [cueKey(name), name] as const));
+
+/**
+ * An ear on griffin `e`, which keeps what the sounds of a flyer's moves ask for. With `rider` it hears through that
+ * session's own view, which holds its mount and itself on it. With none it reads the griffin's body as the server
+ * has it, as a client that sees no rider on it would. `heard` is each sound's cue and the tick of the griffin's act it
+ * sounds on, which is exact for the second kind of ear; `loops` the winds asked for, with the level and rate last asked.
+ */
+export function ear(h: Harness, e: number, rider?: ClientSession) {
+  const ents = h.world.ents, remote = new RemoteSample();
+  const heard: [cue: string, tick: number][] = [], loops = new Map<string, [level: number, rate: number]>();
+  const hearing = new SoarHearing(h.world.reg, { remote });
+  const listen = (): void => {
+    if (rider) rider.sampleRemote(remote);
+    else {
+      remote.count = 1;
+      remote.tick = h.world.tick;
+      remote.id[0] = e;
+      remote.kind[0] = ents.kind[e]!;
+      remote.x[0] = ents.x[e]!;
+      remote.y[0] = ents.y[e]!;
+      remote.z[0] = ents.z[e]!;
+      remote.anim[0] = ents.anim[e]!;
+      remote.cue[0] = ents.cue[e]!;
+    }
+    hearing.update({ x: 0, y: 0, z: 0 } as Parameters<SoarHearing["update"]>[0], () => 1,
+      (_owner, key, _entity, _x, _y, _z, _lift, _level, _flat, delay = 0) => void heard.push([NAMES.get(key)!, Math.round(ents.actTicks[e]! + delay * TICK_RATE)]),
+      (_id, _owner, key, _x, _y, _z, level, on, _flat, _fade, rate = 1) => void (on && loops.set(NAMES.get(key)!, [level, rate])));
+  };
+  /** How often cue `name` was heard. */
+  const count = (name: (typeof SOAR_CUES)[number]): number => heard.filter(([cue]) => cue === name).length;
+  return { heard, loops, listen, count };
+}
+
+/**
+ * Ada on a tamed griffin of her tribe that faces north (+z), rested. From then on every frame the harness runs is
+ * heard by two ears on the griffin: `ears.rider`, Ada's own client, and `ears.wild`, a client that sees no rider on it.
+ */
 export function mounted(o: CampOptions = {}) {
   const { h, ada, me } = camp({ tribe: "Riders", ...o });
   const mine = tame(h, ada, "griffin");
@@ -41,7 +80,14 @@ export function mounted(o: CampOptions = {}) {
   const p = pilot(h, ada);
   p.yaw = p.pitch = 0;
   h.run(2000);
-  return { h, ada, me, rec: mine.rec, ...flown(h, mine.e), p };
+  const ears = { rider: ear(h, mine.e, ada), wild: ear(h, mine.e) };
+  const run = h.run.bind(h);
+  h.run = (ms, each) => run(ms, (now) => {
+    ears.rider.listen();
+    ears.wild.listen();
+    each?.(now);
+  });
+  return { h, ada, me, rec: mine.rec, ...flown(h, mine.e), p, ears };
 }
 
 /** Whether the rider's client has its mount where the server has it, in the same act. */
