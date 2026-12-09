@@ -270,11 +270,12 @@ export class Sounds {
     const survivor = reg.defs.find((d) => d?.type === "species" && (d as { class?: string }).class === "survivor");
     this.survivor = this.resolver.owner(survivor?.id ?? "core:survivor");
     this.isSurvivor = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "survivor" && reg.defs[kind]?.type === "species";
-    // Held so that they are never late, with the voice of the player's own sex (pinVoice).
+    // Held so that they are never late, with the voice of the player's own sex (pinVoice); the suit's and glider's long loops load when first heard.
     const own = `${this.resolver.owners[this.survivor]}/sound/`;
+    const late = [`${own}voice/`, `${own}suit/`, `${own}glider/`];
     for (let s = 0; s < this.library.sounds.length; s++) {
       const id = this.library.sounds[s]!.id;
-      if (!id.startsWith(`${own}voice/`) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/") || SPLASH_SOUNDS.some((w) => id.startsWith(w)))) this.startSet.push(s);
+      if (!late.some((l) => id.startsWith(l)) && (id.startsWith("core:ui/") || id.startsWith(own) || id.startsWith("core:surface/sound/step/") || SPLASH_SOUNDS.some((w) => id.startsWith(w)))) this.startSet.push(s);
     }
   }
 

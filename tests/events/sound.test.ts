@@ -132,10 +132,10 @@ test("each cue is a look's owner's own take first, then a sound the build has", 
   expect(ids("craft/hum")).toEqual(["core:ufo/sound/craft/hum", "core:tech/sound/obelisk"]);
   expect(ids("craft/beam")).toEqual(["core:ufo/sound/craft/beam", "core:supply/sound/shaft", "core:tech/sound/beam"]);
   expect(["event/notice", "event/gone", "craft/shield", "craft/fall", "craft/impact"].map((k) => ids(k)[1])).toEqual(["core:weather/sound/thunder/far", "core:tech/sound/pulse", "core:tech/sound/shimmer", "core:supply/sound/jet", "core:weapon/sound/blast/far"]);
-  // Without its own takes the UFO is heard by the stand-ins; with one, by it.
+  // Without its own takes the UFO is heard by the stand-ins; with one, by it, as is an event with no look of its own.
   const r = new Resolver(new Map([["core:tech/sound/obelisk", 1], ["core:ufo/sound/craft/fall", 2], ["core:supply/sound/jet", 3]]));
   const ufoOwner = r.owner("core:ufo");
-  expect([r.find(ufoOwner, cueKey("craft/hum")), r.find(ufoOwner, cueKey("craft/fall")), r.find(r.owner(EVENT_OWNER), cueKey("craft/fall"))]).toEqual([1, 2, 3]);
+  expect([r.find(ufoOwner, cueKey("craft/hum")), r.find(ufoOwner, cueKey("craft/fall")), r.find(r.owner(EVENT_OWNER), cueKey("craft/fall"))]).toEqual([1, 2, 2]);
 });
 
 test("the sounds hear a craft each frame by what the late file gave them: its hum is the obelisk's until it has its own", () => {

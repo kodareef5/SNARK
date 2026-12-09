@@ -63,7 +63,7 @@ test("a vehicle is heard by its own sounds, then its families' nearest first, th
   expect(vehicleFamilies("core:runabout", ["Speed-boat", "speedboat"])).toEqual(["core:speedboat", "core:boat"]);
   const jet = vehicleFamilies("core:runabout", ["speedboat"]);
   expect(candidates("core:runabout", KEYS[cueKey("vehicle/horn")]!, jet).map((c) => c.id)).toEqual(["core:runabout/sound/vehicle/horn", "core:runabout/sound/horn", "core:speedboat/sound/horn", "core:boat/sound/horn", "core:vehicle/sound/horn"]);
-  expect(candidates("core:compact", KEYS[cueKey("engine/idle")]!).map((c) => c.id)).toEqual(["core:compact/sound/engine/idle", "core:compact/sound/engine/idle", "core:vehicle/sound/engine/idle"]);
+  expect(candidates("core:compact", KEYS[cueKey("engine/idle")]!).map((c) => c.id)).toEqual(["core:compact/sound/engine/idle", "core:vehicle/sound/engine/idle"]);
   // A family's own occasion has no shared car's sound behind it.
   expect(candidates("core:heli", KEYS[cueKey("vehicle/flyby")]!, ["core:helicopter"]).at(-1)!.id).toBe("core:helicopter/sound/flyby");
   const r = new Resolver(new Map([["core:boat/sound/horn", 4], ["core:vehicle/sound/horn", 9]]));

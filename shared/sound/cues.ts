@@ -211,13 +211,13 @@ cue("orb/hum", "prop", "build", "world", "fire", "an orb within hearing, at the 
 // Map events (planning/workstreams/map-events.md). Nothing is sent for these: each client hears an event from the feed
 // it is told (S_MAPEVENT) and the poses its parts' ticks give (client/core/sound/mapevent.ts). A look names the owner its
 // own takes are under (core:ufo/sound/craft/hum); until it has them, the tech family's, the supply's and the weather's.
-cue("event/notice", "prop", "item", "ear", "fire", "a map event has just been called: heard over the whole map before it comes", { falls: ["core:weather/thunder/far"] });
-cue("event/gone", "prop", "item", "ear", "fire", "a map event is over and nothing of it was brought down: its craft flew its path out", { falls: ["core:tech/pulse"] });
-cue("craft/hum", "prop", "vehicle", "world", "fire", "a map event's craft in the sky, heard from its way, louder as it is nearer, out to kilometres", { loop: true, falls: ["core:tech/obelisk"] });
-cue("craft/beam", "prop", "build", "world", "fire", "a craft's beam is on: heard along it, nearest the ear", { loop: true, falls: ["core:supply/shaft", "core:tech/beam"] });
-cue("craft/shield", "prop", "hit", "world", "fire", "a heavy blow broke a craft's shield: the tick it is broken to rose", { falls: ["core:tech/shimmer"] });
-cue("craft/fall", "prop", "vehicle", "world", "fire", "a craft brought down falls, heard from its way, louder as it is nearer", { loop: true, falls: ["core:supply/jet"] });
-cue("craft/impact", "prop", "weapon", "ear", "fire", "a craft comes to rest: heard as late as its distance makes it, at most 12 s", { falls: ["core:weapon/blast/far"] });
+cue("event/notice", "prop", "item", "ear", "fire", "a map event has just been called: heard over the whole map before it comes", { falls: ["core:ufo/event/notice", "core:weather/thunder/far"] });
+cue("event/gone", "prop", "item", "ear", "fire", "a map event is over and nothing of it was brought down: its craft flew its path out", { falls: ["core:ufo/event/gone", "core:tech/pulse"] });
+cue("craft/hum", "prop", "vehicle", "world", "fire", "a map event's craft in the sky, heard from its way, louder as it is nearer, out to kilometres", { loop: true, falls: ["core:ufo/craft/hum", "core:tech/obelisk"] });
+cue("craft/beam", "prop", "build", "world", "fire", "a craft's beam is on: heard along it, nearest the ear", { loop: true, falls: ["core:ufo/craft/beam", "core:supply/shaft", "core:tech/beam"] });
+cue("craft/shield", "prop", "hit", "world", "fire", "a heavy blow broke a craft's shield: the tick it is broken to rose", { falls: ["core:ufo/craft/shield", "core:tech/shimmer"] });
+cue("craft/fall", "prop", "vehicle", "world", "fire", "a craft brought down falls, heard from its way, louder as it is nearer", { loop: true, falls: ["core:ufo/craft/fall", "core:supply/jet"] });
+cue("craft/impact", "prop", "weapon", "ear", "fire", "a craft comes to rest: heard as late as its distance makes it, at most 12 s", { falls: ["core:ufo/craft/impact", "core:weapon/blast/far"] });
 // An ion strike (client/core/sound/ion.ts), heard from S_ION at the render clock. Its owner is no definition, so its own
 // takes are named here, as the orb's are; until they exist, the obelisk's and the weather's stand in.
 cue("ion/hum", "prop", "build", "world", "fire", "an ion strike is warned of: its column hums nearest the ear, rising as the warning runs", { loop: true, falls: ["core:ion_cannon/hum", "core:tech/obelisk@0.7"] });
@@ -465,7 +465,8 @@ export function candidates(owner: string, k: CueKey, families: readonly string[]
     for (const family of path.includes("{family}") ? families : [""]) {
       const full = fill(path, family);
       const slash = full.indexOf("/");
-      out.push({ id: `${full.slice(0, slash)}/sound/${full.slice(slash + 1)}`, rate: rate ? Number(rate) : 1 });
+      const id = `${full.slice(0, slash)}/sound/${full.slice(slash + 1)}`, r = rate ? Number(rate) : 1;
+      if (!out.some((o) => o.id === id && o.rate === r)) out.push({ id, rate: r });
     }
   }
   return out;
