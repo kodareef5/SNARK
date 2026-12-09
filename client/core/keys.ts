@@ -4,18 +4,19 @@
 
 import { atDoor } from "../../shared/sim/seats.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { CMD_OPEN, CMD_ORDER, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_HORN, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
+import { CMD_OPEN, CMD_ORDER, CMD_RADIO, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_HORN, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
 import { hasHorn, isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
+import { tuneNext } from "../../shared/sound/radio.ts";
 import { orderMove } from "./courses.ts";
 import { BUILD_FIRST_KEYS, BUILD_KEYS, HAMMER_KEYS } from "./editor-keys.ts";
 import { GLASS_KEYS } from "./glass.ts";
 import { FEED_KEYS, PLACEMENT_KEYS } from "./dash-load.ts";
-import { ANY_KEY, G_WORLD, type KeyRow } from "./key-row.ts";
+import { ANY_KEY, G_WORLD, type KeyContext, type KeyRow } from "./key-row.ts";
 import { SIGHT_KEYS } from "./optics.ts";
 import { ORBIT_KEYS } from "./orbit.ts";
 import { PLAY_KEYS } from "./play.ts";
 import { CHART_KEYS } from "./tactical.ts";
-import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
+import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_RELOAD, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
 import { VISOR_KEYS } from "./visor.ts";
 import type { TravelBase } from "./ui/travel-base.ts";
 
@@ -132,6 +133,32 @@ const PATROL_LIGHTS: KeyRow = {
     if (!def || !isWheelVehicle(def) || !def.emergencyLights) return undefined;
     const r = c.remote, i = r.id.subarray(0, r.count).indexOf(c.session.driving);
     if (down && !repeat && i >= 0) c.session.command(CMD_VEHICLE, (w) => { w.u8(VEHICLE_LIGHTS); w.u32(makeHandle(c.session.driving, r.gen[i]!)); });
+    return true;
+  },
+};
+
+/** The station R tunes from: the car's or boat's driven, else the radio's in hand; null where there is neither. */
+function radioTuned(c: KeyContext): number | null {
+  const s = c.session, r = c.remote;
+  if (s.driving >= 0 && hasHorn(c.reg.vehicle[s.bodyKind])) {
+    const i = r.id.subarray(0, r.count).indexOf(s.driving);
+    return i >= 0 ? r.radio[i]! : null;
+  }
+  const inv = s.inventory, item = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.item[inv.hotbar + s.held]! : 0;
+  return item !== 0 && c.reg.ids[item] === "core:radio" ? s.ownRadio : null;
+}
+
+// R steps the radio to the next station that plays, then off: the car or boat driven, else the radio in hand. Neither
+// reloads, so R is free there. Its guide words are R's own (ui/controls-guide.ts): words here would hide reload's.
+const RADIO: KeyRow = {
+  name: "radio",
+  keys: ["KeyR"],
+  touch: { KeyR: T_RELOAD },
+  pad: { KeyR: 2 },
+  when: (c) => c.ui.wantsPointerLock && radioTuned(c) !== null,
+  press(c, _code, down, repeat) {
+    const now = radioTuned(c);
+    if (down && !repeat && now !== null) c.session.command(CMD_RADIO, (w) => w.u8(tuneNext(now, c.sounds?.radio?.playable ?? [])));
     return true;
   },
 };
@@ -334,6 +361,7 @@ export const KEY_ROWS: readonly KeyRow[] = [
   TERMINAL,
   USE,
   PATROL_LIGHTS,
+  RADIO,
   DOOR_OR_THROW,
   ...ORBIT_KEYS,
   OPEN,

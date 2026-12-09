@@ -778,7 +778,7 @@ export const OWN_PROGRESSION = ownKind();
 /** LOOK_BYTES, then the hair clock: has one 1 bit, its start tick over HAIR_TICK svarint. Sent whenever either changes. */
 export const OWN_LOOK = ownKind();
 
-/** Hotbar slot u8, 255 for none. */
+/** Hotbar slot u8, 255 for none, then the station of the radio in hand u8, 0 for none (shared/sound/radio.ts). */
 export const OWN_HELD = ownKind();
 /** count u8, then per buff: content index u16, end tick u32 (0 for no end). */
 export const OWN_BUFFS = ownKind();
@@ -1384,3 +1384,5 @@ export function readInputs(r: BitReader, inputs: InputBuffer, serverTick: number
  * handle u32 and out 1 bit. Others hear it go down (client/core/sound/people.ts); it changes nothing the server judges.
  */
 export const EVENT_OUT = eventKind();
+/** RADIO: station u8, 0 for off; tunes the car or boat the session drives, else the radio in its hand (server/radio.ts). */
+export const CMD_RADIO = command();

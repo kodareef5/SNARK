@@ -626,7 +626,7 @@ export class Replication {
       vehicle ? packVehicleSystems(far ? Math.ceil(ents.fuel[v]! / vehicle.spec.fuelCapacity * FAR_STEPS) / FAR_STEPS * vehicle.spec.fuelCapacity : ents.fuel[v]!, vehicle.spec.fuelCapacity, ents.vehicleEngineCondition[v]!, ents.vehicleRotorCondition[v]!, ents.vehicleEngineOn[v] !== 0) : 0,
       vehicle ? packVehicleQuaternionPair(ents.vehicleQx[v]!, ents.vehicleQy[v]!) : 0,
       vehicle ? packVehicleQuaternionPair(ents.vehicleQz[v]!, ents.vehicleQw[v]!) : 0,
-      vehicle ? packBoatWater(ents.vehicleHullCondition[v]!, ents.vehicleFlooding[v]!) : 0, ents.emote[i]!, ents.react[i]!, this.world.history.strideOf(i, this.world.tick, this.world), ents.identityRev[i]!);
+      vehicle ? packBoatWater(ents.vehicleHullCondition[v]!, ents.vehicleFlooding[v]!, ents.vehicleRadio[v]!) : 0, ents.emote[i]!, ents.react[i]!, this.world.history.strideOf(i, this.world.tick, this.world), ents.identityRev[i]!);
     if (parent >= 0) view.attach(i, makeHandle(parent, ents.seatGen[i]!));
     // What a driven body carries goes with it: a sword in a ridden creature's jaws is drawn from its holder's row and its own.
     view.urgent[view.count - 1] = (ents.flags[i]! & F_PLAYER) !== 0 || ents.driven[i] !== 0 || (parent >= 0 && ents.driven[parent] !== 0) || (this.farCount > 0 && this.isFar(i)) ? 1 : 0;

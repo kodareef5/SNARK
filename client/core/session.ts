@@ -181,7 +181,7 @@ import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, M
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
-import { unpackBoatHullCondition, unpackBoatFlooding, interpolateRotorPhase, unpackVehicleQuaternion, unpackRotorRpm, unpackRotorPhase, unpackVehicleFuel, unpackEngineCondition, unpackRotorCondition, vehicleEngineRunning } from "../../shared/sim/vehicle-presentation.ts";
+import { unpackBoatHullCondition, unpackBoatFlooding, unpackVehicleRadio, interpolateRotorPhase, unpackVehicleQuaternion, unpackRotorRpm, unpackRotorPhase, unpackVehicleFuel, unpackEngineCondition, unpackRotorCondition, vehicleEngineRunning } from "../../shared/sim/vehicle-presentation.ts";
 import { blendDoors } from "../../shared/sim/vehicle-panels.ts";
 import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
@@ -501,6 +501,8 @@ export class RemoteSample {
   hairRate = 0;
   /** 1 while the laser in its hand is on (the gear's "on" bit). */
   readonly on = new Uint8Array(MAX_VIEW);
+  /** The station a vehicle's radio or the radio in a body's hand is tuned to, 0 for off or none (shared/sound/radio.ts). */
+  readonly radio = new Uint8Array(MAX_VIEW);
   /** Each 0 for none: the owning team, the entity it sits on plus one, the ticks its growing takes, and the tick it will be grown. */
   readonly team = new Uint32Array(MAX_VIEW);
   readonly seat = new Uint32Array(MAX_VIEW);
@@ -837,6 +839,8 @@ export class ClientSession {
   get structuresCap(): number { return this.buildPreview.cap; }
   /** Hotbar slot in hand, 0 to 9, or -1. */
   held = -1;
+  /** The station the radio in the own survivor's hand is tuned to, 0 for none (OWN_HELD). Others' are RemoteSample.radio. */
+  ownRadio = 0;
   /** The last CMD_SELECT not yet answered, and until when its answer's slot may still be on its way. */
   private handSeq = 0;
   private handGrace = -1;
@@ -1603,6 +1607,7 @@ export class ClientSession {
       if (gear) out.gear.set(gear, n * GEAR_COUNT);
       else out.gear.fill(0, n * GEAR_COUNT, (n + 1) * GEAR_COUNT);
       out.on[n] = b.on[j]!;
+      out.radio[n] = b.radio[j]!;
       for (let q = 0; q < 6; q++) out.colors[n * 6 + q] = b.colors[j * 6 + q]!;
       out.team[n] = b.team[j]!;
 
@@ -1702,6 +1707,7 @@ export class ClientSession {
     out.vehicleBoat[n] = movement === "boat" ? 1 : 0;
     out.vehicleHullCondition[n] = unpackBoatHullCondition(b.vehicleWater[j]!);
     out.vehicleFlooding[n] = unpackBoatFlooding(b.vehicleWater[j]!);
+    out.radio[n] = unpackVehicleRadio(b.vehicleWater[j]!);
     const rotor = b.vehicleRotor[j]!, systems = b.vehicleSystems[j]!;
     out.vehicleRotorRpm[n] = movement === "rotor" ? unpackRotorRpm(rotor) : 0; out.vehicleRotorPhase[n] = movement === "rotor" ? unpackRotorPhase(rotor) : 0;
     out.skateClock[n] = 0;
@@ -2620,9 +2626,10 @@ export class ClientSession {
     ownKinds.add({
       kind: OWN_HELD,
       read(s, r) {
-        const held = r.u8();
+        const held = r.u8(), radio = r.u8();
         if (r.overflow) return;
         s.held = held === 255 ? -1 : held;
+        s.ownRadio = radio;
         if (s.handSeq === 0) s.handGrace = -1;
       },
     });

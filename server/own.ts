@@ -246,10 +246,12 @@ export function addOwnState(ctx: OwnContext): void {
       }
     },
   });
+  // The station of a radio in hand goes with the slot, as the view leaves the own body out.
+  const heldRadio = (c: Client): number => (c.ent >= 0 ? ctx.world.ents.radio[c.ent]! : 0);
   own.add({
     kind: OWN_HELD,
-    version: (_c, rec) => rec.held,
-    write: (w, _c, rec) => void w.u8(rec.held < 0 ? 255 : rec.held),
+    version: (c, rec) => rec.held + 256 * heldRadio(c),
+    write: (w, c, rec) => { w.u8(rec.held < 0 ? 255 : rec.held); w.u8(heldRadio(c)); },
   });
 
   // The open container is announced when it changes, then synced like the survivor's own inventory. What is sent of a

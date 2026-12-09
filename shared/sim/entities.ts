@@ -141,6 +141,8 @@ export class EntityStore {
   vehicleDoors: Uint32Array;
   vehicleMissingPanels: Uint16Array;
   vehicleLightMode: Uint8Array;
+  /** The station its radio is tuned to, 0 for off (shared/sound/radio.ts). Not saved. */
+  vehicleRadio: Uint8Array;
   vehiclePitch: Float32Array;
   vehicleRoll: Float32Array;
   steering: Float32Array;
@@ -254,6 +256,8 @@ export class EntityStore {
    * A flashlight's is kept on its owner's books and not sent, as nothing draws it until there are local lights (D436).
    */
   on: Uint8Array;
+  /** The station the radio in hand is tuned to, 0 for none: sent with the gear, as `on` is (shared/net/view.ts). */
+  radio: Uint8Array;
   /**
    * Appearance revisions, each bumped by a real change only. `identityRev` is the name, the look, the hair clock and the
    * wardrobe, which seldom change and
@@ -335,6 +339,7 @@ export class EntityStore {
     this.vehicleDoors = new Uint32Array(VEHICLE_START);
     this.vehicleMissingPanels = new Uint16Array(VEHICLE_START);
     this.vehicleLightMode = new Uint8Array(VEHICLE_START);
+    this.vehicleRadio = new Uint8Array(VEHICLE_START);
     this.vehiclePitch = new Float32Array(VEHICLE_START);
     this.vehicleRoll = new Float32Array(VEHICLE_START);
     this.steering = new Float32Array(VEHICLE_START);
@@ -398,6 +403,7 @@ export class EntityStore {
     this.level = new Uint16Array(cap);
     this.colors = new Uint8Array(cap * 6);
     this.on = new Uint8Array(cap);
+    this.radio = new Uint8Array(cap);
     this.identityRev = new Uint16Array(cap);
     this.rev = new Uint16Array(cap);
     this.linkChanges = new Uint16Array(cap);
@@ -503,6 +509,7 @@ export class EntityStore {
     this.wardrobes.delete(i);
     this.gears.delete(i);
     this.on[i] = 0;
+    this.radio[i] = 0;
     this.identityRev[i]++;
     this.rev[i]++;
     this.linkChanges[i] = 0;
@@ -586,6 +593,7 @@ export class EntityStore {
     this.level = wider(this.level, cap);
     this.colors = wider(this.colors, cap * 6);
     this.on = wider(this.on, cap);
+    this.radio = wider(this.radio, cap);
     this.identityRev = wider(this.identityRev, cap);
     this.rev = wider(this.rev, cap);
     this.linkChanges = wider(this.linkChanges, cap);
@@ -642,6 +650,7 @@ export class EntityStore {
     this.vehicleDoors = wider(this.vehicleDoors, cap);
     this.vehicleMissingPanels = wider(this.vehicleMissingPanels, cap);
     this.vehicleLightMode = wider(this.vehicleLightMode, cap);
+    this.vehicleRadio = wider(this.vehicleRadio, cap);
     this.vehiclePitch = wider(this.vehiclePitch, cap);
     this.vehicleRoll = wider(this.vehicleRoll, cap);
     this.steering = wider(this.steering, cap);
@@ -682,6 +691,7 @@ export class EntityStore {
     this.vehicleDoors[v] = 0;
     this.vehicleMissingPanels[v] = 0;
     this.vehicleLightMode[v] = 0;
+    this.vehicleRadio[v] = 0;
     this.vehiclePitch[v] = 0;
     this.vehicleRoll[v] = 0;
     this.steering[v] = 0;
@@ -801,6 +811,14 @@ export class EntityStore {
   setOn(i: number, on: boolean): void {
     if ((this.on[i] !== 0) === on) return;
     this.on[i] = on ? 1 : 0;
+    this.rev[i]++;
+    this.linkChanges[i] = 0;
+  }
+
+  /** The station of the radio in hand, 0 for none. A change is sent as a new create, as the gear is. */
+  setRadio(i: number, station: number): void {
+    if (this.radio[i] === station) return;
+    this.radio[i] = station;
     this.rev[i]++;
     this.linkChanges[i] = 0;
   }

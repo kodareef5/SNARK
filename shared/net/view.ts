@@ -9,7 +9,7 @@
 //     create: kind varint, generation 12 bits, x 22, y 20, z 22, yaw 10, flags 4, pose state 32, [cues? 1][31], [emote? 1][29], [stride? 1][8], [reaction? 1][32],
 //             then its appearance:
 //             kept 1, level varint, [colours? 1][6 x 8], unless kept: its identity, [name? 1][string], [look? 1][look],
-//             [hair clock? 1][varint], [wardrobe? 1][wardrobe]; then [gear? 1][6 x 16, on 1],
+//             [hair clock? 1][varint], [wardrobe? 1][wardrobe]; then [gear? 1][6 x 16, [lit? 1][3]],
 //             [team? 1][varint], [seat? 1][varint], [young? 1][span 32, grown 32]
 //             `kept` says the identity is the baseline's: legal only for an id the baseline has at the same generation.
 //             A look is [born? 1] then a seed 32, a population varint, its revision varint and [as drawn? 1], from which the
@@ -19,8 +19,8 @@
 //             tick 0 (shared/people/hair.ts).
 //             A wardrobe is, per wardrobe slot, [worn? 1] then the item varint and [styled? 1][[edition? 1][varint]
 //             [dye? 1][24]]; one with nothing worn, a style with neither, and an edition or dye of 0 are malformed.
-//             then [vehicle? 1][its parts], the parts a vehicle's: pose 32, wheel 16, ride 32, doors 32, drive 32, rotor 32, systems 32, attitude 64, water 16
-//             (shared/sim/vehicle-body.ts packs each). A seat is the entity, its slot u8 and the entity's generation 12, so
+//             then [vehicle? 1][its parts], the parts a vehicle's: pose 32, wheel 16, ride 32, doors 32, drive 32, rotor 32, systems 32, attitude 64, water 19
+//             (shared/sim/vehicle-body.ts packs each; water is hull, flooding and the radio's station). A seat is the entity, its slot u8 and the entity's generation 12, so
 //             nothing is drawn on a recycled one.
 //     update: [pos? 1][small? 1][3 x s8 | 22+20+22] [yaw? 1][10] [flags? 1][4]
 //             [motion? 1][12 [stride? 1][8]] [look? 1][6] [action? 1][14 [cues? 1][31] [emote? 1][29] [reaction? 1][32]]: the action is sent
@@ -28,9 +28,10 @@
 //             [vehicle? 1][[part? 1][its bits] for each vehicle part]: only the parts that changed. A new part goes
 //             last, in VEHICLE_PART_BITS, the SentView columns and vehicleParts, and takes a protocol version.
 //
-// `on` is whether the held item's laser is switched on (protocol 13; planning/reference/weapons-plan.md, M10), so others
-// draw its dot. A flashlight's on is not sent: nothing draws it until there are local lights (D436), and drawing it will
-// need the attachment's kind on the wire, which one bit cannot say beside the laser's.
+// `lit` says something in hand is on, and its three bits which: 0 the laser (`on`, protocol 13;
+// planning/reference/weapons-plan.md, M10), so others draw its dot, else the station a radio in hand is tuned to (`radio`,
+// shared/sound/radio.ts). A flashlight's on is not sent: nothing draws it until there are local lights (D436), and drawing
+// it will need the attachment's kind on the wire.
 //
 // An appearance change sends a create unless only the team or seat changed since the baseline.
 // A create keeps the baseline's name and look when the identity revision matches. Neither revision is sent. A stranger seen
@@ -53,6 +54,7 @@ import { LOOK_BYTES } from "../anim/look.ts";
 import { WORLD_MIN_Y } from "../coords.ts";
 import { HAIR_TICK } from "../people/hair.ts";
 import { GEAR_COUNT, WORN_FIELDS, WORN_LENGTH, type Born } from "../sim/entities.ts";
+import { RADIO_BITS } from "../sound/radio.ts";
 import type { BitReader, BitWriter } from "./codec.ts";
 
 export const VIEW_RING = 32;
@@ -71,8 +73,8 @@ const OP_REMOVE = 2;
 const OP_DIED = 3;
 
 const ANIM_BITS = ANIM_MOTION_BITS + ANIM_LOOK_BITS + ANIM_ACTION_BITS;
-/** A vehicle's parts in a view entry, in their order on the wire: pose, wheel, ride, doors, drive, rotor, systems two quaternion words, and hull/flooding. */
-const VEHICLE_PART_BITS = [32, 16, 32, 32, 32, 32, 32, 32, 32, 16] as const;
+/** A vehicle's parts in a view entry, in their order on the wire: pose, wheel, ride, doors, drive, rotor, systems two quaternion words, and hull/flooding/radio. */
+const VEHICLE_PART_BITS = [32, 16, 32, 32, 32, 32, 32, 32, 32, 19] as const;
 /** A create's vehicle: every part, each with its bit. */
 const VEHICLE_BITS = VEHICLE_PART_BITS.reduce((a, b) => a + b + 1, 0);
 const partsA = new Uint32Array(VEHICLE_PART_BITS.length);
@@ -151,6 +153,8 @@ export interface Looks {
   readonly gears: ReadonlyMap<number, Uint16Array>;
   /** The gear's "on" bit: 1 while the laser in hand is switched on. Absent, 0. */
   readonly on?: Uint8Array;
+  /** The station the radio in hand is tuned to, 0 for none (EntityStore.radio). Absent, 0. */
+  readonly radio?: Uint8Array;
   readonly team: Uint32Array;
   readonly seat: Uint32Array;
   readonly seatSlot?: Uint8Array;
@@ -199,7 +203,7 @@ function createBits(v: Looks, id: number, kept: boolean): number {
   const name = kept ? "" : (v.names.get(id) ?? "");
   const worn = kept || asDrawn(v, id) ? undefined : v.wardrobes?.get(id);
   // The optional fields: a look, a hair clock, a wardrobe, gear, a team, a seat, an age.
-  const look = (v.looks.has(id) && !kept ? lookBits(v, id) : 0) + (!kept && v.hairs?.has(id) ? 40 : 0) + (worn ? wardrobeBits(worn) : 0) + (v.gears.has(id) ? GEAR_COUNT * 16 + 1 : 0) + (v.team[id] !== 0 ? 40 : 0) + (v.seat[id] !== 0 ? 60 : 0) + (v.span[id] !== 0 || v.grown[id] !== 0 ? 64 : 0);
+  const look = (v.looks.has(id) && !kept ? lookBits(v, id) : 0) + (!kept && v.hairs?.has(id) ? 40 : 0) + (worn ? wardrobeBits(worn) : 0) + (v.gears.has(id) ? GEAR_COUNT * 16 + 1 + RADIO_BITS : 0) + (v.team[id] !== 0 ? 40 : 0) + (v.seat[id] !== 0 ? 60 : 0) + (v.span[id] !== 0 || v.grown[id] !== 0 ? 64 : 0);
   if (name === "") return CREATE_BITS + look;
   let bytes = 1;
   for (let i = 0; i < name.length; i++) {
@@ -288,7 +292,7 @@ export class SentView {
   vehicleSystems = new Uint32Array(VIEW_START);
   vehicleAttitudeA = new Uint32Array(VIEW_START);
   vehicleAttitudeB = new Uint32Array(VIEW_START);
-  vehicleWater = new Uint16Array(VIEW_START);
+  vehicleWater = new Uint32Array(VIEW_START);
   /**
    * Server side, the appearance revisions (EntityStore.rev and identityRev). A change makes the next delta send a create. Not
    * sent. An identity revision with UNNAMED added is sent as anyone's stranger.
@@ -387,6 +391,8 @@ export class EntityView extends SentView {
   readonly wardrobe: (Uint32Array | null)[] = new Array<Uint32Array | null>(VIEW_START).fill(null);
   /** 1 while the laser in hand is on (EntityStore.on). */
   on = new Uint8Array(VIEW_START);
+  /** The station the radio in hand is tuned to, 0 for none (EntityStore.radio). */
+  radio = new Uint8Array(VIEW_START);
   /** As in `EntityStore`, each 0 for none. */
   team = new Uint32Array(VIEW_START);
   seat = new Uint32Array(VIEW_START);
@@ -410,6 +416,7 @@ export class EntityView extends SentView {
     hairFrom.set(this.hairFrom);
     this.hairFrom = hairFrom;
     this.on = wider(this.on, cap);
+    this.radio = wider(this.radio, cap);
     this.team = wider(this.team, cap);
     this.seat = wider(this.seat, cap);
     this.seatSlot = wider(this.seatSlot, cap);
@@ -438,7 +445,7 @@ export class EntityView extends SentView {
   }
 
   /** For the entry just pushed. Reads six bytes of `colors` from `at`. */
-  appear(rev: number, level: number, colors: Uint8Array, at: number, name: string, look: Uint8Array | null, gear: Uint16Array | null, on = 0): void {
+  appear(rev: number, level: number, colors: Uint8Array, at: number, name: string, look: Uint8Array | null, gear: Uint16Array | null, on = 0, radio = 0): void {
     const n = this.count - 1;
     this.rev[n] = rev;
     this.level[n] = level;
@@ -447,6 +454,7 @@ export class EntityView extends SentView {
     this.look[n] = look;
     this.gear[n] = gear;
     this.on[n] = gear ? on : 0;
+    this.radio[n] = gear ? radio : 0;
     this.team[n] = this.seat[n] = this.seatSlot[n] = this.seatGen[n] = this.span[n] = this.grown[n] = 0;
     this.hairFrom[n] = -1;
     this.wardrobe[n] = null;
@@ -454,7 +462,7 @@ export class EntityView extends SentView {
 
   override copyFrom(o: EntityView, i: number): boolean {
     if (!super.copyFrom(o, i)) return false;
-    this.appear(o.rev[i]!, o.level[i]!, o.colors, i * 6, o.name[i]!, o.look[i]!, o.gear[i]!, o.on[i]!);
+    this.appear(o.rev[i]!, o.level[i]!, o.colors, i * 6, o.name[i]!, o.look[i]!, o.gear[i]!, o.on[i]!, o.radio[i]!);
     this.belong(o.team[i]!, o.seat[i]!, o.span[i]!, o.grown[i]!, o.seatSlot[i]!, o.seatGen[i]!);
     this.dress(o.hairFrom[i]!, o.wardrobe[i]!);
     return true;
@@ -1184,7 +1192,9 @@ export function writeViewDelta(w: BitWriter, base: SentView | null, shared: Sent
       w.bool(gear !== undefined);
       if (gear) {
         for (let q = 0; q < GEAR_COUNT; q++) w.u16(gear[q]!);
-        w.bool((looks.on?.[id] ?? 0) !== 0);
+        const radio = looks.radio?.[id] ?? 0, lit = radio !== 0 || (looks.on?.[id] ?? 0) !== 0;
+        w.bool(lit);
+        if (lit) w.bits(radio, RADIO_BITS);
       }
       // Team, seat and growth are each sent only when set.
       w.bool(team !== 0);
@@ -1436,11 +1446,14 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
         if (r.bool() && (seedWorn || !(wardrobe = readWardrobe(r)))) return false;
       }
       let gear: Uint16Array | null = null;
-      let on = 0;
+      let on = 0, radio = 0;
       if (r.bool()) {
         gear = new Uint16Array(GEAR_COUNT);
         for (let q = 0; q < GEAR_COUNT; q++) gear[q] = r.u16();
-        on = r.bool() ? 1 : 0;
+        if (r.bool()) {
+          radio = r.bits(RADIO_BITS);
+          on = radio === 0 ? 1 : 0;
+        }
       }
       const team = r.bool() ? r.varint() : 0;
       const seat = r.bool() ? r.varint() : 0;
@@ -1451,7 +1464,7 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
       const grown = young ? r.u32() : 0;
       if (present) i++;
       if (kind > 0xffff || level > 0xffff || !next.push(id, gen, kind, qx, qy, qz, yaw, flags, anim, 0, cue, vehiclePose, vehicleWheel, vehicleRide, vehicleDoors, vehicleDrive, vehicleRotor, vehicleSystems, vehicleAttitudeA, vehicleAttitudeB, vehicleWater, emote, react, stride)) return false;
-      next.appear(0, level, scratchColors, 0, name, look, gear, on);
+      next.appear(0, level, scratchColors, 0, name, look, gear, on, radio);
       next.belong(team, seat, span, grown, seatSlot, seatGen);
       next.dress(hairFrom, wardrobe);
       if (drawn) drawn.copyFrom(next, next.count - 1);
@@ -1500,7 +1513,7 @@ export function readViewDelta(r: BitReader, base: EntityView | null, next: Entit
       else vehicleParts(base!, i, parts);
       const [vehiclePose, vehicleWheel, vehicleRide, vehicleDoors, vehicleDrive, vehicleRotor, vehicleSystems, vehicleAttitudeA, vehicleAttitudeB, vehicleWater] = parts;
       if (!next.push(id, base!.gen[i]!, base!.kind[i]!, qx, qy, qz, yaw, flags, anim >>> 0, 0, cue, vehiclePose, vehicleWheel, vehicleRide, vehicleDoors, vehicleDrive, vehicleRotor, vehicleSystems, vehicleAttitudeA, vehicleAttitudeB, vehicleWater, emote, react, stride)) return false;
-      next.appear(base!.rev[i]!, base!.level[i]!, base!.colors, i * 6, base!.name[i]!, base!.look[i]!, base!.gear[i]!, base!.on[i]!);
+      next.appear(base!.rev[i]!, base!.level[i]!, base!.colors, i * 6, base!.name[i]!, base!.look[i]!, base!.gear[i]!, base!.on[i]!, base!.radio[i]!);
       next.belong(part & 1 ? team : base!.team[i]!, part & 2 ? seat : base!.seat[i]!, base!.span[i]!, base!.grown[i]!,
         part & 2 ? seatSlot : base!.seatSlot[i]!, part & 2 ? seatGen : base!.seatGen[i]!);
       next.dress(base!.hairFrom[i]!, base!.wardrobe[i]!);

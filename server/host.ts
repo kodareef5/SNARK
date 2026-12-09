@@ -56,6 +56,7 @@ import { Urban } from "./urban.ts";
 import { RoadLights } from "./road-lights.ts";
 import { VehicleClaims } from "./vehicle-claims.ts";
 import { foundVehicle, vehiclePlaceFree, VehicleService, VEHICLE_ORIGIN, type VehicleStart } from "./vehicle-service.ts";
+import { Radio } from "./radio.ts";
 import { isAircraft, isBoatVehicle, isJetVehicle, isSkateboard, isRotorVehicle, isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { vehicleRestFrame, vehicleRestY, type VehicleRestFrame } from "./vehicle-ball-place.ts";
 import { VehicleContacts } from "./vehicle-contacts.ts";
@@ -68,7 +69,7 @@ import { Carry } from "./carry.ts";
 import { Heavy } from "./heavy.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, CMD_RADIO, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -675,6 +676,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   if (!cluster && member !== null) throw new Error(`this save is in the cluster ${member}: start it with -clusterid=${member} and the folder it used, so that what left it can come back`);
   const records = new Records(opts.worldId ?? cluster?.world ?? (store && !store.fresh ? Number(store.meta("world_id") ?? 1) : 1));
   const activity = new SurvivorActivity(records);
+  const radio = new Radio(world, records);
   const say = opts.log ?? ((line: string) => console.log(line));
   for (const line of keptSaid) say(line);
   // Carries events to modules. Made before the systems, so that each can raise its own.
@@ -3069,6 +3071,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const before = inHand.get(rec.pid);
       items.switchOff(rec, before === undefined || before === slot ? slot : -1);
       ents.setOn(e, slot >= 0 && (inv.flags[slot]! & FLAG_ON) !== 0 && items.attachmentOf(inv, slot) === "laser");
+      ents.setRadio(e, radio.held(rec, item));
       // A worn-out weapon counts as holding no rounds and takes none.
       const params = reg.weapon[item] ?? FISTS;
       const works = slot >= 0 && params.clip > 0 && inv.dur[slot]! > 0;
@@ -3619,6 +3622,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   game.handle(CMD_TRIBE, (c, r) => tribePanelCommand(host, c, r));
   game.handle(CMD_VEHICLE, (c, r) => vehicles.command(c, r));
+  game.handle(CMD_RADIO, (c, r) => radio.tune(c, r));
   game.handle(CMD_CLOCK, (c, r) => creative.turn(c, r));
   game.handle(CMD_PLACE, (c, r, seq) => build.place(c, r, seq));
   game.handle(CMD_PLAN_PART, (c, r) => plans.part(c, r));

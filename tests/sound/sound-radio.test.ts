@@ -5,6 +5,19 @@ import { expect, test } from "bun:test";
 import type { Registry } from "../../shared/content/registry.ts";
 import { soundsHeard } from "../../shared/sound/reach.ts";
 import { BLOCK_SECONDS, RADIO_OFF, RadioPlayer, itemAt, layoutBlock, stationPlayable, tuneNext, type RadioCatalog, type RadioData, type RadioItem, type RadioStation } from "../../client/core/sound/radio.ts";
+import { App } from "../../client/core/app.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { NO_CLIPS } from "../../shared/anim/clip.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { CMD_RADIO, CMD_SELECT, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
+import { EntityView, SentView, readViewDelta, writeViewDelta } from "../../shared/net/view.ts";
+import { parsePack } from "../../shared/pack/pack.ts";
+import { defaultPalette } from "../../shared/pack/palette.ts";
+import { EntityStore } from "../../shared/sim/entities.ts";
+import { packBoatWater, unpackBoatFlooding, unpackBoatHullCondition, unpackVehicleRadio } from "../../shared/sim/vehicle-presentation.ts";
+import { packVehiclePose } from "../../shared/sim/vehicle-words.ts";
+import { buildPack } from "../../tools/pack/write.ts";
+import { Harness } from "../fixtures/net.ts";
 
 const slots = (pre: string, n: number): string[] => Array.from({ length: n }, (_, k) => `${pre}/${k + 1}`);
 function station(id: string, songs: number, rotation: string[]): RadioStation {
@@ -173,4 +186,95 @@ test("tuning steps through the stations that play, then off", () => {
   expect(tuneNext(1, playable)).toBe(3);
   expect(tuneNext(3, playable)).toBe(RADIO_OFF);
   expect(tuneNext(RADIO_OFF, [false, false])).toBe(RADIO_OFF);
+});
+
+test("a vehicle's station rides its water word: on a create, then alone in a delta", () => {
+  const store = new EntityStore({ chunksX: 2, chunksZ: 2 }, 1), e = store.create(1, 20, -2, 20, 0);
+  const current = new SentView(), sent = new SentView(), seen = new EntityView(), w = new BitWriter(1024), r = new BitReader();
+  current.push(e, store.gen[e]!, 1, 5120, 10240, 5120, 0, 0, 0, 0, 0, packVehiclePose(.1, 0, 0));
+  current.vehicleWater[0] = packBoatWater(.5, .25, 3);
+  writeViewDelta(w, null, current, sent, 8192, 0, store); r.reset(w.bytes());
+  expect(readViewDelta(r, null, seen)).toBe(true);
+  expect(unpackVehicleRadio(seen.vehicleWater[0]!)).toBe(3);
+  expect([unpackBoatHullCondition(seen.vehicleWater[0]!), unpackBoatFlooding(seen.vehicleWater[0]!)].map((n) => Math.round(n * 100))).toEqual([50, 25]);
+  // Retuned, the station is all that changed: the water word goes alone and the hull and flooding come through.
+  current.vehicleWater[0] = packBoatWater(.5, .25, 7);
+  const next = new SentView(), shown = new EntityView(); w.reset();
+  writeViewDelta(w, sent, current, next, 8192, 0, store); r.reset(w.bytes());
+  expect(readViewDelta(r, seen, shown)).toBe(true);
+  expect([unpackVehicleRadio(shown.vehicleWater[0]!), shown.vehiclePose[0]]).toEqual([7, seen.vehiclePose[0]!]);
+  expect(unpackBoatFlooding(shown.vehicleWater[0]!)).toBeCloseTo(.25, 2);
+});
+
+test("a radio in hand goes with the gear, and the laser's bit still means the laser", () => {
+  const store = new EntityStore({ chunksX: 2, chunksZ: 2 }, 3), bodies = [0, 1, 2].map((k) => store.create(1, 20 + k, 0, 20, 0));
+  for (const e of bodies) store.setGear(e, [9, 0, 0, 0, 0, 0]);
+  store.setRadio(bodies[0]!, 4);
+  store.setOn(bodies[1]!, true);
+  const view = (): SentView => {
+    const v = new SentView();
+    for (const e of bodies) v.push(e, store.gen[e]!, 1, 5120, 10240, 5120, 0, 0, 0, store.rev[e]!);
+    return v;
+  };
+  const sent = new SentView(), seen = new EntityView(), w = new BitWriter(4096), r = new BitReader();
+  writeViewDelta(w, null, view(), sent, 32768, 0, store); r.reset(w.bytes());
+  expect(readViewDelta(r, null, seen)).toBe(true);
+  expect([[...seen.radio.subarray(0, 3)], [...seen.on.subarray(0, 3)]]).toEqual([[4, 0, 0], [0, 1, 0]]);
+  // Turned off, the holder is sent again, as a change of gear is.
+  store.setRadio(bodies[0]!, 0);
+  const shown = new EntityView(); w.reset();
+  writeViewDelta(w, sent, view(), new SentView(), 32768, 0, store); r.reset(w.bytes());
+  expect(readViewDelta(r, seen, shown)).toBe(true);
+  expect([...shown.radio.subarray(0, 3)]).toEqual([0, 0, 0]);
+});
+
+test("only the driver tunes a car and the holder a radio; R steps; others hear it", () => {
+  const h = new Harness({}, 1, 60, { dev: true, clips: NO_CLIPS, rigs: [] });
+  try {
+    const driver = h.join("driver"), passenger = h.join("passenger"), walker = h.join("walker"); h.run(450);
+    const x = h.world.spawn.x, z = h.world.spawn.z - 8;
+    h.say(driver, "enablecheats"); h.say(passenger, "enablecheats");
+    h.say(driver, `tp ${x + 1.55} ${z + .22}`); h.say(passenger, `tp ${x - 1.55} ${z + .22}`);
+    const car = h.host.spawnVehicle("core:patrol_jeep", x, z, 0, 0);
+    expect(h.host.urban.mount(h.client(driver)!, car)).toBe(RESULT_OK);
+    expect(h.host.urban.mount(h.client(passenger)!, car)).toBe(RESULT_OK);
+    h.run(1200);
+    expect(driver.driving).toBe(car);
+    const tune = (s: ClientSession, station: number): number => {
+      let code = -1; s.onResult = (_, result) => { code = result; };
+      s.command(CMD_RADIO, (w) => w.u8(station)); h.run(200); return code;
+    };
+    const remote = new RemoteSample();
+    const heard = (s: ClientSession, e: number): number => { s.sampleRemote(remote); return remote.radio[remote.id.subarray(0, remote.count).indexOf(e)]!; };
+    expect([tune(passenger, 2), tune(walker, 2), tune(driver, 8)]).toEqual([RESULT_DENIED, RESULT_DENIED, RESULT_INVALID]);
+    expect(tune(driver, 3)).toBe(RESULT_OK);
+    expect([heard(driver, car), heard(passenger, car), heard(walker, car)]).toEqual([3, 3, 3]);
+    const press = (s: ClientSession, playable: boolean[]): void => {
+      const app = new App(s, h.reg, parsePack(buildPack([], defaultPalette())));
+      (app as unknown as { sounds: unknown }).sounds = { radio: { playable } };
+      s.sampleRemote(app.remote);
+      expect(app.key("KeyR", true)).toBe(true);
+      app.key("KeyR", false);
+      h.run(300);
+    };
+    const playable = [true, false, true, true];
+    for (const station of [4, 0, 1]) {
+      press(driver, playable);
+      expect(heard(walker, car)).toBe(station);
+    }
+    // The walker takes a radio in hand: its station goes with its gear, and its own session reads it from OWN_HELD.
+    const rec = h.host.records.byPid.get(h.client(walker)!.pid)!, inv = h.host.items.inv(rec), body = h.ent(walker);
+    inv.set(inv.hotbar + 2, h.reg.index.get("core:radio")!, 1, 0, 100, 0);
+    h.run(200);
+    walker.command(CMD_SELECT, (w) => w.u8(2)); h.run(300);
+    expect(tune(walker, 5)).toBe(RESULT_OK);
+    expect([heard(driver, body), heard(passenger, body), walker.ownRadio]).toEqual([5, 5, 5]);
+    walker.command(CMD_SELECT, (w) => w.u8(255)); h.run(300);
+    expect([heard(driver, body), walker.ownRadio, tune(walker, 2)]).toEqual([0, 0, RESULT_DENIED]);
+    walker.command(CMD_SELECT, (w) => w.u8(2)); h.run(300);
+    expect([heard(driver, body), walker.ownRadio]).toEqual([5, 5]);
+    press(walker, playable);
+    press(walker, playable);
+    expect([heard(driver, body), walker.ownRadio, heard(walker, car)]).toEqual([1, 1, 1]);
+  } finally { h.host.shutdown(); }
 });

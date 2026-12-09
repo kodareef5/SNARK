@@ -257,7 +257,7 @@ export class Crowd {
       [out.x[to], out.y[to], out.z[to], out.yaw[to]] = [s.x, this.ground[k]!, s.z, s.yaw];
       // Before it arrives, a close crowd stands 300 m further off.
       if (this.arrival && this.arrival.arrive > 0 && this.clock() < this.arrival.arrive) out.z[to] = s.z - 300;
-      [out.anim[to], out.cue[to], out.emote[to], out.react[to], out.stride[to], out.on[to]] = [this.anims[k]!, 0, 0, 0, 0, 0];
+      [out.anim[to], out.cue[to], out.emote[to], out.react[to], out.stride[to], out.on[to], out.radio[to]] = [this.anims[k]!, 0, 0, 0, 0, 0, 0];
       out.colors.fill(0, to * 6, to * 6 + 6);
       out.hasLook[to] = 1;
       out.look.set(this.looks[k]!.subarray(0, LOOK_BYTES), to * LOOK_BYTES);
