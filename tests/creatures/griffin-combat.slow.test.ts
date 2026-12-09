@@ -12,7 +12,7 @@ import { COMBAT, SOAR, TICK_MS, held, mounted, tap } from "../fixtures/griffin-r
 import { test } from "../fixtures/needs-art.ts";
 import { creature, pos, until } from "../kit/kit.ts";
 
-test("a stoop's swoop strikes harder the faster it came, and a rake at rest in the air least", () => {
+test("a stoop's swoop strikes harder the faster it came, and a rake at rest least", () => {
   const { h, ada, e, ents, p, up, speed } = mounted();
   // South and up, round to the north still climbing, then down in a stoop and level again.
   p.yaw = Math.PI;
@@ -58,7 +58,7 @@ test("a stoop's swoop strikes harder the faster it came, and a rake at rest in t
   h.host.shutdown();
 });
 
-test("a stoop that meets the ground steep and fast slams all round where it lands, and the griffin stands unhurt", () => {
+test("a stoop that meets the ground steep and fast slams all round where it lands", () => {
   const { h, rec, e, ents, p, up } = mounted();
   p.buttons |= BTN_JUMP | BTN_SPRINT;
   p.moveZ = 1;
@@ -80,7 +80,7 @@ test("a stoop that meets the ground steep and fast slams all round where it land
   h.host.shutdown();
 });
 
-test("a pounce strikes a standing parasaur from 6 m to 8.2 m off, whichever way it faces", () => {
+test("a pounce strikes a standing parasaur 6 m to 8.2 m off, whichever way it faces", () => {
   const { h, ada, e, ents } = mounted();
   const from = pos(h, e), missed: string[] = [];
   for (const yaw of [0, 16384, 32768, 49152]) {

@@ -21,7 +21,7 @@ import { camp, find, id, pilot, pos, ride, survivor, tame, until } from "../kit/
 const reg = coreRegistry();
 const kind = id("griffin");
 
-test("the species walks and gallops at ARK's speeds, with no saddle, no egg and no wild spawn", () => {
+test("it walks and gallops at ARK's speeds, with no saddle, egg or wild spawn", () => {
   const def = reg.defs[kind]!;
   if (def.type !== "species") throw new Error("core:griffin is not a species");
   expect([def.walkSpeed, def.walkSpeed * def.sprintMul, def.breeds]).toEqual([GRIFFIN_WALK, GRIFFIN_RUN, undefined]);

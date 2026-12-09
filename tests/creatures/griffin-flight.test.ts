@@ -31,7 +31,7 @@ function said(s: ClientSession): string {
   return m.ammo;
 }
 
-test("the prompt names each move by its key on a keyboard and a pad, and is one line while a bar shows", () => {
+test("the prompt names each move by its key, and is one line while a bar shows", () => {
   const words = SOAR_CODE.code!.words, flat = (s: string): string => s.replace("\n", "   ");
   // A keyboard has a key for each mouse button: a trackpad has no right button to hold.
   expect(flat(words(COMBAT, false, "", 0, ACT_NONE))).toBe("LMB/G beak   RMB/Q talons   C pounce   Space take off   E get off");
@@ -54,7 +54,7 @@ test("it flies on ARK's numbers, with no barrel roll", () => {
 });
 
 
-test("ridden, it leaves the ground inside its take-off, flies, sprints, glides, banks, hovers and plants on its landing's touchdown, and nothing is corrected", () => {
+test("ridden, it takes off, flies, glides, banks, hovers and lands uncorrected", () => {
   const { h, ada, e, ents, p, up, speed, acts, ways, run } = world();
   const from = pos(h, e), settled = ada.stats.corrections, quick = ents.speedQ[e]! / 1000;
   // Space: its take-off begins at once, and its feet stay on the ground until the clip's tick for it.
@@ -116,7 +116,7 @@ test("ridden, it leaves the ground inside its take-off, flies, sprints, glides, 
 });
 
 
-test("the stoop: sprinting with the look steep it folds and gains speed past its sprint; the look raised ends it, and it keeps the speed for some seconds", () => {
+test("a stoop gains speed past the sprint, ends on the look raised, and keeps it", () => {
   const { h, ada, e, ents, p, up, speed, run } = world();
   const quick = ents.speedQ[e]! / 1000, sprint = GRIFFIN_FLY_SPRINT * quick, settled = ada.stats.corrections;
   p.buttons |= BTN_JUMP | BTN_SPRINT;

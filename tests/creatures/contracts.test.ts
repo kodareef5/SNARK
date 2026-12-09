@@ -285,7 +285,7 @@ test("a flyer's clips are named among a rig's, each once, and asked for of a spe
   expect(classRow("item/saddle")!.slots.worn!.from).toBe("{id}/worn");
 });
 
-test("the pteranodon's flight is ARK's, and nothing but it and the griffin flies; the Stego also defends eggs and has a stamina-priced bite", () => {
+test("only the pteranodon and the griffin fly; the Stego defends eggs and bites", () => {
   const ptera = at("core:pteranodon");
   const m = reg.move[ptera]!;
   expect([m.flies, m.flySpeed, m.flySprintMul, reg.tamedMove[ptera]!.flySprintMul, m.accelFly, m.flyTurnRate, m.staminaFly, m.staminaFlySprint, m.staminaRoll, m.staminaGrab, m.regenWaitTicks, m.rollBurst, m.rollTicks]).toEqual([true, 6, 2.75, 3.1625, 12, 728, 11, 200, 90000, 40000, 300, 10, 210]);

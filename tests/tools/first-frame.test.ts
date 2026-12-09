@@ -337,7 +337,7 @@ test("sword play's state is in the first frame; its step and poses come later, a
   expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/wield-faults.ts"))).toBe(true);
 });
 
-test("a flyer with moves has its state and its loader in the first frame; its step, poses, words and view come later, and its content's checks are the server's", () => {
+test("a flyer with moves keeps its state in the first frame; its code comes later", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   for (const file of ["shared/sim/soar.ts", "client/core/soar-load.ts"]) expect(files, file).toContain(file);
   const late = ["shared/sim/soar-late.ts", "shared/anim/soared.ts", "client/core/soar-late.ts", "client/core/hud/soar.ts", "client/core/view/soar-view.ts"];

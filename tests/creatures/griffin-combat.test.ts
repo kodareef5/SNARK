@@ -30,7 +30,7 @@ test("its attacks are ARK's peck and claw, at the ticks its clips strike", () =>
   expect([at(1), at(128) > at(1) && at(128) < at(255), at(255), soarBlow(COMBAT, ACT_SWING, true, 0, 0)!.power]).toEqual([27, true, 188, 1]);
 });
 
-test("the beak strikes high, middle or low by the rider's look: each a body at that height, and not one at another", () => {
+test("the beak strikes high, middle or low by the rider's look, at that height only", () => {
   const { h, ada, e, ents, p } = world();
   // Three bodies ahead of its beak: on the ground, 1.9 m up and 3 m up.
   const bodies = [held(h, e, 0, 0, 1.85), held(h, e, 0, 1.9, 1.85), held(h, e, 0, 3, 1.85)];
@@ -72,7 +72,7 @@ test("the talons swipe right and left in turn, each foot at what is on its side"
   right.gone();
 });
 
-test("the pounce leaps where the step puts it, on the server and the rider's client alike, strikes there, and waits before the next", () => {
+test("the pounce leaps alike on server and client, strikes there, and then waits", () => {
   const { h, ada, e, ents } = world();
   const q = COMBAT.pounce!, from = pos(h, e), settled = ada.stats.corrections;
   // What stands a leap and a foot's reach ahead.
@@ -110,7 +110,7 @@ test("the pounce strikes a standing animal that stops the leap short of it", () 
   if (!it.rec.dead) h.host.creatures.remove(it.e);
 });
 
-test("in the air its rake strikes what is below and ahead of it, with both fore feet, and not what is level with its back", () => {
+test("in the air its rake strikes what is below and ahead, not what is at its back", () => {
   const { h, ada, e, ents, p, up } = world();
   p.buttons |= BTN_JUMP;
   h.run(SOAR.takeOff.ticks * TICK_MS + 1200);

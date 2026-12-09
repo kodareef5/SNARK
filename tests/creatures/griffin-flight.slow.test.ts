@@ -12,7 +12,7 @@ import { BAD_LINK, camp, creature, pilot, tame, until } from "../kit/kit.ts";
 
 const soar = SOAR;
 
-test("spent in the air it comes down and lands, and does not go up again until it has rested", () => {
+test("spent in the air it comes down, and does not go up until it has rested", () => {
   const { h, e, ents, p, up, run } = mounted();
   p.buttons |= BTN_JUMP;
   p.moveZ = 1;
@@ -32,7 +32,7 @@ test("spent in the air it comes down and lands, and does not go up again until i
 });
 
 
-test("over a poor link the rider's client and the server agree through a take-off, a stoop and a landing", () => {
+test("over a poor link the client and the server agree through a whole flight", () => {
   const { h, ada, e, ents, p, up, run, acts } = mounted({ link: BAD_LINK, tribe: undefined });
   const settled = [ada.stats.corrections, ada.stats.stateCorrections];
   p.buttons |= BTN_JUMP;
@@ -62,7 +62,7 @@ test("over a poor link the rider's client and the server agree through a take-of
 });
 
 
-test("a wild griffin takes off by its own take-off; a riderless tame follows its owner through the air and alights when she walks", () => {
+test("a wild griffin takes off by its own clip; a riderless tame follows and alights", () => {
   const { h, ada, at } = camp({ tribe: "Riders" });
   const ents = h.world.ents;
   h.host.survival.gods.add(h.client(ada)!.pid);
