@@ -58,7 +58,7 @@ export const TOLD: Record<string, Told> = {
   take_off: { from: "Air.Takeoff", says: "Take-off, played in place" },
   hover: { from: "Air.Hover", says: "Hovering" },
   fly: { from: "Air.Wingbeat", says: "Level flight" },
-  fly_fast: { from: "keyed", says: "Fast flight: a quick, deep beat with the legs tucked" },
+  fly_fast: { from: "Air.Wingbeat", says: "Fast flight: the wingbeat at 1.5 times its rate, the neck low and the legs trailing" },
   glide: { from: "Air.Glide", says: "Gliding" },
   dive: { from: "Air.Stoop", says: "The stoop" },
   alight: { from: "Air.Land", says: "Flare and alight, played in place" },
@@ -81,8 +81,8 @@ export const TOLD: Record<string, Told> = {
   death: { from: "keyed", says: "Dies" },
   swim: { from: "keyed", says: "Swimming" },
   swim_idle: { from: "keyed", says: "Treading water" },
-  fall: { from: "keyed", says: "Falling" },
-  land: { from: "keyed", says: "Landing from a fall" },
+  fall: { from: "keyed", says: "Falling: the kit's flare held, the wings beating short" },
+  land: { from: "Air.Land", says: "The touchdown of the kit's alighting, from its tick 46" },
 };
 
 const pose = new Pose(rig.bones), solved = new Solved(rig.bones), v = [0, 0, 0];

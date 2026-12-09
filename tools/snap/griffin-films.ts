@@ -93,5 +93,6 @@ if (import.meta.main) {
   if (unknown.length > 0) throw new Error(`the pack has no clip ${unknown.join(", ")}`);
   mkdirSync(outDir, { recursive: true });
   for (const name of names.length > 0 ? names : rig.clips.keys()) make(name, framesDir, outDir);
-  if (names.length === 0) writeFileSync(join(outDir, "index.md"), index([...rig.clips.keys()]));
+  // The index lists every clip's films, whichever were made this time.
+  writeFileSync(join(outDir, "index.md"), index([...rig.clips.keys()]));
 }
