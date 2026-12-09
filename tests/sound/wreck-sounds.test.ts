@@ -84,7 +84,7 @@ const hit = (struck?: number): CombatEvent => ({
   id: 0, own: false, surface: 0, made: 0, ...(struck === undefined ? {} : { struck }),
 });
 
-test("a blow on a wreck is heard as metal, and on anything else built as stone", () => {
+test("a blow on a wreck is heard as metal, and on anything else built by its material", () => {
   const a = new ActionSounds(reg, () => -1);
   const own: OwnState = { alive: true, x: 10, y: 0, z: 10, act: 0, actTicks: 0, held: 0, female: false, vitals: null, tick: 0, level: 1, engrams: 0 };
   const heard: string[] = [];
@@ -95,8 +95,10 @@ test("a blow on a wreck is heard as metal, and on anything else built as stone",
     a.update(new RemoteSample(), own.x, own.y + 1.6, own.z, own, -1, 0, 1, () => false, hear, () => {});
     return heard.slice();
   };
-  expect([blow(CAR), blow(STRIPPED), blow(SHELL)]).toEqual(Array(3).fill(["hit/marker", "impact/metal"]));
-  expect([blow(WALL), blow(HEAP), blow(k("core:wall_metal")), blow(0), blow()]).toEqual(Array(5).fill(["hit/marker", "impact/stone"]));
+  expect([blow(CAR), blow(STRIPPED), blow(SHELL), blow(k("core:wall_metal"))]).toEqual(Array(4).fill(["hit/marker", "impact/metal"]));
+  // Concrete is stone, and so is what names no material.
+  expect([blow(WALL), blow(HEAP), blow(0), blow()]).toEqual(Array(4).fill(["hit/marker", "impact/stone"]));
+  expect([blow(k("core:wall_wood")), blow(k("core:wall_thatch"))]).toEqual([["hit/marker", "impact/wood"], ["hit/marker", "impact/thatch"]]);
 });
 
 artTest("each sound a wreck is heard by is in the client's sound file", () => {

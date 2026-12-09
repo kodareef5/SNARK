@@ -108,6 +108,8 @@ export interface WeaponFacet {
    * double-barrel, 14 pellets to its 10 (Pump-Action Shotgun). Omitted, a shot sends its round's.
    */
   readonly pellets?: number;
+  /** A gun worked by a pump after each shot, as the pump-action is: its pump is heard after its report. */
+  readonly pump?: boolean;
   /**
    * W5: thrown, it bursts into a cloud: the prop/cloud it makes, the seconds the cloud lasts, and the buff it gives the bodies
    * inside it (none for smoke). The cloud reaches as far as its prop's radius.
@@ -235,6 +237,7 @@ export function weaponFaults(d: ItemDef, { errors, positive }: Checking): void {
     if (w.recoil && w.recoil.kick > 0 && !(w.recoil.recover > 0)) errors.push(`${d.id}: weapon.recoil that kicks must recover`);
     if (w.structures !== undefined && !(w.structures >= 0)) errors.push(`${d.id}: weapon.structures must not be negative`);
     if (w.pellets !== undefined && !(w.kind === "gun" && Number.isInteger(w.pellets) && w.pellets >= 1 && w.pellets <= 255)) errors.push(`${d.id}: weapon.pellets is a gun's, a whole number from 1 to 255`);
+    if (w.pump && w.kind !== "gun") errors.push(`${d.id}: weapon.pump is a gun's`);
     if (w.pose === "launcher" && w.hold !== "rifle") errors.push(`${d.id}: weapon.pose "launcher" is a way a rifle's hold is posed`);
     if (w.pose === "sighted" && !((w.hold === "rifle" || w.hold === "pistol") && w.muzzle)) errors.push(`${d.id}: weapon.pose "sighted" is a rifle's or pistol's hold, sighted from its weapon.muzzle`);
     if (w.kick && !(w.kick.degrees >= 0 && w.kick.degrees <= 45 && w.kick.seconds > 0 && w.kick.seconds * TICK_RATE <= 60)) errors.push(`${d.id}: weapon.kick is from 0 to 45 degrees, over at most 2 seconds`);

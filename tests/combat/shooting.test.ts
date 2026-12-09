@@ -1033,6 +1033,22 @@ test("another's round told to end a little off the ground strikes on the ground;
   expect(c.told[2]!.slice(6, 8)).toEqual([SURFACE_BODY, 5]);
 });
 
+test("another's round tells the sound what it met: stone, wood, the ground, a body, or nothing", () => {
+  const c = strikes();
+  c.world.structs.add(id("half_wall_stone"), 96, 0, 110, 0, 0, 1);
+  c.world.structs.add(id("half_wall_wood"), 104, 0, 110, 0, 0, 1);
+  /** A round from (ox, 1.62, 100) told to end 3 cm beyond (ex, ey, ez), as a message packs it. */
+  const told = (ox: number, ex: number, ey: number, ez: number): CombatEvent => {
+    const d = [ex - ox, ey - 1.62, ez - 100], k = 0.03 / Math.hypot(d[0]!, d[1]!, d[2]!);
+    const e = { kind: EVENT_SHOT, flies: false, item: id("round_rifle"), x: ox, y: 1.62, z: 100, vx: ex + d[0]! * k, vy: ey + d[1]! * k, vz: ez + d[2]! * k, rays: 1, seed: 0, silenced: false, shooter: 9 } as CombatEvent;
+    c.events.push(e);
+    return e;
+  };
+  const ends = [told(100, 96, 0.5, 109.9), told(100, 104, 0.5, 109.9), told(110, 110, 0, 130), told(110, 100, 1.2, 119.8), told(110, 110, 40, 640)];
+  c.run(0);
+  expect(ends.map((e) => e.material)).toEqual(["stone", "wood", "dirt", "flesh", undefined]);
+});
+
 /**
  * The strikes of a client's shots drawn among its details (shot-strikes-late.ts), a stone and a wooden half wall standing
  * 10 m north of the eye 4 m apart, and every burst the details are asked for: its effect's name and where.

@@ -71,6 +71,7 @@ test("a gun's own pellet count takes the place of its round's, as the pump-actio
   const bow = CORE_CONTENT.find((d) => d.type === "item" && d.id === "core:bow") as ItemDef;
   const arrow = CORE_CONTENT.find((d) => d.type === "item" && d.id === "core:arrow_stone") as ItemDef;
   expect(bad({ ...bow, id: "arms:bow", weapon: { ...bow.weapon!, pellets: 3 } })).toEqual(["arms:bow: weapon.pellets is a gun's, a whole number from 1 to 255"]);
+  expect(bad({ ...bow, id: "arms:bow", weapon: { ...bow.weapon!, pump: true } })).toEqual(["arms:bow: weapon.pump is a gun's"]);
   expect(bad({ ...arrow, id: "arms:arrow", ammo: { ...arrow.ammo!, pellets: 3 } })).toEqual(["arms:arrow: ammo.pellets above 1 is for a round with no speed"]);
 });
 

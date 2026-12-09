@@ -1,5 +1,5 @@
 // What a struck thing is made of, as a blast (shared/net/rockets.ts) and a shot's strike tell it. Kept out of rockets.ts,
-// which the first frame waits for: only the server and the late file that draws strikes read it.
+// which the first frame waits for: only the server and late files (strikes, tracers, sound) read it.
 
 import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD } from "./rockets.ts";
 

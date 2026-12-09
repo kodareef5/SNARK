@@ -52,6 +52,6 @@ test("the occasions no sheet answers: shots no hold fires, pump, notice", () => 
   const silent = coverage(ids, classOf).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:") && !(r.cue.falls.length > 0 && r.cue.falls.every(making)));
   // A shot is a gun's report or a bow's release (actions.ts); the interface has no notice yet.
   expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual([...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "notice hook"]);
-  // The listing asks no weapon by name; the shotguns find their pump under the shared family's name.
+  // The listing asks no weapon by name; the pump-action finds its pump under the shared family's name, by its kind.
   expect(heard.has("core:weapon/sound/pump/shotgun")).toBe(true);
 });

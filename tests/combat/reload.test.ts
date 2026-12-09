@@ -140,6 +140,20 @@ test("a gun's butt strikes for ARK's 10 and 14 torpor, spends no round and wears
   expect(h.host.items.audit()).toEqual([]);
 });
 
+test("an empty gun's trigger with nothing to load clicks once a press, for its holder", () => {
+  const { h, s, pilot, rec, inv, slot } = setup(AUTO, "pistol", "pistol");
+  const round = AUTO.index.get("core:round_pistol")!;
+  h.host.items.burnItem(rec, round, inv.total(round));
+  h.run(500);
+  // Six presses fire the clip; none of them clicks.
+  for (let n = 0; n < 6; n++) press(h, pilot, BTN_PRIMARY, 2, 500);
+  expect([h.host.projectiles.fired, inv.loaded[slot], s.dry]).toEqual([6, 0, 0]);
+  // Each press after clicks, and nothing reloads; a press held long clicks once.
+  press(h, pilot, BTN_PRIMARY, 2, 300);
+  press(h, pilot, BTN_PRIMARY, 30, 300);
+  expect([s.dry, s.own.act, h.host.projectiles.fired]).toEqual([2, ACT_NONE, 6]);
+});
+
 test("a charged throw leaves on release, its draw how long it was held", () => {
   const { h, pilot, rec, corrections } = setup(AUTO, "grenades", "grenade");
   const draws: number[] = [];
