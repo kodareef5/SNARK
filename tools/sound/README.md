@@ -13,7 +13,7 @@ You need this folder only to **make or remake sounds**, on a machine with an NVI
 
 - [Asking for a sound](#asking-for-a-sound): no GPU needed
 - [Setting up a machine](#setting-up-a-machine)
-- [Making sounds](#making-sounds): effects, spoken lines, music
+- [Making sounds](#making-sounds): effects, layers, spoken lines, music
 - [Briefs](#briefs): what a run is asked to make
 - [Listening](#listening)
 - [Shipping takes](#shipping-takes): from the asset folder to the `art` release
@@ -124,6 +124,27 @@ bun run sounds
   `bits`) under the asset's `sound/takes/<slot>/`, and writes `sounds.json` and `recipes.json`. Picks are added to
   the takes already accepted; `--replace` starts the picked slots afresh. Files under `takes/` that no take names
   are removed.
+
+### Synthesised and layered takes (`layer.ts`)
+
+```sh
+bun tools/sound/layer.ts assets/source/core/sfx/greatsword/sound/brief.json    # --only <slot>/<name> for one
+```
+
+`layer.ts` makes a candidate by summing parts. A part is a voice of the build's own synthesis (`tools/pack/foley.ts`:
+struck modes and a burst of noise) or a span of another candidate. The asset's `sound/layers.json` holds the voices
+and, for each slot, its named layers; the head of `layer.ts` gives the fields.
+
+- The candidate is `foley-<name>.wav` when every part is a voice and `layer-<name>.wav` when a model's span is in
+  it. Its recipe keeps each voice's numbers and each span's own recipe. `accept.py` takes it like any candidate; give
+  its picks bounds.
+- Use it where the models fail: a chime that must start from silence, a hum that must loop, a body under a thin take.
+- Place a voice 50 ms into the mix (`"at": 0.05`) and start the pick a few milliseconds before it, so the build's
+  fade lands on silence.
+- `remake.py` sums a layered take again from the candidates in `.work`. Run `generate.py` on the brief first: it
+  brings back a model's part.
+- Do not name a voice in `sounds.json` beside archived takes. The build takes the tracked voice file as proof that
+  the takes are installed, and fails in a clone with no art.
 
 ### Spoken lines (MOSS-VoiceGenerator)
 
