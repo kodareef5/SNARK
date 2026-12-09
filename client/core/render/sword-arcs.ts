@@ -116,7 +116,7 @@ const GLINTS = 4, GLINT_LONG = 0.8, GLINT_LIGHT = 3;
  * wide, so it reads from any distance, and its light no more than this many times a small glint's, so it does not
  * flood the sand by night.
  */
-const CUE = 1.5, CUE_LONG = 36, CUE_THIN = 2, CUE_LIGHT = 1.2;
+const CUE = 1.5, CUE_LONG = 56, CUE_THIN = 3, CUE_LIGHT = 1.2;
 /** The most metres, and the share of its distance, a flash at a blade is drawn nearer the eye: the mount's own head hid it. */
 const PULL_MOST = 5, PULL_SHARE = 0.35;
 /** Metres from the sword's middle line toward its cutting edge a glint and the edge's light run at. */
@@ -419,14 +419,14 @@ export class SwordArcs extends VehicleCards {
       if (cue && far > 1e-6) {
         // A soft dark disc that faces the eye: level across its ray, and up across both.
         const rl = Math.hypot(x, z) || 1, rx = -z / rl, rz = x / rl, r = long * 0.7;
-        this.card(x, y, z, rx * r, 0, rz * r, ((-rz * y) / far) * r, ((rz * x - rx * z) / far) * r, ((rx * y) / far) * r, INK, DETAIL_POOL, 255, 0.3 * shows);
+        this.card(x, y, z, rx * r, 0, rz * r, ((-rz * y) / far) * r, ((rz * x - rx * z) / far) * r, ((rx * y) / far) * r, INK, DETAIL_POOL, 255, 0.5 * shows);
         this.card(x, y, z, drawn[9]! * long * 1.1, drawn[10]! * long * 1.1, drawn[11]! * long * 1.1, px * thin * 2.4, py * thin * 2.4, pz * thin * 2.4, INK, DETAIL_TIRE, 255, 0.8 * shows);
         this.card(x, y, z, px * long * 0.6, py * long * 0.6, pz * long * 0.6, drawn[9]! * thin * 2.4, drawn[10]! * thin * 2.4, drawn[11]! * thin * 2.4, INK, DETAIL_TIRE, 255, 0.8 * shows);
       }
       this.card(x, y, z, drawn[9]! * long, drawn[10]! * long, drawn[11]! * long, px * thin, py * thin, pz * thin, WHITE, DETAIL_POOL, 70, shows);
       this.card(x, y, z, px * long * 0.55, py * long * 0.55, pz * long * 0.55, drawn[9]! * thin, drawn[10]! * thin, drawn[11]! * thin, WHITE, DETAIL_POOL, 70, shows);
     }
-    this.flare(x, y, z, shows, this.look.glow > 0, cue ? long : GLINT_LONG * big * size);
+    this.flare(x, y, z, shows, this.look.glow > 0, GLINT_LONG * big * size);
     // A large one has a white heart that faces the eye, so it shows whichever way the blade is turned.
     if (big > 1.5) {
       const r = Math.max(0.12 * big * size, 3 * CUE_THIN * far * this.pixel), dl = far || 1;

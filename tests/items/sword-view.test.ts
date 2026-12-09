@@ -141,24 +141,31 @@ test("a perfect sweep's view goes after its crescent and comes back, never stand
   const rest = framing(view), arcs = view.app.scene!.swordArcs!, cam = view.app.cam, sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!;
   windUp(h, ada, rex.e, glintTicks(sweep)[0]! + 2);
   expect(h.world.ents.creaturePower[rex.e]! & POWER_PERFECT).toBe(POWER_PERFECT);
-  // Each frame: how far the crescent is from the eye while it flies, and how far the camera stands from the Rex after it breaks.
-  let flying = 0, last = 0, most = 0;
+  // Each frame: how wide the crescent's 6 m show on a view 900 pixels high while it flies, and how far the camera stands
+  // from the Rex after it breaks; and the nearest the camera comes to being over the Rex.
+  let flying = 0, last = 0, most = 0, behind = Infinity;
   const seen: { far: number; up: number }[] = [];
   h.run(3000, () => {
     if (arcs.crescents > 0) {
       flying++;
-      last = Math.hypot(arcs.crescentAt[0]! - cam.x, arcs.crescentAt[1]! - cam.y, arcs.crescentAt[2]! - cam.z);
+      const a = arcs.crescentAt, cp = Math.cos(cam.pitch);
+      const depth = (a[0]! - cam.x) * Math.sin(cam.yaw) * cp + (a[1]! - cam.y) * Math.sin(cam.pitch) + (a[2]! - cam.z) * Math.cos(cam.yaw) * cp;
+      last = (6 * 450) / (Math.tan(cam.fovY / 2) * depth);
     }
     if (flying > 0 && arcs.crescents === 0) most = Math.max(most, framing(view).far);
+    behind = Math.min(behind, view.app.director.own.z - cam.z);
     seen.push(framing(view));
   });
-  // Where it breaks it is 20 m from the eye; from the view stood back for the sweep's ring it was about 35.
+  // As it breaks it is 160 pixels wide or more; from the view stood back for the sweep's ring it was about 100. The
+  // camera stays behind the Rex, which faces north.
   expect(flying).toBeGreaterThan(5);
-  expect(last).toBeLessThan(23);
+  expect(last).toBeGreaterThan(160);
+  expect(behind).toBeGreaterThan(3);
   // After it the view never stands back for the ring again, and it comes back to the wield framing, eased.
   expect(most).toBeLessThan(rest.far + 1);
   const end = seen.at(-1)!;
-  expect([end.far, end.up]).toEqual([expect.closeTo(rest.far, 0), expect.closeTo(rest.up, 0)]);
+  // The blade ends out the other side, where the pivot stands a little differently.
+  expect([Math.abs(end.far - rest.far) < 1, Math.abs(end.up - rest.up) < 1]).toEqual([true, true]);
   expect(steps(seen).most).toBeLessThan(1.5);
 });
 

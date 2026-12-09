@@ -31,6 +31,7 @@ import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, RECOVER_REEL, RECOVER_THROW
 import { crescentFlown, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
 import type { AppFrame } from "./frame.ts";
 import type { Shake } from "./view/shake.ts";
+import { FOLLOW } from "./view/wield-view.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
@@ -288,6 +289,8 @@ export class WieldShow implements WieldHeard {
     // In over the first sixth of its time, to all of it, and out over the rest. A wind-up narrows it as it winds.
     if (f.settings.viewShake && wide >= 0 && wide < 1) f.cam.fovY *= 1 + this.widen * (wide < WIDENS ? wide / WIDENS : ((1 - wide) / (1 - WIDENS)) ** 2);
     if (f.settings.viewShake && this.narrow > 0) f.cam.fovY *= 1 - this.narrow;
+    // After a perfect sweep's crescent, as the view goes after it (view/wield-view.ts).
+    f.cam.fovY *= 1 - FOLLOW.zoom;
   }
 
   /** The rider's own move, as its client predicts it: what the view feels, its crescent, and the hold as its blade meets a body. */

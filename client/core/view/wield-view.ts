@@ -30,13 +30,14 @@ import type { Shake } from "./shake.ts";
 /**
  * The view while the sword is held: how many times the mount's own distance it stands back, metres higher, and radians
  * it looks further down. The finisher swings it `turn` radians round; the second attack stands it back `wide` times
- * further. A perfect sweep's crescent takes it in from `wide`, `near` times nearer and down to the plain view's height,
- * and forward after the crescent, `ahead` metres and `chase` of the way the crescent has flown, from `early` ticks
- * before it leaves to `late` ticks after it breaks. Above the
+ * further. A perfect sweep's crescent takes it in from `wide`, `near` times nearer and `lower` of the way down to the
+ * plain view's height, and forward after the crescent, `ahead` metres and `chase` of the way the crescent has flown, but
+ * no more than `lead` of its distance, so the mount stays in front of it; and it narrows by `zoom`. That is from `early`
+ * ticks before the crescent leaves to `late` ticks after it breaks. Above the
  * level it rises by `rise` of what the look rises. Milliseconds the view takes to come in or go, the leans to come in,
  * the crescent's to come in, and each to settle back after.
  */
-export const WIELD_VIEW = { back: 1.1, up: 4, down: 0.3, turn: 0.35, wide: 1.6, near: 0.7, ahead: 4, chase: 0.8, early: 4, late: 6, rise: 0.6, ms: 500, leanMs: 350, followMs: 150, settleMs: 800 };
+export const WIELD_VIEW = { back: 1.1, up: 4, down: 0.3, turn: 0.35, wide: 1.6, near: 0.8, lower: 0.5, lead: 0.45, ahead: 4, chase: 0.8, zoom: 0.2, early: 4, late: 6, rise: 0.6, ms: 500, leanMs: 350, followMs: 150, settleMs: 800 };
 
 /** How hard each moment is felt, 0 to 1, by RECOVER_ and by GUARD_; a toss's catch; and the hum's least and most. */
 const RECOVERED: Record<number, number> = { [RECOVER_RECOIL]: 0.8, [RECOVER_REEL]: 0.9, [RECOVER_THROWN]: 1 };
@@ -48,6 +49,9 @@ const CAUGHT = 0.2, HUM_LOW = 0.1, HUM_HIGH = 0.45;
  * lean is in, 0 to 1, and the way the finisher swings the view: 1 to the right, -1 to the left.
  */
 const was = { mount: -1, act: 0, start: 0, power: 0, ticks: 0, swing: 0, wide: 0, follow: 0, flown: 0, way: 1 };
+
+/** The share the view narrows by after a crescent, which the sword's late code applies as it sets the view's width. */
+export const FOLLOW = { zoom: 0 };
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 const toward = (now: number, on: boolean, dt: number, inMs: number, outMs: number): number => (on ? Math.min(1, now + dt / inMs) : Math.max(0, now - dt / outMs));
@@ -163,13 +167,15 @@ export function wieldLean(_d: Director, f: AppFrame, view: Director["mount"]): v
   through.y = f.by + (f.reg.bodyHeight[s.bodyKind] ?? 2) * 0.6;
   through.z = f.bz;
   through.round = f.reg.bodyRadius[s.bodyKind] ?? 1;
+  FOLLOW.zoom = 0;
   if (k <= 0) return;
   const follow = smooth(was.follow);
+  FOLLOW.zoom = v.zoom * k * follow;
   view.boom *= (1 + (v.back - 1) * k) * (1 + (v.wide - 1) * k * smooth(was.wide) * (1 - follow)) * (1 - (1 - v.near) * k * follow);
-  view.up += v.up * k * (1 - follow);
+  view.up += v.up * k * (1 - v.lower * follow);
   view.down = k * (v.down + (1 - v.rise) * Math.max(0, f.lookPitch));
   view.turn = v.turn * k * smooth(was.swing) * was.way;
-  view.forward += k * follow * (v.ahead + v.chase * was.flown);
+  view.forward += k * follow * Math.min(v.ahead + v.chase * was.flown, v.lead * view.boom);
 }
 
 MOUNT_VIEW.lean = wieldLean;
