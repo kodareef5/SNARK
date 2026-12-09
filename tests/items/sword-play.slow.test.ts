@@ -171,13 +171,18 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   from = tipDrawn(h, view);
   begun = show.fade.begun;
   p.buttons |= BTN_SECONDARY;
-  let cutTicks = 0;
-  expect(until(h, () => (ents.act[e] === ACT_SWING ? ((cutTicks = ents.actTicks[e]!), false) : ents.act[e] === ACT_RELOAD), 2)).toBe(true);
+  // The press is kept in the cut's word. That changes no pose, so no fade begins while the rider's own Rex still cuts.
+  let cutTicks = 0, cutting = begun;
+  expect(until(h, () => {
+    if (ada.own.act === ACT_SWING) cutting = show.fade.begun;
+    if (ents.act[e] === ACT_SWING) cutTicks = ents.actTicks[e]!;
+    return ents.act[e] === ACT_RELOAD;
+  }, 2)).toBe(true);
   p.buttons &= ~BTN_SECONDARY;
   most = mostStep(h, view, FADE_TICKS + 3);
   to = tipDrawn(h, view);
   far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
-  expect([cutTicks + 1, ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([cut.timing.join!, LEFT, true, true, true]);
+  expect([cutTicks + 1, cutting - begun, ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([cut.timing.join!, 0, LEFT, true, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
   // A cut to the right, and the sword let go from there: the Rex's head comes round to its own idle over the fade.
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
