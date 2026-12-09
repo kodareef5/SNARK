@@ -31,16 +31,18 @@ export const KIND_BED = 7;
 export const KIND_MUSIC = 8;
 /** A vehicle: its engine, its tyres, its horn and doors. */
 export const KIND_VEHICLE = 9;
+/** The ambience's spots and fixed places (ambience.ts): placed in the world, heard on the ambience's volume. */
+export const KIND_AMBIENT = 10;
 /** The cue kinds of shared/sound/cues.ts, by kind number. */
-export const KIND_NAMES: readonly string[] = ["vocal", "step", "hit", "weapon", "build", "item", "ui", "bed", "music", "vehicle"];
+export const KIND_NAMES: readonly string[] = ["vocal", "step", "hit", "weapon", "build", "item", "ui", "bed", "music", "vehicle", "ambient"];
 /** Voices each kind may have at once, and each sound of that kind. */
-const KIND_VOICES: readonly number[] = [16, 10, 8, 10, 6, 6, 4, 3, 1, 10];
-const SOUND_VOICES: readonly number[] = [5, 10, 4, 4, 3, 3, 2, 1, 1, 4];
+const KIND_VOICES: readonly number[] = [16, 10, 8, 10, 6, 6, 4, 3, 1, 10, 12];
+const SOUND_VOICES: readonly number[] = [5, 10, 4, 4, 3, 3, 2, 1, 1, 4, 4];
 /** The pool each kind plays in, and the voices of each pool. */
-const KIND_POOL: readonly number[] = [0, 0, 0, 0, 0, 0, 1, 2, 2, 0];
+const KIND_POOL: readonly number[] = [0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 0];
 const POOL_VOICES: readonly number[] = [40, 4, 4];
 /** The volume each kind answers to: 0 effects, 1 ambience, 2 music, 3 interface (packet.ts). */
-export const KIND_BUS: readonly number[] = [0, 0, 0, 0, 0, 0, 3, 1, 2, 0];
+export const KIND_BUS: readonly number[] = [0, 0, 0, 0, 0, 0, 3, 1, 2, 0, 1];
 /** Flags of a start: not placed, at the ear; and plays until stopped. */
 export const FLAT = 1;
 export const LOOP = 2;

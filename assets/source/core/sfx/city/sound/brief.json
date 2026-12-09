@@ -1227,6 +1227,32 @@
      "text_stable": "TrackType: SFX, a lawn sprinkler ticking round, steady loop"
     }
    ]
+  },
+  "spot/lamp/hum": {
+   "kind": "impact",
+   "range": 12,
+   "level": -32,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "a sodium street lamp humming at night",
+   "prompts": [
+    {
+     "id": "s41650",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41650,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "A sodium street lamp humming softly at night, a low steady electrical hum with a faint buzz. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, a street lamp humming, steady loop"
+    }
+   ]
   }
  }
 }

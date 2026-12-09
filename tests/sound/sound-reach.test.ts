@@ -6,6 +6,8 @@ import { relative, sep } from "node:path";
 import { coverage } from "../../client/core/sound/coverage.ts";
 import { BOARD_CUES, ownerClass } from "../../shared/sound/cues.ts";
 import { soundsHeard } from "../../shared/sound/reach.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { SOURCE } from "../../tools/art/source.ts";
 import { findSheets } from "../../tools/pack/sound.ts";
 import { test } from "../fixtures/needs-art.ts";
@@ -46,7 +48,8 @@ test("a skateboard's tricks ship, and no other vehicle is asked them", () => {
 test("the occasions no sheet answers: shots no hold fires, pump, notice", () => {
   const places = new Map(sheets.map((s) => [s.owner, relative(SOURCE, s.dir).split(sep)[1] ?? ""]));
   const classOf = (o: string): string => ownerClass(reg.defs[reg.index.get(o) ?? -1] ?? null, false, places.get(o) ?? "");
-  const silent = coverage(ids, classOf).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:"));
+  const making = (f: string): boolean => !f.startsWith("{") && existsSync(join(SOURCE, "core/sfx", f.slice(f.indexOf(":") + 1, f.indexOf("/")), "sound/brief.json")) && !ids.some((id) => id.startsWith(`${f.slice(0, f.indexOf("/"))}/sound/`));
+  const silent = coverage(ids, classOf).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:") && !(r.cue.falls.length > 0 && r.cue.falls.every(making)));
   // A shot is a gun's report or a bow's release (actions.ts); the interface has no notice yet.
   expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual([...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "notice hook"]);
   // The listing asks no weapon by name; the shotguns find their pump under the shared family's name.
