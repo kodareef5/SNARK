@@ -85,7 +85,7 @@ function blows(h: Harness): Blow[] {
 /** The guard's events `s` was told of: each a GUARD_ in `id`, the guard's handle in `seed` and the other body's in `thrower`. */
 const told = (s: { events: { kind: number }[] }) => s.events.filter((ev) => ev.kind === EVENT_GUARD) as import("../../client/core/session.ts").CombatEvent[];
 
-test("a guard takes a blade from the front and not from behind, lets its share through, and spends stamina", () => {
+test("a guard takes a blade from the front, not from behind, for stamina", () => {
   const d = duel(), { h, ada, rex, rival, ents, p, guards } = d, struck = blows(h), rider = h.client(ada)!.pid;
   // The guard goes up well before the rival cuts, and stays up through the rival's whole string.
   p.buttons = BTN_CROUCH;
@@ -136,7 +136,7 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   expect([b.guards.stats.blocked, told(b.ada).length]).toEqual([0, 0]);
 });
 
-test("a guard stops what comes from inside its arc, does not parry while it waits, and is thrown when its stamina is gone", () => {
+test("a guard has an arc, a parry's wait, and breaks when its stamina is gone", () => {
   const d = duel(), { h, ada, rex, rival, ents, p, guards } = d;
   p.buttons = BTN_CROUCH;
   expect(until(h, () => ents.act[rex.e] === ACT_HOLD && ents.actTicks[rex.e]! > PARRY.ticks, 2)).toBe(true);
@@ -213,7 +213,7 @@ test("a guard does not stop a bullet", () => {
   expect(f.guards.stats).toMatchObject({ blocked: 0, parried: 0, broken: 0 });
 });
 
-test("a blow in the parry's ticks is parried: it costs the parrier nothing and throws a wielding attacker", () => {
+test("a blow in the parry's ticks costs the parrier nothing and throws the attacker", () => {
   const d = duel(), { h, ada, rex, rival, ents, p, guards } = d, struck = blows(h), st = new AnimState();
   const anim = h.world.anims[rex.rec.kind]!, clip = (name: string) => anim.rig.clips.get(`${name}_l`)!;
   const health = d.health();

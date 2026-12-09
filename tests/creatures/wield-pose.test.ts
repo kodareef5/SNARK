@@ -201,7 +201,7 @@ test("with no sweep, the wield's old second attack is posed over the sword idle"
   expect(apart(slices.drawn(slices.wielder(ACT_SWING, RIGHT, 1), START + 10), slices.clipped("sword_slice_1", RIGHT, 10))).toBe(0);
 });
 
-test("a wind-up lowered once the blade had come round comes down from the wound pose, at its height", () => {
+test("a wind-up lowered once wound comes down from the wound pose at its height", () => {
   const ticks = REX_MOVES.recover[RECOVER_LOWER].ticks;
   for (const side of SIDES) {
     const rested = (s: number): number[] => rex.drawn(rex.wielder(ACT_NONE, side), START + s);
@@ -247,7 +247,7 @@ test("a sweep let go early comes in from the tick of the wind-up it was let go o
   }
 });
 
-test("a guard, a toss or a wind-up that takes over from a cut on its join tick comes in from the cut's pose there", () => {
+test("a move that takes over from a cut on its join tick comes in from its pose", () => {
   for (const side of SIDES) {
     const other = side ^ 1;
     for (const [step, timing] of [[1, SLICE], [2, BACK]] as const) {
@@ -268,7 +268,7 @@ test("a guard, a toss or a wind-up that takes over from a cut on its join tick c
   }
 });
 
-test("a guard that parried plays its parry from that tick, and one that blocked gives under the blow", () => {
+test("a parried guard plays its parry from that tick, and a blocked one gives", () => {
   const frames = REX_SWORD.sword_parry.frames, parried = GUARD_PARRIED << POWER_HEIGHT_SHIFT, blocked = GUARD_BLOCKED << POWER_HEIGHT_SHIFT;
   for (const side of SIDES) {
     const rested = (s: number): number[] => rex.drawn(rex.wielder(ACT_NONE, side), START + s);

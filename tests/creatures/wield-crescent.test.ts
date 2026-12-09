@@ -85,7 +85,7 @@ function sweep(h: Harness, ada: ClientSession, e: number, ticks: number): number
 /** The crescents `s` was told of. */
 const told = (s: ClientSession) => s.events.filter((ev) => ev.kind === EVENT_CRESCENT);
 
-test("a perfect sweep throws a crescent that strikes each body in its way once, and a full or quick sweep throws none", () => {
+test("only a perfect sweep throws a crescent, which strikes each body once", () => {
   const { h, ada, rex, ents, at } = wielding(), struck = blows(h);
   // Dummies past the blade's reach: one ahead, one behind that, one off to the side of its way, and one beyond its reach.
   const [near, far, aside, beyond] = [[-1, 14], [-1, 20], [8, 14], [-1, 30]].map(([x, z]) => creature(h, "dummy", { x: at.x + x!, z: at.z + z! })) as [Body, Body, Body, Body];
@@ -135,7 +135,7 @@ test("a perfect sweep throws a crescent that strikes each body in its way once, 
   expect(across[0]! - across[1]!).toBeLessThanOrEqual(CRESCENT.radius);
 });
 
-test("a crescent ends at the first built piece in its way, which it strikes once, and at the ground", () => {
+test("a crescent ends at the first built piece, which it strikes once", () => {
   const { h, ada, rex, at } = wielding(), struck = blows(h), store = h.world.structs;
   // A thatch wall of another tribe's across its way, and a dummy behind the wall.
   const wall = store.add(h.reg.index.get("core:wall_thatch")!, at.x - 1, at.y + 1.5, at.z + 14, 0, 9, 1600);
@@ -182,7 +182,7 @@ function hunted(h: Harness, e: number, prey: Body, seconds: number): { power: nu
   return { power, acts };
 }
 
-test("a tame sweeps at what is behind it, high at what is above it and at a target in company, never perfect", () => {
+test("a tame sweeps at what is behind it, above it or in company, never perfect", () => {
   const height = (power: number): number => (power >> POWER_HEIGHT_SHIFT) & 3, quick = (power: number): boolean => (power & (POWER_FULL | POWER_PERFECT)) === 0;
   // A trike behind it: a tap, so a quick sweep, let go low, where the look at a low body puts it.
   const rear = tame(), low = creature(rear.h, "trike", { x: rear.at.x, z: rear.at.z - 7 }, 150);

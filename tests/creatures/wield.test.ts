@@ -353,7 +353,7 @@ test("a guard is held six ticks at least and while its key is down, costs stamin
   expect([feint.b.act, feint.b.actTicks, feint.b.creatureCooldown]).toEqual([ACT_HOLD, 0, 0]);
 });
 
-test("from its window on a cut gives way to a toss, a guard or a wind-up on its join tick, and the string is dropped", () => {
+test("from its window on a cut gives way on its join tick, and the string is dropped", () => {
   const moves = [[BTN_RELOAD, ACT_EQUIP, GIVE_TOSS], [BTN_CROUCH, ACT_HOLD, GIVE_GUARD], [BTN_SECONDARY, ACT_DRAW, GIVE_WIND]] as const;
   for (const [button, act, gives] of moves) {
     // Before the window the cut goes on, and nothing is kept.
