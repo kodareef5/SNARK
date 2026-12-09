@@ -1,31 +1,40 @@
-// Sword play on the HUD (planning/workstreams/greatsword.md, "Second pass: keys and HUD"). Under the crosshair, a bar
-// for the move a ridden wielder is in: a cut's with the window a press chains in, a wind-up's with its glints, and a
-// word for what the rider's timing earned. Also what a finger's buttons say, and the prompt's words for each device.
-// It comes with the sword's late code (heavy-late.ts) and hands itself to the action widget as it loads (SWORD_HUD).
+// Sword play on the HUD (planning/workstreams/greatsword.md, "Second pass: keys and HUD" and "the rider's view, the
+// panel and rumble"). High in the middle, in the sky over the rider where a board's tricks are told, a glass panel for
+// the move a ridden wielder is in: a cut's bar with the window a press chains in, a wind-up's with its glints, a guard's
+// with its stamina and its parry, and a word for what the rider's timing earned. Also what a finger's buttons say, and
+// the prompt's words for each device. It comes with the sword's late code (heavy-late.ts) and hands itself to the action
+// widget as it loads (SWORD_HUD).
 
 import type { WieldFacet } from "../../../shared/content/creature-combat.ts";
 import type { CreatureGroundActions } from "../../../shared/content/defs.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
+import { STAMINA_UNITS } from "../../../shared/sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_RELOAD, ACT_SWING } from "../../../shared/sim/weapon.ts";
 import { CUT_JOINED, GUARD_BLOCKED, GUARD_PARRIED, HEIGHT_HIGH, HEIGHT_LOW, LOWER_GUARD, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN } from "../../../shared/sim/wield.ts";
 import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, K_PANEL, textWidth, type UiFrame } from "../ui/nodes.ts";
-import { ICE, glass } from "../ui/skin.ts";
-import { S_ICE, S_OXYGEN, S_PROMPT, S_TEXT, addStyles } from "../ui/style.ts";
+import { S_HUD_HIT, S_ICE, S_PROMPT, addStyles } from "../ui/style.ts";
 import { KEY_SWORD, SWORD_HUD, SWORD_KEYS, type ActionModel } from "./action.ts";
 import type { HudLayout } from "./widget.ts";
+// The rider's view while the mount wields comes with the panel, as both come with the sword's code.
+import "../view/wield-view.ts";
 
-/** The panel's keys from KEY_SWORD: its glass, its two words, its bar and the bar's two lines. Then four to a marked span. */
-const MARKS = 6;
+/**
+ * The panel's keys from KEY_SWORD: its glass, its two words, its bar's fill, the join and the press, the bar's track,
+ * its head and the parry's window. Then one to a marked span.
+ */
+const MARKS = 9;
 /** The most spans a bar marks. */
-const SPANS = (SWORD_KEYS - MARKS) / 4;
+const SPANS = Math.min(8, SWORD_KEYS - MARKS);
 
 /** What a word beside the move's name says of the rider's timing. */
 const TONE_PLAIN = 0, TONE_GOOD = 1, TONE_BAD = 2;
-const GOOD = 0x9cf29a, BAD = 0xf2a477, WHITE = 0xffffff;
-/** A word set to the right, by its TONE_: in the HUD's pale ink, the good ink and the warning's. */
-const S_WORD = addStyles([0xe8f8ff, GOOD, BAD].map((ink) => ({ fill: 0, ink, font: 13, align: 2, shadow: true, sans: true })));
+const GOOD = 0x9cf29a, BAD = 0xf2a477, WHITE = 0xffffff, GOLD = 0xffd36a, ICE_TRACK = 0xa6e3f4;
+/** A word set to the right, by its TONE_: in the HUD's pale ink, the good ink and the warning's. Then the bar's fill over its own track. */
+const S_WORD = addStyles([0xe8f8ff, GOOD, BAD].map((ink) => ({ fill: 0, ink, font: 15, align: 2, shadow: true, sans: true })));
+const S_FILL = addStyles([{ fill: 0, ink: 0x91d4ee, font: 13, align: 0, shadow: false }]);
+const S_TITLE = addStyles([{ fill: 0, ink: 0xf1f8ff, font: 15, align: 0, shadow: true, sans: true }]);
 
 /** What a press in a cut earned. */
 const NONE = 0, TIMED = 1, EARLY = 2, LATE = 3, PERFECT = 4;
@@ -51,6 +60,10 @@ export interface SwordModel {
   /** Lines across the bar: where the next cut starts or a wind-up is whole, and where the rider's press fell. Under 0 for none. */
   join: number;
   press: number;
+  /** What a span is for: a cut's window (GOOD) or a wind-up's glint (GOLD). */
+  ink: number;
+  /** A guard's parry: the share of its window left, 0 to 1, or under 0 where it has none or it waits. */
+  parry: number;
   /** The cut last filled: its step, its ticks, its press flags, where its bar stood, what a press earned and where. */
   step: number;
   ticks: number;
@@ -61,7 +74,7 @@ export interface SwordModel {
 }
 
 const make = (): SwordModel => ({
-  on: false, touch: ["", "", "", ""], title: "", word: "", tone: TONE_PLAIN, value: -1, span: new Float32Array(SPANS * 2), spans: 0, join: -1, press: -1,
+  on: false, touch: ["", "", "", ""], title: "", word: "", tone: TONE_PLAIN, value: -1, span: new Float32Array(SPANS * 2), spans: 0, join: -1, press: -1, ink: GOOD, parry: -1,
   step: 0, ticks: 0, flags: 0, head: 0, earned: NONE, at: -1,
 });
 
@@ -86,8 +99,9 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
   sw.touch[3] = w?.guard ? "Guard" : "";
   sw.title = sw.word = "";
   sw.tone = TONE_PLAIN;
-  sw.value = sw.join = sw.press = -1;
+  sw.value = sw.join = sw.press = sw.parry = -1;
   sw.spans = 0;
+  sw.ink = GOOD;
   if (!w) return false;
   const b = s.own, act = b.act, t = b.actTicks, p = b.creaturePower, step = p & POWER_STEP, height = (p >> POWER_HEIGHT_SHIFT) & 3;
   // The tick of the act that is drawn: the body is posed part of the way into its next tick (view/own-body.ts).
@@ -131,6 +145,7 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
       sw.word = HEIGHTS[height === HEIGHT_HIGH || height === HEIGHT_LOW ? height : 0]!;
       sw.value = head / most;
       sw.join = full / most;
+      sw.ink = GOLD;
       if (loop.glints) for (let g = full + loop.glints[0]!; g < most; g += loop.glintEvery || most) mark(sw, (g - 1) / most, (g - 1 + sweep.glint) / most);
     } else if (act === ACT_RELOAD && second) {
       sw.title = second.name;
@@ -140,10 +155,14 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
         sw.tone = TONE_GOOD;
       } else if (sweep && !(p & POWER_FULL)) sw.word = "Quick";
     } else if (act === ACT_HOLD && w.guard) {
-      // The server says in the height bits what a blow on the guard came to.
+      // The server says in the height bits what a blow on the guard came to. The bar is the stamina it holds by, and
+      // the parry's window runs down at its start while a blow there would be parried.
+      const parry = w.guard.parry;
       sw.title = "Guard";
       sw.word = height === GUARD_PARRIED ? "Parry" : height === GUARD_BLOCKED ? "Blocked" : "";
       if (height === GUARD_PARRIED) sw.tone = TONE_GOOD;
+      sw.value = b.stamina / Math.max(1, b.staminaMax * STAMINA_UNITS);
+      if (parry && !height && b.creaturePrimaryCooldown <= 0 && head < parry.ticks) sw.parry = 1 - head / parry.ticks;
     } else if (act === ACT_COOL && RECOVERS[step]) {
       // Thrown from a guard is a guard broken; thrown from a cut is a blow parried.
       sw.title = step === RECOVER_THROWN && height === LOWER_GUARD ? "Guard broken" : RECOVERS[step]!;
@@ -154,13 +173,10 @@ function fill(m: ActionModel & { ammo: string }, s: ClientSession, c: CreatureGr
   return true;
 }
 
-/** The bar's width and height, the panel's edge, and a mark's line. */
-const WIDE = 200, BAR = 8, PAD = 8, RULE = 2;
-/**
- * How far under the crosshair the panel's top is, which is under the prompt's two lines. By touch the prompt's pill and
- * the thumb's cluster have that place on a phone, so there the panel's foot is this far over the crosshair.
- */
-const UNDER = 56, OVER = 44;
+/** The bar's width and height, the panel's edge, a line's width, and how far a span stands over the bar and a line past it. */
+const WIDE = 280, BAR = 12, PAD = 12, RULE = 2, OVER = 3, PAST = 6;
+/** The share of the bar the parry's window takes at its start while it runs. */
+const PARRY_SHARE = 0.14;
 
 function box(f: UiFrame, key: number, x: number, y: number, w: number, h: number, tint: number, alpha = 1): void {
   const n = f.add(key, K_PANEL, x, y, w, h, S_ICE);
@@ -168,28 +184,35 @@ function box(f: UiFrame, key: number, x: number, y: number, w: number, h: number
   n.alpha = alpha;
 }
 
+/** Where the panel's top is: in the sky over the rider, below the HUD's top row, where a board's tricks are told (skate.ts). */
+export function swordTop(at: HudLayout): number {
+  return Math.max(at.top + 70, Math.round(at.H * 0.16));
+}
+
 function build(f: UiFrame, m: HudModel, at: HudLayout): void {
   const sw = m.sword;
   if (!sw?.on || !sw.title || !m.crosshair) return;
-  const { W, H } = at, w = Math.min(WIDE, W - 48), x = f.snap((W - w) / 2), bar = sw.value >= 0, tall = bar ? 40 : 24;
-  const y = f.snap(at.touch ? H / 2 - OVER - tall : H / 2 + UNDER);
-  glass(f, KEY_SWORD, x - PAD, y, w + PAD * 2, tall, 0.8);
-  f.text(KEY_SWORD + 1, x, y + 3, w, S_TEXT, sw.title);
-  if (sw.word) f.text(KEY_SWORD + 2, x, y + 3, w, S_WORD + sw.tone, sw.word);
+  const { W } = at, w = Math.min(WIDE, W - 40), x = f.snap((W - w) / 2), bar = sw.value >= 0, tall = bar ? 52 : 30;
+  const y = f.snap(swordTop(at));
+  // The HUD's instrument glass (client/index.html), as the placement card has.
+  f.add(KEY_SWORD, K_PANEL, x - PAD, y, w + PAD * 2, tall, S_HUD_HIT).panelClass = "instrument-glass";
+  f.text(KEY_SWORD + 1, x, y + 5, w, S_TITLE, sw.title);
+  if (sw.word) f.text(KEY_SWORD + 2, x, y + 5, w, S_WORD + sw.tone, sw.word);
   if (!bar) return;
   // Every mark starts and ends on a whole pixel, and is a pixel wide at the least.
-  const top = f.snap(y + 25), high = f.snap(BAR), rule = Math.max(1 / f.unit, f.snap(RULE)), thin = rule / 2, place = (share: number): number => f.snap(x + share * w);
-  f.add(KEY_SWORD + 3, K_BAR, x, top, w, high, S_OXYGEN).value = Math.min(1, sw.value);
+  const top = f.snap(y + 31), high = f.snap(BAR), rule = Math.max(1 / f.unit, f.snap(RULE)), place = (share: number): number => f.snap(x + share * w);
+  const value = Math.min(1, sw.value), head = place(value);
+  box(f, KEY_SWORD + 6, x, top, w, high, ICE_TRACK, 0.22);
+  f.add(KEY_SWORD + 3, K_BAR, x, top, w, high, S_FILL).value = value;
   for (let i = 0; i < sw.spans; i++) {
-    // A frame about the span, so it reads over the bar's filled part and its empty one.
-    const from = place(sw.span[i * 2]!), to = place(sw.span[i * 2 + 1]!), key = KEY_SWORD + MARKS + i * 4;
-    box(f, key, from, top - rule, to - from, rule, WHITE, 0.9);
-    box(f, key + 1, from, top + high, to - from, rule, WHITE, 0.9);
-    box(f, key + 2, from, top, thin, high, WHITE, 0.9);
-    box(f, key + 3, to - thin, top, thin, high, WHITE, 0.9);
+    // A block over the bar, brighter while the bar's end is in it: a press or a release now is in time.
+    const from = sw.span[i * 2]!, to = sw.span[i * 2 + 1]!, inside = value >= from && value < to;
+    box(f, KEY_SWORD + MARKS + i, place(from), top - OVER, Math.max(rule, place(to) - place(from)), high + OVER * 2, inside ? WHITE : sw.ink, inside ? 0.95 : 0.6);
   }
-  if (sw.join >= 0) box(f, KEY_SWORD + 4, place(sw.join), top - rule, thin, high + rule * 2, ICE, 0.9);
-  if (sw.press >= 0) box(f, KEY_SWORD + 5, place(sw.press) - thin, top - rule * 2, rule, high + rule * 4, sw.tone === TONE_BAD ? BAD : GOOD);
+  if (sw.parry >= 0) box(f, KEY_SWORD + 8, x, top - OVER, Math.max(rule, f.snap(w * PARRY_SHARE * sw.parry)), high + OVER * 2, GOOD, 0.9);
+  if (sw.join >= 0) box(f, KEY_SWORD + 4, place(sw.join) - rule / 2, top - PAST, rule, high + PAST * 2, WHITE, 0.9);
+  box(f, KEY_SWORD + 7, head - rule / 2, top - 1, rule, high + 2, WHITE);
+  if (sw.press >= 0) box(f, KEY_SWORD + 5, place(sw.press) - rule, top - PAST - 2, rule * 2, high + PAST * 2 + 4, sw.tone === TONE_BAD ? BAD : GOOD);
 }
 
 /** The prompt's line (hud/prompt.ts), in units. */

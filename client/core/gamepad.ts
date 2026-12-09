@@ -5,7 +5,11 @@ export interface PadSample {
   readonly mapping: string;
   readonly axes: readonly number[];
   readonly buttons: readonly { readonly pressed: boolean; readonly value: number }[];
+  /** Its motors, where it has them (Gamepad.vibrationActuator). */
+  readonly vibrationActuator?: { playEffect?(type: "dual-rumble", params: { duration: number; strongMagnitude: number; weakMagnitude: number }): Promise<unknown> } | null;
 }
+/** What the motors feel (view/shake.ts Shake): the hardest knock since the last frame and a hum held now, each 0 to 1. */
+export interface PadFelt { felt: number; hum: number }
 export interface PadTarget {
   readonly inMenu: boolean;
   readonly inspecting: boolean;
@@ -26,6 +30,9 @@ export interface PadTarget {
   /** A piece is in hand, on foot: the build buttons apply (PAD_BUILD), and RB and LB turn the piece (`rotate`). */
   readonly building?: boolean;
   rotate?(by: number): void;
+  /** What the motors are asked for, read and cleared each frame, and whether they may play it: the view's shake is on. */
+  readonly felt?: PadFelt | null;
+  readonly rumble?: boolean;
   key(code: string, down: boolean): void;
   mouse(button: number, down: boolean): void;
   move(x: number, z: number): void;
@@ -39,6 +46,8 @@ export const PAD_KEYS: Readonly<Record<number,string>> = {0:"Space",1:"KeyI",3:"
 export const PAD_TAPS: Readonly<Record<number,string>> = {2:"KeyR",8:"KeyM",11:"KeyC"};
 export const PAD_HOLDS: Readonly<Record<number,string>> = {2:"KeyF",8:"KeyH",11:"KeyX"};
 export const PAD_HOLD_MS=350;
+/** Milliseconds each burst of a hum lasts: one is asked for before the last ends. */
+const HUM_MS=120;
 export const PAD_DEAD_ZONE=.18;
 /** With a piece in hand: B puts it away, X uses, Y is the next form, and the d-pad lifts it and takes the next snap. */
 export const PAD_BUILD: Readonly<Record<number, string>> = { 1: "KeyX", 2: "KeyE", 3: "KeyT", 12: "ArrowUp", 13: "ArrowDown", 14: "KeyQ" };
@@ -75,6 +84,8 @@ export class GamepadInput {
   update(pads: readonly (PadSample|null)[], now: number, target: PadTarget): void {
     if(this.reload){target.key("KeyR",false);this.reload=false;}
     const pad=pads.find(p=>p?.connected && p.mapping==="standard");
+    const felt=target.felt;
+    if(felt){if(pad && target.rumble)this.rumble(pad,felt,now);felt.felt=felt.hum=0;}
     const dt=this.last<0?0:Math.min(50,Math.max(0,now-this.last)); this.last=now;
     // Keep previous edges through focus loss: a held trigger must be released before it can fire again.
     if(!pad){this.release(target);return;}
@@ -161,6 +172,17 @@ export class GamepadInput {
       else if(i===6 || i===7){const mouse=i===6?2:0;this.mouse.add(mouse);target.mouse(mouse,true);}
       else if(PAD_KEYS[i])this.hold(i,PAD_KEYS[i]!,target);
     }
+  }
+
+  /** Milliseconds until the last burst ends, so a hum does not cut a knock short. */
+  private until=0;
+  /** A knock is one burst of both motors, longer and heavier the harder it is; a hum is the heavy motor alone, renewed. */
+  private rumble(pad: PadSample, felt: PadFelt, now: number): void {
+    const motors=pad.vibrationActuator, hard=felt.felt;
+    if(!motors?.playEffect || (hard<=0 && (felt.hum<=0 || now<this.until)))return;
+    const duration=hard>0 ? Math.round(70+230*hard) : HUM_MS;
+    void motors.playEffect("dual-rumble",hard>0 ? {duration,strongMagnitude:hard,weakMagnitude:Math.min(1,.25+.6*hard)} : {duration,strongMagnitude:felt.hum,weakMagnitude:0}).catch(()=>{});
+    this.until=now+duration-HUM_MS/3;
   }
 
   private pulse(key: string, target: PadTarget): void {
