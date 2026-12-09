@@ -1,4 +1,5 @@
-// What survivors are heard doing, the player's own body and every other survivor in view, found from what the client
+// What survivors are heard doing, the player's own body and every other survivor in view, and people (a civilian walks
+// as a survivor does), found from what the client
 // already has: the predicted body for the player, and the pose word of the others' snapshots. A step is heard each
 // stride of ground covered, a jump as the feet leave going up, a landing as they meet the ground again, and water as a
 // body goes in, swims and comes out. The player's own voice and steps play at the ear, close and unplaced, so turning
@@ -88,14 +89,16 @@ export class BodySounds {
   /**
    * One frame. `survivor` is the owner number of the survivor species and `isSurvivor` says which kinds are survivors;
    * `sex` gives 0 (male) or 1 (female) for a body's look. `self` is the player's body, or null while it has none.
+   * `isPerson` says which kinds are people: heard as a survivor is, but their gestures speak in their own voices (people.ts).
    */
-  update(dt: number, remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, ownId: number, self: OwnBody | null, selfFemale: boolean, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear): void {
+  update(dt: number, remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, ownId: number, self: OwnBody | null, selfFemale: boolean, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, isPerson: (kind: number) => boolean = () => false): void {
     const frame = ++this.frame;
     const st = this.st;
     for (let i = 0; i < remote.count; i++) {
       const id = remote.id[i]!;
       if (id === ownId) continue;
-      if (!isSurvivor(remote.kind[i]!) || (remote.flags[i]! & 8) !== 0) continue;
+      const person = isPerson(remote.kind[i]!);
+      if ((!isSurvivor(remote.kind[i]!) && !person) || (remote.flags[i]! & 8) !== 0) continue;
       const x = remote.x[i]!;
       const y = remote.y[i]!;
       const z = remote.z[i]!;
@@ -120,7 +123,8 @@ export class BodySounds {
       // A glider thrown open over its head, or folded.
       if (st.glide !== w.gliding) hear(survivor, st.glide ? GLIDER_OPEN : GLIDER_FOLD, id, x, y, z, 1.9, st.glide ? 1 : 0.5, false);
       w.gliding = st.glide;
-      if (remote.emote[i] !== w.emote) this.said(remote.emote[i]!, w, survivor, id, x, y, z, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
+      if (person) w.emote = remote.emote[i]!;
+      else if (remote.emote[i] !== w.emote) this.said(remote.emote[i]!, w, survivor, id, x, y, z, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
       const vy = dt > 0 ? (y - w.y) / dt : 0;
       this.move(w, x, y, z, vy, st.grounded, st.mode === MODE_SWIM, st.stance, false, hf, survivor, id, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
     }

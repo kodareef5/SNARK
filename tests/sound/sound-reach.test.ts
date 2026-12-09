@@ -16,13 +16,13 @@ const ids = sheets.flatMap((s) => Object.keys(s.sheet.sounds).map((name) => `${s
 const heard = soundsHeard(ids, reg);
 
 test("the shipped sounds include the cues fired during driving and collisions", () => {
-  for (const id of ["core:rex/sound/roar", "core:dodo/sound/call", "core:dodo/sound/peck", "core:surface/sound/step/grass", "core:body/sound/eat", "core:structure/sound/fire/out", "core:weapon/sound/fire/pistol", "core:ui/sound/click", "core:world/sound/bed/jungle/day", "core:helicopter/sound/engine/idle", "core:helicopter/sound/wash", "core:boat/sound/hull/slow", "core:survivor/sound/voice/male/hurt", "core:vehicle/sound/engine/idle", "core:vehicle/sound/engine/start", "core:vehicle/sound/tire/roll/asphalt", "core:vehicle/sound/crash/heavy"]) {
+  for (const id of ["core:rex/sound/roar", "core:dodo/sound/call", "core:dodo/sound/peck", "core:surface/sound/step/grass", "core:body/sound/eat", "core:structure/sound/fire/out", "core:weapon/sound/fire/pistol", "core:ui/sound/click", "core:world/sound/bed/jungle/day", "core:helicopter/sound/engine/idle", "core:helicopter/sound/wash", "core:boat/sound/hull/slow", "core:survivor/sound/voice/male/hurt", "core:vehicle/sound/engine/idle", "core:vehicle/sound/engine/start", "core:vehicle/sound/tire/roll/asphalt", "core:vehicle/sound/crash/heavy", "core:voices/sound/gibberish/nigerian_woman", "core:crowd/sound/murmur", "core:crowd/sound/market", "core:crowd/sound/panic"]) {
     expect(ids).toContain(id);
     expect(heard.has(id)).toBe(true);
   }
 });
 
-test("unused vehicle cues and unrequested voices stay out of the game bank", () => {
+test("unused vehicle cues and survivor sounds nothing plays stay out of the game bank, and the voice bank ships whole", () => {
   // A vehicle is asked only the vehicle cues: the helicopter's alarm and landing are not a creature's startle and landing.
   for (const id of ["core:helicopter/sound/flyby", "core:helicopter/sound/alarm", "core:helicopter/sound/land", "core:plane/sound/touchdown", "core:truck/sound/engine/brake", "core:boat/sound/horn", "core:survivor/sound/voice/male/cough", "core:vehicle/sound/horn"]) {
     expect(ids).toContain(id);
@@ -30,11 +30,11 @@ test("unused vehicle cues and unrequested voices stay out of the game bank", () 
   }
   expect([...heard].some((id) => id.startsWith("core:spino/"))).toBe(true);
   expect([...heard].some((id) => id.startsWith("core:allosaur/"))).toBe(false);
-  // The voice bank is reached only by what an emote says as it begins, five lines in a man's voice and a woman's
-  // (shared/sound/cues.ts).
-  const lines = ["greet", "yes", "no", "laugh", "cheer"].flatMap((line) => [`core:voices/sound/${line}/american_man`, `core:voices/sound/${line}/american_woman`]);
-  expect([...heard].filter((id) => id.startsWith("core:voices/")).sort()).toEqual(lines.sort());
-  expect(heard.size).toBeLessThan(ids.length / 4);
+  // People speak every line of the voice bank in every voice (client/core/sound/people.ts).
+  const bank = ids.filter((id) => id.startsWith("core:voices/"));
+  expect(bank.length).toBeGreaterThan(700);
+  expect([...heard].filter((id) => id.startsWith("core:voices/")).sort()).toEqual(bank.sort());
+  expect([...heard].filter((id) => !id.startsWith("core:voices/")).length).toBeLessThan(ids.length / 4);
 });
 
 test("a skateboard's tricks ship, and no other vehicle is asked them", () => {
@@ -43,13 +43,12 @@ test("a skateboard's tricks ship, and no other vehicle is asked them", () => {
   expect(heard.has("core:helicopter/sound/land")).toBe(false);
 });
 
-test("the occasions no sheet answers: others' hurt, shots no hold fires, pump, notice", () => {
+test("the occasions no sheet answers: shots no hold fires, pump, notice", () => {
   const places = new Map(sheets.map((s) => [s.owner, relative(SOURCE, s.dir).split(sep)[1] ?? ""]));
   const classOf = (o: string): string => ownerClass(reg.defs[reg.index.get(o) ?? -1] ?? null, false, places.get(o) ?? "");
   const silent = coverage(ids, classOf).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:"));
-  // No client is told of another survivor's hurt; a shot is a gun's report or a bow's release (actions.ts); the
-  // interface has no notice yet.
-  expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual(["hurt/other gap", "knocked_out/other gap", ...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "notice hook"]);
+  // A shot is a gun's report or a bow's release (actions.ts); the interface has no notice yet.
+  expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual([...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "notice hook"]);
   // The listing asks no weapon by name; the shotguns find their pump under the shared family's name.
   expect(heard.has("core:weapon/sound/pump/shotgun")).toBe(true);
 });

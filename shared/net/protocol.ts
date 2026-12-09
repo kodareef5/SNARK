@@ -1372,3 +1372,9 @@ export function readInputs(r: BitReader, inputs: InputBuffer, serverTick: number
   }
   return r.overflow ? 0 : newest;
 }
+
+/**
+ * OUT, to clients within IMPACT_HEARD of a survivor or a civilian that goes out cold or comes round, but its own: its
+ * handle u32 and out 1 bit. Others hear it go down (client/core/sound/people.ts); it changes nothing the server judges.
+ */
+export const EVENT_OUT = eventKind();

@@ -1,6 +1,7 @@
 // The world's sounds for one client, each frame. What is heard is found by the producers, each reading what the client
-// already has: creatures.ts (creatures), bodies.ts (survivors' steps, jumps, landings and water), actions.ts (fighting
-// and the player's own state), build.ts (building and nodes) and world.ts (beds, shore, wind). Each hands an occasion of
+// already has: creatures.ts (creatures), bodies.ts (survivors' and people's steps, jumps, landings and water), people.ts
+// (people's voices, others' cries, a crowd's murmur), actions.ts (fighting and the player's own state), build.ts (building
+// and nodes) and world.ts (beds, shore, wind). Each hands an occasion of
 // an owner to `hear`, which finds its sound through the catalogue (resolve.ts, shared/sound/cues.ts). The sounds near
 // enough are held (library.ts), each heard one gets a voice or is dropped (mixer.ts), and what the device must do goes
 // out as a packet (packet.ts). Only an app with a sound sink makes one of these, so a client without audio does none of it.
@@ -20,6 +21,7 @@ import { BodySounds, type Hear, type OwnBody } from "./bodies.ts";
 import { SUIT_AIR, SuitSounds, type SuitBody } from "./suit.ts";
 import { BuildSounds, type Lit } from "./build.ts";
 import { CreatureSounds } from "./creatures.ts";
+import { PeopleSounds, type PeopleView } from "./people.ts";
 import { InlineDecoder, SoundLibrary, type SoundDecoder } from "./library.ts";
 import { FLAT, KIND_NAMES, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
 import { SoundPacket, type SoundSink } from "./packet.ts";
@@ -82,7 +84,7 @@ export interface Volumes {
 }
 
 /** What the producers read of the player each frame (view.ts makes it from the session). Null while there is none. */
-export interface SoundView {
+export interface SoundView extends PeopleView {
   ownId: number;
   /** The predicted body, or null while there is no living one. */
   body: OwnBody | null;
@@ -164,6 +166,8 @@ export class Sounds {
   readonly resolver: Resolver;
   readonly creatures: CreatureSounds;
   readonly bodies = new BodySounds();
+  /** People's voices, others' cries and a crowd's murmur (people.ts). */
+  readonly people: PeopleSounds;
   readonly suit = new SuitSounds();
   readonly actions: ActionSounds;
   readonly build: BuildSounds;
@@ -181,6 +185,7 @@ export class Sounds {
   readonly ui: number;
   readonly survivor: number;
   private readonly isSurvivor: (kind: number) => boolean;
+  private readonly isPerson: (kind: number) => boolean;
   private readonly ear: Ear = { x: 0, y: 0, z: 0 };
   private readonly rng = new Rng(11);
   /** The last two takes of each sound played, so the next is another. */
@@ -200,6 +205,7 @@ export class Sounds {
   private readonly orb: number;
   private readonly fields = new FieldSounds();
   private readonly shield: number;
+  private readonly peopleLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean): void => this.loop(id, owner, key, x, y, z, level, on, flat);
   private readonly shieldLoop = (id: number, key: number, x: number, y: number, z: number, level: number, on: boolean): void => this.loop(id, this.shield, key, x, y, z, level, on, false);
   /** What late files add to be heard each frame (SoundProducer). */
   readonly producers: SoundProducer[] = [];
@@ -262,6 +268,7 @@ export class Sounds {
     this.build = new BuildSounds(reg, (id) => this.resolver.owner(id));
     this.vehicles = new VehicleSounds(reg, (id) => this.resolver.owner(id));
     this.splashes = new SplashSounds(reg, (id) => this.resolver.owner(id));
+    this.people = new PeopleSounds(reg, (id) => this.resolver.owner(id));
     this.ui = this.resolver.owner("core:ui");
     this.helicopter = this.resolver.owner("core:helicopter");
     this.capsule = this.resolver.owner("core:supply_capsule");
@@ -270,6 +277,7 @@ export class Sounds {
     const survivor = reg.defs.find((d) => d?.type === "species" && (d as { class?: string }).class === "survivor");
     this.survivor = this.resolver.owner(survivor?.id ?? "core:survivor");
     this.isSurvivor = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "survivor" && reg.defs[kind]?.type === "species";
+    this.isPerson = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "civilian" && reg.defs[kind]?.type === "species";
     // Held so that they are never late, with the voice of the player's own sex (pinVoice).
     const own = `${this.resolver.owners[this.survivor]}/sound/`;
     for (let s = 0; s < this.library.sounds.length; s++) {
@@ -291,9 +299,10 @@ export class Sounds {
     for (let s = 0; s < this.library.sounds.length; s++) if (this.library.sounds[s]!.id.startsWith(voice)) this.library.pin(s);
   }
 
-  /** Copies what the session queued since the last frame, before the hit marks and tracers take it. */
-  absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: number): void {
+  /** Copies what the session queued since the last frame, before the hit marks, tracers and the scene take it. */
+  absorb(events: Parameters<ActionSounds["absorb"]>[0], fired: Parameters<ActionSounds["absorb"]>[1], tamed: number, blows: Parameters<PeopleSounds["absorb"]>[2] = []): void {
     this.actions.absorb(events, fired, tamed);
+    this.people.absorb(events, fired, blows);
     for (const e of events) if (e.kind === EVENT_HIT && e.zone === ZONE_NONE && !e.kill && e.struck) this.build.struck(e.struck, e.x, e.y, e.z, e.damage);
   }
 
@@ -333,10 +342,11 @@ export class Sounds {
     if (view) {
       if (!this.early) this.pinVoice(view.own.female);
       if (view.own.alive) this.actions.ahead(view.own, this.ui, this.survivor, this.ahead);
-      this.bodies.update(dt, remote, hf, ear.x, ear.y, ear.z, view.ownId, view.body, view.own.female, this.survivor, this.isSurvivor, this.hear);
+      this.bodies.update(dt, remote, hf, ear.x, ear.y, ear.z, view.ownId, view.body, view.own.female, this.survivor, this.isSurvivor, this.hear, this.isPerson);
       this.suit.update(remote, ear.x, ear.y, ear.z, view.ownId, view.suit ?? null, view.supply?.tick ?? view.own.tick, this.survivor, this.isSurvivor, this.hear, (id, key, x, y, z, level, on, flat) => this.loop(id, flat && key === SUIT_AIR ? this.resolver.owner("core:world") : this.survivor, key, x, y, z, level, on, flat));
       this.actions.update(remote, ear.x, ear.y, ear.z, view.own, view.ownId, this.ui, this.survivor, this.isSurvivor, this.hear, (id, owner, key, level, on) => this.loop(id, owner, key, 0, 0, 0, level, on, true), this.airLoop);
       this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, (id, key, level, on) => this.loop(id, this.resolver.owner("core:world"), key, 0, 0, 0, level, on, true), (key) => this.hear(this.resolver.owner("core:world"), key, -1, 0, 0, 0, 0, 1, true), view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0);
+      this.people.update(nowMs, remote, ear.x, ear.y, ear.z, view, this.world.night, this.survivor, this.isSurvivor, this.hear, this.peopleLoop);
     }
     this.splashes.update(ear.x, ear.y, ear.z, this.hear);
     if (view?.airSupport) this.airSounds.update(view.airSupport, this.helicopter, this.capsule, this.hear, this.airLoop, ear);

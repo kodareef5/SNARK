@@ -1,5 +1,6 @@
 // Where a blow lands, every client near is told (EVENT_IMPACT, server/combat.ts): the body, the bone of it struck, the way
-// the blow went and how hard, and its draw snaps back from it and settles (client/core/render/impact-springs.ts).
+// the blow went and how hard, and its draw snaps back from it and settles (client/core/render/impact-springs.ts). A body
+// that goes out cold is told too (EVENT_OUT, server/out-told.ts), for others to hear it go down.
 import { expect, test } from "bun:test";
 import { ImpactSprings } from "../../client/core/render/impact-springs.ts";
 import { HUMAN } from "../../shared/anim/human.ts";
@@ -7,6 +8,7 @@ import { Pose } from "../../shared/anim/clip.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { IMPACT_MELEE } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { V_TORPOR } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -108,5 +110,27 @@ test("a creature's blow is told by the way it went, and the blow that kills is t
     sweep(1e9);
     expect(combat.last.killed).toBe(true);
     expect(ada.impacts.filter((im) => im.id === e).map((im) => [im.dz > 0.9, im.x !== undefined])).toEqual([[true, true]]);
+  } finally { h.host.shutdown(); }
+});
+
+test("a survivor going out cold and coming round is told to a bystander, and not to itself", () => {
+  const h = new Harness({}, 3, 60, { dev: true, wild: false, map: writeMap(flatMap(4)) });
+  try {
+    const ada = h.join("ada"), bo = h.join("bo");
+    h.run(800);
+    const a = h.client(ada)!, rec = h.host.records.byPid.get(a.pid)!;
+    h.world.ents.setPosition(a.ent, 100, 0, 100);
+    h.world.ents.setPosition(h.client(bo)!.ent, 104, 0, 100);
+    h.run(300);
+    ada.outs.length = bo.outs.length = 0;
+    h.host.survival.add(rec, V_TORPOR, rec.vitals!.max[V_TORPOR]! / 1e6 + 1);
+    h.run(500);
+    expect(rec.out).toBe(true);
+    expect(bo.outs).toEqual([{ id: a.ent, out: true }]);
+    expect(ada.outs).toEqual([]);
+    h.host.survival.add(rec, V_TORPOR, -(rec.vitals!.max[V_TORPOR]! / 1e6 + 1));
+    h.run(500);
+    expect(rec.out).toBe(false);
+    expect(bo.outs).toEqual([{ id: a.ent, out: true }, { id: a.ent, out: false }]);
   } finally { h.host.shutdown(); }
 });

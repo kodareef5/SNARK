@@ -1,7 +1,7 @@
 {
   "asset": "core/sfx/crowd",
   "review": "../ref/sound",
-  "about": "People without words: murmuring groups, a market, a tavern, panic, cheering, applause, gasps, laughter, booing, screams near and far, laughs and giggles, a muted trombone talking, mumbling, whistling, sighs, effort, humming, crying and an indistinct shout.",
+  "about": "People without words: murmuring groups, walla of a small group, a street and a market by day, a market, a tavern, panic, cheering, applause, gasps, laughter, booing, screams near and far, laughs and giggles, a muted trombone talking, mumbling, whistling, sighs, effort, humming, crying and an indistinct shout.",
   "bits": 16,
   "notes": "v4 library (2026-11-15 night): many takes of many sounds, picked by measure and kept for the team to choose from, trim and wire. Nothing in the catalogue asks for these yet unless it says so.",
   "slots": {
@@ -586,6 +586,69 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "A woman shouts something indistinct from a distance, four separate shouts with pauses. Recorded outdoors, no music, no voices."
+        }
+      ]
+    },
+    "walla/small/day": {
+      "kind": "impact",
+      "range": 30,
+      "level": -22,
+      "vary": 0.04,
+      "want": "two to five people talking near by day",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v6-46900",
+          "models": [
+            "moss"
+          ],
+          "seed": 46900,
+          "takes": 2,
+          "takes_moss-pt": 2,
+          "seconds": 20,
+          "text": "A small group of four or five people stands talking together in the daytime: relaxed indistinct conversation, overlapping voices, no clear words, the odd soft laugh, steady. Recorded outdoors on a quiet street, no music."
+        }
+      ]
+    },
+    "walla/street/day": {
+      "kind": "impact",
+      "range": 60,
+      "level": -20,
+      "vary": 0.04,
+      "want": "a street of people by day",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v6-46910",
+          "models": [
+            "moss"
+          ],
+          "seed": 46910,
+          "takes": 2,
+          "takes_moss-pt": 2,
+          "seconds": 20,
+          "text": "A busy city sidewalk by day: a dozen people walking and talking, indistinct passing conversations, no clear words, footsteps, steady. Recorded outdoors, no traffic, no music."
+        }
+      ]
+    },
+    "walla/market/day": {
+      "kind": "impact",
+      "range": 80,
+      "level": -18,
+      "vary": 0.04,
+      "want": "a busy market by day",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v6-46920",
+          "models": [
+            "moss"
+          ],
+          "seed": 46920,
+          "takes": 2,
+          "takes_moss-pt": 2,
+          "seconds": 20,
+          "text": "A crowded open-air market by day: dozens of people talking at once, vendors calling out indistinctly, no clear words, bustle and footsteps, steady. Recorded outdoors, no music."
         }
       ]
     }

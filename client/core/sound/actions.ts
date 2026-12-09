@@ -174,10 +174,11 @@ export class ActionSounds {
   hurtAtMs = -Infinity;
   fightAtMs = -Infinity;
 
-  private ejected(id: number, owner: number, sex: number, x: number, y: number, z: number, flat: boolean, hear: Hear): void {
+  /** A body pulled from its seat lands with a thump; a survivor cries out, a person in its own voice (people.ts). */
+  private ejected(id: number, owner: number, sex: number, x: number, y: number, z: number, flat: boolean, hear: Hear, voiced = true): void {
     if (!this.ejections.has(id)) {
       hear(owner, K.thump, flat ? -1 : id, x, y, z, flat ? 0 : .8, 1, flat);
-      hear(owner, HURT[sex]!, flat ? -1 : id, x, y, z, flat ? 0 : 1.4, 1, flat);
+      if (voiced) hear(owner, HURT[sex]!, flat ? -1 : id, x, y, z, flat ? 0 : 1.4, 1, flat);
     }
     this.ejections.set(id, this.frame);
   }
@@ -284,7 +285,7 @@ export class ActionSounds {
       if (id === ownId) continue;
       if (seatMoveOf(remote.react[i]!) === JACKED_OUT) {
         const voice = remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0;
-        this.ejected(id, survivor, voice, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear);
+        this.ejected(id, survivor, voice, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear, isSurvivor(remote.kind[i]!));
       }
       if (!isSurvivor(remote.kind[i]!)) continue;
       seen.add(id);

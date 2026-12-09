@@ -12,6 +12,7 @@
 
 import type { Def } from "../content/defs.ts";
 import { HOLD_NAMES } from "../sim/weapon.ts";
+import { BARKS, VOICE_NAMES } from "./voices.ts";
 
 /** The words a cue name's variables are filled from. Add a word here and every cue that uses the variable gains it. */
 export const VARIANTS: Readonly<Record<string, readonly string[]>> = {
@@ -28,6 +29,8 @@ export const VARIANTS: Readonly<Record<string, readonly string[]>> = {
   screen: ["inventory", "map", "character", "options", "station", "structure", "tame", "chat", "tribe"],
   road: ["asphalt", "gravel", "dirt", "grass", "mud", "sand"],
   revs: ["idle", "low", "mid", "high"],
+  bark: BARKS,
+  voice: VOICE_NAMES,
 };
 
 /** Which voices a cue takes and how it weighs when they are short: see client/core/sound/mixer.ts. */
@@ -143,8 +146,17 @@ cue("voice/{sex}/drink", SURVIVOR, "item", "ear", "fire", "water rises after usi
 cue("voice/{sex}/cough", SURVIVOR, "vocal", "ear", "waits:weather", "smoke or sickness");
 cue("heartbeat", SURVIVOR, "vocal", "ear", "fire", "health under a quarter", { loop: true });
 cue("hungry", SURVIVOR, "vocal", "ear", "fire", "food or water falls past a tenth");
-cue("hurt/other", SURVIVOR, "vocal", "body", "gap", "another survivor is hurt: no hurt state is replicated for survivors");
-cue("knocked_out/other", SURVIVOR, "vocal", "body", "gap", "another survivor is knocked out: only the forced prone stance shows");
+cue("voice/{sex}/hurt/other", SURVIVOR, "vocal", "body", "fire", "another survivor is struck: EVENT_IMPACT on its body (client/core/sound/people.ts)", { falls: ["{owner}/voice/{sex}/hurt"] });
+cue("voice/{sex}/knocked_out/other", SURVIVOR, "vocal", "body", "fire", "another survivor goes out cold: EVENT_OUT on its body (client/core/sound/people.ts)", { falls: ["{owner}/voice/{sex}/knocked_out"] });
+
+// ---- People (species/civilian): Cast's people and the city's, each in a voice of the bank (shared/sound/voices.ts),
+// and the murmur of a crowd about the ear (client/core/sound/people.ts).
+const PERSON = "species/civilian";
+cue("person/{bark}/{voice}", PERSON, "vocal", "body", "fire", "a person says something: a line aloud, a talk opened or ended, a trade, a gesture, a run from danger, a blow, chatter beside another", { falls: ["core:voices/{bark}/{voice}"] });
+cue("walla/small/{time}", "world", "vocal", "ear", "fire", "two to five people within 30 m of the ear", { loop: true, falls: ["core:crowd/walla/small/{time}", "core:crowd/walla/small/day", "core:crowd/murmur"] });
+cue("walla/street/{time}", "world", "vocal", "ear", "fire", "six to thirteen people within 30 m of the ear", { loop: true, falls: ["core:crowd/walla/street/{time}", "core:crowd/walla/street/day", "core:crowd/market@0.97"] });
+cue("walla/market/{time}", "world", "vocal", "ear", "fire", "fourteen people or more within 30 m of the ear", { loop: true, falls: ["core:crowd/walla/market/{time}", "core:crowd/walla/market/day", "core:crowd/market"] });
+cue("walla/panic", "world", "vocal", "ear", "fire", "three people or more near the ear run from danger", { loop: true, falls: ["core:crowd/walla/panic", "core:crowd/panic"] });
 
 // ---- Weapons and tools, by how they are held. Shared family: core:weapon.
 cue("swing/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=SWING begins (own: predicted; others: the pose word)", { falls: ["{owner}/swing", "core:weapon/swing/{name}", "core:weapon/swing/{hold}", "core:weapon/swing/hands"] });
