@@ -1,5 +1,6 @@
 // The griffin's skin as packed: its levels against their budgets, the one atlas they share, its dye regions and layers.
 import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fastBlocks } from "../../shared/pack/fastblocks.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -95,15 +96,25 @@ test("the textures are a 2048 base and normal, 1024 packed map and masks and a 2
   expect(built.spec.budgets.texture!.top).toBe(2048);
 });
 
+// Places on the skin at the game's size, read off the bake: x to its left, y up, z ahead. A region of -1 takes no dye.
+const PROBES: { patch: string; point: number[]; region: number }[] = [
+  { patch: "breast feathers", point: [0.629, 2.453, 0.299], region: 0 },
+  { patch: "wing coverts", point: [1.933, 3.399, -0.009], region: 1 },
+  { patch: "flight feather", point: [3.411, 5.010, 0.173], region: 2 },
+  { patch: "haunch", point: [0.450, 1.634, -1.438], region: 3 },
+  { patch: "beak", point: [-0.175, 3.899, 1.426], region: 4 },
+  { patch: "foretalon scales", point: [0.692, 0.384, 0.940], region: 4 },
+  { patch: "tail tuft", point: [-0.703, 1.137, -3.125], region: 5 },
+  { patch: "eye", point: [0.098, 4.021, 1.064], region: -1 },
+];
+
 test("six dye regions are named and each mask holds its own patch", () => {
   const { spec, body, asset } = built;
   expect(spec.regions.map((r) => r.name)).toEqual(["Pale plumage", "Rust plumage", "Flight feathers", "Hide", "Beak and talons", "Tail tuft"]);
   const first = readPicture(join(asset.dir, "tex/griffin_mask.png"));
   const second = readPicture(join(asset.dir, "tex/griffin_mask2.png"));
   const lod = body.lods[0]!;
-  // A point of the skin in metres, and the region that dyes it: -1 for none.
-  const probes = PROBES;
-  for (const { patch, point, region } of probes) {
+  for (const { patch, point, region } of PROBES) {
     let nearest = Infinity, at = 0;
     for (let v = 0; v < lod.positions.length; v += 3) {
       const d = (lod.positions[v]! - point[0]!) ** 2 + (lod.positions[v + 1]! - point[1]!) ** 2 + (lod.positions[v + 2]! - point[2]!) ** 2;
@@ -126,6 +137,15 @@ test("the material carries the hurt and decay layer", () => {
   expect(built.body.materials![0]!.layer).toBeDefined();
 });
 
+test("the art archive list carries the pack, the close mesh, the maps and the normal's steps", () => {
+  const folder = "assets/source/core/creatures/griffin/";
+  const listed = readFileSync(new URL("../../distribution/source-files.txt", import.meta.url), "utf8").trimEnd().split("\n")
+    .filter((line) => line.startsWith(folder)).map((line) => line.slice(folder.length));
+  const maps = ["base", "decay", "hurt", "mask", "mask2", "normal", "packed"].map((m) => `tex/griffin_${m}.png`);
+  const steps = Array.from({ length: 12 }, (_, level) => `tex/normal/${2 ** level}.png`);
+  expect(listed.sort()).toEqual(["CREDIT.txt", "griffin.snpk", "low0.npz", "source.glb", ...maps, ...steps].sort());
+});
+
 test("the 256 normal step stays within the picture gate after the player's BC5", () => {
   const step = readPicture(join(built.asset.dir, "tex/normal/256.png"));
   const rgba = new Uint8Array(256 * 256 * 4).fill(255);
@@ -143,6 +163,3 @@ test("the 256 normal step stays within the picture gate after the player's BC5",
   expect(sum / (256 * 256)).toBeLessThanOrEqual(1.5);
   expect(over / (256 * 256)).toBeLessThanOrEqual(0.01);
 });
-
-// Places on the skin at the game's size, read off the bake: x to its left, y up, z ahead.
-const PROBES: { patch: string; point: number[]; region: number }[] = [];

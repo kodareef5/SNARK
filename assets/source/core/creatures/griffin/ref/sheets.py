@@ -112,7 +112,7 @@ def unwrap(picture, islands, cover, vertices, triangles):
     pictures = [Image.open(tex / f'griffin_{role}.png').convert('RGB').resize((side, side), Image.Resampling.BOX)
                 for role in ('base', 'normal', 'mask', 'mask2', 'packed')]
     sheet('unwrap', "The griffin's atlas", [
-        [(f'{islands} islands cover {cover:.0%} of the atlas', picture, None), ('base colour, as stored: dye-neutral', pictures[0], None),
+        [(f'{islands} islands cover {cover:.0%} of the atlas', picture, None), ('base colour, as stored: the first dyes turn it into the kit\'s colours', pictures[0], None),
          ('normal', pictures[1], None)],
         [('dye regions 0 to 2 in red, green, blue', pictures[2], None), ('dye regions 3 to 5 in red, green, blue', pictures[3], None),
          ('occlusion, roughness, metal', pictures[4], None)],

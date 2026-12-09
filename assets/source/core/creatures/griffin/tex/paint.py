@@ -27,12 +27,8 @@ NAME = 'griffin'
 LUMA = np.array([.2126, .7152, .0722])
 # The most of a texel's colour a dye takes: the rest stays the kit's, so a dyed feather keeps its markings.
 DYE = .85
-# How much of a texel's own hue the base keeps beside its brightness, and the most that hue may differ from grey.
-HUE = (.5, .37)
-# How much of a region's own tint the base keeps.
-TINT = .5
-# How strongly the stored base is denoised.
-SMOOTH = 5
+# How strongly the stored base's light and its colour are denoised. The scan's colour grain is what the blocks cannot hold.
+SMOOTH = (1, 12)
 # The darkest and the lightest the dyed base's mean brightness may be. A darker base loses its steps in 8 bits.
 GREY = (.06, .6)
 # How strongly the normal map is denoised before its steps are made.
@@ -174,7 +170,7 @@ def as_stored(masks):
 
 
 def dyed(colour, share_of, reference):
-    """The stored masks, the base that gives the kit's colours back under the reference dyes, and the base's grey.
+    """The stored masks, the base that gives the kit's colours back under the reference dyes, and what those dyes cast.
 
     The game shows base * (1 - sum of masks + sum of mask * dye / grey), where grey is the base's mean brightness under
     the masks. A texel takes as much dye as leaves its base under white, so a pale patch in a dark region keeps its own
@@ -187,19 +183,7 @@ def dyed(colour, share_of, reference):
         room = np.where(cast < 1, (1 - colour / .97) / np.maximum(1 - cast, 1e-6), np.inf).min(-1)
         small, masks = as_stored(share_of * np.clip(np.minimum(DYE, room), 0, 1)[..., None])
         dye = 1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey
-        exact = colour / dye
-        # A base of many hues packs badly, so it is laid out as brightness times its region's own tint, which makes up
-        # for a palette colour that is off the kit's, and as much of the texel's own hue beside that as HUE allows.
-        light = (exact @ LUMA)[..., None]
-        tints = np.stack([(exact * masks[..., k:k + 1]).sum((0, 1)) / max((light * masks[..., k:k + 1]).sum(), 1e-9)
-                          for k in range(masks.shape[-1])])
-        taken = masks.sum(-1, keepdims=True)
-        tint = np.where(taken > 1e-4, (masks @ tints ** TINT) / np.maximum(taken, 1e-4), 1)
-        own = exact / tint - light
-        limited = tint * (light + HUE[0] * np.clip(own, -HUE[1] * light, HUE[1] * light))
-        # What no dye reaches keeps its colour whole: an eye, a claw.
-        taken = np.clip(taken / DYE, 0, 1)
-        base = np.clip(taken * limited + (1 - taken) * exact, 0, 1)
+        base = np.clip(colour / dye, 0, 1)
         small_base, small_masks = shrunk(base @ LUMA, len(base) // 256), shrunk(masks.sum(-1), len(base) // 256)
         return small, masks, base, (small_base * small_masks).sum() / small_masks.sum()
 
@@ -215,8 +199,7 @@ def dyed(colour, share_of, reference):
         else:
             high = grey
     print(f'paint: the dyed base has a mean brightness of {grey:.4f} under its masks', flush=True)
-    shown = base * (1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey)
-    return small, base, shown
+    return small, base, 1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey
 
 
 def packed_map(packed):
@@ -346,14 +329,14 @@ def paint(low, baked, out, scratch, normal=True):
               f'#{"".join(f"{round(c * 255):02x}" for c in mean)}', flush=True)
     # The bake's base colour runs on into its gutters, and so do the base and the masks made from it here.
     colour = shaded(baked['base'].astype('f8'), baked['packed'])
-    masks, base, shown = dyed(colour, share_of.astype('f8'), reference_colours())
-    error = np.abs(srgb(shown) - srgb(colour))[known]
-    print(f'paint: under its reference dyes the base is {error.mean() * 255:.2f} of 255 from the kit\'s colour, a channel, '
-          f'and {np.percentile(error, 99.9) * 255:.1f} at its worst thousandth', flush=True)
+    masks, base, dye = dyed(colour, share_of.astype('f8'), reference_colours())
     stored = np.asarray(picture(srgb(base)))
-    if SMOOTH:
-        stored = cv2.fastNlMeansDenoisingColored(stored, None, SMOOTH, SMOOTH, 5, 15)
+    if any(SMOOTH):
+        stored = cv2.fastNlMeansDenoisingColored(stored, None, SMOOTH[0], SMOOTH[1], 5, 15)
     Image.fromarray(stored).save(out / f'{NAME}_base.png')
+    error = np.abs(srgb(linear(stored / 255) * dye) - srgb(colour))[known]
+    print(f'paint: under its reference dyes the stored base is {error.mean() * 255:.2f} of 255 from the kit\'s colour, a '
+          f'channel, and {np.percentile(error, 99.9) * 255:.1f} at its worst thousandth', flush=True)
     picture(masks[..., :3]).save(out / f'{NAME}_mask.png')
     picture(masks[..., 3:]).save(out / f'{NAME}_mask2.png')
     picture(shrunk(packed_map(baked['packed']), 2)).save(out / f'{NAME}_packed.png')

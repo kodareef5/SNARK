@@ -39,16 +39,26 @@ nice -n 20 bun run art -- core:griffin --no-sheet --relayout
 `--from paint` repaints the regions without baking again. After a change to the regions' first colours in
 `content/creatures/griffin.ts`, run it so the base still gives the kit's colours back.
 
+The base is the kit's colour divided by what the regions' first colours cast, as the Carbonemys' is, so the griffin
+in its first colours is the kit's. It takes the bake's shade, and its colour grain is denoised so its 1024 and 2048
+steps pass the picture gate; its two smaller steps are stored as blocks. The normal's steps are tried against the
+build's own AVIF writer (`tex/gate.ts`), whichever Python runs the bake, and a step that misses is evened until it
+passes.
+
+The first colours set three things: the colour of the flat levels, how bright the base is (darker colours leave a
+brighter base, and one too bright for the kit stops the paint), and how grey the base is under another dye.
+
 ## Check and weigh it
 
 ```sh
 nice -n 20 bun run art -- core:griffin --check
-nice -n 20 bun assets/source/core/creatures/scan_refit/cook.ts griffin
+nice -n 20 bun assets/source/core/creatures/scan_refit/cook.ts griffin python3
 nice -n 20 bun "$skin/weigh.ts" client/dist
 ```
 
-The cook encodes each texture step as the build does and says which passed the picture gate. `weigh.ts` reads a built
-client and prints what a player fetches of the griffin beside the Rex and the Carbonemys.
+The cook encodes each texture step as the build does and says which passed the picture gate. Give it the build's
+Python, `tools/mapdata/.venv/bin/python` where that is and `python3` where not: another Pillow writes other pictures.
+`weigh.ts` reads a built client and prints what a player fetches of the griffin beside the Rex and the Carbonemys.
 
 ## Review pictures
 

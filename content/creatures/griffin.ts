@@ -22,7 +22,7 @@ const color = nearestColour(defaultPalette(), 154, 102, 69);
 // gives the kit's colours back, the flat levels are drawn in them, and the base they leave is near grey, which packs
 // small.
 export const GRIFFIN_REGIONS = [
-  region("Pale plumage", 0xd1a292, 0xd8cfc4, 0xb89a78),
+  region("Pale plumage", 0xd9a680, 0xd8cfc4, 0xb89a78),
   region("Rust plumage", 0x74482a, 0x5e4534, 0xa5652f),
   region("Flight feathers", 0x684226, 0x4a3328, 0x8a5a33),
   region("Hide", 0xb07854, 0xa97f55, 0xd2b08a),
