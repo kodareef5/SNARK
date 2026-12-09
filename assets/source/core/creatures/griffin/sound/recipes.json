@@ -1733,7 +1733,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "hunt",
       "prompt_id": "a",
-      "prompt": "attack/moss-46500",
+      "prompt": "attack/moss-46500 + startled/moss-46700",
       "parts": [
         {
           "take": "attack/moss-46500",
@@ -1809,14 +1809,91 @@
               }
             }
           }
+        },
+        {
+          "take": "startled/moss-46700",
+          "start": 13.9,
+          "end": 14.46,
+          "rate": 0.6,
+          "at": 0.03,
+          "gain": -1,
+          "rise": 0.03,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "startled",
+            "prompt_id": "v1-46700",
+            "prompt": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 46700,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-09",
+            "file": "moss-46700.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 198.2,
+            "sha256": "323881ac82145dccc8002bb4ed03fbdb37d5d0da46034b2bc19e5e8a95da1f05",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.89,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.2,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 830.3,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 11.2,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
         }
       ],
-      "gain_db": -1,
+      "gain_db": -6.5,
       "date": "2026-12-09",
       "file": "layer-a.wav",
       "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
-      "sha256": "f1cdf99fc300a121e38f3db5fdc11bb4a0bffbbffc930da71b78988fe5d65404",
-      "source_sha256": "f1cdf99fc300a121e38f3db5fdc11bb4a0bffbbffc930da71b78988fe5d65404",
+      "sha256": "bc094c71b2c25b22ab67dc6f88ad92bf6580be9579697726d1c361b616dc6c58",
+      "source_sha256": "bc094c71b2c25b22ab67dc6f88ad92bf6580be9579697726d1c361b616dc6c58",
       "cut": {
         "source_file": "layer-a.wav",
         "source_frames": 46432,
@@ -1837,7 +1914,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "hunt",
       "prompt_id": "b",
-      "prompt": "attack/moss-46500",
+      "prompt": "attack/moss-46500 + startled/moss-46700",
       "parts": [
         {
           "take": "attack/moss-46500",
@@ -1913,14 +1990,91 @@
               }
             }
           }
+        },
+        {
+          "take": "startled/moss-46700",
+          "start": 6.5,
+          "end": 7.02,
+          "rate": 0.6,
+          "at": 0.03,
+          "gain": -1,
+          "rise": 0.03,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "startled",
+            "prompt_id": "v1-46700",
+            "prompt": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 46700,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-09",
+            "file": "moss-46700.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 198.2,
+            "sha256": "323881ac82145dccc8002bb4ed03fbdb37d5d0da46034b2bc19e5e8a95da1f05",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.89,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.2,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 830.3,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 11.2,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
         }
       ],
-      "gain_db": -1,
+      "gain_db": -5.4,
       "date": "2026-12-09",
       "file": "layer-b.wav",
       "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
-      "sha256": "72f4df9e715d6c210a2d9f23991184d88aae8960da99e532b27bb45393400239",
-      "source_sha256": "72f4df9e715d6c210a2d9f23991184d88aae8960da99e532b27bb45393400239",
+      "sha256": "ae73b6ace6999f3545a74031725543b6d6cc55452727fd68b945253a6d8e36e8",
+      "source_sha256": "ae73b6ace6999f3545a74031725543b6d6cc55452727fd68b945253a6d8e36e8",
       "cut": {
         "source_file": "layer-b.wav",
         "source_frames": 44106,
@@ -2692,7 +2846,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "attack",
       "prompt_id": "a",
-      "prompt": "attack/stable-49204 + attack/moss-46500",
+      "prompt": "attack/stable-49204 + attack/moss-46500 + startled/moss-46700",
       "parts": [
         {
           "take": "attack/stable-49204",
@@ -2815,14 +2969,91 @@
               }
             }
           }
+        },
+        {
+          "take": "startled/moss-46700",
+          "start": 22.3,
+          "end": 22.47,
+          "rate": 0.7,
+          "at": 0,
+          "gain": -3,
+          "rise": 0.02,
+          "fade": 0.12,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "startled",
+            "prompt_id": "v1-46700",
+            "prompt": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 46700,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-09",
+            "file": "moss-46700.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 198.2,
+            "sha256": "323881ac82145dccc8002bb4ed03fbdb37d5d0da46034b2bc19e5e8a95da1f05",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.89,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.2,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 830.3,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 11.2,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
         }
       ],
-      "gain_db": -1.3,
+      "gain_db": -3,
       "date": "2026-12-09",
       "file": "layer-a.wav",
       "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
-      "sha256": "ed025faf1d606908c0dd346b20a8fd9d1104004e2bb66ad59cc80aaa50178fbf",
-      "source_sha256": "ed025faf1d606908c0dd346b20a8fd9d1104004e2bb66ad59cc80aaa50178fbf",
+      "sha256": "e92a2c22c8451eb19e5f378bbf51705013ce41442afdf6f387a51763e4db9af2",
+      "source_sha256": "e92a2c22c8451eb19e5f378bbf51705013ce41442afdf6f387a51763e4db9af2",
       "cut": {
         "source_file": "layer-a.wav",
         "source_frames": 18514,
@@ -2843,7 +3074,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "attack",
       "prompt_id": "b",
-      "prompt": "attack/stable-49205 + call/moss-46000",
+      "prompt": "attack/stable-49205 + call/moss-46000 + startled/moss-46700",
       "parts": [
         {
           "take": "attack/stable-49205",
@@ -2966,14 +3197,91 @@
               }
             }
           }
+        },
+        {
+          "take": "startled/moss-46700",
+          "start": 14.6,
+          "end": 14.8,
+          "rate": 0.7,
+          "at": 0,
+          "gain": -3,
+          "rise": 0.02,
+          "fade": 0.12,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "startled",
+            "prompt_id": "v1-46700",
+            "prompt": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 46700,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-09",
+            "file": "moss-46700.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 198.2,
+            "sha256": "323881ac82145dccc8002bb4ed03fbdb37d5d0da46034b2bc19e5e8a95da1f05",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.89,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.2,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 830.3,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 11.2,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
         }
       ],
-      "gain_db": 1.3,
+      "gain_db": 1.2,
       "date": "2026-12-09",
       "file": "layer-b.wav",
       "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
-      "sha256": "8ab537ec4288110d65768ac27af9b0b1deec1fc99366234c4fb04ae5def4537a",
-      "source_sha256": "8ab537ec4288110d65768ac27af9b0b1deec1fc99366234c4fb04ae5def4537a",
+      "sha256": "9360df547a14ecdb5f12aae559447ea950cd1900cff22e2543c49b6c3c93a94e",
+      "source_sha256": "9360df547a14ecdb5f12aae559447ea950cd1900cff22e2543c49b6c3c93a94e",
       "cut": {
         "source_file": "layer-b.wav",
         "source_frames": 19636,
@@ -4402,9 +4710,9 @@
           "end": 2.75,
           "rate": 0.42,
           "at": 0.7,
-          "gain": -3,
+          "gain": -6,
           "rise": 0.2,
-          "fade": 0.5,
+          "fade": 0.8,
           "recipe": {
             "model": "moss",
             "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
@@ -4479,7 +4787,7 @@
           "end": 9.4,
           "rate": 0.85,
           "at": 1.35,
-          "gain": -6,
+          "gain": -11,
           "rise": 0.3,
           "fade": 0.6,
           "recipe": {
@@ -4632,8 +4940,8 @@
       "date": "2026-12-09",
       "file": "layer-a.wav",
       "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
-      "sha256": "4dd54f6d391ed6279750406d585de08046d2294d32141d2ae065a1457fb629f5",
-      "source_sha256": "4dd54f6d391ed6279750406d585de08046d2294d32141d2ae065a1457fb629f5",
+      "sha256": "796c6bb6259cbba11fc3f474da63869ac54cf52c6385345c4017d921da9a6f47",
+      "source_sha256": "796c6bb6259cbba11fc3f474da63869ac54cf52c6385345c4017d921da9a6f47",
       "cut": {
         "source_file": "layer-a.wav",
         "source_frames": 132000,

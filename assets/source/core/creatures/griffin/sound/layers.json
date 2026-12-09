@@ -70,8 +70,8 @@
       "c": [{"take": "chase/moss-46900", "start": 25.75, "end": 26.2, "rate": 0.5, "at": 0.05, "gain": 0, "fade": 0.12, "rise": 0.06}, {"take": "chase/moss-46900", "start": 27.08, "end": 27.44, "rate": 0.5, "at": 0.83, "gain": 0, "rise": 0.12, "fade": 0.25}, {"take": "growl/moss-46100", "start": 25.6, "end": 26.95, "rate": 0.9, "gain": -11, "rise": 0.1, "fade": 0.7}, {"take": "call/moss-46010", "start": 19.0, "end": 20.5, "rate": 1.0, "gain": -12, "rise": 0.2, "fade": 0.6}]
     },
     "hunt": {
-      "a": [{"take": "attack/moss-46500", "start": 4.497, "end": 5.2, "rate": 0.75, "at": 0.03, "fade": 0.3}],
-      "b": [{"take": "attack/moss-46500", "start": 24.043, "end": 24.843, "rate": 0.9, "at": 0.03, "fade": 0.3}],
+      "a": [{"take": "attack/moss-46500", "start": 4.497, "end": 5.2, "rate": 0.75, "at": 0.03, "fade": 0.3}, {"take": "startled/moss-46700", "start": 13.9, "end": 14.46, "rate": 0.6, "at": 0.03, "gain": -1, "rise": 0.03, "fade": 0.3}],
+      "b": [{"take": "attack/moss-46500", "start": 24.043, "end": 24.843, "rate": 0.9, "at": 0.03, "fade": 0.3}, {"take": "startled/moss-46700", "start": 6.5, "end": 7.02, "rate": 0.6, "at": 0.03, "gain": -1, "rise": 0.03, "fade": 0.3}],
       "c": [{"take": "call/moss-46000", "start": 14.944, "end": 15.544, "rate": 0.62, "at": 0.03, "fade": 0.3}],
       "d": [{"take": "call/moss-46000", "start": 23.7, "end": 24.3, "rate": 0.62, "at": 0.03, "fade": 0.3}]
     },
@@ -92,14 +92,14 @@
       "c": [{"take": "growl/moss-46100", "start": 26.6, "end": 28.65, "rate": 1.0, "gain": 0, "rise": 0.15, "fade": 0.6}, {"take": "call/moss-46010", "start": 25.0, "end": 27.05, "rate": 1.0, "gain": -4, "rise": 0.2, "fade": 0.6}]
     },
     "attack": {
-      "a": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.3, "rate": 0.7, "fade": 0.12}, {"take": "attack/moss-46500", "start": 15.299, "end": 15.52, "rate": 0.9, "at": 0.0, "gain": -8, "fade": 0.12}],
-      "b": [{"take": "attack/stable-49205", "start": 0.03, "end": 0.3, "rate": 0.66, "fade": 0.12}, {"take": "call/moss-46000", "start": 0.596, "end": 0.82, "rate": 0.62, "at": 0.0, "gain": -8, "fade": 0.15}],
+      "a": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.3, "rate": 0.7, "fade": 0.12}, {"take": "attack/moss-46500", "start": 15.299, "end": 15.52, "rate": 0.9, "at": 0.0, "gain": -8, "fade": 0.12}, {"take": "startled/moss-46700", "start": 22.3, "end": 22.47, "rate": 0.7, "at": 0.0, "gain": -3, "rise": 0.02, "fade": 0.12}],
+      "b": [{"take": "attack/stable-49205", "start": 0.03, "end": 0.3, "rate": 0.66, "fade": 0.12}, {"take": "call/moss-46000", "start": 0.596, "end": 0.82, "rate": 0.62, "at": 0.0, "gain": -8, "fade": 0.15}, {"take": "startled/moss-46700", "start": 14.6, "end": 14.8, "rate": 0.7, "at": 0.0, "gain": -3, "rise": 0.02, "fade": 0.12}],
       "c": [{"take": "attack/stable-49207", "start": 0.03, "end": 0.3, "rate": 0.72, "fade": 0.12}, {"take": "startled/moss-46700", "start": 28.941, "end": 29.181, "rate": 0.7, "at": 0.0, "gain": -8, "fade": 0.15}],
       "d": [{"take": "attack/stable-49204", "start": 0.03, "end": 0.3, "rate": 0.62, "fade": 0.12}, {"take": "attack/moss-46510", "start": 3.348, "end": 3.43, "rate": 0.5, "at": 0.0, "gain": -6, "fade": 0.15}],
       "e": [{"take": "attack/stable-49207", "start": 0.03, "end": 0.3, "rate": 0.6, "fade": 0.12}, {"take": "attack/moss-46510", "start": 9.585, "end": 9.67, "rate": 0.5, "at": 0.0, "gain": -6, "fade": 0.15}]
     },
     "death": {
-      "a": [{"take": "hurt/moss-46600", "start": 16.291, "end": 16.85, "rate": 0.6, "at": 0.03, "fade": 0.25}, {"take": "chase/moss-46900", "start": 2.15, "end": 2.75, "rate": 0.42, "at": 0.7, "gain": -3, "rise": 0.2, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 8.3, "end": 9.4, "rate": 0.85, "at": 1.35, "gain": -6, "rise": 0.3, "fade": 0.6}, {"take": "death/moss-46810", "start": 1.2, "end": 1.85, "rate": 0.5, "at": 1.45, "gain": 7, "rise": 0.3, "fade": 0.7}],
+      "a": [{"take": "hurt/moss-46600", "start": 16.291, "end": 16.85, "rate": 0.6, "at": 0.03, "fade": 0.25}, {"take": "chase/moss-46900", "start": 2.15, "end": 2.75, "rate": 0.42, "at": 0.7, "gain": -6, "rise": 0.2, "fade": 0.8}, {"take": "torpor_in/moss-47200", "start": 8.3, "end": 9.4, "rate": 0.85, "at": 1.35, "gain": -11, "rise": 0.3, "fade": 0.6}, {"take": "death/moss-46810", "start": 1.2, "end": 1.85, "rate": 0.5, "at": 1.45, "gain": 7, "rise": 0.3, "fade": 0.7}],
       "b": [{"take": "hurt/moss-46600", "start": 1.369, "end": 1.9, "rate": 0.62, "at": 0.03, "fade": 0.25}, {"take": "chase/moss-46900", "start": 27.3, "end": 27.9, "rate": 0.42, "at": 0.68, "gain": -3, "rise": 0.2, "fade": 0.5}, {"take": "torpor_in/moss-47200", "start": 16.3, "end": 17.4, "rate": 0.85, "at": 1.35, "gain": -6, "rise": 0.3, "fade": 0.6}, {"take": "death/moss-46810", "start": 9.0, "end": 9.65, "rate": 0.5, "at": 1.45, "gain": 7, "rise": 0.3, "fade": 0.7}]
     },
     "torpor_in": {
