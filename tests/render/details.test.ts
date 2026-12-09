@@ -221,6 +221,38 @@ artTest("details made before their code make and draw nothing, name effects the 
   expect(made[0]).toEqual(made[1]!);
 });
 
+artTest("a plunge found before the details' code came is not splashed when it comes, and the next one is", () => {
+  const code = DETAILS_CODE.late;
+  DETAILS_CODE.late = null;
+  const details = new Details(reg, pack.header.details, pack.palette, animOf), ring = new WaterHitRing();
+  DETAILS_CODE.late = code;
+  details.hits = ring;
+  let [x, z] = [172, 250];
+  for (let zz = 256; zz < 300; zz++) for (let xx = 140; xx < 200; xx++) if (hf.heightAt(xx, zz) < hf.waterAt(xx, zz) - 0.6 && hf.heightAt(xx + 3, zz) > hf.waterAt(xx + 3, zz)) [x, z] = [xx, zz - 6];
+  const sea = hf.waterAt(x, z), p = new FramePacket(), cam = new Camera(), r = new RemoteSample(), st = new AnimState();
+  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [x, sea + 1.7, z - 5, 0, -0.3];
+  cam.update();
+  p.tier = tierOf("medium");
+  const plunge = (tick: number) => ring.push("plunge", x, z, sea, tick * (1000 / TICK_RATE), tick, 1, 4, 0, 0, 40, DODO);
+  /** The most particles alive over ten frames from `tick`, a dodo swimming at the place. */
+  const play = (tick: number): number => {
+    let most = 0;
+    for (let f = 0; f < 10; f++) {
+      st.unpack(0, 0);
+      [st.grounded, st.mode] = [false, MODE_SWIM];
+      sample(r, tick + f * 0.5, [{ id: 40, x, z, st, y: sea - 0.3 }]);
+      p.beginFrame();
+      details.frame(p, cam, r, [], [], null, hf, p.tier, (tick + f * 0.5) * (1000 / TICK_RATE));
+      most = Math.max(most, details.pool.count);
+    }
+    return most;
+  };
+  plunge(1000);
+  expect(play(1001)).toBe(0);
+  plunge(1006);
+  expect(play(1006)).toBeGreaterThan(0);
+});
+
 test("the details' late class defines no field: one made of it holds what one grown into it holds", () => {
   const grown = new Details(reg, pack.header.details, pack.palette, animOf);
   const made = new DETAILS_CODE.late!(reg, pack.header.details, pack.palette, animOf);

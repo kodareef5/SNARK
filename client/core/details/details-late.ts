@@ -208,6 +208,8 @@ class DetailsLate extends Details {
     this.hf = null;
     this.screen = 1;
     this.seeded = this.own = this.promised = 0;
+    // Water hits are read from now: one found before the code came is not splashed late.
+    if (this.hitRing) this.hitReader = this.hitRing.reader();
     this.birth = reg.birthScale;
     this.boatKinds = Uint8Array.from(reg.vehicle, v => v?.movement === "boat" ? 1 : 0);
     this.rotorKinds = Uint8Array.from(reg.vehicle, v => v?.movement === "rotor" ? 1 : 0);
