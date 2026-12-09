@@ -1,0 +1,88 @@
+{
+  "asset": "core/sfx/bow_compound",
+  "about": "The compound bow: a stiff bow with cams and cables, its string loosed with a harder snap than the plain bow's.",
+  "bits": 16,
+  "notes": "Round w8 (2026-12-09). A bow's loose has no fallback by name in the weapon family, so the compound bow is heard by its own folder first ({owner}/release, {owner}/draw); until it has takes it plays the plain bow's. Its arrow nocked comes from the weapon family's reload/bow. Another player's shot is traced by its arrow to the first weapon that fires it, the plain bow, except for a metal arrow.",
+  "slots": {
+    "release": {
+      "kind": "impact",
+      "range": 45,
+      "level": -17,
+      "vary": 0.6,
+      "want": "a compound bow loosed: a hard snap of a stiff string, a thrum of cams and cables, an arrow hissing off",
+      "prompts": [
+        {
+          "id": "w8-83500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a compound bow is loosed, a hard sharp snap of a stiff string, a short metallic thrum of its cams and cables and an arrow hissing away. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a compound bow loosed, a hard sharp snap of a stiff string, a short thrum of its cams and an arrow hissing away, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "draw": {
+      "kind": "impact",
+      "range": 20,
+      "level": -24,
+      "vary": 0.6,
+      "want": "a compound bow drawn: a smooth pull, the cams rolling over and a soft click as it lets off",
+      "prompts": [
+        {
+          "id": "w8-83540",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83540,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a compound bow drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83560",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83560,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: a stiff bow with cables and pulleys is pulled to full, a creak of the limbs and a faint squeak of the cables in their wheels. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a stiff bow with cables and pulleys pulled to full, a creak of the limbs and a faint squeak of the cables, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    }
+  }
+}
