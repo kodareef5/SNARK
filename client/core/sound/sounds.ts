@@ -117,8 +117,9 @@ export interface SoundView extends PeopleView {
   fields?: FieldsSeen | null;
   /** What the ambience reads of the map near the ear: the buildings and the pieces of the chunks held (ambience.ts). */
   map?: AmbienceMap | null;
-  /** The clocks and the map, for the radio's schedule (radio.ts). */
+  /** The clocks and the map, for the radio's schedule (radio.ts), and the station of the radio in the player's hand. */
   radio?: RadioView;
+  ownRadio?: number;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
@@ -538,6 +539,15 @@ export class Sounds {
         s.inside = id === view.vehicle || id === view.ownId;
         s.held = !this.isVehicle(remote.kind[i]!);
         n++;
+      }
+      // The player's own body is not in the view: its radio in hand is told apart.
+      if (view.ownRadio) {
+        const s = (sources[n++] ??= { station: 0, x: 0, y: 0, z: 0, inside: false, held: false });
+        s.station = view.ownRadio;
+        s.x = this.ear.x;
+        s.y = this.ear.y;
+        s.z = this.ear.z;
+        s.inside = s.held = true;
       }
     }
     sources.length = n;

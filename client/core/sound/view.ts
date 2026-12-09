@@ -66,6 +66,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
     map: mapOf(session),
     hour: sky ? sky.hour : hourOfDay(session.serverTick, session.dayOffset, session.clock),
     radio: { tick: session.tickClock, dayOffset: session.dayOffset, scales: session.clock, city: session.world?.mapId ?? "" },
+    ownRadio: alive ? session.ownRadio : 0,
     turned: sky?.turned ?? false,
     trees: (x, z, r) => (field ? field.store.query(x - r, z - r, x + r, z + r, found) : 0),
     lit: (x, z, r, out) => {

@@ -178,6 +178,9 @@ test("a radio is heard at the ear inside, and quieter, duller and placed outside
   const two = p.update(100, [{ station: 1, x: 30, y: 0, z: 0, inside: false, held: false }, { station: 2, x: 0, y: 0, z: 12, inside: false, held: true }], ear, "", noon, 0);
   expect(two.station).toBe(2);
   expect(p.update(100, [{ station: 1, x: 300, y: 0, z: 0, inside: false, held: false }], ear, "", noon, 0).station).toBe(RADIO_OFF);
+  // A survivor holding a radio in a playing car is heard as the car.
+  const seated = p.update(100, [{ station: 2, x: 10, y: 0, z: 0, inside: false, held: true }, { station: 1, x: 10.3, y: 0, z: 0, inside: false, held: false }], ear, "", noon, 0);
+  expect(seated.station).toBe(1);
 });
 
 test("tuning steps through the stations that play, then off", () => {

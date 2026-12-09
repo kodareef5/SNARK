@@ -9,11 +9,12 @@ import { Rng } from "../../../shared/rng.ts";
 import { hashString } from "../../../shared/hash.ts";
 import { TOP_HZ, distanceGain, lowpassAt } from "./place.ts";
 import type { ClockScales } from "../../../shared/sim/clock.ts";
+import { RADIO_MOST } from "../../../shared/sound/radio.ts";
+
+export { RADIO_MOST, tuneNext } from "../../../shared/sound/radio.ts";
 
 /** The station a vehicle or a held radio is tuned to on the wire: 0 for off, else its index in stations.json plus one. */
 export const RADIO_OFF = 0;
-/** The most stations the wire can name (3 bits, less off). */
-export const RADIO_MOST = 7;
 /** Seconds of the server's clock each laid-out stretch of a station covers; each starts afresh from its rotation's top. */
 export const BLOCK_SECONDS = 3600;
 /** Seconds of quiet between two items. */
@@ -250,13 +251,6 @@ export function itemAt(items: readonly RadioItem[], into: number): number {
   return found >= 0 && into < items[found]!.at + items[found]!.seconds ? found : -1;
 }
 
-/** The station after `current` that has something to play, or off after the last. `playable` is by station index. */
-export function tuneNext(current: number, playable: readonly boolean[]): number {
-  const n = Math.min(playable.length, RADIO_MOST);
-  for (let k = Math.max(0, current); k < n; k++) if (playable[k]) return k + 1;
-  return RADIO_OFF;
-}
-
 /** What the radio reads of the session each frame: the server's tick as the client keeps it, the game's clock, the map. */
 export interface RadioView {
   tick: number;
@@ -310,6 +304,8 @@ export class RadioPlan {
   readonly soon: string[] = [];
 }
 
+/** Metres a held radio counts as farther than a car's at the same place: a survivor in a playing car is heard as the car. */
+const HELD_BIAS = 1;
 /** Metres a car's radio is heard to outside it, and a held radio. */
 export const CAR_RANGE = 40;
 export const HELD_RANGE = 28;
@@ -370,12 +366,15 @@ export class RadioPlayer {
     p.soon.length = 0;
     let best: RadioSource | null = null;
     let bestD = Infinity;
+    let bestRank = Infinity;
     for (const s of sources) {
       if (s.station <= RADIO_OFF || !this.playable[s.station - 1]) continue;
       const d = s.inside ? -1 : Math.hypot(s.x - ear.x, s.y - ear.y, s.z - ear.z);
-      if (d < (s.held ? HELD_RANGE : CAR_RANGE) && d < bestD) {
+      const rank = d + (s.held ? HELD_BIAS : 0);
+      if (d < (s.held ? HELD_RANGE : CAR_RANGE) && rank < bestRank) {
         best = s;
         bestD = d;
+        bestRank = rank;
       }
     }
     if (!best) return p;
