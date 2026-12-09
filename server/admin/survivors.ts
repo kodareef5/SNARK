@@ -6,6 +6,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { MARKER_DEATH } from "../../shared/net/protocol.ts";
 import type { Client } from "../game.ts";
 import type { Host } from "../host.ts";
+import { ownerOf } from "../survivor-access.ts";
 import { idText } from "../survivor-ids.ts";
 
 /** The tick and wall time this run of the server began at, so a tick since then reads as a time. */
@@ -39,6 +40,12 @@ export function survivorsOf(host: Host, start: RunStart, now = Date.now()): Surv
   for (const c of game.clients) if (c?.active && c.pid !== 0) sessions.set(c.pid, c);
   const wallOf = (t: number): number | null => (t >= start.tick ? Math.round(now - ((tick - t) / TICK_RATE) * 1000) : null);
   const out: SurvivorRow[] = [];
+  const accounts = new Map<string, string>();
+  const accountOf = (owner: string): string => {
+    if (owner === "") return "";
+    if (!accounts.has(owner)) accounts.set(owner, host.discord.nameOf(owner) || owner);
+    return accounts.get(owner)!;
+  };
   for (const pid of host.survivorIds()) {
     const rec = records.byPid.get(pid);
     if (!rec) continue;
@@ -62,6 +69,7 @@ export function survivorsOf(host: Host, start: RunStart, now = Date.now()): Surv
       lastSeen: host.activity.lastSeen(rec),
       playMs: playMs === null ? null : Math.round(playMs),
       deaths: rec.markers.filter((m) => m.kind === MARKER_DEATH).map((m) => ({ tick: m.tick, at: wallOf(m.tick), x: Math.round(m.x), z: Math.round(m.z) })),
+      account: accountOf(ownerOf(rec)),
     });
   }
   return { at: now, tick, survivors: out };

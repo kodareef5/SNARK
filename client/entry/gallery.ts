@@ -16,6 +16,12 @@ export interface WorldCard {
   discord?: string;
   tags?: Record<string, string | number>;
   featured?: boolean;
+  /** The cluster and world the server names (client/core/entry-worlds.ts), and whether the map asks for a sign-in. */
+  cluster?: string;
+  world?: string;
+  signin?: { method: string };
+  /** A world of several maps lists them here; its own fields sum theirs. */
+  maps?: WorldCard[];
 }
 export interface MapArt {
   label: string;
@@ -56,20 +62,20 @@ export function imageTile(src: string | undefined, extra = "") {
     '<span aria-hidden="true" class="tile-image ' + extra + '">' + (src ? '<img src="' + esc(src) + '" loading="lazy" alt="">' : "") + "</span>"
   );
 }
-/** A server in the list: the card that opens it, and beside it its Discord, a link of its own since a button holds none. */
-export function serverCard(w: WorldCard) {
+/** A world in the list: the card that opens it, and beside it its Discord, a link of its own since a button holds none. */
+export function serverCard(w: WorldCard, action = "world") {
   const art = mapArt(w.mapId, w.map),
     live = w.online !== false,
     full = w.max > 0 && w.players >= w.max,
     tags = Object.entries(w.tags ?? {}).slice(0, 4),
     access = w.password === true ? "Password required" : w.password === false ? "Open access" : "Server details";
   return (
-    '<div class="server-entry"><button type="button" class="server-card" data-action="world" data-world="' +
+    '<div class="server-entry"><button type="button" class="server-card" data-action="' + action + '" data-world="' +
     esc(w.address) +
     '"' + (live && !full ? "" : " disabled") + ">" +
     imageTile(art?.cover) +
     '<span class="server-copy"><span class="map-label">' +
-    esc(w.map) +
+    esc(w.maps ? w.maps.map((m) => m.map).join(" · ") : w.map) +
     "</span><strong>" +
     esc(w.name) +
     "</strong>" +
@@ -78,7 +84,7 @@ export function serverCard(w: WorldCard) {
     '<span class="occupancy">' +
     (live ? "<i></i>" + esc(w.players) + (w.max > 0 ? " / " + esc(w.max) : "") + (full ? " players · Full" : " players") : "Offline") +
     '</span></span><span class="card-foot">' +
-    (w.pve === undefined ? access : (w.pve ? "PvE" : "PvP") + " · " + access) +
+    (w.pve === undefined ? access : (w.pve ? "PvE" : "PvP") + " · " + access) + (w.signin ? " · Discord sign-in" : "") +
     (live && !full ? '<b class="choice-arrow" aria-hidden="true">→</b>' : "") + "</span></button>" +
     (w.discord ? '<a class="server-link" href="' + esc(w.discord) + '" target="_blank" rel="noopener noreferrer">Discord ↗</a>' : "") +
     "</div>"

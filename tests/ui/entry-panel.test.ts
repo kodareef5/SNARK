@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { button, entryCard, field, spawnButton, spawnCard } from "../../client/core/entry-card.ts";
+import { accountLine, button, entryCard, field, spawnButton, spawnCard, startCard } from "../../client/core/entry-card.ts";
 
 test("Entry cards present navigation and the primary action before form fields", async () => {
   const markup = entryCard("Link <browser>", field("pair-code", "Code"), button("grant", "Approve"), "", "Enter a code");
@@ -27,4 +27,25 @@ test("Spawn tiles and pins name the destination and use the same action", async 
     expect(destinations).toEqual(["7", "Spawn at Creek &#38; pier"]);
     expect(actions).toEqual(["back", "places", "chart", "place"]);
   }
+});
+
+test("A world's survivors say which account they belong to, with Sign out", async () => {
+  let line = "", bold = "";
+  const actions: string[] = [];
+  await new HTMLRewriter()
+    .on("p", { text(t) { line += t.text; } })
+    .on("p b", { text(t) { bold += t.text; } })
+    .on("button", { element(el) { actions.push(el.getAttribute("data-action")!); } })
+    .transform(new Response(accountLine("sudo<"))).text();
+  expect([line, bold, actions]).toEqual(["Signed in with Discord as sudo&#60;", "sudo&#60;", ["signout"]]);
+});
+
+test("Starting in a world of several maps asks for the map before the spawn", async () => {
+  const titles: string[] = [], cards: string[] = [];
+  await new HTMLRewriter()
+    .on("h1", { text(t) { titles.push(t.text); } })
+    .on(".server-grid [data-action]", { element(el) { cards.push(el.getAttribute("data-world")!); } })
+    .transform(new Response(startCard("Reef", button("start-map", "Miami", "server-card", 'data-world="m"'), ""))).text();
+  expect(titles.join("")).toBe("Choose where to start");
+  expect(cards).toEqual(["m"]);
 });

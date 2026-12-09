@@ -3,7 +3,7 @@
 // the host's Discord server, holding one of its roles, able to see its channel) is asked of Discord with the bot's token, at
 // sign-in, at each join, and again for each survivor online every DiscordRecheckMinutes.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { KEY_BYTES } from "../../shared/net/protocol.ts";
 import { hashKey } from "../records.ts";
 import { entryReply, readEntryJson } from "../survivor-access.ts";
@@ -67,7 +67,12 @@ export interface DiscordContext {
   readonly now?: () => number;
   /** The server's --public-url: an address, a path of whatever address it is reached at, or "". */
   readonly page?: string;
+  /** The cluster's other live maps and how each signs in (Announcement.signin), so the report can say where they differ. */
+  readonly peers?: () => { name: string; signin?: { method: string; policy: string } }[];
 }
+
+/** A short tag of an account or a policy: enough to tell two apart, nothing to sign in with. */
+export const tagOf = (text: string): string => (text === "" ? "" : createHash("sha256").update(text).digest("hex").slice(0, 16));
 
 /** A sign-in on its way: begun by a key, back from Discord or not, and not yet finished. */
 interface Pending {
@@ -165,6 +170,16 @@ export class DiscordSignIn implements SignInMethod {
     if (this.now() - this.complained < 60_000) return;
     this.complained = this.now();
     this.ctx.say(`discord: ${e.message}${e.setup ? ": nobody new can be checked until it is mended" : ""}`);
+  }
+
+  /** An account's name at its newest sign-in, or "" where none is kept. */
+  nameOf(subject: string): string {
+    return this.ctx.store.nameOf(subject);
+  }
+
+  /** This world's guild, roles and channel as a tag, which its cluster's other maps compare with theirs. */
+  policyTag(): string {
+    return tagOf(this.policy(this.ctx.config()));
   }
 
   /** The verdicts a world keeps are for one policy. A server without a channel keeps the key it had before channels. */
@@ -283,9 +298,9 @@ export class DiscordSignIn implements SignInMethod {
   /** What the entry page is told of a key: signed in or not, as whom, and whether it may join. */
   private async status(key: string): Promise<Response> {
     const link = this.linked(key);
-    if (!link) return entryReply({ method: DISCORD, signed: false, ok: false, why: this.fault() === "" ? "" : NOT_SET_UP });
+    if (!link) return entryReply({ method: DISCORD, signed: false, ok: false, why: this.fault() === "" ? "" : NOT_SET_UP, account: "" });
     const v = this.fault() === "" ? await this.check(link.subject) : { ok: false, why: NOT_SET_UP };
-    return entryReply({ method: DISCORD, signed: true, name: link.name, ok: v.ok, why: v.why });
+    return entryReply({ method: DISCORD, signed: true, name: link.name, ok: v.ok, why: v.why, account: tagOf(link.subject) });
   }
 
   answer(call: SignInCall): Promise<Response> | Response | null {
@@ -402,6 +417,11 @@ export class DiscordSignIn implements SignInMethod {
     const lines = await this.setup();
     if (c.guild !== "" && c.roles.includes(c.guild))
       lines.push(`discord: DiscordRoles lists ${c.guild}, which is @everyone: no member holds it as a role. Leave DiscordRoles empty to let every member in.`);
+    const mine = this.policyTag();
+    for (const p of this.ctx.peers?.() ?? []) {
+      if (p.signin?.method !== DISCORD) lines.push(`discord: ${p.name} does not ask for Discord sign-in; give every map of the cluster the same sign-in settings`);
+      else if (p.signin.policy !== mine) lines.push(`discord: ${p.name} asks for another guild, roles or channel; give every map of the cluster the same ones`);
+    }
     lines.push(`discord: the application's redirects must list ${this.redirect()}`);
     for (const r of this.used) if (r !== this.redirect()) lines.push(`discord: a sign-in since the start used the redirect ${r}`);
     return lines;

@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 877 of them: 549 take effect,
+is listed here, 878 of them: 550 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -111,6 +111,7 @@ the admin's settings page may change a setting without a restart.
 | `globalVoiceChat` | False | A voice is heard by everyone, wherever they are. | yes |
 | `ProximityChat` | False | What is written reaches only those near. | yes; clients are told |
 | `ClusterChat` | False | Global chat is shown on every map of the cluster. | yes |
+| `ClusterName` | none | The world's name on the start page: a cluster's maps show as one world by this name. *Empty is the cluster id. Give every map of the cluster the same name. A map alone is shown by its SessionName.* | yes |
 | `ServerPassword` | none | Asked of everyone who joins. *A browser gives it in the address it opens: `?password=...`.* | yes |
 | `ServerAdminPassword` | none | Asked of whoever would use cheats, and of a browser that opens the admin pages. | no |
 | `ClusterAdminPassword` | none | Gives the cluster's admin rank, above the map's, on every world started with it: in game with enablecheats, and on the admin pages. It should differ from ServerAdminPassword. *Ours. ARK has no key. SNARK_CLUSTER_PASSWORD gives it too.* | no |
