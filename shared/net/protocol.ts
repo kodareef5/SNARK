@@ -1011,16 +1011,15 @@ export const EVENT_HAND_PICK = eventKind();
 /** Two held blades struck each other (server/creature-combat.ts): where, three f32. */
 export const EVENT_CLASH = eventKind();
 /**
- * CRESCENT, to clients within 120 m: a perfect sweep threw its arc of energy (server/wield.ts). Its middle as it left
- * (3 x f32), the tick it left u32, its facing u16 (65536 to a turn), the metres it flies f32, its thrower's handle u32 and
- * kind u16. A client flies it from the tick by shared/sim/wield-late.ts (crescentFlown).
+ * CRESCENT and GUARD, sword play's, to clients within 120 m (server/wield.ts). Both are laid out alike, so a client reads
+ * them in one place: a point (3 x f32), then u32, u32, f32, u16, u16.
+ * CRESCENT: a perfect sweep threw its arc of energy. Its middle as it left, the tick it left, its thrower's handle, the
+ *   metres it flies, its facing (65536 to a turn) and its thrower's kind. A client flies it from the tick by
+ *   shared/sim/wield-late.ts (crescentFlown).
+ * GUARD: a raised guard took a blow. Where, the guard's handle, the handle of the body whose blow it was (0 for none),
+ *   0, a GUARD_ of shared/sim/wield.ts (blocked, parried or broken) and 0.
  */
 export const EVENT_CRESCENT = eventKind();
-/**
- * GUARD, to clients within 120 m: a raised guard took a blow (server/wield.ts). Where (3 x f32), a GUARD_ of
- * shared/sim/wield.ts in 2 bits (blocked, parried or broken), the guard's handle u32 and the handle of the body whose
- * blow it was u32 (0 for none).
- */
 export const EVENT_GUARD = eventKind();
 export const HARVEST_SEEN = 40;
 

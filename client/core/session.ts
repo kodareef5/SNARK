@@ -621,17 +621,15 @@ export interface CombatEvent {
   barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
-  /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
+  /**
+   * A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. A crescent's
+   * (EVENT_CRESCENT): (x, y, z) is its middle as it left, `seed` the tick it left, `thrower` its thrower's handle, `far`
+   * the metres it flies, `id` its facing (65536 to a turn) and `item` its thrower's kind. A guard's (EVENT_GUARD):
+   * (x, y, z) is where the blow met it, `seed` the handle of the body that guards, `thrower` the handle of the body whose
+   * blow it was (0 for none) and `id` a GUARD_ of shared/sim/wield.ts.
+   */
   thrower?: number;
   tame?: number;
-  /**
-   * A crescent's (EVENT_CRESCENT): (x, y, z) is its middle as it left, `seed` the tick it left, `vx` its facing (65536 to
-   * a turn), `far` the metres it flies, `thrower` its thrower's handle and `item` that body's kind. A guard's
-   * (EVENT_GUARD): (x, y, z) is where the blow met it, `id` a GUARD_ of shared/sim/wield.ts, and these the handles of the
-   * body that guards and of the one whose blow it was (0 for none).
-   */
-  guard?: number;
-  striker?: number;
   /** A soul ball's: the tame came out ball sick. */
   sick?: boolean;
   /** Who killed this body, or what this body killed. */
@@ -2885,17 +2883,11 @@ export class ClientSession {
       ev.x = r.f32();
       ev.y = r.f32();
       ev.z = r.f32();
-      if (kind === EVENT_GUARD) {
-        ev.id = r.bits(2);
-        ev.guard = r.u32();
-        ev.striker = r.u32();
-      } else {
-        ev.seed = r.u32();
-        ev.vx = r.u16();
-        ev.far = r.f32();
-        ev.thrower = r.u32();
-        ev.item = r.u16();
-      }
+      ev.seed = r.u32();
+      ev.thrower = r.u32();
+      ev.far = r.f32();
+      ev.id = r.u16();
+      ev.item = r.u16();
       if (!Number.isFinite(ev.x + ev.y + ev.z + ev.far)) return;
     } else if (kind === EVENT_GAINED) {
       ev.item = r.varint(); ev.amount = r.varint();

@@ -121,13 +121,13 @@ test("a perfect sweep throws a crescent that strikes each body in its way once, 
   // and the thrower.
   const [ev, ...more] = told(ada);
   expect(more.length).toBe(0);
-  expect([ev!.seed, ev!.vx, ev!.far, ev!.thrower, ev!.item]).toEqual([began + CRESCENT_TICK, ents.yaw[rex.e]!, CRESCENT.reach, ents.handleOf(rex.e), rex.rec.kind]);
+  expect([ev!.seed, ev!.id, ev!.far, ev!.thrower, ev!.item]).toEqual([began + CRESCENT_TICK, ents.yaw[rex.e]!, CRESCENT.reach, ents.handleOf(rex.e), rex.rec.kind]);
   // The blade then points ahead: its middle is some metres before the Rex, at the height of a low sweep.
   expect(Math.abs(ev!.x - at.x)).toBeLessThan(3);
   expect(ev!.y - at.y).toBeWithin(0.8, 2.2);
   expect(ev!.z - at.z).toBeWithin(6, 10);
   // From that alone a client flies the same crescent in its own world: the same reach, and where it is each tick.
-  expect(crescentReach(ada.world!, CRESCENT, ev!.x, ev!.y, ev!.z, ev!.vx)).toBe(ev!.far);
+  expect(crescentReach(ada.world!, CRESCENT, ev!.x, ev!.y, ev!.z, ev!.id)).toBe(ev!.far);
   expect([0, 1, 6, 15, 40].map((ticks) => crescentFlown(CRESCENT, ev!.far, ticks))).toEqual([0, 1, 6, 15, 15]);
   // Its points lie across its width, no further apart than their radius, the outer two a radius in from its ends.
   const n = crescentPoints(CRESCENT), across = Array.from({ length: n }, (_, k) => crescentAcross(CRESCENT, k, n));
@@ -148,7 +148,7 @@ test("a crescent ends at the first built piece in its way, which it strikes once
   const [ev] = told(ada);
   expect(ev!.far).toBeLessThan(at.z + 14 - ev!.z);
   expect(ev!.far).toBeGreaterThan(at.z + 13 - ev!.z);
-  expect(crescentReach(ada.world!, CRESCENT, ev!.x, ev!.y, ev!.z, ev!.vx)).toBeCloseTo(ev!.far, 4);
+  expect(crescentReach(ada.world!, CRESCENT, ev!.x, ev!.y, ev!.z, ev!.id)).toBeCloseTo(ev!.far, 4);
   // The wall took its blow once, and what stood behind the wall took none.
   expect(struck.built.filter((b) => b.attack.name === FLOWN).map((b) => b.ref)).toEqual([wall]);
   expect(hp()).toBeLessThan(before);

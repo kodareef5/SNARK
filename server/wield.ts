@@ -6,7 +6,6 @@ import { CUE_STARTLE } from "../shared/anim/pose.ts";
 import type { CreatureAttackDef, CreatureModeDef } from "../shared/content/defs.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { EVENT_CRESCENT, EVENT_GUARD, S_EVENT } from "../shared/net/protocol.ts";
-import type { BitWriter } from "../shared/net/codec.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
 import { actionsOf } from "../shared/sim/creature-actions.ts";
 import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
@@ -178,43 +177,36 @@ export class Guards {
   /** Tells each session near (x, y, z) that guard `target` blocked or parried there, or was thrown: a GUARD_, and the body whose blow it was. */
   private tell(what: number, x: number, y: number, z: number, target: number, by: number): void {
     const ents = this.ctx.world.ents;
-    tellNear(this.ctx.game, x, y, z, (w) => {
-      w.u8(EVENT_GUARD);
-      w.f32(x);
-      w.f32(y);
-      w.f32(z);
-      w.bits(what, 2);
-      w.u32(ents.handleOf(target));
-      w.u32(by >= 0 ? ents.handleOf(by) : 0);
-    });
-  }
-}
-
-/** Sends one event, written by `write`, to each session within TOLD metres of (x, y, z). */
-function tellNear(game: GameServer, x: number, y: number, z: number, write: (w: BitWriter) => void): void {
-  for (const c of game.clients) {
-    if (!c?.active || c.closed || c.ent < 0 || Math.hypot(c.body.x - x, c.body.y - y, c.body.z - z) > TOLD) continue;
-    write(game.begin(S_EVENT));
-    game.endOwn(c);
+    tellNear(this.ctx.game, EVENT_GUARD, x, y, z, ents.handleOf(target), by >= 0 ? ents.handleOf(by) : 0, 0, what, 0);
   }
 }
 
 /**
- * Tells each session near that creature `e` threw a crescent this tick: its middle, the tick, its facing (65536 to a
- * turn), the metres it flies, its thrower and the thrower's kind. A client flies it from that by
+ * Sends one of sword play's events to each session within TOLD metres of (x, y, z): the point, then its two u32, its f32
+ * and its two u16, which EVENT_CRESCENT in shared/net/protocol.ts names for each kind.
+ */
+function tellNear(game: GameServer, kind: number, x: number, y: number, z: number, a: number, b: number, c: number, d: number, e: number): void {
+  for (const s of game.clients) {
+    if (!s?.active || s.closed || s.ent < 0 || Math.hypot(s.body.x - x, s.body.y - y, s.body.z - z) > TOLD) continue;
+    const w = game.begin(S_EVENT);
+    w.u8(kind);
+    w.f32(x);
+    w.f32(y);
+    w.f32(z);
+    w.u32(a);
+    w.u32(b);
+    w.f32(c);
+    w.u16(d);
+    w.u16(e);
+    game.endOwn(s);
+  }
+}
+
+/**
+ * Tells each session near that creature `e` threw a crescent this tick: its middle, the tick, its thrower, the metres
+ * it flies, its facing (65536 to a turn) and the thrower's kind. A client flies it from that by
  * shared/sim/wield-late.ts. The thrower's own client is told too, and may know it already.
  */
 export function tellCrescent(game: GameServer, world: ServerWorld, e: number, centre: Point, yaw: number, reach: number): void {
-  const ents = world.ents;
-  tellNear(game, centre[0], centre[1], centre[2], (w) => {
-    w.u8(EVENT_CRESCENT);
-    w.f32(centre[0]);
-    w.f32(centre[1]);
-    w.f32(centre[2]);
-    w.u32(world.tick);
-    w.u16(yaw);
-    w.f32(reach);
-    w.u32(ents.handleOf(e));
-    w.u16(ents.kind[e]!);
-  });
+  tellNear(game, EVENT_CRESCENT, centre[0], centre[1], centre[2], world.tick, world.ents.handleOf(e), reach, yaw, world.ents.kind[e]!);
 }

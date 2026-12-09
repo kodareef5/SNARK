@@ -78,7 +78,7 @@ function blows(h: Harness): Blow[] {
   return out;
 }
 
-/** The guard's events `s` was told of: each a GUARD_ in `id`. */
+/** The guard's events `s` was told of: each a GUARD_ in `id`, the guard's handle in `seed` and the other body's in `thrower`. */
 const told = (s: { events: { kind: number }[] }) => s.events.filter((ev) => ev.kind === EVENT_GUARD) as import("../../client/core/session.ts").CombatEvent[];
 
 test("a guard takes a blade from the front and not from behind, lets its share through, and spends stamina", () => {
@@ -113,7 +113,7 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   expect(finished).toBe(true);
   // Clients near were told of each: blocked, where, and the two bodies.
   const events = told(ada);
-  expect(events.map((ev) => [ev.id, ev.guard, ev.striker])).toEqual(Array(3).fill([GUARD_BLOCKED, ents.handleOf(rex.e), ents.handleOf(rival.e)]));
+  expect(events.map((ev) => [ev.id, ev.seed, ev.thrower])).toEqual(Array(3).fill([GUARD_BLOCKED, ents.handleOf(rex.e), ents.handleOf(rival.e)]));
   for (const ev of events) expect(ev.z - at.z).toBeWithin(0, 8.5);
   // From behind the same guard stops nothing: each blow lands whole, and the finisher reels the Rex out of its guard.
   const b = duel({ gap: -8.5 }), back = blows(b.h);
@@ -232,7 +232,7 @@ test("a blow in the parry's ticks is parried: it costs the parrier nothing and t
   expect(struck.filter((b) => b.pid === rex.rec.pid).length).toBe(1);
   // Clients near were told: parried, where the blades met, the parrier and the body whose blow it was.
   const [ev, ...more] = told(ada);
-  expect([more.length, ev!.id, ev!.guard, ev!.striker]).toEqual([0, GUARD_PARRIED, ents.handleOf(rex.e), ents.handleOf(rival.e)]);
+  expect([more.length, ev!.id, ev!.seed, ev!.thrower]).toEqual([0, GUARD_PARRIED, ents.handleOf(rex.e), ents.handleOf(rival.e)]);
   expect(ev!.z - d.at.z).toBeWithin(0, 8.5);
 });
 
