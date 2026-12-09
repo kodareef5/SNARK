@@ -619,6 +619,11 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
+  /**
+   * For a shot of one ray that ended, what the tracers found its line met (Shots.absorb), as a word of the sound
+   * catalogue's materials (shared/sound/cues.ts VARIANTS); absent where they found nothing or have not looked.
+   */
+  material?: string;
   barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
@@ -892,8 +897,9 @@ export class ClientSession {
   shotOrigin: ((out: Float64Array, tick: number, yaw: number, pitch: number) => boolean) | null = null;
   private readonly shotEye = new Float64Array(3);
   private firedTick = 0;
-  /** Presses of the trigger on a gun with nothing loaded and nothing to load, as predicted: the sounds' dry click. */
-  dryFires = 0;
+  /** Presses of its gun's trigger with no rounds and none to load, as predicted: the sound clicks for each new one. */
+  dry = 0;
+  private dryTick = 0;
   /** The last tick its own body was felt bumping a wall, and the last it touched one at all. */
   private bumpTick = 0;
   breachLaunchMount = -1;
@@ -1910,10 +1916,10 @@ export class ClientSession {
     const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
-    // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
-    if (!actionOut.fire && w.kind === W_GUN && (acts & ~before & BTN_PRIMARY) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.firedTick) {
-      this.firedTick = t;
-      this.dryFires++;
+    // A gun's trigger pressed with no rounds, which did nothing, not even a reload: nothing to load with.
+    if (w.kind === W_GUN && (acts & ~before & BTN_PRIMARY) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.dryTick) {
+      this.dryTick = t;
+      this.dry++;
     }
     if (actionOut.fire && !w.sport && t > this.firedTick) {
       this.firedTick = t;

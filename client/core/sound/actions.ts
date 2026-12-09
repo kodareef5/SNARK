@@ -1,22 +1,27 @@
 // What is heard of fighting and of the player's own state, from what the client already has: the combat events the
 // session queues (hits for the attacker, hurt and death for the victim, shots and blasts for those near), the player's
 // predicted actions and shots, the actions in other survivors' pose words, and the player's vitals and progress. The
-// events are copied as they arrive, before the hit marks and tracers take them (Sounds.absorb).
+// events are copied as they arrive, before the hit marks and tracers take them (Sounds.absorb). A weapon's sounds are
+// asked of the weapon: the player's own as predicted, another's shot as the weapon in its shooter's hand that fires its
+// round, else the first weapon that fires it.
 
 import { ZONE_HEAD, ZONE_NONE } from "../../../shared/anim/human.ts";
 import { LOOK_BYTES, LOOK_SEX } from "../../../shared/anim/look.ts";
 import { AnimState } from "../../../shared/anim/pose.ts";
 import { JACKED_OUT, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import type { ItemDef } from "../../../shared/content/kinds/items.ts";
 import { BURST_LOOKS } from "../../../shared/content/kinds/weapons.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
+import { madeBy } from "../../../shared/net/made.ts";
 import { EVENT_GATHER_NOTICE, GATHER_BROKE, EVENT_BLAST, EVENT_DEATH, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_ROCKET, EVENT_SHOT, EVENT_SPORT_CONTACT, EVENT_WHISTLE, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, SHOT_HEARD } from "../../../shared/net/protocol.ts";
+import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD } from "../../../shared/net/rockets.ts";
 import { shotDir } from "../../../shared/sim/aim.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, launchSpeed } from "../../../shared/sim/projectiles.ts";
 import { GEAR_COUNT, GEAR_HELD } from "../../../shared/sim/entities.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_WATER, type Vitals } from "../../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_RELOAD, ACT_SWING, FISTS, HOLD_NAMES, HOLD_PISTOL, HOLD_RIFLE, HOLD_THROW, POSE_LAUNCHER } from "../../../shared/sim/weapon.ts";
-import { cueKey } from "../../../shared/sound/cues.ts";
+import { VARIANTS, cueKey } from "../../../shared/sound/cues.ts";
 import { WRECK } from "../../../shared/world/breaking.ts";
 import { lookDirection } from "../../../shared/world/ray.ts";
 import { handleIndex } from "../../../shared/ids.ts";
@@ -74,6 +79,7 @@ const K = {
   equip: cueKey("equip"),
   pump: cueKey("pump"),
   shell: cueKey("shell"),
+  dry: cueKey("dry"),
   far: cueKey("fire/far"),
   whiz: cueKey("whiz"),
   ricochet: cueKey("ricochet"),
@@ -91,8 +97,10 @@ const K = {
   head: cueKey("hit/head"),
   kill: cueKey("kill"),
   flesh: cueKey("impact/flesh"),
+  wood: cueKey("impact/wood"),
   stone: cueKey("impact/stone"),
   metal: cueKey("impact/metal"),
+  thatch: cueKey("impact/thatch"),
   heart: cueKey("heartbeat"),
   hungry: cueKey("hungry"),
   broken: cueKey("break"),
@@ -107,7 +115,6 @@ const K = {
   ballStream: cueKey("ball/stream"),
   ballShut: cueKey("ball/shut"),
   ballCatch: cueKey("ball/catch"),
-  dry: cueKey("dry"),
   arrow: cueKey("fly/arrow"),
   stick: cueKey("stick"),
   zap: cueKey("zap"),
@@ -118,8 +125,17 @@ const K = {
 };
 const VOICE = (n: string): number[] => [cueKey(`voice/male/${n}`), cueKey(`voice/female/${n}`)];
 /** By hold, what the item in hand makes; and what a blow or a shot of it lands as. */
-const IN_HAND = HOLD_NAMES.map((_, h) => [SWING[h]!, DRAW[h]!, RELEASE[h]!, FIRE[h]!, RELOAD[h]!, K.equip, K.pump, K.shell]);
-const LANDS = [K.flesh, K.stone, K.metal];
+const IN_HAND = HOLD_NAMES.map((_, h) => [SWING[h]!, DRAW[h]!, RELEASE[h]!, FIRE[h]!, RELOAD[h]!, K.equip, K.pump, K.shell, ...(h === HOLD_RIFLE || h === HOLD_PISTOL ? [K.dry] : [])]);
+const LANDS = [K.flesh, K.wood, K.stone, K.metal];
+/** What a blow on something built lands as, by the MADE_ of shared/net/rockets.ts its material says: stone where it says none. */
+const BUILT: number[] = [];
+BUILT[MADE_UNKNOWN] = K.stone;
+BUILT[MADE_THATCH] = K.thatch;
+BUILT[MADE_WOOD] = K.wood;
+BUILT[MADE_STONE] = K.stone;
+BUILT[MADE_METAL] = K.metal;
+/** A hitscan line's end, by the material the tracers found it met. */
+const RICOCHET = new Map(VARIANTS.material!.map((m) => [m, cueKey(`ricochet/${m}`)]));
 const MARKS = [K.marker, K.head, K.kill];
 const HURT = VOICE("hurt");
 const HURT_BADLY = VOICE("hurt/badly");
@@ -142,15 +158,16 @@ export interface OwnState {
   sportGrip?: number;
   /** The content index of the item in hand, 0 for none. */
   held: number;
+  /** Presses of an empty gun's trigger so far (ClientSession.dry): each new one clicks. */
+  dry?: number;
   react?: number;
   female: boolean;
   vitals: Vitals | null;
   tick: number;
   level: number;
   engrams: number;
-  /** The record kind of the container open, 0 for none; and the dry trigger presses so far (ClientSession.dryFires). */
+  /** The record kind of the container open, 0 for none. */
   open?: number;
-  dry?: number;
 }
 
 /** Plays a loop while `on`, keyed by `id`, at the ear. */
@@ -177,8 +194,6 @@ export class ActionSounds {
   private readonly fired: LocalShot[] = [];
   private tamed = 0;
   private readonly reg: Registry;
-  /** The hold of the weapon that fires each kind of ammunition, by content index. */
-  private readonly ammoHold: Int8Array;
   private readonly st = new AnimState();
   private readonly dir = [0, 0, 0];
   private readonly rockets: Whoosh[] = [];
@@ -191,10 +206,10 @@ export class ActionSounds {
   private alive = true;
   private level = -1;
   private engrams = -1;
+  private dry = -1;
   private food = -1;
   private water = -1;
   private hungry = false;
-  private dry = -1;
   /** Whether oxygen's share is rising, the least it fell to while not, and the most it rose to while it is; and when drowning was last voiced. */
   private airRising = false;
   private airLeast = 1;
@@ -222,22 +237,32 @@ export class ActionSounds {
    */
   constructor(reg: Registry, ownerOf: (id: string) => number) {
     this.reg = reg;
+    const n = reg.defs.length;
     for (const pulse of reg.saddlePulse) if (pulse) this.saddleBolts.add(pulse.ammo);
-    this.ammoHold = new Int8Array(reg.defs.length).fill(-1);
-    this.ammoWeapon = new Int32Array(reg.defs.length);
-    this.pointed = new Uint8Array(reg.defs.length);
-    this.itemOwner = new Int32Array(reg.defs.length).fill(-1);
+    this.ammoWeapon = new Int32Array(n);
+    this.itemOwner = new Int32Array(n).fill(-1);
+    this.pumps = new Uint8Array(n);
+    this.loud = new Uint8Array(n);
+    this.cased = new Uint8Array(n);
+    this.firedAs = new Int8Array(n).fill(-1);
+    this.pointed = new Uint8Array(n);
     reg.defs.forEach((d, kind) => {
       const w = reg.weapon[kind];
       if (w && d) this.itemOwner[kind] = ownerOf(d.id);
-      const ammo = (d as { weapon?: { ammo?: readonly string[] } } | null)?.weapon?.ammo;
-      if (!w || !ammo) return;
-      for (const id of ammo) {
+      const item = d as ItemDef | null, f = item?.weapon;
+      if (item?.ammo?.type === "bullet") this.cased[kind] = 1;
+      if (!w || !f) return;
+      if (f.pump) this.pumps[kind] = 1;
+      // A thrown weapon held as a gun (the flare gun) fires as it leaves the hand.
+      if (f.kind === "thrown" && (f.hold === "pistol" || f.hold === "rifle")) this.firedAs[kind] = f.hold === "pistol" ? HOLD_PISTOL : HOLD_RIFLE;
+      for (const id of f.ammo ?? []) {
         const a = reg.index.get(id);
         if (a !== undefined && /:(\w+_)?(arrow|dart)(_|$)/.test(id)) this.pointed[a] = 1;
-        if (a === undefined || this.ammoHold[a] !== -1) continue;
-        this.ammoHold[a] = w.hold;
-        this.ammoWeapon[a] = kind;
+        if (a === undefined) continue;
+        this.fires.add(kind * n + a);
+        const type = (reg.defs[a] as ItemDef | null)?.ammo?.type;
+        if (type === "bullet" || type === "energy") this.loud[kind] = 1;
+        if (this.ammoWeapon[a] === 0) this.ammoWeapon[a] = kind;
       }
     });
   }
@@ -246,6 +271,14 @@ export class ActionSounds {
   private readonly ammoWeapon: Int32Array;
   /** Ammunition with a point, an arrow or a dart: it sticks where it lands and is heard passing. A slingshot's stone has none. */
   private readonly pointed: Uint8Array;
+  /** Each weapon and a round it fires, as weapon times the content count plus the round. */
+  private readonly fires = new Set<number>();
+  /** By content index: a gun worked by a pump; a gun heard far off, which fires bullets or bolts of light; a round that leaves a spent case. */
+  private readonly pumps: Uint8Array;
+  private readonly loud: Uint8Array;
+  private readonly cased: Uint8Array;
+  /** By content index, the hold a thrown weapon fires as, or -1: the flare gun is fired from a pistol's hold. */
+  private readonly firedAs: Int8Array;
   private readonly saddleBolts = new Set<number>();
   /** By content index, the owner number a held item's sounds are found under; -1 for none. */
   private readonly itemOwner: Int32Array;
@@ -255,15 +288,31 @@ export class ActionSounds {
     return item > 0 && this.itemOwner[item]! >= 0 ? this.itemOwner[item]! : body;
   }
 
-  /** A gunshot: the gun's report, then its pump if it has one and a spent case for the player's own. A round with a motor is `launched` instead. */
-  private shot(h: number, item: number, survivor: number, x: number, y: number, z: number, flat: boolean, own: boolean, hear: Hear, launched = false): void {
-    const o = this.ownerOf(item, survivor);
+  /**
+   * A shot of `weapon`, held as `h`, firing `ammo`: a gun's report, then its pump if it has one and a spent case for the
+   * player's own bullet; a bow's loosing. A round with a motor is `launched` instead.
+   */
+  private shot(h: number, weapon: number, ammo: number, survivor: number, x: number, y: number, z: number, flat: boolean, own: boolean, hear: Hear, launched = false): void {
+    const o = this.ownerOf(weapon, survivor);
     if (launched) return hear(o, K.launch, -1, x, y, z, 0, 1, flat);
     const gun = h === HOLD_RIFLE || h === HOLD_PISTOL;
     hear(o, gun ? FIRE[h]! : RELEASE[h]!, -1, x, y, z, 0, 1, flat);
     if (!gun) return;
-    hear(o, K.pump, -1, x, y, z, 0, 0.8, flat, 0.35);
-    if (own) hear(o, K.shell, -1, x, y - 1.4, z, 0, 0.5, flat, 0.5);
+    if (this.pumps[weapon] === 1) hear(o, K.pump, -1, x, y, z, 0, 0.8, flat, 0.35);
+    if (own && this.cased[ammo] === 1) hear(o, K.shell, -1, x, y - 1.4, z, 0, 0.5, flat, 0.5);
+  }
+
+  /** The weapon a shot told of left: its shooter's in hand where that fires its round, else the first weapon that does. */
+  private shotWeapon(e: CombatEvent, remote: RemoteSample): number {
+    if (e.shooter !== undefined) {
+      for (let i = 0; i < remote.count; i++) {
+        if (remote.id[i] !== e.shooter) continue;
+        const held = remote.gear[i * GEAR_COUNT + GEAR_HELD]!;
+        if (this.fires.has(held * this.reg.defs.length + e.item)) return held;
+        break;
+      }
+    }
+    return this.ammoWeapon[e.item]!;
   }
 
   /** A soul ball's moment (soul-show.ts BALL_POP and the rest) at (x, y, z), kept or loosed, which the next update plays. */
@@ -280,9 +329,12 @@ export class ActionSounds {
 
   private readonly ends: number[] = [];
 
-  /** Copies what the session queued this frame, before others take it. */
+  /**
+   * Copies what the session queued this frame, before others take it. A shot is kept as told, not copied: the tracers
+   * write on it what its line met (CombatEvent.material) before it is heard.
+   */
   absorb(events: readonly CombatEvent[], fired: readonly LocalShot[], tamed: number): void {
-    for (const e of events) this.events.push({ ...e });
+    for (const e of events) this.events.push(e.kind === EVENT_SHOT ? e : { ...e });
     for (const f of fired) this.fired.push({ ...f });
     this.tamed += tamed;
   }
@@ -308,16 +360,18 @@ export class ActionSounds {
     const holdOf = (item: number): number => (this.reg.weapon[item] ?? FISTS).hold;
     // ---- The player's own actions, as predicted.
     if (own.alive && (own.act !== this.act || (!own.sportGrip && own.actTicks < this.actTicks))) {
-      this.action(own.act, holdOf(own.held), this.ownerOf(own.held, survivor), -1, own.x, own.y, own.z, true, hear, !!own.sportGrip);
+      this.action(own.act, holdOf(own.held), own.held, survivor, -1, own.x, own.y, own.z, true, hear, !!own.sportGrip);
     }
     this.act = own.act;
     this.actTicks = own.actTicks;
-    const dry = own.dry ?? 0;
-    if (own.alive && this.dry >= 0 && dry > this.dry) hear(this.ownerOf(own.held, survivor), K.dry, -1, 0, 0, 0, 0, 1, true);
-    this.dry = dry;
+    // An empty gun's trigger clicks for its holder alone.
+    if (own.dry !== undefined) {
+      if (own.alive && this.dry >= 0 && own.dry > this.dry) hear(this.ownerOf(own.held, survivor), K.dry, -1, 0, 0, 0, 0, 1, true);
+      this.dry = own.dry;
+    }
     for (const f of this.fired) {
-      const motor = reg.ammoFlame[f.ammo]! > 0;
-      this.shot(this.ammoHold[f.ammo]! >= 0 ? this.ammoHold[f.ammo]! : holdOf(own.held), own.held, survivor, f.x, f.y, f.z, true, true, hear, motor);
+      const motor = reg.ammoFlame[f.ammo]! > 0, weapon = f.weapon || own.held;
+      this.shot(holdOf(weapon), weapon, f.ammo, survivor, f.x, f.y, f.z, true, true, hear, motor);
       if (!motor) continue;
       // Its own is heard from when it is fired, along the ray the server will cast (shared/sim/aim.ts).
       const d = this.dir, speed = launchSpeed(reg.ammoSpeed[f.ammo]!, f.draw);
@@ -342,7 +396,7 @@ export class ActionSounds {
       const now = act | (this.st.actionStart << 3);
       const was = this.acts.get(id);
       const held = remote.gear[i * GEAR_COUNT + GEAR_HELD]!;
-      if (was !== undefined && now !== was && act !== 0) this.action(act, (this.st.action >> 3) & 7, this.ownerOf(held, survivor), id, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear, !!this.st.sportGrip);
+      if (was !== undefined && now !== was && act !== 0) this.action(act, (this.st.action >> 3) & 7, held, survivor, id, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear, !!this.st.sportGrip);
       this.acts.set(id, now);
     }
     for (const id of this.acts.keys()) if (!seen.has(id)) this.acts.delete(id);
@@ -360,9 +414,11 @@ export class ActionSounds {
         // A blow that kills is followed by EVENT_KILL, which is where the kill is heard.
         hear(ui, e.zone === ZONE_HEAD ? K.head : K.marker, -1, 0, 0, 0, 0, 1, true);
         if (e.sportHit) continue;
-        // Anything built is heard as stone but a wreck, which is metal: no row tells its blows, so this is all that is heard of one.
-        const built = this.reg.breakFamily[e.struck ?? 0] === WRECK ? K.metal : K.stone;
-        hear(survivor, e.zone === ZONE_NONE ? built : K.flesh, -1, e.x, e.y, e.z, 0, Math.min(1, 0.4 + e.damage / 60), false);
+        // Anything built is heard by what its material says it is made of, stone where it says nothing, and a wreck as
+        // metal: no row tells its blows, so this is all that is heard of one. The weapon in hand struck it.
+        const struck = e.struck ?? 0;
+        const built = this.reg.breakFamily[struck] === WRECK ? K.metal : BUILT[madeBy((this.reg.defs[struck] as { material?: string } | null)?.material)]!;
+        hear(this.ownerOf(own.held, survivor), e.zone === ZONE_NONE ? built : K.flesh, -1, e.x, e.y, e.z, 0, Math.min(1, 0.4 + e.damage / 60), false);
       } else if (e.kind === EVENT_HURT && own.vitals) {
         this.hurtAtMs = this.nowMs;
         const max = own.vitals.max[V_HEALTH]! || 1;
@@ -386,11 +442,13 @@ export class ActionSounds {
         // One told for its round's sake, from past hearing on the ground, as the server measures it, has no report.
         if (Math.hypot(e.x - ex, e.z - ez) <= SHOT_HEARD) {
           const d = Math.hypot(e.x - ex, e.y - ey, e.z - ez);
-          const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
-          const gun = h === HOLD_RIFLE || h === HOLD_PISTOL;
+          const weapon = this.shotWeapon(e, remote);
+          const h = weapon > 0 ? holdOf(weapon) : HOLD_RIFLE;
+          // A crossbow is quiet: far off it is not heard as a gunshot, and its own report fades by its range.
+          const far = (h === HOLD_RIFLE || h === HOLD_PISTOL) && (weapon === 0 || this.loud[weapon] === 1) && d > SHOT_FAR;
           if (this.saddleBolts.has(e.item)) hear(survivor, K.saddlePulse, -1, e.x, e.y, e.z, 0, 1, false);
-          else if (gun && d > SHOT_FAR) hear(survivor, K.far, -1, e.x, e.y, e.z, 0, 1, false);
-          else this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear);
+          else if (far) hear(this.ownerOf(weapon, survivor), K.far, -1, e.x, e.y, e.z, 0, 1, false);
+          else this.shot(h, weapon, e.item, survivor, e.x, e.y, e.z, false, false, hear);
         }
         if (!e.flies) this.line(e, ex, ey, ez, survivor, hear);
         else if (!e.mine) this.passing(e, ex, ey, ez, survivor, hear);
@@ -407,8 +465,8 @@ export class ActionSounds {
         if (this.rockets.some((r) => r.id === e.id)) continue;
         // A turret's bolt is heard from the turrets' code (sound/mounts.ts), not as a gun in hand.
         if (e.back < LEFT_NOW && e.mount === undefined) {
-          const h = this.ammoHold[e.item]! >= 0 ? this.ammoHold[e.item]! : HOLD_RIFLE;
-          this.shot(h, this.ammoWeapon[e.item]!, survivor, e.x, e.y, e.z, false, false, hear, motor);
+          const weapon = this.ammoWeapon[e.item]!;
+          this.shot(weapon > 0 ? holdOf(weapon) : HOLD_RIFLE, weapon, e.item, survivor, e.x, e.y, e.z, false, false, hear, motor);
         }
         if (motor) this.whoosh(e.id, false, e.item, e.x, e.y, e.z, e.vx, e.vy, e.vz, (e.back * 1000) / TICK_RATE);
       } else if (e.kind === EVENT_BLAST) {
@@ -509,17 +567,24 @@ export class ActionSounds {
     const o = this.ownerOf(own.held, survivor);
     if (this.reg.sportBall[own.held]) {
       want(o, K.sportRelease); want(o, K.sportBounce); want(o, K.sportBody);
-    } else for (const k of IN_HAND[(this.reg.weapon[own.held] ?? FISTS).hold]!) want(o, k);
+    } else for (const k of IN_HAND[(this.reg.weapon[own.held] ?? FISTS).hold]!) if (k !== K.pump || this.pumps[own.held] === 1) want(o, k);
     if (this.reg.holdPose[own.held] === POSE_LAUNCHER) want(o, K.launch);
-    for (const k of LANDS) want(survivor, k);
+    if (this.firedAs[own.held]! >= 0) want(o, FIRE[this.firedAs[own.held]!]!);
+    for (const k of LANDS) want(o, k);
     for (const k of MARKS) want(ui, k);
   }
 
-  /** An action begun: a swing, a draw, a reload or taking something in hand. */
-  private action(act: number, hold: number, owner: number, entity: number, x: number, y: number, z: number, flat: boolean, hear: Hear, sport = false): void {
+  /** An action begun with `item` in hand (0 for none), by a body whose own sounds are `body`'s: a swing, a draw, a reload or taking something in hand. */
+  private action(act: number, hold: number, item: number, body: number, entity: number, x: number, y: number, z: number, flat: boolean, hear: Hear, sport = false): void {
+    const owner = this.ownerOf(item, body);
     if (sport && act !== ACT_EQUIP) {
       if (act === ACT_COOL) hear(owner, K.sportRelease, entity, x, y, z, flat ? 0 : 1.2, 0.85, flat);
       return;
+    }
+    // A flare gun's throw is its shot, heard as its round leaves the hand.
+    if (act === ACT_SWING && this.firedAs[item]! >= 0) {
+      const w = this.reg.weapon[item]!;
+      return hear(owner, FIRE[this.firedAs[item]!]!, entity, x, y, z, flat ? 0 : 1.4, 1, flat, w.strikeTick / TICK_RATE);
     }
     const key = act === ACT_SWING ? SWING[hold] : act === ACT_DRAW ? DRAW[hold] : act === ACT_RELOAD ? RELOAD[hold] : act === ACT_EQUIP ? K.equip : undefined;
     if (key !== undefined) hear(owner, key, entity, x, y, z, flat ? 0 : 1.2, 0.9, flat);
@@ -552,7 +617,10 @@ export class ActionSounds {
     }
   }
 
-  /** A hitscan shot's line: a whiz where it passes near the ear, and a ricochet where it ends. One of many rays tells its aim, not its ends. */
+  /**
+   * A hitscan shot's line: a whiz where it passes near the ear, and a ricochet where it ends, by what the tracers found
+   * there. One of many rays tells its aim, not its ends.
+   */
   private line(e: CombatEvent, ex: number, ey: number, ez: number, owner: number, hear: Hear): void {
     const d = this.dir, many = e.rays > 1;
     let dx = e.vx - e.x, dy = e.vy - e.y, dz = e.vz - e.z;
@@ -566,6 +634,6 @@ export class ActionSounds {
     const t = Math.max(0, Math.min(1, ((ex - e.x) * dx + (ey - e.y) * dy + (ez - e.z) * dz) / len2));
     const near = Math.hypot(e.x + dx * t - ex, e.y + dy * t - ey, e.z + dz * t - ez);
     if (near < WHIZ && t > 0.02 && t < 0.98) hear(owner, K.whiz, -1, e.x + dx * t, e.y + dy * t, e.z + dz * t, 0, 1, false);
-    if (!many) hear(owner, K.ricochet, -1, e.vx, e.vy, e.vz, 0, 0.7, false);
+    if (!many) hear(owner, RICOCHET.get(e.material ?? "") ?? K.ricochet, -1, e.vx, e.vy, e.vz, 0, 0.7, false);
   }
 }

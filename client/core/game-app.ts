@@ -1292,7 +1292,8 @@ export class GameApp {
       e.blown = true;
       scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));
     }
-    // Sound takes its copy of the shots, hits, tames and blows on bodies before the tracers, hit marks and scene use them up.
+    // Sound takes the shots, hits, tames and blows on bodies before the tracers, hit marks and scene use them up; the tracers
+    // then write on each shot what it met, which sound reads this frame.
     this.sounds?.absorb(session.events, session.fired, session.tamed.slice(this.tamedHeard).map((t) => t.handle), session.impacts);
     this.tamedHeard = session.tamed.length;
     const shots = made?.shots;

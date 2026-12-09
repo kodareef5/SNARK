@@ -53,6 +53,6 @@ test("the occasions no sheet answers: shots no hold fires, pump, a station at wo
   // A shot is a gun's report or a bow's release (actions.ts). A station at work waits for its take (the crafting
   // brief's run slots); the fabricator alone hums by its name.
   expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual([...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "station/run fire"]);
-  // The listing asks no weapon by name; the shotguns find their pump under the shared family's name.
+  // The listing asks no weapon by name; the pump-action finds its pump under the shared family's name, by its kind.
   expect(heard.has("core:weapon/sound/pump/shotgun")).toBe(true);
 });

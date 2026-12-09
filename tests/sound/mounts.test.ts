@@ -82,10 +82,10 @@ test("a Tek turret's bolt plays its own cue, and no gun's report or pump", () =>
   const own: OwnState = { alive: true, x: 0, y: 0, z: 0, act: 0, actTicks: 0, held: 0, female: false, vitals: null, tick: 0, level: 0, engrams: 0 };
   const bolt = (id: number, mount?: number): CombatEvent => ({ kind: EVENT_ROCKET, x: 0, y: 1.5, z: 20, zone: 0, damage: 0, kill: false, blocked: false, bearing: 0, side: false, silenced: false, name: "", item: reg.index.get("core:bolt_tek_turret")!, far: 0, level: 0, xp: 0, flies: true, vx: 0, vy: 0, vz: -60, back: 0, rays: 1, seed: 0, id, own: false, surface: 0, made: 0, ...(mount === undefined ? {} : { mount }) });
   const update = (): void => a.update(new RemoteSample(), 0, 1.6, 0, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
-  // The same round from a hand would be a report and a pump.
+  // The same round from a hand would be a gun's report.
   a.absorb([bolt(1)], [], 0);
   update();
-  expect(heard).toEqual(["fire/rifle", "pump"]);
+  expect(heard).toEqual(["fire/rifle"]);
   heard.length = 0;
   a.absorb([bolt(2, 65537)], [], 0);
   update();

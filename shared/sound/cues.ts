@@ -159,23 +159,27 @@ cue("walla/market/{time}", "world", "vocal", "ear", "fire", "fourteen people or 
 cue("walla/panic", "world", "vocal", "ear", "fire", "three people or more near the ear run from danger", { loop: true, falls: ["core:crowd/walla/panic", "core:crowd/panic"] });
 
 // ---- Weapons and tools, by how they are held. Shared family: core:weapon.
-cue("swing/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=SWING begins (own: predicted; others: the pose word)", { falls: ["{owner}/swing", "core:weapon/swing/{name}", "core:weapon/swing/{hold}", "core:weapon/swing/hands"] });
+// A weapon is heard by its own sound, then by its name in the shared family, then by its kind (`{base}`: the metal hatchet
+// by the hatchet's), then by how it is held.
+cue("swing/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=SWING begins (own: predicted; others: the pose word)", { falls: ["{owner}/swing", "core:weapon/swing/{name}", "core:weapon/swing/{base}", "core:weapon/swing/{hold}", "core:weapon/swing/hands"] });
 cue("draw/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=DRAW begins", { falls: ["{owner}/draw", "core:weapon/draw/bow"] });
 cue("release/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "a bow's arrow leaves: act goes to COOL after HOLD", { falls: ["{owner}/release", "core:weapon/release/bow"] });
-cue("fire/{hold}", ["item", ...BODIES], "weapon", "world", "fire", "own: session.fired; others: EVENT_SHOT within 260 m", { falls: ["{owner}/fire", "core:weapon/fire/{name}", "core:weapon/fire/{hold}"] });
-cue("fire/far", "item", "weapon", "world", "fire", "EVENT_SHOT from beyond 150 m", { falls: ["core:weapon/fire/far"] });
+cue("fire/{hold}", ["item", ...BODIES], "weapon", "world", "fire", "own: session.fired; others: EVENT_SHOT within 260 m, of the weapon in its shooter's hand where that fires its round; a flare gun's throw as it leaves", { falls: ["{owner}/fire", "core:weapon/fire/{name}", "core:weapon/fire/{base}", "core:weapon/fire/{hold}"] });
+cue("fire/far", "item", "weapon", "world", "fire", "EVENT_SHOT from beyond 150 m, of a gun that fires bullets or bolts of light", { falls: ["{owner}/fire/far", "core:weapon/fire/far/{name}", "core:weapon/fire/far/{base}", "core:weapon/fire/far"] });
 cue("fire/crossbow", "item", "weapon", "world", "hook", "a crossbow's shot", { falls: ["{owner}/fire", "core:weapon/fire/crossbow"] });
 cue("fire/sling", "item", "weapon", "world", "hook", "a slingshot's shot", { falls: ["{owner}/fire", "core:weapon/fire/sling"] });
 cue("fire/silenced", "item", "weapon", "world", "waits:W0", "EVENT_SHOT's silenced bit (protocol 13)");
-cue("reload/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=RELOAD begins", { falls: ["{owner}/reload", "core:weapon/reload/{name}", "core:weapon/reload/{hold}", "core:weapon/reload/rifle"] });
-cue("dry", "item", "weapon", "ear", "fire", "the trigger pressed on a gun with no rounds loaded and none to load (the session's prediction)", { falls: ["core:weapon/dry"] });
+cue("reload/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=RELOAD begins", { falls: ["{owner}/reload", "core:weapon/reload/{name}", "core:weapon/reload/{base}", "core:weapon/reload/{hold}", "core:weapon/reload/rifle"] });
+cue("dry", "item", "weapon", "ear", "fire", "the trigger of a gun with no rounds and none to load, for its holder (ClientSession.dry)", { falls: ["{owner}/dry", "core:weapon/dry"] });
 cue("equip", ["item", ...BODIES], "item", "body", "fire", "act=EQUIP begins", { falls: ["{owner}/equip", "core:weapon/equip"] });
 cue("throw", ["item", ...BODIES], "weapon", "body", "fire", "a throw (hold THROW) begins", { falls: ["{owner}/throw", "core:weapon/throw/{name}", "core:weapon/throw"] });
 cue("fly/arrow", "prop", "weapon", "world", "fire", "another's arrow or dart passes within 3 m of the ear: EVENT_SHOT that flies, heard as it passes", { falls: ["core:weapon/fly/arrow"] });
 cue("whiz", "prop", "weapon", "world", "fire", "a hitscan shot's line passes within 4 m of the ear", { falls: ["core:weapon/whiz/bullet"] });
-cue("ricochet", "prop", "weapon", "world", "fire", "a hitscan shot ends on the world", { falls: ["core:weapon/ricochet"] });
+cue("ricochet", "prop", "weapon", "world", "fire", "a hitscan shot of one ray ends where this client found nothing it met", { falls: ["core:weapon/ricochet"] });
+cue("ricochet/{material}", "prop", "weapon", "world", "fire", "a hitscan shot of one ray ends on what the tracers found it met (Shots.absorb sets CombatEvent.material)", { falls: ["core:weapon/ricochet/{material}", "core:ballistic/ricochet/{material}", "core:ballistic/impact/{material}", "core:weapon/ricochet"] });
 cue("stick", "prop", "hit", "world", "fire", "an arrow or a dart flown by shots.ts ends in the ground, a piece or a tree", { falls: ["core:weapon/stick"] });
-cue("impact/{material}", ["prop", "item"], "hit", "world", "fire", "a blow or a shot lands: EVENT_HIT for the attacker; a projectile's end; the struck thing's material", { falls: ["core:surface/impact/{material}"] });
+// A blow's or a shot's hit is the weapon's (bare hands the survivor's), then its name's and its kind's in the shared family.
+cue("impact/{material}", ["prop", "item"], "hit", "world", "fire", "a blow or a shot lands: EVENT_HIT for the attacker, by what it struck; a projectile's end; the struck thing's material", { falls: ["core:weapon/hit/{name}/{material}", "core:weapon/hit/{base}/{material}", "core:surface/impact/{material}"] });
 cue("blast/near", "prop", "weapon", "world", "fire", "EVENT_BLAST within 120 m, of anything but a rocket", { falls: ["core:weapon/blast/near"] });
 cue("blast/far", "prop", "weapon", "world", "fire", "EVENT_BLAST beyond 120 m, of anything but a rocket", { falls: ["core:weapon/blast/far"] });
 // A launcher and what it fires (planning/workstreams/rocket.md), from the explosion family's takes. A blast is heard as
@@ -243,8 +247,8 @@ cue("kill", "ui", "ui", "ear", "fire", "EVENT_HIT with the killed bit, or EVENT_
 cue("break", "item", "item", "ear", "fire", "a held item's durability reaches 0: EVENT_GATHER_NOTICE with GATHER_BROKE", { falls: ["core:structure/demolish@1.3"] });
 cue("auto", "item", "weapon", "world", "waits:W2", "automatic fire");
 cue("pellets", "item", "weapon", "world", "waits:W3", "a shotgun's burst");
-cue("pump", ["item", ...BODIES], "weapon", "body", "fire", "a pump gun fired: its pump follows the shot", { falls: ["{owner}/pump", "core:weapon/pump/{name}", "core:weapon/pump/{base}"] });
-cue("shell", ["item", ...BODIES], "item", "body", "fire", "a spent case falls after the player's own gunshot", { falls: ["{owner}/shell", "core:weapon/shell/eject"] });
+cue("pump", ["item", ...BODIES], "weapon", "body", "fire", "a gun with weapon.pump fired: its pump follows the shot", { falls: ["{owner}/pump", "core:weapon/pump/{name}", "core:weapon/pump/{base}"] });
+cue("shell", ["item", ...BODIES], "item", "body", "fire", "a spent case falls after the player's own gun fires a bullet", { falls: ["{owner}/shell", "core:weapon/shell/eject"] });
 cue("bola", "item", "weapon", "world", "fire", "a thrown round that roots (a bola) ends in a body (shots.ts)", { falls: ["core:weapon/bola/wrap"] });
 cue("smoke", "prop", "weapon", "world", "fire", "a smoke or poison cloud prop within hearing, at its edge nearest the ear", { loop: true, falls: ["core:weapon/gas/hiss"] });
 cue("flare", "prop", "weapon", "world", "fire", "a flare prop burning within hearing", { loop: true, falls: ["core:weapon/flare/burn"] });

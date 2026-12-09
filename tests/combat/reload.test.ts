@@ -120,9 +120,9 @@ test("the trigger of a gun with nothing loaded and nothing to load is a dry clic
   // Held, six shots empty it and it does not click. Each press after is one click, and nothing fires.
   press(h, pilot, BTN_PRIMARY, pause * 5 + 20, 600);
   expect([h.host.projectiles.fired, inv.loaded[slot], s.own.act]).toEqual([6, 0, ACT_NONE]);
-  expect(s.dryFires).toBe(0);
+  expect(s.dry).toBe(0);
   for (let n = 0; n < 3; n++) press(h, pilot, BTN_PRIMARY, 6, 300);
-  expect([s.dryFires, h.host.projectiles.fired]).toEqual([3, 6]);
+  expect([s.dry, h.host.projectiles.fired]).toEqual([3, 6]);
 });
 
 test("a gun's butt strikes for ARK's 10 and 14 torpor, spends no round and wears the gun a use", () => {
