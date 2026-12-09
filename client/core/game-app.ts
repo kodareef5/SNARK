@@ -363,6 +363,8 @@ export class GameApp {
       get patrol() { return app.session.driving >= 0 && (app.vehicleTelemetry?.lightMode ?? -1) >= 0; },
       get zooming() { return app.zooming; },
       get building() { return (!!app.builder?.active || !!app.hammer?.active) && app.session.driving < 0; },
+      get felt() { return app.scene?.fx?.blasts.shake ?? null; },
+      get rumble() { return app.ui.settings.viewShake; },
       rotate: (by) => (this.hammer?.active ? this.hammer.rotate(by) : this.builder?.rotate(by, this.reg)),
       zoom: (notches, alt) => void this.zoomBy(notches, alt),
       adjust: by => this.ui.adjustFocused(by),

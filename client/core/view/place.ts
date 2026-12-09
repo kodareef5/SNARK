@@ -33,6 +33,9 @@ export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number):
 /** Metres the orbit's camera is behind the eye before the body is drawn whole; nearer than the near plane its head is not seen. */
 const HEAD_CLEAR = .1;
 
+/** What moves a ridden mount's view past its own framing each frame: the sword's late code (view/wield-view.ts). */
+export const MOUNT_VIEW: { lean: ((d: Director, f: AppFrame, view: Director["mount"]) => void) | null } = { lean: null };
+
 export function place(d: Director, f: AppFrame): void {
   const session = f.session;
   // The view from the sky (sky-view.ts) looks straight down over its middle, with the scene's eye on.
@@ -168,6 +171,7 @@ function driving(d: Director, f: AppFrame): void {
 /** Authored framing takes precedence over the default boom derived from the saddle and creature's size. */
 function mountView(d: Director, f: AppFrame, kind: number, saddle: number): Director["mount"] {
   const reg = f.reg, def = reg.defs[kind], out = d.mount;
+  out.turn = out.down = 0;
   if (def?.type === "species" && def.camera) {
     out.up = def.camera.height; out.boom = def.camera.distance; out.forward = def.camera.forward ?? 0;
     return out;
@@ -194,11 +198,12 @@ function riding(d: Director, f: AppFrame): void {
     view.up = move.height * .5 + rows.viewUp * d.view.breachView;
     view.forward = 0;
   }
+  MOUNT_VIEW.lean?.(d, f, view);
   const identity = makeHandle(body.id, body.generation!);
   const px = f.bx + Math.sin(body.yaw) * view.forward, pz = f.bz + Math.cos(body.yaw) * view.forward;
   // A posed dinosaur solves body clearance and roof height together. Other mounts anticipate the roof from inside their capsule.
   const pivot = obstruction || breaching ? f.by + view.up : d.mountCamera.height(world, identity, px, pz, f.by + (f.reg.move[body.kind]?.height ?? 1) * .5, f.by + view.up, o.vx, o.vz, dt);
-  const orbit = d.orbit.place(d.chaseRig(lookYaw, lookPitch, view.boom), view.boom, dt);
+  const yaw = lookYaw + view.turn, pitch = lookPitch - view.down, orbit = d.orbit.place(d.chaseRig(yaw, pitch, view.boom), view.boom, dt);
   const motion = motionOf(d, o.vx, o.vy, o.vz, identity, orbit ? orbit.back : view.boom, !obstruction && !breaching, d.mountCamera.safeY, d.mountCamera.wantedY);
   if (breaching) {
     motion.carryHeight = true;
@@ -212,7 +217,7 @@ function riding(d: Director, f: AppFrame): void {
       motion.waterCeiling = crossing + span;
     }
   }
-  d.view.placeVehicle(f.cam, world, px, pivot, pz, orbit ? orbit.yaw : lookYaw, orbit ? orbit.pitch + CHASE_TILT : lookPitch, lookYaw, Math.hypot(o.vx, o.vy, o.vz), dt, false,
+  d.view.placeVehicle(f.cam, world, px, pivot, pz, orbit ? orbit.yaw : yaw, orbit ? orbit.pitch + CHASE_TILT : pitch, lookYaw, Math.hypot(o.vx, o.vy, o.vz), dt, false,
     motion, obstruction);
 }
 

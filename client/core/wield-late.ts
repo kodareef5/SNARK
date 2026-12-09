@@ -30,6 +30,7 @@ import { ACT_COOL } from "../../shared/sim/weapon.ts";
 import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordStep } from "../../shared/sim/wield.ts";
 import { crescentFlown, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
 import type { AppFrame } from "./frame.ts";
+import type { Shake } from "./view/shake.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
@@ -194,6 +195,17 @@ function placed(p: Float64Array, at: number, place: Float64Array): void {
     p[o + 1] = place[1]! + size * p[o + 1]!;
     p[o + 2] = place[2]! + size * (c * z - s * x);
   }
+}
+
+/**
+ * Shakes the rider's view by `hard` without a pad feeling it again: the view's own code (view/wield-view.ts) feels the
+ * rider's block, parry, break, reel and throw from its body.
+ */
+function seen(shake: Shake | undefined, hard: number, nowMs: number): void {
+  if (!shake) return;
+  const felt = shake.felt;
+  shake.add(hard, nowMs);
+  shake.felt = felt;
 }
 
 /** A seed from a place and a time, for a burst's random numbers. */
@@ -536,7 +548,7 @@ export class WieldShow implements WieldHeard {
     const s = f.session, scene = f.scene, details = scene.details, effects = this.thrown(scene), look = arcLook(scene.assets.tier), seed = seedOf(x, z, f.sceneMs);
     const mine = guard === s.driving || by === s.driving, shake = scene.fx?.blasts.shake, far = Math.hypot(x - f.cam.x, y - f.cam.y, z - f.cam.z);
     const felt = (amount: number): void => {
-      if (mine) shake?.add(amount, f.nowMs);
+      if (mine) seen(shake, amount, f.nowMs);
       else if (far < SHAKES) shake?.add(amount * (1 - far / SHAKES) ** 2, f.nowMs);
     };
     this.stats.guards++;
@@ -563,7 +575,7 @@ export class WieldShow implements WieldHeard {
     } else if (what === GUARD_BLOCKED) {
       this.moments.push({ move: "block", x, y, z });
       if (this.arcs.on && effects[METAL]! >= 0) for (const way of [1, -1]) details.burst(effects[METAL]!, x, y, z, lx * way, ly * way + 0.2, lz * way, seed + way, 0.22, Math.max(2, Math.round(5 * look.sparks)), -1, Number.NaN, Infinity, 0.45, 0.7);
-      if (mine) shake?.add(BLOCK_SHAKE, f.nowMs);
+      if (mine) seen(shake, BLOCK_SHAKE, f.nowMs);
     } else if (what === GUARD_BROKEN) {
       this.moments.push({ move: "broken", x, y, z });
       if (this.arcs.on) {
@@ -785,7 +797,7 @@ export class WieldShow implements WieldHeard {
     if (swing.shown || (step !== RECOVER_THROWN && step !== RECOVER_REEL)) return;
     swing.shown = true;
     const scene = this.scene, p = swing.place;
-    if (swing.own) scene?.fx?.blasts.shake.add(step === RECOVER_THROWN ? THROWN_SHAKE : REEL_SHAKE, this.nowMs);
+    if (swing.own) seen(scene?.fx?.blasts.shake, step === RECOVER_THROWN ? THROWN_SHAKE : REEL_SHAKE, this.nowMs);
     if (!scene || !this.arcs.on) return;
     const effects = this.thrown(scene), look = arcLook(f.tier);
     if (effects[DUST]! >= 0 && look.dust > 0) scene.details.burst(effects[DUST]!, p[0]!, f.world.hf.heightAt(p[0]!, p[2]!) + 0.05, p[2]!, 0, 1, 0, seedOf(p[0]!, p[2]!, f.now), 4, look.dust);

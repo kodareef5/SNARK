@@ -1,0 +1,114 @@
+// The rider's view while its mount holds the greatsword, and what a pad feels of its blows (planning/workstreams/
+// greatsword.md, "Second pass: the rider's view, the panel and rumble"): further back and higher than the plain riding
+// view, eased in on a lift and out on a drop, and a rumble as the finisher bites the ground.
+
+import { expect, test } from "bun:test";
+import type { PadSample } from "../../client/core/gamepad.ts";
+import { WIELD_VIEW } from "../../client/core/view/wield-view.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
+import { BTN_PRIMARY, BTN_USE } from "../../shared/sim/character.ts";
+import { ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { POWER_STEP } from "../../shared/sim/wield.ts";
+import { lifted, swordPass } from "../fixtures/greatsword.ts";
+import { camp, pilot, screen, until } from "../kit/kit.ts";
+import type { Screen } from "../kit/screen.ts";
+
+/** Where the camera stands from the mount as it is drawn: metres from its feet, and up; and radians it looks down. */
+function framing(view: Screen): { far: number; up: number; down: number } {
+  const cam = view.app.cam, own = view.app.director.own;
+  return { far: Math.hypot(cam.x - own.x, cam.y - own.y, cam.z - own.z), up: cam.y - own.y, down: -cam.pitch };
+}
+
+/** The most a framing moved in one frame of `seen`, in metres, and its whole way from first to last. */
+function steps(seen: { far: number; up: number }[]): { most: number; way: number } {
+  let most = 0;
+  for (let k = 1; k < seen.length; k++) most = Math.max(most, Math.hypot(seen[k]!.far - seen[k - 1]!.far, seen[k]!.up - seen[k - 1]!.up));
+  return { most, way: Math.hypot(seen.at(-1)!.far - seen[0]!.far, seen.at(-1)!.up - seen[0]!.up) };
+}
+
+test("the view stands back, up and looks down as the sword is lifted, and comes back as it is dropped, never in a jump", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  let plain = { far: 0, up: 0, down: 0 };
+  const { rex } = lifted(h, ada, () => {
+    pilot(h, ada).pitch = -0.12;
+    h.run(600);
+    plain = framing(view);
+  });
+  // Each frame from the lift, which the use key's press has begun: where the camera stands, until the view has settled.
+  const seen: { far: number; up: number; down: number }[] = [];
+  h.run(1500, () => seen.push(framing(view)));
+  expect(ada.mountHold).toBe(HOLD_WIELD);
+  const wielding = seen.at(-1)!, lift = { most: steps(seen).most, way: steps([plain, wielding]).way };
+  expect(wielding.far).toBeGreaterThan(plain.far + 2);
+  expect(wielding.up).toBeGreaterThan(plain.up + 5);
+  expect(wielding.down).toBeGreaterThan(plain.down + 0.25);
+  // No frame takes more than a seventh of the way, so it eases rather than cuts.
+  expect(lift.most).toBeLessThan(lift.way / 7);
+  // The drop: back to the plain view, eased the same way.
+  pilot(h, ada).buttons |= BTN_USE;
+  seen.length = 0;
+  seen.push(wielding);
+  h.run(1500, () => seen.push(framing(view)));
+  pilot(h, ada).buttons &= ~BTN_USE;
+  expect(h.world.ents.hold[rex.e]).toBe(0);
+  const dropped = seen.at(-1)!, drop = steps(seen);
+  expect([dropped.far, dropped.up, dropped.down]).toEqual([expect.closeTo(plain.far, 0), expect.closeTo(plain.up, 0), expect.closeTo(plain.down, 1)]);
+  expect(drop.most).toBeLessThan(drop.way / 7);
+});
+
+test("getting off a mount that holds its sword eases the view to the survivor's own", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  lifted(h, ada);
+  h.run(1200);
+  const cam = view.app.cam, was = [cam.x, cam.y, cam.z], steps: number[] = [];
+  h.host.riding.dismount(h.client(ada)!);
+  h.run(1200, () => {
+    steps.push(Math.hypot(cam.x - was[0]!, cam.y - was[1]!, cam.z - was[2]!));
+    was[0] = cam.x; was[1] = cam.y; was[2] = cam.z;
+  });
+  expect(ada.driving).toBe(-1);
+  // Its longest step in a frame is a small part of the way it went.
+  const way = steps.reduce((a, b) => a + b, 0);
+  expect(way).toBeGreaterThan(5);
+  expect(Math.max(...steps)).toBeLessThan(way / 6);
+});
+
+/** A pad that keeps what its motors were asked for. */
+function rumblePad(asked: { strongMagnitude: number; weakMagnitude: number; duration: number }[]): PadSample {
+  return {
+    connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    vibrationActuator: { playEffect: (_type, params) => (asked.push(params), Promise.resolve()) },
+  };
+}
+
+test("the finisher swings the view round and back, and its bite rumbles a pad unless the view's shake is off", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada), asked: { strongMagnitude: number; weakMagnitude: number; duration: number }[] = [];
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  h.run(800);
+  const ents = h.world.ents, pad = rumblePad(asked);
+  for (const shake of [false, true]) {
+    view.app.ui.settings.viewShake = shake;
+    asked.length = 0;
+    // The primary held runs the string to its finisher.
+    pilot(h, ada).buttons |= BTN_PRIMARY;
+    expect(until(h, () => ents.act[rex.e] === ACT_SWING && (ents.creaturePower[rex.e]! & POWER_STEP) === 3, 8)).toBe(true);
+    pilot(h, ada).buttons &= ~BTN_PRIMARY;
+    // How far the camera looks off the rider's look, the most and at the end: the finisher's kick and shake add a little.
+    let most = 0;
+    const off = (): number => Math.abs(Math.atan2(Math.sin(view.app.cam.yaw - view.app.controls.yaw), Math.cos(view.app.cam.yaw - view.app.controls.yaw)));
+    h.run(3000, (now) => {
+      view.app.gamepads([pad], now);
+      most = Math.max(most, off());
+    });
+    expect(ents.act[rex.e]).toBe(ACT_NONE);
+    expect([most, off()]).toEqual([expect.closeTo(WIELD_VIEW.turn, 1), expect.closeTo(0, 2)]);
+    if (!shake) expect(asked).toEqual([]);
+    else expect(asked.reduce((a, b) => Math.max(a, b.strongMagnitude), 0)).toBeCloseTo(0.7, 2);
+  }
+});

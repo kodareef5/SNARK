@@ -332,6 +332,8 @@ test("sword play's state is in the first frame; its step and poses come later, a
   expect(files.includes("shared/anim/wielded.ts")).toBe(false);
   // Nor what a client shows, fades and sounds of a blow: all of it comes with the sword's late file.
   for (const file of ["client/core/wield-late.ts", "client/core/wield-cuts.ts", "client/core/render/sword-arcs.ts", "client/core/render/wield-fade.ts", "client/core/render/hit-stop.ts", "client/core/sound/wield.ts"]) expect(files.includes(file), file).toBe(false);
+  // Nor the panel, nor the rider's view and what a pad feels of the mount's moves: the director reaches the view by a slot.
+  for (const file of ["client/core/hud/sword.ts", "client/core/view/wield-view.ts"]) expect(files.includes(file), file).toBe(false);
   expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/wield-faults.ts"))).toBe(true);
 });
 

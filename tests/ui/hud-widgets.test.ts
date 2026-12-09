@@ -18,12 +18,14 @@ import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
 import { DASH_CODE, KEY_VEHICLE } from "../../client/core/dash-load.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
-import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_STEP } from "../../shared/sim/wield.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
-import { SPAN_KEYS, SWORD_JOIN, SWORD_PRESS, SWORD_SPAN, SWORD_TITLE, SWORD_WORD, swordRider } from "../fixtures/sword-hud.ts";
+import { DESKTOP, PHONE, SPAN_KEYS, SWORD_JOIN, SWORD_PRESS, SWORD_SPAN, SWORD_TITLE, SWORD_WORD, swordRider } from "../fixtures/sword-hud.ts";
+import { KEY_SWORD } from "../../client/core/hud/action.ts";
+import { REX_MOVES } from "../fixtures/sword-moves.ts";
 
 const pack = parsePack(corePackBytes());
 
@@ -246,4 +248,25 @@ test("a cut's bar marks the window a press chains in, and names a press in time,
   expect([early.ink === late.ink, early.ink === timed.ink]).toEqual([true, false]);
   // The window's two ends: its last moment is in time, and the moment before it opens is not.
   expect([press(shut - 0.5).word, press(open - 1.5).word]).toEqual(["In time", "Early"]);
+});
+
+test("the sword's panel marks the rules' ticks on a desktop and a phone, in the sky over the rider", () => {
+  const slice = REX_SWORD.sword_slice_1, sweep = REX_MOVES.sweep!, wound = sweep.wind.timing.frames + sweep.wound.timing.glints![0]!;
+  for (const screen of [DESKTOP, PHONE]) {
+    const r = swordRider();
+    r.tick(BTN_PRIMARY);
+    let f = r.draw(screen);
+    // The window a press chains in, a tick early as a press is seen a tick late, and the join: to a pixel, a sixth of a tick.
+    const [from, to] = r.span(f.find(SWORD_SPAN)!, slice.frames), join = r.span(f.find(SWORD_JOIN)!, slice.frames);
+    const off = [from - (slice.press[0] - 1), to - slice.press[1], (join[0] + join[1]) / 2 - slice.join!].map((d) => Math.abs(d) < 1 / 6);
+    expect(off).toEqual([true, true, true]);
+    // The glass stands over the crosshair, clear of the top row, and inside the screen.
+    const glass = f.find(KEY_SWORD)!;
+    expect([glass.y + glass.h < f.height / 2 - 60, glass.y > 100, glass.x >= 0, glass.x + glass.w <= f.width]).toEqual([true, true, true, true]);
+    // A wind-up's first glint is marked where it is.
+    while (r.b.act !== 0) r.tick();
+    r.tick(BTN_SECONDARY);
+    f = r.draw(screen);
+    expect(Math.abs(r.span(f.find(SWORD_SPAN)!, sweep.most)[0] - (wound - 1))).toBeLessThan(1 / 6);
+  }
 });

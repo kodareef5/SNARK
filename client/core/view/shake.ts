@@ -1,6 +1,6 @@
 // The shake a blast or the viewer's own launcher gives the view: a few knocks, each ringing down, summed. It turns the
 // view alone: the look the server is told does not move. Sight (client/core/sight.ts) reads it each frame, and the
-// settings can turn it off.
+// settings can turn it off. A pad's motors feel each knock (gamepad.ts), under the same setting.
 
 /** Knocks that ring at once. A new one past these takes the place of the faintest. */
 const KNOCKS = 4;
@@ -27,10 +27,22 @@ export class Shake {
   private readonly hard = new Float32Array(KNOCKS);
   private readonly turnOf = new Float32Array(KNOCKS);
   private knocks = 0;
+  /**
+   * What a pad's motors are asked for (gamepad.ts), which it reads and clears each frame: the hardest knock since, and
+   * a low hum held this frame, each 0 to 1. Every knock of the view is felt too.
+   */
+  felt = 0;
+  hum = 0;
+
+  /** A knock felt and not seen, `hard` from 0 to 1. */
+  feel(hard: number): void {
+    this.felt = Math.max(this.felt, Math.min(1, hard));
+  }
 
   /** A knock at `nowMs`, `hard` from 0 to 1. */
   add(hard: number, nowMs: number): void {
     if (!(hard > 0.01)) return;
+    this.feel(hard);
     let at = 0, least = Infinity;
     for (let k = 0; k < KNOCKS; k++) {
       const left = this.left(k, nowMs);
