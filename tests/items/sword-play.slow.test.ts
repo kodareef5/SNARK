@@ -173,11 +173,12 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   p.buttons |= BTN_SECONDARY;
   // The press is kept in the cut's word. That changes no pose, so no fade begins while the rider's own Rex still cuts.
   let cutTicks = 0, cutting = begun;
-  expect(until(h, () => {
+  const spun = (): boolean => {
     if (ada.own.act === ACT_SWING) cutting = show.fade.begun;
     if (ents.act[e] === ACT_SWING) cutTicks = ents.actTicks[e]!;
     return ents.act[e] === ACT_RELOAD;
-  }, 2)).toBe(true);
+  };
+  expect(until(h, spun, 2)).toBe(true);
   p.buttons &= ~BTN_SECONDARY;
   most = mostStep(h, view, FADE_TICKS + 3);
   to = tipDrawn(h, view);
