@@ -11,11 +11,16 @@ export interface EntrySurvivor {
   z?: number;
   look: number[] | null;
 }
-export interface Remembered extends EntrySurvivor {
+/** A survivor with the map it is on: `world` is the map's address. */
+export interface Placed extends EntrySurvivor {
   world: string;
   server: string;
   map: string;
+}
+export interface Remembered extends Placed {
   played: number;
+  /** The tag of the account the survivor belongs to; "" or missing for one held by browser keys. */
+  account?: string;
 }
 export interface Launch {
   intent: "create" | "resume";
