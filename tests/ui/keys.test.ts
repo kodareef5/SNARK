@@ -408,9 +408,9 @@ test("a wielder's keys: Space cuts, Q is its second attack, R tosses and C held 
 });
 
 test("the prompt lists only the moves a wielder has, and names its old second attack", () => {
-  const rex = coreRegistry().index.get("core:rex")!, plain = coreRegistry().wield[rex]!, all = movesRegistry().wield[rex]!, m = all.actions.wield!;
-  // A string and no more, as a first stage ships it: the wield's own second attack stays.
-  const slices: WieldFacet = { ...all, actions: { ...all.actions, secondary: plain.actions.secondary!, wield: { rest: m.rest, string: m.string, recover: m.recover } } };
+  // The game's Rex has a string and no more, so its wield's own second attack stays. One with no moves has two plain attacks.
+  const rex = coreRegistry().index.get("core:rex")!, slices = coreRegistry().wield[rex]!, plain = movesRegistry(null).wield[rex]!, all = movesRegistry().wield[rex]!;
+  expect([slices.actions.wield!.string.length, slices.actions.wield!.sweep, plain.actions.wield]).toEqual([3, undefined, undefined]);
   const parts = (wield: WieldFacet, pulse: boolean, device: number): string[] => {
     const words = wieldWords(wield, "greatsword", pulse, device);
     // No line is wider than the prompt's.
@@ -418,8 +418,8 @@ test("the prompt lists only the moves a wielder has, and names its old second at
     return words.split(/\n| {3}/);
   };
   expect(parts(slices, false, 0)).toEqual(["LMB slice", "RMB spin", "E drop the greatsword"]);
-  expect(parts(plain, false, 0)).toEqual(["LMB chop", "RMB spin", "E drop the greatsword"]);
-  expect(parts(plain, true, 1)).toEqual(["RT chop", "LT spin", "RB plasma pulse", "Y drop the greatsword"]);
+  expect(parts(plain, false, 0)).toEqual(["LMB slice", "RMB spin", "E drop the greatsword"]);
+  expect(parts(plain, true, 1)).toEqual(["RT slice", "LT spin", "RB plasma pulse", "Y drop the greatsword"]);
   expect(parts(all, true, 0)).toEqual(["LMB slice", "hold RMB sweep", "R toss", "hold C guard", "G plasma pulse", "E drop the greatsword"]);
   expect(parts(all, true, 2)).toEqual(["E drop the greatsword"]);
 });

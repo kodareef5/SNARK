@@ -785,6 +785,11 @@ export class Characters {
   voice: ((id: number, own: boolean, tick: number) => number) | null = null;
   /** Ticks creature `id`'s drawn clock is held behind `tick` by a blow's hit stop (hit-stop.ts); null before that code comes. */
   holdBack: ((id: number, tick: number) => number) | null = null;
+  /**
+   * Blends the pose of creature `id`, of a kind that wields, through a jump in what it does, and says whether it is in
+   * such a blend, when it is posed every frame (wield-fade.ts); null before that code comes.
+   */
+  fade: { pose(id: number, anim: CreatureAnim, st: AnimState, tick: number, pose: Pose, gait: Gait, yaw: number, dragging: boolean): void; active(id: number): boolean } | null = null;
   /** Each body's gait, by its id, so its legs go by the ground it covers (shared/anim/gait.ts). */
   private readonly gaits = new Map<number, Stride>();
   private frame = 0;
@@ -1256,7 +1261,8 @@ export class Characters {
     g.kind = kind;
     const over = this.override !== null && this.override.id === id ? this.override : null;
     // One with its mouth full is posed every frame: what it holds is drawn from its jaws, and is long.
-    const everyFrame = always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0);
+    const fade = c.anim.wield ? this.fade : null;
+    const everyFrame = always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0) || !!fade?.active(id);
     if (over) {
       if (this.due(g, form, id, distance, unseen, 0, true)) {
         sampleClip(over.clip, over.frame, rig.a);
@@ -1265,8 +1271,11 @@ export class Characters {
         g.drag = 0;
       }
     } else if (this.due(g, form, id, distance, unseen, aloft ? 0 : Math.max(g.speed, turning(g) / size), everyFrame)) {
-      const springs = this.springs;
-      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, springs.active(id) ? (pose) => springs.apply(id, rig, pose, solved) : null, drag);
+      const springs = this.springs, sprung = springs.active(id);
+      poseCreatureOn(c.anim, st, tick, this.groundWorld, worldX, worldY, worldZ, yaw, size, g, solved, sprung || fade ? (pose) => {
+        fade?.pose(id, c.anim, st, tick, pose, g, yaw, drag !== 0);
+        if (sprung) springs.apply(id, rig, pose, solved);
+      } : null, drag);
       g.drag = drag;
       const legs = g.planted ? plantLegs(rig, rig.planted) : null;
       if (legs && g.planted!.fit(legs, rig, rig.a, solved, 0, 0)) solve(rig, rig.a, solved);

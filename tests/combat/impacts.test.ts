@@ -90,7 +90,7 @@ test("a creature's blow is told by the way it went, and the blow that kills is t
     const ents = h.world.ents, a = h.client(ada)!.ent, combat = h.host.combat, records = h.host.records;
     ents.setPosition(a, 100, 0, 100);
     h.world.history.discontinuity(a);
-    const rex = records.byPid.get(ents.pid[h.host.spawnCreature("core:rex", 100, 90, 1)]!)!, chop = h.reg.wield[rex.kind]!.def.primary;
+    const rex = records.byPid.get(ents.pid[h.host.spawnCreature("core:rex", 100, 90, 1)]!)!, blow = h.reg.wield[rex.kind]!.actions.primary!;
     const e = h.host.spawnCreature("core:trike", 100, 110, 1);
     h.run(600);
     // A ray cast to the east first: what it leaves must not be taken for the blow's way.
@@ -100,10 +100,10 @@ test("a creature's blow is told by the way it went, and the blow that kills is t
       ada.impacts.length = 0;
       const x = ents.x[e]!, z = ents.z[e]!, met = combat.creatureTest(e, [x, 1.3, z - 4], [x, 1.3, z - 1], 0.5);
       expect(met).not.toBeNull();
-      combat.creatureContact(rex, e, chop, undefined, [x, 1.3, z - 1], met!.zone, 1, false, damage);
+      combat.creatureContact(rex, e, blow, undefined, [x, 1.3, z - 1], met!.zone, 1, false, damage);
       h.run(200);
     };
-    sweep(chop.damage);
+    sweep(blow.damage);
     expect(ada.impacts.filter((im) => im.id === e).map((im) => [im.dz > 0.9, im.kind, im.x !== undefined])).toEqual([[true, IMPACT_MELEE, true]]);
     sweep(1e9);
     expect(combat.last.killed).toBe(true);

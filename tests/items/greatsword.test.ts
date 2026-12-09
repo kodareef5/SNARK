@@ -13,6 +13,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, MF_NO_SPRINT } from "../../shared/
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { POWER_STEP } from "../../shared/sim/wield.ts";
 import { dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt, mouthIn } from "../../shared/sim/heavy.ts";
 import { fitsSlot } from "../../shared/sim/items.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
@@ -275,7 +276,7 @@ test("a dodo cannot drag it, and a ridden trike can until its rider gets off", (
   expect(until(h, () => h.host.heavy.fallingCount === 0, 10)).toBe(true);
 });
 
-test("a ridden Rex lifts it crosswise in its jaws with E, chops with it, and E drops it", () => {
+test("a ridden Rex lifts it crosswise in its jaws with E, cuts with it, and E drops it", () => {
   const { h, ada } = camp();
   const ents = h.world.ents;
   const { rex, sword } = lifted(h, ada);
@@ -292,7 +293,7 @@ test("a ridden Rex lifts it crosswise in its jaws with E, chops with it, and E d
   expect(Math.abs(out.y - grip.y)).toBeLessThan(0.3);
   // It does not slow the Rex as a drag does.
   expect(ents.mflags[rex.e]! & MF_NO_SPRINT).toBe(0);
-  // LMB chops, and E lets it fall.
+  // LMB cuts, and E lets it fall.
   press(h, ada, BTN_PRIMARY);
   expect(ents.act[rex.e]).toBe(ACT_SWING);
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 5)).toBe(true);
@@ -355,21 +356,24 @@ test("the Rex keeps it when its rider gets off, and drops it as it dies", () => 
   lying(h);
 });
 
-test("a chop lands in front, a spin all round, and neither on the rider", () => {
+test("the string lands in front, a spin all round, and neither on the rider", () => {
   const { h, ada } = camp();
   const ents = h.world.ents;
   const { rex } = lifted(h, ada);
   const at = pos(h, rex.e);
-  // Four survivors round the Rex: ahead where the chop comes down, and to each side and behind, in the spin's reach.
-  const round = { ahead: [0, 8], left: [8.5, 0], right: [-8.5, 0], behind: [0, -8.5] } as const;
+  // Four survivors round the Rex: ahead where the cuts cross and the last comes down, and to each side and behind, in the spin's reach.
+  const round = { ahead: [-3.4, 8], left: [8.5, 0], right: [-8.5, 0], behind: [0, -8.5] } as const;
   const bodies = new Map([...Object.entries(round).map(([name, [dx, dz]]) => [name, record(h, survivor(h, name, { at: { x: at.x + dx, z: at.z + dz } }))] as const), ["rider", record(h, ada)] as const]);
   h.run(500);
   // Who has been struck since `was` was taken: hurt, or dead.
   const health = (): Map<string, number> => new Map([...bodies].map(([name, rec]) => [name, rec.dead ? 0 : rec.vitals!.value[0]!]));
   const struck = (was: Map<string, number>): string[] => [...health()].filter(([name, hp]) => hp < was.get(name)!).map(([name]) => name).sort();
   let was = health();
-  press(h, ada, BTN_PRIMARY);
-  expect(ents.act[rex.e]).toBe(ACT_SWING);
+  // The button held runs the string through: each cut starts as the one before it ends.
+  const p = pilot(h, ada), cuts = h.reg.wield[rex.rec.kind]!.actions.wield!.string.length;
+  p.buttons |= BTN_PRIMARY;
+  expect(until(h, () => ents.act[rex.e] === ACT_SWING && (ents.creaturePower[rex.e]! & POWER_STEP) === cuts, 5)).toBe(true);
+  p.buttons &= ~BTN_PRIMARY;
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 5)).toBe(true);
   expect(struck(was)).toEqual(["ahead"]);
   was = health();
@@ -377,7 +381,7 @@ test("a chop lands in front, a spin all round, and neither on the rider", () => 
   expect(ents.act[rex.e]).toBe(ACT_RELOAD);
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 5)).toBe(true);
   expect(struck(was).filter((name) => name !== "ahead")).toEqual(["behind", "left", "right"]);
-  // The spin waits on its cooldown; the chop does not.
+  // The spin waits on its cooldown.
   press(h, ada, BTN_SECONDARY);
   expect(ents.act[rex.e]).toBe(ACT_NONE);
 });
@@ -438,7 +442,7 @@ test("a client names the Rex's sword keys, and draws the sword in its jaws", asy
   });
   expect(h.world.ents.hold[rex.e]).toBe(HOLD_WIELD);
   h.run(300);
-  expect(view.app.hud.prompt).toBe("LMB chop   RMB spin   E drop the greatsword");
+  expect(view.app.hud.prompt).toBe("LMB slice   RMB spin   E drop the greatsword");
   const pass = view.app.scene!.heavyPass as HeavyPass;
   expect([pass.drawn, pass.lifted]).toEqual([1, 1]);
   press(h, ada, BTN_USE);

@@ -19,7 +19,7 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { MODE_FLYER } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
-import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_RELOAD } from "../../shared/sim/weapon.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
 import { fromArt, test } from "../fixtures/needs-art.ts";
@@ -164,10 +164,11 @@ function rexSword() {
 /** The point `d` metres along a held sword. */
 const on = (m: Float64Array, d: number): number[] => [m[0]! + m[9]! * d, m[1]! + m[10]! * d, m[2]! + m[11]! * d];
 
-test("the Rex's sword clips last as their attacks do and keep the sword off its rider", () => {
+test("the Rex's spin lasts as its attack does and keeps the sword off its rider", () => {
   const { rig, wield, facet, at } = rexSword();
   expect(rig.clips.get(wield.def.hold!.clip)).toBeDefined();
-  for (const [act, attack] of [[ACT_SWING, wield.def.primary], [ACT_RELOAD, wield.def.secondary]] as const) {
+  // The string's cuts are in the sword play tests below (riderGap).
+  for (const [act, attack] of [[ACT_RELOAD, wield.def.secondary]] as const) {
     const clip = rig.clips.get(attack.clip)!;
     expect(clip.frames).toBe(attack.ticks);
     expect(attack.ticks).toBeLessThan(250);
@@ -186,14 +187,9 @@ test("the Rex's sword clips last as their attacks do and keep the sword off its 
   }
 });
 
-test("the Rex's chop lands from overhead in front, and its spin sweeps all round", () => {
-  const { wield, facet, at } = rexSword();
-  const chop = wield.def.primary, spin = wield.def.secondary, tip = facet.blade!.to;
-  // The chop lands from the top of its rear and is through as the tip meets the ground in front.
-  expect(on(at(ACT_SWING, chop.lands).m, tip)[1]).toBeGreaterThan(10);
-  const slam = on(at(ACT_SWING, chop.through).m, tip);
-  expect(slam[1]).toBeLessThan(1);
-  expect(slam[2]).toBeGreaterThan(8);
+test("the Rex's spin sweeps all round", () => {
+  const { wield, at } = rexSword();
+  const spin = wield.def.secondary;
   // The spin's blade turns a whole round about the Rex while it lands.
   let turned = 0, last = NaN;
   for (let t = spin.lands; t <= spin.through; t++) {
