@@ -7,7 +7,7 @@ whole, so "Morning!" heard as "Warning! Ahh!" is 0, not the near match its lette
 opens with a short mumble and a pause before the line, so of the cuts pick.spoken_span offers, the tightest that is
 still heard saying what the whole take says is the take's "span", and pick.py cuts there.
 
-    tools/sound/.venv/bin/python -W ignore tools/sound/transcribe.py <brief.json> [--prefix voice-pt] [--cuda]
+    tools/sound/.venv/bin/python -W ignore tools/sound/transcribe.py <brief.json> [--prefix voxcpm-pt ...] [--cuda]
 
 On the CPU by default (about 15 s a take, as each take may be heard up to three times); --cuda is far quicker, and
 takes the render lock (/tmp/snark-render.lock) as every GPU job does, so run it under `flock` as generate.py runs its
@@ -25,6 +25,8 @@ from pathlib import Path
 import generate  # noqa: E402
 import pick  # noqa: E402
 
+# The models that speak a line: their takes are heard.
+SPOKEN = ("voice", "voxcpm", "qwentts", "qwenclone")
 WHISPER = {"repo": "openai/whisper-large-v3-turbo", "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9", "licence": "MIT"}
 
 
@@ -42,7 +44,7 @@ def match(want, heard):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("brief")
-    ap.add_argument("--prefix", default="voice-pt")
+    ap.add_argument("--prefix", action="append", help="the takes' model prefix; every spoken model's by default")
     ap.add_argument("--cuda", action="store_true")
     a = ap.parse_args()
     if not a.cuda:
@@ -67,13 +69,16 @@ def main():
     asr = pipeline("automatic-speech-recognition", model=path, device="cuda" if a.cuda else "cpu",
                    torch_dtype=torch.float16 if a.cuda else torch.float32)
     t0, n = time.time(), 0
+    prefixes = a.prefix or [f"{m}-pt" for m in SPOKEN]
 
     def hear(x):
         return asr({"raw": np.ascontiguousarray(x), "sampling_rate": 16000}, generate_kwargs={"language": "en", "task": "transcribe"})["text"].strip()
 
     for slot, spec in brief["slots"].items():
-        texts = {f"{a.prefix}-{p['seed'] + i}": p.get("text", "") for p in spec["prompts"] for i in range(p.get(f"takes_{a.prefix}", p.get("takes", 1)))}
-        for wav in sorted((work / "takes" / slot).glob(f"{a.prefix}-*.wav")):
+        # A take is named <model>-pt-<seed, four digits> (generate.py), and says its prompt's text for that model.
+        texts = {f"{pre}-{p['seed'] + i:04d}": p.get(f"text_{pre[:-3]}", p.get("text", ""))
+                 for pre in prefixes for p in spec["prompts"] for i in range(p.get(f"takes_{pre[:-3]}", p.get("takes", 1)))}
+        for wav in sorted(w for pre in prefixes for w in (work / "takes" / slot).glob(f"{pre}-*.wav")):
             take = wav.stem
             if "span" in heard.get(slot, {}).get(take, {}):
                 continue

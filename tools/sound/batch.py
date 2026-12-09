@@ -27,6 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402
+import transcribe  # noqa: E402
 import models  # noqa: E402
 
 PY = str(HERE / ".venv" / "bin" / "python")
@@ -85,7 +86,7 @@ def finish(item, log, accept=True):
     brief = generate.load_brief(item["brief"])
     work = generate.work_dir(brief)
     steps = [[PY, "-W", "ignore", str(HERE / "review.py"), item["brief"], "--out", str(work / "review"), *slots_args(item)]]
-    if "voice" in item["models"] and any(s.get("words") or s.get("trim") for s in brief["slots"].values()):
+    if set(item["models"]) & set(transcribe.SPOKEN) and any(s.get("words") or s.get("trim") for s in brief["slots"].values()):
         steps.append(LOCK + [PY, "-W", "ignore", str(HERE / "transcribe.py"), item["brief"], "--cuda"])
     steps.append([PY, "-W", "ignore", str(HERE / "judge.py"), item["brief"], *slots_args(item)])
     picks = work / f"picks-{item['id']}.json"
