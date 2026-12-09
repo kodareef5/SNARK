@@ -327,3 +327,18 @@ th { color: var(--dim); font-weight: 650; font-size: .78rem }
 .events-page .meter { width: 90px; display: inline-flex; vertical-align: 1px }
 .events-page .mapgrid { grid-template-columns: minmax(0,880px) minmax(260px,1fr) }
 @media (max-width: 1300px) { .events-page .mapgrid { grid-template-columns: 1fr } }
+.discord-page .discord-feeds { display: grid; gap: 12px }
+.discord-page .discord-feed { border: 1px solid var(--edge); border-radius: 5px; padding: 12px; overflow-wrap: anywhere }
+.discord-page .discord-feed h3 { margin-bottom: 4px }
+.discord-page .discord-feed p { margin: 0 0 4px; font-size: .88rem }
+.discord-page .discord-feed .bar { margin-top: 8px }
+.discord-page form { display: grid; gap: 12px }
+.discord-page .discord-field { display: grid; gap: 4px }
+.discord-page .discord-ticks { border: 1px solid var(--edge); border-radius: 5px; padding: 8px 12px; margin: 0; min-width: 0 }
+.discord-page .discord-ticks > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 4px 12px }
+.discord-page .discord-tick { display: flex; align-items: flex-start; gap: 7px; font-size: .9rem }
+.discord-page .discord-tick input { margin-top: .25em; flex: none }
+.discord-page .discord-help { margin-top: 14px; font-size: .9rem }
+.discord-page .discord-help summary { cursor: pointer; color: var(--ice) }
+.discord-page code { overflow-wrap: anywhere }
+.discord-page .discord-signin { margin: 10px 0 0; padding: 10px; background: #eef3f8; border-radius: 5px; font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere }

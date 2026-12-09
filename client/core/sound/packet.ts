@@ -42,6 +42,8 @@ export class SoundPacket {
   readonly moves: number[] = [];
   /** Voices to stop, each faded out over a few milliseconds. */
   readonly stops: number[] = [];
+  /** Playing voices whose rate changes, two numbers each: the voice and the rate it glides to. */
+  readonly bends: number[] = [];
   /** The ear's facing and its up, unit vectors in the world's axes. Its right is facing cross up. */
   readonly ear = [0, 0, 1, 0, 1, 0];
   /** Gain over everything. A device starts silent, and so does this, so the first volumes rise from silence. */
@@ -88,6 +90,7 @@ export class SoundPacket {
     this.starts.length = 0;
     this.moves.length = 0;
     this.stops.length = 0;
+    this.bends.length = 0;
   }
 }
 

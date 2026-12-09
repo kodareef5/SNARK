@@ -320,14 +320,17 @@ export function mouthToward(m: Float64Array, either: boolean, size: number, x: n
 
 /** The distance nearestDrag found. */
 export const nearest = { far: Infinity };
+/** Metres farther than the nearest point a point preferred may be and still be taken (nearestDrag). */
+export const PREFER_MARGIN = 0.3;
 
 /**
  * Of `points` (HeavyFacet.hand or .mouth), the one nearest (hx, hy, hz) on one whose grip's centre is at (x, y, z), its
- * frame in `frame` (heavyFrame): across the ground alone with `flat`, as a mouth stoops to it. Its index, and its
- * distance in `nearest.far`.
+ * frame in `frame` (heavyFrame): across the ground alone with `flat`, as a mouth stoops to it. Point `prefer` is taken
+ * while it is within `within` metres and no more than PREFER_MARGIN farther than the nearest: a wielder lifts by the
+ * grip, though one let go may lie with its handle's end a little nearer. Its index, and its distance in `nearest.far`.
  */
-export function nearestDrag(points: HeavyFacet["hand"], frame: Float64Array, x: number, y: number, z: number, hx: number, hy: number, hz: number, flat: boolean): number {
-  let best = -1;
+export function nearestDrag(points: HeavyFacet["hand"], frame: Float64Array, x: number, y: number, z: number, hx: number, hy: number, hz: number, flat: boolean, prefer = -1, within = 0): number {
+  let best = -1, kept = Infinity;
   nearest.far = Infinity;
   for (let k = 0; k < points.length; k++) {
     const p = points[k]!;
@@ -335,12 +338,15 @@ export function nearestDrag(points: HeavyFacet["hand"], frame: Float64Array, x: 
     const dy = flat ? 0 : y + frame[1]! * p[0] + frame[4]! * p[1] + frame[7]! * p[2] - hy;
     const dz = z + frame[2]! * p[0] + frame[5]! * p[1] + frame[8]! * p[2] - hz;
     const far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (k === prefer) kept = far;
     if (far < nearest.far) {
       nearest.far = far;
       best = k;
     }
   }
-  return best;
+  if (kept > within || kept - nearest.far > PREFER_MARGIN) return best;
+  nearest.far = kept;
+  return prefer;
 }
 
 /** Where a creature holds a lifted item (heldLocal): its socket, and the item's +X, +Y and +Z in the socket bone's frame. */

@@ -1,5 +1,5 @@
-// Discord as this server's calls see it: an application, its bot, one Discord server with roles and members, and the
-// codes a sign-in comes back with. A test changes its fields and hands `fetch` to a host.
+// Discord as this server's calls see it: an application, its bot, one Discord server with roles, members and channels,
+// and the codes a sign-in comes back with. A test changes its fields and hands `fetch` to a host.
 
 import type { Fetch } from "../../server/signin/discord-api.ts";
 import type { Host } from "../../server/host.ts";
@@ -7,17 +7,49 @@ import { Harness } from "./net.ts";
 
 const json = (body: unknown, status = 200): Response => Response.json(body, { status });
 
+/** A channel's overwrite: type 0 for a role, 1 for a member. Permissions are decimal strings, as Discord sends them. */
+export interface Overwrite {
+  id: string;
+  type: 0 | 1;
+  allow: string;
+  deny: string;
+}
+
+export interface FakeChannel {
+  name: string;
+  /** The Discord server it is in. Absent is the fake's own server. */
+  guild?: string;
+  /** The bot cannot see it: Discord answers 403 with code 50001. */
+  hidden?: boolean;
+  overwrites: Overwrite[];
+}
+
+/** Permission bits as Discord numbers them. */
+export const ADMINISTRATOR = 1n << 3n;
+export const VIEW_CHANNEL = 1n << 10n;
+
 export class FakeDiscord {
   readonly clientId = "1100000000000000001";
   readonly secret = "app-secret";
   readonly botToken = "bot-token";
   readonly guildId = "2200000000000000002";
   guildName = "Reef Club";
-  roles = [{ id: this.guildId, name: "@everyone" }, { id: "3300000000000000003", name: "Survivor" }, { id: "3300000000000000004", name: "Helper" }];
+  /** The server's roles. `@everyone` has the guild's id; the default lets it see channels and post in them. */
+  roles = [
+    { id: this.guildId, name: "@everyone", permissions: String(VIEW_CHANNEL | (1n << 11n) | (1n << 6n)) },
+    { id: "3300000000000000003", name: "Survivor", permissions: "0" },
+    { id: "3300000000000000004", name: "Helper", permissions: "0" },
+  ];
+  /** The account that owns the server. */
+  ownerId = "4400000000000000099";
+  /** The server's channels by id. */
+  readonly channels = new Map<string, FakeChannel>();
   /** Sign-in codes, each good once, and who they are for. */
   readonly codes = new Map<string, { id: string; username: string; global_name: string | null }>();
   /** Members of the server by id, with the roles they hold. One absent is not a member. */
   readonly members = new Map<string, string[]>();
+  /** Members who have not passed the server's rules screen. */
+  readonly pending = new Set<string>();
   /** Every call fails as an unreachable Discord does. */
   down = false;
   waitForMember?: Promise<void>;
@@ -59,13 +91,20 @@ export class FakeDiscord {
     }
     if (auth !== `Bot ${this.botToken}`) return json({ message: "401: Unauthorized", code: 0 }, 401);
     if (u.pathname === "/api/v10/oauth2/applications/@me") return json({ id: this.clientId, name: "Reef Gate" });
+    const channel = /^\/api\/v10\/channels\/(\d+)$/.exec(u.pathname);
+    if (channel) {
+      const c = this.channels.get(channel[1]!);
+      if (!c) return json({ message: "Unknown Channel", code: 10003 }, 404);
+      if (c.hidden) return json({ message: "Missing Access", code: 50001 }, 403);
+      return json({ id: channel[1], type: 0, guild_id: c.guild ?? this.guildId, name: c.name, permission_overwrites: c.overwrites });
+    }
     const at = /^\/api\/v10\/guilds\/(\d+)(?:\/members\/(\d+))?$/.exec(u.pathname);
     if (!at) return json({ message: "404: Not Found", code: 0 }, 404);
     if (at[1] !== this.guildId) return json({ message: "Unknown Guild", code: 10004 }, 404);
-    if (at[2] === undefined) return json({ id: this.guildId, name: this.guildName, roles: this.roles });
+    if (at[2] === undefined) return json({ id: this.guildId, name: this.guildName, owner_id: this.ownerId, roles: this.roles });
     await this.waitForMember;
     const roles = this.members.get(at[2]);
-    return roles ? json({ roles, user: { id: at[2] } }) : json({ message: "Unknown Member", code: 10007 }, 404);
+    return roles ? json({ roles, user: { id: at[2] }, pending: this.pending.has(at[2]) }) : json({ message: "Unknown Member", code: 10007 }, 404);
   };
 }
 

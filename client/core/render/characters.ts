@@ -1311,8 +1311,9 @@ export class Characters {
    * its `id`; and every frame `always`. One `unseen`, posed for its shadow alone, is posed half as often.
    */
   private due(g: Stride, form: number, id: number, distance: number, unseen: boolean, speed: number, always = false): boolean {
+    // Once a frame at most: a body is asked for its seat's sake and for its own.
+    if (g.form === form && g.posedAt === this.frame) return false;
     if (!always && g.form === form && this.frame - g.posedAt < POSE_EVERY) {
-      if (g.posedAt === this.frame) return false;
       // A metre's pixels there.
       const pixels = this.assets.scale / (distance > 1 ? distance : 1);
       let every = (2 * FULL_RATE_PIXELS) / pixels;

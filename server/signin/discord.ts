@@ -1,12 +1,13 @@
 // Signing in with Discord. A browser is sent to Discord with a state this server made for its key, comes back with a code,
 // and finishes with the same key: only then is the key signed in as that Discord account. Whether the account may join (in
-// the host's Discord server, holding one of its roles) is asked of Discord with the bot's token, at sign-in and at each join.
+// the host's Discord server, holding one of its roles, able to see its channel) is asked of Discord with the bot's token, at
+// sign-in, at each join, and again for each survivor online every DiscordRecheckMinutes.
 
 import { randomBytes } from "node:crypto";
 import { KEY_BYTES } from "../../shared/net/protocol.ts";
 import { hashKey } from "../records.ts";
 import { entryReply, readEntryJson } from "../survivor-access.ts";
-import { AUTHORIZE_URL, DiscordFault, ISSUER, snowflake, type DiscordApi, type DiscordUser } from "./discord-api.ts";
+import { AUTHORIZE_URL, DiscordFault, ISSUER, seesChannel, snowflake, type DiscordApi, type DiscordChannel, type DiscordGuild, type DiscordUser } from "./discord-api.ts";
 import type { SignInCall, SignInMethod } from "./method.ts";
 import type { Link, SignInStore, Verdict } from "./store.ts";
 
@@ -19,6 +20,12 @@ const STATES_MOST = 2048;
 /** An answer from Discord is taken as still true for this long. */
 const FRESH_MS = 10_000;
 const ASKS_A_MINUTE = 30;
+/** The server's roles and the channel's overwrites are taken as still true for this long. */
+const PLACE_MS = 60_000;
+/** The report lists at most this many redirects that sign-ins used. */
+const REDIRECTS_MOST = 8;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** The most DiscordSignInDays may be. */
 const DAYS_MOST = 365;
@@ -26,6 +33,8 @@ const DAYS_MOST = 365;
 export const SIGN_IN = "Sign in with Discord to join this server.";
 export const NOT_MEMBER = "Your Discord account is not in this server's Discord.";
 export const NO_ROLE = "Your Discord account does not have the role this server asks for.";
+export const PENDING = "Finish the rules screen in this server's Discord, then try again.";
+export const NO_CHANNEL = "Your Discord account cannot see the channel this server asks for.";
 export const NOT_SET_UP = "Discord sign-in is not set up on this server yet.";
 export const UNREACHABLE = "Discord could not be reached. Try again in a moment.";
 
@@ -37,8 +46,14 @@ export interface DiscordConfig {
   readonly guild: string;
   /** Any one of these roles is enough. None asks only for membership. */
   readonly roles: readonly string[];
+  /** A channel the member must be able to see, or "". */
+  readonly channel: string;
   /** Days a browser stays signed in. */
   readonly days: number;
+  /** Minutes between checks of each survivor online. 0 checks only at sign-in and join. */
+  readonly recheckMinutes: number;
+  /** Hours an answer that let an account in still stands while Discord cannot be reached. */
+  readonly outageHours: number;
 }
 
 export interface DiscordContext {
@@ -68,6 +83,17 @@ interface Pending {
   why: string;
 }
 
+/** A verdict, and whether Discord gave it: false where Discord could not answer and an old verdict or a fault stands in. */
+interface Answer extends Verdict {
+  readonly heard: boolean;
+}
+
+/** The server's roles and the channel's overwrites, as Discord last gave them. */
+interface Place {
+  readonly guild: DiscordGuild;
+  readonly channel: DiscordChannel;
+}
+
 const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 const keyOf = (s: unknown): Uint8Array | null => (typeof s === "string" && new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`, "i").test(s) ? Uint8Array.from(Buffer.from(s, "hex")) : null);
 
@@ -76,9 +102,18 @@ export class DiscordSignIn implements SignInMethod {
   private readonly ctx: DiscordContext;
   private readonly now: () => number;
   private readonly pending = new Map<string, Pending>();
-  private readonly asking = new Map<string, Promise<Verdict>>();
+  private readonly asking = new Map<string, Promise<Answer>>();
   private readonly asks = new Map<string, { until: number; n: number }>();
   private complained = 0;
+  private placed: { key: string; at: number; ask: Promise<Place> } | null = null;
+  /** When the sweep last asked about each account online. */
+  private readonly swept = new Map<string, number>();
+  private sweepAt = 0;
+  private sweepPeriod = 0;
+  /** Accounts the sweep heard Discord refuse, to put out at its next call. */
+  private readonly refused = new Set<string>();
+  /** Redirects sent to Discord since the start, the newest last. */
+  private readonly used = new Set<string>();
 
   constructor(ctx: DiscordContext) {
     this.ctx = ctx;
@@ -94,6 +129,8 @@ export class DiscordSignIn implements SignInMethod {
     if (c.guild !== "" && c.botToken === "") return "DiscordBotToken is not set, and DiscordGuild needs it";
     if (c.roles.some((role) => !snowflake(role))) return "DiscordRoles must list Discord role ids";
     if (c.guild === "" && c.roles.length > 0) return "DiscordRoles needs DiscordGuild, the Discord server the roles are in";
+    if (c.channel !== "" && !snowflake(c.channel)) return "DiscordChannel is not a Discord channel's id";
+    if (c.guild === "" && c.channel !== "") return "DiscordChannel needs DiscordGuild, the Discord server the channel is in";
     return "";
   }
 
@@ -130,18 +167,19 @@ export class DiscordSignIn implements SignInMethod {
     this.ctx.say(`discord: ${e.message}${e.setup ? ": nobody new can be checked until it is mended" : ""}`);
   }
 
+  /** The verdicts a world keeps are for one policy. A server without a channel keeps the key it had before channels. */
   private policy(c: DiscordConfig): string {
-    return JSON.stringify([c.guild, ...c.roles]);
+    return JSON.stringify(c.channel === "" ? [c.guild, ...c.roles] : [c.guild, ...c.roles, `channel:${c.channel}`]);
   }
 
-  /** May `subject` join this world? Asked of Discord unless it answered a moment ago. Where it cannot answer, its last answer stands. */
-  private check(subject: string, c = this.ctx.config()): Verdict | Promise<Verdict> {
+  /** May `subject` join this world? Asked of Discord unless it answered a moment ago. */
+  private check(subject: string, c = this.ctx.config()): Answer | Promise<Answer> {
     const at = this.now();
-    if (c.guild === "") return { ok: true, why: "", at };
+    if (c.guild === "") return { ok: true, why: "", at, heard: true };
     const policy = this.policy(c);
     const key = policy + subject;
     const last = this.ctx.store.verdict(this.ctx.world, policy, subject);
-    if (last && at - last.at < FRESH_MS) return last;
+    if (last && at - last.at < FRESH_MS) return { ...last, heard: true };
     let asking = this.asking.get(key);
     if (!asking) {
       asking = this.ask(c, policy, subject, last).finally(() => this.asking.delete(key));
@@ -150,18 +188,96 @@ export class DiscordSignIn implements SignInMethod {
     return asking;
   }
 
-  private async ask(c: DiscordConfig, policy: string, subject: string, last: Verdict | null): Promise<Verdict> {
+  /** Where Discord cannot answer, its last verdict stands, but one that let the account in stands only DiscordOutageHours. */
+  private async ask(c: DiscordConfig, policy: string, subject: string, last: Verdict | null): Promise<Answer> {
+    const user = subject.slice(PREFIX.length);
     try {
-      const roles = await this.ctx.api.member(c.botToken, c.guild, subject.slice(PREFIX.length));
-      const why = roles === null ? NOT_MEMBER : c.roles.length > 0 && !c.roles.some((r) => roles.includes(r)) ? NO_ROLE : "";
+      const m = await this.ctx.api.member(c.botToken, c.guild, user);
+      let why = m === null ? NOT_MEMBER : m.pending ? PENDING : c.roles.length > 0 && !c.roles.some((r) => m.roles.includes(r)) ? NO_ROLE : "";
+      if (m && why === "" && c.channel !== "") {
+        const { guild, channel } = await this.place(c);
+        if (!seesChannel(guild, channel, user, m.roles)) why = NO_CHANNEL;
+      }
       const v = { ok: why === "", why, at: this.now() };
       this.ctx.store.judge(this.ctx.world, policy, subject, v);
-      return v;
+      return { ...v, heard: true };
     } catch (e) {
       if (!(e instanceof DiscordFault)) throw e;
       this.complain(e);
-      return last ?? { ok: false, why: e.setup ? NOT_SET_UP : UNREACHABLE, at: this.now() };
+      const kept = last && (!last.ok || this.now() - last.at < c.outageHours * HOUR_MS) ? last : null;
+      return { ...(kept ?? { ok: false, why: e.setup ? NOT_SET_UP : UNREACHABLE, at: this.now() }), heard: false };
     }
+  }
+
+  /** The server's roles and the channel's overwrites, asked of Discord at most once in PLACE_MS. */
+  private place(c: DiscordConfig): Promise<Place> {
+    const key = `${c.guild}/${c.channel}`;
+    const now = this.now();
+    if (this.placed && this.placed.key === key && now - this.placed.at < PLACE_MS) return this.placed.ask;
+    const ask = Promise.all([this.ctx.api.guild(c.botToken, c.guild), this.channel(c)]).then(([guild, channel]) => ({ guild, channel }));
+    const placed = { key, at: now, ask };
+    this.placed = placed;
+    ask.catch(() => {
+      if (this.placed === placed) this.placed = null;
+    });
+    return ask;
+  }
+
+  private async channel(c: DiscordConfig): Promise<DiscordChannel> {
+    const channel = await this.ctx.api.channel(c.botToken, c.channel);
+    if (channel.guild !== c.guild) throw new DiscordFault("DiscordChannel names a channel outside the Discord server DiscordGuild names", true);
+    return channel;
+  }
+
+  /**
+   * Called about once a second with the sessions online. Asks Discord again about the account asked longest ago, when its
+   * turn comes: each account once in DiscordRecheckMinutes, the calls spread evenly over it. Returns the sessions to put
+   * out, whose account Discord refused at an earlier call. Where Discord cannot answer, nobody is put out.
+   */
+  sweep<T>(online: readonly T[], keyOf: (t: T) => Uint8Array): T[] {
+    const c = this.ctx.config();
+    const period = c.recheckMinutes * MINUTE_MS;
+    if (period <= 0 || c.guild === "" || this.fault() !== "") {
+      this.swept.clear();
+      this.refused.clear();
+      return [];
+    }
+    if (period !== this.sweepPeriod) [this.sweepPeriod, this.sweepAt] = [period, 0];
+    const now = this.now();
+    if (this.refused.size === 0 && now < this.sweepAt) return [];
+    const out: T[] = [];
+    const accounts = new Set<string>();
+    for (const t of online) {
+      const subject = this.subject(hashKey(keyOf(t)));
+      if (!subject.startsWith(PREFIX)) continue;
+      if (this.refused.has(subject)) out.push(t);
+      else accounts.add(subject);
+    }
+    this.refused.clear();
+    for (const subject of this.swept.keys()) if (!accounts.has(subject)) this.swept.delete(subject);
+    if (now < this.sweepAt || accounts.size === 0) return out;
+    // One just seen was checked as it joined, so its first turn is a period away.
+    let oldest = "";
+    let oldestAt = Infinity;
+    for (const subject of accounts) {
+      const at = this.swept.get(subject) ?? now;
+      this.swept.set(subject, at);
+      if (at < oldestAt) [oldest, oldestAt] = [subject, at];
+    }
+    if (now - oldestAt < period) {
+      this.sweepAt = oldestAt + period;
+      return out;
+    }
+    this.swept.set(oldest, now);
+    this.sweepAt = now + period / accounts.size;
+    const policy = this.policy(c);
+    void Promise.resolve(this.check(oldest, c)).then(
+      (a) => {
+        if (a.heard && !a.ok && this.policy(this.ctx.config()) === policy) this.refused.add(oldest);
+      },
+      (e: unknown) => this.ctx.say(`discord: a recheck failed: ${e instanceof Error ? e.message : String(e)}`),
+    );
+    return out;
   }
 
   /** What the entry page is told of a key: signed in or not, as whom, and whether it may join. */
@@ -215,10 +331,15 @@ export class DiscordSignIn implements SignInMethod {
       this.ctx.store.expire(now - DAYS_MOST * DAY_MS);
       const state = randomBytes(16).toString("hex");
       const redirect = `${origin.origin}${call.base}/signin/discord/callback`;
+      this.used.delete(redirect);
+      this.used.add(redirect);
+      if (this.used.size > REDIRECTS_MOST) this.used.delete(this.used.values().next().value!);
       const cookieName = `${origin.protocol === "https:" ? "__Host-" : ""}snark-discord-${state}`;
       const cookie = `${cookieName}=${randomBytes(32).toString("hex")}`;
       this.pending.set(state, { key, redirect, cookie, purpose: "signin", until: now + STATE_MS, exchanging: false, user: null, why: "" });
-      const ask = new URLSearchParams({ response_type: "code", client_id: this.ctx.config().clientId, scope: "identify", state, redirect_uri: redirect, prompt: "none" });
+      // After "Use another Discord account", Discord shows its screen, where another account can be chosen.
+      const prompt = data.another === true ? "consent" : "none";
+      const ask = new URLSearchParams({ response_type: "code", client_id: this.ctx.config().clientId, scope: "identify", state, redirect_uri: redirect, prompt });
       const reply = entryReply({ url: `${AUTHORIZE_URL}?${ask}` });
       reply.headers.set("set-cookie", `${cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${STATE_MS / 1000}${origin.protocol === "https:" ? "; Secure" : ""}`);
       return reply;
@@ -277,7 +398,13 @@ export class DiscordSignIn implements SignInMethod {
 
   /** The setup as Discord sees it, a line each, for the host to read. */
   async report(): Promise<string[]> {
-    return [...(await this.setup()), `discord: the application's redirects must list ${this.redirect()}`];
+    const c = this.ctx.config();
+    const lines = await this.setup();
+    if (c.guild !== "" && c.roles.includes(c.guild))
+      lines.push(`discord: DiscordRoles lists ${c.guild}, which is @everyone: no member holds it as a role. Leave DiscordRoles empty to let every member in.`);
+    lines.push(`discord: the application's redirects must list ${this.redirect()}`);
+    for (const r of this.used) if (r !== this.redirect()) lines.push(`discord: a sign-in since the start used the redirect ${r}`);
+    return lines;
   }
 
   private async setup(): Promise<string[]> {
@@ -289,8 +416,20 @@ export class DiscordSignIn implements SignInMethod {
       const bot = await this.ctx.api.bot(c.botToken);
       const guild = await this.ctx.api.guild(c.botToken, c.guild);
       const named = new Map(guild.roles.map((r) => [r.id, r.name]));
-      const asked = c.roles.length === 0 ? "any member may join" : `asks for ${c.roles.map((r) => (named.has(r) ? named.get(r) : `${r}, which is not a role there`)).join(" or ")}`;
-      return [`discord: the bot ${bot} is in ${guild.name}; ${asked}`, ...guild.roles.filter((r) => r.id !== c.guild).map((r) => `  ${r.id}  ${r.name}`)];
+      const asked = c.roles.length > 0 ? `asks for ${c.roles.map((r) => (named.has(r) ? named.get(r) : `${r}, which is not a role there`)).join(" or ")}` : c.channel === "" ? "any member may join" : "any member who can see DiscordChannel may join";
+      return [`discord: the bot ${bot} is in ${guild.name}; ${asked}`, ...guild.roles.filter((r) => r.id !== c.guild).map((r) => `  ${r.id}  ${r.name}`), ...(await this.channelLine(c))];
+    } catch (e) {
+      if (!(e instanceof DiscordFault)) throw e;
+      return [`discord: ${e.message}`];
+    }
+  }
+
+  /** DiscordChannel by name, and whether the bot can read it. */
+  private async channelLine(c: DiscordConfig): Promise<string[]> {
+    if (c.channel === "") return [];
+    try {
+      const channel = await this.channel(c);
+      return [`discord: DiscordChannel is #${channel.name}, and the bot can read it; a member must see it to join`];
     } catch (e) {
       if (!(e instanceof DiscordFault)) throw e;
       return [`discord: ${e.message}`];

@@ -186,7 +186,7 @@ test("a lowered guard comes down from the guard into the rest", () => {
 });
 
 test("with no sweep, the wield's old second attack is posed over the sword idle", () => {
-  const slices = swordPose(REX_SLICES), spin = slices.wield.def.secondary, clip = slices.rig.clips.get(spin.clip)!, last = spin.ticks - 1;
+  const slices = swordPose(REX_SLICES), spin = slices.wield.def.secondary!, clip = slices.rig.clips.get(spin.clip)!, last = spin.ticks - 1;
   expect(slices.moves.sweep).toBeUndefined();
   for (const side of SIDES) {
     // Its one clip plays whichever side the blade is on, and the moves name no clip for it.

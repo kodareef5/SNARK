@@ -10,7 +10,7 @@ import { BTN_JUMP, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT
 import { HOLD_WIELD, actionsOf, creatureHold, holdAfter, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
-import { REX_MOVES, movesRegistry, withMoves } from "../fixtures/sword-moves.ts";
+import { REX_MOVES, SPIN, movesRegistry, withMoves } from "../fixtures/sword-moves.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const primary = { name: "sweep", clip: "attack", alternateClip: "attack_right", socket: "head", radius: .4, reach: 5, damage: 30, type: "melee" as const, ticks: 24, lands: 9, through: 14, stamina: 5 };
@@ -150,7 +150,7 @@ test("wield content needs one heavy item with a blade, lying square in the grip"
   expect(creatureCombatFaults({ ...d, wields: [held, held] }, defs)).not.toEqual([]);
   expect(creatureCombatFaults({ ...d, wields: [{ ...held, item: "core:stone" }] }, defs)).not.toEqual([]);
   expect(creatureCombatFaults({ ...d, wields: [{ ...held, spine: held.along }] }, defs)).not.toEqual([]);
-  expect(creatureCombatFaults({ ...d, wields: [{ ...held, secondary: { ...held.secondary, socket: "jaw" } }] }, defs)).not.toEqual([]);
+  expect(creatureCombatFaults({ ...d, wields: [{ ...held, secondary: { ...SPIN, socket: "jaw" } }] }, defs)).not.toEqual([]);
 });
 
 test("a wield's moves make its attacks: the first cut on primary, the sweep's on secondary", () => {
@@ -159,9 +159,9 @@ test("a wield's moves make its attacks: the first cut on primary, the sweep's on
   // With no moves a wield is its two attacks, and nothing for the sword play's step to read.
   expect(Object.keys(plain.actions).sort()).toEqual(["ai", "primary", "secondary"]);
   expect(plain.actions.secondary!.name).toBe("Spin");
-  // The game's Rex has the string and no sweep: its first cut on primary, and its own spin on secondary.
+  // The game's Rex has every move: its first cut on primary, its sweep's cut on secondary, a toss and a guard.
   const own = w.reg.wield[rex]!.actions;
-  expect([own.primary === own.wield!.string[0], own.secondary === plain.actions.secondary, own.wield!.sweep]).toEqual([true, true, undefined]);
+  expect([own.primary === own.wield!.string[0], own.secondary === own.wield!.sweep?.cut, !!own.wield!.toss, !!own.wield!.guard]).toEqual([true, true, true, true]);
   // A cut's ticks and blow are its clip's timing, and its socket the grip's, so the jaws never bite in its place.
   const slice = REX_SWORD.sword_slice_1, sweep = REX_SWORD.sword_sweep;
   expect(moved.primary).toBe(moved.wield!.string[0]!);

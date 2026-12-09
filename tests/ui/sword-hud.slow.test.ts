@@ -4,11 +4,11 @@
 
 import { expect, test } from "bun:test";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
-import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN } from "../../shared/sim/wield.ts";
 import { REX_MOVES, REX_SLICES } from "../fixtures/sword-moves.ts";
-import { SWORD_BAR, SWORD_JOIN, SWORD_PRESS, SWORD_SPAN, SWORD_TITLE, SWORD_WORD, swordRider, type SwordRider } from "../fixtures/sword-hud.ts";
+import { SWORD_BAR, SWORD_JOIN, SWORD_PARRY, SWORD_PRESS, SWORD_SPAN, SWORD_TITLE, SWORD_WORD, swordRider, type SwordRider } from "../fixtures/sword-hud.ts";
 
 /** Whether the bar's end, `head` ticks into a move of `ticks`, is inside one of the panel's marks. */
 function marked(r: SwordRider, head: number, ticks: number): boolean {
@@ -80,12 +80,19 @@ test("a sweep is perfect exactly when let go inside a glint's mark, quick before
 });
 
 test("the panel names the guard, a clash and a reel, and shows nothing at rest or in a toss", () => {
-  const r = swordRider();
+  const r = swordRider(), parry = REX_MOVES.guard!.parry!;
   r.tick();
   expect([r.hud.sword!.on, r.draw().count]).toEqual([true, 0]);
+  // The guard's bar is the stamina it holds by. The parry's window runs down at its start through the parry's ticks.
   r.tick(BTN_CROUCH);
   let f = r.draw();
-  expect([f.find(SWORD_TITLE)?.text, f.find(SWORD_BAR)]).toEqual(["Guard", null]);
+  expect(f.find(SWORD_TITLE)?.text).toBe("Guard");
+  expect(f.find(SWORD_BAR)!.value).toBeCloseTo(r.b.stamina / (r.b.staminaMax * STAMINA_UNITS), 5);
+  const open = f.find(SWORD_PARRY)!.w;
+  r.tick(BTN_CROUCH);
+  expect(r.draw().find(SWORD_PARRY)!.w).toBeLessThan(open);
+  while (r.head() < parry.ticks) r.tick(BTN_CROUCH);
+  expect(r.draw().find(SWORD_PARRY)).toBeNull();
   while (r.b.act !== ACT_NONE) r.tick();
   r.tick(BTN_RELOAD);
   expect([r.b.act !== ACT_NONE, r.draw().count]).toEqual([true, 0]);

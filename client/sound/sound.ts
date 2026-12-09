@@ -195,6 +195,8 @@ export class SoundIo implements SoundSink {
       }
       v.low.frequency.setTargetAtTime(m[i + 5]!, now, GLIDE);
     }
+    const r = p.bends;
+    for (let i = 0; i + 1 < r.length; i += 2) this.voices.get(r[i]!)?.source.playbackRate.setTargetAtTime(r[i + 1]!, now, GLIDE);
   }
 
   private turn(ear: AudioListener, axes: readonly number[], now: number): void {

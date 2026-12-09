@@ -72,6 +72,8 @@ function remembered(): Remembered[] {
 const route = new URLSearchParams(location.search).get("screen");
 /** The state a sign-in came back from Discord with, until it is finished. */
 let returning = new URLSearchParams(location.search).get("signin");
+/** This page signed out, so the next sign-in asks Discord to show its screen, where another account can be chosen. */
+let another = false;
 const directScreen = direct && (["roster", "link", "create"].includes(route ?? "") || returning !== null);
 let account: Account | null = null;
 let screen: Screen = "title",
@@ -720,7 +722,7 @@ async function action(a: string, b: HTMLElement) {
     return;
   }
   if (a === "discord") {
-    const { url } = await sign("start");
+    const { url } = await sign("start", another ? { another } : {});
     if (gesture !== actionVersion) return;
     if (new URL(url).origin !== "https://discord.com") throw Error("The server did not give a Discord address.");
     location.assign(url);
@@ -728,6 +730,7 @@ async function action(a: string, b: HTMLElement) {
   }
   if (a === "signout" && selected) {
     await sign("out");
+    another = true;
     if (gesture !== actionVersion) return;
     await selectWorld(selected, "roster");
     return;

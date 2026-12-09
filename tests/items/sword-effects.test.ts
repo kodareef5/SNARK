@@ -116,7 +116,7 @@ test("a blow's sounds are cued to its ticks, a timed cut's ring higher, and a mi
     for (const side of [0, 1]) for (const c of cutOf(rex.anim, rex.wield, act, wieldBits(side, step))!.cues) expect(cueKey(c.cue)).toBeGreaterThanOrEqual(0);
   }
   const cues = [{ cue: "sword/grunt", tick: 3 }, { cue: "sword/none-such", tick: 5 }, { cue: "sword/energy", tick: 6.5, rate: 0.85 }, { cue: "sword/glint", tick: 8, timed: TIMED_JOINED }];
-  const from: WieldHeard = { swings: [{ id: 5, move: "cut", start: 0, tick: 0, x: 1, y: 2, z: 3, cues, timed: 0 }], moments: [] };
+  const from: WieldHeard = { swings: [{ id: 5, move: "cut", start: 0, tick: 0, x: 1, y: 2, z: 3, cues, timed: 0, wind: -1 }], moments: [] };
   const hearing = new WieldHearing(from);
   const heard: (readonly [key: number, tick: number, rate: number | undefined, owner: number])[] = [];
   const swing = from.swings[0]!, ear = { x: 0, y: 0, z: 0 } as Parameters<WieldHearing["update"]>[0];

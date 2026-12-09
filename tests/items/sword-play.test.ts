@@ -19,7 +19,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE } from "../../shared/sim/character.
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { heldWorld } from "../../shared/sim/heavy.ts";
-import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, GIVE_GUARD, GIVE_WIND, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { swordPlay } from "../fixtures/rex-sword.ts";
@@ -91,7 +91,7 @@ test("a sword let go from the right is taken again from there, blade out the rig
 /** A line with lag and jitter, as a far player's. */
 const POOR = { latencyMs: 120, jitterMs: 20 };
 
-test("over a poor link the rider's client and the server agree on side, step and perfect through a string and a spin", async () => {
+test("over a poor link the rider's client and the server agree on side, step and perfect through a string and a sweep", async () => {
   // The sword's late file brings the rules and the poses to a client, which runs them itself from then on.
   const late = readFileSync(join(import.meta.dir, "../../client/core/heavy-late.ts"), "utf8");
   for (const file of ["shared/sim/wield-late.ts", "shared/anim/wielded.ts"]) expect(late).toContain(`import "../../${file}";`);
@@ -131,16 +131,20 @@ test("over a poor link the rider's client and the server agree on side, step and
     return timed ? BTN_PRIMARY : 0;
   });
   expect([ents.act[e], ents.creatureSide[e]]).toEqual([ACT_NONE, RIGHT]);
-  // The spin, begun with the blade out the right: its one clip is the left's, so it takes the blade to the left at once.
+  // A tap of secondary from the right: the least wind-up, then a quick sweep, which carries the blade to the left.
+  const sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!;
+  // Looking level, so it cuts at the middle.
+  p.pitch = 0;
   p.buttons = BTN_SECONDARY;
-  play(h.reg.wield[rex.rec.kind]!.def.secondary.ticks + 20, () => 0);
+  play(sweep.min + sweep.cut.ticks + 20, () => 0);
   // Tick for tick the client's first guess was the server's answer, and nothing was corrected.
   const both = [...server.keys()].filter((tick) => client.has(tick));
   expect(both.length).toBeGreaterThan(150);
   expect(both.filter((tick) => client.get(tick) !== server.get(tick))).toEqual([]);
   expect(ada.stats.corrections + ada.stats.stateCorrections).toBe(corrected);
-  // The server ran the string left, right, left, the back cut and the finisher chained in time and perfect, then the spin from the left.
-  expect(acts).toEqual([[ACT_SWING, 1, LEFT], [ACT_SWING, 2 | JOINED | POWER_PERFECT, RIGHT], [ACT_SWING, 3 | JOINED | POWER_PERFECT, LEFT], [ACT_RELOAD, 0, LEFT]]);
+  // The server ran the string left, right, left, the back cut and the finisher chained in time and perfect, then the
+  // wind-up and the sweep let go on the wind-up's first tick that may cut, from the right.
+  expect(acts).toEqual([[ACT_SWING, 1, LEFT], [ACT_SWING, 2 | JOINED | POWER_PERFECT, RIGHT], [ACT_SWING, 3 | JOINED | POWER_PERFECT, LEFT], [ACT_DRAW, 0, RIGHT], [ACT_RELOAD, 1, RIGHT]]);
   expect([ents.act[e], ents.creatureSide[e], ada.own.act, ada.own.creatureSide]).toEqual([ACT_NONE, LEFT, ACT_NONE, LEFT]);
 });
 
@@ -148,10 +152,10 @@ test("the arc of a cut chained in time is brighter and larger than an untimed on
   const rex = swordPlay(), { anim, wield, held } = rex, blade = rex.facet.blade!, string = wield.actions.wield!.string;
   // The word says how a cut was chained: not in time, in time, or for the cut a perfect chain makes harder, perfect.
   const cutAt = (act: number, step: number, side: number) => cutOf(anim, wield, act, wieldBits(side, step))!;
-  const back = cutAt(ACT_SWING, 2, RIGHT), last = cutAt(ACT_SWING, 3, LEFT), spin = cutAt(ACT_RELOAD, 0, LEFT);
+  const back = cutAt(ACT_SWING, 2, RIGHT), last = cutAt(ACT_SWING, 3, LEFT), sweep = cutAt(ACT_RELOAD, 0, LEFT);
   expect([timedOf(back, ACT_SWING, wieldBits(RIGHT, 2)), timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED]);
   expect([timedOf(last, ACT_SWING, wieldBits(LEFT, 3)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT]);
-  expect(timedOf(spin, ACT_RELOAD, wieldBits(LEFT, JOINED))).toBe(TIMED_NOT);
+  expect(timedOf(sweep, ACT_RELOAD, wieldBits(LEFT, JOINED))).toBe(TIMED_NOT);
   // A cut asked to give way keeps the move asked for beside the joined bit: it is as timed as it was.
   expect([timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | GIVE_WIND)), timedOf(back, ACT_SWING, wieldBits(RIGHT, 2 | JOINED | GIVE_WIND)), timedOf(last, ACT_SWING, wieldBits(LEFT, 3 | JOINED | POWER_PERFECT | GIVE_GUARD))]).toEqual([TIMED_NOT, TIMED_JOINED, TIMED_PERFECT]);
   const arcs = new SwordArcs(), tier = { name: "high", details: { pool: 3072 } };
@@ -170,5 +174,11 @@ test("the arc of a cut chained in time is brighter and larger than an untimed on
     expect(path.peak).toBeLessThanOrEqual(tick);
     expect([step, drawn[0]!.shine > 5, drawn[1]!.shine > 1.25 * drawn[0]!.shine, drawn[2]!.shine > 1.1 * drawn[1]!.shine]).toEqual([step, true, true, true]);
     expect([step, drawn[1]!.cards > drawn[0]!.cards]).toEqual([step, true]);
+    // On a phone's tier too a cut chained in time has its second line, which takes cards of its own.
+    const phone = [TIMED_NOT, TIMED_JOINED].map((timed) => {
+      arcs.start({ tier: { name: "lowpoly", details: { pool: 384 } }, cam, viewHeight: 900, now: 0, world: { hf: null } } as unknown as Frame);
+      return arcs.swing(anim, held, blade, cut, tick, timed, sword, root, place);
+    });
+    expect([step, phone[1]! > phone[0]!]).toEqual([step, true]);
   }
 });

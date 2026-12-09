@@ -1,6 +1,7 @@
-// What a wielded blade's blows are heard by (planning/workstreams/greatsword.md, "Second pass: slices in play"). Nothing
-// is sent for them. Each sound is cued to a tick of its move as that move is drawn (wield-late.ts), so a blow its hit
-// stop holds is heard held too, and a body first seen in the middle of a blow is heard from there on.
+// What a wielded blade's blows are heard by (planning/workstreams/greatsword.md, "Second pass: slices in play" and
+// "sweep, toss and guard in play"). Nothing is sent for them. Each sound is cued to a tick of its move as that move is
+// drawn (wield-late.ts), so a blow its hit stop holds is heard held too, and a body first seen in the middle of a blow
+// is heard from there on. A wind-up hums as long as it is held, higher the longer.
 //
 // A move brings its own sounds, made from its timing (wield-cuts.ts). The sounds of a moment are in the table below. A
 // cue the catalogue lacks is skipped and counted, and one with no sound made yet plays nothing.
@@ -13,6 +14,8 @@ import type { OwnedLoop, SoundProducer } from "./sounds.ts";
 
 /** Who the sounds are asked of. */
 export const WIELD_OWNER = "core:greatsword";
+/** The loops' numbers among all of a client's loops: this, plus the wielder's entity. */
+export const WIELD_LOOPS = 80_000_000;
 
 /** One sound of a move: its cue, the tick of the move it is heard on, how loud of 1, and the rate it plays at. */
 export interface WieldCue {
@@ -25,13 +28,19 @@ export interface WieldCue {
 }
 
 /**
- * The sounds of a moment by its name: "hit", a blade's blow landing on a body, "clash", two blades meeting, and
- * "ground", a blade's edge biting the ground.
+ * The sounds of a moment by its name: "hit", a blade's blow landing on a body; "clash", two blades meeting; "ground", a
+ * blade's edge biting the ground; "fly" and "break", a crescent leaving and breaking; "parry", "block" and "broken", a
+ * blow on a guard turned, stopped, or too heavy for it. A block and a break of a guard are the metal's own clash.
  */
 export const WIELD_CUES: Readonly<Record<string, readonly WieldCue[]>> = {
   hit: [{ cue: "sword/hit/flesh", tick: 0 }],
   clash: [{ cue: "sword/clash", tick: 0 }],
   ground: [{ cue: "sword/ground", tick: 0 }],
+  fly: [{ cue: "sword/crescent/fly", tick: 0 }],
+  break: [{ cue: "sword/crescent/hit", tick: 0 }],
+  parry: [{ cue: "sword/parry", tick: 0 }],
+  block: [{ cue: "sword/clash", tick: 0, level: 0.35, rate: 1.15 }],
+  broken: [{ cue: "sword/clash", tick: 0, level: 0.9, rate: 0.75 }],
 };
 
 /** What a cut chained in time plays its sounds faster by, and one chained in time as every cut before it was. */
@@ -49,6 +58,8 @@ export interface WieldSwing {
   /** Its sounds, and how well it was chained (TIMED_). */
   cues: readonly WieldCue[];
   timed: number;
+  /** How far a wind-up is, whose hum is heard while it is held: 0 to 1 through the winding, 1 to 2 through the hold to its most. -1 for none. */
+  wind: number;
 }
 
 /** A moment heard once, by its name in the table, and where. */
@@ -69,6 +80,15 @@ export interface WieldHeard {
 const LATE = 2, AHEAD = 1;
 /** Frames a body's blow is remembered with none drawn. */
 const KEPT = 60;
+/** The wind-up's hum: its rate and its level as the winding starts, once wound, and at the longest hold; and the milliseconds it fades out. */
+export const HUM_RATE = [0.9, 1.1, 1.6] as const, HUM_LEVEL = [0.35, 0.7, 1] as const;
+const HUM_FADE_MS = 120;
+
+/** The hum's rate or level at `wind` (WieldSwing.wind) from the three of `by`. */
+export function humAt(wind: number, by: readonly [number, number, number]): number {
+  const w = Math.max(0, Math.min(2, wind));
+  return w < 1 ? by[0] + (by[1] - by[0]) * w : by[1] + (by[2] - by[1]) * (w - 1);
+}
 
 export class WieldHearing implements SoundProducer {
   /** Sounds asked for, and those skipped for a cue the catalogue lacks, since it was made. */
@@ -86,7 +106,7 @@ export class WieldHearing implements SoundProducer {
     this.cues = cues;
   }
 
-  update(_ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear, _loop: OwnedLoop): void {
+  update(_ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear, loop: OwnedLoop): void {
     const who = owner(WIELD_OWNER), frame = ++this.frame;
     for (const s of this.from.swings) {
       let h = this.heard.get(s.id);
@@ -98,6 +118,9 @@ export class WieldHearing implements SoundProducer {
         this.play(hear, who, cue, s.id, s.x, s.y, s.z, Math.max(0, cue.tick - s.tick) / TICK_RATE, lift);
       }
       if (upTo > h.upTo) h.upTo = upTo;
+      // A loop not asked for in a frame fades out, so the hum stops as the wind-up is let go.
+      const hum = s.wind >= 0 ? this.key("sword/wind") : -1;
+      if (hum >= 0) loop(WIELD_LOOPS + s.id, who, hum, s.x, s.y, s.z, humAt(s.wind, HUM_LEVEL), true, false, HUM_FADE_MS, humAt(s.wind, HUM_RATE));
     }
     for (const [id, h] of this.heard) if (frame - h.frame > KEPT) this.heard.delete(id);
     for (const m of this.from.moments) for (const cue of this.cues[m.move] ?? []) this.play(hear, who, cue, -1, m.x, m.y, m.z, 0, 1);

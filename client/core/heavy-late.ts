@@ -160,11 +160,13 @@ const code: HeavyCode = {
       if (!facet || (r.cue[i]! & CUE_HELD) !== 0) continue;
       mouthToward(mouth, either, 1, s.own.x, s.own.y, s.own.z, s.own.yaw, r.x[i]!, r.z[i]!, at);
       frameOf(r, i);
-      const k = nearestDrag(facet.mouth, frame, r.x[i]!, r.y[i]!, r.z[i]!, at[0]!, at[1]!, at[2]!, true);
+      // A mount that wields it takes its grip whenever the grip is in reach, as the server does.
+      const grip = reg.wield[kind]?.item === item ? liftPoint(facet) : -1;
+      const k = nearestDrag(facet.mouth, frame, r.x[i]!, r.y[i]!, r.z[i]!, at[0]!, at[1]!, at[2]!, true, grip, MOUTH_REACH);
       if (k >= 0 && nearest.far <= near) {
         near = nearest.far;
         best = item;
-        lifts = reg.wield[kind]?.item === item && k === liftPoint(facet);
+        lifts = k === grip;
       }
     }
     return best !== 0 ? `E  ${lifts ? "lift" : "drag"} the ${itemLabel(reg, best)}` : "";

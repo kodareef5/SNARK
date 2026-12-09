@@ -18,7 +18,7 @@ import { Guards, tellCrescent } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, REJECT_SIGNIN, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -108,10 +108,13 @@ import { makePassword, passwordHash } from "./permissions/secrets.ts";
 import { applyPlan, type Applied, type ImportPlan } from "./permissions/import.ts";
 import { TribeStore } from "./tribe-store.ts";
 import { TribeDiscord } from "./tribe-discord.ts";
+import { DiscordFeeds } from "./discord/feeds.ts";
+import { DiscordStore } from "./discord/store.ts";
+import { WebhookSender } from "./discord/webhook.ts";
 import { TribeBook } from "./tribe-book.ts";
 import { savedAlliances } from "./trust.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
-import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_STAFF } from "../shared/ranks.ts";
+import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
 import { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { Buffs } from "./buffs.ts";
@@ -275,7 +278,7 @@ export interface HostOptions {
   adminPassword?: string;
   /** The cluster's password, which `enablecheats` and the admin pages take at the cluster's rank. */
   clusterPassword?: string;
-  /** Discord sign-in uses the application credentials and addresses. Tribe log delivery shares the fetch and wall clock. */
+  /** Discord sign-in uses the application credentials and addresses. Tribe logs and server feeds share the fetch and wall clock. */
   discord?: { secret?: string; botToken?: string; fetch?: Fetch; site?: string; now?: () => number; page?: string };
   /** Development server. Cheats need no password. Never set it in a public deployment. */
   dev?: boolean;
@@ -330,6 +333,8 @@ export interface Host {
   readonly rules: Rules;
   readonly tribes: Tribes;
   readonly tribeDiscord: TribeDiscord;
+  /** The server feeds to Discord (server/discord/feeds.ts). */
+  readonly discordFeeds: DiscordFeeds;
   readonly tribeBook: TribeBook;
   /** When each body last fought another team (server/fought.ts). */
   readonly fought: Fought;
@@ -531,10 +536,12 @@ export interface Host {
   refreshBody(rec: EntityRecord): void;
   /** Run a console line as the operator, or as `client`. Returns what it printed. */
   exec(line: string, client?: Client): string;
-  /** Time between ticks goes to tribe log posts, the database checkpoint and Cast's region reads. */
+  /** Time between ticks goes to Discord posts, the database checkpoint and Cast's region reads. */
   idle(spareMs?: number): void;
   /** Commit and close the store. */
   shutdown(): void;
+  /** Settles once the posts to Discord that the shutdown sent are answered, two seconds at most. */
+  flushed(): Promise<void>;
   /**
    * Says the server stops in `seconds`, to every session and to whoever joins meanwhile, and stops it then by
    * `onStop`. Returns "" if the stop is set, or why not. A stop already set is set again at the new time.
@@ -876,7 +883,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       botToken: opts.discord?.botToken || rules.text("DiscordBotToken"),
       guild: rules.text("DiscordGuild").trim(),
       roles: rules.text("DiscordRoles").split(/[\s,]+/).filter(Boolean),
+      channel: rules.text("DiscordChannel").trim(),
       days: rules.num("DiscordSignInDays"),
+      recheckMinutes: rules.num("DiscordRecheckMinutes"),
+      outageHours: rules.num("DiscordOutageHours"),
     }),
   });
   const signin = new SignIn(rules, [discord]);
@@ -946,15 +956,22 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // MaxNumberOfPlayersInTribe counts a tribe on every world of the cluster. A save put back or started afresh no longer
   // holds some survivors the register placed here: they stop counting, unless they left by a transfer.
   tribes.book = tribeStore;
-  const tribeDiscord = new TribeDiscord(bus, {
-    tribes, store: tribeStore, enabled: () => rules.on("TribeLogDiscord"),
-    prefix: () => {
-      const name = (rules.text("SessionName") || mapLabel(world.reg, world.mapId)).slice(0, 100).replace(/\s+/g, " ");
-      return `[${name} ${formatHour(hourOfDay(world.tick, world.dayOffset, world.clock))}]`;
-    },
+  // Server feeds and each webhook's send slot, kept in the cluster's folder for every world, else beside the save, else in memory.
+  const discordStore = new DiscordStore(cluster ? join(cluster.folder.root, "discord.sqlite") : opts.dbPath ? `${opts.dbPath}.discord.sqlite` : ":memory:");
+  opened.push(discordStore);
+  const webhooks = new WebhookSender({
+    slots: discordStore, log: say,
     ...(opts.discord?.fetch && { fetch: opts.discord.fetch }),
     ...(opts.discord?.now && { now: opts.discord.now }),
   });
+  /** The name this world goes by, as its announcement says it. */
+  const worldName = (): string => (rules.text("SessionName") || mapLabel(world.reg, world.mapId)).slice(0, 100).replace(/\s+/g, " ");
+  const tribeDiscord = new TribeDiscord(bus, {
+    tribes, store: tribeStore, sender: webhooks, enabled: () => rules.on("TribeLogDiscord"),
+    prefix: () => `[${worldName()} ${formatHour(hourOfDay(world.tick, world.dayOffset, world.clock))}]`,
+  });
+  /** The stop's last Discord posts, which settle within two seconds. */
+  let discordFlush: Promise<void> = Promise.resolve();
   const tribeBook = new TribeBook(tribeStore, tribes, records, ids, world);
   if (persistence) {
     const storeId = tribeStore.revision().id;
@@ -2722,6 +2739,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const most = Math.round(rules.num("KickIdlePlayersPeriod") * TICK_RATE);
       for (const c of game.clients) if (c?.active && !c.closed && tick - c.activeAt > most) game.sessions.reject(c, REJECT_KICKED);
     }
+    // Under Discord sign-in, a survivor whose account no longer passes is put out (server/signin/discord.ts sweep).
+    if (tick % TICK_RATE === 0 && signin.method === discord) {
+      const online = game.clients.filter((c): c is Client => !!c?.active && !c.closed);
+      for (const c of discord.sweep(online, (c) => c.key)) game.sessions.reject(c, REJECT_SIGNIN);
+    }
     // The report is logged only when the live file changed a rule.
     if (opts.live && tick % liveEvery === 0 && rules.flag("UseDynamicConfig") === true) {
       const before = rules.version;
@@ -3109,6 +3131,39 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const con = new Console();
   con.bus = bus;
   for (const [, add] of COMMAND_FAMILIES) add(con);
+  const discordFeeds = new DiscordFeeds(bus, {
+    store: discordStore, sender: webhooks, log: say,
+    ...(opts.discord?.now && { now: opts.discord.now }),
+    world: {
+      here: records.worldId,
+      cluster: cluster !== null,
+      name: worldName,
+      announcements: () => cluster?.folder.announcements() ?? [],
+      wall: () => cluster?.now() ?? Date.now(),
+      nameOf: (pid) => records.byPid.get(pid)?.name ?? "",
+      kindOf: (pid) => {
+        const rec = records.byPid.get(pid);
+        return rec ? (reg.ids[rec.kind] ?? "") : "";
+      },
+      survivor: (pid) => records.byPid.get(pid)?.kind === survivor,
+      inTribe: (pid) => tribes.byId.has(records.byPid.get(pid)?.team ?? 0),
+      label: (id) => {
+        const def = reg.defs[reg.index.get(id) ?? -1] as { label?: unknown } | null | undefined;
+        const words = typeof def?.label === "string" && def.label !== "" ? def.label : id.slice(id.indexOf(":") + 1).replace(/_/g, " ");
+        return words.charAt(0).toUpperCase() + words.slice(1);
+      },
+      eventLabel: (kind) => mapEvents.kinds.get(kind)?.def.label ?? kind,
+      drop: (id) => {
+        const d = supply.get(id);
+        return d ? { tier: d.tierName, cls: d.clsName } : null;
+      },
+      adminCommand: (name, byPid) => {
+        const cmd = con.commands.get(name.toLowerCase());
+        if (!cmd?.admin || cmd.secret) return false;
+        return byPid === 0 || (sessionOf(byPid)?.proved ?? RANK_OPEN) >= RANK_STAFF;
+      },
+    },
+  });
   const idOfPid = (pid: number): string => {
     const rec = pid !== 0 ? records.byPid.get(pid) : undefined;
     return rec?.kind === survivor ? idText(rec) : "";
@@ -3414,6 +3469,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     rules,
     tribes,
     tribeDiscord,
+    discordFeeds,
     tribeBook,
     fought,
     chat,
@@ -3586,21 +3642,25 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {
-      tribeDiscord.idle();
+      discordFeeds.idle();
+      webhooks.idle();
       persistence?.idle();
       castHost.idle(spareMs);
     },
+    flushed: () => discordFlush,
     shutdown() {
       activity.checkpointAll();
       survivorLog.stop();
       // Told at once: there is no later tick to tell it in.
       bus.after(SERVER_STOP, { why: "stopped" });
       bus.flush();
-      tribeDiscord.clear();
+      // It reads every webhook now, before the stores close, and sends what is queued.
+      discordFlush = webhooks.flush(2000);
       impale.stop();
       register.write();
       permissionStore.close();
       signinStore.close();
+      discordStore.close();
       people.close();
       castHost.log.close();
       if (!persistence) return;

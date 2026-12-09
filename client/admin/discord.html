@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Discord · SNARK Admin</title>
+    <link rel="stylesheet" href="/admin/ui/admin.css">
+  </head>
+  <body>
+    <main class="tool-page discord-page">
+      <header class="tool-intro"><h1>Discord</h1><p>A feed sends a map's or the cluster's news to a Discord channel through a webhook. Each world sends its own news to every feed that covers it.</p></header>
+      <section class="glass">
+        <p id="msg" class="dim" role="status">Loading…</p>
+        <p id="rank" class="faint"></p>
+        <p id="signin" class="faint" hidden>To make feeds, <a href="../signin">sign in with an admin password</a>.</p>
+      </section>
+      <div class="tool-columns">
+        <section class="glass">
+          <h2>Feeds</h2>
+          <div class="bar"><button id="new-feed" class="primary">New feed</button></div>
+          <div id="feeds" class="discord-feeds"></div>
+        </section>
+        <section class="glass">
+          <h2 id="form-title">New feed</h2>
+          <p id="form-closed" class="dim">Choose New feed, or Edit on a feed.</p>
+          <form id="form" hidden novalidate>
+            <p id="form-rank" class="warn"></p>
+            <label class="discord-field">Name <input id="name" autocomplete="off" placeholder="Server news"></label>
+            <label class="discord-field">Webhook URL <input id="webhook" type="url" autocomplete="off" spellcheck="false" placeholder="https://discord.com/api/webhooks/…"></label>
+            <p id="webhook-hint" class="faint"></p>
+            <fieldset class="discord-ticks">
+              <legend>Maps</legend>
+              <p id="maps-rank" class="faint"></p>
+              <div id="maps"></div>
+            </fieldset>
+            <fieldset class="discord-ticks">
+              <legend>Topics</legend>
+              <div id="topics"></div>
+            </fieldset>
+            <div class="bar">
+              <button id="save" type="submit" class="primary">Save</button>
+              <button id="cancel" type="button">Cancel</button>
+            </div>
+            <p id="form-why" role="status"></p>
+          </form>
+          <details class="discord-help">
+            <summary>How to make a webhook</summary>
+            <p>In Discord, open the channel's settings. Choose Integrations, then Webhooks, then New Webhook. Copy Webhook URL and paste it here.</p>
+            <p>A forum channel takes posts only in a thread. Copy the thread's link and add its number as <code>?thread_id=</code> at the end of the webhook URL.</p>
+          </details>
+        </section>
+      </div>
+      <section class="glass">
+        <h2>Sign-in</h2>
+        <p class="dim">What the <code>discord</code> command says about Discord sign-in on this world. Change it on the <a id="settings-link" href="/admin/">settings page</a>.</p>
+        <div class="bar"><button id="signin-ask">Ask Discord</button></div>
+        <pre id="signin" class="discord-signin" hidden></pre>
+      </section>
+    </main>
+    <script type="module" src="/admin/ui/discord.js"></script>
+  </body>
+</html>
