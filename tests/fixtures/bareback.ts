@@ -30,6 +30,8 @@ const UNMADE = new Set(["core:saddle_raptor", "core:saddle_pteranodon"]);
 export function barebackContent(): Def[] {
   return CORE_CONTENT.map((d): Def => {
     if (d.type === "species" && SEATS[d.id]) return { ...d, seats: SEATS[d.id]! };
+    // The Parasaur's saddle seats its rider alone, whatever the game's comes to seat.
+    if (d.type === "item" && d.id === "core:saddle_parasaur" && d.saddle) return { ...d, saddle: { ...d.saddle, seats: d.saddle.seats.filter((s) => s.driver) } };
     if (d.type !== "item" || !UNMADE.has(d.id)) return d;
     const { saddle: _, ...plain } = d;
     return { ...plain, class: "resource" };

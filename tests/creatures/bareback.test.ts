@@ -44,12 +44,12 @@ function getOff(h: Harness, s: ClientSession): void {
 test("the seats a tame has are its saddle's, or with no saddle its species' own", () => {
   const [raptor, parasaur, trike] = [id("raptor"), id("parasaur"), id("trike")];
   expect([mountSeats(reg, raptor, 0), mountSeats(reg, id("pteranodon"), 0), mountSeats(reg, parasaur, 0)]).toEqual([RAPTOR_SEATS, PTERANODON_SEATS, PARASAUR_SEATS]);
-  // Saddled, a species with both has its saddle's one seat. A species with none of its own has none unsaddled.
-  expect(mountSeats(reg, parasaur, id("saddle_parasaur"))).toBe(reg.saddleSeats[id("saddle_parasaur")]!);
-  expect(mountSeats(reg, parasaur, id("saddle_parasaur"))!.map((s) => s.id)).toEqual(["rider"]);
-  expect([mountSeats(reg, trike, 0), mountSeats(reg, trike, id("saddle_trike"))?.length]).toEqual([null, 1]);
+  // Saddled, a species with both has its saddle's seats. A species with none of its own has none unsaddled.
+  const worn = (r: typeof reg, kind: number, saddle: string): boolean => mountSeats(r, kind, id(saddle)) === r.saddleSeats[id(saddle)]!;
+  expect([worn(reg, parasaur, "saddle_parasaur"), mountSeats(reg, parasaur, id("saddle_parasaur"))!.map((s) => s.id)]).toEqual([true, ["rider"]]);
+  expect([mountSeats(reg, trike, 0), worn(reg, trike, "saddle_trike")]).toEqual([null, true]);
   // The game's own Raptor and Trike take a saddle and have no seats of their own.
-  expect([mountSeats(core, raptor, 0), mountSeats(core, trike, 0), mountSeats(core, raptor, id("saddle_raptor"))?.length]).toEqual([null, null, 1]);
+  expect([mountSeats(core, raptor, 0), mountSeats(core, trike, 0), worn(core, raptor, "saddle_raptor")]).toEqual([null, null, true]);
 });
 
 test("a species' seats are checked as a saddle's are; only a creature may have them", () => {
