@@ -429,7 +429,7 @@
       "guide": {
         "bpm": 104,
         "shift": -5,
-        "timbre": "pluck",
+        "timbre": "orchestra",
         "noise": 0.8
       },
       "candidates": 10,
@@ -588,33 +588,33 @@
       "seconds": 120,
       "seed": 79000,
       "base": "calm",
-      "style": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Synthwave, Genre: Cinematic. For a survival game, an empty city at night under neon, the main theme curious and wary,",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Noir Jazz, Genre: Cinematic. For a survival game, an empty city at night under neon, the main theme curious and wary,",
       "guide": {
         "bpm": 88,
         "shift": -2,
-        "timbre": "synth",
+        "timbre": "piano",
         "noise": 0.8
       },
       "candidates": 10,
       "layers": {
         "calm": {
-          "prompt": "soft synth pads and a glassy lead play the theme slowly, distant echoes, unbroken.",
+          "prompt": "a soft electric piano plays the theme slowly over warm pads and a brushed snare far off, distant echoes, unbroken.",
           "seed": 0
         },
         "tense": {
-          "prompt": "footsteps somewhere: the theme on low strings, a ticking pulse.",
+          "prompt": "footsteps somewhere: the theme on low strings and a muted trumpet, a ticking pulse.",
           "seed": 1,
           "noise": 0.6,
           "candidates": 6
         },
         "combat": {
-          "prompt": "ambush in the dark: the theme on brass and distorted synth bass, heavy drums.",
+          "prompt": "ambush in the dark: the theme on brass and a distorted bass, heavy drums.",
           "seed": 2,
           "noise": 0.72,
           "candidates": 6
         },
         "climax": {
-          "prompt": "the city wakes: choir and synths sing the theme over the full orchestra.",
+          "prompt": "the city wakes: choir and strings sing the theme over the full orchestra and drums.",
           "seed": 3,
           "noise": 0.78,
           "candidates": 6

@@ -56,11 +56,17 @@ def main():
     a = ap.parse_args()
     brief = json.loads(Path(a.brief).resolve().read_text())
     listed = []
+    # A track whose masters are not here keeps the listing its encoded layers already have.
+    before = {t["id"]: t for t in json.loads((OUT / "music.json").read_text())["tracks"]} if (OUT / "music.json").exists() else {}
     for tid, track in brief["tracks"].items():
         d = music_dir(brief) / tid
         names = list(track["layers"])
         if not all((d / f"{n}.wav").exists() for n in names):
-            print(f"{tid}: not every layer is chosen yet; left out")
+            if tid in before and all((OUT / tid / f"{n}.opus").exists() for n in before[tid]["layers"]):
+                listed.append(before[tid])
+                print(f"{tid}: kept as encoded before")
+            else:
+                print(f"{tid}: not every layer is chosen yet; left out")
             continue
         choices = json.loads((d / "choices.json").read_text()) if (d / "choices.json").exists() else {}
         out = OUT / tid

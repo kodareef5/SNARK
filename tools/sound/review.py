@@ -143,7 +143,9 @@ def voices(brief, allm, acc, out):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    slots = [s for s in brief["slots"] if slot_kind(brief, s) == "voice"]
+    slots = [s for s in brief["slots"] if slot_kind(brief, s) == "voice" and any(m["events"] for m in allm.get(s, {}).values())]
+    if not slots:
+        return
     colours = ["#2a9d8f", "#e63946", "#f4a261", "#457b9d", "#8d5fd3"]
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4.6), dpi=80)
     for c, slot in zip(colours, slots):
@@ -159,8 +161,9 @@ def voices(brief, allm, acc, out):
             mk = "o" if stem.startswith("stable") else "s"
             kw = dict(color=c, s=46 if bounds else 16, marker=mk, alpha=1.0 if bounds else 0.35,
                       edgecolors="black" if bounds else "none", linewidths=0.8)
-            a1.scatter(e["centroid_hz"], e.get("f0_hz") or 50, **kw)
-            a2.scatter(e["attack_ms"], e["peak_db"] - m["floor_db"], **kw)
+            # The axes are logarithmic: a clean start measures an attack of 0 ms.
+            a1.scatter(max(e["centroid_hz"], 1), e.get("f0_hz") or 50, **kw)
+            a2.scatter(max(e["attack_ms"], 1), e["peak_db"] - m["floor_db"], **kw)
         a1.scatter([], [], color=c, label=slot)
     a1.scatter([], [], color="grey", marker="o", label="stable")
     a1.scatter([], [], color="grey", marker="s", label="moss")
