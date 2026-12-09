@@ -159,7 +159,7 @@ its mark by leg IK while the body moves over it. Lying down, each part is lowere
 | `torpor_in` | 62 | The fore legs give, then the hind, and it rolls onto its left side. The left wing spreads flat behind its back as the body goes over; the neck and tail stretch out. |
 | `torpor_idle` | 96 loop | It lies breathing. |
 | `torpor_eat` | 44 | A layer over the lying loop: the head lifts a little and swallows twice. |
-| `torpor_out` | 82 | It rolls back onto its feet and stands, then shakes its wings out. |
+| `torpor_out` | 82 | The head lifts and looks about, it rolls onto its chest, gathers a fifth of a second, pushes up and stands, then shakes its wings out. |
 | `death` | 58 | The head is thrown back and the right wing flies open, then it goes down as it does knocked out. It is limp from tick 44. |
 | `swim`, `swim_idle` | 40, 84 loop | The body level, the head up, the four legs paddling, the tail trailing. |
 | `fall` | 40 loop | The kit's flare before touchdown, held, the wings beating short. |
@@ -196,7 +196,11 @@ contacts as offsets on the chest.
   passenger's by 28 cm.
 - The ruff is 1.7 m across where the rider's legs go, so the legs are in the feathers to the knee.
 
-## Hit capsules and ragdoll
+## Feet, hit capsules and ragdoll
+
+It stands on its two palms and two paws. On a slope the body tilts by up to 35 degrees and each leg reaches for the
+ground under its sole by the two bones above the foot (`ground` in `rig-spec.ts`). Turning on the spot, the client
+plants the same legs.
 
 `ref/zones.ts` fits 40 capsules to the built skin and writes `ref/zones.json`. The fore legs are the hand zones and
 the wings the arm zones, so the species can give the wings a share of their own. A wing's capsules lie along spars 2
@@ -211,7 +215,7 @@ its limit is pushed back, and the body jumps. On the test's slope it sleeps with
 
 - The neck's capsules are fitted to the ruff's feathers: spheres up to 0.86 m across. The thigh's capsule is stated,
   because the thigh bone moves almost no skin of its own.
-- `torpor_in` and `torpor_out` are one motion run both ways, with small differences. The kit's clips have more life.
+- `torpor_in` and `torpor_out` share one way of going over, run both ways. The kit's clips have more life.
 - The swim is a paddle on the standing pose. It has not been seen in water.
 - The rider's legs are inside the ruff. A rider's own clip for this seat would sit better than the plain riding pose.
 - For flight (stage 4): no `barrel_roll`, `torpor_fall` or `death_air`. The take-off, alighting, strafes and pounce
