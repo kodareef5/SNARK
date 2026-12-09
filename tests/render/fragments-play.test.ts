@@ -2,6 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
+import { DETAILS_CODE } from "../../client/core/details/details.ts";
 import { EFFECTS_CODE } from "../../client/core/effects-load.ts";
 import { SET_LEAVES, SET_STOOD } from "../../client/core/fragments.ts";
 import { fragmentSlot } from "../../client/core/render/fragment-meshes.ts";
@@ -51,8 +52,9 @@ test("a rocket's breach and a blast's heap reach the app as fragments", () => {
 });
 
 test("a breach before the effects' code came takes its form at once and throws nothing", () => {
-  const code = EFFECTS_CODE.code;
-  EFFECTS_CODE.code = null;
+  // The details' code comes in the effects' file.
+  const code = EFFECTS_CODE.code, details = DETAILS_CODE.late;
+  EFFECTS_CODE.code = DETAILS_CODE.late = null;
   try {
     const c = city([{ shape: "wall8", finish: "limestone", x: 120, z: 120 }, { shape: "wall8", finish: "limestone", x: 150, z: 120 }]);
     const { h } = c, [near, far] = c.refs as [number, number];
@@ -65,17 +67,21 @@ test("a breach before the effects' code came takes its form at once and throws n
     // The wall stands breached, nothing falls from it, and what the session told is not kept for later.
     expect(c.form(near)).toBe(FORM_BREACH_A);
     expect([app.falling, app.scene!.fx, app.session.rubble.length]).toEqual([null, null, 0]);
-    const p = packet!;
+    const p = packet!, held = app.scene!.details;
     expect([...Array(p.drawCount).keys()].filter((d) => fragmentSlot(p.drawSlot[d]!)).length).toBe(0);
-    // Once it lands the old breach is not played, and the next is thrown.
+    // Nor is there a particle of the blast, or anything to hold one yet.
+    expect([p.detailOwn, held.pool !== undefined]).toEqual([0, false]);
+    // Once it lands the old breach is not played, and the next is thrown, with its dust in the details the scene had.
     EFFECTS_CODE.code = code;
+    DETAILS_CODE.late = details;
     run(100);
     const falling = app.falling!;
-    expect(falling.count).toBe(0);
+    expect([falling.count, app.scene!.details === held, held.pool.count]).toEqual([0, true, 0]);
     for (let k = 0; k < 2; k++) h.host.combat.hitStructure({ ...rocket(h.reg), base: 1e7 }, far, 150, 1, 120);
     run(300);
-    expect([c.form(far), falling.count]).toEqual([FORM_OPEN, 1]);
+    expect([c.form(far), falling.count, held.pool.count > 0]).toEqual([FORM_OPEN, 1, true]);
   } finally {
     EFFECTS_CODE.code = code;
+    DETAILS_CODE.late = details;
   }
 });

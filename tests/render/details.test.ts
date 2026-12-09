@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
-import { Details } from "../../client/core/details/details.ts";
+import { DETAILS_CODE, Details } from "../../client/core/details/details.ts";
 import { GROUND_GRASS, GROUND_SAND, GROUND_STONE, GROUND_WATER, dustColour, groundAt } from "../../client/core/details/ground.ts";
 import { Occasions } from "../../client/core/occasions.ts";
 import { Camera } from "../../client/core/render/camera.ts";
@@ -186,6 +186,83 @@ function play(tier: string, birds: number, set: (s: AnimState, t: number, k: num
   }
   return { details, p, most, fill, draws, cut };
 }
+
+/** Runs `gap` as before the details' code has come. */
+function before<T>(gap: () => T): T {
+  const code = DETAILS_CODE.late;
+  DETAILS_CODE.late = null;
+  try {
+    return gap();
+  } finally {
+    DETAILS_CODE.late = code;
+  }
+}
+
+artTest("details made before their code make and draw nothing, name effects the same, and are whole on the frame after it comes", () => {
+  const whole = new Details(reg, pack.header.details, pack.palette, animOf);
+  const details = before(() => new Details(reg, pack.header.details, pack.palette, animOf));
+  const p = new FramePacket(), cam = new Camera(), y = hf.heightAt(X, Z);
+  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [X, y + 1.7, Z - 6, 0, -0.25];
+  cam.update();
+  p.tier = tierOf("medium");
+  const frame = (d: Details, ms: number): number => d.frame(p, cam, null, [], [], null, hf, p.tier, ms);
+  const sparks = details.effectOf("core:details/blast_sparks");
+  before(() => {
+    p.detailCount = p.detailOwn = 5;
+    expect([frame(details, 0), p.detailCount, p.detailOwn, p.detailFill, details.pool !== undefined]).toEqual([0, 0, 0, 0, false]);
+    details.clash(X, y + 1, Z, 1);
+    details.groundDust(1, X, y, Z, 0, 1, 8, 8);
+    expect([details.burst(sparks, X, y + 1, Z, 0, 1, 0, 7, 1), details.nearer(100), frame(details, 16), p.detailCount]).toEqual([0, 0, 0, 0]);
+    // An effect has the number it will have, so a caller that looked one up early is right later.
+    const ids = (d: Details): (string | undefined)[] => Array.from({ length: 64 }, (_, i) => d.effectAt(i)?.id);
+    expect([sparks >= 0, ids(details)]).toEqual([true, ids(whole)]);
+  });
+  // The same object is the whole class from its next frame: what is thrown then is what one made whole throws.
+  const made = [details, whole].map((d) => {
+    frame(d, 32);
+    const count = d.burst(sparks, X, y + 1, Z, 0, 1, 0, 7, 1);
+    frame(d, 48);
+    return [count, d.pool.count, p.detailCount, hashBytes(new Uint8Array(p.details.buffer, 0, p.detailCount * DETAIL_FLOATS * 4))];
+  });
+  expect(made[0]![0]).toBeGreaterThan(0);
+  expect(made[0]).toEqual(made[1]!);
+});
+
+artTest("a plunge found before the details' code came is not splashed when it comes, and the next one is", () => {
+  const details = before(() => new Details(reg, pack.header.details, pack.palette, animOf)), ring = new WaterHitRing();
+  details.hits = ring;
+  let [x, z] = [172, 250];
+  for (let zz = 256; zz < 300; zz++) for (let xx = 140; xx < 200; xx++) if (hf.heightAt(xx, zz) < hf.waterAt(xx, zz) - 0.6 && hf.heightAt(xx + 3, zz) > hf.waterAt(xx + 3, zz)) [x, z] = [xx, zz - 6];
+  const sea = hf.waterAt(x, z), p = new FramePacket(), cam = new Camera(), r = new RemoteSample(), st = new AnimState();
+  [cam.x, cam.y, cam.z, cam.yaw, cam.pitch] = [x, sea + 1.7, z - 5, 0, -0.3];
+  cam.update();
+  p.tier = tierOf("medium");
+  const plunge = (tick: number) => ring.push("plunge", x, z, sea, tick * (1000 / TICK_RATE), tick, 1, 4, 0, 0, 40, DODO);
+  /** The most particles alive over ten frames from `tick`, a dodo swimming at the place. */
+  const play = (tick: number): number => {
+    let most = 0;
+    for (let f = 0; f < 10; f++) {
+      st.unpack(0, 0);
+      [st.grounded, st.mode] = [false, MODE_SWIM];
+      sample(r, tick + f * 0.5, [{ id: 40, x, z, st, y: sea - 0.3 }]);
+      p.beginFrame();
+      details.frame(p, cam, r, [], [], null, hf, p.tier, (tick + f * 0.5) * (1000 / TICK_RATE));
+      most = Math.max(most, details.pool.count);
+    }
+    return most;
+  };
+  plunge(1000);
+  expect(play(1001)).toBe(0);
+  plunge(1006);
+  expect(play(1006)).toBeGreaterThan(0);
+});
+
+test("the details' late class defines no field: one made of it holds what one grown into it holds", () => {
+  const grown = new Details(reg, pack.header.details, pack.palette, animOf);
+  const made = new DETAILS_CODE.late!(reg, pack.header.details, pack.palette, animOf);
+  expect(Object.getPrototypeOf(grown)).toBe(DETAILS_CODE.late!.prototype);
+  expect(Object.keys(made)).toEqual(Object.keys(grown));
+});
 
 const landing = (s: AnimState, t: number): void => {
   if (t < 0.2) s.grounded = false;
