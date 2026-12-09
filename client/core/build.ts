@@ -31,6 +31,8 @@ import { BODY_SLACK, BUILD_REASONS, ENEMY_FOUNDATION, ENEMY_PILLAR, FALL_FADE, F
 export { PLACE_REACH, BUILD_REASONS, ENEMY_FOUNDATION, ENEMY_PILLAR, FALL_FADE, FALL_NEAR, GHOST_BAD, GHOST_OK, GHOST_SLOT, GHOST_WARN, OTHERS_FADE, buildReason, type Blocker };
 /** Holding Q this long toggles free placement. */
 const HOLD_MS = 350;
+/** A snap of the piece shown this soon after the last is not heard: a sweep across a row of slots is heard once. */
+const SNAP_MS = 80;
 /** The view of the rows is let go this long after the piece was put away. */
 const VIEW_IDLE_MS = 10000;
 /** Metres round the builder that the view must hold whole before the preview asks it. */
@@ -172,6 +174,9 @@ export class Builder {
   /** The slot shown: its frame and its key with no turn. `pinned` once Q or a level key chose it, so no nearer slot takes its place. */
   private readonly slot = { fr: 0, k0: 0, k1: 0 };
   private pinned = false;
+  /** Told as the piece shown snaps to another slot, but not while it sweeps across slots (the interface's ghost/snap). */
+  onSnap: (() => void) | null = null;
+  private readonly snapped = { fr: -1, k0: 0, k1: 0, atMs: -Infinity };
   /** Slots Q has asked to step on, and levels the arrows have, since the last frame. */
   private next = 0;
   private raise = 0;
@@ -413,12 +418,28 @@ export class Builder {
       now[12] = seen.structs.shapes;
       from.set(now);
     }
+    this.snaps(nowMs);
     if (this.mode >= 0 && (this.problem === RESULT_OK || this.problem === RESULT_LIMIT)) {
       const p = this.pose;
       askBuildPreview(session, this.kind, p.x / STRUCT_UNITS, p.y / STRUCT_UNITS, p.z / STRUCT_UNITS, this.aimFrame, nowMs);
     }
     this.markOthers(session, seen, world, reg, kind, team);
     this.notice = nowMs < this.refusalUntil ? this.refusal : this.words;
+  }
+
+  /** The piece shown came into a slot it was not in: heard, unless it did so a moment ago, as a sweep across a wall's slots would. */
+  private snaps(nowMs: number): void {
+    const at = this.slot, was = this.snapped;
+    const joined = this.mode === PLACE_JOIN ? at : null;
+    if (!joined) {
+      was.fr = -1;
+      return;
+    }
+    if (joined.fr === was.fr && joined.k0 === was.k0 && joined.k1 === was.k1) return;
+    [was.fr, was.k0, was.k1] = [joined.fr, joined.k0, joined.k1];
+    const settled = nowMs - was.atMs >= SNAP_MS;
+    was.atMs = nowMs;
+    if (settled) this.onSnap?.();
   }
 
   /** Works the preview out: where the piece would go in the world `seen`, and what is wrong with it there. */

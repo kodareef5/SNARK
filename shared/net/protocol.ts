@@ -1027,6 +1027,8 @@ export const EVENT_GUARD = eventKind();
 export const EVENT_HORN = eventKind();
 /** Metres from a vehicle within which its horn is told. */
 export const HORN_HEARD = 400;
+/** WHISTLE, to sessions within WHISTLE_RANGE of a survivor whose whistle went to every creature that hears: its handle u32, the order u8. */
+export const EVENT_WHISTLE = eventKind();
 export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */

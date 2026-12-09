@@ -15,6 +15,7 @@ the item on its GPU.
 
 import argparse
 import datetime
+import fcntl
 import json
 import queue
 import subprocess
@@ -87,13 +88,17 @@ def finish(item, log, accept=True):
     if "voice" in item["models"] and any(s.get("words") or s.get("trim") for s in brief["slots"].values()):
         steps.append(LOCK + [PY, "-W", "ignore", str(HERE / "transcribe.py"), item["brief"], "--cuda"])
     steps.append([PY, "-W", "ignore", str(HERE / "judge.py"), item["brief"], *slots_args(item)])
-    picks = work / "picks.json"
+    picks = work / f"picks-{item['id']}.json"
     steps.append([PY, "-W", "ignore", str(HERE / "pick.py"), item["brief"], "--prefix", item.get("prefix", ""), "--out", str(picks), *slots_args(item)])
     if accept:
         steps.append([PY, "-W", "ignore", str(HERE / "accept.py"), item["brief"], str(picks)] + (["--replace"] if item.get("replace") else []))
-    for cmd in steps:
-        if not run(cmd, log, 2):
-            return f"failed at {Path(cmd[cmd.index('-W') + 2]).name if '-W' in cmd else cmd[0]}"
+    # Queues may share an asset (the survivor, the weapons): one finishes it at a time, as accept.py rewrites its sheet.
+    work.mkdir(parents=True, exist_ok=True)
+    with open(work / ".finish.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        for cmd in steps:
+            if not run(cmd, log, 2):
+                return f"failed at {Path(cmd[cmd.index('-W') + 2]).name if '-W' in cmd else cmd[0]}"
     return "done"
 
 

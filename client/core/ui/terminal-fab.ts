@@ -69,11 +69,13 @@ export class FabApp {
     return true;
   }
 
-  result(seq: number, code: number, tick: number): void {
+  /** True where the answer refused what the fabricator asked. */
+  result(seq: number, code: number, tick: number): boolean {
     this.taking.result(seq, code, tick);
-    if (seq === 0 || seq !== this.pending) return;
+    if (seq === 0 || seq !== this.pending) return false;
     this.pending = 0;
     this.note = code === RESULT_OK ? "" : "THE STATION COULD NOT DO THAT";
+    return code !== RESULT_OK;
   }
 
   /** The station's rows, by the filters. */
@@ -89,7 +91,8 @@ export class FabApp {
     return base === 0 ? [] : [base, ...(reg.stationAlso[base] ?? [])];
   }
 
-  press(key: number, s: ClientSession, reg: Registry): boolean {
+  /** `hear` hears a job asked for. */
+  press(key: number, s: ClientSession, reg: Registry, hear?: (cue: string) => void): boolean {
     const k = key - this.base;
     if (k < 0 || k >= FAB_KEYS) return false;
     this.typing = k === SEARCH;
@@ -107,7 +110,7 @@ export class FabApp {
     else if (k === QUEUE) {
       const row = this.chosen(s, reg);
       const n = BATCHES[this.batch] || (row?.can ?? 0);
-      if (row && !row.fired && !row.why && !this.pending && n >= 1 && n <= row.can && n <= MAX_MAKE) this.pending = craftRow(s, row, n);
+      if (row && !row.fired && !row.why && !this.pending && n >= 1 && n <= row.can && n <= MAX_MAKE) this.pending = craftRow(s, row, n, hear);
     } else if (k === SUPPLY) {
       if (this.offer && !this.pending) this.pending = sendSupply(s, this.offer);
     } else if (k === POWER) {

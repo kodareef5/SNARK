@@ -111,6 +111,20 @@ test("a press of the primary button ends a reload of a round at a time once the 
   expect(h.host.items.audit()).toEqual([]);
 });
 
+test("the trigger of a gun with nothing loaded and nothing to load is a dry click, once a press", () => {
+  const { h, s, pilot, rec, inv, slot } = setup(AUTO, "pistol", "pistol");
+  const round = AUTO.index.get("core:round_pistol")!;
+  h.host.items.burnItem(rec, round, inv.total(round));
+  h.run(300);
+  const pause = AUTO.weapon[AUTO.index.get("core:pistol")!]!.swingTicks;
+  // Held, six shots empty it and it does not click. Each press after is one click, and nothing fires.
+  press(h, pilot, BTN_PRIMARY, pause * 5 + 20, 600);
+  expect([h.host.projectiles.fired, inv.loaded[slot], s.own.act]).toEqual([6, 0, ACT_NONE]);
+  expect(s.dry).toBe(0);
+  for (let n = 0; n < 3; n++) press(h, pilot, BTN_PRIMARY, 6, 300);
+  expect([s.dry, h.host.projectiles.fired]).toEqual([3, 6]);
+});
+
 test("a gun's butt strikes for ARK's 10 and 14 torpor, spends no round and wears the gun a use", () => {
   const { h, pilot, rec, inv, slot, at, corrections } = setup(AUTO, "pistol", "pistol");
   const e = h.host.spawnCreature("core:dummy", at.x, at.z + 1.5, 1);

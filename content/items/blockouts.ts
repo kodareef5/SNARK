@@ -125,7 +125,7 @@ const ARMS: Def[] = [
   // costs is not given: 300 shots); 30 ingots, 55 polymer and 45 paste at the fabricator in 15 s; level 55, 18 points,
   // after the shotgun. Its changelog says 12 pellets where its infobox says 14: the infobox's. Its spread is the double
   // barrel's aimed, which is the pump-action's own 7.5 degrees (weapons.ts).
-  { type: "item", class: "weapon", id: id("shotgun_pump"), label: "pump-action shotgun", stack: 1, weight: 15, color: 11, weapon: { kind: "gun", ammo: [id("round_shotgun")], power: 46 / 64, pellets: 14, clip: 6, reload: 4.3, interval: 1 / 0.91, uses: 300, fits: [id("flashlight"), id("laser")], melee: BLOW, mesh: id("shotgun_pump"), hold: "rifle", pose: "sighted", muzzle: [0, 0.054, 0.740], spread: { hip: 3.75, aim: 3.75, move: 3 }, recoil: SHOTGUN_AIM.recoil } },
+  { type: "item", class: "weapon", id: id("shotgun_pump"), label: "pump-action shotgun", stack: 1, weight: 15, color: 11, weapon: { kind: "gun", ammo: [id("round_shotgun")], power: 46 / 64, pellets: 14, pump: true, clip: 6, reload: 4.3, interval: 1 / 0.91, uses: 300, fits: [id("flashlight"), id("laser")], melee: BLOW, mesh: id("shotgun_pump"), hold: "rifle", pose: "sighted", muzzle: [0, 0.054, 0.740], spread: { hip: 3.75, aim: 3.75, move: 3 }, recoil: SHOTGUN_AIM.recoil } },
   ...made("shotgun_pump", "Pump-action shotgun", 55, 18, 1, 15, [["ingot", 30], ["polymer", 55], ["paste", 45]], "fabricator", ["shotgun"]),
   // Assault Rifle: weight 10; 47 a shot, 10 shots a second held down, 40 in the magazine, 2.18 s to reload; durability
   // 40 at 0.05 a shot, 800 shots; it takes no scope; 60 polymer, 35 ingots and 50 paste at the fabricator; level 58, 24

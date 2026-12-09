@@ -136,6 +136,8 @@ test("a house is copied, set down at an odd yaw with its report read first, fill
   run(400);
   expect([hammer.active, hammer.looked >= 0, text(KEY_HAMMER_TITLE), text(KEY_HAMMER_BUTTON + HAMMER_ACT)]).toEqual([true, true, "Template hammer", "Click  Copy this base"]);
   const aimed = hammer.looked;
+  const heard: string[] = [];
+  hammer.heard = (cue) => void heard.push(cue);
   click();
   run(100);
   expect(hammer.templates.list.map((t) => [t.name, t.author, t.pieces])).toEqual([["Base 1", "ada", 39]]);
@@ -176,6 +178,8 @@ test("a house is copied, set down at an odd yaw with its report read first, fill
   run(700);
   expect([hammer.answered, hammer.answer.code, hammer.answer.fine, hammer.chosen, hammer.sent.messages]).toEqual([1, PLAN_OK, 39, -1, 2]);
   expect(text(KEY_HAMMER_NOTICE)).toBe("Plan set: 39 to build");
+  // The copy and the plan set down are each heard once.
+  expect(heard).toEqual(["template/copy", "template/plan"]);
   const plan = [...h.host.plans.byId.values()][0]!;
   expect([plan.yaw, plan.ox, plan.oy, plan.oz, plan.fr, h.world.structs.frames.count]).toEqual([yaw, pose.ox, pose.oy, pose.oz, 0, 1]);
   p = run(300);

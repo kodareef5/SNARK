@@ -8,7 +8,7 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { CMD_STRUCT, RESULT_BUSY, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_HEAVY, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_SEARCHED, RESULT_SHORT, RESULT_WAIT, SESSION_CREATING, SESSION_DEAD } from "../../../shared/net/protocol.ts";
 import type { StructureStore } from "../../../shared/world/structures.ts";
 import { FALL_MOST, type Support } from "../../../shared/world/support.ts";
-import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_SIT, STRUCT_USE } from "../../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_SIT, STRUCT_UNLOCK, STRUCT_USE } from "../../../shared/world/upkeep.ts";
 import type { ClientSession } from "../session.ts";
 import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -81,6 +81,8 @@ export class StructBase implements Screen {
   askedAction = -1;
   /** PINs that worked, by structure ref. */
   readonly pins = new Map<number, number>();
+  /** The interface as of the last frame, which hears the server's answers that come between frames. */
+  private ears: ScreenCtx | null = null;
 
   constructor() {
     playScreens.grow(this, (code) => code.StructMenu);
@@ -118,6 +120,7 @@ export class StructBase implements Screen {
 
   /** A survivor who dies or goes to the creator leaves the piece. */
   absorb(c: ScreenCtx): void {
+    this.ears = c;
     playScreens.grow(this, (code) => code.StructMenu);
     const state = c.session?.sessionState;
     if (state === SESSION_DEAD || state === SESSION_CREATING) this.close();
@@ -162,32 +165,40 @@ export class StructBase implements Screen {
    */
   answer(seq: number, code: number, nowMs: number, session: ClientSession | null = null, aimed = -1): void {
     if (seq === 0) {
-      if (code === RESULT_PIN && aimed >= 0 && session) {
-        const known = this.pins.get(aimed);
-        if (known !== undefined) this.send(session, aimed, STRUCT_USE, known);
-        else this.ask(aimed);
-      } else if (STRUCT_REASONS[code] !== undefined || code === RESULT_WAIT) this.say(code, nowMs);
+      if (code === RESULT_PIN && aimed >= 0 && session) this.unlock(session, aimed);
+      else if (STRUCT_REASONS[code] !== undefined || code === RESULT_WAIT) this.say(code, nowMs);
       return;
     }
     if (seq !== this.asked) return;
     this.asked = 0;
-    if (code === RESULT_PIN && (this.askedAction === STRUCT_DEVICE || this.askedAction === STRUCT_SIT) && session) {
-      const known = this.pins.get(this.askedRef);
-      if (known !== undefined) this.send(session, this.askedRef, STRUCT_USE, known);
-      else this.ask(this.askedRef);
-      return;
-    }
+    if (code === RESULT_PIN && (this.askedAction === STRUCT_DEVICE || this.askedAction === STRUCT_SIT) && session) return this.unlock(session, this.askedRef);
     const gave = this.askedPin !== NO_PIN;
     if (gave) {
       if (code === RESULT_OK) this.pins.set(this.askedRef, this.askedPin);
       else this.pins.delete(this.askedRef);
     }
+    if (code === RESULT_OK && (this.askedAction === STRUCT_PIN || this.askedAction === STRUCT_LOCK || this.askedAction === STRUCT_UNLOCK)) this.heard("lock");
     if (code !== RESULT_OK) this.say(code, nowMs, gave);
+  }
+
+  /** The lock wants its PIN: one that worked on `ref` before goes again unheard, else the pad asks for one. */
+  private unlock(session: ClientSession, ref: number): void {
+    const known = this.pins.get(ref);
+    if (known !== undefined) return this.send(session, ref, STRUCT_USE, known);
+    this.ask(ref);
+    this.heard("lock");
   }
 
   say(code: number, nowMs: number, gavePin = false): void {
     this.notice = gavePin && code === RESULT_DENIED ? "That is not its PIN" : STRUCT_REASONS[code] ?? "That cannot be done";
     this.noticeUntil = nowMs + 2500;
+    // A locked door is heard as door/locked already (GameApp), and a lock that wants its PIN as the lock.
+    if (code !== RESULT_LOCKED) this.heard(code === RESULT_PIN ? "lock" : "error");
+  }
+
+  /** Hears `cue` where the interface has been built. */
+  protected heard(cue: string): void {
+    this.ears?.hear(cue);
   }
 
   tick(nowMs: number): void {

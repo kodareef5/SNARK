@@ -117,7 +117,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, EVENT_HORN, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -177,7 +177,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -191,7 +191,7 @@ import { CarCrashes } from "./car-crashes.ts";
 import { readCrash, type RoadImpact } from "../../shared/net/car-crash.ts";
 import { unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-words.ts";
 import { actionsOf, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, W_GUN, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
@@ -621,6 +621,11 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
+  /**
+   * For a shot of one ray that ended, what the tracers found its line met (Shots.absorb), as a word of the sound
+   * catalogue's materials (shared/sound/cues.ts VARIANTS); absent where they found nothing or have not looked.
+   */
+  material?: string;
   barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
@@ -896,6 +901,9 @@ export class ClientSession {
   shotOrigin: ((out: Float64Array, tick: number, yaw: number, pitch: number) => boolean) | null = null;
   private readonly shotEye = new Float64Array(3);
   private firedTick = 0;
+  /** Presses of its gun's trigger with no rounds and none to load, as predicted: the sound clicks for each new one. */
+  dry = 0;
+  private dryTick = 0;
   /** The last tick its own body was felt bumping a wall, and the last it touched one at all. */
   private bumpTick = 0;
   breachLaunchMount = -1;
@@ -1914,7 +1922,11 @@ export class ClientSession {
     const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
-    // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
+    // A gun's trigger pressed with no rounds, which did nothing, not even a reload: nothing to load with.
+    if (w.kind === W_GUN && (acts & ~before & BTN_PRIMARY) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.dryTick) {
+      this.dryTick = t;
+      this.dry++;
+    }
     if (actionOut.fire && !w.sport && t > this.firedTick) {
       this.firedTick = t;
       const inv = this.inventory;
@@ -2886,6 +2898,10 @@ export class ClientSession {
     } else if (kind === EVENT_HORN) {
       // A vehicle near sounded its horn: `id` is its handle (client/core/sound/vehicles.ts).
       ev.id = r.u32();
+    } else if (kind === EVENT_WHISTLE) {
+      // A survivor near whistled to its creatures: `id` its handle, `reason` the order (client/core/sound/actions.ts).
+      ev.id = r.u32();
+      ev.reason = r.u8();
     } else if (kind === EVENT_CLASH) {
       ev.x = r.f32();
       ev.y = r.f32();

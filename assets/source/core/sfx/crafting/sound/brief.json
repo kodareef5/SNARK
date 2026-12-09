@@ -3,7 +3,7 @@
   "review": "../ref/sound",
   "about": "Making things: hammering, sawing, chiselling, grinding in a mortar, bellows, the anvil, quenching, sewing leather, weaving thatch, sanding, drilling, welding, the fabricator, knapping flint, tying rope, carving, a grindstone, scraping hide and a finished piece set down.",
   "bits": 16,
-  "notes": "v4 library (2026-11-15 night): many takes of many sounds, picked by measure and kept for the team to choose from, trim and wire. Nothing in the catalogue asks for these yet unless it says so.",
+  "notes": "v4 library (2026-11-15 night): many takes of many sounds, picked by measure and kept for the team to choose from, trim and wire. Nothing in the catalogue asks for these yet unless it says so. Round o1 (2026-12-09): run/<station> are the loops a station the player has open plays while it makes a unit (station/run: {owner}/run, then core:crafting/run/{base}, then core:crafting/{base}/hum, so the fabricator keeps fabricator/hum). A cooking pot is run/cooking and the industrial cooker run/cooker by the first word of their names.",
   "slots": {
     "hammer": {
       "kind": "impact",
@@ -406,6 +406,237 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "A freshly made wooden tool is set down on a workbench with a solid knock, five separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/mortar": {
+      "kind": "impact",
+      "range": 10,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a mortar and pestle at work, round and round, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90720",
+          "models": [
+            "moss"
+          ],
+          "seed": 90720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A stone pestle turning round and round in a stone mortar, an even gritty circular grinding of dry seeds, unbroken. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90740",
+          "models": [
+            "moss"
+          ],
+          "seed": 90740,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "Slow steady grinding of dried leaves and charcoal in a heavy stone bowl, a soft continuous scraping rhythm. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/smithy": {
+      "kind": "impact",
+      "range": 25,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a smithy at work: hammering on hot metal at an even pace, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90760",
+          "models": [
+            "moss"
+          ],
+          "seed": 90760,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A blacksmith hammering a bar on an anvil at an even unhurried pace, ringing blows with soft taps between, over the low roar of coals. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90780",
+          "models": [
+            "moss"
+          ],
+          "seed": 90780,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "Steady metalwork at a bench: a hammer tapping, a file rasping and a pair of tongs set down now and then, an even working rhythm. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/chemistry": {
+      "kind": "impact",
+      "range": 15,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a chemistry bench at work: liquids bubbling in glass, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90800",
+          "models": [
+            "moss"
+          ],
+          "seed": 90800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "Liquid bubbling gently in glass flasks over a small flame, soft glassy pops and a faint steady simmer. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90820",
+          "models": [
+            "moss"
+          ],
+          "seed": 90820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A small glass still at work: a steady low bubbling, drips falling into a glass jar and a faint hiss of a burner. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/workstation": {
+      "kind": "impact",
+      "range": 15,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a workbench at work: tools on wood and metal at an even pace, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90840",
+          "models": [
+            "moss"
+          ],
+          "seed": 90840,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A craftsman working steadily at a wooden workbench: a hand saw, a few taps of a mallet, a screwdriver turning, an even working rhythm. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90860",
+          "models": [
+            "moss"
+          ],
+          "seed": 90860,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "Steady assembly at a cluttered workbench: small metal parts set down, a ratchet turning, a file on wood, unhurried and even. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/grinder": {
+      "kind": "impact",
+      "range": 25,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a grinding mill crushing things down, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90880",
+          "models": [
+            "moss"
+          ],
+          "seed": 90880,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy hand-cranked grinding mill crushing stones and scrap, a deep steady rumbling crunch and the creak of its wheel. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90900",
+          "models": [
+            "moss"
+          ],
+          "seed": 90900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A large stone mill wheel turning over grit and gravel, an even low grinding roll with faint rattles. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/cooking": {
+      "kind": "impact",
+      "range": 10,
+      "level": -22,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a cooking pot simmering over a fire, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90920",
+          "models": [
+            "moss"
+          ],
+          "seed": 90920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A heavy iron pot of thick stew simmering, slow soft bubbles plopping at the surface, even and unbroken. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90940",
+          "models": [
+            "moss"
+          ],
+          "seed": 90940,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "Water at a low boil in a covered pot, a steady gentle bubbling and a lid rattling very faintly now and then. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "run/cooker": {
+      "kind": "impact",
+      "range": 15,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "an industrial cooker at work: a steady burner and boiling, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90960",
+          "models": [
+            "moss"
+          ],
+          "seed": 90960,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A large steel industrial cooker: a steady gas burner roar under a big pot at a rolling boil, even and unbroken. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90980",
+          "models": [
+            "moss"
+          ],
+          "seed": 90980,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A big kitchen range working: a low electric hum, a fan and a heavy steady boil in a deep steel pot. A steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
     }

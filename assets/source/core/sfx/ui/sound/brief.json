@@ -2,7 +2,7 @@
   "asset": "core/sfx/ui",
   "review": "../ref/sound",
   "about": "The interface, not placed in the world: clicks, panels, crafting, notices, levelling, whistles.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): notice had no take; it is a voice slot now, so its two notes merge into one and a ringing note is not dropped as a steady tone, with two prompts more on both models. The cue is a hook the interface does not fire yet.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): notice had no take; it is a voice slot now, so its two notes merge into one and a ringing note is not dropped as a steady tone, with two prompts more on both models. The interface fires the cue. Round o1 (2026-12-09): template/copy and template/plan are the template hammer's (client/core/hammer.ts); until they have takes they play the click family's shutter and the tech family's hologram.",
   "slots": {
     "click": {
       "kind": "impact",
@@ -580,6 +580,88 @@
           "text": "A person whistles a loud long piercing two-tone call, three separate whistles with pauses. Close-miked, dry, no music, no voices, quiet background."
         }
       ],
+      "space": "ear"
+    },
+    "template/copy": {
+      "kind": "voice",
+      "range": 1,
+      "level": -20,
+      "vary": 0.1,
+      "want": "the template hammer copies a base: a camera-like shutter and a soft paper whisk",
+      "prompts": [
+        {
+          "id": "o1-91020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 91020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a mechanical camera shutter click followed by a soft quick paper whisk, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-91040",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 91040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate times with pauses between them: a stamp presses onto paper with a firm soft thud and a short bright click of a latch. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a stamp pressed onto paper with a firm soft thud and a short bright click of a latch, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5,
+      "space": "ear"
+    },
+    "template/plan": {
+      "kind": "voice",
+      "range": 1,
+      "level": -18,
+      "vary": 0.1,
+      "want": "a template set down as a plan: a soft glassy chime and a short rising shimmer, a plan of light laid out",
+      "prompts": [
+        {
+          "id": "o1-91060",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 91060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a soft glassy chime and a short rising electric shimmer, like a projected plan of light switching on. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a soft glassy chime and a short rising electric shimmer, a projected plan of light switching on, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-91080",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 91080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5,
       "space": "ear"
     }
   }

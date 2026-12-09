@@ -2,7 +2,7 @@
 // and Hand crafting only the grid under the head scrolls (tile-grid.ts).
 
 import type { Registry } from "../../../shared/content/registry.ts";
-import { BOX_SELF, CMD_MOVE, CMD_SPEND, MOVE_AUTO } from "../../../shared/net/protocol.ts";
+import { BOX_SELF, CMD_MOVE, CMD_SPEND, MOVE_AUTO, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { ARMOR_SLOTS } from "../../../shared/sim/items.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
@@ -90,6 +90,7 @@ export class CharacterScreen implements Screen {
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     const part = partOf(key, KEY_CHAR_PARTS, this.parts.length);
     if (part && part.local < 0) {
+      if (kind === 0 && this.tab !== TABS + part.index) c.hear("tab");
       if (kind === 0) this.selectTab(TABS + part.index);
       return true;
     }
@@ -104,7 +105,12 @@ export class CharacterScreen implements Screen {
         return true;
       }
     }
-    return kind === 0 && button === 0 && c.session !== null && c.registry !== null && this.click(key, c.session, c.registry);
+    return kind === 0 && button === 0 && c.session !== null && c.registry !== null && this.click(key, c.session, c.registry, c.hear);
+  }
+
+  /** A craft the grid asked for that the server refused is heard refused. */
+  result(seq: number, code: number, c: ScreenCtx): void {
+    if (seq !== 0 && seq === this.recipes.asked && code !== RESULT_OK) c.hear("error");
   }
 
   keyboard(): boolean {
@@ -146,7 +152,7 @@ export class CharacterScreen implements Screen {
     // E and A need a tile under the mouse or the focus on one; else they are the body's, to walk with the screen open.
     const what = enter ? grid.chosen : grid.hovered >= 0 ? grid.hovered : grid.whatOf(c.focus) >= 0 ? grid.chosen : -1;
     if (what < 0) return false;
-    if (down && !repeat) grid.act(session, reg, what, code === "KeyA" ? 0 : 1);
+    if (down && !repeat) grid.act(session, reg, what, code === "KeyA" ? 0 : 1, c.hear);
     return true;
   }
 
@@ -238,8 +244,9 @@ export class CharacterScreen implements Screen {
   }
 
   /** Returns true if the key was one of this screen's buttons. */
-  click(key: number, session: ClientSession, reg: Registry): boolean {
+  click(key: number, session: ClientSession, reg: Registry, hear?: (cue: string) => void): boolean {
     if (key === KEY_CHAR_TAB) {
+      if (this.tab !== TAB_STATS) hear?.("tab");
       this.selectTab(TAB_STATS);
       return true;
     }
@@ -258,10 +265,10 @@ export class CharacterScreen implements Screen {
     }
     const grid = this.grid();
     if (grid && (key === KEY_CHAR_SHOW + 3 || key === KEY_CHAR_SHOW + 4)) {
-      grid.act(session, reg, grid.chosen, key === KEY_CHAR_SHOW + 4 ? 0 : 1);
+      grid.act(session, reg, grid.chosen, key === KEY_CHAR_SHOW + 4 ? 0 : 1, hear);
       return true;
     }
-    if (grid?.press(session, reg, key)) return true;
+    if (grid?.press(session, reg, key, hear)) return true;
     return false;
   }
 }

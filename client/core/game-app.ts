@@ -423,6 +423,7 @@ export class GameApp {
       if (this.prompts.searchResult(seq, code)) {
         if (code !== RESULT_OK) this.ui.screen<StructBase>("structure").answer(0, code, this.nowMs);
       } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructBase>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
+      else if (this.seatNotice.refused) this.ui.hear?.("error");
       this.ui.results(seq, code);
       if (code === RESULT_LOCKED) this.ui.hear?.("door/locked");
     };
@@ -488,6 +489,9 @@ export class GameApp {
     if (this.builder) return;
     const session = this.session, builder = new code.Builder(), hammer = new code.Hammer();
     builder.predict = this.predict;
+    builder.onSnap = () => this.ui.hear?.("ghost/snap");
+    hammer.heard = (cue) => this.ui.hear?.(cue);
+    this.predict.heard = (kind, x, y, z) => this.sounds?.build.refused(kind, x, y, z);
     builder.planSlot = (forms, team, ox, oy, oz, dx, dy, dz, reach) => (session.world ? hammer.slots.find(session, session.world, this.reg, forms, team, ox, oy, oz, dx, dy, dz, reach) : null);
     builder.choice = this.choice;
     hammer.copyText = (text) => this.copyText(text);
@@ -1181,6 +1185,7 @@ export class GameApp {
       const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
       water.sensitivity = this.splashSensitivity;
       shots.onWater = water.shot;
+      shots.onEnd = (x, y, z, ammo, body) => this.sounds?.actions.ended(x, y, z, ammo, body);
       made = this.effectsMade = { shots, water, breaks: new code.BreakEffects(this.reg, this.pack.palette), Falling: code.Falling };
     }
     const world = this.session.world, session = this.session;
@@ -1206,7 +1211,7 @@ export class GameApp {
   private soulShow(): SoulShow | null {
     if (!this.souls && Scene.soul) {
       this.souls = new Scene.soul.SoulShow(this.shown);
-      this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
+      this.souls.heard = (moment, keep, x, y, z) => this.sounds?.actions.ball(moment, keep, x, y, z);
     }
     if (this.souls && this.scene && this.scene.soulShow !== this.souls) this.scene.soulShow = this.souls;
     return this.souls;
@@ -1297,8 +1302,9 @@ export class GameApp {
       e.blown = true;
       scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));
     }
-    // Sound takes its copy of the shots, hits, tames and blows on bodies before the tracers, hit marks and scene use them up.
-    this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard), session.impacts);
+    // Sound takes the shots, hits, tames and blows on bodies before the tracers, hit marks and scene use them up; the tracers
+    // then write on each shot what it met, which sound reads this frame.
+    this.sounds?.absorb(session.events, session.fired, session.tamed.slice(this.tamedHeard).map((t) => t.handle), session.impacts);
     this.tamedHeard = session.tamed.length;
     const shots = made?.shots;
     if (shots) {
@@ -1342,6 +1348,10 @@ export class GameApp {
     if (dust) for (const fell of session.collapses) dust.add(fell, sceneMs);
     session.collapses.length = 0;
     this.falling?.step(sceneMs, session.renderClock);
+    if (this.falling) {
+      if (this.sounds) this.sounds.build.debris(this.falling.landed);
+      else this.falling.landed.length = 0;
+    }
     const beams = scene.beams;
     beams.length = 0;
     if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);

@@ -12,7 +12,7 @@ import { handleIndex } from "../../shared/ids.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_SHUT_DONE } from "../../shared/sim/balls.ts";
 import "../../client/core/soul-late.ts";
-import { BALL_LATCH, LATCH_OPEN, LATCH_TICKS, REFUSE_AFTER, latchTurn } from "../../client/core/soul-show.ts";
+import { BALL_CAUGHT, BALL_LATCH, BALL_POP, BALL_SHUTS, BALL_STREAM, LATCH_OPEN, LATCH_TICKS, REFUSE_AFTER, latchTurn } from "../../client/core/soul-show.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -182,10 +182,16 @@ test("a keep and a loose run their whole show for the thrower and an onlooker", 
   const { h, ada, bob, rec, click, lookAt, run } = pen();
   lookAt(1);
   run(300);
+  // Each hears the pop, the stream, the shut and the catch once, in that order, kept or not.
+  const heard = new Map<App, string[]>([[ada, []], [bob, []]]);
+  for (const [app, list] of heard) app.souls!.heard = (moment, keep) => void list.push(`${moment} ${keep}`);
   const kept = click();
   expect(rec.stored).not.toBe(0);
   wholeShow(kept.get(ada)!, true, true);
   wholeShow(kept.get(bob)!, true, false);
+  const moments = (keep: boolean): string[] => [BALL_POP, BALL_STREAM, BALL_SHUTS, BALL_CAUGHT].map((m) => `${m} ${keep}`);
+  expect([heard.get(ada), heard.get(bob)]).toEqual([moments(true), moments(true)]);
+  for (const list of heard.values()) list.length = 0;
   // The thrower is told after she lets go, as her own act leads the server; the onlooker before he sees her let go.
   expect(kept.get(ada)!.at(-1)!.toldAt).toBeGreaterThan(BALL_RELEASE);
   expect(kept.get(bob)!.at(-1)!.toldAt).toBeLessThan(BALL_RELEASE);
@@ -196,6 +202,7 @@ test("a keep and a loose run their whole show for the thrower and an onlooker", 
   expect(rec.stored).toBe(0);
   wholeShow(loosed.get(ada)!, false, true);
   wholeShow(loosed.get(bob)!, false, false);
+  expect([heard.get(ada), heard.get(bob)]).toEqual([moments(false), moments(false)]);
   h.host.shutdown();
 });
 

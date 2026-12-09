@@ -47,9 +47,27 @@ def brightness(mono, rate):
 
 
 MOTIF_WEIGHT = 40  # a 0.05 gain in following the hook outweighs a beat lined up a little better
+# A layer made from the guide can keep the guide's toy-synth sound: CLAP's lead of a full recording over that sound must
+# reach REAL_FLOOR, or the layer loses to any that does.
+REAL_FLOOR = 0.1
+REAL_WEIGHT = 10
+CHEAP = "a cheap midi synthesizer melody, a simple toy keyboard tune"
+_clap = []
 
 
-def measure(path, base=None, below=None, guide=None):
+def realness(path, want):
+    """How much more a take sounds like what was asked than like the guide's plain synth (CLAP, general model)."""
+    import judge
+    import song_pick
+
+    if not _clap:
+        _clap.append(judge.Judge("general", "cpu"))
+    j = _clap[0]
+    es = j.audio(song_pick.windows(judge.load_mono(path)))
+    return float(np.mean([e @ j.text(want) for e in es]) - np.mean([e @ j.text(CHEAP) for e in es]))
+
+
+def measure(path, base=None, below=None, guide=None, want=None):
     x, rate = sf.read(str(path), dtype="float32", always_2d=True)
     mono = x.mean(axis=1)
     db = windows_db(mono, rate)
@@ -78,6 +96,9 @@ def measure(path, base=None, below=None, guide=None):
 
         m["motif"] = motif.score(path, guide)
         score += MOTIF_WEIGHT * (m["motif"] - 0.7)
+        if want:
+            m["real"] = round(realness(path, want), 3)
+            score += REAL_WEIGHT * m["real"] - (20 if m["real"] < REAL_FLOOR else 0)
     m["score"] = round(score, 3)
     return m
 
@@ -104,7 +125,8 @@ def main():
                 continue
             base = d / f"{track['base']}.wav" if name != track["base"] else None
             guide = d / "guide.wav" if "guide" in track and (d / "guide.wav").exists() else None
-            scored = [(measure(c, base, below, guide), c) for c in cands]
+            want = " ".join(w for w in f"{track['style']} {track['layers'][name]['prompt']}".split() if ":" not in w)
+            scored = [(measure(c, base, below, guide, want), c) for c in cands]
             best_m, best = max(scored, key=lambda s: s[0]["score"])
             shutil.copyfile(best, chosen)
             shutil.copyfile(best.with_suffix(".json"), chosen.with_suffix(".json"))

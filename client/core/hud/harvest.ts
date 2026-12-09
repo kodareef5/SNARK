@@ -15,6 +15,8 @@ const KEY_GAIN = 17660, KEY_NOTICE = KEY_GAIN + 10;
 export class HarvestHud {
   readonly rows = Array.from({ length: 5 }, () => ({ item: 0, amount: 0, at: -Infinity, icon: "", text: "" }));
   private readonly notices = Array.from({ length: 4 }, () => ({ text: "", until: -Infinity }));
+  /** How many notices have come up where none of theirs showed, for the interface to hear: full, empty, a tool broken. */
+  shown = 0;
   now = 0;
   health = -1;
   healthUntil = -Infinity;
@@ -67,6 +69,8 @@ export class HarvestHud {
 
   private notice(slot: number, text: string, now: number): void {
     const n = this.notices[slot]!;
+    // Slot 0 is the prompt to pick by hand, which is no news.
+    if (slot > 0 && (n.until <= now || n.text !== text)) this.shown++;
     n.text = text; n.until = now + NOTICE_MS;
   }
 

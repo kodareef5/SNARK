@@ -92,16 +92,21 @@ def main():
     from acestep.llm_inference import LLMHandler
 
     t = time.time()
+    # The DiT, its text encoder and the VAE fill about 6.9 GB of 8, so the planner LM fits only with them offloaded.
+    think = any(settings_of(tr, ly, src)["think"] for _, tr, _, ly, _, _, src in jobs)
     dit = AceStepHandler()
-    msg, ok = dit.initialize_service(project_root=str(CODE), config_path=DIT, device="cuda", offload_to_cpu=False)
+    msg, ok = dit.initialize_service(project_root=str(CODE), config_path=DIT, device="cuda", offload_to_cpu=think)
     if not ok:
         raise SystemExit(f"ACE-Step DiT: {msg}")
     llm = None
-    if any(settings_of(tr, ly, src)["think"] for _, tr, _, ly, _, _, src in jobs):
+    if think:
         llm = LLMHandler()
-        msg, ok = llm.initialize(checkpoint_dir=str(CODE / "checkpoints"), lm_model_path=LM, backend="pt", device="cuda")
+        msg, ok = llm.initialize(checkpoint_dir=str(CODE / "checkpoints"), lm_model_path=LM, backend="pt", device="cuda", offload_to_cpu=True)
         if not ok:
-            raise SystemExit(f"ACE-Step LM: {msg}")
+            print(f"ACE-Step LM did not load, so takes that think are left out: {msg[:200]}", flush=True)
+            llm = None
+            jobs = [j for j in jobs if not settings_of(j[1], j[3], j[6])["think"]]
+            torch.cuda.empty_cache()
     print(f"ACE-Step loaded in {time.time() - t:.0f}s", flush=True)
     tmp = Path(tempfile.mkdtemp(dir=WORK))
     try:

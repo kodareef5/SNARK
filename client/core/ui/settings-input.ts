@@ -48,13 +48,13 @@ export const INPUT_SETTINGS: ScreenPart = {
     if (!touch) f.text(k.key(NOTE), at.x, y + rows.length * 52 + 6, at.w, S_MENU_NOTE, fitText("Select and drag a slider. Arrow keys make precise adjustments.", at.w, S_MENU_NOTE));
   },
   pointer(kind: number, local: number, _x: number, _y: number, button: number, c: ScreenCtx): boolean {
-    return kind === 0 && button === 0 && local < SLIDERS && pressRow(local, c.settings);
+    return kind === 0 && button === 0 && local < SLIDERS && pressRow(local, c.settings, c.hear);
   },
   value(local: number, value: number, c: ScreenCtx): boolean {
     return local >= SLIDERS && local < NOTE && slideRow(local - SLIDERS, value, c.settings);
   },
   adjust(local: number, by: number, end: boolean, c: ScreenCtx): boolean | undefined {
     if (local >= SLIDERS && local < NOTE) return undefined;
-    return !end && adjustRow(local, by, c.settings);
+    return !end && adjustRow(local, by, c.settings, c.hear);
   },
 };

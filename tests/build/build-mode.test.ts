@@ -213,10 +213,15 @@ test("under 150 ms each way a piece is drawn on the click frame and one piece st
   expect([app.scene!.ghost.kind, app.scene!.ghost.color, built(p, kind)]).toEqual([kind, GHOST_OK, 0]);
   expect(app.hud.hotbar[0]!.number).toBe("3");
   const rows = s.world!.structs.count;
+  const heard: string[] = [];
+  app.ui.hear = (cue) => void heard.push(cue);
+  app.predict.heard = () => void heard.push("refused");
   click();
   // The very next frame draws it as built, and the hotbar's count has given it up, before the server has heard.
   const at = [app.scene!.ghost.x, app.scene!.ghost.z];
   p = run(1);
+  // The preview snapping to the new piece's side is heard.
+  expect(heard.filter((c) => c === "ghost/snap")).toEqual(["ghost/snap"]);
   expect([built(p, kind), h.host.build.placed]).toEqual([1, 0]);
   expect([app.hud.hotbar[0]!.number, s.inventory!.total(item)]).toEqual(["2", 3]);
   // The preview has gone on to the place beside it, which the piece offers before the server has answered for it.
@@ -237,6 +242,7 @@ test("under 150 ms each way a piece is drawn on the click frame and one piece st
     expect(app.hud.hotbar[0]!.number).toBe("2");
   }
   expect([h.host.build.placed, h.host.build.refused, app.predict.entries.length, s.inventory!.total(item)]).toEqual([1, 0, 0, 2]);
+  expect(heard).not.toContain("refused");
   const ref = h.host.build.last, t = s.world!.structs.chunks[Math.floor(ref / 65536)]!;
   expect([t.kind[ref & 0xffff], s.world!.structs.count]).toEqual([kind, rows + 1]);
   expect(h.host.items.audit()).toEqual([]);
@@ -252,6 +258,8 @@ test("a refusal only the server can know takes the drawn piece away, gives the c
   // Another tribe lays a foundation 32 m off in the tick of the click: the client has not been sent it.
   const at = app.builder!.pose;
   h.world.structs.add(kind, at.x / U + 32.4, at.y / U, at.z / U, 0, 77, 15000);
+  const refused: number[] = [], [x0, z0] = [at.x / U, at.z / U];
+  app.predict.heard = (k, x, _y, z) => void refused.push(k, Math.round(x - x0), Math.round(z - z0));
   click();
   p = run(1);
   expect([built(p, kind), app.hud.hotbar[0]!.number]).toEqual([1, "2"]);
@@ -263,6 +271,8 @@ test("a refusal only the server can know takes the drawn piece away, gives the c
   // Refused: it is no longer drawn as built, the count is whole again, and the words name the cause.
   expect(said).toBe("32 m from another tribe's foundation; 50 needed");
   expect([built(p, kind), app.hud.hotbar[0]!.number]).toEqual([0, "3"]);
+  // Its refusal is heard once, where it was drawn.
+  expect(refused).toEqual([kind, 0, 0]);
   p = run(1000);
   expect([built(p, kind), app.predict.entries.length, h.host.build.placed, h.host.build.refused, s.inventory!.total(item)]).toEqual([0, 0, 0, 1, 3]);
   // By now the row has come, and the preview says the same before any click.

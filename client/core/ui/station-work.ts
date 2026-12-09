@@ -31,8 +31,12 @@ const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const sizes = [1, 5, 10, 0] as const;
 type Box = NonNullable<ClientSession["open"]>;
 
-/** Asks the open station to make `n` of `row`: from the engram, or from the blueprint in its slot. Returns the command's sequence number. */
-export function craftRow(session: ClientSession, row: StationRow, n: number): number {
+/**
+ * Asks the open station to make `n` of `row`: from the engram, or from the blueprint in its slot. Returns the command's
+ * sequence number. `hear` hears the job asked for.
+ */
+export function craftRow(session: ClientSession, row: StationRow, n: number, hear?: (cue: string) => void): number {
+  hear?.("craft/queue");
   return row.slot < 0
     ? session.command(CMD_CRAFT_AT, (w) => {
         w.u16(row.item);
@@ -118,10 +122,12 @@ export class StationWork {
     this.pending = 0;
   }
 
-  answer(seq: number, code: number): void {
-    if (!seq || seq !== this.pending) return;
+  /** True where the answer refused what was asked. */
+  answer(seq: number, code: number): boolean {
+    if (!seq || seq !== this.pending) return false;
     this.pending = 0;
     this.feedback = code === RESULT_OK ? "" : "The station could not complete that request.";
+    return code !== RESULT_OK;
   }
 
   /** A mouse move over `key`: a recipe's button shows that recipe, anything else the chosen one. */
@@ -139,13 +145,13 @@ export class StationWork {
   }
 
   /** A or E over a recipe: queues as many as can be made (`n` 0) or `n`, and chooses it. */
-  queue(session: ClientSession, focus: number, n: number, rows: () => StationRow[]): void {
+  queue(session: ClientSession, focus: number, n: number, rows: () => StationRow[], hear?: (cue: string) => void): void {
     const target = this.hovered ?? this.patternOf(focus);
     const row = target && rows().find((r) => r.slot === target.slot && r.item === target.item);
     if (!row || row.fired || row.why || this.pending) return;
     const units = Math.min(n || row.can, MAX_MAKE);
     this.choice = row;
-    if (units >= 1 && units <= row.can) this.pending = craftRow(session, row, units);
+    if (units >= 1 && units <= row.can) this.pending = craftRow(session, row, units, hear);
   }
 
   private fuelled(session: ClientSession, reg: Registry): boolean {
@@ -429,11 +435,13 @@ export class StationWork {
     f.panelPage!.visit = box;
   }
 
-  click(key: number, session: ClientSession, reg: Registry, taking: TakeAll, rows: () => StationRow[]): boolean {
+  /** `hear` hears the box's contents shown as a tab, and a job asked for. */
+  click(key: number, session: ClientSession, reg: Registry, taking: TakeAll, rows: () => StationRow[], hear?: (cue: string) => void): boolean {
     const box = session.open,
       station = session.station;
     if (!box || !station || box !== this.box) return false;
     if (key === WORK_STORE) {
+      if (!this.storage) hear?.("tab");
       this.storage = true;
       return true;
     }
@@ -471,7 +479,7 @@ export class StationWork {
     if (!row || row.fired || row.why || this.pending) return true;
     const n = sizes[this.size] || row.can;
     if (n < 1 || n > row.can || n > MAX_MAKE) return true;
-    this.pending = craftRow(session, row, n);
+    this.pending = craftRow(session, row, n, hear);
     return true;
   }
 }

@@ -156,6 +156,9 @@ export class PredictBuild {
     return this.went.delete(seq);
   }
 
+  /** Told the first piece the server refuses of each answer, not those that go with it or wait too long (the sounds' build/refused). */
+  heard: ((kind: number, x: number, y: number, z: number) => void) | null = null;
+
   /** A piece is refused, and each piece set on it goes with it: one not yet sent is never sent. */
   private refuse(e: Predicted, nowMs: number): void {
     [e.state, e.atMs, e.spent] = [REFUSED, nowMs, false];
@@ -178,6 +181,7 @@ export class PredictBuild {
       answered++;
       e.atMs = nowMs;
       if (e.index >= p.refs.length) {
+        if (answered - 1 === p.refs.length) this.heard?.(e.kind, e.x, e.y, e.z);
         this.refuse(e, nowMs);
         continue;
       }
@@ -211,8 +215,11 @@ export class PredictBuild {
       return code;
     }
     if (seq === 0) return -1;
+    let told = code === RESULT_OK;
     for (const e of this.entries) {
       if (e.seq !== seq || e.state !== ASKED) continue;
+      if (!told) this.heard?.(e.kind, e.x, e.y, e.z);
+      told = true;
       this.refuse(e, nowMs);
       if (code === RESULT_OK) e.drawn = false;
     }

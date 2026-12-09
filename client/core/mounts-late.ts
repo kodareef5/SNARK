@@ -3,7 +3,9 @@
 // shown at have reached (shared/sim/mount.ts shotTick), and draws each: its flash, its tracer from the muzzle to the
 // target's middle ended by the world, and the target's body snapping back. Heads turn toward what they fire on at their
 // kind's rate and back to rest when idle (render/passes/mounts.ts draws them). The three nearest are heard shot by shot,
-// the rest as one loop (sound/mounts.ts). The reach of the turret looked at, or of one held to be set down, is shown.
+// the rest as one loop (sound/mounts.ts); a mount's power coming and going after it is first seen, its head taking a
+// new target and its lens charging are heard too. The reach of the turret looked at, or of one held to be set down,
+// is shown.
 // A row whose structure has not come yet waits for it; a mount whose structure is gone, or farther than the server tells
 // rows, is forgotten, as the server forgets what it told. It is the emitter of SOURCE_MOUNT (emitters.ts): a round a head
 // fires leaves the drawn muzzle, and one seen to leave turns the head to the way it was told, which kicks back. A bullet
@@ -207,6 +209,9 @@ export class Mount {
   /** A row seen before power returned cannot start a new burst. */
   suspended: MountRow | null = null;
   online = false;
+  /** Whether its power was looked at once, so only a change is heard; the target its head is on, or -1 for none. */
+  seen = false;
+  aimed = -1;
   /** When it was first told, in ms, while it waits for its structure; the fire-rate multiplier last told, in 256ths. */
   toldMs = 0;
   rate = 256;
@@ -250,6 +255,10 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
   readonly firing: number[] = [];
   /** This frame's mounts holding on the player's own body, and those of them firing at it, for the music. */
   readonly threat = { aimed: 0, firing: 0 };
+  /** This frame's power changes, heads that took a new target and lenses charging, for the sounds too. */
+  readonly powered: number[] = [];
+  readonly servos: number[] = [];
+  readonly charging: number[] = [];
   /** Every shot drawn, as ref and tick, while a test keeps a list here. */
   log: number[] | null = null;
   readonly sounds: MountSounds;
@@ -350,7 +359,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     this.sounds.now = now;
     this.take(s, this.shown, now);
     this.index(f.remote);
-    this.shots.length = this.bolts.length = this.firing.length = 0;
+    this.shots.length = this.bolts.length = this.firing.length = this.powered.length = this.servos.length = this.charging.length = 0;
     this.threat.aimed = this.threat.firing = 0;
     this.turn(f, dt, now, lines);
     const pass = this.passOf(f.scene, f.reg);
@@ -444,26 +453,35 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       }
       const online = t!.mountOnline?.has(slot) === true;
       if (m.online && !online) m.suspended = m.at(shown);
+      // A turret first seen is silent, on or off: only a change of its power is heard.
+      if (m.seen && online !== m.online) this.powered.push(ref, m.x, m.y, m.z, online ? 1 : 0);
+      m.seen = true;
       m.online = online;
       const row = m.at(shown), state = row && row !== m.suspended ? row.state : MOUNT_IDLE, facet = m.facet!, fires = this.fires[m.kind]!;
       const most = facet.turn >= TURN_AT_ONCE ? Math.PI : facet.turn * dt;
+      const aimed = m.aimed;
       let yaw = m.rest, pitch = 0;
       if (online && state === MOUNT_EMPTY) {
         yaw = m.yaw;
         pitch = EMPTY_DROOP;
+        m.aimed = -1;
       } else if (online && (state === MOUNT_HOLDING || state === MOUNT_FIRING)) {
+        // A target not drawn this frame leaves the head's target as it was, so a flicker is not heard.
         if (this.middle(f, row!.target)) {
           if (fires.speed > 0) this.lead(f, m, m.up, fires.speed);
           this.toward(m);
           yaw = this.aimYaw;
           pitch = this.aimPitch;
+          m.aimed = row!.target;
           if (state === MOUNT_FIRING && fires.speed <= 0) this.firing.push(ref, m.x, m.y, m.z);
           if (this.target === -2) {
             this.threat.aimed++;
             if (state === MOUNT_FIRING) this.threat.firing++;
           }
         }
-      }
+      } else m.aimed = -1;
+      // A head that takes a new target or goes back to rest whirs once; one drooping empty or losing its power does not.
+      if (online && state !== MOUNT_EMPTY && m.aimed !== aimed) this.servos.push(ref, m.x, m.y, m.z);
       // A told aim is held a moment, so the head drawn is where the round left.
       if (now >= m.holdMs) {
         m.yaw = wrap(m.yaw + stepAngle(wrap(yaw - m.yaw), most));
@@ -578,7 +596,11 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
       want = k > 0 ? Math.max(0, Math.min(1, 1 - (shotTick(r.began, k, r.period) - clock) / CHARGE_TICKS)) : 0;
     }
     m.charge = want >= 0 ? want : Math.max(0, m.charge - dt / CHARGE_FADE);
-    if (m.charge > 0) lines?.charging.push(m);
+    if (!(m.charge > 0)) return;
+    lines?.charging.push(m);
+    const at = this.muzzle;
+    this.muzzleOf(m, at);
+    this.charging.push(m.ref, at[0]!, at[1]!, at[2]!, m.charge);
   }
 
   /**

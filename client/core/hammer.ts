@@ -135,6 +135,8 @@ export class Hammer {
   boxLevels = BOX_LEVELS;
   /** Words for a moment: what was copied, why not, what the server said. */
   notice = "";
+  /** Told an interface cue to hear: a template copied, one set down as a plan, or one that failed (game-app's ui.hear). */
+  heard: ((cue: string) => void) | null = null;
   /** The judge of the template being set down, and whether its place joins a base. */
   readonly judge = new PlanJudge();
   joined = false;
@@ -427,6 +429,7 @@ export class Hammer {
     this.selected = 0;
     if (this.chosen >= 0) this.chosen++;
     this.say(`Copied ${got.blueprint.pieces.length} pieces as "${got.blueprint.name}"`);
+    this.heard?.("template/copy");
   }
 
   /** Takes template `i` in hand to set down, or puts the one in hand away with -1. */
@@ -570,6 +573,7 @@ export class Hammer {
       else if (code !== RESULT_OK) {
         this.upload = null;
         this.say("The template could not be sent");
+        this.heard?.("error");
       }
       return;
     }
@@ -579,6 +583,7 @@ export class Hammer {
       else {
         this.upload = null;
         this.say("The plan could not be set down");
+        this.heard?.("error");
       }
       return;
     }
@@ -638,6 +643,7 @@ export class Hammer {
     this.sent.bytes = up.sentBytes;
     this.upload = null;
     this.say(reportWords(r));
+    this.heard?.(r.code === PLAN_OK ? "template/plan" : "error");
     if (r.code === PLAN_OK) this.choose(-1);
   }
 

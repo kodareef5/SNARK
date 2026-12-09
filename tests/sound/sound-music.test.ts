@@ -315,7 +315,7 @@ test("the sounds sting a tame, a kill and an event, and none heard while muted",
   const ufo: SoundProducer = { update() {}, sting: "" };
   sounds.producers.push(ufo);
   run(view(), 1);
-  sounds.absorb([], [], 1);
+  sounds.absorb([], [], [1]);
   let plan = run(view(), 0)!;
   expect(plan.sting).toBe("sting_tame");
   expect(plan.stings).toBe(1);
@@ -330,7 +330,7 @@ test("the sounds sting a tame, a kill and an event, and none heard while muted",
   remote.kind[0] = SURVIVOR;
   remote.z[0] = 10;
   const kill = { kind: EVENT_HIT, x: 0, y: 1.2, z: 10, zone: ZONE_TORSO, damage: 80, kill: true, blocked: false, bearing: 0, side: false, silenced: false } as CombatEvent;
-  sounds.absorb([kill], [], 0);
+  sounds.absorb([kill], [], []);
   plan = run(view(), 0)!;
   expect(plan.sting).toBe("sting_kill");
   expect(plan.stings).toBe(2);
