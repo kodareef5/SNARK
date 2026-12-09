@@ -173,7 +173,8 @@ export function wieldLean(_d: Director, f: AppFrame, view: Director["mount"]): v
   FOLLOW.zoom = v.zoom * k * follow;
   view.boom *= (1 + (v.back - 1) * k) * (1 + (v.wide - 1) * k * smooth(was.wide) * (1 - follow)) * (1 - (1 - v.near) * k * follow);
   view.up += v.up * k * (1 - v.lower * follow);
-  view.down = k * (v.down + (1 - v.rise) * Math.max(0, f.lookPitch));
+  // By the look as the rider moves it, so a blow's kick of the view still lifts it whole.
+  view.down = k * (v.down + (1 - v.rise) * Math.max(0, f.controls.pitch));
   view.turn = v.turn * k * smooth(was.swing) * was.way;
   view.forward += k * follow * Math.min(v.ahead + v.chase * was.flown, v.lead * view.boom);
 }
