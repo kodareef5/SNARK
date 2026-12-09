@@ -250,10 +250,12 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     begin(b, (act = ACT_COOL));
     b.creatureMode = SOAR_GLIDE;
   } else if (act === ACT_NONE && may && -sp >= detSin(st.enter * DEG) && speed >= base * HOVERS) begin(b, (act = ACT_HOLD));
-  else if ((act === ACT_COOL && (down || t >= st.ticks - st.open)) || (act === ACT_SWING && t >= s.rake.ticks - (b.creatureSide ? s.swoop.from : 0))) {
+  else if ((act === ACT_COOL && (down || t >= st.ticks - st.open)) || (act === ACT_SWING && t >= s.rake.ticks - (b.creatureSide ? s.swoop.from : 0)) || act === ACT_DRAW || act === ACT_RELOAD) {
     finish(b);
     act = ACT_NONE;
   }
+  // A long stoop's ticks go round the part of its clip that holds the wings folded, to and fro: a body's act ticks are a byte.
+  else if (act === ACT_HOLD && t >= st.fold + 2 * (st.open - st.fold)) b.actTicks = t - 2 * (st.open - st.fold);
   // Its rake, and from a stoop or its pull-out the same blow with the speed it carried.
   if (act !== ACT_SWING && !down && (buttons & BTN_PRIMARY) !== 0) {
     const swoop = act !== ACT_NONE || speed > top * 1.1;
