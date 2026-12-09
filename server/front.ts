@@ -19,6 +19,7 @@ import { CLIP_MAX_BYTES } from "../shared/video/clip.ts";
 import { SCREEN_POSTS } from "./video/routes.ts";
 import { PEOPLE_POSTS } from "./admin/people-routes.ts";
 import { PERMISSIONS_API } from "../shared/permissions/page.ts";
+import { DISCORD_POSTS } from "../shared/discord-feeds.ts";
 import { ClusterFolder, LIVE_MS, type Announcement } from "./cluster/folder.ts";
 import { serveFile } from "./files.ts";
 import { pathOf, placeOf } from "./site.ts";
@@ -43,7 +44,7 @@ export function frontPasses(method: string, path: string): boolean {
 
 /** Whether the front passes a POST to the site's cluster-wide pages. */
 export function sitePost(path: string): boolean {
-  return path === "/admin/scenes/api" || path === "/cluster/admin/scenes/api" || SCREEN_POSTS.includes(path) || PEOPLE_POSTS.includes(path);
+  return path === "/admin/scenes/api" || path === "/cluster/admin/scenes/api" || SCREEN_POSTS.includes(path) || PEOPLE_POSTS.includes(path) || DISCORD_POSTS.includes(path);
 }
 
 /** The most a request may carry: a clip at its cap, and room for its headers. */

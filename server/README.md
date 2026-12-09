@@ -60,6 +60,7 @@ bun server/directory.ts var/directory.sqlite serve --port 8790 --site <folder>
 | `commands/`, `console.ts` | Console commands |
 | `admin/` | The admin site and its gate |
 | `signin/` | Discord sign-in |
+| `discord/` | Sending to Discord webhooks: the tribe log's and the server feeds, and the feeds' store |
 | `cluster/` | Travel between the servers of a cluster |
 | `site.ts`, `front.ts` | Several worlds at paths of one address |
 | `directory.ts` | The server list on Bun: its file, the keeper's commands, a host of its own. The list itself is `shared/directory.ts` |

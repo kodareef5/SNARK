@@ -62,9 +62,9 @@ export function addSocialCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     {
       name: "tribe",
-      usage: "[create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log]",
-      examples: ['tribe create "Example Tribe"', "tribe log"],
-      help: "Show your tribe, or found, join, leave or run one, or read its log. Joining gives the tribe everything you own; leaving takes nothing with you.",
+      usage: "[create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log | discord [<webhook URL> | test | off]]",
+      examples: ['tribe create "Example Tribe"', "tribe log", "tribe discord test"],
+      help: "Show your tribe, or found, join, leave or run one, or read its log. Joining gives the tribe everything you own; leaving takes nothing with you. The owner sends the log to a Discord channel with \"tribe discord <webhook URL>\", tests it with \"tribe discord test\" and stops it with \"tribe discord off\".",
       admin: false,
       run(ctx, args) {
         const host = ctx.host;
@@ -118,7 +118,7 @@ export function addSocialCommands(con: Console): void {
             return lines.length === 0 ? "The tribe's log is empty." : lines.map((l) => `${Math.floor((now - l.tick) / TICK_RATE / 60)} min ago  ${l.text}`).join("\n");
           }
         }
-        return "usage: tribe [create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log]";
+        return "usage: tribe [create <name> | invite <survivor> | accept | decline | leave | kick <member> | name <new name> | log | discord [<webhook URL> | test | off]]";
       },
     },
     allianceCommand,

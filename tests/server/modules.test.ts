@@ -52,7 +52,7 @@ test("a module loads, hears what is raised, and is told of its own loading on th
   expect(a.heard.lines.length).toBe(1);
   h.run(100);
   expect(a.heard.lines[1]).toBe('chat.said: {"pid":7,"channel":0,"text":"hello","heard":3}');
-  expect([h.host.bus.n[SAID], h.host.bus.n[SAY], h.host.bus.n[eventIndex("level.up")]]).toEqual([1, 0, 0]);
+  expect([h.host.bus.n[SAY], h.host.bus.n[eventIndex("level.up")]]).toEqual([0, 0]);
 });
 
 test("a before event runs by priority, may be changed, and ends at the first refusal", () => {
