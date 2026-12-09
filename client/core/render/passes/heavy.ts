@@ -81,6 +81,8 @@ export class HeavyPass implements Pass {
    */
   readonly stats = { stale: 0, fellBack: 0, coarse: 0 };
   private readonly drags = new Map<number, Drag>();
+  /** Per one lifted: where it was last drawn in its holder's jaws, in the world, who held it, and the frame. */
+  private readonly lifts = new Map<number, { readonly m: Float64Array; holder: number; frame: number }>();
   private frames = 0;
   /** What shows a wielder's blows (wield-late.ts), told each sword drawn in a wielder's jaws; null draws them plain. */
   show: WieldShow | null = null;
@@ -127,6 +129,7 @@ export class HeavyPass implements Pass {
       if (item === 0) continue;
       const facet = this.facets[item];
       if (!facet) continue;
+      if ((r.cue[i]! & CUE_HELD) === 0) this.lifts.delete(r.id[i]!);
       if (p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return;
       const { from, to, radius } = facet.capsule;
       let x: number, y: number, z: number;
@@ -215,6 +218,14 @@ export class HeavyPass implements Pass {
     const anim = wield?.item === item ? this.characters.creature(kind) : null;
     const h = anim && wield ? heldOf(anim, wield.def) : null;
     const solved = h ? this.characters.drawnPlace(holder, kind, this.place) : null;
+    const was = this.lifts.get(r.id[i]!);
+    if (kind >= 0 && hold !== HOLD_WIELD && was && was.holder === holder && was.frame === this.frames - 1) {
+      // Let go: a rider's own mount says so a few frames before the row of what it held does. Until that row says
+      // so too it stays where it was last drawn held, which is where it falls from.
+      was.frame = this.frames;
+      this.held.set(was.m);
+      return true;
+    }
     if (!anim || !wield || !h || !solved) return false;
     const at = this.place;
     if (this.characters.drawnAge(holder) > 0) this.stats.stale++;
@@ -228,6 +239,11 @@ export class HeavyPass implements Pass {
     heldWorld(this.held, at[4]!, at[0]!, at[1]!, at[2]!, at[3]!, this.held);
     const blade = this.facets[item]?.blade;
     if (this.show && blade) this.show.drawn(f, holder, anim, wield, h, blade, st, tick, row < 0, solved, this.held, at);
+    if (was) {
+      was.m.set(this.held);
+      was.holder = holder;
+      was.frame = this.frames;
+    } else this.lifts.set(r.id[i]!, { m: this.held.slice(), holder, frame: this.frames });
     return true;
   }
 

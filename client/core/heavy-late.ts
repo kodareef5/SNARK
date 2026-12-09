@@ -31,6 +31,8 @@ const frame = new Float64Array(9);
 const at = new Float64Array(3);
 /** Per creature kind, its mouth at rest (mouthAt). */
 const mouths = new Map<number, Float64Array>();
+/** Per heavy thing seen lifted in a creature's jaws, that creature. */
+const lifted = new Map<number, number>();
 
 /** Remote body `i`'s frame into `frame`, by the pitch the wire carries. */
 function frameOf(r: RemoteSample, i: number): void {
@@ -53,7 +55,7 @@ function heldWords(f: AppFrame, item: number): string {
  * `lifted` keeps who last lifted each one. As a rider lets one go, its mount's own state says so a frame or more
  * before the row of what it held does: for those frames it is not dragged, and the head does not turn to it.
  */
-function dragSides(f: AppFrame, kept: Map<number, number>, lifted: Map<number, number>, drags: Map<number, number>): void {
+function dragSides(f: AppFrame, kept: Map<number, number>, drags: Map<number, number>): void {
   drags.clear();
   const r = f.remote, s = f.session, reg = f.reg, characters = f.scene.characters;
   for (let i = 0; i < r.count; i++) {
@@ -99,7 +101,6 @@ function dragSides(f: AppFrame, kept: Map<number, number>, lifted: Map<number, n
 
 class HeavyLate implements FramePart {
   private readonly sides = new Map<number, number>();
-  private readonly lifted = new Map<number, number>();
   /** What shows a wielder's blows: one for every scene, as the session is one. */
   private readonly show = new WieldShow();
 
@@ -107,7 +108,7 @@ class HeavyLate implements FramePart {
     const pass = (f.scene.heavyPass ??= new HeavyPass(f.reg, f.scene.assets, f.scene.characters)) as HeavyPass;
     pass.show = this.show;
     this.show.step(f);
-    dragSides(f, this.sides, this.lifted, f.scene.characters.drags);
+    dragSides(f, this.sides, f.scene.characters.drags);
   }
 }
 
@@ -138,7 +139,9 @@ const code: HeavyCode = {
     const body = s.driving >= 0 ? s.driving : handleIndex(s.ownHandle);
     for (let i = 0; i < r.count; i++) {
       const item = reg.heavyItem[r.kind[i]!]!;
-      if (item !== 0 && r.seat[i] === body + 1 && (r.cue[i]! & CUE_HELD) !== 0) return heldWords(f, item);
+      if (item === 0 || r.seat[i] !== body + 1 || (r.cue[i]! & CUE_HELD) === 0) continue;
+      // One its mount has just let go, whose own row does not say so yet, has no words.
+      return s.mountHold !== HOLD_WIELD && lifted.get(r.id[i]!) === body ? "" : heldWords(f, item);
     }
     const kind = s.bodyKind;
     if (s.driving < 0 || reg.defs[kind]?.type !== "species" || !dragsBySize(reg, kind)) return "";

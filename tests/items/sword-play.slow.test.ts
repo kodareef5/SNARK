@@ -17,7 +17,7 @@ import { ACT_COOL, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weap
 import { POWER_STEP, RECOVER_RECOIL, wieldBits } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { blowPath, chaining, inJaws, offPath, showOf, start, tipDrawn } from "../fixtures/sword-effects.ts";
-import { camp, look, pilot, pos, press, screen, survivor, until } from "../kit/kit.ts";
+import { camp, look, pilot, pos, press, screen, seen, survivor, until } from "../kit/kit.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
 const LEFT = 0, RIGHT = 1;
@@ -35,11 +35,11 @@ interface Drawn {
 }
 
 /**
- * Runs a string on `view` from the side the blade rests on, chained in time or with the button held, and says what was
- * drawn of each cut. The Rex stands still, so each cut's path is where its clip has it.
+ * Runs a string on a screen of `fps` frames a second from the side the blade rests on, chained in time or with the
+ * button held, and says what was drawn of each cut. The Rex stands still, so each cut's path is where its clip has it.
  */
-async function string(timed: boolean, way: number): Promise<{ cuts: Drawn[]; slams: number; marked: number; scar: number; sides: number[]; steady: boolean; rest: number }> {
-  const { h, ada } = camp({ screen: true });
+async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Drawn[]; slams: number; marked: number; scar: number; sides: number[]; steady: boolean; rest: number; fades: number }> {
+  const { h, ada } = camp({ screen: true, fps });
   const view = screen(h, ada);
   await swordPass(h, view);
   const { rex } = lifted(h, ada, undefined, way);
@@ -83,12 +83,13 @@ async function string(timed: boolean, way: number): Promise<{ cuts: Drawn[]; sla
   });
   expect(ents.act[e]).toBe(ACT_NONE);
   const steady = pass.stats.stale === counted.stale && pass.stats.fellBack === counted.fellBack && pass.stats.coarse === counted.coarse;
-  return { cuts, slams: show.stats.slams, marked, scar: arcLook(scene.assets.tier).scar, sides, steady, rest: ents.creatureSide[e]! };
+  return { cuts, slams: show.stats.slams, marked, scar: arcLook(scene.assets.tier).scar, sides, steady, rest: ents.creatureSide[e]!, fades: show.fade.begun };
 }
 
 test("a string chained in time is drawn cut by cut: each arc on its path, timed, glinting, and the last biting the ground", async () => {
-  const { cuts, slams, marked, scar, sides, steady, rest } = await string(true, Math.PI / 2);
-  expect([sides, rest]).toEqual([[LEFT, RIGHT, LEFT], RIGHT]);
+  const { cuts, slams, marked, scar, sides, steady, rest, fades } = await string(true, Math.PI / 2);
+  // Each cut begins where the one before left it, so nothing is faded.
+  expect([sides, rest, fades]).toEqual([[LEFT, RIGHT, LEFT], RIGHT, 0]);
   for (const [k, cut] of cuts.entries()) expect([k, cut.lit > 8, cut.astray < 0.05, cut.behind < 0.04]).toEqual([k, true, true, true]);
   // The first cut was chained from nothing, the second in time, and the third in time after one that was: perfect.
   expect(cuts.map((c) => [...c.timed])).toEqual([[TIMED_NOT], [TIMED_JOINED], [TIMED_PERFECT]]);
@@ -102,10 +103,18 @@ test("a string chained in time is drawn cut by cut: each arc on its path, timed,
 
 test("a string run with the button held, from the right, is drawn with each arc on its path and none of them timed", async () => {
   // The sword laid blade out to the Rex's right is lifted out its right, and the string starts from there.
-  const { cuts, slams, sides, rest } = await string(false, -Math.PI / 2);
-  expect([sides, rest]).toEqual([[RIGHT, LEFT, RIGHT], LEFT]);
+  const { cuts, slams, sides, rest, fades } = await string(false, -Math.PI / 2);
+  expect([sides, rest, fades]).toEqual([[RIGHT, LEFT, RIGHT], LEFT, 0]);
   for (const [k, cut] of cuts.entries()) expect([k, cut.lit > 8, cut.astray < 0.05, cut.behind < 0.04, [...cut.timed]]).toEqual([k, true, true, true, [TIMED_NOT]]);
   expect(slams).toBe(1);
+});
+
+test("at twenty frames a second a string chained in time is drawn timed, and begins no fade", async () => {
+  // A frame is a tick and a half: a cut is first drawn a tick or more past the tick it began on.
+  const { cuts, slams, sides, fades } = await string(true, Math.PI / 2, 20);
+  expect([sides, slams, fades]).toEqual([[LEFT, RIGHT, LEFT], 1, 0]);
+  expect(cuts.map((c) => [...c.timed])).toEqual([[TIMED_NOT], [TIMED_JOINED], [TIMED_PERFECT]]);
+  for (const [k, cut] of cuts.entries()) expect([k, cut.lit > 3, cut.astray < 0.05]).toEqual([k, true, true]);
 });
 
 /** Runs `ticks` on `view` and gives the most the drawn sword's tip went in a frame, in metres. */
@@ -123,7 +132,7 @@ test("a client draws a wielder through a jump in its pose: a spin from the right
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
-  const { rex } = lifted(h, ada, undefined, -Math.PI / 2);
+  const { rex, sword } = lifted(h, ada, undefined, -Math.PI / 2);
   h.run(300);
   const ents = h.world.ents, e = rex.e, show = showOf(view), p = pilot(h, ada);
   expect([ents.creatureSide[e], inJaws(h, view, rex)!.left < -0.999]).toEqual([RIGHT, true]);
@@ -163,19 +172,25 @@ test("a client draws a wielder through a jump in its pose: a spin from the right
     wieldIn(scene.characters.drawnPlace(e, rex.rec.kind, place)!, held, 0, null, 0, socket);
     return [socket[0]!, socket[1]!, socket[2]!];
   };
-  const was = snout();
+  const was = snout(), pass = scene.heavyPass as HeavyPass, grip = [...pass.last.subarray(0, 3)], words = new Set<string>();
   begun = show.fade.begun;
   p.buttons |= BTN_USE;
-  expect(until(h, () => ents.hold[e] === 0, 2)).toBe(true);
-  p.buttons &= ~BTN_USE;
-  let last = snout(), step = 0;
-  h.run((FADE_TICKS + 3) * TICK_MS, () => {
-    const now = snout();
+  let last = was, step = 0, strayed = 0, fell = Infinity;
+  h.run((FADE_TICKS + 12) * TICK_MS, () => {
+    if (ents.hold[e] === 0) p.buttons &= ~BTN_USE;
+    const now = snout(), there = seen(ada, sword);
     step = Math.max(step, Math.hypot(now[0]! - last[0]!, now[1]! - last[1]!, now[2]! - last[2]!));
     last = now;
+    words.add(view.app.hud.prompt);
+    // The sword's grip as drawn, while it is drawn held; then how far from there its own row first has it.
+    if (pass.lifted > 0) strayed = Math.max(strayed, Math.hypot(pass.last[0]! - grip[0]!, pass.last[1]! - grip[1]!, pass.last[2]! - grip[2]!));
+    else if (fell === Infinity && there) fell = Math.hypot(there.x - grip[0]!, there.y - grip[1]!, there.z - grip[2]!);
   });
   const swung = Math.hypot(last[0]! - was[0]!, last[1]! - was[1]!, last[2]! - was[2]!);
-  expect([show.fade.begun > begun, swung > 1, step < swung / 2.5]).toEqual([true, true, true]);
+  expect([ents.hold[e], show.fade.begun > begun, swung > 1, step < swung / 2.5]).toEqual([0, true, true, true]);
+  // The mount's own state says it let go a few frames before the sword's row does. Through those the sword stays where
+  // it was drawn, which is where it falls from, the head does not turn to it as to one dragged, and no words offer to let it go.
+  expect([strayed < 0.15, fell < 0.6, words.has("E  let go of the greatsword")]).toEqual([true, true, false]);
 });
 
 test("a watcher sees another's sword turn over in its jaws, near and as a stand-in far off", async () => {

@@ -8,7 +8,7 @@
 // the pass that draws the swords asks `sword`.
 
 import { Pose, blendPose } from "../../../shared/anim/clip.ts";
-import { creaturePose, type CreatureAnim } from "../../../shared/anim/creature.ts";
+import { creaturePose, since, type CreatureAnim } from "../../../shared/anim/creature.ts";
 import type { Gait } from "../../../shared/anim/gait.ts";
 import { AnimState } from "../../../shared/anim/pose.ts";
 import type { Rig } from "../../../shared/anim/rigs.ts";
@@ -47,7 +47,8 @@ interface Body {
 
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 
-const scratch = new WeakMap<Rig, Pose>();
+/** Two poses for one rig, kept: what a body was doing, and what it does now on another tick. */
+const scratch = new WeakMap<Rig, [Pose, Pose]>();
 const old = new AnimState();
 const base = new Float64Array(12), was = new Float64Array(12), axis = new Float64Array(6);
 
@@ -108,7 +109,8 @@ export class WieldFade {
    * doing, posed on to this tick, over FADE_TICKS.
    */
   pose(id: number, anim: CreatureAnim, st: AnimState, tick: number, pose: Pose, gait: Gait | null, yaw: number, dragging: boolean): void {
-    const action = st.action, start = st.actionStart, word = st.pitch & 63;
+    // At rest the start says nothing, and without its item the look bits are its look: neither changes its pose.
+    const action = st.action, start = (action & 7) !== 0 ? st.actionStart : 0, word = action >>> 3 === HOLD_WIELD ? st.pitch & 63 : 0;
     let body = this.bodies.get(id);
     if (!body) {
       // Only a body that has held its item is kept.
@@ -118,11 +120,16 @@ export class WieldFade {
     body.frame = this.frame;
     const last = body.last, changed = last.action !== action || last.start !== start || last.word !== word;
     const rig = anim.rig;
-    let other = scratch.get(rig);
+    let poses = scratch.get(rig);
+    if (!poses) scratch.set(rig, (poses = [new Pose(rig.bones), new Pose(rig.bones)]));
+    const other = poses[0];
     if (changed && Math.abs(tick - body.tick) <= SEEN) {
-      if (!other) scratch.set(rig, (other = new Pose(rig.bones)));
-      creaturePose(anim, kept(st, last), tick, other, gait, 1, yaw, dragging);
-      if (jumped(pose, other)) {
+      // The two are compared on the tick the change came on: an act's own first tick, or for a body come to rest the
+      // tick it was last posed on. A frame late, an act that began where the last left off has moved on from it.
+      const at = (action & 7) !== 0 ? tick - since(tick, start) : body.tick;
+      creaturePose(anim, kept(st, last), at, other, gait, 1, yaw, dragging);
+      creaturePose(anim, st, at, poses[1], gait, 1, yaw, dragging);
+      if (jumped(poses[1], other)) {
         Object.assign(body.from, last);
         body.since = tick;
         this.begun++;
@@ -134,7 +141,6 @@ export class WieldFade {
     body.tick = tick;
     const share = this.share(body, tick);
     if (share >= 1) return;
-    if (!other) scratch.set(rig, (other = new Pose(rig.bones)));
     creaturePose(anim, kept(st, body.from), tick, other, gait, 1, yaw, dragging);
     blendPose(pose, other, pose, share);
   }
