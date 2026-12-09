@@ -12,6 +12,7 @@ import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "
 import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } from "../shared/sim/wield.ts";
 import { crescentAcross, crescentEnd, crescentPoints, crescentReach, type Crescent } from "../shared/sim/wield-late.ts";
 import { soarBlow, soarSlam } from "../shared/sim/soar-late.ts";
+import "../shared/anim/soared.ts";
 import { MODE_FLYER } from "../shared/sim/character.ts";
 import { ZONE_TORSO } from "../shared/anim/human.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";

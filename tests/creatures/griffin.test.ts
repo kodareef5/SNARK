@@ -6,6 +6,9 @@ import { expect } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import { GRIFFIN_RUN, GRIFFIN_WALK } from "../../content/creatures/griffin.ts";
 import { SPAWNS } from "../../content/spawns.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { CreatureAnim, creaturePose, idleOf } from "../../shared/anim/creature.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
 import { mountSeats } from "../../shared/anim/seat.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_SPRINT } from "../../shared/sim/character.ts";
@@ -39,6 +42,32 @@ test("each seat's anchor is where its socket is on the standing griffin", () => 
   // The rider's hands, knees and feet go to sockets it has.
   const rider = seats[0]!.rider!;
   for (const name of [...rider.hands, ...rider.feet, ...rider.knees!, "mouth", "head", "carry", "fore_sole_l", "hind_sole_r"]) expect([name, rig.sockets.has(name)]).toEqual([name, true]);
+});
+
+test("with a rider on it, it plays none of the idles that would trouble one", () => {
+  const anim = new CreatureAnim(rig, reg.runAt[kind]!, 3, reg.groundActions[kind]);
+  const bare = reg.groundActions[kind]!.soar!.bare!;
+  // The preens bring its beak to the wing by a rider's leg, and the scent tips its riders forward.
+  expect([...bare].sort()).toEqual(["idle_preen_l", "idle_preen_r", "idle_scent"]);
+  const st = new AnimState(), alone = new Pose(rig.bones), ridden = new Pose(rig.bones), plain = new Pose(rig.bones);
+  const same = (a: Pose, b: Pose): boolean => a.rot.every((v, k) => Math.abs(v - b.rot[k]!) < 1e-6);
+  let kept = 0, left = 0;
+  // Every turn of its idle over an hour, 40 ticks into the turn, where an idle that plays is well under way.
+  for (let turn = 0; turn < (3600 * TICK_RATE) / anim.slot; turn++) {
+    const tick = turn * anim.slot + 40, which = idleOf(anim, 0, tick);
+    st.ridden = false;
+    creaturePose(anim, st, tick, alone);
+    st.ridden = true;
+    creaturePose(anim, st, tick, ridden);
+    sampleClip(anim.idle!, tick, plain);
+    const troubles = which >= 0 && bare.some((name) => rig.clips.get(name) === anim.idles[which]);
+    // One that troubles a rider gives way to its plain idle; any other plays as it would with nobody on it.
+    if (troubles) expect([turn, same(ridden, plain), same(alone, plain)]).toEqual([turn, true, false]);
+    else expect([turn, same(ridden, alone)]).toEqual([turn, true]);
+    if (troubles) left++;
+    else if (which >= 0) kept++;
+  }
+  expect([left > 5, kept > 5]).toEqual([true, true]);
 });
 
 test("an admin spawns one, and it walks", () => {
