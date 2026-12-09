@@ -186,7 +186,9 @@ from another track's layer (`from`), and every further layer is made from the ba
 its tempo, bars and key and the game can cross between them on a bar. `music.py` makes `candidates` of each layer;
 `music_pick.py` measures them (dropouts, steadiness, clipping, beats against the base, a rise in loudness and
 brightness) and copies the one it keeps. A layer whose source is not chosen yet waits for the next round.
-`music_export.py` encodes the chosen layers to Opus, cut to loop on a bar. `music_demo.py <brief> <track>` writes a
+`music_export.py` encodes the chosen layers to Opus, cut to loop on a bar; a stinger (`family: "sting"`) plays once,
+uncut. Stable Audio clamps what it decodes to full scale; `music.py` holds that clamp off and scales a loud take
+under full scale whole instead. `music_demo.py <brief> <track>` writes a
 walk through the intensities to hear. `music_pick.py` runs in `.venv` (it needs librosa).
 
 The score shares one theme. `motif.py` holds it as notes (an 8-bar hook and its chords in D minor) and renders guide
@@ -214,7 +216,9 @@ thread makes each item's takes through `generate.py`, retrying an abort (the loc
 four times; takes already made are kept, so a retry or a rerun loses nothing. A second thread finishes each made item
 while the next is on the GPU: `review.py --out`, Whisper for worded slots, `judge.py`, `pick.py` and `accept.py`.
 Logs go to `.work/logs/<id>.log` and the state of each item to `.work/status-<queue>.json`. Several queues may run at
-once and share the GPU through the lock. Touch `.work/STOP` to stop them after their current items.
+once and share the GPU through the lock. Queues that share an asset finish it one item at a time (a lock in its work
+folder), since `accept.py` rewrites its sheet; each item's picks are `picks-<id>.json`. Touch `.work/STOP` to stop
+them after their current items.
 
 ## Briefs
 
