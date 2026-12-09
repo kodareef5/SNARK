@@ -647,6 +647,8 @@ export class Scene {
   get chunkCells(): number { return this.nearStore.chunkCells; }
   /** The map's pieces that shimmer for a moment, as a usable vehicle does (near-store.ts `shine`). */
   set shine(of: NearStore["shine"]) { this.nearStore.shine = of; }
+  /** Finds the trees whose crowns stand in the view's way, whose leaves are thinned (near-store.ts `inTheWay`). */
+  set inTheWay(find: NearStore["inTheWay"]) { this.nearStore.inTheWay = find; }
   set chunkCells(n: number) { this.nearStore.chunkCells = n; }
   get baseMesh(): boolean { return this.nearStore.baseMesh; }
   set baseMesh(on: boolean) { this.nearStore.baseMesh = on; }

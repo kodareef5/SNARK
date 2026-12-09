@@ -108,9 +108,17 @@ const SWEEP_VEIL = 0.55;
  */
 const FACED = 0.32, EDGE_ON = 0.1, THIN = 0.25;
 /** The cards a glint takes. */
-export const GLINT_CARDS = 6;
+export const GLINT_CARDS = 11;
 /** Glints drawn at once, the metres a glint's star is long each way, and its light as the eye sees it a metre off by night. */
 const GLINTS = 4, GLINT_LONG = 0.8, GLINT_LIGHT = 3;
+/**
+ * A glint a release is timed on (`big` over CUE): its star at least this many of `pixel` long each way and this many
+ * wide, so it reads from any distance, and its light no more than this many times a small glint's, so it does not
+ * flood the sand by night.
+ */
+const CUE = 1.5, CUE_LONG = 36, CUE_THIN = 2, CUE_LIGHT = 1.2;
+/** The most metres, and the share of its distance, a flash at a blade is drawn nearer the eye: the mount's own head hid it. */
+const PULL_MOST = 5, PULL_SHARE = 0.35;
 /** Metres from the sword's middle line toward its cutting edge a glint and the edge's light run at. */
 const EDGE_OUT = 0.55;
 /** Ticks after the blade has stopped over which the bands go, ahead of the rim. */
@@ -145,7 +153,7 @@ export const FLASH_SECONDS = 0.3;
 /** A flash's kinds: a sweep let go on a glint, a blow parried, a guard broken, a crescent breaking, a wind-up's glint beginning. */
 export const FLASH_PERFECT = 0, FLASH_PARRY = 1, FLASH_BROKEN = 2, FLASH_BREAK = 3, FLASH_GLINT = 4;
 /** By FLASH_: the metres its star reaches, its ring's last radius, and its light. */
-const FLASH_STAR = [2.2, 3, 1.4, 2.6, 1.2], FLASH_RING = [3.2, 4.5, 2.2, 4, 1.8], FLASH_LIGHT = [50, 80, 25, BREAK_LIGHT, 12];
+const FLASH_STAR = [2.2, 3, 1.4, 2.6, 1.2], FLASH_RING = [3.2, 4.5, 2.2, 4, 1.8], FLASH_LIGHT = [50, 80, 25, BREAK_LIGHT, 5];
 
 const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** Colours as bytes, red lowest: the rim, the pale and the full blue of the bands, the deep blue of the tail, and the dark line. */
@@ -398,27 +406,37 @@ export class SwordArcs extends VehicleCards {
     const d = (blade.from + (blade.to - blade.from) * along) * size, e = EDGE_OUT * size, eye = this.eye;
     const x = drawn[0]! + drawn[9]! * d - drawn[6]! * e - eye[0]!, y = drawn[1]! + drawn[10]! * d - drawn[7]! * e - eye[1]!, z = drawn[2]! + drawn[11]! * d - drawn[8]! * e - eye[2]!;
     // A spike along the blade and a shorter one across it, white whatever the hour, then the star of light over them.
-    const long = GLINT_LONG * big * size * (0.6 + 0.4 * shows), thin = Math.max(0.05 * big * size, 1.2 * Math.hypot(x, y, z) * this.pixel);
+    const far = Math.hypot(x, y, z), cue = big > CUE;
+    const long = Math.max(GLINT_LONG * big * size * (0.6 + 0.4 * shows), cue ? CUE_LONG * far * this.pixel : 0);
+    const thin = Math.max(0.05 * big * size, (cue ? CUE_THIN : 1.2) * far * this.pixel);
     let px = drawn[10]! * z - drawn[11]! * y, py = drawn[11]! * x - drawn[9]! * z, pz = drawn[9]! * y - drawn[10]! * x;
     const pl = Math.hypot(px, py, pz);
     if (pl > 1e-9) {
       px /= pl;
       py /= pl;
       pz /= pl;
+      // A release's glint is outlined dark, as the arcs are, so it reads on sand at noon; by night the outline is lost in the dark.
+      if (cue && far > 1e-6) {
+        // A soft dark disc that faces the eye: level across its ray, and up across both.
+        const rl = Math.hypot(x, z) || 1, rx = -z / rl, rz = x / rl, r = long * 0.7;
+        this.card(x, y, z, rx * r, 0, rz * r, ((-rz * y) / far) * r, ((rz * x - rx * z) / far) * r, ((rx * y) / far) * r, INK, DETAIL_POOL, 255, 0.3 * shows);
+        this.card(x, y, z, drawn[9]! * long * 1.1, drawn[10]! * long * 1.1, drawn[11]! * long * 1.1, px * thin * 2.4, py * thin * 2.4, pz * thin * 2.4, INK, DETAIL_TIRE, 255, 0.8 * shows);
+        this.card(x, y, z, px * long * 0.6, py * long * 0.6, pz * long * 0.6, drawn[9]! * thin * 2.4, drawn[10]! * thin * 2.4, drawn[11]! * thin * 2.4, INK, DETAIL_TIRE, 255, 0.8 * shows);
+      }
       this.card(x, y, z, drawn[9]! * long, drawn[10]! * long, drawn[11]! * long, px * thin, py * thin, pz * thin, WHITE, DETAIL_POOL, 70, shows);
       this.card(x, y, z, px * long * 0.55, py * long * 0.55, pz * long * 0.55, drawn[9]! * thin, drawn[10]! * thin, drawn[11]! * thin, WHITE, DETAIL_POOL, 70, shows);
     }
-    this.flare(x, y, z, shows, this.look.glow > 0, GLINT_LONG * big * size);
+    this.flare(x, y, z, shows, this.look.glow > 0, cue ? long : GLINT_LONG * big * size);
     // A large one has a white heart that faces the eye, so it shows whichever way the blade is turned.
     if (big > 1.5) {
-      const r = 0.12 * big * size, dl = Math.hypot(x, y, z) || 1;
+      const r = Math.max(0.12 * big * size, 3 * CUE_THIN * far * this.pixel), dl = far || 1;
       let rx = -z, rz = x;
       const rl = Math.hypot(rx, rz) || 1;
       rx /= rl;
       rz /= rl;
       this.card(x, y, z, rx * r, 0, rz * r, (-rz * y / dl) * r, ((rz * x - rx * z) / dl) * r, (rx * y / dl) * r, WHITE, DETAIL_POOL, 60, shows);
     }
-    this.light1(x, y, z, GLINT_LIGHT * big * shows);
+    this.light1(x, y, z, GLINT_LIGHT * Math.min(big, CUE_LIGHT) * shows);
   }
 
   /**
@@ -524,7 +542,10 @@ export class SwordArcs extends VehicleCards {
       if (!(u >= 0 && u < 1)) continue;
       this.flashes++;
       this.left = Math.min(FLASH_CARDS, this.room());
-      const kind = f[o + 3]!, size = f[o + 4]!, x = f[o]! - this.eye[0]!, y = f[o + 1]! - this.eye[1]!, z = f[o + 2]! - this.eye[2]!;
+      const kind = f[o + 3]!, far = Math.hypot(f[o]! - this.eye[0]!, f[o + 1]! - this.eye[1]!, f[o + 2]! - this.eye[2]!);
+      // One at a blade is drawn nearer the eye and as much smaller, so it looks the same and the mount's head does not hide it.
+      const near = kind === FLASH_BREAK || far < 1e-6 ? 1 : 1 - Math.min(PULL_MOST, PULL_SHARE * far) / far;
+      const size = f[o + 4]! * near, x = (f[o]! - this.eye[0]!) * near, y = (f[o + 1]! - this.eye[1]!) * near, z = (f[o + 2]! - this.eye[2]!) * near;
       const fade = (1 - u) * (1 - u), out = 1 - fade, broken = kind === FLASH_BROKEN;
       // Level across the eye's ray, and up across both.
       let rx = -z, rz = x;

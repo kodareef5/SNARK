@@ -1310,9 +1310,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
     landCut(world, target, attack, share);
   });
-  // A raised guard has its say on every hand's and creature's blow, and keeps a rider's for their lag.
+  // A raised guard has its say on every hand's and creature's blow, and keeps each on a rider's for their lag.
   const guards = new Guards({ world, game, records, combat, creatures });
   combat.guard = (src, target, full, x, y, z) => guards.judge(src, target, full, x, y, z);
+  combat.keep = (target, land) => guards.keeps(target, land);
   const creatureContacts = new CreatureContacts({ world, records, harvest,
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
     hit: (by, target, attack, mode, point, zone, power, flown) => guards.contact(by, target, attack, mode, point, zone, power, flown),

@@ -249,6 +249,8 @@ export class Combat {
   resistanceModifier: ((rec: EntityRecord) => number) | null = null;
   /** The share that lands of a hand's or a creature's blow on body `target`, which would take `full` points at (x, y, z): a raised guard's say (server/wield.ts). */
   guard: ((src: Source, target: number, full: number, x: number, y: number, z: number) => number) | null = null;
+  /** Keeps a hand's blow or a bite on body `target` until a guard's rider has seen it, to land then: false lands it now (server/wield.ts). */
+  keep: ((target: number, land: () => void) => boolean) | null = null;
   private readonly human: Uint8Array;
   /** Vehicle origins can be in an adjacent chunk even when their hull touches a ray. */
   private readonly vehicleReach: Float32Array;
@@ -628,6 +630,22 @@ export class Combat {
     }, ref, point[0], point[1], point[2], 1, true);
   }
 
+  /**
+   * Lands a hand's blow or a bite on `target` now, or keeps it for a guard's rider (`keep`) with the ray that brought
+   * it, which the blow's impact is told by.
+   */
+  private struck(src: Source, target: number, zone: number, x: number, y: number, z: number, far: number, panel: number): void {
+    const aimed = this.aimedAt, bone = this.aimedBone, ray = Float64Array.from(this.ray), was = { ...src };
+    const land = (): void => {
+      this.aimedAt = aimed;
+      this.aimedBone = bone;
+      this.ray.set(ray);
+      this.land(was, target, zone, x, y, z, far, undefined, true, panel, true);
+    };
+    if (!this.keep?.(target, land)) land();
+    else this.aimedAt = -1;
+  }
+
   /** A blow nobody's session swings: a creature's bite, or a flown body's (`punch` the charge of its flying punch, or -1). */
   bite(e: number, punch = -1): void {
     const rec = this.ctx.records.byPid.get(this.ctx.world.ents.pid[e]!);
@@ -706,7 +724,7 @@ export class Combat {
       if (wears) items.wear(rec, slot, 1);
     } else if (target >= 0) {
       const t = this.t;
-      this.land(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, undefined, true, this.panel, true);
+      this.struck(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, this.panel);
       landed = true;
       if (wears) items.wear(rec, slot, 1);
     } else if (what === HIT_NODE && harvest) {

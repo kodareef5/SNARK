@@ -88,7 +88,7 @@ const USE: KeyRow = {
   keys: ["KeyE"],
   touch: { KeyE: T_USE },
   pad: { KeyE: 3 },
-  guide: [{ code: "KeyE", group: G_WORLD, title: "Use / ride", detail: "Tap to interact, or to get in or out of a seat or saddle. Hold on a structure to open its actions, on your creature for its wheel, or on a bin or a mailbox to search it." }],
+  guide: [{ code: "KeyE", group: G_WORLD, title: "Use / ride", detail: "Tap to interact, or to get in or out of a seat or saddle. Hold on a structure to open its actions, on your creature for its wheel, or on a bin or a mailbox to search it. At a greatsword's hilt, drag it; riding, take it in the mount's jaws (a Rex lifts it to fight). Again, let it go." }],
   press(c, _code, down, repeat) {
     if (repeat) return true;
     if (down) {

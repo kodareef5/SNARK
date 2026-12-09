@@ -51,8 +51,8 @@ const HELP: readonly string[] = [
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
   "In Tribe, Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",
   "E talks to a person in the street: 1 to 4 answer, and E or Escape says goodbye.",
-  "E at a greatsword's hilt drags it, slowly; E lets go. Riding a creature bigger than a dodo, E with its mouth at the hilt drags it.",
-  "With a greatsword in your mount's jaws, Space or the left button cuts, and a press just after a cut lands starts the next cut early. Q or the right button is its second attack: for a sweep hold it, look up or down for the height, and let go. R tosses the sword to the other side, C held guards, and E drops it. The prompt lists the moves your mount has.",
+  "E at a greatsword's hilt drags it, slowly; E lets go. Riding a creature bigger than a dodo, E with its mouth at the hilt drags it, and a Rex at the grip lifts it in its jaws to fight.",
+  "With a greatsword in your mount's jaws, Space or the left button cuts, and a press just after a cut lands starts the next of three. Q or the right button held winds a sweep: look up or down for its height, and let go as the blade glints for a perfect sweep, which throws a crescent. R tosses the sword to the other side. C held guards, and raised just before a blow lands it parries. E drops the sword. The prompt lists the moves your mount has.",
   "Carrying too much, you stand still. In Meridian greaves, hold Shift while moving to walk on suit power; stand to recharge it.",
 ];
 const HELP_TICKS = 20 * 30;

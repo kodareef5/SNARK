@@ -488,8 +488,8 @@ export class Prompts implements FramePart {
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     // While something too heavy to carry is dragged the key lets it go, and a mount's mouth at one takes it.
-    const heavy = HEAVY_CODE.code?.held(f) ?? "";
-    if (heavy !== "") return heavy;
+    const heavy = HEAVY_CODE.code ? HEAVY_CODE.code.held(f) : "";
+    if (heavy !== "") return heavy ?? "";
     if (s.driving >= 0) return playPrompt(s, r, this.drivePrompt(f), f.device);
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {

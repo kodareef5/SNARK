@@ -439,13 +439,18 @@ export class WieldShow implements WieldHeard {
     if (far < SHAKES) scene.fx?.blasts.shake.add(0.4 * (1 - far / SHAKES) ** 2, f.nowMs);
   }
 
-  /** The body the blade in `both`, guard then tip in the world, meets: not `holder` nor what rides it. -1 for none. */
+  /**
+   * The body the blade in `both`, guard then tip in the world, meets: not `holder` nor what rides it, nor a body of its
+   * own tribe, which the server spares unless its rules say otherwise. -1 for none.
+   */
   private meets(f: AppFrame, holder: number): number {
     const r = f.remote, reg = f.reg;
     const mx = (both[0]! + both[3]!) / 2, mz = (both[2]! + both[5]!) / 2, reach = Math.hypot(both[3]! - both[0]!, both[5]! - both[2]!) / 2 + MEETS;
+    let team = 0;
+    for (let i = 0; i < r.count && team === 0; i++) if (r.id[i] === holder) team = r.team[i]!;
     for (let i = 0; i < r.count; i++) {
       const id = r.id[i]!, kind = r.kind[i]!, radius = reg.bodyRadius[kind]!, height = reg.bodyHeight[kind]!;
-      if (id === holder || r.seat[i] === holder + 1 || !(radius > 0) || reg.defs[kind]?.type !== "species") continue;
+      if (id === holder || r.seat[i] === holder + 1 || !(radius > 0) || reg.defs[kind]?.type !== "species" || (team !== 0 && r.team[i] === team)) continue;
       if (Math.hypot(r.x[i]! - mx, r.z[i]! - mz) > reach + radius) continue;
       r.pose(st, i);
       if (st.dead) continue;
