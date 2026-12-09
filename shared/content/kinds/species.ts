@@ -199,10 +199,7 @@ export interface SpeciesDef extends Named {
   readonly defendsEgg?: boolean;
   /** The share of a rider's weight that counts on it, 0 to 1 (ARK's PassengerWeightMultiplier). 1 where not given (FL2). */
   readonly riderWeight?: number;
-  /**
-   * Seats of its own, in the shape a saddle's are (ItemDef.saddle): a tame with no saddle on is ridden by them, bareback.
-   * Wearing a saddle it has the saddle's. Omitted, it is ridden only saddled.
-   */
+  /** Seats of its own, as a saddle's are (ItemDef.saddle): a tame with no saddle on is ridden by them. Omitted, it is ridden only saddled. */
   readonly seats?: readonly Seat[];
   /**
    * Multiplier on the damage of a hit from a missile, a projectile that is not a bullet: an arrow, a dart, a stone, a

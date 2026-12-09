@@ -1182,8 +1182,8 @@ export class Characters {
   }
 
   /**
-   * Writes where a rider sits in seat `seatSlot` (1 for its first) of a creature of this kind wearing the saddle item `saddle`
-   * (0 for none: its species' own seats), at (x, y, z) facing `yaw` radians, posed as it is drawn: the rider's origin and the rows of its turn, in the seat
+   * Writes where a rider sits in seat `seatSlot` (1 for its first) of a creature of this kind wearing the saddle `saddle`
+   * (0: its own seats) at (x, y, z) facing `yaw` radians, posed as it is drawn: the rider's origin and its turn's rows, in the seat
    * socket's whole frame (shared/anim/seat.ts), or at the seat's anchor where the rig has no such socket. False for a kind
    * without that seat. A vehicle's seat is its anchor alone, at out[0..2]; its turn is the car's. Given the mount's `id`, it
    * is posed once this frame for its seat and its own draw, or `rigid`, stands in the pose it is drawn in.

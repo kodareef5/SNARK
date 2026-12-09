@@ -1383,7 +1383,7 @@ test("the tame wheel lists the turtle's shell, and shuts on a creature that is n
   }
 });
 
-test("on the tame wheel a species with seats of its own is ridden bare; one that takes a saddle still needs it", () => {
+test("a species with seats is ridden bare from the wheel; a saddle species needs it", () => {
   const { session, sent } = fakeSession(new Inventory(40));
   const ui = newUi(), pressed: string[] = [];
   // The stand-in Raptor has seats and no saddle is made for it (tests/fixtures/bareback.ts).

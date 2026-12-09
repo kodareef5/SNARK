@@ -172,7 +172,7 @@ test("an open tame's figure is its own, six slots tall and facing the viewer; a 
   expect(ui.frame.figure).toMatchObject({ subject: FIGURE_TAME, still: true });
 });
 
-test("a tame of a species no saddle is made for has no saddle slot, and its figure takes the slot's room", () => {
+test("a species no saddle is made for has no saddle slot, and its figure has the room", () => {
   const { ui, session } = opened();
   // The stand-in Raptor is ridden bare and no saddle fits it; the Trike there still takes one (tests/fixtures/bareback.ts).
   ui.registry = barebackRegistry();

@@ -68,7 +68,7 @@ export interface RidingContext {
   tangled?(rec: EntityRecord): boolean;
 }
 
-/** A creature with seats, the saddle it wore when they were read (0 for its own), and where it stood when last seen: where its riders get off, though it be gone by then. */
+/** A creature with seats (`saddle` 0 for its species' own), and where it stood when last seen: where its riders get off, though it be gone by then. */
 interface Host { entity: number; handle: number; saddle: number; seats: readonly Seat[]; last: Point & { yaw: number } }
 interface Scope { epoch: number; request: number; connection: Connection | null }
 

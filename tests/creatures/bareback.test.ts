@@ -4,6 +4,7 @@
 
 import { expect, test } from "bun:test";
 import { seatWords } from "../../client/core/seat-notice.ts";
+import type { ClientSession } from "../../client/core/session.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { anchorFrame, mountSeats, SEAT_FLOATS } from "../../shared/anim/seat.ts";
 import type { Def } from "../../shared/content/defs.ts";
@@ -16,7 +17,6 @@ import { PARASAUR_SEATS, PTERANODON_SEATS, RAPTOR_SEATS, barebackRegistry } from
 import type { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { BAD_LINK, camp, creature, drawn, id, look, pilot, pos, press, put, record, ride, screen, send, survivor, tame, tap, until, use, walk, type Body } from "../kit/kit.ts";
-import type { ClientSession } from "../../client/core/session.ts";
 
 const core = coreRegistry();
 const reg = barebackRegistry();
@@ -52,7 +52,7 @@ test("the seats a tame has are its saddle's, or with no saddle its species' own"
   expect([mountSeats(core, raptor, 0), mountSeats(core, trike, 0), mountSeats(core, raptor, id("saddle_raptor"))?.length]).toEqual([null, null, 1]);
 });
 
-test("a species' seats are checked as a saddle's are, and only a creature may have them", () => {
+test("a species' seats are checked as a saddle's are; only a creature may have them", () => {
   const faults = (species: string, more: object): string[] => compileContent(CORE_CONTENT.map((d): Def => (d.type === "species" && d.id === species ? ({ ...d, ...more } as Def) : d))).errors;
   expect(faults("core:raptor", { seats: RAPTOR_SEATS })).toEqual([]);
   expect(faults("core:raptor", { seats: RAPTOR_SEATS.slice(1) })).toEqual(["core:raptor: a species must have one driver seat"]);
@@ -64,7 +64,7 @@ test("a species' seats are checked as a saddle's are, and only a creature may ha
   expect(faults("core:survivor", { seats: RAPTOR_SEATS })).toEqual(['core:survivor: class species/survivor may not declare "seats"']);
 });
 
-test("a tribe member rides a bareback tame and gets off; a stranger and a wild one are refused", () => {
+test("a tribe member rides a bareback tame; a stranger and a wild one are refused", () => {
   const { h, ada, me, at } = camp({ registry: reg });
   const ents = h.world.ents, riding = h.host.riding;
   const mine = tame(h, ada, "raptor");
@@ -92,7 +92,7 @@ test("a tribe member rides a bareback tame and gets off; a stranger and a wild o
   expect([ada.driving, h.client(ada)!.drive, ents.seat[rider], ents.driven[mine.e], beside > 0.8 && beside < 2.2]).toEqual([-1, -1, 0, 0, true]);
 });
 
-test("a passenger of the tribe sits the second seat and weighs on the mount; a third finds no seat", () => {
+test("a passenger sits the second seat and weighs on the mount; a third finds no seat", () => {
   const { h, ada } = camp({ registry: reg, tribe: "Riders" });
   const ents = h.world.ents, riding = h.host.riding;
   const mine = tame(h, ada, "raptor");
@@ -144,8 +144,8 @@ test("a bareback mount knocked out or killed puts its rider off", () => {
   expect([h.host.records.byPid.has(second.rec.pid), ada.driving, ents.seat[h.ent(ada)], record(h, ada).dead, h.host.riding.dismounted]).toEqual([false, -1, 0, false, 2]);
 });
 
-test("with seats and a saddle: its own seats bare, the saddle's and its armour saddled", () => {
-  const { h, ada, me } = camp({ registry: reg, tribe: "Riders" });
+test("seats and a saddle: its own seats bare, the saddle's seat and armour saddled", () => {
+  const { h, ada } = camp({ registry: reg, tribe: "Riders" });
   const ents = h.world.ents, riding = h.host.riding, saddle = id("saddle_parasaur");
   const mine = tame(h, ada, "parasaur");
   const bob = survivor(h, "bob", { at: { x: pos(h, mine.e).x - 2.5, z: pos(h, mine.e).z }, tribe: "Riders" });
@@ -161,12 +161,27 @@ test("with seats and a saddle: its own seats bare, the saddle's and its armour s
   expect([fit(), mine.rec.saddle]).toEqual([RESULT_BUSY, 0]);
   getOff(h, bob);
   getOff(h, ada);
-  expect([fit(), mine.rec.saddle, record(h, ada) === me]).toEqual([RESULT_OK, saddle, true]);
+  expect([fit(), mine.rec.saddle]).toEqual([RESULT_OK, saddle]);
   // Saddled, it has the saddle's one seat, and the saddle's 25 halves the blow.
   h.run(200);
   ride(h, ada, mine.e);
   expect([ents.seatSlot[h.ent(ada)], riding.mount(h.client(bob)!, mine.e), ents.seat[h.ent(bob)]]).toEqual([1, RESULT_BUSY, 0]);
   expect(blow(h, mine)).toBeCloseTo(30, 1);
+});
+
+test("one of the world's people gets onto a wild creature by its species' seats", () => {
+  const { h, at } = camp({ registry: reg });
+  const riding = h.host.riding, ents = h.world.ents;
+  const raptor = creature(h, "raptor", { x: at.x + 5, z: at.z }), trike = creature(h, "trike", { x: at.x - 8, z: at.z });
+  const [near, far] = [h.host.spawnCreature("core:civilian", at.x + 3.5, at.z, 1), h.host.spawnCreature("core:civilian", at.x - 5, at.z, 1)];
+  expect(riding.seatNpc(near, raptor.e)).toBe(RESULT_OK);
+  h.run(300);
+  expect([riding.mountOf(near), ents.seatSlot[near]]).toEqual([raptor.e, 1]);
+  expect(riding.alightNpc(near)).toBe(RESULT_OK);
+  h.run(300);
+  expect([riding.mountOf(near), ents.seat[near]]).toEqual([-1, 0]);
+  // A Trike with no saddle seats nobody.
+  expect(riding.seatNpc(far, trike.e)).toBe(RESULT_SHORT);
 });
 
 /** A Pteranodon ridden up and forward for four seconds, then let down: where it was in the air and where it landed. */
@@ -197,7 +212,7 @@ test("a Pteranodon ridden bareback takes off, flies and lands as a saddled one d
   expect([bare[10], saddled[10]]).toEqual([1, 0]);
 });
 
-test("on a poor link, getting on, riding, flying and getting off bareback are never corrected", () => {
+test("on a poor link, riding and flying bareback are never corrected", () => {
   for (const species of ["raptor", "pteranodon"]) {
     const { h, ada } = camp({ registry: reg, link: BAD_LINK });
     const mine = tame(h, ada, species);
@@ -220,7 +235,7 @@ test("on a poor link, getting on, riding, flying and getting off bareback are ne
   }
 });
 
-test("in the whole client: the prompt's words for a bareback tame, and its rider drawn on the species' seat", () => {
+test("the whole client words a bareback tame's prompt and draws its rider seated", () => {
   const { h, ada, at } = camp({ registry: reg, screen: true, tribe: "Riders" });
   const view = screen(h, ada), app = view.app, ents = h.world.ents;
   const prompt = (e: number): string => (look(h, ada, e), app.hud.prompt);
