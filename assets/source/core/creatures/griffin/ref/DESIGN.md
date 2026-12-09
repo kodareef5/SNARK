@@ -13,7 +13,7 @@ bun run art -- core:griffin --repack       # after a change to feet, gaits or ra
 ```
 
 The build needs `source.glb`, the kit's `griffin-animated.glb` (sha256 `943bfe53…b2d8`, checked by `import.py`), and
-until the skin lane's atlas lands the three pictures in `kit/`, made from it by `ref/kit_maps.py`.
+the skin's `low0.npz` and pictures in `tex/` ([how they are made](README.md)).
 
 The build runs these scripts in Blender, in one session:
 

@@ -1,5 +1,6 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
+import { region } from "../creature-traits.ts";
 
 // The griffin, with ARK's numbers at 1x as the ARK wiki (ark.wiki.gg) gave them on 2026-12-09: the Griffin page for its
 // stats, speeds, attacks and drops, and Module:TamingTable/creatures for its taming. Metres and seconds. A number with no
@@ -33,10 +34,23 @@ const ALIGHT = {
 /** Its plumage's brown, the mean of its base colour picture. */
 const color = nearestColour(defaultPalette(), 154, 102, 69);
 
+// Its six dye regions, in the order its masks are painted (assets/source/core/creatures/griffin/tex/paint.py). Each
+// first colour is a palette colour near the kit's own there, in hue first and no brighter. Under these the baked base
+// gives the kit's colours back, the flat levels are drawn in them, and the base they leave is near grey, which packs
+// small.
+export const GRIFFIN_REGIONS = [
+  region("Pale plumage", 0xd9a680, 0xd8cfc4, 0xb89a78),
+  region("Rust plumage", 0x74482a, 0x5e4534, 0xa5652f),
+  region("Flight feathers", 0x684226, 0x4a3328, 0x8a5a33),
+  region("Hide", 0xb07854, 0xa97f55, 0xd2b08a),
+  region("Beak and talons", 0x9e5d1c, 0xc2a25a, 0x9c6a3a),
+  region("Tail tuft", 0x934f27, 0x5f4030, 0xa9692e),
+];
+
 export const GRIFFIN: readonly Def[] = [
   {
     type: "species", class: "creature", id: "core:griffin", tag: "griffin", aliases: ["Griffin_Character_BP_C"],
-    mesh: "core:griffin", skeleton: "griffin", color,
+    mesh: "core:griffin", skeleton: "griffin", color, regions: GRIFFIN_REGIONS,
     // Standing, the top of its head is 3.96 m up, its crest 4.23 m and its eye 3.45 m. Its body is 1.7 m across at the
     // ruff and its folded wings 2.7 m.
     radius: 0.95, height: 3.9, eyeHeight: 3.45, drag: 200,
