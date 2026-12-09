@@ -2,7 +2,7 @@
   "asset": "core/world",
   "review": "../ref/sound",
   "about": "The world heard where the listener is: beds by place and time of day, water, wind, weather, fire. Beds loop.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): suit/air and glider/air, the air at the ear in the flight suit and under the frond glider, which play the movement family's long fall until these have takes. Their level follows speed in the code, so each asks for one steady sound with no gusts that would mark the loop.",
   "slots": {
     "bed/beach/day": {
       "kind": "impact",
@@ -442,6 +442,83 @@
       ],
       "space": "ear",
       "whole": true
+    },
+    "suit/air": {
+      "kind": "impact",
+      "range": 1,
+      "level": -22,
+      "vary": 0.0,
+      "want": "the air past a sealed helmet in fast flight, no gusts",
+      "prompts": [
+        {
+          "id": "w1-61600",
+          "models": [
+            "moss"
+          ],
+          "seed": 61600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Wind rushing past a closed helmet in fast steady flight: a smooth broad roar of air over a hard shell, constant speed, no gusts, no change, no pauses. Close-miked, dry, no music, no voices."
+        },
+        {
+          "id": "w1-61620",
+          "models": [
+            "moss"
+          ],
+          "seed": 61620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "The steady rush of air heard inside a sealed helmet at high speed: a deep even whoosh with a soft high hiss, unchanging, no buffeting, no engine. Close-miked, dry, no music, no voices."
+        },
+        {
+          "id": "w1-61640",
+          "models": [
+            "moss"
+          ],
+          "seed": 61640,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A constant airstream blowing hard over a smooth curved surface: a full even roar of wind, no gusts, no whistle, no pauses. Close-miked, dry, no music, no voices."
+        }
+      ],
+      "loop": true,
+      "space": "ear"
+    },
+    "glider/air": {
+      "kind": "impact",
+      "range": 1,
+      "level": -24,
+      "vary": 0.0,
+      "want": "wind through the glider's dry fronds, its level following speed",
+      "prompts": [
+        {
+          "id": "w1-61700",
+          "models": [
+            "moss"
+          ],
+          "seed": 61700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Steady wind blowing through a wing of dry palm fronds overhead: a continuous soft papery rustle and flutter over a gentle rush of air, constant, no gusts, no pauses. Close-miked, dry, no music, no voices."
+        },
+        {
+          "id": "w1-61720",
+          "models": [
+            "moss"
+          ],
+          "seed": 61720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Dry leaves on a wooden frame trembling in a steady breeze: a fine constant rattle and hiss of leaves over a low rush of air, a faint creak of lashed wood now and then, no gusts. Close-miked, dry, no music, no voices."
+        }
+      ],
+      "loop": true,
+      "space": "ear"
     }
   }
 }

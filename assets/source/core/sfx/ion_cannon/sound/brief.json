@@ -1,0 +1,87 @@
+{
+  "asset": "core/sfx/ion_cannon",
+  "about": "The ion cannon's strike from orbit: its column of charged air humming through the warning, and the beam's crack as it comes down.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/ion.ts asks core:ion_cannon, which is no definition, so ion/hum and ion/crack now fall to core:ion_cannon/hum and core:ion_cannon/crack first, as the orb's hum does to core:orb/hum: that is how the build finds them. Until these have takes the obelisk's drone and the weather's lightning stand in. The hum loops at a level the code raises over the warning; the crack is the beam and its strike in one, a few seconds long, so its prompts are long.",
+  "slots": {
+    "hum": {
+      "kind": "impact",
+      "range": 200,
+      "level": -12,
+      "vary": 0.0,
+      "want": "a vast column of charged air humming: a deep crackling electrical drone",
+      "prompts": [
+        {
+          "id": "w1-65200",
+          "models": [
+            "moss"
+          ],
+          "seed": 65200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A vast column of charged air hums before a strike from the sky: a deep crackling electrical drone with sizzling static and a low airy roar, steady, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65220",
+          "models": [
+            "moss"
+          ],
+          "seed": 65220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Enormous high-voltage power lines hum and fizz in damp air: a heavy steady electric buzz with crackling discharge and a deep undertone, constant, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-65240",
+          "models": [
+            "moss"
+          ],
+          "seed": 65240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A huge energy weapon held charged: a dense steady deep hum with a fine fizzing crackle and a soft high whine, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "crack": {
+      "kind": "impact",
+      "range": 200,
+      "level": -4,
+      "vary": 0.2,
+      "want": "the beam comes down: a searing electric crack and a thunderous boom with a crackling roll",
+      "prompts": [
+        {
+          "id": "w1-65300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65300,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 15,
+          "text": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a colossal energy beam hits the ground from the sky: a searing electric crack, a thunderous boom and a crackling rolling rumble, close, dry, no music, no voices",
+          "seconds_stable": 4,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-65320",
+          "models": [
+            "moss"
+          ],
+          "seed": 65320,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 15,
+          "text": "Three separate times with long pauses between them: a giant lightning bolt strikes very close, an instant ripping crack and a heavy explosive boom with a sizzling tail. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 4
+    }
+  }
+}

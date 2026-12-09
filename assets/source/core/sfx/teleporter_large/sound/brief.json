@@ -1,0 +1,171 @@
+{
+  "asset": "core/sfx/teleporter_large",
+  "about": "The large Tek teleporter pad, a 24 m disc of graphite plates with four projector jaws: its hum as it charges, the lock on who goes, the field climbing through them as they leave, and the field reaching the far deck.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/teleport/hearing.ts asks core:teleporter_large for teleport/hum, lock, out and in, which play the tech family's obelisk, chime, shimmer and pulse until these have takes; refused stays the interface's error. Slots are named by their cues. The hum loops at a level the code raises over the four-second charge, so it asks for one steady thrum. Lock, out and in join a clunk, a tone and a whoosh, so they are voice slots, whose parts merge into one event.",
+  "slots": {
+    "teleport/hum": {
+      "kind": "impact",
+      "range": 40,
+      "level": -16,
+      "vary": 0.0,
+      "want": "the pad's four projectors gathering charge: a steady bright electric thrum",
+      "prompts": [
+        {
+          "id": "w1-62400",
+          "models": [
+            "moss"
+          ],
+          "seed": 62400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Four large energy projectors charging around a metal platform: a steady bright electric thrum with a fast even flutter and a clean high whine over a low hum, constant, no rise, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-62420",
+          "models": [
+            "moss"
+          ],
+          "seed": 62420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A bank of high-voltage capacitors held at full charge: a dense steady electrical hum with a fine crackling buzz and a soft crystalline ring, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-62440",
+          "models": [
+            "moss"
+          ],
+          "seed": 62440,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A powerful energy machine idling ready: a smooth throbbing hum with a quick regular flutter and an airy high whine, steady, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "teleport/lock": {
+      "kind": "voice",
+      "range": 40,
+      "level": -14,
+      "vary": 0.2,
+      "want": "the pad locks who goes: a heavy electric clunk and a bright rising tone",
+      "prompts": [
+        {
+          "id": "w1-62500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: an energy machine locks onto its targets, a heavy electromagnetic clunk followed by a short bright rising electronic tone. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a machine locks on: a heavy electromagnetic clunk and a short bright rising electronic tone, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: large magnetic clamps engage with a deep thunk and a crisp electric zap, then a quick high ping. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, large magnetic clamps engage with a deep thunk and a crisp electric zap, then a quick high ping, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "teleport/out": {
+      "kind": "voice",
+      "range": 60,
+      "level": -10,
+      "vary": 0.2,
+      "want": "the bodies leave the near pad: a field sweeps up through them and they vanish",
+      "prompts": [
+        {
+          "id": "w1-62600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62600,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a bright energy field sweeps upward with a rising electric whoosh, then a sharp sucking implosion as it vanishes, about a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a bright energy field sweeps upward with a rising electric whoosh and a sharp sucking implosion, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62620,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a powerful energy beam fires upward with a crackling zap and a fast rising whoosh that cuts off into silence. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, an energy beam fires upward, a crackling zap and a fast rising whoosh cut off into silence, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "teleport/in": {
+      "kind": "voice",
+      "range": 60,
+      "level": -10,
+      "vary": 0.2,
+      "want": "the arrival field reaches the far deck: a falling shimmer and a solid landing thump",
+      "prompts": [
+        {
+          "id": "w1-62700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62700,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate arrivals with a second of silence between them: a shimmering field of energy sweeps down with a falling electric whoosh and lands on a metal deck with a solid deep thump and a crackle. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a shimmering energy field sweeps down with a falling whoosh and lands on a metal deck with a deep thump, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62720,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with pauses between them: a burst of energy forms out of the air, a reversed whoosh into a heavy electric whump on a metal platform, sparks settling. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, energy forms out of the air: a reversed whoosh into a heavy electric whump on a metal platform, sparks settling, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    }
+  }
+}

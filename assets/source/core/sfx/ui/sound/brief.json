@@ -2,7 +2,7 @@
   "asset": "core/sfx/ui",
   "review": "../ref/sound",
   "about": "The interface, not placed in the world: clicks, panels, crafting, notices, levelling, whistles.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): notice had no take; it is a voice slot now, so its two notes merge into one and a ringing note is not dropped as a steady tone, with two prompts more on both models. The cue is a hook the interface does not fire yet.",
   "slots": {
     "click": {
       "kind": "impact",
@@ -278,7 +278,7 @@
       "space": "ear"
     },
     "notice": {
-      "kind": "impact",
+      "kind": "voice",
       "range": 1,
       "level": -24,
       "vary": 0.0,
@@ -294,9 +294,40 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A short soft wooden xylophone two-note chime, five separate chimes with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66800,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a soft notification blip, two quick rounded tones low then higher, a muted wooden marimba, short, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-66820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66820,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Six separate soft wooden knocks with pauses between them, each a gentle hollow two-tap on a small wooden block, short and warm. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a gentle hollow two-tap on a small wooden block, short and warm, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
-      "space": "ear"
+      "space": "ear",
+      "keep": 4
     },
     "chat": {
       "kind": "impact",

@@ -2,7 +2,7 @@
   "asset": "core/sfx/weapon",
   "review": "../ref/sound",
   "about": "Weapons by how they are held, projectiles in flight, impacts and blasts, for every weapon without its own.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): reload/rocket_launcher, which plays reload/rifle (a bolt action) until it has takes; the launcher is held as a rifle and found by its name first. A reload is a slide, a seat and a latch: a voice slot, so its parts stay one event.",
   "slots": {
     "swing/hands": {
       "kind": "impact",
@@ -923,6 +923,46 @@
           "text": "A pump shotgun is racked hard: a sharp metallic chk-chk, five separate pumps with pauses. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
+    },
+    "reload/rocket_launcher": {
+      "kind": "voice",
+      "range": 20,
+      "level": -20,
+      "vary": 0.5,
+      "want": "a rocket slid into a launcher tube and latched",
+      "prompts": [
+        {
+          "id": "w1-63800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63800,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them: a rocket is slid into a long metal launcher tube with a hollow scraping slide, a firm clunk as it seats and a heavy latch snapping shut. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a rocket slid into a long metal launcher tube: a hollow scraping slide, a firm clunk as it seats and a heavy latch snapping shut, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63820,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: a heavy tube weapon is loaded, a metal breech swings open with a clack, a round thuds in and the breech locks with a solid clank. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy tube weapon is loaded: a breech swings open with a clack, a round thuds in and it locks with a solid clank, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
     }
   }
 }

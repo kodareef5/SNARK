@@ -2,7 +2,7 @@
   "asset": "core/humans/survivor",
   "review": "../ref/sound",
   "about": "The survivor's own voice and body, male and female. Heard by others where placed; the listener's own play close and unplaced.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): the flight suit's thrust, boost, burst and charge and the frond glider's open and fold, which borrow the supply capsule's jets and the movement family's parachute until these have takes. The loops ask MOSS for long steady sounds; the charge's whine holds one pitch, because a rise would jump at the loop's seam and the code already raises its level as the punch winds. Every sound of the survivor's but its voice is held from the start (client/core/sound/sounds.ts startSet), so these six add to the pinned set.",
   "slots": {
     "voice/male/hurt": {
       "kind": "voice",
@@ -566,6 +566,270 @@
         }
       ],
       "space": "ear"
+    },
+    "suit/thrust": {
+      "kind": "impact",
+      "range": 90,
+      "level": -16,
+      "vary": 0.0,
+      "want": "the suit's back vent holding a hover: a steady hot jet, a soft roar with a hiss on top",
+      "prompts": [
+        {
+          "id": "w1-61000",
+          "models": [
+            "moss"
+          ],
+          "seed": 61000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A small jet thruster on a person's back holds a steady hover: a soft continuous roar of hot gas with a bright hiss on top, even thrust, no engine note, no change, no gusts, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61020",
+          "models": [
+            "moss"
+          ],
+          "seed": 61020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A compact gas jet nozzle burning steadily at half power: a smooth breathy whoosh of hot exhaust over a low soft rumble, constant and unchanging, no sputter, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61040",
+          "models": [
+            "moss"
+          ],
+          "seed": 61040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A small rocket pack hovering in place: a continuous rushing hiss of burning gas with a gentle low flutter beneath it, one steady pitch, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "suit/boost": {
+      "kind": "impact",
+      "range": 120,
+      "level": -12,
+      "vary": 0.0,
+      "want": "back vent and boot jets at full: a deeper, louder roar than the hover with a little crackle",
+      "prompts": [
+        {
+          "id": "w1-61100",
+          "models": [
+            "moss"
+          ],
+          "seed": 61100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Three small jet thrusters on a flying person fire at full power together: a loud deep continuous roar of hot exhaust with a crackle of flame and a hiss on top, steady thrust, no change, no gusts, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61120",
+          "models": [
+            "moss"
+          ],
+          "seed": 61120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A rocket pack burning at full boost: a powerful steady rumbling roar with a coarse crackling edge, constant and unchanging, no engine note, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61140",
+          "models": [
+            "moss"
+          ],
+          "seed": 61140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Powerful small gas jets blasting continuously: a heavy rushing roar with a ragged crackle of burning gas and a low throb beneath, held steady at full thrust, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "suit/burst": {
+      "kind": "impact",
+      "range": 120,
+      "level": -10,
+      "vary": 0.4,
+      "want": "an up-burst or a punch's lunge leaving: a short hard ignition thump and a rush",
+      "prompts": [
+        {
+          "id": "w1-61200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61200,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate thruster bursts with a second of silence between them: each time a small jet pack fires once with a hard ignition thump and a short rush of hot gas that cuts off after half a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small jet thruster fires one short burst: a hard ignition thump and a half-second rush of hot gas that cuts off, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61220,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate bursts with a second of silence between them: each time a person in a rocket suit launches upward, a deep whump of ignition and a fast rushing whoosh of exhaust, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a rocket pack kicks a person upward: a deep whump of ignition and a fast whoosh of exhaust, short, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61240",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61240,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Five separate pops of hot gas with a second of silence between them: each a sharp thud from a nozzle and a brief tearing hiss, a quick launch. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sharp thud from a gas nozzle and a brief tearing hiss, a quick thruster launch, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "suit/charge": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.0,
+      "want": "a flying punch winding: an electric whine in the gauntlets, held at one pitch",
+      "prompts": [
+        {
+          "id": "w1-61300",
+          "models": [
+            "moss"
+          ],
+          "seed": 61300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Powered metal gauntlets charging: a steady high electric whine of capacitors with a faint crackle of static and a soft hum beneath, held at one pitch, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61320",
+          "models": [
+            "moss"
+          ],
+          "seed": 61320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small electric motor and coil building charge: a continuous bright whirring whine with a fine buzzing edge, steady pitch, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "glider/open": {
+      "kind": "impact",
+      "range": 30,
+      "level": -14,
+      "vary": 0.5,
+      "want": "a frond glider thrown open: dry palm fronds snapping taut on two sticks, a rattle and a soft whump, no cloth",
+      "prompts": [
+        {
+          "id": "w1-61400",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61400,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a wing of large dry palm fronds lashed to two wooden sticks is flung open above a person's head, the fronds snap taut with a dry papery rattle and a soft whump of air. No cloth. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, dry palm fronds lashed on two wooden sticks flung open overhead, a dry papery rattle and a soft whump of air as they snap taut, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61420",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61420,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a large bundle of dry leaves on a wooden frame is snapped open, a crisp crackling rustle and a deep flap of air. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a bundle of dry leaves on a wooden frame snapped open, a crisp crackling rustle and a deep flap of air, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61440",
+          "models": [
+            "moss"
+          ],
+          "seed": 61440,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a light wooden frame creaks as broad dry palm leaves unfold and catch the wind with a soft papery thump. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    },
+    "glider/fold": {
+      "kind": "impact",
+      "range": 25,
+      "level": -16,
+      "vary": 0.5,
+      "want": "the glider folded: fronds clattering shut along the sticks",
+      "prompts": [
+        {
+          "id": "w1-61500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Five separate times with a second of silence between them: dry palm fronds lashed to two wooden sticks are folded shut, a quick dry papery clatter and a light knock of wood on wood. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, dry palm fronds folded shut along two wooden sticks, a quick dry papery clatter and a light knock of wood, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Four separate times with pauses between them: a bundle of large dry leaves is crumpled closed against a wooden pole, a short crisp rustle and a hollow tap. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, large dry leaves crumpled closed against a wooden pole, a short crisp rustle and a hollow tap, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
     }
   }
 }

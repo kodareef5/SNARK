@@ -589,3 +589,12 @@ test("a Tek turret's bolt is heard by the plasma rifle's take, lower, but not as
   expect([bolt.shared, bolt.rate, bolt.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.8, "fire"]);
   expect(bolt.rate).not.toBe(blast.rate);
 });
+
+test("takes asked of an owner with no folder reach the game through the cues' fallbacks", () => {
+  const own = ["core:ion_cannon/sound/hum", "core:ion_cannon/sound/crack", "core:soul_ball/sound/keep", "core:soul_ball/sound/loose", "core:explosion/sound/energy", ...["call", "release", "settle", "count", "open", "gone"].map((b) => `core:supply/sound/${b}`)];
+  const heard = soundsHeard(own, reg);
+  expect(own.filter((id) => !heard.has(id))).toEqual([]);
+  // The capsule and the strike ask their own owners first, then these, then the stand-ins.
+  const ids = (key: string, owner: string): string[] => candidates(owner, KEYS[cueKey(key)]!).map((c) => c.id).slice(1, 3);
+  expect([ids("supply/call", "core:supply_capsule"), ids("ion/hum", "core:ion_cannon")]).toEqual([["core:supply/sound/call", "core:tech/sound/chime"], ["core:ion_cannon/sound/hum", "core:tech/sound/obelisk"]]);
+});

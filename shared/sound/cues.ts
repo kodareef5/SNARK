@@ -166,26 +166,26 @@ cue("burst/distant", "prop", "weapon", "world", "fire", "EVENT_BLAST of a rocket
 cue("fuse", "prop", "weapon", "body", "hook", "a live grenade lies in view", { loop: true, falls: ["core:weapon/fuse"] });
 cue("bounce", "prop", "hit", "body", "waits:polish", "a live grenade's velocity turns", { falls: ["core:weapon/bounce"] });
 cue("zap", "prop", "weapon", "world", "hook", "a shock dart's buff on a body", { falls: ["core:weapon/zap"] });
-cue("ball/keep", "prop", "item", "world", "fire", "a soul ball pops open on a tame it keeps, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/shimmer"] });
-cue("ball/loose", "prop", "item", "world", "fire", "a soul ball pops open to loose a tame, and snaps shut (client/core/soul-show.ts)", { falls: ["core:tech/pulse"] });
+cue("ball/keep", "prop", "item", "world", "fire", "a soul ball pops open on a tame it keeps, and snaps shut (client/core/soul-show.ts)", { falls: ["core:soul_ball/keep", "core:tech/shimmer"] });
+cue("ball/loose", "prop", "item", "world", "fire", "a soul ball pops open to loose a tame, and snaps shut (client/core/soul-show.ts)", { falls: ["core:soul_ball/loose", "core:tech/pulse"] });
 cue("sport/release", "item", "item", "body", "built", "the ball leaves the thrower's hands", { falls: ["core:sports/release"] });
 cue("sport/bounce", "item", "hit", "world", "built", "a moving ball strikes a surface", { falls: ["core:sports/bounce/{name}", "core:sports/bounce/basketball"] });
 cue("sport/body", "item", "hit", "world", "built", "a moving ball strikes a survivor", { falls: ["core:sports/body"] });
 // A supply drop (planning/workstreams/supply.md). Nothing is sent for these: each client hears a drop from the list it
-// is told (S_SUPPLY) and the pose its ticks give (client/core/sound/supply.ts). The supply family's six takes are its
-// own; the rest are the tech family's, the banging family's and the weather's.
-cue("supply/call", "prop", "item", "world", "fire", "a supply drop has just been called: its shaft comes up", { falls: ["core:tech/chime"] });
+// is told (S_SUPPLY) and the pose its ticks give (client/core/sound/supply.ts). Each is the supply family's take first;
+// until it has one, the tech family's, the banging family's or the weather's.
+cue("supply/call", "prop", "item", "world", "fire", "a supply drop has just been called: its shaft comes up", { falls: ["core:supply/call", "core:tech/chime"] });
 cue("supply/shaft", "prop", "build", "world", "fire", "a drop's shaft within hearing, nearest the ear along its height", { loop: true, falls: ["core:supply/shaft", "core:tech/obelisk"] });
-cue("supply/release", "prop", "item", "world", "fire", "a drop's cast leaves its sender: the knot's strike, heard as late as its distance makes it", { falls: ["core:weather/thunder/far"] });
+cue("supply/release", "prop", "item", "world", "fire", "a drop's cast leaves its sender: the knot's strike, heard as late as its distance makes it", { falls: ["core:supply/release", "core:weather/thunder/far"] });
 cue("supply/pass", "prop", "vehicle", "world", "fire", "a capsule in flight is most of the way to its shaft", { falls: ["core:supply/pass", "core:explosion/rocket/launch"] });
 cue("supply/ignite", "prop", "weapon", "world", "fire", "a capsule's jets light, where it starts to brake", { falls: ["core:supply/ignite", "core:explosion/shockwave"] });
 cue("supply/jet", "prop", "vehicle", "world", "fire", "a capsule's jets burn: as it brakes, and as it goes", { loop: true, falls: ["core:supply/jet", "core:weapon/flare/burn"] });
 cue("supply/cut", "prop", "item", "world", "fire", "a capsule's jets cut as it lands", { falls: ["core:supply/cut", "core:tech/pulse"] });
 cue("supply/land", "prop", "hit", "world", "fire", "a capsule touches down", { falls: ["core:supply/land", "core:bang/crate"] });
-cue("supply/settle", "prop", "build", "world", "fire", "a landed capsule's louvres start to open", { falls: ["core:bang/lid"] });
-cue("supply/count", "prop", "item", "world", "fire", "a chime for each step of a drop's tier, as its lantern opens", { falls: ["core:tech/chime"] });
-cue("supply/open", "prop", "item", "world", "fire", "a capsule's hatch is first opened", { falls: ["core:bang/gate"] });
-cue("supply/gone", "prop", "item", "world", "fire", "a capsule shuts and goes", { falls: ["core:tech/pulse"] });
+cue("supply/settle", "prop", "build", "world", "fire", "a landed capsule's louvres start to open", { falls: ["core:supply/settle", "core:bang/lid"] });
+cue("supply/count", "prop", "item", "world", "fire", "a chime for each step of a drop's tier, as its lantern opens", { falls: ["core:supply/count", "core:tech/chime"] });
+cue("supply/open", "prop", "item", "world", "fire", "a capsule's hatch is first opened", { falls: ["core:supply/open", "core:bang/gate"] });
+cue("supply/gone", "prop", "item", "world", "fire", "a capsule shuts and goes", { falls: ["core:supply/gone", "core:tech/pulse"] });
 // A teleport (client/core/teleport/hearing.ts), heard from S_TELEPORT and the tick at each pad.
 cue("teleport/hum", "structure", "build", "world", "fire", "a teleport charges: at both pads, rising to its move", { loop: true, falls: ["{owner}/hum", "core:tech/obelisk"] });
 cue("teleport/lock", "structure", "item", "world", "fire", "a teleport locks who goes, at both pads", { falls: ["core:tech/chime"] });
@@ -205,9 +205,10 @@ cue("craft/beam", "prop", "build", "world", "fire", "a craft's beam is on: heard
 cue("craft/shield", "prop", "hit", "world", "fire", "a heavy blow broke a craft's shield: the tick it is broken to rose", { falls: ["core:tech/shimmer"] });
 cue("craft/fall", "prop", "vehicle", "world", "fire", "a craft brought down falls, heard from its way, louder as it is nearer", { loop: true, falls: ["core:supply/jet"] });
 cue("craft/impact", "prop", "weapon", "ear", "fire", "a craft comes to rest: heard as late as its distance makes it, at most 12 s", { falls: ["core:weapon/blast/far"] });
-// An ion strike (client/core/sound/ion.ts), heard from S_ION at the render clock. No takes of its own exist yet.
-cue("ion/hum", "prop", "build", "world", "fire", "an ion strike is warned of: its column hums nearest the ear, rising as the warning runs", { loop: true, falls: ["core:tech/obelisk@0.7"] });
-cue("ion/crack", "prop", "weapon", "world", "fire", "an ion strike's beam comes down: heard as late as its distance makes it, at most 12 s", { falls: ["core:weather/lightning", "core:weather/thunder/near"] });
+// An ion strike (client/core/sound/ion.ts), heard from S_ION at the render clock. Its owner is no definition, so its own
+// takes are named here, as the orb's are; until they exist, the obelisk's and the weather's stand in.
+cue("ion/hum", "prop", "build", "world", "fire", "an ion strike is warned of: its column hums nearest the ear, rising as the warning runs", { loop: true, falls: ["core:ion_cannon/hum", "core:tech/obelisk@0.7"] });
+cue("ion/crack", "prop", "weapon", "world", "fire", "an ion strike's beam comes down: heard as late as its distance makes it, at most 12 s", { falls: ["core:ion_cannon/crack", "core:weather/lightning", "core:weather/thunder/near"] });
 cue("hit/marker", "ui", "ui", "ear", "fire", "EVENT_HIT for the attacker", { falls: ["core:weapon/hit/marker"] });
 cue("hit/head", "ui", "ui", "ear", "fire", "EVENT_HIT on the head zone", { falls: ["core:weapon/hit/head"] });
 cue("kill", "ui", "ui", "ear", "fire", "EVENT_HIT with the killed bit, or EVENT_KILL", { falls: ["core:weapon/kill"] });
@@ -408,8 +409,8 @@ cue("music/menu", "music", "music", "ear", "waits:music", "the title and creatio
 // A turret's shots (client/core/sound/mounts.ts): nothing is sent for them; each client finds them from the mounts' rows.
 cue("mount/fire", "structure", "weapon", "world", "fire", "a turret's shot, of the three firing nearest the ear", { falls: ["{owner}/fire", "core:weapon/fire/rifle"] });
 cue("mount/battery", "structure", "weapon", "world", "fire", "the turrets firing past the three nearest, as one sound where they stand", { loop: true, falls: ["{owner}/battery", "core:weapon/fire/rifle@1.15"] });
-// No take of a plasma blast exists: the plasma rifle's crack stands in, slower and deeper.
-cue("burst/energy", "prop", "weapon", "world", "fire", "EVENT_BLAST of energy (the Tek bolt's), heard to 200 m", { falls: ["core:weapon/fire/rifle_plasma@0.6", "core:weapon/zap@0.6"] });
+// The explosion family's energy blast; until it has a take, the plasma rifle's crack stands in, slower and deeper.
+cue("burst/energy", "prop", "weapon", "world", "fire", "EVENT_BLAST of energy (the Tek bolt's), heard to 200 m", { falls: ["core:explosion/energy", "core:weapon/fire/rifle_plasma@0.6", "core:weapon/zap@0.6"] });
 // A Tek turret's bolt: the plasma rifle's take, lower, and not as low as its blast (burst/energy).
 cue("mount/bolt", "structure", "weapon", "world", "fire", "a Tek turret's bolt seen to leave, of the three firing nearest the ear", { falls: ["{owner}/bolt", "core:weapon/fire/rifle_plasma@0.8", "core:weapon/zap@0.8"] });
 
