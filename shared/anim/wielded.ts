@@ -267,6 +267,8 @@ export function bladePath(a: Wielder, clip: Clip, t: SwordTiming, h: HeldLocal, 
 
 /** Ticks an act comes in over, from the rest or from the pose the act before left, where its clip does not start in that pose. */
 export const FADE_IN = 4;
+/** Ticks a sweep let go early comes in over from the wind-up: few, since the wind-up is all but wound by then. */
+export const QUICK_IN = 2;
 /** How a guard gives under a blow it stops: a lean it takes over GIVE_IN ticks and lets go over GIVE_OUT. */
 const GIVE: Lean = { pelvis: -3, neck: -4 };
 const GIVE_IN = 2, GIVE_OUT = 8;
@@ -346,10 +348,10 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
     if (step) {
       // Let go before the wound pose, it comes in from the tick of the wind-up it was let go on, and its lean with it.
       before = sweep.wind;
-      now.in = FADE_IN;
+      now.in = QUICK_IN;
       now.fromFrame = sweep.min + (step - 1) * QUICK_TICKS;
       const was = leanWeight(before.timing, now.fromFrame);
-      weight = was + (weight - was) * smooth(s / FADE_IN);
+      weight = was + (weight - was) * smooth(s / QUICK_IN);
     }
     leanTo(m, height, weight);
   } else if (act === ACT_EQUIP && m.toss) {

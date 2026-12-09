@@ -136,7 +136,7 @@ test("a perfect sweep throws a crescent that strikes each body in its way once, 
 });
 
 test("a crescent ends at the first built piece in its way, which it strikes once, and at the ground", () => {
-  const { h, ada, rex, ents, at } = wielding(), struck = blows(h), store = h.world.structs;
+  const { h, ada, rex, at } = wielding(), struck = blows(h), store = h.world.structs;
   // A thatch wall of another tribe's across its way, and a dummy behind the wall.
   const wall = store.add(h.reg.index.get("core:wall_thatch")!, at.x - 1, at.y + 1.5, at.z + 14, 0, 9, 1600);
   const hp = (): number => store.chunks[Math.floor(wall / 65536)]!.hp[wall & 65535]!;

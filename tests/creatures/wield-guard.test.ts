@@ -13,7 +13,7 @@ import { BTN_CROUCH, BTN_PRIMARY, STAMINA_UNITS } from "../../shared/sim/charact
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, LOWER_GUARD, POWER_HEIGHT_SHIFT, POWER_STEP, RECOVER_LOWER, RECOVER_THROWN } from "../../shared/sim/wield.ts";
+import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, LOWER_GUARD, POWER_HEIGHT_SHIFT, POWER_STEP, RECOVER_LOWER, RECOVER_REEL, RECOVER_THROWN } from "../../shared/sim/wield.ts";
 import type { Source } from "../../server/combat.ts";
 import { KEPT_MOST } from "../../server/wield.ts";
 import { takeInHand } from "../fixtures/gather.ts";
@@ -115,13 +115,14 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   const events = told(ada);
   expect(events.map((ev) => [ev.id, ev.guard, ev.striker])).toEqual(Array(3).fill([GUARD_BLOCKED, ents.handleOf(rex.e), ents.handleOf(rival.e)]));
   for (const ev of events) expect(ev.z - at.z).toBeWithin(0, 8.5);
-  // From behind the same guard stops nothing: the blow lands whole.
+  // From behind the same guard stops nothing: each blow lands whole, and the finisher reels the Rex out of its guard.
   const b = duel({ gap: -8.5 }), back = blows(b.h);
   b.p.buttons = BTN_CROUCH;
   expect(until(b.h, () => b.ents.act[b.rex.e] === ACT_HOLD, 2)).toBe(true);
   b.cuts(1);
-  expect(until(b.h, () => back.some((s) => s.pid === b.rex.rec.pid), 3)).toBe(true);
-  expect(back.filter((s) => s.pid === b.rex.rec.pid).map((s) => [s.attack.name, s.through])).toEqual([[SLICED, 1]]);
+  const reeled = (): boolean => b.ents.act[b.rex.e] === ACT_COOL && (b.ents.creaturePower[b.rex.e]! & POWER_STEP) === RECOVER_REEL;
+  expect(until(b.h, reeled, 8)).toBe(true);
+  expect(back.filter((s) => s.pid === b.rex.rec.pid).map((s) => [s.attack.name, s.through])).toEqual([[SLICED, 1], [BACKED, 1], [FINISHED, 1]]);
   expect([b.guards.stats.blocked, told(b.ada).length]).toEqual([0, 0]);
 });
 
@@ -154,6 +155,18 @@ test("a guard stops what comes from inside its arc, does not parry while it wait
   // In the middle of its parry's clip a second blow is stopped, and the clip plays on.
   ents.actTicks[rex.e] = 5;
   expect([blow(0), ents.actTicks[rex.e], d.took()]).toEqual([GUARD.through, 5, [GUARD_PARRIED, 2]]);
+  // A crescent is parried as a blade is, but its thrower is far from it and is not thrown. It is kept for the
+  // rider's lag as any creature's blow on a ridden guard is.
+  h.host.creatures.mind.stay(rival.e, h.world.tick + 10 * TICK_RATE);
+  ents.act[rival.e] = ACT_SWING;
+  ents.actTicks[rival.e] = 0;
+  ents.creaturePower[rival.e] = 1;
+  fresh(0);
+  const parries = guards.stats.parried, health = d.health();
+  guards.contact(rival.rec, rex.e, h.reg.wield[rex.rec.kind]!.actions.wield!.string[0]!, undefined, [d.at.x, d.at.y + 3, d.at.z + 3], 0, 1, true);
+  expect([guards.stats.parried, guards.stats.kept]).toEqual([parries, 1]);
+  expect(until(h, () => guards.stats.parried > parries, 1)).toBe(true);
+  expect([d.health() >= health, d.thrown(rival.e), ents.act[rival.e]]).toEqual([true, false, ACT_SWING]);
   // Without the stamina for the points it would stop, the blow lands whole and the guard is thrown. Its parry waits.
   const kept = { ...guards.stats };
   ents.stamina[rex.e] = 40 * (1 - GUARD.through) * GUARD.staminaPerDamage * STAMINA_UNITS - 1;
@@ -164,7 +177,7 @@ test("a guard stops what comes from inside its arc, does not parry while it wait
   expect(until(h, () => ada.own.act === ACT_COOL && (ada.own.creaturePower & POWER_STEP) === RECOVER_THROWN, 2)).toBe(true);
   h.run((THROWN - 10) * TICK_MS);
   expect(d.thrown(rex.e)).toBe(true);
-  expect(told(ada).map((ev) => ev.id)).toEqual([GUARD_BLOCKED, GUARD_BLOCKED, GUARD_BLOCKED, GUARD_PARRIED, GUARD_BLOCKED, GUARD_BROKEN]);
+  expect(told(ada).map((ev) => ev.id)).toEqual([GUARD_BLOCKED, GUARD_BLOCKED, GUARD_BLOCKED, GUARD_PARRIED, GUARD_BLOCKED, GUARD_PARRIED, GUARD_BROKEN]);
 });
 
 test("a guard does not stop a bullet", () => {

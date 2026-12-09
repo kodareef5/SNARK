@@ -10,7 +10,7 @@ import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { wieldIn } from "../../shared/anim/wielded.ts";
 import type { CreatureAttackDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BTN_CROUCH, BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { heldIn, heldOf, heldWorld } from "../../shared/sim/heavy.ts";
@@ -156,7 +156,7 @@ test("each cut strikes a body once with its own numbers, a perfect finisher hard
   expect([plain.zone, perfect.damage / plain.damage > 1.24]).toEqual([perfect.zone, true]);
 });
 
-test("a finisher throws up what it strikes and reels a wielder that is not guarding", () => {
+test("a finisher throws up what it strikes and reels a wielder", () => {
   const { h, ada, rex, ents, at } = wielding(), p = pilot(h, ada), finisher = h.reg.wield[rex.rec.kind]!.actions.wield!.string[2]!;
   const struck = blows(h);
   /** Starts a string and, as its finisher begins, puts a body where that comes down. Returns it once the Rex rests. */
@@ -188,15 +188,9 @@ test("a finisher throws up what it strikes and reels a wielder that is not guard
   expect(struck.filter((b) => b.pid === rival.body.rec.pid).map((b) => b.attack.name)).toEqual([FINISHED]);
   expect(rival.reeled).toBeGreaterThan(20);
   expect(rival.rise).toBe(0);
-  // The rider's own Rex: guarding, a staggering blow does not reel it. At rest it does, and her client is told.
+  // The rider's own Rex: a staggering blow reels it, and her client is told. One that its guard stops does not
+  // (tests/creatures/wield-guard.test.ts).
   const reels = (): boolean => ents.act[rex.e] === ACT_COOL && (ents.creaturePower[rex.e]! & POWER_STEP) === RECOVER_REEL;
-  p.buttons = BTN_CROUCH;
-  expect(until(h, () => ents.act[rex.e] === ACT_HOLD && ada.own.act === ACT_HOLD, 2)).toBe(true);
-  landCut(h.world, rex.e, finisher, 1);
-  h.run(100);
-  expect([reels(), ents.act[rex.e]]).toEqual([false, ACT_HOLD]);
-  p.buttons = 0;
-  expect(until(h, () => ents.act[rex.e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
   const corrected = ada.stats.corrections + ada.stats.stateCorrections;
   landCut(h.world, rex.e, finisher, 1);
   expect(reels()).toBe(true);
