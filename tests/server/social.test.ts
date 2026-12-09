@@ -290,7 +290,7 @@ test("panel webhook changes need the owner and keep the address out of replies",
   expect(panel(h, bob, TRIBE_DISCORD, w => w.string(url))).toEqual([RESULT_DENIED, h.say(bob, "tribe discord off")[0]]);
   expect(panel(h, ada, TRIBE_DISCORD, w => w.string(url))).toEqual([RESULT_OK, "The tribe log now goes to Discord."]);
   expect(panel(h, ada, TRIBE_DISCORD)).toEqual([RESULT_INVALID, undefined]);
-  expect(panel(h, ada, TRIBE_DISCORD_TEST)).toEqual([RESULT_OK, "The tribe log has queued a test for Discord."]);
+  expect(panel(h, ada, TRIBE_DISCORD_TEST)).toEqual([RESULT_OK, "The tribe log is sending a test line to Discord."]);
   expect(panel(h, ada, TRIBE_DISCORD, w => w.string(""))).toEqual([RESULT_OK, "The tribe log's Discord webhook is off."]);
   expect(panel(h, ada, TRIBE_DISCORD_TEST)).toEqual([RESULT_DENIED, h.say(ada, "tribe discord test")[0]]);
 });

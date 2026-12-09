@@ -1,5 +1,5 @@
 // The calls this server makes to Discord: the code a sign-in came back with traded for who signed in, and a bot token's
-// questions about a Discord server and its members. Plain web requests: no bot is kept connected.
+// questions about a Discord server, its members and a channel. Plain web requests: no bot is kept connected.
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -33,9 +33,72 @@ export interface DiscordUser {
   readonly name: string;
 }
 
-export interface DiscordGuild {
+export interface DiscordRole {
+  readonly id: string;
   readonly name: string;
-  readonly roles: readonly { id: string; name: string }[];
+  readonly permissions: bigint;
+}
+
+export interface DiscordGuild {
+  readonly id: string;
+  readonly name: string;
+  /** The id of the account that owns the server. */
+  readonly owner: string;
+  readonly roles: readonly DiscordRole[];
+}
+
+/** A channel's overwrite for one role (type 0) or one member (type 1). */
+export interface DiscordOverwrite {
+  readonly id: string;
+  readonly type: number;
+  readonly allow: bigint;
+  readonly deny: bigint;
+}
+
+export interface DiscordChannel {
+  readonly name: string;
+  /** The id of the Discord server the channel is in, or "". */
+  readonly guild: string;
+  readonly overwrites: readonly DiscordOverwrite[];
+}
+
+export interface DiscordMember {
+  readonly roles: readonly string[];
+  /** The member has not passed the server's rules screen. */
+  readonly pending: boolean;
+}
+
+const ADMINISTRATOR = 1n << 3n;
+const VIEW_CHANNEL = 1n << 10n;
+const ROLE = 0;
+const MEMBER = 1;
+const UNKNOWN_CHANNEL = 10003;
+
+const bits = (s: unknown): bigint => (typeof s === "string" && /^\d{1,40}$/.test(s) ? BigInt(s) : 0n);
+
+/** Whether `user`, holding `roles`, may see `channel`, worked out in the order Discord documents. */
+export function seesChannel(guild: DiscordGuild, channel: DiscordChannel, user: string, roles: readonly string[]): boolean {
+  if (user === guild.owner) return true;
+  const granted = new Map(guild.roles.map((r) => [r.id, r.permissions]));
+  let p = granted.get(guild.id) ?? 0n;
+  for (const r of roles) p |= granted.get(r) ?? 0n;
+  if ((p & ADMINISTRATOR) !== 0n) return true;
+  const roleOverwrite = (id: string) => channel.overwrites.find((o) => o.type === ROLE && o.id === id);
+  const everyone = roleOverwrite(guild.id);
+  if (everyone) p = (p & ~everyone.deny) | everyone.allow;
+  let allow = 0n;
+  let deny = 0n;
+  for (const r of roles) {
+    const o = roleOverwrite(r);
+    if (o) {
+      allow |= o.allow;
+      deny |= o.deny;
+    }
+  }
+  p = (p & ~deny) | allow;
+  const own = channel.overwrites.find((o) => o.type === MEMBER && o.id === user);
+  if (own) p = (p & ~own.deny) | own.allow;
+  return (p & VIEW_CHANNEL) !== 0n;
 }
 
 export class DiscordApi {
@@ -101,25 +164,39 @@ export class DiscordApi {
     }
   }
 
-  /** The roles `user` holds in `guild`, or null for one who is not a member. */
-  async member(token: string, guild: string, user: string): Promise<readonly string[] | null> {
+  /** `user` as a member of `guild`, or null for one who is not a member. */
+  async member(token: string, guild: string, user: string): Promise<DiscordMember | null> {
     const res = await this.asBot(token, `/guilds/${guild}/members/${user}`);
     const fault = await this.botFault(res);
     if (fault) throw fault;
     if (res.status === 404) return null;
-    const m = (res.ok ? await res.json().catch(() => null) : null) as { roles?: unknown } | null;
+    const m = (res.ok ? await res.json().catch(() => null) : null) as { roles?: unknown; pending?: unknown } | null;
     if (!Array.isArray(m?.roles)) throw new DiscordFault(`Discord answered ${res.status} for a member`, false);
-    return m.roles.filter(snowflake);
+    return { roles: m.roles.filter(snowflake), pending: m.pending === true };
   }
 
   async guild(token: string, guild: string): Promise<DiscordGuild> {
     const res = await this.asBot(token, `/guilds/${guild}`);
     const fault = await this.botFault(res);
     if (fault) throw fault;
-    const g = (res.ok ? await res.json().catch(() => null) : null) as { name?: unknown; roles?: unknown } | null;
+    const g = (res.ok ? await res.json().catch(() => null) : null) as { name?: unknown; owner_id?: unknown; roles?: unknown } | null;
     if (typeof g?.name !== "string") throw new DiscordFault(`Discord answered ${res.status} for the server`, false);
-    const roles = Array.isArray(g.roles) ? (g.roles as { id?: unknown; name?: unknown }[]).filter((r) => snowflake(r?.id) && typeof r.name === "string").map((r) => ({ id: r.id as string, name: r.name as string })) : [];
-    return { name: g.name, roles };
+    const listed = Array.isArray(g.roles) ? (g.roles as { id?: unknown; name?: unknown; permissions?: unknown }[]) : [];
+    const roles = listed.filter((r) => snowflake(r?.id) && typeof r.name === "string").map((r) => ({ id: r.id as string, name: r.name as string, permissions: bits(r.permissions) }));
+    return { id: guild, name: g.name, owner: snowflake(g.owner_id) ? g.owner_id : "", roles };
+  }
+
+  /** A channel with its overwrites. A channel the bot cannot read is the host's to mend. */
+  async channel(token: string, channel: string): Promise<DiscordChannel> {
+    const res = await this.asBot(token, `/channels/${channel}`);
+    if (res.status === 401) throw new DiscordFault("Discord does not know DiscordBotToken", true);
+    if (res.status === 403) throw new DiscordFault("the bot cannot read the channel DiscordChannel names; give it View Channel there", true);
+    const c = (await res.json().catch(() => null)) as { code?: unknown; name?: unknown; guild_id?: unknown; permission_overwrites?: unknown } | null;
+    if (res.status === 404 && c?.code === UNKNOWN_CHANNEL) throw new DiscordFault("DiscordChannel names no channel the bot can see", true);
+    if (!res.ok || !Array.isArray(c?.permission_overwrites)) throw new DiscordFault(`Discord answered ${res.status} for the channel`, false);
+    const listed = c.permission_overwrites as { id?: unknown; type?: unknown; allow?: unknown; deny?: unknown }[];
+    const overwrites = listed.filter((o) => snowflake(o?.id) && (o.type === ROLE || o.type === MEMBER)).map((o) => ({ id: o.id as string, type: o.type as number, allow: bits(o.allow), deny: bits(o.deny) }));
+    return { name: typeof c.name === "string" ? c.name : channel, guild: snowflake(c.guild_id) ? c.guild_id : "", overwrites };
   }
 
   /** The name of the application a bot token belongs to. */

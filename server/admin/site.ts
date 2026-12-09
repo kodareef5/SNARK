@@ -4,6 +4,7 @@ import type { Destination } from "../cluster/cluster.ts";
 import { SCREEN_PATHS } from "../video/routes.ts";
 import { PEOPLE_PATHS } from "./people-routes.ts";
 import { OLD_PERMISSIONS_PATHS } from "../../shared/permissions/page.ts";
+import { DISCORD_PATHS } from "../../shared/discord-feeds.ts";
 import { adminPath, refused, type AdminGate } from "./gate.ts";
 
 const WORLD_PAGES = {
@@ -32,10 +33,10 @@ const UI_FILES = new Set([
   "admin.css", "investigate.css", "overview.css", "scene-studio.css",
   "admin.js", "cluster.js", "overview.js", "chat.js", "shell.js", "investigate.js", "map.js",
   "settings.js", "loadouts.js", "drops.js", "events.js", "cast.js", "decide.js", "first-frame.js", "sounds.js", "board.js", "scene-studio.js", "screens.js", "screens-stage.js", "permissions.js", "acts.js",
-  "wardrobe.js", "wardrobe.css", "people.js", "populations.js", "people.css",
+  "wardrobe.js", "wardrobe.css", "people.js", "populations.js", "people.css", "discord.js",
 ]);
 /** The cluster's pages behind the gate that are one HTML file each. */
-const CLUSTER_PAGES = ["wardrobe", "people", "populations"];
+const CLUSTER_PAGES = ["wardrobe", "people", "populations", "discord"];
 const OLD_UI_FILES = /^(?:(?:scene-studio|board)\.js(?:\.map)?|scene-studio\.css)$/;
 
 export function worldAdminPage(path: string): { id: WorldId; page: WorldPage } | null {
@@ -82,6 +83,8 @@ interface AdminSite {
   screens?: (req: Request, path: string) => Promise<Response> | Response | null;
   /** The cluster's people store's API (people-routes.ts), behind the gate. */
   people?: (req: Request, path: string) => Promise<Response> | Response | null;
+  /** The Discord page's API (discord-routes.ts), behind the gate. */
+  discord?: (req: Request, path: string) => Promise<Response> | Response | null;
 }
 
 /** A named proxy can reach another world by its mount even when it sends site routes to this one. */
@@ -121,6 +124,7 @@ export function adminSite(req: Request, url: URL, o: AdminSite): Promise<Respons
   }
   if ((SCREEN_PATHS as readonly string[]).includes(path)) return refused(req, o.who, o.gate) ?? o.screens?.(req, path) ?? notFound();
   if (PEOPLE_PATHS.includes(path)) return refused(req, o.who, o.gate) ?? o.people?.(req, path) ?? notFound();
+  if (DISCORD_PATHS.includes(path)) return refused(req, o.who, o.gate) ?? o.discord?.(req, path) ?? notFound();
   if (path === "/admin/screens" || path === "/admin/screens/") {
     return refused(req, o.who, o.gate) ?? (!mayRead(req) ? refuseMethod() : path === "/admin/screens/" ? privatePage(o.dir, req, "screens.html") : redirect(`/admin/screens/${url.search}`));
   }

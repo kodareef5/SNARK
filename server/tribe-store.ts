@@ -41,8 +41,6 @@ const SCHEMA = `
     team INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL, owner_pid INTEGER NOT NULL,
     made INTEGER NOT NULL, renamed INTEGER NOT NULL, webhook TEXT NOT NULL DEFAULT ''
   );
-  CREATE TABLE IF NOT EXISTS tribe_discord_posts (id TEXT PRIMARY KEY, until INTEGER NOT NULL);
-  CREATE INDEX IF NOT EXISTS tribe_discord_until ON tribe_discord_posts (until);
   CREATE TABLE IF NOT EXISTS tribe_out (
     id TEXT NOT NULL, team INTEGER NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, PRIMARY KEY (id, team)
   );
@@ -128,23 +126,6 @@ export class TribeStore {
       if (updated.changes) this.raise();
       return updated.changes > 0;
     });
-  }
-
-  /** Each webhook gets one post per interval across all worlds. A caller that must wait gets its deadline in milliseconds. */
-  reservePost(id: string, now: number, delay: number): number {
-    const read = this.db.query<{ until: number }, [string]>("SELECT until FROM tribe_discord_posts WHERE id = ?");
-    const held = read.get(id);
-    if (held && held.until > now) return held.until;
-    return this.transaction(() => {
-      this.db.query("DELETE FROM tribe_discord_posts WHERE until <= ?").run(now);
-      const reserved = this.db.query("INSERT OR IGNORE INTO tribe_discord_posts (id, until) VALUES (?, ?)").run(id, now + delay);
-      return reserved.changes ? 0 : read.get(id)!.until;
-    });
-  }
-
-  delayPost(id: string, until: number): void {
-    this.db.query("INSERT INTO tribe_discord_posts (id, until) VALUES (?, ?) " +
-      "ON CONFLICT (id) DO UPDATE SET until = excluded.until WHERE excluded.until > until").run(id, until);
   }
 
   seed(team: number, name: string, ownerId: string, ownerPid: number): void {

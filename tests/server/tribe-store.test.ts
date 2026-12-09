@@ -121,23 +121,6 @@ test("worlds share the owner's webhook and keep it out of ordinary tribe rows", 
   } finally { for (const store of stores) store.close(); }
 });
 
-test("worlds share each webhook's send interval and Discord's longer wait", () => {
-  const { one, two, stores } = pair();
-  try {
-    const before = one.revision();
-    expect(one.reservePost("1234", 1000, 3000)).toBe(0);
-    expect(two.reservePost("1234", 1000, 3000)).toBe(4000);
-    expect(two.reservePost("5678", 1000, 3000)).toBe(0);
-    two.delayPost("1234", 9500);
-    one.delayPost("1234", 5000);
-    expect(one.reservePost("1234", 9499, 3000)).toBe(9500);
-    expect(two.reservePost("1234", 9500, 3000)).toBe(0);
-    expect(one.reservePost("1234", 9500, 3000)).toBe(12500);
-    expect(stores[0]!.open().query("SELECT id FROM tribe_discord_posts").all()).toEqual([{ id: "1234" }]);
-    expect(two.revision()).toEqual(before);
-  } finally { for (const store of stores) store.close(); }
-});
-
 test("a kick survives a stale register write until the survivor joins again", () => {
   const { one, two, stores } = pair();
   const ada = idOf(1, 1), bob = idOf(2, 1);

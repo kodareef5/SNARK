@@ -7,7 +7,7 @@ import type { Client } from "./game.ts";
 import type { Host } from "./host.ts";
 import type { EntityRecord } from "./records.ts";
 import { idText } from "./survivor-ids.ts";
-import { maskedWebhook } from "./tribe-discord.ts";
+import { maskedWebhook, testWords } from "./discord/webhook.ts";
 import { INVITE_RANGE, TRIBE_UNWRITTEN } from "./tribes.ts";
 
 export type TribeReply = [code: number, text: string];
@@ -43,8 +43,13 @@ function discordLog(host: Host, rec: EntityRecord, mode: "status" | "test" | "se
     if ((mode === "test" || url) && !host.rules.on("TribeLogDiscord")) return [P.RESULT_DENIED, "This world has turned off tribe logs to Discord."];
     if (mode === "test") {
       if (!current) return [P.RESULT_DENIED, "The tribe has no Discord webhook."];
-      host.tribeDiscord.enqueue(team, "This is a test of the tribe log.");
-      return [P.RESULT_OK, "The tribe log has queued a test for Discord."];
+      // Discord answers after this reply: the owner gets its answer as a notice, and the panel in the tribe log.
+      void host.tribeDiscord.test(team).then((sent) => {
+        const c = host.game.clients.find((s) => s?.active && !s.closed && s.pid === rec.pid);
+        if (c) host.game.sendText(c, P.TEXT_NOTICE, testWords(sent));
+        host.tribes.writeLog(team, testWords(sent), "discord");
+      });
+      return [P.RESULT_OK, "The tribe log is sending a test line to Discord."];
     }
     if (url && !maskedWebhook(url)) return [P.RESULT_INVALID, "Give a Discord webhook URL."];
     if (!store.setHook(team, owner, url)) return denied;
