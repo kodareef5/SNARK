@@ -42604,7 +42604,7 @@
         "margin_seconds": 0.05
       }
     },
-    "takes/dj/squawkback/call/11/1/voxcpm-pt-65002-00000.wav": {
+    "takes/dj/squawkback/call/11/1/voxcpm-pt-65100-00020.wav": {
       "model": "voxcpm",
       "backend": "torch",
       "model_name": "VoxCPM2 (PyTorch on CUDA)",
@@ -42621,88 +42621,14 @@
       "prompt_id": "radio-dj-squawkback-call-11-1",
       "prompt": "Squawkback, hello.",
       "negative_prompt": "",
-      "seed": 65002,
+      "seed": 65100,
       "seconds": 4,
       "settings": {
         "cfg_value": 2.0,
         "inference_timesteps": 10
       },
       "date": "2026-12-09",
-      "file": "voxcpm-pt-65002.wav",
-      "reference": "core/radio/onair/refs/0.wav",
-      "reference_sha256": "6e437cea024c9f4fba28b963cc6b96c2b7acd04181eda8b289441ea496a65a77",
-      "reference_text": "Good morning, and welcome to Squawkback. The coffee's on, the phones are on. Let's talk.",
-      "writer": "soundfile, 32-bit float, mono, 48000 Hz, the model's output unchanged",
-      "audio_seconds": 1.76,
-      "prompt_sent": "Squawkback, hello.",
-      "max_len": 45,
-      "mode": "clone (prompt and reference)",
-      "pipeline": "tools/sound/voice2.py run_voxcpm_torch",
-      "sample_seconds": 1.62,
-      "runtime": {
-        "torch": "2.15.0+cu132",
-        "cuda": "13.2",
-        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
-        "compiled": true,
-        "dtype": "bfloat16"
-      },
-      "sha256": "3efa5e9e0f6eed2c9fa3c3d8464a0f6858a5cb664a940ad904c999979911f303",
-      "worker": {
-        "takes": 60,
-        "process": {
-          "max_rss_gb": 11.77
-        },
-        "stages": {
-          "load": {
-            "seconds": 16.4,
-            "gpu_peak_gb": 5.79
-          },
-          "generate": {
-            "seconds": 489.3,
-            "gpu_peak_gb": 6.56
-          }
-        }
-      },
-      "source_sha256": "0f31954902beb4546a36520fb299c3849753b8578404c4f6fdcec906e17f0e7e",
-      "cut": {
-        "source_file": "voxcpm-pt-65002.wav",
-        "source_frames": 84480,
-        "source_channels": 1,
-        "source_subtype": "FLOAT",
-        "frames": [
-          0,
-          84480
-        ],
-        "rate": 48000,
-        "stored_as": "mono PCM_16",
-        "margin_seconds": 0.05
-      }
-    },
-    "takes/dj/squawkback/call/11/1/voxcpm-pt-65000-00000.wav": {
-      "model": "voxcpm",
-      "backend": "torch",
-      "model_name": "VoxCPM2 (PyTorch on CUDA)",
-      "repo": "openbmb/VoxCPM2",
-      "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
-      "code": {
-        "repo": "github.com/OpenBMB/VoxCPM",
-        "package": "voxcpm 2.0.3",
-        "licence": "Apache-2.0"
-      },
-      "licence": "Apache License 2.0",
-      "licence_link": "https://huggingface.co/openbmb/VoxCPM2",
-      "slot": "dj/squawkback/call/11/1",
-      "prompt_id": "radio-dj-squawkback-call-11-1",
-      "prompt": "Squawkback, hello.",
-      "negative_prompt": "",
-      "seed": 65000,
-      "seconds": 4,
-      "settings": {
-        "cfg_value": 2.0,
-        "inference_timesteps": 10
-      },
-      "date": "2026-12-09",
-      "file": "voxcpm-pt-65000.wav",
+      "file": "voxcpm-pt-65100.wav",
       "reference": "core/radio/onair/refs/0.wav",
       "reference_sha256": "6e437cea024c9f4fba28b963cc6b96c2b7acd04181eda8b289441ea496a65a77",
       "reference_text": "Good morning, and welcome to Squawkback. The coffee's on, the phones are on. Let's talk.",
@@ -42712,7 +42638,7 @@
       "max_len": 45,
       "mode": "clone (prompt and reference)",
       "pipeline": "tools/sound/voice2.py run_voxcpm_torch",
-      "sample_seconds": 1.47,
+      "sample_seconds": 1.87,
       "runtime": {
         "torch": "2.15.0+cu132",
         "cuda": "13.2",
@@ -42720,26 +42646,100 @@
         "compiled": true,
         "dtype": "bfloat16"
       },
-      "sha256": "1884f853db7995bb3961fbbb8376c01b61e4047c185be3b7417d13ca7f09262e",
+      "sha256": "6b2410b3923431a7fc51a542865c571f9f3746effe32a50ae5955ab0ab71c282",
       "worker": {
-        "takes": 60,
+        "takes": 3,
         "process": {
-          "max_rss_gb": 11.77
+          "max_rss_gb": 11.76
         },
         "stages": {
           "load": {
-            "seconds": 16.4,
+            "seconds": 24.4,
             "gpu_peak_gb": 5.79
           },
           "generate": {
-            "seconds": 489.3,
-            "gpu_peak_gb": 6.56
+            "seconds": 4.8,
+            "gpu_peak_gb": 5.92
           }
         }
       },
-      "source_sha256": "f427d9593b32d249c9d5eb77b842036212107f35831b852d35df2a6b1bd9411a",
+      "source_sha256": "e46f71853e87053174fdf15e8724eb982f8287d69b757beb681f3fd710094bc9",
       "cut": {
-        "source_file": "voxcpm-pt-65000.wav",
+        "source_file": "voxcpm-pt-65100.wav",
+        "source_frames": 76800,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          76800
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/dj/squawkback/call/11/1/voxcpm-pt-65102-00000.wav": {
+      "model": "voxcpm",
+      "backend": "torch",
+      "model_name": "VoxCPM2 (PyTorch on CUDA)",
+      "repo": "openbmb/VoxCPM2",
+      "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+      "code": {
+        "repo": "github.com/OpenBMB/VoxCPM",
+        "package": "voxcpm 2.0.3",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/openbmb/VoxCPM2",
+      "slot": "dj/squawkback/call/11/1",
+      "prompt_id": "radio-dj-squawkback-call-11-1",
+      "prompt": "Squawkback, hello.",
+      "negative_prompt": "",
+      "seed": 65102,
+      "seconds": 4,
+      "settings": {
+        "cfg_value": 2.0,
+        "inference_timesteps": 10
+      },
+      "date": "2026-12-09",
+      "file": "voxcpm-pt-65102.wav",
+      "reference": "core/radio/onair/refs/0.wav",
+      "reference_sha256": "6e437cea024c9f4fba28b963cc6b96c2b7acd04181eda8b289441ea496a65a77",
+      "reference_text": "Good morning, and welcome to Squawkback. The coffee's on, the phones are on. Let's talk.",
+      "writer": "soundfile, 32-bit float, mono, 48000 Hz, the model's output unchanged",
+      "audio_seconds": 1.6,
+      "prompt_sent": "Squawkback, hello.",
+      "max_len": 45,
+      "mode": "clone (prompt and reference)",
+      "pipeline": "tools/sound/voice2.py run_voxcpm_torch",
+      "sample_seconds": 1.48,
+      "runtime": {
+        "torch": "2.15.0+cu132",
+        "cuda": "13.2",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true,
+        "dtype": "bfloat16"
+      },
+      "sha256": "3e213a64cd1485ed04805b9959656bbc2d9e9792368ce3e794fca429683bf5b6",
+      "worker": {
+        "takes": 3,
+        "process": {
+          "max_rss_gb": 11.76
+        },
+        "stages": {
+          "load": {
+            "seconds": 24.4,
+            "gpu_peak_gb": 5.79
+          },
+          "generate": {
+            "seconds": 4.8,
+            "gpu_peak_gb": 5.92
+          }
+        }
+      },
+      "source_sha256": "2659075c677368f779f36546ab1f64da33b70fe49b85ae450108fe11ad50e627",
+      "cut": {
+        "source_file": "voxcpm-pt-65102.wav",
         "source_frames": 76800,
         "source_channels": 1,
         "source_subtype": "FLOAT",

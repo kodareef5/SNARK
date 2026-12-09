@@ -2031,8 +2031,8 @@
     "dj/squawkback/call/11/1": {
       "range": 1, "level": -18, "vary": 0,
       "takes": [
-        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65002-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.76},
-        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65000-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
+        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65100-00020.wav", "from": "voxcpm", "start": 0.02, "end": 1.6},
+        {"file": "takes/dj/squawkback/call/11/1/voxcpm-pt-65102-00000.wav", "from": "voxcpm", "start": 0.0, "end": 1.6}
       ]
     },
     "dj/squawkback/call/11/2": {

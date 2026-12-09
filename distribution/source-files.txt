@@ -5098,8 +5098,8 @@ assets/source/core/radio/onair/sound/takes/dj/squawkback/call/10/2/voxcpm-pt-702
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/10/2/voxcpm-pt-70292-00080.wav
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/10/3/voxcpm-pt-65001-00040.wav
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/10/3/voxcpm-pt-65002-00040.wav
-assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/1/voxcpm-pt-65000-00000.wav
-assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/1/voxcpm-pt-65002-00000.wav
+assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/1/voxcpm-pt-65100-00020.wav
+assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/1/voxcpm-pt-65102-00000.wav
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/2/voxcpm-pt-70300-00000.wav
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/2/voxcpm-pt-70302-00000.wav
 assets/source/core/radio/onair/sound/takes/dj/squawkback/call/11/3/voxcpm-pt-65000-00260.wav
