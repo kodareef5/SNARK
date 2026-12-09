@@ -1,6 +1,7 @@
 // Benchmark rows for what hearing a flock costs a client each frame: forty dodos within hearing walking about, then all
 // startled at once and running, through the creature watcher, the library and the mixer as Sounds.frame runs them; and
-// a city street at night with every kind of fixed place of the ambience near the ear.
+// a city street at night with every kind of fixed place of the ambience near the ear, then with the score and a car's
+// radio playing as well.
 // Medians of many frames; a busy machine moves them.
 
 import { CreatureAnim } from "../../shared/anim/creature.ts";
@@ -18,6 +19,8 @@ import { PLACES, ambienceCity, ambienceSounds } from "../../tests/fixtures/ambie
 import { FakeNet } from "../../tests/fixtures/assetnet.ts";
 import { corePack } from "../../tests/fixtures/pack.ts";
 import { builtSounds } from "../../tests/fixtures/sounds.ts";
+import { readFileSync } from "node:fs";
+import { BLOCK_SECONDS, RadioPlayer, type RadioData } from "../../client/core/sound/radio.ts";
 import { coreRegistry } from "../../tests/fixtures/world.ts";
 
 const median = (times: number[]): number => [...times].sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
@@ -126,4 +129,37 @@ export function benchAmbience(record: (name: string, value: number, unit: string
     return performance.now() - t0;
   });
   record("its survey of the map near, once a second", median(survey), "ms");
+  // The same street in a car with its radio on, the score playing under it: the radio's plan and the director each frame.
+  const data = JSON.parse(readFileSync("assets/source/core/radio/stations.json", "utf8")) as RadioData;
+  const songs = data.stations.flatMap((st) => [...st.songs.map((x) => x.track), ...st.jingles]).map((id, k) => ({ id, seconds: id.includes("jingle") ? 10 : 80 + (k % 5) * 10 }));
+  sounds.setRadio(data, songs);
+  sounds.setMusic([{ id: "city_night", bpm: 90, seconds: 120, layers: ["calm", "tense", "combat", "climax"] }, { id: "drive", bpm: 120, seconds: 120, layers: ["calm", "tense", "combat"] }]);
+  remote.count = 1;
+  remote.id[0] = 7;
+  remote.kind[0] = reg.index.get("core:compact")!;
+  remote.x[0] = x;
+  remote.y[0] = ear.y - 1;
+  remote.z[0] = z;
+  remote.radio[0] = 1;
+  const inCar = { ...view, vehicle: 7, radio: { tick: 0, dayOffset: 0, scales: { cycle: 1, day: 1, night: 1 }, city: "core:miami" } } as SoundView;
+  const radioFrame = (): number => {
+    now += 1000 / 60;
+    net.advance(now);
+    inCar.radio!.tick = (now / 1000) * TICK_RATE;
+    ear.yaw = now / 4000;
+    const t0 = performance.now();
+    sounds.frame(sink, now, remote, city.hf, ear, { master: 1, effects: 1, ambience: 1, music: 1, interface: 1, radio: 1 }, inCar);
+    return performance.now() - t0;
+  };
+  for (let k = 0; k < 600; k++) radioFrame();
+  const withRadio = Array.from({ length: 3600 }, radioFrame);
+  record("sound work a frame, that street in a car, its radio and the score on", median(withRadio), "ms", 0.3);
+  record("worst frame of it", Math.max(...withRadio), "ms");
+  const player = new RadioPlayer(data, { song: (t) => songs.find((x) => x.id === t)?.seconds ?? 0, line: () => [5, 6] });
+  const layout = Array.from({ length: 60 }, (_, k) => {
+    const t0 = performance.now();
+    player.items(k % data.stations.length, 100 + k, "core:miami", () => 12);
+    return performance.now() - t0;
+  });
+  record(`laying out a station's ${BLOCK_SECONDS / 3600} hour, every line built`, median(layout), "ms");
 }
