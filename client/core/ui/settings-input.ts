@@ -9,8 +9,8 @@ import { adjustRow, drawRows, pressRow, slideRow, type RowKeys } from "./setting
 import { fitText, type UiFrame } from "./nodes.ts";
 import { S_MENU_NOTE } from "./style.ts";
 
-/** Its rows of SETTING_ROWS: mouse settings, view kick and thrown-ball aiming. */
-const DESKTOP_ROWS = [1, 22, 25, 27, 28, 29];
+/** Its rows of SETTING_ROWS: mouse settings, view kick, thrown-ball aiming and the talk key. */
+const DESKTOP_ROWS = [1, 22, 25, 27, 28, 29, 4];
 export const INPUT_ROWS: readonly number[] = [30, 31, ...DESKTOP_ROWS];
 const TOUCH_ROWS = DESKTOP_ROWS.filter(i => i !== 27);
 /** Its own keys: four for each row by its index in SETTING_ROWS, then a slider for each from SLIDERS, its note, and a toggle's underline for each. */

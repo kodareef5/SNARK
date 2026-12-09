@@ -30,7 +30,7 @@ export interface SettingsTab { readonly name: string; readonly rows: readonly nu
 /** The page's tabs in order. A tab from another file is its part and one line here. */
 export const SETTING_GROUPS: readonly SettingsTab[] = [
   { name: "Display", rows: [11, 21, 18, 19, 12, 32, 2, 0, 24] },
-  { name: "Audio", rows: [17, 5, 6, 7, 8, 33, 9, 3, 4] },
+  { name: "Audio", rows: [17, 5, 6, 7, 8, 33, 9, 3] },
   { name: INPUT_SETTINGS.label, rows: INPUT_ROWS, part: INPUT_SETTINGS },
   { name: "Interface", rows: [14, 15, 16, 23, 13, 20, 26] },
   // Its one row, Download all, is the page's own buttons (ui/storage.ts).
@@ -76,7 +76,7 @@ export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, 
     bottom = Math.max(bottom,n.y+n.h);
   }
   if (s.tab === 1) {
-    bottom += 12*u;
+    bottom += 6*u;
     f.text(KEY_SETTINGS_MIC,room.x,bottom,140,S_LABEL,"Microphone input");
     const level = Math.max(0,Math.min(1,1+(micLevel>0?20*Math.log10(micLevel):-60)/60));
     const step = (inner-150)/16;

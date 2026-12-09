@@ -6,11 +6,13 @@ import { KEYS, candidates, vehicleFamilies, type CueKey } from "../../../shared/
 
 /** An owner with no sounds of its own: what it is heard by is what every owner of its class falls back to. */
 const NOBODY = "core:nobody";
+/** What a music occasion is heard by: the director streams the score, and no sheet answers it. */
+export const SCORE = "music.json";
 
 export interface CoverageRow {
   key: string;
   cue: CueKey["cue"];
-  /** The sound any owner falls back to, and the rate it plays at; null where there is none. */
+  /** The sound any owner falls back to, and the rate it plays at; null where there is none. Music is music.json's score. */
   shared: string | null;
   rate: number;
   /** Owners of its class with a sound of their own for it: by its name, or by a name its fallbacks give `{owner}`. */
@@ -48,7 +50,8 @@ export function coverage(ids: readonly string[], classOf: (owner: string) => str
   let silent = 0;
   let silentWaiting = 0;
   for (const k of KEYS) {
-    const fallback = candidates(NOBODY, k).find((c) => !c.id.startsWith(`${NOBODY}/`) && have.has(c.id));
+    const score = k.cue.kind === "music" && k.cue.status === "fire" ? { id: SCORE, rate: 1 } : undefined;
+    const fallback = score ?? candidates(NOBODY, k).find((c) => !c.id.startsWith(`${NOBODY}/`) && have.has(c.id));
     const own: string[] = [];
     for (const o of owners.keys()) {
       if (!k.cue.on.includes(cls.get(o)!)) continue;

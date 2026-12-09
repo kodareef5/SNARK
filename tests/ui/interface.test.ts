@@ -204,7 +204,7 @@ test("a phone on its side: the menu, every settings tab and page, and the contro
     const was=ui.settings.page;ui.pointer(0,KEY_SETTINGS_PAGE+1,0,0,0,null);ui.build(710/400,hud,null);
     if (ui.settings.page===was) break;
   }
-  expect(seen).toEqual(["Sound","Master volume","Effects volume","Ambience volume","Music volume","Interface volume","Voice volume","Talk key (B)"]);
+  expect(seen).toEqual(["Sound","Master volume","Effects volume","Ambience volume","Music volume","Radio volume","Interface volume","Voice volume"]);
   // A tab chosen starts at its first page.
   ui.pointer(0,KEY_SETTINGS_TAB+1,0,0,0,null);expect(ui.settings.page).toBe(0);
 });
