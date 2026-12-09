@@ -24,6 +24,8 @@ type Point = readonly [number, number, number];
 const TOLD = 120;
 /** The most ticks a blow on a ridden guard is kept for its rider's lag. */
 export const KEPT_MOST = 6;
+/** Ticks within which one body's blows on one guard are told once: a blade meets a guard and its rider a tick or two apart. */
+export const TOLD_ONCE = 6;
 
 /** A creature's blow that met a ridden wielder, kept until the tick its rider has seen it. */
 interface Kept {
@@ -54,6 +56,8 @@ export class Guards {
   private readonly kept: Kept[] = [];
   /** The blow being landed is a crescent's: a parry of it does not reach its thrower. */
   private flown = false;
+  /** The last event told, so one blow is not told twice. */
+  private readonly last = { tick: -TOLD_ONCE, what: 0, target: -1, by: -1 };
 
   constructor(ctx: GuardContext) {
     this.ctx = ctx;
@@ -61,12 +65,13 @@ export class Guards {
 
   /**
    * A creature's blow met `target`: a blade, a crescent (`flown`) or a tail. It lands now, unless a rider steers
-   * `target` and its moves have a guard. Then it lands when that rider has seen it: their view's lag later, KEPT_MOST
-   * ticks at most. The guard is judged as it is then, so a guard raised at the sight of the blow still stops it.
+   * `target`, or the creature it sits on, and that one's moves have a guard. Then it lands when that rider has seen it:
+   * their view's lag later, KEPT_MOST ticks at most. The guard is judged as it is then, so a guard raised at the sight
+   * of the blow still stops it.
    */
   contact(by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number, flown: boolean): void {
-    const { world, combat } = this.ctx, ents = world.ents;
-    const rider = actionsOf(world.reg, ents.kind[target]!, ents.hold[target]!)?.wield?.guard ? this.riderOf(target) : null;
+    const { world, combat } = this.ctx, ents = world.ents, g = this.before(target);
+    const rider = actionsOf(world.reg, ents.kind[g]!, ents.hold[g]!)?.wield?.guard ? this.riderOf(g) : null;
     const lag = rider ? Math.min(KEPT_MOST, Math.ceil(world.tick - combat.viewTick(rider))) : 0;
     if (lag <= 0) {
       this.land(by, target, attack, mode, point, zone, power, flown);
@@ -95,46 +100,53 @@ export class Guards {
 
   /**
    * Combat.land's guard: the share that lands of a hand's or a creature's blow on `target`, which would take `full`
-   * points from it at (x, y, z). It is all of it unless `target` holds its guard up and the blow's source is inside
-   * the guard's arc of its facing.
+   * points from it at (x, y, z). It is all of it unless the body before `target`, itself or the creature it sits on,
+   * holds its guard up and the blow's source is inside the guard's arc of that body's facing.
    *
    * - In the parry's ticks of a guard that has taken no blow yet, with the parry's wait over: none lands. The body
    *   whose blade, jaws or tail it was is thrown or stopped (`interrupt`); a crescent's thrower is not.
+   * - While the parry's clip plays: none lands, and nothing more comes of it.
    * - Otherwise the guard's share lands, and a ridden guard pays stamina for each point stopped. Without that much
    *   stamina the blow lands whole and the guard is thrown.
    */
   judge(src: Source, target: number, full: number, x: number, y: number, z: number): number {
-    const { world, records } = this.ctx, ents = world.ents;
-    const m = ents.act[target] === ACT_HOLD ? actionsOf(world.reg, ents.kind[target]!, ents.hold[target]!)?.wield : undefined, guard = m?.guard;
+    const { world, records } = this.ctx, ents = world.ents, g = this.before(target);
+    const m = ents.act[g] === ACT_HOLD ? actionsOf(world.reg, ents.kind[g]!, ents.hold[g]!)?.wield : undefined, guard = m?.guard;
     if (!m || !guard) return 1;
-    const bearing = Math.round((Math.atan2(src.x - ents.x[target]!, src.z - ents.z[target]!) / TAU) * 65536);
-    if (Math.abs(((bearing - ents.yaw[target]! + 32768) & 65535) - 32768) > (guard.arc / 360) * 65536) return 1;
+    const bearing = Math.round((Math.atan2(src.x - ents.x[g]!, src.z - ents.z[g]!) / TAU) * 65536);
+    if (Math.abs(((bearing - ents.yaw[g]! + 32768) & 65535) - 32768) > (guard.arc / 360) * 65536) return 1;
     const by = (src.by && records.entOf.get(src.by.pid)) ?? -1, parry = guard.parry;
-    const age = ents.actTicks[target]!, power = ents.creaturePower[target]!, took = (power >> POWER_HEIGHT_SHIFT) & 3;
+    const age = ents.actTicks[g]!, power = ents.creaturePower[g]!, took = (power >> POWER_HEIGHT_SHIFT) & 3;
     // The ticks it has been coming up: since it began, and before a blow began it again.
     const up = age + (took ? power & POWER_STEP : 0);
-    if (parry && took === 0 && age < parry.ticks && ents.creaturePrimaryCooldown[target] === 0) {
-      this.struck(target, GUARD_PARRIED, up);
+    if (parry && took === 0 && age < parry.ticks && ents.creaturePrimaryCooldown[g] === 0) {
+      this.struck(g, GUARD_PARRIED, up);
       if (!this.flown && by >= 0) this.interrupt(by, m.recover[RECOVER_THROWN].ticks);
       this.stats.parried++;
-      this.tell(GUARD_PARRIED, x, y, z, target, by);
+      this.tell(GUARD_PARRIED, x, y, z, g, by);
       return 0;
     }
+    if (parry && took === GUARD_PARRIED && age < parry.timing.frames) return 0;
     // A tame's guard, which nobody steers, pays nothing, as its other moves pay nothing.
-    const cost = this.riderOf(target) ? Math.round(full * (1 - guard.through) * guard.staminaPerDamage * STAMINA_UNITS) : 0;
-    if (ents.stamina[target]! < cost) {
-      ents.creaturePrimaryCooldown[target] = parry?.cooldown ?? 0;
-      recover(world, target, RECOVER_THROWN);
+    const cost = this.riderOf(g) ? Math.round(full * (1 - guard.through) * guard.staminaPerDamage * STAMINA_UNITS) : 0;
+    if (ents.stamina[g]! < cost) {
+      ents.creaturePrimaryCooldown[g] = parry?.cooldown ?? 0;
+      recover(world, g, RECOVER_THROWN);
       this.stats.broken++;
-      this.tell(GUARD_BROKEN, x, y, z, target, by);
+      this.tell(GUARD_BROKEN, x, y, z, g, by);
       return 1;
     }
-    ents.stamina[target] = ents.stamina[target]! - cost;
-    // A blow in the middle of its parry's clip leaves the guard playing that.
-    if (!(took === GUARD_PARRIED && parry && age < parry.timing.frames)) this.struck(target, GUARD_BLOCKED, up);
+    ents.stamina[g] = ents.stamina[g]! - cost;
+    this.struck(g, GUARD_BLOCKED, up);
     this.stats.blocked++;
-    this.tell(GUARD_BLOCKED, x, y, z, target, by);
+    this.tell(GUARD_BLOCKED, x, y, z, g, by);
     return guard.through;
+  }
+
+  /** The body whose guard stands before `e`: the creature `e` sits on, or `e` itself. */
+  private before(e: number): number {
+    const ents = this.ctx.world.ents, host = ents.seat[e]! - 1;
+    return host >= 0 && ents.gen[host] === ents.seatGen[e] && !this.ctx.world.reg.vehicle[ents.kind[host]!] ? host : e;
   }
 
   /**
@@ -174,9 +186,17 @@ export class Guards {
     return null;
   }
 
-  /** Tells each session near (x, y, z) that guard `target` blocked or parried there, or was thrown: a GUARD_, and the body whose blow it was. */
+  /**
+   * Tells each session near (x, y, z) that guard `target` blocked or parried there, or was thrown: a GUARD_, and the
+   * body whose blow it was. A blow that meets a guard and its rider is told once.
+   */
   private tell(what: number, x: number, y: number, z: number, target: number, by: number): void {
-    const ents = this.ctx.world.ents;
+    const ents = this.ctx.world.ents, tick = this.ctx.world.tick, last = this.last;
+    if (tick - last.tick < TOLD_ONCE && last.what === what && last.target === target && last.by === by) return;
+    last.tick = tick;
+    last.what = what;
+    last.target = target;
+    last.by = by;
     tellNear(this.ctx.game, EVENT_GUARD, x, y, z, ents.handleOf(target), by >= 0 ? ents.handleOf(by) : 0, 0, what, 0);
   }
 }

@@ -15,7 +15,7 @@ import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, LOWER_GUARD, POWER_HEIGHT_SHIFT, POWER_STEP, RECOVER_LOWER, RECOVER_REEL, RECOVER_THROWN } from "../../shared/sim/wield.ts";
 import type { Source } from "../../server/combat.ts";
-import { KEPT_MOST } from "../../server/wield.ts";
+import { KEPT_MOST, TOLD_ONCE } from "../../server/wield.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import { test } from "../fixtures/needs-art.ts";
@@ -58,22 +58,26 @@ function duel(o: { link?: LinkOptions; gap?: number } = {}) {
   return { ...f, rival, cuts, thrown };
 }
 
-/** Each blow a creature lands on a body, as Combat is told of it: what it took, and the share a guard let land. */
+/** Each blow a creature lands on a body, as Combat is told of it: what it took, the points it would have taken with no guard, and the share a guard let land. */
 interface Blow {
   attack: CreatureAttackDef;
   pid: number;
   damage: number;
+  full: number;
   through: number;
   tick: number;
 }
 
 /** Notes every creature blow the host lands from here on. */
 function blows(h: Harness): Blow[] {
-  const combat = h.host.combat, land = combat.creatureContact.bind(combat), out: Blow[] = [];
+  const combat = h.host.combat, land = combat.creatureContact.bind(combat), guard = combat.guard!, out: Blow[] = [];
+  let full = 0;
+  combat.guard = (src, target, points, ...more) => guard(src, target, (full = points), ...more);
   combat.creatureContact = (by, target, attack, ...more) => {
     const pid = h.world.ents.pid[target]!;
+    full = 0;
     land(by, target, attack, ...more);
-    if (combat.last.victim === pid) out.push({ attack, pid, damage: combat.last.damage, through: combat.last.through, tick: h.world.tick });
+    if (combat.last.victim === pid) out.push({ attack, pid, damage: combat.last.damage, full, through: combat.last.through, tick: h.world.tick });
   };
   return out;
 }
@@ -82,7 +86,7 @@ function blows(h: Harness): Blow[] {
 const told = (s: { events: { kind: number }[] }) => s.events.filter((ev) => ev.kind === EVENT_GUARD) as import("../../client/core/session.ts").CombatEvent[];
 
 test("a guard takes a blade from the front and not from behind, lets its share through, and spends stamina", () => {
-  const d = duel(), { h, ada, rex, rival, ents, p, guards } = d, struck = blows(h);
+  const d = duel(), { h, ada, rex, rival, ents, p, guards } = d, struck = blows(h), rider = h.client(ada)!.pid;
   // The guard goes up well before the rival cuts, and stays up through the rival's whole string.
   p.buttons = BTN_CROUCH;
   expect(until(h, () => ents.act[rex.e] === ACT_HOLD && ada.own.act === ACT_HOLD, 2)).toBe(true);
@@ -99,11 +103,16 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   // Each cut of the string met the guard: its share landed, and the rest was stopped.
   const taken = struck.filter((b) => b.pid === rex.rec.pid);
   expect(taken.map((b) => [b.attack.name, b.through])).toEqual([[SLICED, GUARD.through], [BACKED, GUARD.through], [FINISHED, GUARD.through]]);
-  expect(taken.every((b) => b.damage > 0)).toBe(true);
-  expect(guards.stats).toMatchObject({ blocked: 3, parried: 0, broken: 0 });
-  const landed = taken.reduce((sum, b) => sum + b.damage, 0), stopped = (landed / GUARD.through) * (1 - GUARD.through);
+  expect(taken.every((b) => b.damage > 0 && Math.abs(b.damage - b.full * GUARD.through) < 0.01)).toBe(true);
+  const landed = taken.reduce((sum, b) => sum + b.damage, 0);
   expect(health - d.health()).toBeWithin(landed - 2, landed + 0.01);
-  // Stamina for each point stopped, beside the guard's own by the second.
+  // The blade went on to the rider, who sits behind the guard: the same share, and nothing whole.
+  const ridden = struck.filter((b) => b.pid === rider);
+  expect(ridden.length).toBeGreaterThan(0);
+  expect(ridden.every((b) => b.through === GUARD.through)).toBe(true);
+  expect(guards.stats).toMatchObject({ blocked: taken.length + ridden.length, parried: 0, broken: 0 });
+  // Stamina for each point stopped, the rider's too, beside the guard's own by the second.
+  const stopped = [...taken, ...ridden].reduce((sum, b) => sum + b.full * (1 - GUARD.through), 0);
   const held = ((h.world.tick - from) * GUARD.staminaPerSecond) / TICK_RATE;
   expect(stamina - d.stamina()).toBeCloseTo(stopped * GUARD.staminaPerDamage + held, 0);
   // No blow pushed it or reeled it, the finisher's neither: it stood its ground with its guard up.
@@ -111,7 +120,7 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   expect([pos(h, rex.e), ents.act[rex.e], d.took()[0]]).toEqual([at, ACT_HOLD, GUARD_BLOCKED]);
   // The rival was not stopped by any of it.
   expect(finished).toBe(true);
-  // Clients near were told of each: blocked, where, and the two bodies.
+  // Clients near were told of each cut once: blocked, where, and the two bodies.
   const events = told(ada);
   expect(events.map((ev) => [ev.id, ev.seed, ev.thrower])).toEqual(Array(3).fill([GUARD_BLOCKED, ents.handleOf(rex.e), ents.handleOf(rival.e)]));
   for (const ev of events) expect(ev.z - at.z).toBeWithin(0, 8.5);
@@ -123,6 +132,7 @@ test("a guard takes a blade from the front and not from behind, lets its share t
   const reeled = (): boolean => b.ents.act[b.rex.e] === ACT_COOL && (b.ents.creaturePower[b.rex.e]! & POWER_STEP) === RECOVER_REEL;
   expect(until(b.h, reeled, 8)).toBe(true);
   expect(back.filter((s) => s.pid === b.rex.rec.pid).map((s) => [s.attack.name, s.through])).toEqual([[SLICED, 1], [BACKED, 1], [FINISHED, 1]]);
+  expect(back.every((s) => s.through === 1)).toBe(true);
   expect([b.guards.stats.blocked, told(b.ada).length]).toEqual([0, 0]);
 });
 
@@ -152,11 +162,14 @@ test("a guard stops what comes from inside its arc, does not parry while it wait
   ents.act[rival.e] = ACT_SWING;
   ents.creaturePower[rival.e] = 1;
   expect([blow(0), d.took(), d.thrown(rival.e)]).toEqual([0, [GUARD_PARRIED, 2], true]);
-  // In the middle of its parry's clip a second blow is stopped, and the clip plays on.
+  // While its parry's clip plays, a second blow from its front lands nothing either, and the clip plays on.
   ents.actTicks[rex.e] = 5;
-  expect([blow(0), ents.actTicks[rex.e], d.took()]).toEqual([GUARD.through, 5, [GUARD_PARRIED, 2]]);
+  const spent = d.stamina();
+  expect([blow(0), ents.actTicks[rex.e], d.took(), d.stamina()]).toEqual([0, 5, [GUARD_PARRIED, 2], spent]);
+  expect(blow(180)).toBe(1);
   // A crescent is parried as a blade is, but its thrower is far from it and is not thrown. It is kept for the
   // rider's lag as any creature's blow on a ridden guard is.
+  h.run(TOLD_ONCE * TICK_MS);
   h.host.creatures.mind.stay(rival.e, h.world.tick + 10 * TICK_RATE);
   ents.act[rival.e] = ACT_SWING;
   ents.actTicks[rival.e] = 0;
@@ -170,14 +183,16 @@ test("a guard stops what comes from inside its arc, does not parry while it wait
   // Without the stamina for the points it would stop, the blow lands whole and the guard is thrown. Its parry waits.
   const kept = { ...guards.stats };
   ents.stamina[rex.e] = 40 * (1 - GUARD.through) * GUARD.staminaPerDamage * STAMINA_UNITS - 1;
-  ents.creaturePrimaryCooldown[rex.e] = 0;
+  fresh(0);
+  ents.actTicks[rex.e] = PARRY.ticks;
   expect([blow(0), d.thrown(rex.e), ents.creaturePrimaryCooldown[rex.e]]).toEqual([1, true, PARRY.cooldown]);
   expect(guards.stats).toMatchObject({ blocked: kept.blocked, parried: kept.parried, broken: 1 });
   // Its rider's client takes the throw as a correction, and it runs whole though the key is still down.
   expect(until(h, () => ada.own.act === ACT_COOL && (ada.own.creaturePower & POWER_STEP) === RECOVER_THROWN, 2)).toBe(true);
   h.run((THROWN - 10) * TICK_MS);
   expect(d.thrown(rex.e)).toBe(true);
-  expect(told(ada).map((ev) => ev.id)).toEqual([GUARD_BLOCKED, GUARD_BLOCKED, GUARD_BLOCKED, GUARD_PARRIED, GUARD_BLOCKED, GUARD_PARRIED, GUARD_BROKEN]);
+  // Blows of one body on one guard within a few ticks are told once: the three blocks, the parry, then the two later.
+  expect(told(ada).map((ev) => ev.id)).toEqual([GUARD_BLOCKED, GUARD_PARRIED, GUARD_PARRIED, GUARD_BROKEN]);
 });
 
 test("a guard does not stop a bullet", () => {
@@ -230,6 +245,8 @@ test("a blow in the parry's ticks is parried: it costs the parrier nothing and t
   expect(until(h, () => !d.thrown(rival.e), 3)).toBe(true);
   expect(h.world.tick - at).toBeWithin(THROWN, THROWN + 2);
   expect(struck.filter((b) => b.pid === rex.rec.pid).length).toBe(1);
+  // Where the same blade went on to the rider behind the guard, nothing of it landed there either.
+  expect(struck.filter((b) => b.pid === h.client(ada)!.pid).map((b) => b.through)).toEqual([0]);
   // Clients near were told: parried, where the blades met, the parrier and the body whose blow it was.
   const [ev, ...more] = told(ada);
   expect([more.length, ev!.id, ev!.seed, ev!.thrower]).toEqual([0, GUARD_PARRIED, ents.handleOf(rex.e), ents.handleOf(rival.e)]);
@@ -250,14 +267,15 @@ test("a guard raised inside its rider's lag after the blow met still parries", (
   // The blow was kept for the rider's lag and judged then: by what the rider saw, the guard was up in time.
   expect(raised).toBeGreaterThan(met);
   expect(raised - met).toBeLessThanOrEqual(KEPT_MOST);
-  expect(guards.stats).toMatchObject({ parried: 1, blocked: 0, kept: 1 });
+  expect(guards.stats).toMatchObject({ parried: 1, blocked: 0 });
   expect([d.health() >= health, d.thrown(rival.e)]).toEqual([true, true]);
   // A guard raised later than that is too late: the blow lands whole.
   const late = duel({ link: POOR }), before = late.health();
-  late.cuts(11);
+  late.cuts(14);
   late.p.buttons = BTN_CROUCH;
   expect(until(late.h, () => late.health() < before, 2)).toBe(true);
-  expect(late.guards.stats).toMatchObject({ parried: 0, blocked: 0, kept: 1 });
+  expect(late.guards.stats).toMatchObject({ parried: 0, blocked: 0 });
+  expect(late.guards.stats.kept).toBeGreaterThan(0);
 });
 
 test("a parried bite stops the creature that bit, as a roar does", () => {
