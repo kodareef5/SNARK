@@ -59,7 +59,7 @@ const STILL = feel({ shakeHit: 0 });
 /**
  * How a move's arc is drawn against a cut's (render/sword-arcs.ts): how many times as wide, as long-lived and as bright,
  * how many times the lengths its path is cut into and the cards it may take, whether it has the pale second line a cut
- * chained in time has, and whether it is the rim alone.
+ * chained in time has, whether it is the rim alone, and how much of the tube that faces the eye shows at the least.
  */
 export interface ArcStyle {
   readonly wide: number;
@@ -69,14 +69,18 @@ export interface ArcStyle {
   readonly cards: number;
   readonly echo: boolean;
   readonly thin: boolean;
+  readonly tube: number;
 }
 
-const style = (more: Partial<ArcStyle>): ArcStyle => ({ wide: 1, long: 1, shows: 1, lengths: 1, cards: 1, echo: false, thin: false, ...more });
+const style = (more: Partial<ArcStyle>): ArcStyle => ({ wide: 1, long: 1, shows: 1, lengths: 1, cards: 1, echo: false, thin: false, tube: 0, ...more });
 const CUT_ARC = style({});
-/** A sweep's light lasts through most of its turn, so the whole round reads as a ring: in twice the lengths, for its size. */
-export const SWEEP_ARC = style({ wide: 1.15, long: 2.2, lengths: 2, cards: 1.8 });
-const QUICK_ARC = style({ wide: 0.75, long: 1.5, shows: 0.75, lengths: 2, cards: 1.4 });
-const PERFECT_ARC = style({ wide: 1.35, long: 2.6, shows: 1.4, lengths: 2, cards: 2, echo: true });
+/**
+ * A sweep's light lasts through most of its turn, so the whole round reads as a ring: in more lengths, for its size. A
+ * rider sees the ring from just over its plane, where bands are thin, so its tube always shows.
+ */
+export const SWEEP_ARC = style({ wide: 1.15, long: 2.2, lengths: 2.5, cards: 2.2, tube: 0.6 });
+const QUICK_ARC = style({ wide: 0.8, long: 1.5, shows: 0.75, lengths: 2.5, cards: 1.6, tube: 0.4 });
+const PERFECT_ARC = style({ wide: 1.35, long: 2.6, shows: 1.4, lengths: 2.5, cards: 2.5, echo: true, tube: 0.75 });
 /** The toss: a thin line where the tip turns over, so the turn reads at its speed. */
 const TOSS_ARC = style({ wide: 0.4, long: 0.55, lengths: 1.5, cards: 0.45, thin: true });
 

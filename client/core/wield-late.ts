@@ -33,11 +33,11 @@ import type { AppFrame } from "./frame.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
-import { FLASH_BREAK, FLASH_BROKEN, FLASH_PARRY, FLASH_PERFECT, SCAR_LONG, SwordArcs, arcLook } from "./render/sword-arcs.ts";
+import { FLASH_BREAK, FLASH_BROKEN, FLASH_GLINT, FLASH_PARRY, FLASH_PERFECT, SCAR_LONG, SwordArcs, arcLook } from "./render/sword-arcs.ts";
 import { WieldFade } from "./render/wield-fade.ts";
 import type { Impact } from "./session.ts";
 import { WieldHearing, type WieldHeard, type WieldMoment, type WieldSwing } from "./sound/wield.ts";
-import { EDGE, KILL_STOP, TIMED_NOT, WIDEN_MS, cutOf, glintAt, pathAt, pathOf, ticksInto, timedOf, type Cut } from "./wield-cuts.ts";
+import { EDGE, KILL_STOP, TIMED_NOT, WIDEN_MS, cutOf, glintAt, glintTicks, pathAt, pathOf, ticksInto, timedOf, type Cut } from "./wield-cuts.ts";
 import { WIELD } from "./wield-hooks.ts";
 
 /** Metres from a blade's line within which the rider's client takes a body as struck. */
@@ -56,7 +56,7 @@ const KEPT = 120;
 export const GLINT_RUN = 5;
 export const GLINT_JOINED = 3;
 /** How many times a glint's own size a wind-up's is, which a rider lets go on, and a tossed sword's, which turns. */
-const WIND_GLINT = 2.2, TOSS_GLINT = 1.3;
+const WIND_GLINT = 3.2, TOSS_GLINT = 1.3;
 /** The share the rider's view narrows by through a wind-up, by the time it is wound. */
 const NARROW = 0.03;
 /** Ticks a parry holds both bodies, the view's shake and kick on one, and the shakes a stopped blow and a broken guard give its rider. */
@@ -99,6 +99,8 @@ class Swing {
   big = 1;
   /** How much light a wind-up's blade has gathered, 0 to 1. */
   gather = 0;
+  /** The wind-up's glints begun so far: each begins with a flash. */
+  glinted = 0;
   anim!: CreatureAnim;
   held!: HeldLocal;
   blade!: Blade;
@@ -669,6 +671,7 @@ export class WieldShow implements WieldHeard {
       swing.cut = cut;
       swing.start = state.actionStart;
       swing.slammed = swing.shown = false;
+      swing.glinted = 0;
     }
     swing.anim = anim;
     swing.held = held;
@@ -698,10 +701,18 @@ export class WieldShow implements WieldHeard {
         this.slam(f, swing, cut);
       }
     }
-    // A sweep let go on a glint flashes from its blade as it goes.
+    // A sweep let go on a glint flashes from its blade as it goes, and each glint of a wind-up begins with a flash of its own.
     if (cut.move === "perfect" && !swing.shown && swing.tick < 3) {
       swing.shown = true;
-      this.perfect(f, swing);
+      this.perfect(f, swing, FLASH_PERFECT);
+    }
+    const sweep = wield.actions.wield?.sweep;
+    if (cut.move === "wind" && sweep && swing.glint >= 0) {
+      const count = glintTicks(sweep).filter((g) => g <= swing.tick).length;
+      if (count > swing.glinted) {
+        swing.glinted = count;
+        this.perfect(f, swing, FLASH_GLINT);
+      }
     }
     const heard = this.spare.pop() ?? { id: 0, move: "", start: 0, tick: 0, x: 0, y: 0, z: 0, cues: cut.cues, timed: 0, wind: -1 };
     heard.id = holder;
@@ -710,7 +721,7 @@ export class WieldShow implements WieldHeard {
     heard.timed = swing.timed;
     heard.start = swing.start;
     heard.tick = swing.tick;
-    const sweep = wield.actions.wield?.sweep, full = sweep?.wind.timing.frames ?? 1;
+    const full = sweep?.wind.timing.frames ?? 1;
     heard.wind = cut.move === "wind" && sweep ? (swing.tick < full ? swing.tick / full : 1 + Math.min(1, (swing.tick - full) / (sweep.most - full))) : -1;
     const middle = (blade.from + blade.to) / 2;
     heard.x = sword[0]! + sword[9]! * middle;
@@ -757,12 +768,13 @@ export class WieldShow implements WieldHeard {
     if (swing.glint >= 0) swing.glintShows = Math.sin(Math.PI * Math.min(1, swing.glint * 1.15)) ** 0.5;
   }
 
-  /** A sweep let go on a glint: a flash at the middle of its blade with a ring, and a cold burst. */
-  private perfect(f: Frame, swing: Swing): void {
+  /** A flash of kind `kind` (FLASH_) at the middle of the blade: as a sweep is let go on a glint, with a cold burst, or as a glint begins. */
+  private perfect(f: Frame, swing: Swing, kind: number): void {
     const scene = this.scene, m = swing.sword, size = swing.place[4]!, d = ((swing.blade.from + swing.blade.to) / 2) * size;
     const x = m[0]! + m[9]! * d, y = m[1]! + m[10]! * d, z = m[2]! + m[11]! * d;
     if (!scene || !this.arcs.on) return;
-    this.arcs.flash(x, y, z, FLASH_PERFECT, size, f.now);
+    this.arcs.flash(x, y, z, kind, size, f.now);
+    if (kind !== FLASH_PERFECT) return;
     const effects = this.thrown(scene), seed = seedOf(x, z, f.now);
     if (effects[FLASH]! >= 0) scene.details.burst(effects[FLASH]!, x, y, z, 0, 1, 0, seed, 2, 1);
     if (effects[RING]! >= 0) scene.details.burst(effects[RING]!, x, y, z, 0, 1, 0, seed + 1, 2.6, Math.round(12 * arcLook(f.tier).sparks), -1, Number.NaN, Infinity, 1.8);
