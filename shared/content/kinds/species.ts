@@ -554,7 +554,7 @@ const FIELDS = {
   playable: f("switch", "a survivor may play as it, thrown from its soul ball"),
   defendsEgg: f("switch", "a skittish flyer that turns on an egg thief"),
   riderWeight: f("number", "PassengerWeightMultiplier"),
-  seats: f("list", "the seats of a creature ridden with no saddle"),
+  seats: f("list"),
   missiles: stub("flyers", "number", "the flyers' damage from projectiles that are not bullets"),
   structures: stub("flyers", "number", "the flyers' damage to structures"),
   tameBonus: f("facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
