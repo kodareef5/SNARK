@@ -1,0 +1,187 @@
+{
+  "_": "The ambience's rules (shared/sound/ambience.ts, played by client/core/sound/ambience.ts). The first rule that holds with a bed gives the bed; off the city, where none holds, the world's own beach, jungle or grass bed plays. Every rule that holds adds its spots. `when` reads as the streets' rules do: a list of words is one of them, a pair of numbers lies between them, both ends in. Hours run from the first to the second and wrap past midnight. Spots: every is seconds from one to the next, near and far metres from the ear, height metres above the ground there (or the ear, with from ear), long seconds it counts against max. Emitters: the nearest within range of each, at most max, and of all at most emitters.max.",
+  "streetTypes": ["highway", "boulevard", "downtown", "main-street", "residential-tidy", "residential-rough", "alley", "industrial"],
+  "max": 4,
+  "rules": [
+    {
+      "id": "rooftop",
+      "about": "Up on a roof, or over the city: the city heard from above.",
+      "when": { "city": true, "above": [6, 400] },
+      "bed": { "cue": "bed/rooftop/{time}" },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/pigeons", "every": [40, 110], "near": 4, "far": 14, "height": [-1.5, 0.5], "from": "ear", "hours": [6, 19], "above": [6, 80] }
+      ]
+    },
+    {
+      "id": "highway",
+      "when": { "street": ["highway"], "kerb": [-40, 20] },
+      "bed": { "cue": "bed/highway/{time}" },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/horn/far", "every": [25, 70], "near": 30, "far": 90, "height": [0.5, 1.5] }
+      ]
+    },
+    {
+      "id": "marina",
+      "about": "Much of the ring over the sea, with a street or a building near: the boats' side of the waterfront.",
+      "when": { "city": true, "sea": [0.4, 0.84] },
+      "bed": { "cue": "bed/marina/{time}" },
+      "max": 2,
+      "spots": [
+        { "cue": "spot/gulls", "every": [14, 40], "near": 15, "far": 60, "height": [8, 25], "hours": [6, 19.5] }
+      ]
+    },
+    {
+      "id": "waterfront",
+      "when": { "city": true, "sea": [0.01, 0.4] },
+      "bed": { "cue": "bed/waterfront/{time}" },
+      "max": 2,
+      "spots": [
+        { "cue": "spot/gulls", "every": [18, 50], "near": 15, "far": 60, "height": [8, 25], "hours": [6, 19.5] }
+      ]
+    },
+    {
+      "id": "alley",
+      "when": { "street": ["alley"], "kerb": [-8, 4] },
+      "bed": { "cue": "bed/alley/{time}" },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/trash/lid", "every": [45, 120], "near": 8, "far": 25, "height": [0.5, 1] },
+        { "cue": "spot/bottles", "every": [60, 150], "near": 8, "far": 25, "height": [0.5, 1], "hours": [20, 4] },
+        { "cue": "spot/pigeons", "every": [40, 100], "near": 5, "far": 18, "height": [2, 8], "hours": [6, 19] }
+      ]
+    },
+    {
+      "id": "industrial",
+      "when": { "street": ["industrial"] },
+      "bed": { "cue": "bed/industrial/{time}" },
+      "max": 2,
+      "spots": [
+        { "cue": "spot/truck/reverse", "every": [50, 140], "near": 25, "far": 80, "height": [0.5, 2], "hours": [7, 18] },
+        { "cue": "spot/jackhammer", "every": [70, 200], "near": 30, "far": 90, "height": [0, 1], "hours": [8, 17], "long": 10 },
+        { "cue": "spot/train/horn", "every": [150, 360], "near": 150, "far": 400, "height": [2, 5] }
+      ]
+    },
+    {
+      "id": "downtown",
+      "when": { "street": ["downtown", "main-street", "boulevard"] },
+      "bed": { "cue": "bed/downtown/{time}" },
+      "max": 2,
+      "spots": [
+        { "cue": "spot/bus/brakes", "every": [35, 90], "near": 15, "far": 50, "height": [0.5, 2], "hours": [6, 23], "above": [-5, 12] },
+        { "cue": "spot/door/shop", "every": [25, 70], "near": 6, "far": 20, "height": [1, 2], "hours": [8, 21], "above": [-5, 5] },
+        { "cue": "spot/pigeons", "every": [40, 100], "near": 5, "far": 20, "height": [2, 8], "hours": [6, 19] },
+        { "cue": "spot/horn/far", "every": [20, 55], "near": 30, "far": 90, "height": [0.5, 1.5], "hours": [7, 22] }
+      ]
+    },
+    {
+      "id": "towers",
+      "about": "Tall buildings near but no street: a plaza or a block's inside downtown.",
+      "when": { "city": true, "tall": [6, 999] },
+      "bed": { "cue": "bed/downtown/{time}" }
+    },
+    {
+      "id": "park",
+      "when": { "city": true, "trees": [4, 9999], "paved": [0, 0.4] },
+      "bed": { "cue": "bed/park/{time}" }
+    },
+    {
+      "id": "residential",
+      "when": { "street": ["residential-tidy", "residential-rough"] },
+      "bed": { "cue": "bed/residential/{time}" },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/dog/far", "every": [35, 100], "near": 40, "far": 120, "height": [0.3, 1] }
+      ]
+    },
+    {
+      "id": "city",
+      "about": "Any other place a street or a building is near.",
+      "when": { "city": true },
+      "bed": { "cue": "bed/residential/{time}" }
+    },
+    {
+      "id": "city far",
+      "about": "What is heard across the whole city, far off.",
+      "when": { "city": true },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/siren/far", "every": [70, 200], "near": 80, "far": 250, "height": [1, 6], "long": 12 },
+        { "cue": "spot/helicopter/far", "every": [150, 400], "near": 120, "far": 300, "height": [60, 140], "long": 15 },
+        { "cue": "spot/alarm/car", "every": [200, 500], "near": 30, "far": 100, "height": [0.5, 1.2], "hours": [21, 5], "long": 10 },
+        { "cue": "spot/dog/far", "every": [60, 160], "near": 60, "far": 150, "height": [0.3, 1], "hours": [20, 6] }
+      ]
+    },
+    {
+      "id": "ruins",
+      "about": "Where buildings stand round the ear, the ruins settle: groans, creaks, a pane letting go.",
+      "when": { "city": true, "built": [2, 9999] },
+      "max": 1,
+      "spots": [
+        { "cue": "spot/ruin/groan", "every": [70, 200], "near": 20, "far": 60, "height": [4, 20] },
+        { "cue": "spot/creak", "every": [50, 150], "near": 8, "far": 25, "height": [1, 8] },
+        { "cue": "spot/ruin/glass", "every": [60, 180], "near": 3, "far": 8, "height": [0, 3] },
+        { "cue": "spot/ruin/door", "every": [120, 300], "near": 6, "far": 14, "height": [0, 1.5], "hours": [19, 7] }
+      ]
+    },
+    {
+      "id": "green by day",
+      "about": "Birds over the city's green streets by day.",
+      "when": { "city": true, "trees": [3, 9999] },
+      "hours": [5.5, 19],
+      "max": 2,
+      "spots": [
+        { "cue": "spot/bird/song", "every": [12, 35], "near": 8, "far": 30, "height": [3, 10] },
+        { "cue": "spot/bird/dove", "every": [25, 70], "near": 6, "far": 20, "height": [3, 8] },
+        { "cue": "spot/bird/crow", "every": [45, 130], "near": 15, "far": 60, "height": [5, 20] },
+        { "cue": "spot/bird/woodpecker", "every": [80, 220], "near": 10, "far": 40, "height": [3, 10] }
+      ]
+    },
+    {
+      "id": "green by night",
+      "about": "Owls and small things in the city's green by night.",
+      "when": { "city": true, "trees": [3, 9999] },
+      "hours": [19.5, 5],
+      "max": 1,
+      "spots": [
+        { "cue": "spot/bird/owl", "every": [50, 140], "near": 20, "far": 60, "height": [4, 12] },
+        { "cue": "spot/bug/skitter", "every": [25, 70], "near": 1.5, "far": 4, "height": [0, 0.3] },
+        { "cue": "spot/bug/beetle", "every": [30, 90], "near": 1.5, "far": 4, "height": [0.3, 1.5] }
+      ]
+    },
+    {
+      "id": "shore birds",
+      "about": "Gulls over any shore by day, in the city or not.",
+      "when": { "sea": [0.01, 0.84] },
+      "hours": [6, 19.5],
+      "max": 1,
+      "spots": [
+        { "cue": "spot/bird/gull", "every": [25, 70], "near": 15, "far": 60, "height": [8, 25] }
+      ]
+    },
+    {
+      "id": "jungle birds",
+      "about": "Off the city, among many trees: a parrot by day, a hawk high over.",
+      "when": { "city": false, "trees": [14, 9999] },
+      "hours": [6, 18.5],
+      "max": 1,
+      "spots": [
+        { "cue": "spot/bird/parrot", "every": [40, 110], "near": 15, "far": 50, "height": [5, 15] },
+        { "cue": "spot/bird/hawk", "every": [120, 300], "near": 60, "far": 150, "height": [40, 100] }
+      ]
+    }
+  ],
+  "emitters": {
+    "max": 8,
+    "list": [
+      { "id": "signals", "cue": "spot/crossing/beep", "from": "pieces", "pieces": "^core:zzstreet_signal$", "range": 15, "max": 2 },
+      { "id": "billboards", "cue": "spot/neon/buzz", "from": "pieces", "pieces": "^core:zzstreet_billboard(?!.*_bare$)", "range": 12, "max": 1, "level": 0.8 },
+      { "id": "lit lamps", "cue": "spot/lamp/hum", "from": "pieces", "pieces": "^core:zzstreet_lamp_lit$", "range": 12, "max": 2, "hours": [18.5, 6] },
+      { "id": "roof units", "cue": "spot/ac/unit", "from": "pieces", "pieces": "^core:zzstreet_roof_(ac|rtu)$", "range": 25, "max": 2 },
+      { "id": "wall units", "cue": "spot/ac/unit", "from": "walls", "kinds": "^(apartments|residential|hotel|office|commercial|retail|shop|shops|shopfront|house|school)$", "share": 0.4, "storeys": [0, 3], "range": 25, "max": 2, "level": 0.8 },
+      { "id": "shop signs", "cue": "spot/neon/buzz", "from": "walls", "kinds": "^(retail|commercial|shop|shops|shopfront|shopping_mall|hotel)$", "face": "street", "share": 0.5, "storeys": [0, 0], "range": 12, "max": 2, "hours": [18, 4] },
+      { "id": "sprinklers", "cue": "spot/sprinkler", "from": "lawns", "streets": ["residential-tidy"], "share": 0.3, "range": 20, "max": 2, "hours": [3, 7], "lift": 0.2 }
+    ]
+  }
+}

@@ -12,10 +12,21 @@ import type { ClientSession } from "../session.ts";
 import { FIELDS_SEEN } from "../fields-seen.ts";
 import type { SkyClock } from "../sky.ts";
 import type { SoundView, Sounds } from "./sounds.ts";
+import { HeldBuildings, HeldPieces, type AmbienceMap } from "./ambience.ts";
 
 const found = new Found();
 const rows = new Found();
 const spot: NodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+const held = new WeakMap<ClientSession, { buildings: HeldBuildings; pieces: HeldPieces }>();
+
+/** The session's buildings and the pieces of its chunks, as the ambience reads them near the ear. */
+function mapOf(session: ClientSession): AmbienceMap {
+  let m = held.get(session);
+  if (!m) held.set(session, (m = { buildings: new HeldBuildings(), pieces: new HeldPieces() }));
+  m.buildings.of = session.buildings;
+  m.pieces.of = session.world?.structs ?? null;
+  return m;
+}
 
 /** The player as the producers hear them, at the hour the sky shows where the app keeps one. */
 export function soundView(session: ClientSession, sky: SkyClock | null = null): SoundView {
@@ -48,6 +59,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
     supply: { list: session.supply, tick: session.tickClock },
     orbs: session.world?.orbs,
     fields: FIELDS_SEEN.of?.(session) ?? null,
+    map: mapOf(session),
     hour: sky ? sky.hour : hourOfDay(session.serverTick, session.dayOffset, session.clock),
     turned: sky?.turned ?? false,
     trees: (x, z, r) => (field ? field.store.query(x - r, z - r, x + r, z + r, found) : 0),

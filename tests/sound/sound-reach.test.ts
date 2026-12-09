@@ -4,6 +4,9 @@
 import { expect } from "bun:test";
 import { coverage } from "../../client/core/sound/coverage.ts";
 import { soundsHeard } from "../../shared/sound/reach.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { SOURCE } from "../../tools/art/source.ts";
 import { findSheets } from "../../tools/pack/sound.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -33,8 +36,10 @@ test("unused vehicle cues and unrequested voices stay out of the game bank", () 
   expect(heard.size).toBeLessThan(ids.length / 4);
 });
 
-test("every occasion the game fires is answered but another survivor's hurt and knock-out, which no client is told of, and the pump, which only the shotgun has", () => {
-  const silent = coverage(ids).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:"));
+test("every occasion fired is answered but another's hurt and knock-out, the pump, and takes being made", () => {
+  // An owner briefed whose sheet has not come (the city's, being made) is waited for, as a feature is.
+  const making = (f: string): boolean => !f.startsWith("{") && existsSync(join(SOURCE, "core/sfx", f.slice(f.indexOf(":") + 1, f.indexOf("/")), "sound/brief.json")) && !ids.some((id) => id.startsWith(`${f.slice(0, f.indexOf("/"))}/sound/`));
+  const silent = coverage(ids).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:") && !(r.cue.falls.length > 0 && r.cue.falls.every(making)));
   expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual(["hurt/other gap", "knocked_out/other gap", "pump fire"]);
   // The listing asks no weapon by name; the shotgun finds its pump under the shared family's name.
   expect(heard.has("core:weapon/sound/pump/shotgun")).toBe(true);

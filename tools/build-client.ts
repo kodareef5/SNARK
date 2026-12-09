@@ -30,6 +30,7 @@ import { describePack } from "../shared/pack/manifest.ts";
 import { parsePack, type Pack } from "../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../shared/pack/texture.ts";
 import { soundsHeard } from "../shared/sound/reach.ts";
+import { checkedAmbience, type AmbienceRules } from "../shared/sound/ambience.ts";
 import { nodeForms } from "../shared/world/nodes.ts";
 import { gameTextures } from "./art/materials.ts";
 import { ART, LANDMARKS, SOURCE } from "./art/source.ts";
@@ -272,6 +273,9 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     const line = (r: SoundReport): string => `${r.sounds} with ${r.takes} takes, ${r.seconds.toFixed(1)} s in ${r.bytes} bytes (${((r.bytes * 8) / Math.max(1, r.seconds) / 1000).toFixed(0)} kbps; s at ${SOUND_RATES.map((k, i) => `${k / 1000}k ${r.rates[i]!.toFixed(0)}`).join(", ")}; ${(r.decoded / 1048576).toFixed(1)} MB decoded), ${r.made} coded anew${r.limited.length > 0 ? `, ${r.limited.length} brought under -1 dB` : ""}`;
     console.log(`sounds       ${line(sounds.report)}; loose ${line(sounds.loose!.report)}, ${(performance.now() - t0).toFixed(0)} ms`);
   }
+  // The ambience's rules go with the manifest: about 6 KB the director reads as the sounds start.
+  const ambience = join(root, "assets/source/core/world/sound/ambience.json");
+  if (manifest.sounds && existsSync(ambience)) manifest.ambience = checkedAmbience(JSON.parse(readFileSync(ambience, "utf8")) as AmbienceRules);
   if (sounds?.loose) {
     const name = `loose.${partHash(sounds.loose.bytes)}.snsd`;
     writeFileSync(join(dist, "assets", name), sounds.loose.bytes);

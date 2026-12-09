@@ -12,6 +12,7 @@
 //       the blob it starts.
 
 import type { ClipSet } from "../anim/clip.ts";
+import type { AmbienceRules } from "../sound/ambience.ts";
 import type { LandmarkFarRow } from "./far.ts";
 import { joinedRows, type JoinedAt } from "./join.ts";
 import { checkIcons, type ManifestIcons } from "./icons.ts";
@@ -200,6 +201,8 @@ export interface Manifest {
   /** Sounds, in a file of their own (shared/pack/sound.ts), listed in `soundRows`, a JSON file beside this. */
   sounds?: ManifestSound[];
   soundRows?: string;
+  /** The ambience's rules (shared/sound/ambience.ts), from assets/source/core/world/sound/ambience.json. */
+  ambience?: AmbienceRules;
   /** Skin-fitted creature hit surfaces used by the server and simulation checks. */
   rigHits?: string;
   /** The inventory pictures. A manifest without them has none. */

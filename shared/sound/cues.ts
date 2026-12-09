@@ -29,7 +29,7 @@ export const VARIANTS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Which voices a cue takes and how it weighs when they are short: see client/core/sound/mixer.ts. */
-export type CueKind = "vocal" | "step" | "hit" | "weapon" | "build" | "item" | "ui" | "bed" | "music" | "vehicle";
+export type CueKind = "vocal" | "step" | "hit" | "weapon" | "build" | "item" | "ui" | "bed" | "music" | "vehicle" | "ambient";
 /** Placed where it happened, following the body that made it, or at the ear and not placed at all. */
 export type CueSpace = "world" | "body" | "ear";
 /**
@@ -299,6 +299,29 @@ cue("river", "world", "bed", "world", "waits:maps", "a river near the ear", { lo
 cue("waterfall", "world", "bed", "world", "waits:maps", "a waterfall near the ear", { loop: true, falls: ["core:world/waterfall"] });
 cue("cave", "world", "bed", "ear", "waits:caves", "inside a cave", { loop: true });
 cue("crate/land", "prop", "build", "world", "waits:loot", "a supply crate lands");
+// The ambience's rules (assets/source/core/world/sound/ambience.json, client/core/sound/ambience.ts): a city's beds by
+// place, spots round the ear, and the fixed places the map says sound. Until the city's takes come, a bed is the ruins'.
+for (const place of ["downtown", "residential", "waterfront", "marina", "industrial", "park", "alley", "rooftop", "highway"]) {
+  for (const time of ["day", "night"]) cue(`bed/${place}/${time}`, "world", "bed", "ear", "fire", `a rule of the ambience names the ${place} bed, by ${time}`, { loop: true, falls: [`core:city/bed/${place}/${time}`, "core:world/bed/ruins"] });
+}
+const AMBIENT_SPOTS: Readonly<Record<string, readonly string[]>> = {
+  "siren/far": ["core:city/spot/siren/far"], "horn/far": ["core:city/spot/horn/far"], "alarm/car": ["core:city/spot/alarm/car"],
+  "dog/far": ["core:city/spot/dog/far"], "helicopter/far": ["core:city/spot/helicopter/far"], jackhammer: ["core:city/spot/jackhammer"],
+  "bus/brakes": ["core:city/spot/bus/brakes"], "truck/reverse": ["core:city/spot/truck/reverse"], "train/horn": ["core:city/spot/train/horn"],
+  gulls: ["core:city/spot/gulls", "core:birds/gull"], pigeons: ["core:city/spot/pigeons", "core:birds/dove"], "door/shop": ["core:city/spot/door/shop", "core:ruins/door"],
+  bottles: ["core:city/spot/bottles"], "trash/lid": ["core:city/spot/trash/lid", "core:bang/lid"],
+  "bird/song": ["core:birds/song"], "bird/crow": ["core:birds/crow"], "bird/gull": ["core:birds/gull"], "bird/owl": ["core:birds/owl"],
+  "bird/dove": ["core:birds/dove"], "bird/woodpecker": ["core:birds/woodpecker"], "bird/hawk": ["core:birds/hawk"], "bird/parrot": ["core:birds/parrot"],
+  "bug/skitter": ["core:bugs/skitter"], "bug/beetle": ["core:bugs/beetle"],
+  creak: ["core:nature/creak"], "ruin/groan": ["core:ruins/groan"], "ruin/glass": ["core:ruins/glass"], "ruin/door": ["core:ruins/door"],
+};
+for (const [n, falls] of Object.entries(AMBIENT_SPOTS)) cue(`spot/${n}`, "world", "ambient", "world", "fire", "a rule of the ambience holds and its spot comes due: round the ear, from a way", { falls });
+const AMBIENT_EMITTERS: Readonly<Record<string, readonly string[]>> = {
+  "ac/unit": ["core:city/spot/ac/unit", "core:ruins/fan"], "neon/buzz": ["core:city/spot/neon/buzz", "core:ruins/fluorescent"],
+  "crossing/beep": ["core:city/spot/crossing/beep"], sprinkler: ["core:city/spot/sprinkler"],
+  "lamp/hum": ["core:city/spot/lamp/hum", "core:city/spot/neon/buzz@0.7", "core:ruins/fluorescent@0.7"],
+};
+for (const [n, falls] of Object.entries(AMBIENT_EMITTERS)) cue(`spot/${n}`, "world", "ambient", "world", "fire", "a fixed place the map says sounds, among the nearest to the ear", { loop: true, falls });
 
 // ---- Vehicles (species/vehicle; feat/vehicle-foundation). A vehicle's own sounds first (in its folder), then its
 // families' (`{family}`: core:helicopter, then any family it belongs to as well, from vehicleFamilies), then core:vehicle,

@@ -30,6 +30,7 @@ import { V_HEALTH } from "../../../shared/sim/vitals.ts";
 import { Resolver } from "./resolve.ts";
 import { VehicleSounds } from "./vehicles.ts";
 import { WorldSounds } from "./world.ts";
+import type { AmbienceMap, AmbienceOut } from "./ambience.ts";
 import type { AirSupportView } from "../../../shared/sim/air-support.ts";
 import { AirSounds } from "./air-support.ts";
 import { SupplySounds } from "./supply.ts";
@@ -105,6 +106,8 @@ export interface SoundView {
   orbs?: readonly OrbSite[];
   /** The session's fields' shells, for their hum and strikes (fields.ts). */
   fields?: FieldsSeen | null;
+  /** What the ambience reads of the map near the ear: the buildings and the pieces of the chunks held (ambience.ts). */
+  map?: AmbienceMap | null;
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
@@ -124,7 +127,7 @@ const HEARD_WORDS = ["played", "dropped", "not held yet", "no sound"];
 const LOG_LINES = 20;
 
 /** How much each kind of occasion weighs when voices are short, where its producer does not say. */
-const KIND_WEIGHT: Readonly<Record<CueKind, number>> = { vocal: 0.8, step: 0.25, hit: 0.6, weapon: 0.85, build: 0.6, item: 0.4, ui: 1, bed: 1, music: 1, vehicle: 0.75 };
+const KIND_WEIGHT: Readonly<Record<CueKind, number>> = { vocal: 0.8, step: 0.25, hit: 0.6, weapon: 0.85, build: 0.6, item: 0.4, ui: 1, bed: 1, music: 1, vehicle: 0.75, ambient: 0.3 };
 /** Semitones a body's own voice sits above or below its kind's, by its id, at most; its steps and blows a third of that. */
 const VOICE_SPREAD = 1.2;
 /** dB a play may be louder or quieter than its sound, at random. */
@@ -167,7 +170,7 @@ export class Sounds {
   readonly suit = new SuitSounds();
   readonly actions: ActionSounds;
   readonly build: BuildSounds;
-  readonly world = new WorldSounds();
+  readonly world: WorldSounds;
   readonly vehicles: VehicleSounds;
   /** What meets water (splashes.ts), from the water hits the app hands it (`waterHits`). */
   readonly splashes: SplashSounds;
@@ -201,6 +204,15 @@ export class Sounds {
   private readonly fields = new FieldSounds();
   private readonly shield: number;
   private readonly shieldLoop = (id: number, key: number, x: number, y: number, z: number, level: number, on: boolean): void => this.loop(id, this.shield, key, x, y, z, level, on, false);
+  /** How the ambience is heard (ambience.ts). */
+  private worldOwner = -1;
+  private readonly worldLoop = (id: number, key: number, level: number, on: boolean): void => this.loop(id, this.worldOwner, key, 0, 0, 0, level, on, true);
+  private readonly worldOnce = (key: number): void => this.hear(this.worldOwner, key, -1, 0, 0, 0, 0, 1, true);
+  private readonly ambientOut: AmbienceOut = {
+    spot: (key, x, y, z, level) => this.hear(this.worldOwner, key, -1, x, y, z, 0, level, false),
+    emit: (id, key, x, y, z, level) => this.loop(id, this.worldOwner, key, x, y, z, level, true, false),
+    want: (key, metres) => this.ahead(this.worldOwner, key, metres),
+  };
   /** What late files add to be heard each frame (SoundProducer). */
   readonly producers: SoundProducer[] = [];
   private readonly ownerOf = (id: string): number => this.resolver.owner(id);
@@ -249,7 +261,7 @@ export class Sounds {
    * `animOf` gives what a kind of creature plays, as it is drawn. `decoder` decodes away from the frame: in the browser,
    * client/sound's worker.
    */
-  constructor(manifest: Pick<Manifest, "sounds">, port: AssetPort | null, reg: Registry, animOf: (kind: number) => CreatureAnim | null, decoder: SoundDecoder = new InlineDecoder(), sheets: readonly DetailSheet[] = []) {
+  constructor(manifest: Pick<Manifest, "sounds" | "ambience">, port: AssetPort | null, reg: Registry, animOf: (kind: number) => CreatureAnim | null, decoder: SoundDecoder = new InlineDecoder(), sheets: readonly DetailSheet[] = []) {
     this.library = new SoundLibrary(manifest, port, decoder);
     // A vehicle falls back to its family's sounds (a helicopter's, a boat's) before the shared car's, whoever asks first.
     this.resolver = new Resolver(this.library.index, (id) => {
@@ -263,6 +275,8 @@ export class Sounds {
     this.vehicles = new VehicleSounds(reg, (id) => this.resolver.owner(id));
     this.splashes = new SplashSounds(reg, (id) => this.resolver.owner(id));
     this.ui = this.resolver.owner("core:ui");
+    this.worldOwner = this.resolver.owner("core:world");
+    this.world = new WorldSounds(manifest.ambience ?? null, reg.ids);
     this.helicopter = this.resolver.owner("core:helicopter");
     this.capsule = this.resolver.owner("core:supply_capsule");
     this.orb = this.resolver.owner("core:orb");
@@ -336,7 +350,7 @@ export class Sounds {
       this.bodies.update(dt, remote, hf, ear.x, ear.y, ear.z, view.ownId, view.body, view.own.female, this.survivor, this.isSurvivor, this.hear);
       this.suit.update(remote, ear.x, ear.y, ear.z, view.ownId, view.suit ?? null, view.supply?.tick ?? view.own.tick, this.survivor, this.isSurvivor, this.hear, (id, key, x, y, z, level, on, flat) => this.loop(id, flat && key === SUIT_AIR ? this.resolver.owner("core:world") : this.survivor, key, x, y, z, level, on, flat));
       this.actions.update(remote, ear.x, ear.y, ear.z, view.own, view.ownId, this.ui, this.survivor, this.isSurvivor, this.hear, (id, owner, key, level, on) => this.loop(id, owner, key, 0, 0, 0, level, on, true), this.airLoop);
-      this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, (id, key, level, on) => this.loop(id, this.resolver.owner("core:world"), key, 0, 0, 0, level, on, true), (key) => this.hear(this.resolver.owner("core:world"), key, -1, 0, 0, 0, 0, 1, true), view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0);
+      this.world.update(nowMs, hf, ear.x, ear.y, ear.z, view.hour, view.trees, this.worldLoop, this.worldOnce, view.turned ?? false, view.body && view.body.glide !== 0 ? Math.hypot(view.body.vx, view.body.vy, view.body.vz) : 0, view.map ?? null, this.ambientOut);
     }
     this.splashes.update(ear.x, ear.y, ear.z, this.hear);
     if (view?.airSupport) this.airSounds.update(view.airSupport, this.helicopter, this.capsule, this.hear, this.airLoop, ear);
