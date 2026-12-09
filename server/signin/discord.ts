@@ -54,7 +54,29 @@ export interface DiscordConfig {
   readonly recheckMinutes: number;
   /** Hours an answer that let an account in still stands while Discord cannot be reached. */
   readonly outageHours: number;
+  /** The Discord server's invite (DiscordUrl), what a refused player is told to do, and where they do it; "" for none. */
+  readonly invite?: string;
+  readonly help?: string;
+  readonly helpUrl?: string;
 }
+
+/** What an account needs to join, by name, and what the account signed in lacks of it. */
+export interface Needs {
+  /** The Discord server's name, or "" where any account may join or Discord did not say. */
+  readonly guild: string;
+  readonly invite: string;
+  /** Any one of these roles, by name. */
+  readonly roles: readonly string[];
+  /** A channel the account must see, by name, or "". */
+  readonly channel: string;
+  readonly help: string;
+  readonly link: string;
+  /** "member", "pending", "role" or "channel" for what the account lacks; "" where nothing or it is not known. */
+  readonly missing: string;
+}
+
+/** A link a refused player may be sent to: https only, or "". */
+export const accessLinkOf = (raw: string): string => (/^https:\/\/[^\s"'<>\\]+$/i.test(raw.trim()) ? raw.trim() : "");
 
 export interface DiscordContext {
   readonly store: SignInStore;
@@ -96,8 +118,12 @@ interface Answer extends Verdict {
 /** The server's roles and the channel's overwrites, as Discord last gave them. */
 interface Place {
   readonly guild: DiscordGuild;
-  readonly channel: DiscordChannel;
+  /** DiscordChannel, or null where none is set. */
+  readonly channel: DiscordChannel | null;
 }
+
+/** Which need a refusal is for. */
+const MISSING = new Map([[NOT_MEMBER, "member"], [PENDING, "pending"], [NO_ROLE, "role"], [NO_CHANNEL, "channel"]]);
 
 const hex = (b: Uint8Array): string => Buffer.from(b).toString("hex");
 const keyOf = (s: unknown): Uint8Array | null => (typeof s === "string" && new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`, "i").test(s) ? Uint8Array.from(Buffer.from(s, "hex")) : null);
@@ -211,7 +237,7 @@ export class DiscordSignIn implements SignInMethod {
       let why = m === null ? NOT_MEMBER : m.pending ? PENDING : c.roles.length > 0 && !c.roles.some((r) => m.roles.includes(r)) ? NO_ROLE : "";
       if (m && why === "" && c.channel !== "") {
         const { guild, channel } = await this.place(c);
-        if (!seesChannel(guild, channel, user, m.roles)) why = NO_CHANNEL;
+        if (!channel || !seesChannel(guild, channel, user, m.roles)) why = NO_CHANNEL;
       }
       const v = { ok: why === "", why, at: this.now() };
       this.ctx.store.judge(this.ctx.world, policy, subject, v);
@@ -229,7 +255,7 @@ export class DiscordSignIn implements SignInMethod {
     const key = `${c.guild}/${c.channel}`;
     const now = this.now();
     if (this.placed && this.placed.key === key && now - this.placed.at < PLACE_MS) return this.placed.ask;
-    const ask = Promise.all([this.ctx.api.guild(c.botToken, c.guild), this.channel(c)]).then(([guild, channel]) => ({ guild, channel }));
+    const ask = Promise.all([this.ctx.api.guild(c.botToken, c.guild), c.channel === "" ? null : this.channel(c)]).then(([guild, channel]) => ({ guild, channel }));
     const placed = { key, at: now, ask };
     this.placed = placed;
     ask.catch(() => {
@@ -298,9 +324,24 @@ export class DiscordSignIn implements SignInMethod {
   /** What the entry page is told of a key: signed in or not, as whom, and whether it may join. */
   private async status(key: string): Promise<Response> {
     const link = this.linked(key);
-    if (!link) return entryReply({ method: DISCORD, signed: false, ok: false, why: this.fault() === "" ? "" : NOT_SET_UP, account: "" });
+    if (!link) return entryReply({ method: DISCORD, signed: false, ok: false, why: this.fault() === "" ? "" : NOT_SET_UP, account: "", needs: await this.needs("") });
     const v = this.fault() === "" ? await this.check(link.subject) : { ok: false, why: NOT_SET_UP };
-    return entryReply({ method: DISCORD, signed: true, name: link.name, ok: v.ok, why: v.why, account: tagOf(link.subject) });
+    return entryReply({ method: DISCORD, signed: true, name: link.name, ok: v.ok, why: v.why, account: tagOf(link.subject), ...(v.ok ? {} : { needs: await this.needs(v.why) }) });
+  }
+
+  /** What an account needs to join, by name, for a page to list; `why` is the account's refusal, if any. */
+  private async needs(why: string): Promise<Needs> {
+    const c = this.ctx.config();
+    const told = { guild: "", invite: c.invite ?? "", roles: [] as string[], channel: "", help: c.help ?? "", link: c.helpUrl ?? "", missing: MISSING.get(why) ?? "" };
+    if (c.guild === "" || this.fault() !== "") return told;
+    try {
+      const { guild, channel } = await this.place(c);
+      const named = new Map(guild.roles.map((r) => [r.id, r.name]));
+      return { ...told, guild: guild.name, roles: c.roles.flatMap((r) => (named.has(r) ? [named.get(r)!] : [])), channel: channel?.name ?? "" };
+    } catch (e) {
+      if (!(e instanceof DiscordFault)) throw e;
+      return told;
+    }
   }
 
   answer(call: SignInCall): Promise<Response> | Response | null {
@@ -437,7 +478,11 @@ export class DiscordSignIn implements SignInMethod {
       const guild = await this.ctx.api.guild(c.botToken, c.guild);
       const named = new Map(guild.roles.map((r) => [r.id, r.name]));
       const asked = c.roles.length > 0 ? `asks for ${c.roles.map((r) => (named.has(r) ? named.get(r) : `${r}, which is not a role there`)).join(" or ")}` : c.channel === "" ? "any member may join" : "any member who can see DiscordChannel may join";
-      return [`discord: the bot ${bot} is in ${guild.name}; ${asked}`, ...guild.roles.filter((r) => r.id !== c.guild).map((r) => `  ${r.id}  ${r.name}`), ...(await this.channelLine(c))];
+      const told = [
+        ...(c.invite ? [] : ["discord: DiscordUrl is empty, so a player who is not in your Discord server is not shown how to join it"]),
+        c.help || c.helpUrl ? `discord: a player who may not join is told: ${[c.help, c.helpUrl].filter(Boolean).join(" ")}` : "discord: DiscordAccessText and DiscordAccessUrl are empty, so a player who may not join is told what they need but not where to get it",
+      ];
+      return [`discord: the bot ${bot} is in ${guild.name}; ${asked}`, ...guild.roles.filter((r) => r.id !== c.guild).map((r) => `  ${r.id}  ${r.name}`), ...(await this.channelLine(c)), ...told];
     } catch (e) {
       if (!(e instanceof DiscordFault)) throw e;
       return [`discord: ${e.message}`];

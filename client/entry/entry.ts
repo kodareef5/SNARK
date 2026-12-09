@@ -8,7 +8,7 @@ import { loadIdentity } from "../core/identity.ts";
 import { readLaunch, launchKey, savedName, validName, type Launch, type Placed, type Remembered } from "../core/entry-state.ts";
 import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent, type Intent } from "../core/entry-worlds.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
-import { accountLine, button, esc, field, entryCard, spawnButton, spawnCard, startCard } from "../core/entry-card.ts";
+import { accountLine, button, esc, field, entryCard, needsList, spawnButton, spawnCard, startCard, type Needs } from "../core/entry-card.ts";
 import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
@@ -24,6 +24,8 @@ interface Account {
   why: string;
   /** A tag of the account signed in, "" when none. */
   account?: string;
+  /** What the world asks of an account, while this one may not join. */
+  needs?: Needs;
 }
 interface Details extends World {
   signin?: { method: string };
@@ -616,12 +618,14 @@ function render() {
       button("unlock", "Enter world", "primary"));
   } else if (screen === "signin") {
     const world = worldName() ?? "This world";
-    const invite = data?.discord ? `<a class="server-link" href="${esc(data.discord)}" target="_blank" rel="noopener noreferrer">${esc(world)} on Discord ↗</a>` : "";
+    const needs = account?.needs ? needsList(world, account.needs, !!account.signed) : "";
+    // The list's own Join link is the invite where it names the Discord server.
+    const invite = data?.discord && !account?.needs?.guild ? `<a class="server-link" href="${esc(data.discord)}" target="_blank" rel="noopener noreferrer">${esc(world)} on Discord ↗</a>` : "";
     html = account?.signed
       ? panel("Sign in", `<p class="lead">${esc(account.why || "This Discord account may not join yet.")}</p><p class="context">Signed in as ${esc(account.name)}</p>
-        <div class="support">${invite}${button("signout", "Use another Discord account", "quiet")}</div>`, button("retry-world", "Check again", "primary"))
+        ${needs}<div class="support">${invite}${button("signout", "Use another Discord account", "quiet")}</div>`, button("retry-world", "Check again", "primary"))
       : panel("Sign in", `<p class="lead">${esc(account?.why || world + " asks you to sign in with Discord.")}</p>
-        <p class="context">Your survivors here belong to your Discord account, on any browser.</p><div class="support">${invite}</div>`, button("discord", "Continue with Discord", "primary discord"));
+        <p class="context">Your survivors here belong to your Discord account, on any device.</p>${needs}<div class="support">${invite}</div>`, button("discord", "Continue with Discord", "primary discord"));
   }
   root.innerHTML = html;
   document.body.dataset.entryScreen = screen;

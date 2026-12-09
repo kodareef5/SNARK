@@ -8,7 +8,8 @@ import { CREATE_REQUEST, addBrowserHash, hasBrowserHash, ownerOf, ownsAs, setOwn
 import { SignIn } from "./signin/method.ts";
 import { SignInStore } from "./signin/store.ts";
 import { DiscordApi, type Fetch } from "./signin/discord-api.ts";
-import { DiscordSignIn } from "./signin/discord.ts";
+import { DiscordSignIn, accessLinkOf } from "./signin/discord.ts";
+import { ABOUT_MAX, cut, discordOf, plain } from "../shared/listing.ts";
 import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
@@ -885,6 +886,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       days: rules.num("DiscordSignInDays"),
       recheckMinutes: rules.num("DiscordRecheckMinutes"),
       outageHours: rules.num("DiscordOutageHours"),
+      invite: discordOf(rules.text("DiscordUrl")),
+      help: cut(plain(rules.text("DiscordAccessText")), ABOUT_MAX),
+      helpUrl: accessLinkOf(rules.text("DiscordAccessUrl")),
     }),
   });
   const signin = new SignIn(rules, [discord]);

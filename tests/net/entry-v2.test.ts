@@ -9,6 +9,7 @@ import { Rules } from "../../server/settings/rules.ts";
 import { SignIn } from "../../server/signin/method.ts";
 import { placeKey, readLaunch, readPlace, type EntrySurvivor } from "../../client/core/entry-state.ts";
 import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent } from "../../client/core/entry-worlds.ts";
+import { needsList } from "../../client/core/entry-card.ts";
 import { MIAMI_FLIGHT, flightPosition } from "../../client/core/title-route.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -255,4 +256,18 @@ test("a new survivor in a world of two maps is asked which map first", () => {
   // One map left goes straight to its spawn points: no map step.
   expect(startMaps([miami, { ...vegas, online: false }], origin)).toEqual([miami]);
   expect(startMaps([miami, { ...vegas, address: "https://far.example/las-vegas/" }], origin)).toEqual([miami]);
+});
+
+test("the sign-in screen lists what a world asks, marking what a refused account lacks", () => {
+  const needs = { guild: "Reef Club", invite: "https://discord.gg/reef", roles: ["Survivor", "Helper"], channel: "lobby", help: "Ask in #welcome.", link: "https://discord.com/channels/1/2", missing: "" };
+  const items = (html: string) => [...html.matchAll(/<li( class="(\w+)")?>/g)].map((m) => m[2] ?? "");
+  const before = needsList("Fifty", needs, false);
+  expect(items(before)).toEqual(["", "", ""]);
+  for (const text of ["<b>Reef Club</b>", 'href="https://discord.gg/reef"', "<b>Survivor</b> or <b>Helper</b>", "<b>#lobby</b>", "Ask in #welcome.", 'href="https://discord.com/channels/1/2"']) expect(before).toContain(text);
+  expect(items(needsList("Fifty", { ...needs, missing: "member" }, true))).toEqual(["lacks", "", ""]);
+  expect(needsList("Fifty", { ...needs, missing: "pending" }, true)).toContain("Finish the rules screen of");
+  expect(items(needsList("Fifty", { ...needs, missing: "role" }, true))).toEqual(["has", "lacks", ""]);
+  expect(items(needsList("Fifty", { ...needs, missing: "channel" }, true))).toEqual(["has", "has", "lacks"]);
+  // A world that asks only for a Discord account, with nothing to say, shows nothing.
+  expect(needsList("Fifty", { ...needs, guild: "", roles: [], channel: "", help: "", link: "" }, false)).toBe("");
 });

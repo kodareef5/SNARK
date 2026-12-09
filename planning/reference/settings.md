@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 878 of them: 550 take effect,
+is listed here, 880 of them: 552 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -161,6 +161,8 @@ the admin's settings page may change a setting without a restart.
 | `DiscordGuild` | none | The id of the Discord server whose members may join. Empty lets any Discord account in. *Ours. ARK has no key.* | yes |
 | `DiscordRoles` | none | Ids of roles in that Discord server, separated by commas or spaces. A member holding any one of them may join. Empty lets every member in. The discord command lists the roles with their ids. *Ours. ARK has no key. Asked of Discord at sign-in, at every join and every DiscordRecheckMinutes; while Discord cannot be reached, its last answer stands, for DiscordOutageHours at most.* | yes |
 | `DiscordSignInDays` | 30 | Days a browser stays signed in with Discord before it is asked again. *Ours. ARK has no key.* | yes |
+| `DiscordAccessText` | none | What a player who may not join is told to do, under the list of what they need: such as which channel to read or whom to ask for the role. *Ours. ARK has no key. Plain text, 300 characters at most.* | yes |
+| `DiscordAccessUrl` | none | Where a player who may not join goes to get access: a channel's link from Discord (right-click the channel, Copy Link) or a web page. https only. *Ours. ARK has no key. The invite in DiscordUrl is shown beside it, for players not yet in the Discord server.* | yes |
 | `DiscordChannel` | none | The id of a channel in that Discord server. When set, a member may join only if they can see the channel, and must also hold one of DiscordRoles when those are set. The bot must be able to see the channel too. *Ours. ARK has no key. Worked out from the server's roles and the channel's overwrites, which are asked of Discord at most once a minute. The server's owner sees every channel.* | yes |
 | `DiscordRecheckMinutes` | 5 | Each survivor online who signed in with Discord is checked again once in this many minutes, the checks spread over that time. One who no longer passes is put out. 0 turns it off. *Ours. ARK has no key. Nobody is put out while Discord cannot answer.* | yes |
 | `DiscordOutageHours` | 24 | Hours that Discord's last answer letting an account in still stands while Discord cannot be reached. After that the account may not join until Discord answers again. *Ours. ARK has no key.* | yes |

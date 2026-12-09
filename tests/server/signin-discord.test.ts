@@ -46,7 +46,8 @@ test("a browser joins only once it has signed in, and its survivor is its Discor
   expect(h.host.signin.entry()).toEqual({ method: "discord" });
   expect(await joined(h, "Ada", key)).toEqual(["closed", REJECT_SIGNIN]);
   expect(await roster(h, key)).toEqual({ status: 403, names: [], signin: true });
-  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toEqual({ method: "discord", signed: false, ok: false, why: "", account: "" });
+  const needs = { guild: "Reef Club", invite: "", roles: [], channel: "", help: "", link: "", missing: "" };
+  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toEqual({ method: "discord", signed: false, ok: false, why: "", account: "", needs });
 
   const { body, cookie } = await signinPost(h.host, { action: "start", key: hexKey(key) });
   const ask = new URL(String(body.url));
@@ -275,6 +276,45 @@ test("a survivor made before the server asked for Discord is taken by the accoun
   expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
 });
 
+test("a refused account is told by name what it lacks, and where to get it", async () => {
+  const fake = new FakeDiscord();
+  const clock = { ms: 1_700_000_000_000 };
+  fake.channels.set(LOBBY, { name: "lobby", overwrites: [deny(fake.guildId), allow(SURVIVOR)] });
+  const h = discordWorld(fake, {
+    DiscordRoles: `${SURVIVOR}, ${HELPER}`,
+    DiscordChannel: LOBBY,
+    DiscordUrl: "https://discord.gg/reef",
+    DiscordAccessText: "Ask in #welcome for the Survivor role.",
+    DiscordAccessUrl: "https://discord.com/channels/2200000000000000002/5500000000000000009",
+  }, clock);
+  const key = testKey("ada-laptop");
+  // Each change waits out Discord's last answer, kept ten seconds.
+  const told = async (): Promise<unknown> => {
+    clock.ms += 11_000;
+    return (await signinPost(h.host, { action: "status", key: hexKey(key) })).body.needs;
+  };
+  const needs = { guild: "Reef Club", invite: "https://discord.gg/reef", roles: ["Survivor", "Helper"], channel: "lobby", help: "Ask in #welcome for the Survivor role.", link: "https://discord.com/channels/2200000000000000002/5500000000000000009" };
+  // Before signing in, a player sees what the world asks.
+  expect(await told()).toEqual({ ...needs, missing: "" });
+  await signInAs(h.host, fake, key, ADA);
+  expect(await told()).toEqual({ ...needs, missing: "member" });
+  fake.members.set(ADA, []);
+  fake.pending.add(ADA);
+  expect(await told()).toEqual({ ...needs, missing: "pending" });
+  fake.pending.delete(ADA);
+  expect(await told()).toEqual({ ...needs, missing: "role" });
+  fake.members.set(ADA, [HELPER]);
+  expect(await told()).toEqual({ ...needs, missing: "channel" });
+  // Let in, the page is told nothing more.
+  fake.members.set(ADA, [SURVIVOR]);
+  expect(await told()).toBeUndefined();
+  expect(await h.host.discord.report()).toContain(`discord: a player who may not join is told: ${needs.help} ${needs.link}`);
+  // A link that is not https is not given.
+  expect(h.host.setSetting("DiscordAccessUrl", "javascript:alert(1)")).toBe("");
+  await signInAs(h.host, fake, testKey("bo"), BEN, "Ben");
+  expect(((await signinPost(h.host, { action: "status", key: hexKey(testKey("bo")) })).body.needs as { link: string }).link).toBe("");
+});
+
 test("a survivor made in the creator is the account's though the sign-in ended there", async () => {
   const fake = new FakeDiscord();
   fake.members.set(ADA, []);
@@ -309,6 +349,8 @@ test("a server whose Discord settings are not whole lets nobody in, and says wha
     "discord: the bot Reef Gate is in Reef Club; asks for Survivor or 3300000000000000009, which is not a role there",
     `  ${SURVIVOR}  Survivor`,
     `  ${HELPER}  Helper`,
+    "discord: DiscordUrl is empty, so a player who is not in your Discord server is not shown how to join it",
+    "discord: DiscordAccessText and DiscordAccessUrl are empty, so a player who may not join is told what they need but not where to get it",
     lists,
   ]);
   expect(h.host.setSetting("DiscordGuild", "2200000000000000009")).toBe("");
@@ -517,6 +559,8 @@ test("the discord report warns of @everyone, names the channel, lists redirects 
     "discord: the bot Reef Gate is in Reef Club; asks for @everyone or Survivor",
     `  ${SURVIVOR}  Survivor`,
     `  ${HELPER}  Helper`,
+    "discord: DiscordUrl is empty, so a player who is not in your Discord server is not shown how to join it",
+    "discord: DiscordAccessText and DiscordAccessUrl are empty, so a player who may not join is told what they need but not where to get it",
     `discord: DiscordRoles lists ${fake.guildId}, which is @everyone: no member holds it as a role. Leave DiscordRoles empty to let every member in.`,
     "discord: the application's redirects must list <the address players open>/signin/discord/callback",
     `discord: a sign-in since the start used the redirect ${PAGE}/signin/discord/callback`,
