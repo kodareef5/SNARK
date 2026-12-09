@@ -13,7 +13,7 @@ You need this folder only to **make or remake sounds**, on a machine with an NVI
 
 - [Asking for a sound](#asking-for-a-sound): no GPU needed
 - [Setting up a machine](#setting-up-a-machine)
-- [Making sounds](#making-sounds): effects, spoken lines, music
+- [Making sounds](#making-sounds): effects, layers, spoken lines, music
 - [Briefs](#briefs): what a run is asked to make
 - [Listening](#listening)
 - [Shipping takes](#shipping-takes): from the asset folder to the `art` release
@@ -124,6 +124,27 @@ bun run sounds
   `bits`) under the asset's `sound/takes/<slot>/`, and writes `sounds.json` and `recipes.json`. Picks are added to
   the takes already accepted; `--replace` starts the picked slots afresh. Files under `takes/` that no take names
   are removed.
+
+### Synthesised and layered takes (`layer.ts`)
+
+```sh
+bun tools/sound/layer.ts assets/source/core/sfx/greatsword/sound/brief.json    # --only <slot>/<name> for one
+```
+
+`layer.ts` makes a candidate by summing parts. A part is a voice of the build's own synthesis (`tools/pack/foley.ts`:
+struck modes and a burst of noise) or a span of another candidate. The asset's `sound/layers.json` holds the voices
+and, for each slot, its named layers; the head of `layer.ts` gives the fields.
+
+- The candidate is `foley-<name>.wav` when every part is a voice and `layer-<name>.wav` when a model's span is in
+  it. Its recipe keeps each voice's numbers and each span's own recipe. `accept.py` takes it like any candidate; give
+  its picks bounds.
+- Use it where the models fail: a chime that must start from silence, a hum that must loop, a body under a thin take.
+- Place a voice 50 ms into the mix (`"at": 0.05`) and start the pick a few milliseconds before it, so the build's
+  fade lands on silence.
+- `remake.py` sums a layered take again from the candidates in `.work`. Run `generate.py` on the brief first: it
+  brings back a model's part.
+- Do not name a voice in `sounds.json` beside archived takes. The build takes the tracked voice file as proof that
+  the takes are installed, and fails in a clone with no art.
 
 ### Spoken lines (MOSS-VoiceGenerator)
 
@@ -284,6 +305,23 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
   bounds: the loudest whoosh was a thump with no air.
 - MOSS on a Mac (MLX, 4-bit DiT) takes 3.5 to 4 minutes a take, more while the machine builds. The Mac's requirements
   also install and run on Python 3.14.
+- Stable Audio's chimes sit too high for a small speaker: a spoon on a glass and a run of tiny bells had 94% and more
+  of their energy over 5 kHz, with their onsets cut. MOSS asked for a rising chime gave one pure tone 2 to 4 s long.
+  Synthesise a chime (`layer.ts`): struck modes at 1.7 to 3.5 kHz start from silence, and a rise is a run of notes
+  45 ms apart.
+- A synthesised hum that loops: give every partial a whole number of turns and a quarter in the loop's length.
+  `cut.py`'s equal-power crossfade then holds each at its level; a whole number of turns swells 3 dB at the join.
+- "Deep" in a prompt for a hit put 68 to 77% of the take under 120 Hz, which a laptop does not give. "A hard heavy
+  crunch ... with a solid thud" put 22 to 24% there. Stable Audio asked for an electric arc or a transformer gave
+  hiss with no hum.
+- Sum two takes where one has what the other lacks. Noise on noise is one sound (a hiss over a rush). Two hits need
+  their peaks within a millisecond. A growl under a grunt needs to fade in and out with it.
+- MOSS gave a bear's grunts short (0.4 s) for "eight separate very short grunts ... a third of a second long". The
+  same words gave a lion's growls of 2 to 4 s, and a boar's and a crocodile's ran 2 to 3.5 s.
+- A line on a mel sheet may be a band: the greatsword's heavy whoosh has one 60 Hz wide at 280 Hz. Look in 5 Hz bins
+  before calling it a tone.
+- Measure a hit's bands with the file padded a window each side. Unpadded, the window loses a hit at the file's start
+  and the low tail counts for too much: one ground hit read 45% under 120 Hz, and 24% padded.
 
 ## Rules
 
