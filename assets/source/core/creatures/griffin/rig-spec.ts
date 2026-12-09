@@ -29,15 +29,15 @@ export const rigSpec = {
     fly_fast: { stride: 13, stated: "It flies, with no ground under it; played alone at ARK's flying sprint, 15 m/s." },
   },
   // Limp once it lies, so the fall is the clip's and the ragdoll only settles it. The wings are bodies, so they splay
-  // where the ground lets them; the tail's middle carries its end. Each limit is a little past what the clips bend that
-  // joint, but the skull's twist: preening turns the head 155 degrees.
+  // where the ground lets them; the tail's middle carries its end. Each limit is well past what the death clip bends
+  // that joint as it lies: a joint that goes limp at its limit is pushed back from it, and the body jumps.
   ragdoll: { limp: 44, bodies: [
-    { bone: "pelvis", mass: 0.34 }, { bone: "chest", mass: 0.26, swing: 30, twist: 20 },
-    { bone: "skull", mass: 0.06, swing: 95, twist: 60 }, { bone: "tail_3", mass: 0.02, swing: 60, twist: 25 },
+    { bone: "pelvis", mass: 0.34 }, { bone: "chest", mass: 0.26, swing: 40, twist: 30 },
+    { bone: "skull", mass: 0.06, swing: 110, twist: 120 }, { bone: "tail_3", mass: 0.02, swing: 75, twist: 40 },
     ...(["l", "r"] as const).flatMap((side) => [
-      { bone: `wing_2_spar_${side}`, mass: 0.05, swing: 115, twist: 75 },
-      { bone: `fore_radius_${side}`, mass: 0.04, swing: 105, twist: 50 },
-      { bone: `hind_tibia_${side}`, mass: 0.05, swing: 80, twist: 35 },
+      { bone: `wing_2_spar_${side}`, mass: 0.05, swing: 150, twist: 100 },
+      { bone: `fore_radius_${side}`, mass: 0.04, swing: 130, twist: 70 },
+      { bone: `hind_tibia_${side}`, mass: 0.05, swing: 100, twist: 50 },
     ]),
   ],
   contacts: ["loin", "withers", "neck_1", "neck_3", "jaw", "tail_1", "tail_5", "tail_7", "tail_9",

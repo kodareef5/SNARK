@@ -407,9 +407,10 @@ def meet_idle(name, ease_in, ease_out):
 
 # Standing clips. STAND is the idle's first frame, and MARKS where its feet are.
 
-def stand(f=0.0, breathe=True):
-    """The idle as it would be `f` ticks in, so a clip made over it breathes with it. Its feet are on their marks."""
-    start(source("idle", f % 120) if breathe else STAND)
+def stand():
+    """The idle's first frame, its feet held on their marks. Every clip made over it starts and ends there, as the kit's
+    own strikes do: the game fades a clip from the idle and back wherever the idle's sway then is."""
+    start(STAND)
     feet.plant(MARKS)
 
 
@@ -425,8 +426,10 @@ def wings(pose, weight, sides=("_l", "_r")):
 
 def mantle(amount):
     """Opens the wings up over the back by the kit's own mantling, 0 folded to 1 spread."""
+    # The kit's mantling starts with its hidden leading feathers a metre from where the idle keeps them, so the first
+    # third of the opening eases over to its pose.
     if amount > 0:
-        wings(source("idle_mantle", 25 + 22 * min(1.0, amount)), smooth(amount / 0.08))
+        wings(source("idle_mantle", 25 + 22 * min(1.0, amount)), smooth(amount / 0.3))
 
 
 def tail_wave(f, period, amount, lag=0.9, lift=0.0):
@@ -453,7 +456,7 @@ def crouch(depth, back=0.0):
 
 
 def startled(f):
-    stand(f)
+    stand()
     # The start: in four ticks, with an overshoot. Then held a third of a second, and eased out.
     a = spring(f, 9, 0.32) * (1 - smooth((f - 13) / 20))
     crouch(0.16 * a, 0.14 * a)
@@ -461,12 +464,15 @@ def startled(f):
     dip("chest", -6.0 * a)
     # The head goes up and back first and looks to its left a few ticks later.
     head(-20 * a, 16 * spring(f - 2, 10, 0.3) * (1 - smooth((f - 15) / 18)), jaw=10 * pulse(f, 0, 4, 14))
-    mantle(0.42 * spring(f - 1, 11, 0.3) * (1 - smooth((f - 11) / 16)))
-    tail_knock(f, 16, 10)
+    # The wings follow the head's start: they come half open over a third of a second, as fast as the kit opens them.
+    mantle(0.4 * spring(f - 1, 26, 0.16) * (1 - smooth((f - 16) / 16)))
+    # The tail's swing is eased out over the last third of a second, so the clip ends on the standing pose.
+    still = 1 - smooth((f - 22) / 11)
+    tail_knock(f, 16 * still, 10 * still)
 
 
 def call(f):
-    stand(f)
+    stand()
     # Draws back and down, then throws the head up and forward and screams, then settles.
     draw = pulse(f, 0, 9, 16)
     out = smooth((f - 9) / 7) * (1 - smooth((f - 40) / 13))
@@ -477,7 +483,7 @@ def call(f):
     head(10 * draw - 24 * out + 1.5 * shake, 2.0 * shake, jaw=3 * draw + 30 * smooth((f - 10) / 5) * (1 - smooth((f - 37) / 7)))
     # The skull tips back at the top of the scream.
     dip("skull", -10 * out)
-    mantle(0.75 * smooth((f - 8) / 12) * (1 - smooth((f - 38) / 15)))
+    mantle(0.75 * smooth((f - 5) / 22) * (1 - smooth((f - 33) / 20)))
     tail_wave(f, 14, 10 * out, lift=-1.5 * out)
 
 
@@ -485,8 +491,8 @@ TURN_STEPS = (("fore_palm_l", 1, 13), ("hind_paw_r", 8, 20), ("fore_palm_r", 17,
 
 
 def turn_in_place(f):
-    # The idle's first frame throughout, so the clip ends where it starts and a turn can follow a turn.
-    stand(breathe=False)
+    # It ends where it starts, so a turn can follow a turn.
+    stand()
     t = f / 36
     lead = math.sin(math.pi * t) ** 2
     # The head leads into the turn and the chest follows it; the hips trail.
@@ -630,7 +636,7 @@ def torpor_out(f):
     a = 1 - smooth((f - 10) / 52)
     lie(a)
     dip("neck_1", -16 * pulse(f, 2, 22, 60))
-    mantle(0.3 * pulse(f, 58, 66, 80))
+    mantle(0.3 * pulse(f, 56, 67, 80))
     dip("chest", 1.5 * kick(f - 62, 7, 0.25))
     tail_knock(f - 56, 6, 5)
 

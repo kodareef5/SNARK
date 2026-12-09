@@ -5,8 +5,8 @@ import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 // stats, speeds, attacks and drops, and Module:TamingTable/creatures for its taming. Metres and seconds. A number with no
 // source there says it was chosen. Its rig and measures are assets/source/core/creatures/griffin/ref/DESIGN.md.
 //
-// This is its first stage: a ground creature an admin spawns. It has no wild spawn, no saddle and no egg. Riding it
-// bareback, its flight and its other attacks come in later stages (planning/workstreams/griffin.md).
+// This is its first stage: a ground creature an admin spawns and a tribe rides bareback. It has no wild spawn, no
+// saddle and no egg. Its flight and its other attacks come in later stages (planning/workstreams/griffin.md).
 
 /** Metres a second on the ground: ARK's walk of 300 units, and its sprint of 750. */
 export const GRIFFIN_WALK = 3;
@@ -36,6 +36,13 @@ export const GRIFFIN: readonly Def[] = [
     // out on tick 11: its tip is then 2.0 m ahead of its hips' rest and 2.0 m up, 1.75 m from its eye.
     fists: 27, bite: { harvest: "carrion", reach: 1.8, ticks: 23, lands: 11, stamina: 5 },
     playable: true,
+    // Ridden with no saddle, by seats of its own (planning/workstreams/bareback.md): the rider on the neck's ruff ahead of
+    // the wings, hands in the ruff and feet against the shoulders, and one passenger in the hollow between the wing
+    // roots. Each anchor is its socket on the standing animal; a rider gets on and off at the entry.
+    seats: [
+      { id: "rider", driver: true, socket: "seat", anchor: [0, 2.93, 0.16], entry: [1.85, 0, 0.16], rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] } },
+      { id: "passenger", socket: "seat_2", anchor: [0, 2.3, -0.78], entry: [-1.85, 0, -0.78] },
+    ],
     // Aggressive. Chosen: how far it sees.
     temper: "hunts", sight: 30, takes: { bullet: 0.7 },
     // Its head takes half again. Chosen: its wings take half.
