@@ -5,7 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { actorOf, refused, type AdminGate } from "../../server/admin/gate.ts";
+import { actorOf, refused, signIn, type AdminGate } from "../../server/admin/gate.ts";
 import { TickMeter } from "../../server/admin/meter.ts";
 import { AdminPages } from "../../server/admin/routes.ts";
 import { gaugesOf } from "../../server/admin/stats.ts";
@@ -164,6 +164,30 @@ test("an open development page acts with cheats only", async () => {
   }
   // A request the gate never passed is the nameless page, which manages nothing either.
   expect(actorOf(asked("/admin/")).name).toBe("(admin page)");
+});
+
+test("a development page signs in above staff with the server's password", () => {
+  const g = { ...gate(MAP, CLUSTER), dev: true };
+  const rankOf = (req: Request): number => (status(g, req) === 200 ? actorOf(req).rank : -1);
+  expect([rankOf(asked("/admin/")), rankOf(asked("/admin/", "ada", CLUSTER)), rankOf(asked("/admin/", "ada", MAP))]).toEqual([RANK_STAFF, RANK_CLUSTER, RANK_MAP]);
+  // A wrong password opens the open page and counts as a wrong guess.
+  expect(rankOf(asked("/admin/", "ada", "plum"))).toBe(RANK_STAFF);
+  expect(g.guesses.wait("1.2.3.4", 0)).toBe(0);
+  for (let i = 0; i < 3; i++) rankOf(asked("/admin/", "ada", "plum"));
+  expect(g.guesses.wait("1.2.3.4", 0)).toBeGreaterThan(0);
+  // While the machine waits, even the right password opens only the open page.
+  expect(rankOf(asked("/admin/", "ada", CLUSTER))).toBe(RANK_STAFF);
+});
+
+test("/admin/signin asks until a password passes, then goes to the admin pages", () => {
+  const dev = { ...gate(MAP, CLUSTER), dev: true };
+  expect(signIn(asked("/admin/signin"), "5.6.7.8", dev).status).toBe(401);
+  expect(signIn(asked("/admin/signin", "ada", "plum"), "5.6.7.8", dev).status).toBe(401);
+  const ok = signIn(asked("/admin/signin", "ada", CLUSTER), "5.6.7.8", dev);
+  expect([ok.status, ok.headers.get("location")]).toEqual([303, "./"]);
+  // A development server with no password has nothing to sign in with.
+  expect(signIn(asked("/admin/signin"), "5.6.7.8", { ...gate(null, null), dev: true }).status).toBe(303);
+  expect(signIn(asked("/admin/signin"), "5.6.7.8", gate(MAP, null)).status).toBe(401);
 });
 
 test("a page's sign-in is logged once, not with every request", async () => {
