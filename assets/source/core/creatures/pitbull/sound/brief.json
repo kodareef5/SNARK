@@ -1,0 +1,401 @@
+{
+  "asset": "core/creatures/pitbull",
+  "review": "../ref/sound",
+  "about": "A muscular medium-sized pit bull dog, 34 kg: a stray in Miami's gardens and ruins that bonds with one survivor, barks at threats, bites, fetches help and carries gear. A pup is the same dog, smaller and higher.",
+  "notes": "W1 (2026-12-09): its first brief. The three barks (roar) came with the dog and have no recipe; the roar slot has no prompts so accept.py keeps them. Its idle is heard by the sniff clip's sound; it has no call clip, so no call. Startled also plays when the dog is petted or befriended (server/pitbull-bond.ts), so it is a short alert whine, not a yelp. Chase is panting while it runs. Growl is heard only from a hunter, and the dog flees by temper: its growl waits for a rule that uses it. Steps: step on soft ground, step/stone on pavement and stone; other grounds fall to step.",
+  "slots": {
+    "roar": {
+      "kind": "voice",
+      "range": 35,
+      "level": -19,
+      "vary": 0.5,
+      "want": "barks at a threat (kept as they are)",
+      "keep": 3,
+      "prompts": []
+    },
+    "startled": {
+      "kind": "voice",
+      "range": 25,
+      "level": -20,
+      "vary": 0.6,
+      "want": "a short alert whine and huff; also heard when petted, so no pain",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10000",
+          "models": [
+            "moss"
+          ],
+          "seed": 10000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog pricks up its ears: a quick high whine and a soft huff through its nose, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10010",
+          "models": [
+            "moss"
+          ],
+          "seed": 10010,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog reacts eagerly: a short excited whimper and a snuffle, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 35,
+      "level": -18,
+      "vary": 0.6,
+      "want": "a short sharp yelp of pain",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10020",
+          "models": [
+            "moss"
+          ],
+          "seed": 10020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog is struck and yelps in pain: one short sharp yelp, five separate yelps with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10030",
+          "models": [
+            "moss"
+          ],
+          "seed": 10030,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog is hurt: a high pained yip cut off quickly, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.4,
+      "want": "dying: a weak yelp fading into a whimper",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10040",
+          "models": [
+            "moss"
+          ],
+          "seed": 10040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog is dying: a weak yelp that fades into a long thin whimper and a last breath, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10050",
+          "models": [
+            "moss"
+          ],
+          "seed": 10050,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog lies dying: a soft broken whine that trails off into silence, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "attack": {
+      "kind": "voice",
+      "range": 20,
+      "level": -18,
+      "vary": 0.5,
+      "want": "a snarl and a hard snap of the jaws",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10060",
+          "models": [
+            "moss"
+          ],
+          "seed": 10060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog lunges and bites: a quick snarl and a hard snap of its jaws, five separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10070",
+          "models": [
+            "moss"
+          ],
+          "seed": 10070,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog snaps at an attacker: a sharp clack of teeth with a short vicious snarl, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a warning growl, aggressive and near",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10080",
+          "models": [
+            "moss"
+          ],
+          "seed": 10080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog growls low at a stranger: a steady rumbling snarl through bared teeth, three separate growls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10090",
+          "models": [
+            "moss"
+          ],
+          "seed": 10090,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog gives a warning growl: a low throaty rumble that rises into a short snarl, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 25,
+      "level": -22,
+      "vary": 0.6,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10100",
+          "models": [
+            "moss"
+          ],
+          "seed": 10100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog goes limp and slumps down: a slurred, slowing whimpering groan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10110",
+          "models": [
+            "moss"
+          ],
+          "seed": 10110,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog is falling unconscious: one long drowsy whine that drags, drops in pitch and dies away into a soft breath, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 25,
+      "level": -22,
+      "vary": 0.6,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10120",
+          "models": [
+            "moss"
+          ],
+          "seed": 10120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog wakes up groggy: a confused snort, then it shakes its head so its ears flap, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10130",
+          "models": [
+            "moss"
+          ],
+          "seed": 10130,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog comes round dazed: a sneezing snort and a short questioning whine, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "eat": {
+      "kind": "impact",
+      "range": 12,
+      "level": -26,
+      "vary": 0.6,
+      "want": "chewing meat: wet chomps, a crunch, a gulp",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10140",
+          "models": [
+            "moss"
+          ],
+          "seed": 10140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A medium-sized dog eats a chunk of raw meat: wet chewing, a crunch of gristle and a gulp, three separate mouthfuls with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10150",
+          "models": [
+            "moss"
+          ],
+          "seed": 10150,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A dog wolfs down food from the ground: quick wet chomps and a swallow, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 25,
+      "level": -22,
+      "vary": 0.6,
+      "want": "panting while it runs",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10160",
+          "models": [
+            "moss"
+          ],
+          "seed": 10160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A muscular medium-sized dog runs hard: quick heavy panting breaths, four separate short bursts of panting with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10170",
+          "models": [
+            "moss"
+          ],
+          "seed": 10170,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky pit bull dog on the run: fast open-mouthed pants and one short huff, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "sniff": {
+      "kind": "voice",
+      "range": 10,
+      "level": -28,
+      "vary": 0.6,
+      "want": "its idle: a run of short sniffs at the ground",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10180",
+          "models": [
+            "moss"
+          ],
+          "seed": 10180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A medium-sized dog sniffs the ground: a quick run of short sharp sniffs through its nose and a snort, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10190",
+          "models": [
+            "moss"
+          ],
+          "seed": 10190,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A dog snuffles at a scent: rapid nose sniffing and a soft snuffle, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "step": {
+      "kind": "step",
+      "range": 15,
+      "level": -30,
+      "vary": 0.8,
+      "want": "single soft paw falls of a 34 kg dog on earth or grass",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10200",
+          "models": [
+            "moss"
+          ],
+          "seed": 10200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Footsteps of a medium-sized dog trotting on packed earth: light soft padded paw falls, well spaced, each step distinct. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10210",
+          "models": [
+            "moss"
+          ],
+          "seed": 10210,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky dog walks slowly across a dirt yard: soft paw pads thudding lightly, each step distinct, with pauses. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "step/stone": {
+      "kind": "step",
+      "range": 15,
+      "level": -30,
+      "vary": 0.8,
+      "want": "single paw falls of a 34 kg dog on pavement: pads and clicking claws",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10220",
+          "models": [
+            "moss"
+          ],
+          "seed": 10220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Footsteps of a medium-sized dog trotting on concrete pavement: light clicking claws and soft paw pads, well spaced, each step distinct. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10230",
+          "models": [
+            "moss"
+          ],
+          "seed": 10230,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A stocky dog walks slowly across a stone floor: the tick of its claws with each step, separate and distinct. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
   "asset": "core/creatures/dodo",
   "review": "../ref/sound",
   "about": "A slow, dim, flightless bird about knee height on a person, pear-shaped, with a huge hooked beak. It waddles about beaches and grassland, mumbling and chirping as it strolls; when hit it squawks, throws its head up, flings its wings out and runs. Heard before it is seen.",
-  "notes": "A MOSS run always denoises 30 s and costs about 5 minutes here whatever length is asked, so its prompts ask for several calls or steps per file. Stable Audio takes about a second, so it gets more prompts and seeds. Stable prompts with 'animal vocalisation' gave broadband noise, and Stable lengths of 1.2, 1.5 and 2.5 s gave full-scale noise or hiss through the MLX path while 1, 2, 3 and 6 s were clean: keep Stable to whole seconds.",
+  "notes": "A MOSS run always denoises 30 s and costs about 5 minutes here whatever length is asked, so its prompts ask for several calls or steps per file. Stable Audio takes about a second, so it gets more prompts and seeds. Stable prompts with 'animal vocalisation' gave broadband noise, and Stable lengths of 1.2, 1.5 and 2.5 s gave full-scale noise or hiss through the MLX path while 1, 2, 3 and 6 s were clean: keep Stable to whole seconds. W1 (2026-12-09): torpor_in and torpor_out of its own; until now every species played hurt@0.8 and call@0.85 for them. Chase and growl added: chase answers the request row core:dodo/sound/chase. Growl is heard only from a hunter (temper hunts) walking near; this one waits for a temper or rule that uses it. Its cues.json names hurt for down, which overrides torpor_in in the game: switch down to torpor_in once its takes are accepted (the build refuses a sheet name sounds.json lacks).",
   "slots": {
     "call": {
       "kind": "voice",
@@ -605,6 +605,145 @@
           "takes": 3,
           "seconds": 6,
           "text": "TrackType: SFX, foley, footsteps of a large flightless bird on flat stone: three-toed clawed feet, a soft padded pat and a light scrape of claws each step, slow and well spaced. Close-miked, dry."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 45,
+      "level": -18,
+      "vary": 1.0,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9100",
+          "models": [
+            "moss"
+          ],
+          "seed": 9100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big plump flightless bird the size of a turkey grows drowsy and slumps over: a slurred, slowing, throaty coo that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9110",
+          "models": [
+            "moss"
+          ],
+          "seed": 9110,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A goose-sized bird is falling asleep on its feet: one long, low, sleepy burbling honk that drags, drops in pitch and dies away, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 45,
+      "level": -22,
+      "vary": 1.0,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9120",
+          "models": [
+            "moss"
+          ],
+          "seed": 9120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big plump flightless bird wakes up groggy: a confused snorting cluck and a quick ruffle of its feathers, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9130",
+          "models": [
+            "moss"
+          ],
+          "seed": 9130,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A turkey-sized bird jerks awake: one short, surprised, questioning honk, then a soft throaty cluck, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 45,
+      "level": -18,
+      "vary": 1.0,
+      "want": "a running dodo's flustered call, 0.3 to 0.8 s (request row core:dodo/sound/chase)",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-9140",
+          "models": [
+            "moss"
+          ],
+          "seed": 9140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big plump flightless bird the size of a turkey waddles away fast, flustered: six separate very short honking squawks, each about half a second long, with a second of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9150",
+          "models": [
+            "moss"
+          ],
+          "seed": 9150,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A fat goose-sized bird hurries off in a fluster: short breathless clucking honks, quick and nervous, five separate calls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9160",
+          "models": [
+            "moss"
+          ],
+          "seed": 9160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large hen-like bird runs from danger: one quick shrill cackle at a time, five separate cackles with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 1.0,
+      "want": "a low hissing warning grumble",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9170",
+          "models": [
+            "moss"
+          ],
+          "seed": 9170,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A big plump pigeon-like bird grumbles a low warning: a guttural, throaty, hissing coo, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9180",
+          "models": [
+            "moss"
+          ],
+          "seed": 9180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A goose-sized flightless bird hisses at an intruder: a short low hiss with a rattling cluck in its throat, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
         }
       ]
     }
