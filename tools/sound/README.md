@@ -43,7 +43,7 @@ Whoever makes the sound answers the row on a branch of their own (below), and de
 | | Linux (CUDA) | Mac (MLX) |
 | --- | --- | --- |
 | GPU | NVIDIA, 8 GB or more (made on an RTX 4070 Laptop with 8 GB) | Apple Silicon (made on one with 24 GB) |
-| Memory | 32 GB or more: a MOSS run starts once 10 GB is free, a voice run once 14 GB is | — |
+| Memory | 32 GB or more: a MOSS run starts once 10 GB is free, a voice run once 14 GB is, VoxCPM2 once 12 GB is | — |
 | Python | 3.12; [uv](https://docs.astral.sh/uv/) if present, else `python3.12 -m venv` | 3.12 |
 | Disk | about 15 GB of venvs and 35 GB of weights (the Hugging Face cache) | about 10 GB of weights |
 | Also | `flock`, `ffmpeg` (music export); Bun and GitHub CLI (`gh`) to install the shipped takes and listen | `ffmpeg`, Bun, `gh` |
@@ -60,6 +60,14 @@ On Linux this makes two venvs, because their pins conflict:
   measuring and picking scripts.
 - `tools/sound/.venv-stable` from `requirements-stable.txt`: Stable Audio 3 for music, and MOSS-VoiceGenerator, whose
   code needs transformers 5 (torch 2.7.1).
+
+VoxCPM2 and Qwen3-TTS (its VoiceDesign and Base models share one) each want a venv of their own, made by hand for
+now (`setup.sh` does not make them):
+
+```sh
+uv venv -p 3.12 tools/sound/.venv-voxcpm  && uv pip install -p tools/sound/.venv-voxcpm/bin/python voxcpm==2.0.3 soundfile
+uv venv -p 3.12 tools/sound/.venv-qwentts && uv pip install -p tools/sound/.venv-qwentts/bin/python qwen-tts==0.1.1 soundfile
+```
 
 It then fetches the pinned MOSS-TTS and Stable Audio 3 source into `tools/sound/.work/src/` (MOSS-TTS is checked
 against its SHA-256) and the MOSS-SoundEffect v2.0 weights at their pinned revision. Running it again changes nothing
@@ -96,8 +104,8 @@ runs. A Mac runs without the lock, a few takes at a time.
 Every command runs from the root of the clone. A run is **make, measure, pick, accept**: candidates go to
 `tools/sound/.work/<asset>/` and are never committed. Only what `accept.py` writes into the asset folder is kept.
 
-On Linux, `generate.py` needs `--model moss` (effects) or `--model voice` (spoken lines). Stable Audio's effects model
-runs only on a Mac; Stable Audio's music model runs on CUDA through `music.py`.
+On Linux, `generate.py` needs `--model moss` or `stable` (effects) or `--model voice`, `voxcpm`, `qwentts` or
+`qwenclone` (spoken lines). Stable Audio's music model runs on CUDA through `music.py`.
 
 ### Effects (MOSS-SoundEffect)
 
@@ -164,6 +172,15 @@ its words match the line, and where the line is, because the model often opens w
 `pick.py` then cuts to that span, and in a slot marked `"words": true` drops a take that did not say its line.
 Without `--cuda` Whisper runs on the CPU (about 15 s a take) and needs no lock.
 
+`--model voxcpm` (VoxCPM2) and `--model qwentts` (Qwen3-TTS VoiceDesign) design a voice from the same `instruction`.
+`transcribe.py` and `pick.py` then take `--prefix voxcpm-pt` or `qwentts-pt`.
+
+A voice designed afresh for every line drifts from line to line, even on one seed. Where one person must speak many
+lines (a radio DJ, an announcer), design the first line, pick its best take, cut it to its words, and clone it: a
+prompt's `reference` names that take by its path in the asset's work folder, and `reference_text` gives its words.
+With a reference, `--model voxcpm` clones instead of designing, and `--model qwenclone` (Qwen3-TTS Base) only clones.
+`reference_<model>` and `reference_text_<model>` give one model its own.
+
 ### Music (Stable Audio 3 Medium)
 
 ```sh
@@ -201,6 +218,7 @@ Each asset that has sounds has `sound/brief.json` beside its `sounds.json`. The 
 | `id`, `text`, `seconds`, `seed`, `takes` | prompt | its name, the text, the length, the first seed, how many takes |
 | `models` | prompt | which models run it (default all) |
 | `instruction` | prompt | the voice to design (voice model) |
+| `reference`, `reference_text` | prompt | a take in the work folder to clone and its words (`voxcpm`, `qwenclone`) |
 | `takes_<m>`, `text_<m>`, `seconds_<m>`, `settings.<m>` | prompt | one model's own count, text, length or settings; a torch run reads `<model>-pt` |
 
 ## Listening
@@ -266,6 +284,9 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
 | MOSS-VoiceGenerator, with MOSS-Audio-Tokenizer | spoken lines from a described voice | CUDA | `.venv-stable` | about 1.5 s a line; 4.3 GB sampling, 7.3 GB decoding | Apache-2.0 |
 | Stable Audio 3 Medium | music | CUDA | `.venv-stable` | about 5 s for two minutes | Stability AI Community: free under US$1M annual revenue, registration for commercial use, outputs ours |
 | Stable Audio 3 Small SFX | effects, foley, steps | Mac (MLX) only | `.venv` | about 1 s a take | Stability AI Community |
+| VoxCPM2 | spoken lines from a described voice, or cloned from a take | CUDA | `.venv-voxcpm` | about 2.8 s a line (0.9 of its length); 60 s to load the first time (it compiles), 16 to 28 s after; GPU peak 6.0 GB; 11.8 GB of memory | Apache-2.0 |
+| Qwen3-TTS 12Hz 1.7B VoiceDesign | spoken lines from a described voice | CUDA | `.venv-qwentts` | about 1.4 s a line (0.7 of its length); 3 s to load; GPU peak 4.5 GB | Apache-2.0 |
+| Qwen3-TTS 12Hz 1.7B Base | spoken lines cloned from a take | CUDA | `.venv-qwentts` | about 2.9 s a radio line (0.7 of its length); GPU peak 4.7 GB | Apache-2.0 |
 | Whisper large-v3-turbo | checks what a spoken take says | CPU or CUDA | `.venv` | 15 s a take on the CPU | MIT |
 
 ## What has been learned
@@ -282,6 +303,9 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
   memory), and do not use upstream's CPU offload (it holds 17 GB of system memory and pushes other jobs into swap).
 - The voice model often opens with a short mumble and a second of silence, or adds a word after the line; the cut
   from `heard.json` removes them.
+- Eight radio lines designed one by one from one description and one seed sounded like several people (speaker
+  cosine 0.14 to 0.51 between lines); the same lines cloned from one take held (0.58 to 0.73). Words matched as well
+  either way. None of the three voice models gave a scream: most came out a short "Ah!".
 - Music layers keep their track's bars but beats line up only loosely (onset correlation 0.0 to 0.13), so a change of
   layer can sound like a cross into a related passage. A lower `noise` keeps layers closer, at some cost in
   intensity.
@@ -328,6 +352,7 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
 - Every accepted take keeps its full recipe, and a script here makes it again.
 - Candidates stay in `.work/`; only accepted takes leave it.
 - No outside encoder in `bun run build`. The models and ffmpeg are for making art only.
-- No personal details in any prompt, and no game's audio as an input or reference.
+- No personal details in any prompt, and no game's audio as an input or reference. A voice is cloned only from a
+  take a model designed, never from a recording of a person.
 - One heavy job on the GPU at a time, under the render lock; no process holds a model between jobs.
 - Nothing merges until the owner has listened.

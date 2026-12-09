@@ -29,7 +29,8 @@ MAC = sys.platform == "darwin"
 # The Mac runs one job at a time without a lock now; Linux shares its GPU with other jobs and keeps the render lock.
 LOCK = [] if MAC else ["flock", "-w", "7200", "/tmp/snark-render.lock"]
 TIME = ["/usr/bin/time", "-l" if MAC else "-v"]
-CHUNK = {("stable", "mlx"): 40, ("moss", "mlx"): 4, ("moss", "torch"): 32, ("voice", "torch"): 120, ("stable", "torch"): 200}
+CHUNK = {("stable", "mlx"): 40, ("moss", "mlx"): 4, ("moss", "torch"): 32, ("voice", "torch"): 120, ("stable", "torch"): 200,
+         ("voxcpm", "torch"): 60, ("qwentts", "torch"): 60, ("qwenclone", "torch"): 60}
 
 
 def load_brief(path):
@@ -76,6 +77,8 @@ def jobs_for(brief, slots=None, model_filter=None, prompt_ids=None, back="mlx"):
                         raise SystemExit(f"seed {seed} used twice for {slot}/{model}")
                     seen.add(key)
                     text = p.get("text_" + model, p["text"])
+                    # A voice to clone: a take already made in this asset's work folder, and the words it says.
+                    ref = p.get("reference_" + model, p.get("reference"))
                     jobs.append({
                         "slot": slot,
                         "model": model,
@@ -84,6 +87,8 @@ def jobs_for(brief, slots=None, model_filter=None, prompt_ids=None, back="mlx"):
                         "prompt": text,
                         "negative": p.get("negative_" + model, p.get("negative", "")),
                         **({"instruction": p["instruction"]} if "instruction" in p else {}),
+                        **({"reference": str(work_dir(brief) / ref),
+                            "reference_text": p.get("reference_text_" + model, p["reference_text"])} if ref else {}),
                         "seconds": p.get("seconds_" + model, p["seconds"]),
                         "seed": seed,
                         "settings": settings,
@@ -471,8 +476,22 @@ def worker(jobfile):
         import stable_pt
         return stable_pt.run_stable_torch(jobs)
 
+    def run_voxcpm_torch(jobs):
+        import voice2
+        return voice2.run_voxcpm_torch(jobs)
+
+    def run_qwentts_torch(jobs):
+        import voice2
+        return voice2.run_qwentts_torch(jobs)
+
+    def run_qwenclone_torch(jobs):
+        import voice2
+        return voice2.run_qwenclone_torch(jobs)
+
     by = {("stable", "mlx"): run_stable, ("moss", "mlx"): run_moss, ("moss", "torch"): run_moss_torch,
-          ("voice", "torch"): run_voice_torch, ("stable", "torch"): run_stable_torch}
+          ("voice", "torch"): run_voice_torch, ("stable", "torch"): run_stable_torch,
+          ("voxcpm", "torch"): run_voxcpm_torch, ("qwentts", "torch"): run_qwentts_torch,
+          ("qwenclone", "torch"): run_qwenclone_torch}
     stages = by[(jobs[0]["model"], jobs[0].get("backend", "mlx"))](jobs)
     if stages:
         Path(jobfile).with_suffix(".stages").write_text(json.dumps(stages))
@@ -532,8 +551,9 @@ def main():
     if a.worker:
         return worker(a.worker)
     back = models.backend()
-    if back == "torch" and a.model not in ("moss", "voice", "stable"):
-        raise SystemExit("on the torch backend pass --model moss, voice or stable")
+    torch_models = [m for m, b in CHUNK if b == "torch"]
+    if back == "torch" and a.model not in torch_models:
+        raise SystemExit(f"on the torch backend pass --model {', '.join(torch_models)}")
     jobs = [j for b in a.brief for j in jobs_for(load_brief(b), a.slot, a.model, a.prompt, back)]
     if not a.force:
         jobs = [j for j in jobs if not Path(j["out"]).exists()]

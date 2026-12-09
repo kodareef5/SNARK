@@ -135,6 +135,74 @@ MODELS = {
             "memory_gb": 14,
         },
     },
+    "voxcpm": {
+        "name": "VoxCPM2",
+        "repo": "openbmb/VoxCPM2",
+        "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+        "licence": {
+            "name": "Apache License 2.0",
+            "link": "https://huggingface.co/openbmb/VoxCPM2",
+            "terms": "commercial use, modification and distribution allowed; keep the licence and notices when redistributing the model; no trademark rights; no warranty. Outputs carry no licence condition. Voices are designed from text: no reference recording of anyone.",
+        },
+        "rate": 48000,
+        "torch": {
+            "name": "VoxCPM2 (PyTorch on CUDA)",
+            "repo": "openbmb/VoxCPM2",
+            "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+            "python": ".venv-voxcpm/bin/python",
+            "files": None,
+            "code": {"repo": "github.com/OpenBMB/VoxCPM", "package": "voxcpm 2.0.3", "licence": "Apache-2.0"},
+            # The model card's voice-design call: the description in parentheses before the line.
+            "defaults": {"cfg_value": 2.0, "inference_timesteps": 10},
+            "memory_gb": 12,
+        },
+    },
+    "qwentts": {
+        "name": "Qwen3-TTS 12Hz 1.7B VoiceDesign",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+        "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3",
+        "licence": {
+            "name": "Apache License 2.0",
+            "link": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+            "terms": "commercial use, modification and distribution allowed; keep the licence and notices when redistributing the model; no trademark rights; no warranty. Outputs carry no licence condition. Voices are designed from text: no reference recording of anyone.",
+        },
+        "rate": 24000,
+        "torch": {
+            "name": "Qwen3-TTS 12Hz 1.7B VoiceDesign (PyTorch on CUDA)",
+            "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+            "revision": "5ecdb67327fd37bb2e042aab12ff7391903235d3",
+            # qwen-tts pins transformers 4.57.3, so it has a venv of its own.
+            "python": ".venv-qwentts/bin/python",
+            "files": None,
+            "code": {"repo": "github.com/QwenLM/Qwen3-TTS", "package": "qwen-tts 0.1.1", "licence": "Apache-2.0"},
+            # Sampling is the snapshot's generate_config.json unless a brief's settings say otherwise.
+            "defaults": {"language": "English"},
+            "memory_gb": 10,
+        },
+    },
+    # Qwen3-TTS's Base model clones a voice from a reference take and its transcript: a voice designed once keeps
+    # across many lines. It designs nothing itself.
+    "qwenclone": {
+        "name": "Qwen3-TTS 12Hz 1.7B Base",
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+        "licence": {
+            "name": "Apache License 2.0",
+            "link": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+            "terms": "commercial use, modification and distribution allowed; keep the licence and notices when redistributing the model; no trademark rights; no warranty. Outputs carry no licence condition. References are takes the voice models designed from text: no recording of anyone.",
+        },
+        "rate": 24000,
+        "torch": {
+            "name": "Qwen3-TTS 12Hz 1.7B Base (PyTorch on CUDA)",
+            "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+            "revision": "fd4b254389122332181a7c3db7f27e918eec64e3",
+            "python": ".venv-qwentts/bin/python",
+            "files": None,
+            "code": {"repo": "github.com/QwenLM/Qwen3-TTS", "package": "qwen-tts 0.1.1", "licence": "Apache-2.0"},
+            "defaults": {"language": "English"},
+            "memory_gb": 10,
+        },
+    },
 }
 
 
