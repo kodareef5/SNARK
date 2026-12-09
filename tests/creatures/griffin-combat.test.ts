@@ -5,14 +5,15 @@
 
 import { expect } from "bun:test";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, MODE_FLYER } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, MODE_FLYER, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { BEAK_HIGH, BEAK_LOW, BEAK_MID, BTN_POUNCE } from "../../shared/sim/soar.ts";
 import { soarBlow } from "../../shared/sim/soar-late.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { COMBAT, GRIFFIN_DEF, SOAR, TICK_MS, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
 import { test } from "../fixtures/needs-art.ts";
-import { pos, until } from "../kit/kit.ts";
+import { creature, pos, until } from "../kit/kit.ts";
 
 /** One griffin for the file's fights, made when the first is fought: every file pays for its own start. */
 let shared: ReturnType<typeof mounted> | null = null;
@@ -93,6 +94,20 @@ test("the pounce leaps where the step puts it, on the server and the rider's cli
   const ready = (): boolean => ents.creatureCooldown[e] === 0;
   expect(until(h, ready, 6)).toBe(true);
   prey.gone();
+});
+
+test("the pounce strikes a standing animal that stops the leap short of it", () => {
+  const { h, ada, e, ents } = world();
+  // A parasaur broadside to the leap, a little past it: its body stops the griffin before its feet come down.
+  const at = pos(h, e), it = creature(h, "parasaur", { x: at.x, z: at.z + 7.4 });
+  ents.yaw[it.e] = 49152;
+  const full = h.host.survival.value(it.rec, V_HEALTH);
+  ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+  h.run(300);
+  tap(h, ada, BTN_POUNCE);
+  h.run(COMBAT.pounce!.ticks * TICK_MS + 300);
+  expect([pos(h, e).z - at.z < COMBAT.pounce!.forward - 0.4, it.rec.dead || h.host.survival.value(it.rec, V_HEALTH) < full]).toEqual([true, true]);
+  if (!it.rec.dead) h.host.creatures.remove(it.e);
 });
 
 test("in the air its rake strikes what is below and ahead of it, with both fore feet, and not what is level with its back", () => {

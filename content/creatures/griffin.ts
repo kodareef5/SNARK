@@ -78,9 +78,10 @@ export const GRIFFIN: readonly Def[] = [
       secondary: { name: "Talons", clip: "talon_l", alternateClip: "talon_r", socket: "fore_sole_l", alternateSocket: "fore_sole_r", rate: 1.375,
         radius: 0.6, reach: 3, damage: 42, type: "melee", ticks: 40, lands: 15, through: 23, stamina: 8, knockback: 2 },
       // Chosen, ARK has none: a leap of 6 m that rises 0.66 m as the kit's hop did, in the air from tick 15 to 51, both
-      // fore feet coming down on what is there. 25 stamina, and 5 s before the next.
+      // fore feet coming down on what is there. A big animal stops the leap short of it, so each foot's blow is 1.2 m
+      // round. 25 stamina, and 5 s before the next.
       pounce: { ticks: 69, leaves: 15, touch: 51, forward: 6, up: 0.66, stamina: 25, cooldown: 150,
-        attack: { name: "Pounce", clip: "pounce", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 0.8, reach: 3.5, damage: 60, type: "melee", ticks: 69, lands: 49, through: 54, stamina: 0, knockback: 4 } },
+        attack: { name: "Pounce", clip: "pounce", socket: "fore_sole_l", alternateSocket: "fore_sole_r", radius: 1.2, reach: 3.5, damage: 60, type: "melee", ticks: 69, lands: 49, through: 54, stamina: 0, knockback: 4 } },
     },
     // Flying costs 0.325 a second, and none comes back for 10 s after it lands (ARK's flyers, ASE 256.0). ARK's page gives
     // the walking row 6 and the flying row 0.325: the sprint in the air is read as 6, as the Pteranodon's was. A grab is

@@ -1,14 +1,16 @@
 // The stoop's blows (griffin-combat.test.ts has the griffin's other attacks): a swoop that strikes harder the faster
 // it came, and a stoop that meets the ground, which slams all round it. Each needs a climb and a dive of many seconds.
+// And the pounce on a standing animal from every side and each distance a wild griffin pounces from.
 
 import { expect } from "bun:test";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MODE_WALK, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_HOLD } from "../../shared/sim/weapon.ts";
-import { SOAR, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
+import { BTN_POUNCE } from "../../shared/sim/soar.ts";
+import { COMBAT, SOAR, TICK_MS, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
 import { test } from "../fixtures/needs-art.ts";
-import { until } from "../kit/kit.ts";
+import { creature, pos, until } from "../kit/kit.ts";
 
 test("a stoop's swoop strikes harder the faster it came, and a rake at rest in the air least", () => {
   const { h, ada, e, ents, p, up, speed } = mounted();
@@ -75,5 +77,31 @@ test("a stoop that meets the ground steep and fast slams all round where it land
   expect([ents.act[e], ents.creaturePower[e]! > 0, up() < 0.01]).toEqual([ACT_COOL, true, true]);
   h.run(500);
   expect([near!.lost() > 0, h.host.survival.value(rec, V_HEALTH) >= health - 0.5]).toEqual([true, true]);
+  h.host.shutdown();
+});
+
+test("a pounce strikes a standing parasaur from 6 m to 8.2 m off, whichever way it faces", () => {
+  const { h, ada, e, ents } = mounted();
+  const from = pos(h, e), missed: string[] = [];
+  for (const yaw of [0, 16384, 32768, 49152]) {
+    for (const ahead of [6, 6.5, 7.4, 8.2]) {
+      // Back where it began, rested, the last pounce forgotten.
+      ents.setPosition(e, from.x, from.y, from.z);
+      h.world.history.discontinuity(e);
+      ents.creatureCooldown[e] = 0;
+      ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+      h.run(400);
+      const it = creature(h, "parasaur", { x: from.x, z: from.z + ahead });
+      ents.yaw[it.e] = yaw;
+      const full = h.host.survival.value(it.rec, V_HEALTH);
+      h.run(300);
+      tap(h, ada, BTN_POUNCE);
+      h.run(COMBAT.pounce!.ticks * TICK_MS + 300);
+      if (!it.rec.dead && h.host.survival.value(it.rec, V_HEALTH) >= full) missed.push(`${ahead} m off, facing ${yaw}`);
+      if (!it.rec.dead) h.host.creatures.remove(it.e);
+      h.run(200);
+    }
+  }
+  expect(missed).toEqual([]);
   h.host.shutdown();
 });

@@ -41,9 +41,9 @@ const RAD_YAW = 65536 / (Math.PI * 2);
 /** A tame with a sweep uses it on a target whose middle is this many metres over its feet, and on one with another body to fight this near it. */
 const SWEEP_ABOVE = 4;
 const SWEEP_CROWD = 6;
-/** A pounce is tried from this much short of its leap to this much past it, within this of its own height, and this far off its facing (65536 to a turn). */
-const POUNCE_SHORT = 0.5;
-const POUNCE_LONG = 2;
+/** A pounce is tried from this much short of its leap to this much past it, where its fore feet come down, within this of its own height, and this far off its facing (65536 to a turn). */
+const POUNCE_SHORT = 0;
+const POUNCE_LONG = 2.2;
 const POUNCE_LEVEL = 2;
 const POUNCE_AHEAD = 2731;
 /** Ticks of a wild flyer's fight on the ground that go to its beak twice, then to its talons once. */
