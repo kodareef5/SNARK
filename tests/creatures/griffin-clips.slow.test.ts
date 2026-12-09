@@ -17,7 +17,7 @@ test("the wings stay clear of a rider and a passenger in every ground clip", () 
   }
 });
 
-test("no clip snaps: no joint goes farther in a tick than a wing tip does in the pounce", () => {
+test("no clip snaps: no joint goes farther than 1.2 m in a tick", () => {
   // The fastest thing it does is a wing's outer feathers as it pounces, about a metre a tick.
   for (const [name, c] of rig.clips) {
     let step = 0, before = joints(name, 0);

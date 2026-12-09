@@ -634,13 +634,15 @@ def torpor_idle(f):
 
 
 def torpor_out(f):
-    # The head lifts first, then it rolls onto its chest, pushes up with its fore legs and stands. It shakes out its wings.
-    a = 1 - smooth((f - 10) / 52)
+    # The head lifts and looks about first. Then it rolls onto its chest, gathers itself for a fifth of a second, pushes
+    # up and stands. It shakes out its wings.
+    a = 1 - 0.64 * smooth((f - 12) / 24) if f < 40 else 0.36 * (1 - smooth((f - 42) / 22))
     lie(a)
-    dip("neck_1", -16 * pulse(f, 2, 22, 60))
-    mantle(0.3 * pulse(f, 56, 67, 80))
-    dip("chest", 1.5 * kick(f - 62, 7, 0.25))
-    tail_knock(f - 56, 6, 5)
+    dip("neck_1", -24 * pulse(f, 2, 14, 46))
+    swing("skull", 12 * math.sin(TAU * (f - 8) / 22) * pulse(f, 8, 18, 34))
+    mantle(0.3 * pulse(f, 60, 70, 81))
+    dip("chest", 1.5 * kick(f - 64, 7, 0.25))
+    tail_knock(f - 58, 6, 5)
 
 
 def death(f):

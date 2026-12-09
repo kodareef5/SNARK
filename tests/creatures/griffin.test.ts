@@ -17,7 +17,7 @@ import { camp, find, id, pilot, pos, ride, survivor, tame, until } from "../kit/
 const reg = coreRegistry();
 const kind = id("griffin");
 
-test("the species compiles as a ground creature with no saddle, no egg and no wild spawn", () => {
+test("the species is a ground creature with no saddle, no egg and no wild spawn", () => {
   const def = reg.defs[kind]!;
   if (def.type !== "species") throw new Error("core:griffin is not a species");
   expect([def.walkSpeed, def.walkSpeed * def.sprintMul, def.fly, def.breeds]).toEqual([GRIFFIN_WALK, GRIFFIN_RUN, undefined, undefined]);
@@ -27,7 +27,7 @@ test("the species compiles as a ground creature with no saddle, no egg and no wi
   expect([rig.clips.get("attack")!.frames - 1, def.bite!.lands! < def.bite!.ticks!]).toEqual([def.bite!.ticks!, true]);
 });
 
-test("its seats are on its rig: each anchor is where its socket is on the standing griffin", () => {
+test("each seat's anchor is where its socket is on the standing griffin", () => {
   const seats = mountSeats(reg, kind, 0)!;
   expect(seats.map((s) => [s.id, s.socket, s.driver === true])).toEqual([["rider", "seat", true], ["passenger", "seat_2", false]]);
   posed("idle", 0);
@@ -69,7 +69,7 @@ function pace(h: ReturnType<typeof camp>["h"], s: ClientSession, e: number, butt
   return went / (ticks / TICK_RATE);
 }
 
-test("a tribe member rides a tamed griffin with no saddle, at a walk and a gallop, and a passenger sits behind", () => {
+test("a tribe rides a tamed griffin bareback at a walk and a gallop, two up", () => {
   const { h, ada, me } = camp({ tribe: "Riders" });
   const ents = h.world.ents, riding = h.host.riding;
   const mine = tame(h, ada, "griffin");

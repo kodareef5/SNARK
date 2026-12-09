@@ -5,7 +5,7 @@ import fitted from "./ref/zones.json";
 // Hit capsules fitted to the built skin by ref/zones.ts. The fore legs are the hand zones and the wings the arm zones.
 const zones = fitted as ZoneSpec[];
 
-// The first line of each is the names the engine looks up; the second is kept for the later stages.
+// The names the engine looks up come first, with every `idle_` clip. The last line of each list is kept for the later stages.
 const loops = ["idle", "walk", "run", "swim", "swim_idle", "fall", "torpor_idle", "hover", "fly", "fly_fast", "glide", "dive", "carry",
   "amble", "stalk", "strut", "bank_l", "bank_r", "strafe_l", "strafe_r"];
 const once = ["idle_tilt", "idle_scent", "idle_sentry", "idle_mantle", "idle_preen_l", "idle_preen_r", "idle_sway",
@@ -19,6 +19,11 @@ export const rigSpec = {
   jointMotion: true,
   zones,
   feet: ["fore_palm_l", "fore_palm_r", "hind_paw_l", "hind_paw_r"],
+  // On a slope the body tilts and each leg reaches for the ground under its sole, by its two bones above the foot.
+  ground: { maxTilt: 35, maxStep: 0.5, probe: 2, legs: (["l", "r"] as const).flatMap((side) => [
+    { upper: `fore_radius_${side}`, lower: `fore_pastern_${side}`, end: `fore_palm_${side}`, socket: `fore_sole_${side}` },
+    { upper: `hind_tibia_${side}`, lower: `hind_hock_${side}`, end: `hind_paw_${side}`, socket: `hind_sole_${side}` },
+  ]) },
   clips: [...loops, ...once].map((name) => ({ name, source: name, loop: loops.includes(name) })),
   // Metres a turn of each clip. The walk is the kit's trot and the run its gallop, each with its steps lengthened
   // (gaits.py); the other three are the kit's own strides at this size. The rest have no ground under them and are stated.
@@ -42,4 +47,4 @@ export const rigSpec = {
   ],
   contacts: ["loin", "withers", "neck_1", "neck_3", "jaw", "tail_1", "tail_5", "tail_7", "tail_9",
     "fore_scapula_l", "fore_scapula_r", "hind_thigh_l", "hind_thigh_r", "hind_hock_l", "hind_hock_r"] },
-} satisfies Pick<CreatureAsset, "skeleton" | "jointMotion" | "zones" | "feet" | "clips" | "gaits" | "ragdoll">;
+} satisfies Pick<CreatureAsset, "skeleton" | "jointMotion" | "zones" | "feet" | "ground" | "clips" | "gaits" | "ragdoll">;

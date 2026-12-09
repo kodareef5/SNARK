@@ -24,7 +24,7 @@ test("every clip is there, a whole number of ticks long", () => {
   for (const name of ["take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "grab", "carry", "release"]) expect(rig.clips.has(name)).toBe(true);
 });
 
-test("a loop closes: its last frame is no farther from its first than its frames are from each other", () => {
+test("a loop closes: its last frame meets its first as its frames meet each other", () => {
   for (const [name, c] of rig.clips) {
     if (!c.loop) continue;
     const { step, wrap } = closure(name);
