@@ -539,6 +539,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "wind",
       "prompt_id": "hum",
+      "prompt": "voice wind",
       "parts": [
         {
           "voice": "wind",
@@ -747,6 +748,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "glint",
       "prompt_id": "ting",
+      "prompt": "voice glint",
       "parts": [
         {
           "voice": "glint",
@@ -821,6 +823,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "perfect",
       "prompt_id": "run",
+      "prompt": "voice perfect_1 + voice perfect_2 + voice perfect_3 + voice perfect_4",
       "parts": [
         {
           "voice": "perfect_1",
@@ -998,6 +1001,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "crescent/fly",
       "prompt_id": "rush",
+      "prompt": "crescent/fly/stable-44745 + crescent/fly/stable-41700",
       "parts": [
         {
           "take": "crescent/fly/stable-44745",
@@ -1168,6 +1172,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "toss",
       "prompt_id": "spin",
+      "prompt": "toss/stable-44925 + toss/stable-44923 + toss/stable-41901 + toss/stable-41901",
       "parts": [
         {
           "take": "toss/stable-44925",
@@ -1377,6 +1382,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "catch",
       "prompt_id": "ring-1",
+      "prompt": "catch/stable-44001 + catch/stable-42000",
       "parts": [
         {
           "take": "catch/stable-44001",
@@ -1494,6 +1500,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "catch",
       "prompt_id": "ring-2",
+      "prompt": "catch/stable-44003 + catch/stable-42003",
       "parts": [
         {
           "take": "catch/stable-44003",
@@ -2038,6 +2045,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
       "prompt_id": "a",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
       "parts": [
         {
           "take": "grunt/moss-42630",
@@ -2214,6 +2222,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
       "prompt_id": "b",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
       "parts": [
         {
           "take": "grunt/moss-42630",
@@ -2390,6 +2399,7 @@
       "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
       "prompt_id": "c",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
       "parts": [
         {
           "take": "grunt/moss-42630",

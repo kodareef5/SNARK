@@ -62,6 +62,7 @@ for (const [slot, named] of Object.entries(layers)) {
     const recipe = {
       model, model_name: "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
       licence: "the repository's own; a model's part keeps its model's licence", slot, prompt_id: name,
+      prompt: parts.map((p) => (p.voice ? `voice ${p.voice}` : p.take)).join(" + "),
       parts: read.map((r) => ({ ...r.part, ...r.made })), gain_db: Math.round(200 * Math.log10(fit)) / 10,
       date: new Date().toLocaleDateString("sv"), file: `${model}-${name}.wav`, writer: "tools/pack/sound.ts writeWav: 16-bit PCM, mono", sha256: sha(bytes),
     };
