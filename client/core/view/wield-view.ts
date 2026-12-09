@@ -33,9 +33,9 @@ import type { Shake } from "./shake.ts";
  * further. A perfect sweep's crescent takes it in from `wide`, `near` times nearer and `lower` of the way down to the
  * plain view's height, and forward after the crescent, `ahead` metres and `chase` of the way the crescent has flown, but
  * no more than `lead` of its distance, so the mount stays in front of it; and it narrows by `zoom`. That is from `early`
- * ticks before the crescent leaves to `late` ticks after it breaks. Above the
- * level it rises by `rise` of what the look rises. Milliseconds the view takes to come in or go, the leans to come in,
- * the crescent's to come in, and each to settle back after.
+ * ticks before the crescent leaves to `late` ticks after it breaks. Above the level it rises by `rise` of what the look
+ * rises. Milliseconds the view takes to come in or go, the leans to come in, the crescent's to come in, and each to
+ * settle back after.
  */
 export const WIELD_VIEW = { back: 1.1, up: 4, down: 0.3, turn: 0.35, wide: 1.6, near: 0.8, lower: 0.5, lead: 0.45, ahead: 4, chase: 0.8, zoom: 0.2, early: 4, late: 6, rise: 0.6, ms: 500, leanMs: 350, followMs: 150, settleMs: 800 };
 
