@@ -11,7 +11,7 @@ import type { CreatureGroundActions } from "../shared/content/defs.ts";
 
 import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROAR, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
-import { TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
+import { CHUNK_SIZE, TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, FISTS, SWING_TICKS, actionOut, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { Behavior, GOAL_NONE } from "./behavior.ts";
@@ -37,6 +37,9 @@ export const CUE_TICKS = 240;
 /** Metres a second at which a creature falling lands for its landing to show: a drop of about half a metre. Chosen. */
 const LAND_SPEED = 3;
 const RAD_YAW = 65536 / (Math.PI * 2);
+/** A tame with a sweep uses it on a target whose middle is this many metres over its feet, and on one with another body to fight this near it. */
+const SWEEP_ABOVE = 4;
+const SWEEP_CROWD = 6;
 function angleDelta(a: number, b: number): number { return ((a - b + 32768) & 65535) - 32768; }
 interface Tactic { gen: number; target: number; targetGen: number; retreat: boolean; check: number; safe: boolean }
 
@@ -588,6 +591,8 @@ export class Creatures {
     if (act !== ACT_NONE && (combat.primary || act === ACT_RELOAD)) {
       // Once a sweep begins, the torso stays planted. Its authored tail supplies the contact motion.
       input.move = 0; input.buttons = 0; input.pressed = 0; input.yaw = ents.yaw[e]!; input.pitch = 0;
+      // Winding up, it looks at its target, so its sweep is let go at the height its rider's look would give.
+      if (combat.wield?.sweep && act === ACT_DRAW) input.pitch = this.lookAt(e, target, p);
       // A wielder with moves keeps its primary down through a cut while its target is in reach ahead, so the next cut of
       // its string follows as the clip ends, turned to the target. It never presses, so no chain of its is timed.
       if (combat.wield && act === ACT_SWING && headingError < 16384 && distance <= combat.primary!.reach * size) {
@@ -603,11 +608,12 @@ export class Creatures {
       input.move = 0; input.buttons = BTN_SECONDARY; input.pressed = BTN_SECONDARY; input.yaw = aim; input.pitch = 0;
       return;
     }
-    const rear = ai.rear;
+    const rear = ai.rear, sweep = combat.wield?.sweep;
+    // A wield's sweep goes all round: it is also for a target high up and for one in company. The tap is one tick, so never a perfect.
     if (rear && act === ACT_NONE && grounded && ents.creatureCooldown[e] === 0 &&
-      distance >= rear.minDistance * size && distance <= rear.maxDistance * size &&
-      headingError >= (180 - rear.arc) / 360 * 65536 && Math.abs(ents.y[target]! - ents.y[e]!) < p.height && this.visible(e, target, p)) {
-      input.move = 0; input.buttons = input.pressed = BTN_SECONDARY; input.yaw = ents.yaw[e]!; input.pitch = 0;
+      distance >= rear.minDistance * size && distance <= rear.maxDistance * size && Math.abs(ents.y[target]! - ents.y[e]!) < p.height &&
+      (headingError >= (180 - rear.arc) / 360 * 65536 || (sweep && this.sweepsAt(e, target, tick))) && this.visible(e, target, p)) {
+      input.move = 0; input.buttons = input.pressed = BTN_SECONDARY; input.yaw = ents.yaw[e]!; input.pitch = sweep ? this.lookAt(e, target, p) : 0;
       return;
     }
     const primary = ai.primary;
@@ -646,6 +652,32 @@ export class Creatures {
       && Math.hypot(ents.vx[e]!, ents.vz[e]!) <= .35 && Math.abs(ents.y[target]! - ents.y[e]!) <= p.height) {
       input.buttons = input.pressed = BTN_PRIMARY;
     }
+  }
+
+  /**
+   * Whether a wielder with a sweep uses it on a target that is not behind it: one whose middle is over SWEEP_ABOVE
+   * metres above its own feet, or one with another body its tribe may fight within SWEEP_CROWD metres. The company is
+   * looked for every 15 ticks.
+   */
+  private sweepsAt(e: number, target: number, tick: number): boolean {
+    const world = this.world, ents = world.ents, dims = world.dims, x = ents.x[target]!, z = ents.z[target]!;
+    if (ents.y[target]! + world.reg.bodyHeight[ents.kind[target]!]! * creatureSize(world, target) * .5 - ents.y[e]! > SWEEP_ABOVE) return true;
+    if ((tick + e) % 15 !== 0) return false;
+    const x0 = Math.max(0, Math.floor((x - SWEEP_CROWD) / CHUNK_SIZE)), x1 = Math.min(dims.chunksX - 1, Math.floor((x + SWEEP_CROWD) / CHUNK_SIZE));
+    const z0 = Math.max(0, Math.floor((z - SWEEP_CROWD) / CHUNK_SIZE)), z1 = Math.min(dims.chunksZ - 1, Math.floor((z + SWEEP_CROWD) / CHUNK_SIZE));
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
+      // A rider is not company for its mount.
+      if (i === e || i === target || (ents.flags[i]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || ents.seat[i] !== 0) continue;
+      if (Math.hypot(ents.x[i]! - x, ents.z[i]! - z) <= SWEEP_CROWD && Math.abs(ents.y[i]! - ents.y[target]!) <= SWEEP_CROWD && world.trust.isTarget(ents.team[e]!, ents.team[i]!)) return true;
+    }
+    return false;
+  }
+
+  /** The look, 65536 to a turn and up positive, from `e`'s eye to the middle of `target`. */
+  private lookAt(e: number, target: number, p: MoveParams): number {
+    const world = this.world, ents = world.ents;
+    const up = ents.y[target]! + world.reg.bodyHeight[ents.kind[target]!]! * creatureSize(world, target) * .5 - ents.y[e]! - stanceEye(p, ents.stance[e]!) * creatureSize(world, e);
+    return Math.round(Math.atan2(up, Math.hypot(ents.x[target]! - ents.x[e]!, ents.z[target]! - ents.z[e]!)) * RAD_YAW);
   }
 
   private visible(e: number, target: number, p: MoveParams): boolean {

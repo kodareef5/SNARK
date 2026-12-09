@@ -427,7 +427,7 @@
         "margin_seconds": 0.05
       }
     },
-    "takes/ground/stable-41304-00000.wav": {
+    "takes/ground/stable-44307-00143.wav": {
       "model": "stable",
       "model_name": "Stable Audio 3.0 Small SFX",
       "repo": "stabilityai/stable-audio-3-optimized",
@@ -441,10 +441,10 @@
       "licence": "Stability AI Community License (last updated 2024-07-05)",
       "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
       "slot": "ground",
-      "prompt_id": "v1-41300",
-      "prompt": "TrackType: SFX, foley, a huge steel blade chops down into hard earth: one deep heavy thud with a crunch of grit and stones and a short metal ring. Close-miked, dry, no reverb.",
+      "prompt_id": "v4-44300",
+      "prompt": "TrackType: SFX, foley, a huge steel blade chops down into rocky ground: a hard heavy crunch of stones and grit with a solid thud and a short metal ring. Close-miked, dry, no reverb.",
       "negative_prompt": "",
-      "seed": 41304,
+      "seed": 44307,
       "seconds": 1,
       "settings": {
         "steps": 8,
@@ -455,219 +455,32 @@
         "dit_dtype": "fp16"
       },
       "date": "2026-12-08",
-      "file": "stable-41304.wav",
+      "file": "stable-44307.wav",
       "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, foley, a huge steel blade chops down into hard earth: one deep heavy thud with a crunch of grit and stones and a short metal ring. Close-miked, dry, no reverb.",
-      "wall_seconds": 1.13,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.54,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "ddb9331ca3b510fd0fc0cb0a859d8f58e360ff820a3e43b697ae5d0543e1435d",
-      "source_sha256": "6ba09b8895fa79c2076b76bb8efcb38b88a21da922e300ae166544bfb9aa59e2",
-      "cut": {
-        "source_file": "stable-41304.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
-        "source_subtype": "PCM_16",
-        "frames": [
-          0,
-          40484
-        ],
-        "rate": 44100,
-        "stored_as": "mono PCM_16",
-        "margin_seconds": 0.05
-      }
-    },
-    "takes/ground/stable-41303-00060.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
-      "slot": "ground",
-      "prompt_id": "v1-41300",
-      "prompt": "TrackType: SFX, foley, a huge steel blade chops down into hard earth: one deep heavy thud with a crunch of grit and stones and a short metal ring. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 41303,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
-      "date": "2026-12-08",
-      "file": "stable-41303.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, foley, a huge steel blade chops down into hard earth: one deep heavy thud with a crunch of grit and stones and a short metal ring. Close-miked, dry, no reverb.",
-      "wall_seconds": 1.13,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.11,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "b20a973c18ddb9491ece12a4fea709dbb0f6ad5975d1b9327690a3d67907c227",
-      "source_sha256": "a95db1838c3d06d94c3ec7548386785c4478d37efedaf499a2f096f9b3a0f5d2",
-      "cut": {
-        "source_file": "stable-41303.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
-        "source_subtype": "PCM_16",
-        "frames": [
-          440,
-          40484
-        ],
-        "rate": 44100,
-        "stored_as": "mono PCM_16",
-        "margin_seconds": 0.05
-      }
-    },
-    "takes/wind/moss-41441-02250.wav": {
-      "model": "moss",
-      "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
-      "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
-      "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
-      "code": {
-        "repo": "github.com/xocialize/moss-soundeffect-mlx",
-        "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
-        "package": "moss-sfx-mlx 0.1.0",
-        "licence": "Apache-2.0"
-      },
-      "licence": "Apache License 2.0",
-      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
-      "slot": "wind",
-      "prompt_id": "v2-41440",
-      "prompt": "A blade charged with cold energy hums: a steady low electrical hum with a soft airy glassy shimmer over it, constant and unchanging, no pulse, no beat. Close-miked, dry, no music, no voices, quiet background.",
-      "negative_prompt": "",
-      "seed": 41441,
-      "seconds": 12,
-      "settings": {
-        "steps": 100,
-        "cfg": 4.0,
-        "sigma_shift": 5.0,
-        "max_seconds": 30,
-        "dtype": "bf16",
-        "dit": "int4",
-        "decode_margin": 1.0
-      },
-      "date": "2026-12-08",
-      "file": "moss-41441.wav",
-      "upstream": {
-        "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
-        "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
-      },
-      "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
-      "dit_weights": {
-        "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
-        "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
-        "file": "mlx/dit.safetensors",
-        "quantisation": "4-bit, group 64, transformer-block Linear layers"
-      },
-      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
-      "prompt_sent": "A blade charged with cold energy hums: a steady low electrical hum with a soft airy glassy shimmer over it, constant and unchanging, no pulse, no beat. Close-miked, dry, no music, no voices, quiet background. duration: 12.0s",
-      "sample_seconds": 196.4,
-      "sha256": "ba53a035de3dd982405eb99a1b15ef3d938cfdfa271b0afc6e9ac19ae5c3f567",
-      "worker": {
-        "takes": 4,
-        "process": {
-          "max_rss_gb": 3.88,
-          "peak_footprint_gb": 7.25
-        },
-        "stages": {
-          "text": {
-            "seconds": 1.1,
-            "peak_gb": 3.74
-          },
-          "dit-int4": {
-            "seconds": 850.0,
-            "peak_gb": 1.96
-          },
-          "vae": {
-            "seconds": 8.2,
-            "peak_gb": 6.7
-          }
-        }
-      },
-      "source_sha256": "e406ad0229fcfc8f4548c89efb443a097edb74efd0b08dfc4f33ba7c8056e6a1",
-      "cut": {
-        "source_file": "moss-41441.wav",
-        "source_frames": 576000,
-        "source_channels": 1,
-        "source_subtype": "FLOAT",
-        "frames": [
-          108000,
-          276000
-        ],
-        "rate": 48000,
-        "stored_as": "mono PCM_16",
-        "loop_crossfade_frames": 36000
-      }
-    },
-    "takes/glint/stable-41501-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
-      "slot": "glint",
-      "prompt_id": "v1-41500",
-      "prompt": "TrackType: SFX, a single tiny bright chime, one high glassy ting like a small crystal bell struck once, very short. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 41501,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
-      "date": "2026-12-08",
-      "file": "stable-41501.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a single tiny bright chime, one high glassy ting like a small crystal bell struck once, very short. Close-miked, dry, no reverb.",
-      "wall_seconds": 1.03,
+      "prompt_sent": "TrackType: SFX, foley, a huge steel blade chops down into rocky ground: a hard heavy crunch of stones and grit with a solid thud and a short metal ring. Close-miked, dry, no reverb.",
+      "wall_seconds": 0.83,
       "peak_memory": "1.46 GB",
       "process": {
         "max_rss_gb": 1.59,
-        "peak_footprint_gb": 1.8
+        "peak_footprint_gb": 1.79
       },
-      "sha256": "b68d9319c35fb3d3fe19602ff99045ff4ef63293bee331954dd1ca2641b64a2c",
-      "source_sha256": "22f380579c9aac3361284102cb16dacd943e00ef72d4f0f874e1337c573ca652",
+      "sha256": "56608aaddc5efeb0540182109ee89d0d57378242046928acb07ccd4525bb2e54",
+      "source_sha256": "e673b7712f4d92f3360021b319523ae013a860f850630c906239c69e10df1920",
       "cut": {
-        "source_file": "stable-41501.wav",
+        "source_file": "stable-44307.wav",
         "source_frames": 44100,
         "source_channels": 2,
         "source_subtype": "PCM_16",
         "frames": [
-          0,
-          15435
+          4101,
+          31312
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/perfect/stable-41645-00000.wav": {
+    "takes/ground/stable-44301-00133.wav": {
       "model": "stable",
       "model_name": "Stable Audio 3.0 Small SFX",
       "repo": "stabilityai/stable-audio-3-optimized",
@@ -680,93 +493,620 @@
       },
       "licence": "Stability AI Community License (last updated 2024-07-05)",
       "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "ground",
+      "prompt_id": "v4-44300",
+      "prompt": "TrackType: SFX, foley, a huge steel blade chops down into rocky ground: a hard heavy crunch of stones and grit with a solid thud and a short metal ring. Close-miked, dry, no reverb.",
+      "negative_prompt": "",
+      "seed": 44301,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0,
+        "dit": "sm-sfx",
+        "decoder": "same-s",
+        "dit_dtype": "fp16"
+      },
+      "date": "2026-12-08",
+      "file": "stable-44301.wav",
+      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+      "prompt_sent": "TrackType: SFX, foley, a huge steel blade chops down into rocky ground: a hard heavy crunch of stones and grit with a solid thud and a short metal ring. Close-miked, dry, no reverb.",
+      "wall_seconds": 0.86,
+      "peak_memory": "1.46 GB",
+      "process": {
+        "max_rss_gb": 1.58,
+        "peak_footprint_gb": 1.79
+      },
+      "sha256": "e87e128ab3a6dd6a9a6b2929d43f9f507a7e0de9629b56ed1c4c1a0d5822a3b6",
+      "source_sha256": "7b0be161426e32f1186d8859e2aefcaf39fa7a9410bb53920aebaad80a3e10fc",
+      "cut": {
+        "source_file": "stable-44301.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "PCM_16",
+        "frames": [
+          3660,
+          24256
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/wind/foley-hum-00250.wav": {
+      "model": "foley",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "wind",
+      "prompt_id": "hum",
+      "prompt": "voice wind",
+      "parts": [
+        {
+          "voice": "wind",
+          "foley": {
+            "seconds": 5,
+            "attackMs": 1,
+            "seed": 3,
+            "noise": [
+              0.0001,
+              1,
+              1000
+            ],
+            "modes": [
+              [
+                98.0625,
+                0.22,
+                1000000000000
+              ],
+              [
+                196.0625,
+                0.42,
+                1000000000000
+              ],
+              [
+                294.0625,
+                0.75,
+                1000000000000
+              ],
+              [
+                392.3125,
+                0.7,
+                1000000000000
+              ],
+              [
+                490.5625,
+                0.6,
+                1000000000000
+              ],
+              [
+                588.8125,
+                0.42,
+                1000000000000
+              ],
+              [
+                687.0625,
+                0.34,
+                1000000000000
+              ],
+              [
+                785.3125,
+                0.26,
+                1000000000000
+              ],
+              [
+                883.5625,
+                0.2,
+                1000000000000
+              ],
+              [
+                982.0625,
+                0.16,
+                1000000000000
+              ],
+              [
+                1080.3125,
+                0.12,
+                1000000000000
+              ],
+              [
+                1178.8125,
+                0.1,
+                1000000000000
+              ],
+              [
+                1277.3125,
+                0.08,
+                1000000000000
+              ],
+              [
+                1375.8125,
+                0.065,
+                1000000000000
+              ],
+              [
+                1573.0625,
+                0.05,
+                1000000000000
+              ],
+              [
+                1770.5625,
+                0.04,
+                1000000000000
+              ],
+              [
+                1968.0625,
+                0.03,
+                1000000000000
+              ],
+              [
+                294.5625,
+                0.15,
+                1000000000000
+              ],
+              [
+                491.3125,
+                0.12,
+                1000000000000
+              ],
+              [
+                688.3125,
+                0.068,
+                1000000000000
+              ],
+              [
+                2217.0625,
+                0.11,
+                1000000000000
+              ],
+              [
+                2220.5625,
+                0.088,
+                1000000000000
+              ],
+              [
+                2225.8125,
+                0.066,
+                1000000000000
+              ],
+              [
+                3131.0625,
+                0.1,
+                1000000000000
+              ],
+              [
+                3135.8125,
+                0.08,
+                1000000000000
+              ],
+              [
+                3138.0625,
+                0.06,
+                1000000000000
+              ],
+              [
+                4403.0625,
+                0.08,
+                1000000000000
+              ],
+              [
+                4409.5625,
+                0.064,
+                1000000000000
+              ],
+              [
+                5871.0625,
+                0.055,
+                1000000000000
+              ],
+              [
+                5875.8125,
+                0.044,
+                1000000000000
+              ],
+              [
+                5881.5625,
+                0.033,
+                1000000000000
+              ],
+              [
+                7052.0625,
+                0.035,
+                1000000000000
+              ],
+              [
+                7059.8125,
+                0.028,
+                1000000000000
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -16.2,
+      "date": "2026-12-08",
+      "file": "foley-hum.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "9763b507dddaf4e280265bdf88751f69fe24a61cfb7dbd50840a73a7a36af900",
+      "source_sha256": "44be1422c8f8d20f1956c61b9f9daf2fe14666fb7e7f5251e9f85ea16e8d8904",
+      "cut": {
+        "source_file": "foley-hum.wav",
+        "source_frames": 120000,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          6000,
+          102000
+        ],
+        "rate": 24000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 18000
+      }
+    },
+    "takes/glint/foley-ting-00046.wav": {
+      "model": "foley",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "glint",
+      "prompt_id": "ting",
+      "prompt": "voice glint",
+      "parts": [
+        {
+          "voice": "glint",
+          "at": 0.05,
+          "foley": {
+            "seconds": 0.32,
+            "attackMs": 0.25,
+            "seed": 5,
+            "noise": [
+              0.3,
+              2,
+              9000
+            ],
+            "modes": [
+              [
+                2637,
+                0.55,
+                80
+              ],
+              [
+                2646,
+                0.25,
+                80
+              ],
+              [
+                3955.5,
+                0.1,
+                60
+              ],
+              [
+                5285,
+                0.2,
+                50
+              ],
+              [
+                7278,
+                0.16,
+                30
+              ],
+              [
+                10550,
+                0.08,
+                20
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -1.6,
+      "date": "2026-12-08",
+      "file": "foley-ting.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "27b034a12b217585e54149c46353d03396378a1b2365c46c86004195c9a9084a",
+      "source_sha256": "27b034a12b217585e54149c46353d03396378a1b2365c46c86004195c9a9084a",
+      "cut": {
+        "source_file": "foley-ting.wav",
+        "source_frames": 8880,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          8880
+        ],
+        "rate": 24000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/perfect/foley-run-00046.wav": {
+      "model": "foley",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "perfect",
-      "prompt_id": "v2-41640",
-      "prompt": "TrackType: SFX, a bright chime that glides upward: a clean rising glassy tone with a sparkle on top, short and positive. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 41645,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "run",
+      "prompt": "voice perfect_1 + voice perfect_2 + voice perfect_3 + voice perfect_4",
+      "parts": [
+        {
+          "voice": "perfect_1",
+          "at": 0.05,
+          "foley": {
+            "seconds": 0.37,
+            "attackMs": 0.25,
+            "seed": 11,
+            "noise": [
+              0.2,
+              2,
+              9000
+            ],
+            "modes": [
+              [
+                1760,
+                0.5,
+                80
+              ],
+              [
+                1766.16,
+                0.15,
+                80
+              ],
+              [
+                3527.04,
+                0.15,
+                48
+              ],
+              [
+                4857.6,
+                0.09,
+                28
+              ],
+              [
+                9504,
+                0.04,
+                16
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "perfect_2",
+          "at": 0.095,
+          "foley": {
+            "seconds": 0.46,
+            "attackMs": 0.25,
+            "seed": 12,
+            "noise": [
+              0.2,
+              2,
+              9000
+            ],
+            "modes": [
+              [
+                2217.46,
+                0.5,
+                100
+              ],
+              [
+                2225.22,
+                0.15,
+                100
+              ],
+              [
+                4443.79,
+                0.15,
+                60
+              ],
+              [
+                6120.2,
+                0.09,
+                35
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "perfect_3",
+          "at": 0.14,
+          "foley": {
+            "seconds": 0.6,
+            "attackMs": 0.25,
+            "seed": 13,
+            "noise": [
+              0.22,
+              2,
+              9000
+            ],
+            "modes": [
+              [
+                2637.02,
+                0.55,
+                130
+              ],
+              [
+                2646.25,
+                0.165,
+                130
+              ],
+              [
+                5284.59,
+                0.165,
+                78
+              ],
+              [
+                7278.2,
+                0.099,
+                46
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "perfect_4",
+          "at": 0.185,
+          "foley": {
+            "seconds": 0.83,
+            "attackMs": 0.25,
+            "seed": 14,
+            "noise": [
+              0.26,
+              2,
+              9000
+            ],
+            "modes": [
+              [
+                3520,
+                0.65,
+                180
+              ],
+              [
+                3532.32,
+                0.195,
+                180
+              ],
+              [
+                7054.08,
+                0.195,
+                108
+              ],
+              [
+                9715.2,
+                0.117,
+                63
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -4.4,
       "date": "2026-12-08",
-      "file": "stable-41645.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a bright chime that glides upward: a clean rising glassy tone with a sparkle on top, short and positive. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.9,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.1,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "4828280cadc57583ce1178cea2bccd86cba211731ad49f8973751c73992e6ac7",
-      "source_sha256": "0e3e663b9165f5e9d1aa7f0f3f380aa858f56f6717e3735c61f5c0ed9dbe312c",
+      "file": "foley-run.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "9122bc7969e13b4e9693515e47a811da0d2c7072448519fde789b67d328d07c8",
+      "source_sha256": "4e949cbd51c2ceb5b68c004792c4bbac2f8cdbab0dc5d20a359906c8ad331e92",
       "cut": {
-        "source_file": "stable-41645.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "foley-run.wav",
+        "source_frames": 24360,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          29944
+          20401
         ],
-        "rate": 44100,
+        "rate": 24000,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/crescent/fly/stable-41700-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/crescent/fly/layer-rush-00015.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "crescent/fly",
-      "prompt_id": "v1-41700",
-      "prompt": "TrackType: SFX, a fast airy tearing rush, a blade of wind flying past at great speed, a sharp ripping whoosh with a cold hiss, short. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 41700,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "rush",
+      "prompt": "crescent/fly/stable-44745 + crescent/fly/stable-41700",
+      "parts": [
+        {
+          "take": "crescent/fly/stable-44745",
+          "end": 0.72,
+          "fade": 0.2,
+          "gain": -4.5,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "crescent/fly",
+            "prompt_id": "v4-44740",
+            "prompt": "TrackType: SFX, whoosh, a great burst of flame rushes past: a fast fierce rush of air, a deep roar with a sharp bright tearing hiss on top, half a second long. No impact. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 44745,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-44745.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, whoosh, a great burst of flame rushes past: a fast fierce rush of air, a deep roar with a sharp bright tearing hiss on top, half a second long. No impact. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.23,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.32,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "282962a43f315e9cdde95cfda766b39a1d1b51789f6c756edea692ac8df39c37"
+          }
+        },
+        {
+          "take": "crescent/fly/stable-41700",
+          "end": 0.56,
+          "at": 0.018,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "crescent/fly",
+            "prompt_id": "v1-41700",
+            "prompt": "TrackType: SFX, a fast airy tearing rush, a blade of wind flying past at great speed, a sharp ripping whoosh with a cold hiss, short. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 41700,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-41700.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, a fast airy tearing rush, a blade of wind flying past at great speed, a sharp ripping whoosh with a cold hiss, short. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.95,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "ed8036c598b1b3b36815de8f05b6e154b56580ad711610d65dd81afe571ddfb6"
+          }
+        }
+      ],
+      "gain_db": 1.2,
       "date": "2026-12-08",
-      "file": "stable-41700.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a fast airy tearing rush, a blade of wind flying past at great speed, a sharp ripping whoosh with a cold hiss, short. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.95,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.1,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "090b421653aa023bbd18fd2e4de7d1f04b86ce0e2095d2c113369df43b3059d9",
-      "source_sha256": "ed8036c598b1b3b36815de8f05b6e154b56580ad711610d65dd81afe571ddfb6",
+      "file": "layer-rush.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "d82898b8e2f87f3cca28ed6dc8743b169d23d82d40b7fe09003c1a28bd7f9fbd",
+      "source_sha256": "c91937325a30bb1672cdde59721ed3b69411f416bbb1ddd9600081a16f5d0bcd",
       "cut": {
-        "source_file": "stable-41700.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-rush.wav",
+        "source_frames": 31752,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          25755
+          31312
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
@@ -826,159 +1166,446 @@
         "margin_seconds": 0.05
       }
     },
-    "takes/toss/stable-41901-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/toss/layer-spin-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "toss",
-      "prompt_id": "v1-41900",
-      "prompt": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 41901,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "spin",
+      "prompt": "toss/stable-44925 + toss/stable-44923 + toss/stable-41901 + toss/stable-41901",
+      "parts": [
+        {
+          "take": "toss/stable-44925",
+          "end": 0.42,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "toss",
+            "prompt_id": "v4-44920",
+            "prompt": "TrackType: SFX, whoosh, a thin cane whips the air twice fast, then again: two quick sharp bright airy swishes with a low rush of air under each. No impact. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 44925,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-44925.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, whoosh, a thin cane whips the air twice fast, then again: two quick sharp bright airy swishes with a low rush of air under each. No impact. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.32,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "9cd7fbd28defb52f19104ac3691ec59051a4fca86b1e1347402b8457eb083aac"
+          }
+        },
+        {
+          "take": "toss/stable-44923",
+          "end": 0.42,
+          "gain": -1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "toss",
+            "prompt_id": "v4-44920",
+            "prompt": "TrackType: SFX, whoosh, a thin cane whips the air twice fast, then again: two quick sharp bright airy swishes with a low rush of air under each. No impact. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 44923,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-44923.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, whoosh, a thin cane whips the air twice fast, then again: two quick sharp bright airy swishes with a low rush of air under each. No impact. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.7,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "4d98a3d9352c37188f28ff1fadf3a12a07e1cee9089c049b876e3e32d9e08960"
+          }
+        },
+        {
+          "take": "toss/stable-41901",
+          "start": 0.018,
+          "end": 0.17,
+          "gain": -9,
+          "fade": 0.06,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "toss",
+            "prompt_id": "v1-41900",
+            "prompt": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 41901,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-41901.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.16,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "2ea9ceaee6bcf013f609ef51d0bad3ac4e9a7616d0cc88d89151387c3439f561"
+          }
+        },
+        {
+          "take": "toss/stable-41901",
+          "start": 0.3,
+          "end": 0.4,
+          "at": 0.155,
+          "gain": -3,
+          "rise": 0.02,
+          "fade": 0.02,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "toss",
+            "prompt_id": "v1-41900",
+            "prompt": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 41901,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-41901.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.16,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "2ea9ceaee6bcf013f609ef51d0bad3ac4e9a7616d0cc88d89151387c3439f561"
+          }
+        }
+      ],
+      "gain_db": 6.4,
       "date": "2026-12-08",
-      "file": "stable-41901.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, foley, a heavy blade spinning in the air, two quick low whup-whup swishes one after the other, fast. No impact. Close-miked, dry, no reverb.",
-      "wall_seconds": 1.16,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.11,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "b377252bcc0021c66fc7c63c0e6a7d344bf3a877e667ee0e26b207571163a8bb",
-      "source_sha256": "2ea9ceaee6bcf013f609ef51d0bad3ac4e9a7616d0cc88d89151387c3439f561",
+      "file": "layer-spin.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "407335ca39adb15fd782e780d77487def59e4fced7ca318d199e34e5b42c8291",
+      "source_sha256": "34fd1fcd4d322bc18f896a1949877f710a2b3391feb9ec014ae7c873cbc99a25",
       "cut": {
-        "source_file": "stable-41901.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-spin.wav",
+        "source_frames": 18522,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          22668
+          18081
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/catch/stable-42000-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/catch/layer-ring-1-00109.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "catch",
-      "prompt_id": "v1-42000",
-      "prompt": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 42000,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "ring-1",
+      "prompt": "catch/stable-44001 + catch/stable-42000",
+      "parts": [
+        {
+          "take": "catch/stable-44001",
+          "end": 0.5,
+          "gain": -3,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "catch",
+            "prompt_id": "v4-44000",
+            "prompt": "TrackType: SFX, foley, a heavy steel bar is thrown and caught in a pair of iron tongs: one solid hard clack, and the bar rings briefly. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 44001,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-44001.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy steel bar is thrown and caught in a pair of iron tongs: one solid hard clack, and the bar rings briefly. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.08,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.58,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "7052a7c80de2fa58dfbc3cd2bef2bb807ae3e32e29247e546725ea1f86e98f5d"
+          }
+        },
+        {
+          "take": "catch/stable-42000",
+          "end": 0.25,
+          "at": 0.1115,
+          "fade": 0.05,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "catch",
+            "prompt_id": "v1-42000",
+            "prompt": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 42000,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-42000.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.85,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.59,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "1714ab6352f100c9db4329a7990fc8e2ff27540031e235a433938842940aba46"
+          }
+        }
+      ],
+      "gain_db": 1.4,
       "date": "2026-12-08",
-      "file": "stable-42000.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.85,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.59,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "f3f6c508568052c5f02eb9ebd795013231e14cf07aaabcd20a661dc20bd61a89",
-      "source_sha256": "1714ab6352f100c9db4329a7990fc8e2ff27540031e235a433938842940aba46",
+      "file": "layer-ring-1.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "909d9875bc1e9b451494d5cf8d1a3ec70538bd2632b909af96f372be0db1062b",
+      "source_sha256": "3b11aa927ea405f4e437c0cf553c3bdc3366a1ba7a19d03e7be5d745a7516e5d",
       "cut": {
-        "source_file": "stable-42000.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-ring-1.wav",
+        "source_frames": 22050,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
-          0,
-          11687
+          2601,
+          18963
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/catch/stable-42003-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/catch/layer-ring-2-00054.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "catch",
-      "prompt_id": "v1-42000",
-      "prompt": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 42003,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "ring-2",
+      "prompt": "catch/stable-44003 + catch/stable-42003",
+      "parts": [
+        {
+          "take": "catch/stable-44003",
+          "end": 0.45,
+          "gain": -3,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "catch",
+            "prompt_id": "v4-44000",
+            "prompt": "TrackType: SFX, foley, a heavy steel bar is thrown and caught in a pair of iron tongs: one solid hard clack, and the bar rings briefly. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 44003,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-44003.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy steel bar is thrown and caught in a pair of iron tongs: one solid hard clack, and the bar rings briefly. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.96,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "5d6dd3c5725d73cdbda97b5ac7a2dd76f0631dda838a843d4e02a507f319a9fa"
+          }
+        },
+        {
+          "take": "catch/stable-42003",
+          "end": 0.25,
+          "at": 0.0546,
+          "fade": 0.05,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "catch",
+            "prompt_id": "v1-42000",
+            "prompt": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 42003,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-08",
+            "file": "stable-42003.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.87,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.78
+            },
+            "sha256": "ec7c09997b2c27339c34f2d26337293a2cfc47e79ed2d20957a2b1c2317481c7"
+          }
+        }
+      ],
+      "gain_db": 1.2,
       "date": "2026-12-08",
-      "file": "stable-42003.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, foley, a heavy leather-wrapped steel handle is caught hard, one solid clack with a short dull metal ring. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.87,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.11,
-        "peak_footprint_gb": 1.78
-      },
-      "sha256": "0a279c0a861830bdd224df124e3446904e79583c69797bd59b24855c48a1be3a",
-      "source_sha256": "ec7c09997b2c27339c34f2d26337293a2cfc47e79ed2d20957a2b1c2317481c7",
+      "file": "layer-ring-2.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "829ff1a36ca293ef4dd4eff3358945b668fee96d290c82d47a5851a3903402af",
+      "source_sha256": "a8889c6288d17a83210ce9362a072130a7762ac6f01ad1eb07d32ace5fc60faa",
       "cut": {
-        "source_file": "stable-42003.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-ring-2.wav",
+        "source_frames": 19845,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
-          0,
-          12789
+          176,
+          16317
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
@@ -1412,161 +2039,533 @@
         "margin_seconds": 0.05
       }
     },
-    "takes/grunt/stable-42561-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/grunt/layer-a-00012.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
-      "prompt_id": "v3-42560",
-      "prompt": "TrackType: SFX, a huge beast grunts once with its mouth shut, one short deep muffled grunt of effort, low and heavy. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 42561,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "a",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
+      "parts": [
+        {
+          "take": "grunt/moss-42630",
+          "start": 13.58,
+          "end": 13.98,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42630",
+            "prompt": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42630,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42630.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 183.4,
+            "sha256": "f222d7f14939e5e64db3861d14d1d3c382bf978b4e1a40d6b97b58821d850b84",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.81,
+                "peak_footprint_gb": 6.7
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 800.6,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 13.4,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        },
+        {
+          "take": "grunt/moss-42610",
+          "start": 5,
+          "end": 5.36,
+          "at": 0.02,
+          "gain": -3,
+          "rise": 0.05,
+          "fade": 0.22,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42610",
+            "prompt": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42610,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42610.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 182.3,
+            "sha256": "bed0fb45fa430d1c6bffcfa2942a91d2d1b9528f3ea951345ea91ad346daf481",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 1.66,
+                "peak_footprint_gb": 6.85
+              },
+              "stages": {
+                "text": {
+                  "seconds": 4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 809.8,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 16.3,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": -2.8,
       "date": "2026-12-08",
-      "file": "stable-42561.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a huge beast grunts once with its mouth shut, one short deep muffled grunt of effort, low and heavy. Close-miked, dry, no reverb.",
-      "wall_seconds": 1.02,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.1,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "97e5cca1d629a633d9480b9093cffc83bb92c8ec5d5e986aa99d3d7c142f7ce7",
-      "source_sha256": "3f5f06d5568af055cbab8e8ccffb2ee79d2695c8cba2febb1710ce7fa167f6b7",
+      "file": "layer-a.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "f69b2759b8eee1dd5a29620f4ae315c6d4161acab77b65edc07c42a205703535",
+      "source_sha256": "f69b2759b8eee1dd5a29620f4ae315c6d4161acab77b65edc07c42a205703535",
       "cut": {
-        "source_file": "stable-42561.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-a.wav",
+        "source_frames": 19200,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          28842
+          19200
         ],
-        "rate": 44100,
+        "rate": 48000,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/grunt/stable-42567-00000.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/grunt/layer-b-00012.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
-      "prompt_id": "v3-42560",
-      "prompt": "TrackType: SFX, a huge beast grunts once with its mouth shut, one short deep muffled grunt of effort, low and heavy. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 42567,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "b",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
+      "parts": [
+        {
+          "take": "grunt/moss-42630",
+          "start": 11.39,
+          "end": 11.86,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42630",
+            "prompt": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42630,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42630.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 183.4,
+            "sha256": "f222d7f14939e5e64db3861d14d1d3c382bf978b4e1a40d6b97b58821d850b84",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.81,
+                "peak_footprint_gb": 6.7
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 800.6,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 13.4,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        },
+        {
+          "take": "grunt/moss-42610",
+          "start": 16.6,
+          "end": 17.02,
+          "at": 0.02,
+          "gain": -7,
+          "rise": 0.06,
+          "fade": 0.24,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42610",
+            "prompt": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42610,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42610.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 182.3,
+            "sha256": "bed0fb45fa430d1c6bffcfa2942a91d2d1b9528f3ea951345ea91ad346daf481",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 1.66,
+                "peak_footprint_gb": 6.85
+              },
+              "stages": {
+                "text": {
+                  "seconds": 4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 809.8,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 16.3,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": -2.4,
       "date": "2026-12-08",
-      "file": "stable-42567.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a huge beast grunts once with its mouth shut, one short deep muffled grunt of effort, low and heavy. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.87,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.59,
-        "peak_footprint_gb": 1.79
-      },
-      "sha256": "5cc50aa660d4612ff43dc32d558415e74eb322500572bfea184fafca00794dc9",
-      "source_sha256": "091e268d856185dd42652d8e568667d046335f881e716e89cd1a8661cda7dc4b",
+      "file": "layer-b.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "87713e2ba3f296812eb6e62c1ec188b1f91473facfda51eedd181ded35d08213",
+      "source_sha256": "87713e2ba3f296812eb6e62c1ec188b1f91473facfda51eedd181ded35d08213",
       "cut": {
-        "source_file": "stable-42567.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-b.wav",
+        "source_frames": 22560,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          29503
+          22560
         ],
-        "rate": 44100,
+        "rate": 48000,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
     },
-    "takes/grunt/stable-42524-00020.wav": {
-      "model": "stable",
-      "model_name": "Stable Audio 3.0 Small SFX",
-      "repo": "stabilityai/stable-audio-3-optimized",
-      "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
-      "code": {
-        "repo": "github.com/Stability-AI/stable-audio-3",
-        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
-        "path": "optimized/mlx/scripts/sa3_mlx.py",
-        "licence": "MIT"
-      },
-      "licence": "Stability AI Community License (last updated 2024-07-05)",
-      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+    "takes/grunt/layer-c-00012.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
       "slot": "grunt",
-      "prompt_id": "v1-42520",
-      "prompt": "TrackType: SFX, a very large animal gives one short deep grunt of effort with its mouth closed and a huff of air through its nostrils, low and heavy. Close-miked, dry, no reverb.",
-      "negative_prompt": "",
-      "seed": 42524,
-      "seconds": 1,
-      "settings": {
-        "steps": 8,
-        "cfg": 1.0,
-        "apg": 1.0,
-        "dit": "sm-sfx",
-        "decoder": "same-s",
-        "dit_dtype": "fp16"
-      },
+      "prompt_id": "c",
+      "prompt": "grunt/moss-42630 + grunt/moss-42610",
+      "parts": [
+        {
+          "take": "grunt/moss-42630",
+          "start": 19.335,
+          "end": 19.93,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42630",
+            "prompt": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42630,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42630.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 183.4,
+            "sha256": "f222d7f14939e5e64db3861d14d1d3c382bf978b4e1a40d6b97b58821d850b84",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.81,
+                "peak_footprint_gb": 6.7
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 800.6,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 13.4,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        },
+        {
+          "take": "grunt/moss-42610",
+          "start": 23.6,
+          "end": 24.16,
+          "at": 0.02,
+          "gain": 0,
+          "rise": 0.06,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "grunt",
+            "prompt_id": "v4-42610",
+            "prompt": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 42610,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-08",
+            "file": "moss-42610.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 182.3,
+            "sha256": "bed0fb45fa430d1c6bffcfa2942a91d2d1b9528f3ea951345ea91ad346daf481",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 1.66,
+                "peak_footprint_gb": 6.85
+              },
+              "stages": {
+                "text": {
+                  "seconds": 4,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 809.8,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 16.3,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": -6.2,
       "date": "2026-12-08",
-      "file": "stable-42524.wav",
-      "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
-      "prompt_sent": "TrackType: SFX, a very large animal gives one short deep grunt of effort with its mouth closed and a huff of air through its nostrils, low and heavy. Close-miked, dry, no reverb.",
-      "wall_seconds": 0.87,
-      "peak_memory": "1.46 GB",
-      "process": {
-        "max_rss_gb": 1.47,
-        "peak_footprint_gb": 1.78
-      },
-      "sha256": "235db86f144232d0ec77a3c0d46b1934e37265289c5eb47eb9326d290c98d6ef",
-      "source_sha256": "2dac1129600b2a9809281aef0f3e8346ac4d0157c3fc79ec6b068b71700a313d",
+      "file": "layer-c.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "3738301101c195ab966cfad573fd5eda656a0705ec3d8f75fb5a8a9d49b544aa",
+      "source_sha256": "3738301101c195ab966cfad573fd5eda656a0705ec3d8f75fb5a8a9d49b544aa",
       "cut": {
-        "source_file": "stable-42524.wav",
-        "source_frames": 44100,
-        "source_channels": 2,
+        "source_file": "layer-c.wav",
+        "source_frames": 28560,
+        "source_channels": 1,
         "source_subtype": "PCM_16",
         "frames": [
           0,
-          25314
+          28560
         ],
-        "rate": 44100,
+        "rate": 48000,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }

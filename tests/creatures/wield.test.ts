@@ -13,7 +13,7 @@ import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_USE, Body, MF_O
 import { HOLD_WIELD, cancelCreatureAction, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
 import { EntityStore } from "../../shared/sim/entities.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
+import { CUT_JOINED, GIVE_GUARD, GIVE_TOSS, GIVE_WIND, HEIGHT_HIGH, HEIGHT_LOW, HEIGHT_MIDDLE, LOWER_GUARD, POWER_FULL, POWER_GIVES, QUICK_TICKS, POWER_HEIGHT_SHIFT, POWER_PERFECT, POWER_QUEUED, POWER_SPOILED, POWER_STEP, RECOVER_LOWER, RECOVER_RECOIL, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../../shared/sim/wield.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import "../../shared/sim/wield-late.ts";
@@ -227,7 +227,7 @@ test("a tap sweeps at the least wind-up, and release on the glint is a perfect",
   tap.run(sweep.min - 1);
   expect([tap.b.act, tap.b.actTicks]).toEqual([ACT_DRAW, sweep.min - 1]);
   tap.tick();
-  expect([tap.b.act, tap.b.actTicks, tap.b.creaturePower, tap.stamina(), tap.b.creatureCooldown]).toEqual([ACT_RELOAD, 0, 0, 400 - sweep.cut.stamina, sweep.cut.cooldown!]);
+  expect([tap.b.act, tap.b.actTicks, tap.b.creaturePower, tap.stamina(), tap.b.creatureCooldown]).toEqual([ACT_RELOAD, 0, 1, 400 - sweep.cut.stamina, sweep.cut.cooldown!]);
   // The sweep runs whole, braced, and ends with the blade out the other side. The wait holds off the next.
   tap.input.yaw = 16384;
   tap.run(SWEEP.frames - 1, BTN_PRIMARY);
@@ -239,8 +239,12 @@ test("a tap sweeps at the least wind-up, and release on the glint is a perfect",
   tap.run(sweep.cut.cooldown! - SWEEP.frames - 1);
   tap.tick(BTN_SECONDARY);
   expect(tap.b.act).toBe(ACT_DRAW);
-  // Let go between the least and the wound pose it is quick; wound, full; on a glint, perfect.
-  expect(released(WIND.frames - 1)).toMatchObject({ at: WIND.frames - 1, power: 0 });
+  // Let go between the least and the wound pose it is quick, and its step says on which tick of the wind-up, for its
+  // pose: one step for each QUICK_TICKS past the least. Wound, it is full; on a glint, perfect.
+  expect(QUICK_TICKS).toBe(2);
+  for (const [held, step] of [[sweep.min + 1, 1], [sweep.min + 2, 2], [sweep.min + 3, 2], [sweep.min + 4, 3], [WIND.frames - 1, 3]] as const) {
+    expect(released(held)).toMatchObject({ at: held, power: step });
+  }
   expect(released(WIND.frames)).toMatchObject({ at: WIND.frames, power: POWER_FULL });
   expect(released(first - 1).power).toBe(POWER_FULL);
   for (const at of [first, first + sweep.glint - 1, first + REX_SWORD.sword_wound.glintEvery]) expect(released(at)).toMatchObject({ at, power: POWER_FULL | POWER_PERFECT });
@@ -251,19 +255,28 @@ test("a tap sweeps at the least wind-up, and release on the glint is a perfect",
   expect([kept.b.act, kept.b.actTicks]).toEqual([ACT_DRAW, sweep.most - 1]);
   kept.tick(BTN_SECONDARY);
   expect([kept.b.act, kept.b.creaturePower]).toEqual([ACT_RELOAD, POWER_FULL]);
-  // Primary lowers a wind-up: no sweep, no stamina, no wait, and the blade stays on its side.
+  // Primary lowers a wind-up: no sweep, no stamina, no wait, and the blade stays on its side. The lowering says the
+  // blade had come round to the wound pose, for its pose.
   const lowered = wielder();
   lowered.run(20, BTN_SECONDARY);
   lowered.tick(BTN_SECONDARY | BTN_PRIMARY);
-  expect([lowered.b.act, lowered.b.creaturePower]).toEqual([ACT_COOL, RECOVER_LOWER]);
+  expect([lowered.b.act, lowered.b.creaturePower]).toEqual([ACT_COOL, RECOVER_LOWER | POWER_PERFECT]);
   lowered.run(REX_MOVES.recover[RECOVER_LOWER].ticks, BTN_SECONDARY);
   expect([...lowered.now(), lowered.stamina(), lowered.b.creatureCooldown]).toEqual([ACT_NONE, 0, LEFT, false, 400, 0]);
+  // It keeps the height the look gave. Lowered before half its least wind-up, the blade had not come round.
+  for (const [held, pitch, power] of [[sweep.min / 2, 0, RECOVER_LOWER], [sweep.min / 2 + 1, 0, POWER_PERFECT], [WIND.frames + 5, 30, (HEIGHT_HIGH << POWER_HEIGHT_SHIFT) | POWER_PERFECT], [4, -30, HEIGHT_LOW << POWER_HEIGHT_SHIFT]] as const) {
+    const early = wielder();
+    early.input.pitch = look(pitch);
+    early.run(held, BTN_SECONDARY);
+    early.tick(BTN_SECONDARY | BTN_PRIMARY);
+    expect([held, early.b.act, early.b.actTicks, early.b.creaturePower]).toEqual([held, ACT_COOL, 0, power]);
+  }
   // Too tired at the release, it lowers.
   const tired = wielder();
   tired.b.stamina = (sweep.cut.stamina - 1) * STAMINA_UNITS;
   tired.run(1, BTN_SECONDARY);
   tired.run(sweep.min);
-  expect([tired.b.act, tired.b.creaturePower]).toEqual([ACT_COOL, RECOVER_LOWER]);
+  expect([tired.b.act, tired.b.creaturePower]).toEqual([ACT_COOL, RECOVER_LOWER | POWER_PERFECT]);
 });
 
 test("a sweep latches high, middle or low from the look at release", () => {
@@ -340,19 +353,60 @@ test("a guard is held six ticks at least and while its key is down, costs stamin
   expect([feint.b.act, feint.b.actTicks, feint.b.creatureCooldown]).toEqual([ACT_HOLD, 0, 0]);
 });
 
-test("from its window on a cut gives way to a toss, a guard or a wind-up, and the string is dropped", () => {
-  for (const [button, act] of [[BTN_RELOAD, ACT_EQUIP], [BTN_CROUCH, ACT_HOLD], [BTN_SECONDARY, ACT_DRAW]] as const) {
-    // Before the window the cut goes on.
+test("from its window on a cut gives way on its join tick, and the string is dropped", () => {
+  const moves = [[BTN_RELOAD, ACT_EQUIP, GIVE_TOSS], [BTN_CROUCH, ACT_HOLD, GIVE_GUARD], [BTN_SECONDARY, ACT_DRAW, GIVE_WIND]] as const;
+  for (const [button, act, gives] of moves) {
+    // Before the window the cut goes on, and nothing is kept.
     const { b, tick, run, now } = wielder();
     tick(BTN_PRIMARY);
     run(SLICE.press[0] - 2);
     tick(button);
-    expect(now()).toEqual([ACT_SWING, 1, LEFT, false]);
+    expect([...now(), b.creaturePower]).toEqual([ACT_SWING, 1, LEFT, false, 1]);
     tick();
-    // In it the cut ends with the blade across, and the move starts on the same tick.
+    // A tap in it is kept while the sword turns over in the air: the cut goes on, its blade out the side it began on.
     tick(button);
-    expect([...now(), b.actTicks]).toEqual([act, 0, RIGHT, false, 0]);
+    expect([...now(), b.actTicks, b.creaturePower]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.press[0] + 1, 1 | gives]);
+    // The string is dropped: a press of primary chains nothing, and leaves no mark of a press.
+    tick(BTN_PRIMARY);
+    run(SLICE.join - SLICE.press[0] - 3);
+    expect([...now(), b.actTicks, b.creaturePower]).toEqual([ACT_SWING, 1, LEFT, false, SLICE.join - 1, 1 | gives]);
+    // On the join tick the sword is in the jaws again, out the other side, and the move starts there. Its step says
+    // which cut it took over from, for its pose.
+    tick();
+    expect([b.act, b.actTicks, b.creatureSide, b.creaturePower]).toEqual([act, 0, RIGHT, 1]);
+    tick(act === ACT_HOLD ? BTN_CROUCH : 0);
+    expect([b.act, b.actTicks, b.creaturePower & POWER_STEP]).toEqual([act, 1, 1]);
   }
+  for (const [button, act] of moves) {
+    // Past the join the sword is on its new side, and the cut gives way on the tick of the press: from no join's pose.
+    const { b, tick, run } = wielder();
+    tick(BTN_PRIMARY);
+    run(SLICE.join);
+    tick(button);
+    expect([b.act, b.actTicks, b.creatureSide, b.creaturePower]).toEqual([act, 0, RIGHT, 0]);
+  }
+  // The back cut's join is its own. Of two moves asked for, the guard comes before the toss and the toss before the wind-up.
+  expect([GIVE_WIND < GIVE_TOSS, GIVE_TOSS < GIVE_GUARD, GIVE_GUARD === POWER_GIVES, POWER_GIVES & (POWER_STEP | JOINED | POWER_PERFECT | POWER_QUEUED | POWER_SPOILED)]).toEqual([true, true, true, 0]);
+  const two = wielder();
+  two.run(SLICE.frames + 1, BTN_PRIMARY);
+  two.run(BACK.press[0] - 1);
+  two.tick(BTN_SECONDARY);
+  two.tick(BTN_RELOAD);
+  two.tick(BTN_SECONDARY);
+  expect([...two.now(), two.b.actTicks, two.b.creaturePower & POWER_GIVES]).toEqual([ACT_SWING, 2, RIGHT, false, BACK.press[0] + 2, GIVE_TOSS]);
+  // A press timed in the window, then a move asked for: the cut gives way, and its press's mark stays as it was.
+  const both = wielder();
+  both.tick(BTN_PRIMARY);
+  both.run(SLICE.press[0] - 1);
+  both.tick(BTN_PRIMARY);
+  both.tick(BTN_RELOAD);
+  expect(both.b.creaturePower).toBe(1 | POWER_QUEUED | GIVE_TOSS);
+  both.run(SLICE.join - SLICE.press[0] - 1);
+  expect([both.b.act, both.b.creatureSide, both.b.creaturePower]).toEqual([ACT_EQUIP, RIGHT, 1]);
+  two.run(BACK.join - BACK.press[0] - 3);
+  expect(two.b.act).toBe(ACT_SWING);
+  two.tick();
+  expect([two.b.act, two.b.creatureSide, two.b.creaturePower, two.stamina()]).toEqual([ACT_EQUIP, LEFT, 2, 400 - REX_MOVES.string[0]!.stamina - REX_MOVES.string[1]!.stamina - REX_MOVES.toss!.stamina]);
   // The finisher gives way to nothing, and leaving a cut does not start the string again.
   const last = wielder();
   last.run(SLICE.frames + BACK.frames + 1, BTN_PRIMARY);
@@ -363,6 +417,9 @@ test("from its window on a cut gives way to a toss, a guard or a wind-up, and th
   tired.tick(BTN_PRIMARY);
   tired.run(SLICE.press[0] - 1, BTN_PRIMARY);
   tired.tick(BTN_PRIMARY | BTN_RELOAD);
+  tired.run(SLICE.join - SLICE.press[0] - 1, BTN_PRIMARY);
+  expect(tired.now()).toEqual([ACT_SWING, 1, LEFT, false]);
+  tired.tick(BTN_PRIMARY);
   expect(tired.now()).toEqual([ACT_NONE, 0, RIGHT, false]);
 });
 
@@ -456,7 +513,7 @@ test("a seeded string of sword play replays bit for bit through owner packets", 
     stepCreature(w, replay, 0, 0, 0, 0, held, held & ~before, p, c, TICK_DT);
     before = held;
     expect(replay).toEqual(b);
-    seen.add(b.act | ((b.creaturePower & POWER_STEP) << 3));
+    seen.add(b.act | (b.act === ACT_SWING ? (b.creaturePower & POWER_STEP) << 3 : 0));
     if (b.stamina < 100 * STAMINA_UNITS) b.stamina = replay.stamina = 400 * STAMINA_UNITS;
     if (i % 7 === 0) {
       writer.reset();

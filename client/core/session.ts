@@ -117,7 +117,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -621,7 +621,13 @@ export interface CombatEvent {
   barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
-  /** A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. */
+  /**
+   * A soul ball's (EVENT_BALL): the handle of the body that threw it (0 for none), and the tame's. A crescent's
+   * (EVENT_CRESCENT): (x, y, z) is its middle as it left, `seed` the tick it left, `thrower` its thrower's handle, `far`
+   * the metres it flies, `id` its facing (65536 to a turn) and `item` its thrower's kind. A guard's (EVENT_GUARD):
+   * (x, y, z) is where the blow met it, `seed` the handle of the body that guards, `thrower` the handle of the body whose
+   * blow it was (0 for none) and `id` a GUARD_ of shared/sim/wield.ts.
+   */
   thrower?: number;
   tame?: number;
   /** A soul ball's: the tame came out ball sick. */
@@ -2872,6 +2878,17 @@ export class ClientSession {
       ev.y = r.f32();
       ev.z = r.f32();
       if (!Number.isFinite(ev.x + ev.y + ev.z)) return;
+    } else if (kind === EVENT_CRESCENT || kind === EVENT_GUARD) {
+      // A crescent thrown, or a guard that took a blow: kept for sword play's late code to fly and to show.
+      ev.x = r.f32();
+      ev.y = r.f32();
+      ev.z = r.f32();
+      ev.seed = r.u32();
+      ev.thrower = r.u32();
+      ev.far = r.f32();
+      ev.id = r.u16();
+      ev.item = r.u16();
+      if (!Number.isFinite(ev.x + ev.y + ev.z + ev.far)) return;
     } else if (kind === EVENT_GAINED) {
       ev.item = r.varint(); ev.amount = r.varint();
     } else if (kind === EVENT_GATHER_NOTICE) {

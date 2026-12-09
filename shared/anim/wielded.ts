@@ -9,7 +9,7 @@ import { PI, detCos, detSin } from "../math/scalar.ts";
 import { HOLD_WIELD } from "../sim/creature-actions.ts";
 import type { HeldLocal } from "../sim/heavy.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../sim/weapon.ts";
-import { CUT_JOINED, HEIGHT_HIGH, HEIGHT_LOW, LOWER_GUARD, RECOVER_LOWER, wieldWord, wordHeight, wordSide, wordStep } from "../sim/wield.ts";
+import { CUT_JOINED, GUARD_BLOCKED, GUARD_PARRIED, HEIGHT_HIGH, HEIGHT_LOW, LOWER_GUARD, POWER_STEP, QUICK_TICKS, RECOVER_LOWER, wieldWord, wordHeight, wordPerfect, wordSide, wordStep } from "../sim/wield.ts";
 import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { FADE, SWORD, layer, since, type CreatureAnim } from "./creature.ts";
 import type { AnimState } from "./pose.ts";
@@ -265,8 +265,13 @@ export function bladePath(a: Wielder, clip: Clip, t: SwordTiming, h: HeldLocal, 
   return out;
 }
 
-/** Ticks an act comes in over from the rest, where it does not start in the pose the act before left. */
+/** Ticks an act comes in over, from the rest or from the pose the act before left, where its clip does not start in that pose. */
 export const FADE_IN = 4;
+/** Ticks a sweep let go early comes in over from the wind-up: few, since the wind-up is all but wound by then. */
+export const QUICK_IN = 2;
+/** How a guard gives under a blow it stops: a lean it takes over GIVE_IN ticks and lets go over GIVE_OUT. */
+const GIVE: Lean = { pelvis: -3, neck: -4 };
+const GIVE_IN = 2, GIVE_OUT = 8;
 
 /** What a creature whose wield has moves plays on a tick, as `playing` finds it. */
 export interface Playing {
@@ -284,12 +289,17 @@ export interface Playing {
   side: number;
   flight: Flight | null;
   crosses: boolean;
-  /** A sweep height's lean, and the share of it. */
+  /** A sweep height's lean, or a struck guard's, and the share of it. */
   lean: Lean | null;
   weight: number;
+  /** Ticks of its way in that were over as the act began: a guard that took a blow goes on coming up. */
+  lead: number;
+  /** The clip and frame it comes in from while it comes in, where that is not the rest: the pose the act before left. */
+  from: Clip | null;
+  fromFrame: number;
 }
 
-const now: Playing = { move: null, clip: null, s: 0, frame: 0, ticks: Infinity, in: 0, out: FADE, side: 0, flight: null, crosses: false, lean: null, weight: 0 };
+const now: Playing = { move: null, clip: null, s: 0, frame: 0, ticks: Infinity, in: 0, out: FADE, side: 0, flight: null, crosses: false, lean: null, weight: 0, lead: 0, from: null, fromFrame: 0 };
 
 /**
  * What a creature posed with `st` plays on `tick`, which may fall between ticks. Its act, the tick the act began and
@@ -298,8 +308,8 @@ const now: Playing = { move: null, clip: null, s: 0, frame: 0, ticks: Infinity, 
  */
 export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<Playing> {
   const m = st.action >>> 3 === HOLD_WIELD ? a.wield?.wield : undefined;
-  now.move = now.clip = now.flight = now.lean = null;
-  now.s = now.frame = now.in = now.side = now.weight = 0;
+  now.move = now.clip = now.flight = now.lean = now.from = null;
+  now.s = now.frame = now.in = now.side = now.weight = now.lead = now.fromFrame = 0;
   now.ticks = Infinity;
   now.out = FADE;
   now.crosses = false;
@@ -308,6 +318,8 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
   now.side = wordSide(word);
   if (act === ACT_NONE) return now;
   const s = (now.s = now.frame = since(tick, st.actionStart));
+  // The move whose pose the act comes in from, where that is not the rest, and the cut it took over from on a join tick.
+  let before: WieldMoveDef | null = null, came = 0;
   if (act === ACT_SWING) {
     const cut = m.string[step - 1];
     if (cut) {
@@ -316,7 +328,7 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
       now.flight = cut.timing.regrip ?? null;
       now.crosses = true;
       // A cut chained in time starts in the pose the cut before had on its join tick.
-      now.in = height === CUT_JOINED ? 0 : FADE_IN;
+      now.in = height & CUT_JOINED ? 0 : FADE_IN;
     }
   } else if (act === ACT_DRAW && sweep) {
     // The wind-up, then the loop it is held wound in.
@@ -324,6 +336,7 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
     now.move = wound < 0 ? sweep.wind : sweep.wound;
     if (wound >= 0) now.frame = wound;
     now.in = FADE_IN;
+    came = step;
     leanTo(m, height, leanWeight(now.move.timing, now.frame));
   } else if (act === ACT_RELOAD && sweep) {
     // The sweep starts in the wound pose, so it comes in at once.
@@ -331,31 +344,73 @@ export function playing(a: CreatureAnim, st: AnimState, tick: number): Readonly<
     now.ticks = sweep.cut.ticks;
     now.flight = sweep.cut.timing.regrip ?? null;
     now.crosses = true;
-    leanTo(m, height, leanWeight(sweep.cut.timing, s));
+    let weight = leanWeight(sweep.cut.timing, s);
+    if (step) {
+      // Let go before the wound pose, it comes in from the tick of the wind-up it was let go on, and its lean with it.
+      before = sweep.wind;
+      now.in = QUICK_IN;
+      now.fromFrame = sweep.min + (step - 1) * QUICK_TICKS;
+      const was = leanWeight(before.timing, now.fromFrame);
+      weight = was + (weight - was) * smooth(s / QUICK_IN);
+    }
+    leanTo(m, height, weight);
   } else if (act === ACT_EQUIP && m.toss) {
     now.move = m.toss;
     now.ticks = m.toss.timing.frames;
     now.flight = m.toss.timing.regrip ?? null;
     now.crosses = true;
     now.in = FADE_IN;
+    came = step;
   } else if (act === ACT_HOLD && m.guard) {
+    const parry = m.guard.parry;
     now.move = m.guard;
     now.in = FADE_IN;
+    if (!height) came = step;
+    else {
+      // It took a blow and began again on that tick. It goes on coming up from where its step says it was.
+      now.lead = step < POWER_STEP ? step : FADE_IN;
+      if (height === GUARD_BLOCKED) {
+        now.lean = GIVE;
+        now.weight = s < GIVE_IN ? smooth(s / GIVE_IN) : 1 - smooth((s - GIVE_IN) / GIVE_OUT);
+      } else if (height === GUARD_PARRIED && parry) {
+        // The parry from the tick it happened, then the guard from its first tick.
+        if (s < parry.timing.frames) now.move = parry;
+        else now.frame = s - parry.timing.frames;
+      }
+    }
   } else if (act === ACT_COOL) {
     const r = m.recover[step]!;
     now.ticks = r.ticks;
     // A recovery's clip is the blow's answer, so it comes in at once.
     if (r.clip) now.move = r;
-    else if (step === RECOVER_LOWER && height === LOWER_GUARD && m.guard) {
-      // A lowered guard has no clip of its own: the guard's, let go into the rest over the whole lowering.
-      now.move = m.guard;
-      now.frame = 0;
-      now.out = r.ticks;
+    else if (step === RECOVER_LOWER) {
+      // A lowering has no clip of its own. It is the first tick of the guard, or of the wound hold a wind-up had come
+      // round to, let go into the rest over the whole lowering. A wind-up lowered sooner rests at once.
+      const hold = height === LOWER_GUARD ? m.guard : sweep && wordPerfect(word) ? sweep.wound : undefined;
+      if (hold) {
+        now.move = hold;
+        now.frame = 0;
+        now.out = r.ticks;
+        if (hold !== m.guard) leanTo(m, height, smooth((r.ticks - s) / r.ticks));
+      }
     }
   }
-  const move = now.move;
-  if (move?.clip) now.clip = a.rig.clips.get(now.side && move.alternateClip ? move.alternateClip : move.clip) ?? null;
+  const move = now.move, cut = m.string[came - 1];
+  if (move?.clip) now.clip = clipOf(a, move, now.side);
+  let side = now.side;
+  if (cut?.timing.join !== undefined) {
+    // It began on that cut's join tick, as the sword came into the jaws on this side: it comes in from the cut's pose then.
+    before = cut;
+    now.fromFrame = cut.timing.join;
+    side ^= 1;
+  }
+  if (before && s + now.lead < now.in) now.from = clipOf(a, before, side);
   return now;
+}
+
+/** The clip of `move` for a blade out `side` as the move begins. */
+function clipOf(a: CreatureAnim, move: WieldMoveDef | WieldRecoveryDef, side: number): Clip | null {
+  return (move.clip && a.rig.clips.get(side && move.alternateClip ? move.alternateClip : move.clip)) || null;
 }
 
 function leanTo(m: WieldMoves, height: number, weight: number): void {
@@ -388,8 +443,10 @@ SWORD.pose = {
     const p = playing(a, st, tick), clip = p.clip;
     if (!clip) return false;
     // `out` holds the rest. The act ends at its ticks, before its clip's last frame is held, so it goes out by them.
-    const left = p.ticks - p.s;
-    const share = Math.min(p.s < p.in ? smooth(p.s / p.in) : 1, left < p.out ? smooth(left / p.out) : 1);
+    const left = p.ticks - p.s, come = p.s + p.lead;
+    // It comes in from the rest, or from the pose the act before left it in.
+    if (p.from) sampleClip(p.from, p.fromFrame, out);
+    const share = Math.min(come < p.in ? smooth(come / p.in) : 1, left < p.out ? smooth(left / p.out) : 1);
     if (share >= 1) sampleClip(clip, p.frame, out);
     else {
       sampleClip(clip, p.frame, a.rig.f);
