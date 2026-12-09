@@ -78,7 +78,7 @@ const CLEAR = 0.3;
 const MIN_MOUNT_NEAR = .05;
 /** Milliseconds the camera takes to go from one view to the next, and the furthest (metres) it eases rather than cuts. */
 export const EASE_MS = 350;
-const EASE_REACH = 15;
+const EASE_REACH = 25;
 /** Radians a chase camera looks below the look it is given, and the least and most pitch it shows. */
 export const CHASE_TILT = .12;
 export const CHASE_DOWN = -1.35;
