@@ -1,0 +1,252 @@
+"""Write the atlas's pictures from the bake: the dye regions and the base they dye, the normal's steps, the layers.
+
+The six regions follow what the kit painted. Parts are told apart by the bones they hang on (hide, scaled legs and
+beak, tail tuft), feathers by how pale they are and, on a wing, by how far they lie from its spar.
+"""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import find_objects, gaussian_filter, zoom
+
+from transfer import linear, nearest, srgb
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / 'scan_refit'))
+from bake_blocks import normal_steps  # noqa: E402
+
+BOX = Image.Resampling.BOX
+NAME = 'griffin'
+LUMA = np.array([.2126, .7152, .0722])
+# The most of a texel's colour a dye takes: the rest stays the kit's, so a dyed feather keeps its markings.
+DYE = .85
+# The kit's bones under each part that is told by its bones.
+HIDE = ('Pelvis', 'Loin', 'Haunch.', 'Hind.', 'Tail.01', 'Tail.02', 'Tail.03', 'Tail.04', 'Tail.05', 'Tail.06', 'Tail.07')
+TUFT = ('Tail.08', 'Tail.09', 'Tail.10')
+SCALED = ('Talon.', 'Fore.Palm', 'Fore.Pastern')
+SHANK = ('Fore.Radius',)
+HEAD = ('Skull', 'Beak.')
+WING = ('Wing.',)
+# The beak in the kit's frame: where along its length it may start and is all beak, and the height the brow starts at
+# and is all brow. The head's bones hold both the beak and the feathers round it.
+BEAK = (1.36, 1.46)
+BROW = (5.04, 5.10)
+# The eyes: a ball about each, in the kit's frame, read off the bake. Nothing dyes them.
+EYES = (np.array([[.109, 5.035, 1.33], [-.298, 5.038, 1.344]]), .07)
+# Feathers this far from a wing's spar, in metres, are flight feathers; nearer ones are coverts.
+FLIGHT = (.95, 1.2)
+# A feather is pale from this linear brightness up, evened over a few texels.
+PALE = (.20, .34)
+# The beak and the scaled legs are told from the feathers on the same bones by how little blue their yellow has.
+YELLOW = (.86, .94)
+# Claws are darker than this and take little dye.
+CLAW = (.015, .06)
+
+
+def ramp(low, high, value):
+    t = np.clip((value - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def picture(values):
+    return Image.fromarray(np.rint(np.clip(values, 0, 1) * 255).astype('u1'))
+
+
+def shrunk(values, by):
+    """A picture's means over `by` by `by` texels."""
+    side = values.shape[0] // by
+    return values.reshape(side, by, side, by, *values.shape[2:]).mean((1, 3))
+
+
+def share(low, prefixes):
+    """How much of each point's skin is on bones whose names start so."""
+    on = np.array([str(name).startswith(prefixes) for name in low['bones']])
+    return (low['weights'] * on[low['joints']]).sum(1)
+
+
+def spar_distance(points, low):
+    """How far each point is from the nearer wing's spar, in the wing's plane at rest: the kit's wings lie in x and y."""
+    names = [str(name) for name in low['bones']]
+    out = np.full(len(points), np.inf)
+    for side_name in 'LR':
+        spar = np.array([low['rest'][names.index(f'Wing.{k:02d}.Spar.{side_name}')][:2] for k in range(1, 8)], 'f8')
+        for a, b in zip(spar[:-1], spar[1:]):
+            along = np.clip(((points[:, :2] - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+            out = np.minimum(out, np.linalg.norm(points[:, :2] - a - along[:, None] * (b - a), axis=1))
+    return out
+
+
+def evened(values, label, sigma=3):
+    """A picture averaged over a few texels, each chart apart: a neighbour across a gutter stays out of it."""
+    out = np.zeros_like(values)
+    reach = int(3 * sigma) + 1
+    for k, box in enumerate(find_objects(label + 1)):
+        if box is None:
+            continue
+        window = tuple(slice(max(b.start - reach, 0), b.stop + reach) for b in box)
+        own = label[window] == k
+        weight = np.maximum(gaussian_filter(own.astype('f4'), sigma), 1e-6)
+        for c in range(values.shape[-1]):
+            out[window][..., c][own] = (gaussian_filter(np.where(own, values[window][..., c], 0), sigma) / weight)[own]
+    return out
+
+
+def regions(low, baked):
+    """Each texel's share in each of the six regions, at the atlas's size, before any dye strength."""
+    face, bary, known = baked['face'], baked['bary'], baked['known']
+    seen = face >= 0
+    corners = low['tri'][face[seen]]
+
+    def field(values):
+        out = np.zeros(face.shape + values.shape[1:], 'f4')
+        out[seen] = np.einsum('nk...,nk->n...', values[corners], bary[seen])
+        return out
+
+    at = field(low['points'].astype('f4'))
+    colour = baked['base']
+    light = colour @ LUMA
+    # A feather's own markings are finer than the regions: colour is read evened over a few texels of its own chart.
+    label = np.full(face.shape, -1)
+    label[seen] = low['chart'][face[seen]]
+    soft = evened(colour, label)
+    even = soft @ LUMA
+    yellow = ramp(*YELLOW, 1 - soft[..., 2] / np.maximum(soft[..., 0], 1e-4))
+
+    head = field(share(low, HEAD))
+    ahead = ramp(*BEAK, at[..., 2]) * (1 - ramp(*BROW, at[..., 1]))
+    beak = np.maximum(field(share(low, ('Beak.',))), head * ahead) * yellow
+    scaled = field(share(low, SCALED)) + field(share(low, SHANK)) * yellow * (1 - ramp(*PALE, even))
+    horn = np.clip(scaled + beak, 0, 1) * (.25 + .75 * ramp(*CLAW, light))
+    centres, radius = EYES
+    eye = np.min(np.linalg.norm(at[..., None, :] - centres, axis=-1), axis=-1) < radius
+    tuft = field(share(low, TUFT))
+    hide = field(share(low, HIDE))
+    feather = np.clip(1 - np.clip(scaled + beak, 0, 1) - tuft - hide, 0, 1)
+    pale = ramp(*PALE, even)
+    flight = field(share(low, WING)) * ramp(*FLIGHT, field(spar_distance(low['points'], low).astype('f4')))
+    out = np.stack([feather * pale, feather * (1 - pale) * (1 - flight), feather * (1 - pale) * flight,
+                    hide, horn, tuft], -1)
+    out[eye] = 0
+    out /= np.maximum(out.sum(-1, keepdims=True), 1)
+    # A chart's rim and the gutter beyond it take the nearest texel's regions, so a mask does not fade at a seam.
+    return nearest(out, seen)
+
+
+def reference_colours():
+    """The linear colour of each region's first palette colour, as the species gives it."""
+    program = """
+      import { GRIFFIN_REGIONS } from './content/creatures/griffin-skin.ts';
+      import { defaultPalette } from './shared/pack/palette.ts';
+      const palette = defaultPalette();
+      console.log(JSON.stringify(GRIFFIN_REGIONS.map(r => [...palette.slice(r.colors[0][0] * 4, r.colors[0][0] * 4 + 3)])));
+    """
+    said = subprocess.check_output(['bun', '-e', program], cwd=HERE.parents[5], text=True)
+    return linear(np.array(json.loads(said), 'f8') / 255)
+
+
+def as_stored(masks):
+    """Masks as the pack stores them and a card reads them back: at half size, in 8 bits, filtered between texels."""
+    small = np.rint(np.clip(shrunk(masks, 2), 0, 1) * 255) / 255
+    return small, zoom(small, (2, 2, 1), order=1, grid_mode=True, mode='nearest')
+
+
+def dyed(colour, share_of, reference):
+    """The stored masks, the base that gives the kit's colours back under the reference dyes, and the base's grey.
+
+    The game shows base * (1 - sum of masks + sum of mask * dye / grey), where grey is the base's mean brightness under
+    the masks. A texel takes as much dye as leaves its base under white, so a pale patch in a dark region keeps its own
+    colour and takes less. The base is worked out against the masks as they are read back, at half its size: where a
+    mask changes within a texel of its own, the base still answers what the card shows.
+    """
+    grey = .2
+    for _ in range(12):
+        cast = (share_of @ reference) / grey
+        # The strength at which the darkest channel of the dye still leaves the base under white.
+        room = np.where(cast < 1, (1 - colour / .97) / np.maximum(1 - cast, 1e-6), np.inf).min(-1)
+        small, masks = as_stored(share_of * np.clip(np.minimum(DYE, room), 0, 1)[..., None])
+        base = np.clip(colour / (1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey), 0, 1)
+        small_base, small_masks = shrunk(base @ LUMA, len(base) // 256), shrunk(masks.sum(-1), len(base) // 256)
+        measured = (small_base * small_masks).sum() / small_masks.sum()
+        if abs(measured - grey) < 1e-5:
+            break
+        grey = measured
+    print(f'paint: the dyed base has a mean brightness of {grey:.4f} under its masks', flush=True)
+    shown = base * (1 - masks.sum(-1, keepdims=True) + (masks @ reference) / grey)
+    return small, base, shown
+
+
+def layers(low, baked, side=256):
+    """The hurt and decay layers: talon rakes across the flanks, breast and wings, and a mottled rot."""
+    by = len(baked['face']) // side
+    face = baked['face'][by // 2::by, by // 2::by]
+    bary = baked['bary'][by // 2::by, by // 2::by]
+    seen = face >= 0
+    at = np.zeros((side, side, 3), 'f4')
+    at[seen] = np.einsum('nkc,nk->nc', low['points'][low['tri'][face[seen]]], bary[seen])
+    x, y, z = at[..., 0], at[..., 1], at[..., 2]
+    # Brightness as the eye has it, so the rot keeps the skin's light and dark.
+    light = srgb(shrunk(baked['base'] @ LUMA, by))
+    rake = np.zeros((side, side))
+    # Three parallel strokes a wound: on each flank, across the breast and over each wing's coverts.
+    for cx, cy, cz, along, across, length in [
+        (.55, 2.45, -1.15, (0, .5, -1), (0, 1, .5), .34), (-.55, 2.45, -1.15, (0, .5, -1), (0, 1, .5), .34),
+        (.0, 3.1, .78, (1, -.35, 0), (.35, 1, 0), .26),
+        (2.3, 4.3, .17, (1, -.6, 0), (.6, 1, 0), .5), (-2.3, 4.3, .17, (1, .6, 0), (-.6, 1, 0), .5),
+    ]:
+        along, across = np.array(along) / np.linalg.norm(along), np.array(across) / np.linalg.norm(across)
+        offset = at - np.array([cx, cy, cz])
+        u, v = offset @ along / length, offset @ across
+        depth = np.abs(offset @ np.cross(along, across))
+        for lane in (-.09, 0, .09):
+            stroke = np.exp(-np.minimum(60, ((v - lane - .02 * np.sin(5 * u)) / .016) ** 2 + u ** 4))
+            rake = np.maximum(rake, stroke * (depth < .45))
+    hurt = np.dstack([.36 + .2 * light, .05 + .1 * light, .04 + .07 * light, .95 * rake])
+    mottle = np.sin(31 * z + 17 * y) * np.cos(23 * x + 19 * y)
+    decay = np.dstack([.16 + .34 * light, .17 + .26 * light, .11 + .16 * light, .30 + .24 * mottle + .16 * light])
+    hurt[~seen, 3] = 0
+    # The decay picture is passed over wherever the hurt one shows at all, as stored.
+    decay[~seen | (np.rint(hurt[..., 3] * 255) > 0), 3] = 0
+    return picture(hurt), picture(decay)
+
+
+def write_normal(vectors, out, scratch):
+    """The normal map and its steps, each conditioned for the player's BC5 and the picture gate (scan_refit)."""
+    image = picture(vectors * .5 + .5)
+    image.save(out / f'{NAME}_normal.png')
+    work = scratch / 'normal-steps'
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    image.save(work / 'body_normal.png')
+    normal_steps(work)
+    shutil.rmtree(out / 'normal', ignore_errors=True)
+    shutil.copytree(work / 'normal', out / 'normal')
+
+
+def paint(low, baked, out, scratch, normal=True):
+    out.mkdir(exist_ok=True)
+    share_of = regions(low, baked)
+    known = baked['known']
+    for k, name in enumerate(['pale plumage', 'rust plumage', 'flight feathers', 'hide', 'beak and talons', 'tail tuft']):
+        weight = share_of[..., k] * known
+        mean = srgb((baked['base'] * weight[..., None]).sum((0, 1)) / max(weight.sum(), 1e-9))
+        print(f'paint: {name} covers {weight.sum() / known.sum():.1%} of the skin, mean colour '
+              f'#{"".join(f"{round(c * 255):02x}" for c in mean)}', flush=True)
+    # The bake's base colour runs on into its gutters, and so do the base and the masks made from it here.
+    colour = baked['base'].astype('f8')
+    masks, base, shown = dyed(colour, share_of.astype('f8'), reference_colours())
+    error = np.abs(srgb(shown) - srgb(colour))[known]
+    print(f'paint: under its reference dyes the base is {error.mean() * 255:.2f} of 255 from the kit\'s colour, a channel, '
+          f'and {np.percentile(error, 99.9) * 255:.1f} at its worst thousandth', flush=True)
+    picture(srgb(base)).save(out / f'{NAME}_base.png')
+    picture(masks[..., :3]).save(out / f'{NAME}_mask.png')
+    picture(masks[..., 3:]).save(out / f'{NAME}_mask2.png')
+    picture(shrunk(baked['packed'], 2)).save(out / f'{NAME}_packed.png')
+    hurt, decay = layers(low, baked)
+    hurt.save(out / f'{NAME}_hurt.png')
+    decay.save(out / f'{NAME}_decay.png')
+    if normal:
+        write_normal(baked['normal'], out, scratch)
