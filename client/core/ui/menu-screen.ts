@@ -136,6 +136,7 @@ export class MenuScreen implements Screen {
       return false;
     }
     if (code === "Escape" && down && !repeat) {
+      c.hear("back");
       if (this.helpFromPlay) { this.close(); return true; }
       if (this.leaving) {
         this.leaving = false;
@@ -167,7 +168,7 @@ export class MenuScreen implements Screen {
     // Undefined from the part leaves the step to a slider, as the page's own rows do.
     if (part) return part.part.adjust ? part.part.adjust(part.local, by, end, c) : undefined;
     if (c.frame.find(key)?.kind === K_SLIDER) return undefined;
-    return !end && this.options && settingsAdjust(key, by, c.settings);
+    return !end && this.options && settingsAdjust(key, by, c.settings, c.hear);
   }
 
   play(f: UiFrame, c: ScreenCtx): void {
@@ -192,7 +193,7 @@ export class MenuScreen implements Screen {
       part.part.pointer?.(kind, part.local, x, y, button, c);
       return true;
     }
-    if (!this.menu) return kind === 0 && this.options && settingsClick(key, c.settings);
+    if (!this.menu) return kind === 0 && this.options && settingsClick(key, c.settings, c.hear);
     if (kind === 2 && interactive) c.hover(key);
     if ((this.creative || this.help) && menuPages.failed && retried(kind, key, button, KEY_PAGE_WAITING)) {
       menuPages.ask();
@@ -220,6 +221,7 @@ export class MenuScreen implements Screen {
       this.helpDevice = c.inputDevice;
       c.focusTo(KEY_MENU_BACK);
     } else if (key === KEY_MENU_BACK) {
+      c.hear("back");
       if (this.helpFromPlay) { this.close(); return true; }
       c.focusTo(this.leaving ? KEY_MENU_LEAVE : this.creative ? KEY_MENU_CREATIVE : KEY_MENU_RESUME);
       this.options = this.help = this.creative = this.leaving = false;
@@ -234,12 +236,17 @@ export class MenuScreen implements Screen {
     } else if (!this.options && !this.help && !this.creative) {
       const url = menuLink(key, this.links);
       if (url !== null) this.openLink?.(url);
-    } else if (this.help && key >= KEY_CONTROLS_DEVICE && key <= KEY_CONTROLS_DEVICE + 2) this.helpDevice = key - KEY_CONTROLS_DEVICE;
-    else if (this.help && key >= KEY_CONTROL_GROUP && key < KEY_CONTROL_GLYPHS) this.helpGroup = key - KEY_CONTROL_GROUP;
-    else if (this.help && key === KEY_CONTROL_GLYPHS) {
+    } else if (this.help && key >= KEY_CONTROLS_DEVICE && key <= KEY_CONTROLS_DEVICE + 2) {
+      if (this.helpDevice !== key - KEY_CONTROLS_DEVICE) c.hear("tab");
+      this.helpDevice = key - KEY_CONTROLS_DEVICE;
+    } else if (this.help && key >= KEY_CONTROL_GROUP && key < KEY_CONTROL_GLYPHS) {
+      if (this.helpGroup !== key - KEY_CONTROL_GROUP) c.hear("tab");
+      this.helpGroup = key - KEY_CONTROL_GROUP;
+    } else if (this.help && key === KEY_CONTROL_GLYPHS) {
       c.settings.padGlyphs = 1 - c.settings.padGlyphs;
       c.settings.changed();
-    } else if (this.options && !settingsClick(key, c.settings)) this.storage?.click(key, c.settings);
+      c.hear("toggle");
+    } else if (this.options && !settingsClick(key, c.settings, c.hear)) this.storage?.click(key, c.settings);
     return true;
   }
 

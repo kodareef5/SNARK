@@ -318,6 +318,16 @@ test("a fall's front reaches a piece in fragments 25 ms a metre later, 1.5 s at 
   expect(pose[5]!).toBeLessThan(1);
 });
 
+test("a piece in fragments is told landed once, where it stood, after its drop", () => {
+  const w = fallingCity();
+  w.frame();
+  w.falling.absorb([w.rubble(0, GONE_DESTROYED, 10)], 0, w.cam.x, w.cam.y, w.cam.z, 10);
+  const at = (seconds: number): number[] => (w.falling.step(0, 10 + seconds * TICK_RATE), w.falling.landed.splice(0));
+  expect(at(0.01)).toEqual([]);
+  expect(at(3)).toEqual([w.t.kind[0]!, w.t.x[0]!, expect.any(Number), w.t.z[0]!]);
+  expect(at(3.5)).toEqual([]);
+});
+
 test("fragments shrink out after the tier's rest time and are forgotten", () => {
   const w = fallingCity();
   w.frame();

@@ -6,18 +6,21 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VARIANTS, CUES, KEYS, candidates, cueFaults, cueKey, vehicleFamilies } from "../../shared/sound/cues.ts";
-import { AnimState, CUE_ROAR } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_ROAR, MATING_STEPS } from "../../shared/anim/pose.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
-import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
+import { V_COUNT, V_OXYGEN, Vitals } from "../../shared/sim/vitals.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
 import { GONE_DESTROYED } from "../../shared/world/structures.ts";
-import { EVENT_HIT, EVENT_KILL, EVENT_SHOT } from "../../shared/net/protocol.ts";
+import { EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_SHOT, EVENT_WHISTLE, ORDER_ATTACK } from "../../shared/net/protocol.ts";
+import { makeHandle } from "../../shared/ids.ts";
 import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { RemoteSample, type CombatEvent } from "../../client/core/session.ts";
 import { ActionSounds, type OwnState } from "../../client/core/sound/actions.ts";
 import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import { BodySounds, type Hear } from "../../client/core/sound/bodies.ts";
 import { BuildSounds } from "../../client/core/sound/build.ts";
+import { PropSounds } from "../../client/core/sound/props.ts";
+import { BALL_CAUGHT, BALL_POP, BALL_SHUTS, BALL_STREAM } from "../../client/core/soul-show.ts";
 import { coverage } from "../../client/core/sound/coverage.ts";
 import { FLAT, KIND_UI, KIND_VOCAL, LOOP, Mixer, VOICES } from "../../client/core/sound/mixer.ts";
 import { distanceGain } from "../../client/core/sound/place.ts";
@@ -616,4 +619,177 @@ test("takes asked of an owner with no folder reach the game through the cues' fa
   // The capsule and the strike ask their own owners first, then these, then the stand-ins.
   const ids = (key: string, owner: string): string[] => candidates(owner, KEYS[cueKey(key)]!).map((c) => c.id).slice(1, 3);
   expect([ids("supply/call", "core:supply_capsule"), ids("ion/hum", "core:ion_cannon")]).toEqual([["core:supply/sound/call", "core:tech/sound/chime"], ["core:ion_cannon/sound/hum", "core:tech/sound/obelisk"]]);
+});
+
+test("a creature cries harder below half health, and calls as it is tamed, mates and is picked up", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-occasions-"));
+  try {
+    const dir = join(root, "core", "dodo", "sound");
+    mkdirSync(join(dir, "takes"), { recursive: true });
+    writeFileSync(join(dir, "takes", "a.wav"), writeWav(chirp(0.2, 32000), 32000));
+    const names = ["hurt", "hurt/badly", "tamed", "mate", "carried"];
+    writeFileSync(join(dir, "sounds.json"), JSON.stringify({ sounds: Object.fromEntries(names.map((n) => [n, { range: 30, level: -20, takes: [{ file: "takes/a.wav" }] }])) }));
+    const built = buildSounds(1, root, null)!;
+    const sounds = new Sounds({ sounds: built.sounds }, new FakeNet([new Uint8Array(0), built.bytes], { latencyMs: 1, bytesPerSecond: 1e8 }), reg, () => null);
+    const remote = new RemoteSample(), st = new AnimState(), heard: string[] = [];
+    remote.count = 1;
+    remote.id[0] = 7;
+    remote.kind[0] = reg.index.get("core:dodo")!;
+    const frame = (): void => {
+      remote.cue[0] = st.packCue();
+      sounds.creatures.update(remote, hf, 0, 0, 0, (s) => void heard.push(built.sounds[s]!.id.split("/sound/")[1]!), () => {});
+    };
+    frame();
+    // Below three quarters it is hurt; below half, hurt badly.
+    st.hurt = 1;
+    frame();
+    st.hurt = 2;
+    frame();
+    // A mating is voiced as it begins and at its last step, not between.
+    for (const step of [1, 4, MATING_STEPS]) {
+      st.mating = step;
+      frame();
+    }
+    st.held = true;
+    frame();
+    sounds.creatures.tamed(7);
+    frame();
+    frame();
+    expect(heard).toEqual(["hurt/badly", "mate", "mate", "carried", "tamed"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a lid is heard at the ear as it opens and shuts, a bed risen at, a refused piece where it stood, and the nearest rubble", () => {
+  const owners: string[] = [];
+  const b = new BuildSounds(reg, (id) => owners.push(id) - 1);
+  const heard: string[] = [], loops: string[] = [];
+  const hear: Hear = (o, key, _e, x, _y, _z, _l, _v, flat) => heard.push(`${KEYS[key]!.key} ${owners[o]} ${flat ? "ear" : x}`);
+  const run = (): void => b.update(0, 0, 0, hear, (id, o, key, x, _y, _z, on) => void (on && loops.push(`${id} ${KEYS[key]!.key} ${owners[o]} ${x}`)));
+  const k = (id: string): number => reg.index.get(id)!;
+  // From one box straight to another is the new lid alone; a creature's inventory is no box.
+  for (const open of [k("core:storage_box"), k("core:storage_box"), k("core:vault"), 0, k("core:dodo"), 0]) {
+    b.open(open);
+    run();
+  }
+  b.bed(k("core:bed"));
+  b.refused(k("core:wall_wood"), 4, 0, 4);
+  const landed = [k("core:wall_stone"), 50, 0, 0, k("core:wall_wood"), 1, 0, 0, k("core:wall_metal"), 2, 0, 0, k("core:wall_thatch"), 3, 0, 0];
+  b.debris(landed);
+  run();
+  expect(landed).toEqual([]);
+  expect(heard).toEqual([
+    "box/open/wood core:storage_box ear", "box/open/metal core:vault ear", "box/close/metal core:vault ear", "bed/use core:bed ear",
+    "build/refused core:wall_wood 4", "debris/wood core:wall_wood 1", "debris/metal core:wall_metal 2", "debris/thatch core:wall_thatch 3",
+  ]);
+  // The open station loops while it makes a unit, where it stands.
+  b.station(k("core:mortar"), 7, 0, 7, true);
+  run();
+  b.station(k("core:mortar"), 7, 0, 7, false);
+  run();
+  expect(loops).toEqual(["10 station/run core:mortar 7"]);
+});
+
+test("a dry trigger clicks at the ear, air coming back is one gasp, and harm with no air left is drowning", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState();
+  own.dry = 0;
+  const update = (): void => a.update(new RemoteSample(), own.x, own.y + 1.6, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  own.dry = 1;
+  update();
+  update();
+  expect(heard).toEqual(["dry"]);
+  heard.length = 0;
+  const air = (share: number): void => {
+    own.vitals!.value[V_OXYGEN] = share * 100e6;
+    update();
+  };
+  // A short dip is no gasp; a long one is, once, as the air turns to rise.
+  for (const share of [0.9, 0.95, 0.5, 0.2, 0.25, 0.3, 0.6]) air(share);
+  expect(heard).toEqual(["voice/male/gasp"]);
+  heard.length = 0;
+  air(0);
+  for (const ms of [1000, 1500, 3100]) {
+    a.nowMs = ms;
+    a.absorb([combatEvent(EVENT_HURT, { damage: 5 })], [], 0);
+    update();
+  }
+  expect(heard).toEqual(["voice/male/drown", "voice/male/drown"]);
+});
+
+test("a soul ball is heard at each moment, and a flown arrow sticks, a shock dart zaps and a bola wraps", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState();
+  const update = (): void => a.update(new RemoteSample(), own.x, own.y + 1.6, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  for (const m of [BALL_POP, BALL_STREAM, BALL_SHUTS, BALL_CAUGHT]) a.ball(m, true, 1, 2, 3);
+  a.ball(BALL_POP, false, 1, 2, 3);
+  const k = (id: string): number => reg.index.get(id)!;
+  // A slingshot's stone has no point to stick by, and a burning arrow's fire is no shock.
+  for (const [ammo, body] of [["core:arrow_stone", false], ["core:stone", false], ["core:dart_shock", true], ["core:arrow_flame", true], ["core:bola", true]] as const) a.ended(1, 2, 3, k(ammo), body);
+  update();
+  expect(heard).toEqual(["ball/keep", "ball/stream", "ball/shut", "ball/catch", "ball/loose", "stick", "zap", "bola"]);
+});
+
+test("another's arrow is heard as it passes near the ear, and a whistle near from the body that whistled", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState(), ey = own.y + 1.6;
+  const remote = new RemoteSample();
+  remote.count = 1;
+  remote.id[0] = 9;
+  remote.x[0] = own.x + 5;
+  remote.y[0] = own.y;
+  remote.z[0] = own.z;
+  const update = (): void => a.update(remote, own.x, ey, own.z, own, -1, 0, 1, () => false, (_o, key, _e, _x, _y, _z, _l, _v, _f, delay) => void heard.push(`${KEYS[key]!.key} ${(delay ?? 0).toFixed(1)}`), () => {});
+  update();
+  const arrow = reg.index.get("core:arrow_stone")!;
+  // Loosed 40 m off at 40 m/s, it passes a metre over the ear a second later. One loosed wide, or the player's own, is not heard passing.
+  const loosed = (dx: number, mine: boolean): CombatEvent => combatEvent(EVENT_SHOT, { x: own.x + dx, y: ey + 1, z: own.z - 40, item: arrow, flies: true, vx: 0, vy: 4.905, vz: 40, far: 80, mine });
+  a.absorb([loosed(0, false), loosed(20, false), loosed(0, true)], [], 0);
+  // One whistle from a body drawn, and one from a body not drawn.
+  a.absorb([combatEvent(EVENT_WHISTLE, { id: makeHandle(9, 1), reason: ORDER_ATTACK }), combatEvent(EVENT_WHISTLE, { id: makeHandle(10, 1), reason: ORDER_ATTACK })], [], 0);
+  update();
+  expect(heard.filter((h) => h.startsWith("fly/") || h.startsWith("whistle/"))).toEqual(["fly/arrow 1.0", "whistle/attack 0.0"]);
+});
+
+test("the nearest two fuses, flares and clouds loop, and an egg is heard laid and hatched", () => {
+  const owners: string[] = [];
+  const p = new PropSounds(reg, (id) => owners.push(id) - 1);
+  const remote = new RemoteSample();
+  const heard: string[] = [], loops: string[] = [];
+  /** What the snapshot holds: id, kind, x and, for an egg, the tick it was laid and the tick it hatches. */
+  const hold = (rows: [number, string, number, number?, number?][]): void => {
+    remote.count = rows.length;
+    rows.forEach(([id, kind, x, laid = 0, hatch = 0], i) => {
+      [remote.id[i], remote.kind[i], remote.x[i], remote.y[i], remote.z[i]] = [id, reg.index.get(kind)!, x, 0, 0];
+      [remote.span[i], remote.grown[i]] = [hatch - laid, hatch];
+    });
+  };
+  const frame = (): void => {
+    loops.length = 0;
+    p.update(remote, 0, 0, 0, (o, key, _e, x) => void heard.push(`${KEYS[key]!.key} ${owners[o]} ${x}`), (_id, o, key, x, _y, _z, _l, on) => void (on && loops.push(`${KEYS[key]!.key} ${owners[o]} ${Math.round(x)}`)));
+  };
+  remote.tick = 1000;
+  const grenades: [number, string, number][] = [[1, "core:grenade_live", 9], [2, "core:grenade_live", 3], [3, "core:grenade_live", 6]];
+  // An egg there when the player came is not heard laid.
+  hold([...grenades, [4, "core:flare_live", 20], [5, "core:cloud_smoke", 20], [6, "core:egg_raptor", 2, 990, 1300]]);
+  frame();
+  // A cloud is heard from its edge nearest the ear.
+  expect(loops).toEqual(["fuse core:grenade_live 3", "fuse core:grenade_live 6", "flare core:flare_live 20", "smoke core:cloud_smoke 11"]);
+  // One laid now is heard; one set down again, laid long ago, is not.
+  hold([[6, "core:egg_raptor", 2, 990, 1300], [7, "core:egg_raptor", 4, 995, 1300], [8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  // Long before its hatching an egg that goes was taken up; near it, it hatched.
+  remote.tick = 1100;
+  hold([[6, "core:egg_raptor", 2, 990, 1300], [8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  remote.tick = 1290;
+  hold([[8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  expect(heard).toEqual(["lay core:raptor 4", "hatch core:raptor 2"]);
 });

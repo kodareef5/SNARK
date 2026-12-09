@@ -52,11 +52,18 @@ export function drawRows(f: UiFrame, s: Settings, rows: readonly number[], at: R
 }
 
 /** A press on a row's own key `k` (four a row, from 0): its buttons step it. True if it was one. */
-export function pressRow(k: number, s: Settings): boolean {
+export function pressRow(k: number, s: Settings, hear?: (cue: string) => void): boolean {
   if (k < 0 || k >= SETTING_ROWS.length * 4 || k % 4 < 2) return false;
   SETTING_ROWS[k >> 2]!.step(s, k % 4 === 2 ? -1 : 1);
   s.changed();
+  stepHeard(k >> 2, hear);
   return true;
+}
+
+/** How a step of row `i` is heard: a switch flips, a slider moves; a row of choices only clicks. */
+function stepHeard(i: number, hear?: (cue: string) => void): void {
+  if (SETTING_ROWS[i]?.range) hear?.("slider");
+  else if (TOGGLES.has(i)) hear?.("toggle");
 }
 
 /** Row `i`'s slider set to `value`, from 0 to 1. True if it has one. */
@@ -69,9 +76,10 @@ export function slideRow(i: number, value: number, s: Settings): boolean {
 }
 
 /** Left and right on a row's button `k` step its value that way, whichever arrow has the focus. */
-export function adjustRow(k: number, by: number, s: Settings): boolean {
+export function adjustRow(k: number, by: number, s: Settings, hear?: (cue: string) => void): boolean {
   if (k < 0 || k >= SETTING_ROWS.length * 4 || k % 4 < 2 || k >> 2 === 10) return false;
   SETTING_ROWS[k >> 2]!.step(s, by);
   s.changed();
+  stepHeard(k >> 2, hear);
   return true;
 }

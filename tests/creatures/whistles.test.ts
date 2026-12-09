@@ -12,10 +12,10 @@ import * as touchLayout from "../../client/core/ui/touch.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { STANCE_AGGRESSIVE, STANCE_NEUTRAL, STANCE_PASSIVE, STANCE_YOURS } from "../../server/behavior.ts";
 import { shellClosure } from "../../shared/anim/shell.ts";
-import { CMD_ORDER, ORDER_RETRACT, ORDER_EMERGE, ORDER_ALL, RESULT_BUSY } from "../../shared/net/protocol.ts";
+import { CMD_ORDER, EVENT_WHISTLE, ORDER_ATTACK, ORDER_FOLLOW, ORDER_RETRACT, ORDER_EMERGE, ORDER_ALL, RESULT_BUSY, WHISTLE_RANGE } from "../../shared/net/protocol.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, clearing, screen } from "../kit/kit.ts";
+import { camp, clearing, put, screen, survivor } from "../kit/kit.ts";
 
 /** Ada in the whole client on level ground with two dodos of hers and a wild one before her, all told to stand. */
 function field() {
@@ -89,6 +89,25 @@ test("the period key sends every creature of hers that hears at the body she loo
   app.controls.pitch = 1.2;
   run(300);
   expect(app.target).toBe(-1);
+});
+
+test("a whistle to all is heard by her and told to a survivor near her, not one far off", () => {
+  const { h, app, run, wild } = field();
+  const s = app.session;
+  const near = survivor(h, "bob"), far = survivor(h, "cy");
+  put(h, near, { x: s.own.x + 6, z: s.own.z });
+  put(h, far, { x: s.own.x + WHISTLE_RANGE + 20, z: s.own.z });
+  run(300);
+  const heard: string[] = [];
+  app.ui.hear = (cue) => void heard.push(cue);
+  near.events.length = far.events.length = 0;
+  aim(h, app, wild.e);
+  run(300);
+  tap(app, "Period", run);
+  tap(app, "KeyJ", run);
+  expect(heard).toEqual(["whistle/attack", "whistle/all"]);
+  const told = (to: typeof near): number[] => to.events.filter((e) => e.kind === EVENT_WHISTLE && e.id === s.ownHandle).map((e) => e.reason ?? -1);
+  expect([told(near), told(far)]).toEqual([[ORDER_ATTACK, ORDER_FOLLOW], []]);
 });
 
 test("in her creature's menu the stance button comes round through attack your target, and the wander button sets it wandering until pressed again, when it stays", () => {

@@ -318,7 +318,8 @@ test("a screen's hotkey opens it and shuts the rest of its group, and Escape shu
   drawn(ui, travel, session);
   ui.key("Escape", true, false, session);
   expect([travel.open, ui.screen<MenuScreen>("menu").menu]).toEqual([false, false]);
-  expect(heard).toEqual(["screen/character/open", "screen/map/open", "screen/character/open", "screen/character/close", "screen/travel/close"]);
+  // From one page of the rail to another is a tab; the corner chart is not a page.
+  expect(heard).toEqual(["screen/character/open", "tab", "screen/character/open", "screen/character/close", "screen/travel/close"]);
 });
 
 test("a screen of no group opens by its hotkey only from play, and the bag opens over it", () => {
@@ -666,7 +667,7 @@ test("I then ] six times visits all seven tabs and wraps, [ steps back, and Esca
   }
   lit.push(railShown(ui).lit);
   expect(lit).toEqual(["Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Settings", "Inventory"]);
-  expect(heard).toEqual(["inventory", "character", "character", "character", "tribe", "map", "options", "inventory"].map((s) => `screen/${s}/open`));
+  expect(heard).toEqual(["screen/inventory/open", ...Array<string>(7).fill("tab")]);
   tap("BracketLeft");
   tap("BracketLeft");
   expect([railShown(ui).lit, ui.screen<MapScreen>("map").mode]).toEqual(["Map", "atlas"]);

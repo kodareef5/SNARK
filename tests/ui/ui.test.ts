@@ -1,6 +1,9 @@
 import { BAG, BOX_ALL, BOX_SEARCH, CARRIED, EMPTY, STORED } from "../../client/core/ui/inventory-pages.ts";
 import { placeRow } from "../../client/core/ui/choosing.ts";
 import { expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { cueKey } from "../../shared/sound/cues.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { Controls, LOOK_SPEED } from "../../client/core/controls.ts";
 import { HudModel } from "../../client/core/hud.ts";
@@ -579,6 +582,162 @@ test("the inventory screen turns clicks into commands and never changes anything
   expect(ui.key("Escape", true, false, session)).toBe(true);
   expect(ui.screen<InventoryScreen>("inventory").open).toBe(false);
   expect(ui.wantsPointerLock).toBe(true);
+});
+
+test("every cue the interface hears by a literal name is in the catalogue", () => {
+  const dir = join(import.meta.dir, "../../client/core/ui");
+  let named = 0;
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/\b(?:hear|heard|sound)\??\.?\("([a-z][a-z/_-]*)"\)/g)) {
+      expect(() => cueKey(m[1]!), `${f}: ${m[1]}`).not.toThrow();
+      named++;
+    }
+  }
+  expect(named).toBeGreaterThan(20);
+});
+
+/** The bag of `inv` open beside an empty box, its slots laid out, and what the interface hears. */
+function bagHeard(inv: Inventory) {
+  const { session, sent } = fakeSession(inv);
+  const ui = newUi();
+  ui.registry = reg;
+  ui.key("KeyI", true, false, session);
+  ui.build(4 / 3, fullHud(), session);
+  Object.assign(session, { open: { name: "Box", inventory: new Inventory(8) } });
+  ui.build(4 / 3, fullHud(), session);
+  ui.pointer(0, BAG, 0, 0, 0, session);
+  ui.build(4 / 3, fullHud(), session);
+  const heard: string[] = [];
+  ui.hear = (cue) => heard.push(cue);
+  return { ui, session, sent, heard };
+}
+
+test("a hover is heard where the mouse rests, not on each cell of a fast sweep", () => {
+  const { ui, session, heard } = bagHeard(fullInventory());
+  const key = (slot: number) => CARRIED + slot * 4;
+  expect(ui.frame.find(key(0))?.interactive).toBe(true);
+  let now = 1000;
+  ui.clock = () => now;
+  // Ten cells in 400 ms, 25 a second: the first is heard, the sweep after it is not.
+  for (let i = 0; i < 10; i++, now += 40) ui.pointer(2, key(i), 0, 0, 0, session);
+  expect(heard).toEqual(["hover"]);
+  // Moving within a cell is not a new hover; a rest on each of three cells is.
+  ui.pointer(2, key(9), 0, 0, 0, session);
+  for (let i = 10; i < 13; i++) {
+    now += 150;
+    ui.pointer(2, key(i), 0, 0, 0, session);
+  }
+  expect(heard).toEqual(["hover", "hover", "hover", "hover"]);
+  // A finger has no hover.
+  now += 500;
+  ui.pointer(2, key(20), 0, 0, 0, session, 1);
+  expect(heard.length).toBe(4);
+});
+
+test("a stack picked up and put down is heard once each, with no click besides", () => {
+  const inv = new Inventory(40);
+  inv.set(0, stone, 80, 0, 0, 0);
+  const { ui, session, sent, heard } = bagHeard(inv);
+  const key = (slot: number) => CARRIED + slot * 4;
+  const click = (k: number) => (ui.pointer(0, k, 0, 0, 0, session), ui.pointer(1, k, 0, 0, 0, session));
+  click(key(0));
+  expect(heard).toEqual(["slot/pick"]);
+  click(key(7));
+  expect([sent.map((c) => c.op), heard]).toEqual([[CMD_MOVE], ["slot/pick", "slot/drop"]]);
+  // T over a stack sends it across: one drop.
+  ui.pointer(2, key(0), 0, 0, 0, session);
+  heard.length = 0;
+  ui.key("KeyT", true, false, session);
+  expect([sent.length, heard]).toEqual([2, ["slot/drop"]]);
+});
+
+test("a craft asked for is heard, one short of its inputs errs, and a finished job is heard", () => {
+  // A registry of its own, so no craft asked by another test holds back stone.
+  const reg = compileContent(CORE_CONTENT).registry!;
+  const inv = new Inventory(40);
+  for (const [slot, name] of ["core:stone", "core:wood", "core:thatch"].entries()) inv.set(slot, reg.index.get(name)!, 30, 0, 0, 0);
+  const { session, sent } = fakeSession(inv);
+  const progress = { xp: 0, level: 5, statPoints: 0, engramPoints: 40, engrams: [reg.index.get("core:engram-pick")!], jobs: [] as object[], version: 1 };
+  Object.assign(session, { sessionState: SESSION_ALIVE, progress });
+  const ui = newUi();
+  ui.registry = reg;
+  ui.key("KeyP", true, false, session);
+  ui.key("KeyP", false, false, session);
+  ui.screen<CharacterScreen>("character").selectTab(2);
+  const build = () => ui.build(16 / 9, fullHud(), session);
+  build();
+  const pick = reg.index.get("core:pick")!;
+  const made = reg.defs.flatMap((d, k) => (d?.type === "item" && d.craft && reg.craftAt[k] === 0 ? [k] : []));
+  ui.pointer(2, KEY_CHAR_RECIPE + made.indexOf(pick) * 4, 0, 0, 0, session);
+  const heard: string[] = [];
+  ui.hear = (cue) => heard.push(cue);
+  ui.key("KeyA", true, false, session);
+  expect([sent.map((c) => c.op), heard]).toEqual([[CMD_CRAFT], ["craft/queue"]]);
+  inv.set(2, 0, 0, 0, 0, 0);
+  build();
+  ui.key("KeyA", true, false, session);
+  expect([sent.length, heard]).toEqual([1, ["craft/queue", "error"]]);
+  // A job of three is heard done once, when its last unit is.
+  heard.length = 0;
+  for (const jobs of [[{ item: pick, left: 3, doneAt: 1100 }], [{ item: pick, left: 2, doneAt: 1200 }], [{ item: pick, left: 1, doneAt: 1300 }], [], []]) {
+    progress.jobs = jobs;
+    build();
+  }
+  expect(heard).toEqual(["craft/done"]);
+});
+
+test("a tribe's invite, joining and a new member are heard; its first word is not", () => {
+  const { session } = fakeSession(new Inventory(40));
+  const ui = newUi();
+  ui.registry = reg;
+  const heard: string[] = [];
+  ui.hear = (cue) => heard.push(cue);
+  const tribe = (t: object): void => {
+    Object.assign(session, { tribe: { team: 0, name: "", rank: 0, members: [], invite: "", inviteBy: "", ...t } });
+    ui.build(16 / 9, fullHud(), session);
+  };
+  tribe({ version: 1, team: 9, name: "Raptors", members: ["ada"] });
+  tribe({ version: 2, team: 9, name: "Raptors", members: ["ada"] });
+  expect(heard).toEqual([]);
+  tribe({ version: 3, team: 9, name: "Raptors", members: ["ada", "bob"] });
+  tribe({ version: 4, members: [], invite: "Dodos", inviteBy: "cy" });
+  tribe({ version: 5, team: 4, name: "Dodos", members: ["cy", "ada"] });
+  expect(heard).toEqual(["tribe", "tribe", "tribe"]);
+});
+
+test("a lock that wants its PIN, or takes one, is heard as the lock; a refusal errs", () => {
+  const sentOf = (c: { op: number; bytes: Uint8Array }): number[] => {
+    const r = new BitReader(c.bytes);
+    return [c.op, r.u32(), r.u8()];
+  };
+  const world = flatWorld(2);
+  const door = world.structs.add(reg.index.get("core:door_wood")!, 20, 1.5, 20, 0, 7, 6250);
+  const { session, sent } = fakeSession(new Inventory(40));
+  Object.assign(session, { sessionState: SESSION_ALIVE, world });
+  const ui = newUi();
+  ui.registry = reg;
+  const menu = ui.screen<StructMenu>("structure");
+  const heard: string[] = [];
+  ui.hear = (cue) => heard.push(cue);
+  ui.build(16 / 9, fullHud(), session);
+  menu.answer(0, RESULT_PIN, 1000, session, door);
+  expect([menu.pad, heard]).toEqual([STRUCT_USE, ["lock"]]);
+  menu.close();
+  // Locking it and giving it a PIN are each heard when the server says they are done.
+  menu.begin(door);
+  ui.build(16 / 9, fullHud(), session);
+  ui.key("Digit4", true, false, session);
+  expect(sentOf(sent.at(-1)!)).toEqual([CMD_STRUCT, door, STRUCT_LOCK]);
+  menu.answer(sent.length, RESULT_OK, 2000);
+  menu.begin(door);
+  ui.key("Digit6", true, false, session);
+  for (const code of ["Digit4", "Digit0", "Digit7", "Digit1"]) ui.key(code, true, false, session);
+  ui.build(16 / 9, fullHud(), session);
+  ui.pointer(0, KEY_PIN_BUTTON + 1, 0, 0, 0, session);
+  expect(heard).toEqual(["lock", "lock", "click"]);
+  menu.answer(sent.length, RESULT_OK, 3000);
+  menu.answer(0, RESULT_DENIED, 4000);
+  expect(heard).toEqual(["lock", "lock", "click", "lock", "error"]);
 });
 
 test("The map fits the screen and a pin names its destination before travel", () => {

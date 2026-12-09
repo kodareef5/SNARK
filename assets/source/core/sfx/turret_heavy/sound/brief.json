@@ -2,7 +2,7 @@
   "asset": "core/sfx/turret_heavy",
   "about": "The heavy auto turret: a big gun on a powered mount firing four rounds a shot; and several firing past the three nearest the ear, heard as one loop.",
   "bits": 16,
-  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. fire plays the weapon family's rifle and battery the same take looped faster until these have takes. A shot is a fast burst of four rounds, so fire is a voice slot, whose rounds merge into one event.",
+  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. fire plays the weapon family's rifle and battery the same take looped faster until these have takes. A shot is a fast burst of four rounds, so fire is a voice slot, whose rounds merge into one event. Round o1 (2026-12-09): client/core/sound/mounts.ts fires power/on and power/off as the turret's power changes after it is first seen, and servo as its head takes a new target or goes back to rest; all three are voice slots, so relay, motor and whine merge and a whir is not cut as a steady tone.",
   "slots": {
     "fire": {
       "kind": "voice",
@@ -75,6 +75,126 @@
         }
       ],
       "loop": true
+    },
+    "power/on": {
+      "kind": "voice",
+      "range": 100,
+      "level": -12,
+      "vary": 0.2,
+      "want": "a heavy gun turret powering up: a relay clunk, a big motor spinning up, a deep rising whine settling",
+      "prompts": [
+        {
+          "id": "o1-90120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a heavy gun turret on a steel mount powers up, a heavy relay clunks, a large electric motor spins up with a deep rising whine that settles into a steady hum, then stops. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90140",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate power-ups with pauses between them: a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "power/off": {
+      "kind": "voice",
+      "range": 100,
+      "level": -12,
+      "vary": 0.2,
+      "want": "a heavy gun turret losing its power: a long falling whine and a heavy relay dropping",
+      "prompts": [
+        {
+          "id": "o1-90160",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a heavy gun turret loses its power, a large motor whine winds down falling in pitch and a heavy relay drops with a clunk. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90180",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate shutdowns with pauses between them: a big electric motor spins down in a long falling whine, a heavy contactor opens with a thud and a short hydraulic hiss. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a big electric motor spins down in a long falling whine, a heavy contactor opens with a thud and a short hydraulic hiss, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "servo": {
+      "kind": "voice",
+      "range": 50,
+      "level": -18,
+      "vary": 0.4,
+      "want": "a heavy gun turret's head swinging round to a new target: a short powerful motor whir and a heavy stop",
+      "prompts": [
+        {
+          "id": "o1-90200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate times with a second of silence between them: a heavy gun turret's head swings round on its mount, a short powerful geared motor whir and a heavy mechanical stop. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy gun turret's head swings round, a short powerful geared motor whir and a heavy mechanical stop, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
     }
   }
 }

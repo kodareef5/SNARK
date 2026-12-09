@@ -185,26 +185,32 @@ export class StripPanel extends StripBase {
     // A finger acts as it lifts on what it went down on, so a drag that scrolls the shelf chooses nothing.
     if (c.finger !== 0) {
       if (kind === 0) d.pressed = key;
-      else if (kind === 1 && d.pressed === key) this.act(d, strip, key, true);
+      else if (kind === 1 && d.pressed === key) this.act(d, strip, key, true, c);
       if (kind === 1 || kind === 3) d.pressed = -1;
       return true;
     }
-    if (kind === 0) this.act(d, strip, key, false);
+    if (kind === 0) this.act(d, strip, key, false, c);
     return true;
   }
 
-  private act(d: StripDrawn, strip: BuildStrip, key: number, finger: boolean): void {
+  private act(d: StripDrawn, strip: BuildStrip, key: number, finger: boolean, c: ScreenCtx): void {
     const item = this.builder!.choice.item;
-    if (key === KEY_STRIP_GROUP) return strip.stepGroup(1);
+    if (key === KEY_STRIP_GROUP) {
+      c.hear("tab");
+      return strip.stepGroup(1);
+    }
     if (key >= KEY_STRIP_CHIP && key < KEY_STRIP_CHIP + GROUP_NAMES.length) {
       const g = key - KEY_STRIP_CHIP;
+      c.hear("tab");
       return g === strip.group ? strip.stepGroup(1) : strip.openGroup(g);
     }
     if (key >= KEY_STRIP_MAKE && key <= KEY_STRIP_MAKE + MAKE_STOP) {
       const k = key - KEY_STRIP_MAKE;
-      if (k === MAKE_BACK) d.makeRow = false;
-      else if (k === MAKE_STOP) strip.takeBack();
-      else strip.make(k === MAKE_ONE ? 1 : k === MAKE_FIVE ? 5 : Infinity);
+      if (k === MAKE_BACK) {
+        d.makeRow = false;
+        c.hear("back");
+      } else if (k === MAKE_STOP) strip.takeBack();
+      else c.hear(strip.make(k === MAKE_ONE ? 1 : k === MAKE_FIVE ? 5 : Infinity) > 0 ? "craft/queue" : "error");
       return;
     }
     if (key < KEY_STRIP_TILE || (key - KEY_STRIP_TILE) % 8 !== 0) return;

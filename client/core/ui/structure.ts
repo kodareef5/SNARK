@@ -173,6 +173,7 @@ export class StructMenu extends StructBase {
     if (!this.open) return false;
     if (key === BACK) {
       this.dismiss();
+      this.heard("back");
       return true;
     }
     if (key === SAVE && this.naming) { this.send(session,this.ref,STRUCT_NAME); this.close(); return true; }

@@ -187,6 +187,11 @@ const OPEN: KeyRow = {
   },
 };
 
+/** The whistle heard for `order`: to every creature that hears, follow and stay are the one whistle to all (sound/actions.ts hears others' the same). */
+export function whistleCue(order: number, all: boolean): string {
+  return order === ORDER_ATTACK || order === ORDER_YOURS ? "whistle/attack" : all && (order === ORDER_FOLLOW || order === ORDER_STAY) ? "whistle/all" : order === ORDER_STAY ? "whistle/stay" : "whistle/follow";
+}
+
 /** A whistle to the creature looked at (`one`) or to every tribe creature that hears. */
 function whistle(name: string, code: string, touch: number, title: string, one: boolean, order: number): KeyRow {
   return {
@@ -196,7 +201,7 @@ function whistle(name: string, code: string, touch: number, title: string, one: 
     guide: [{ code, group: G_WORLD, title, detail: one ? "Whistle to the creature you are looking at." : "" }],
     press(c, _code, down, repeat) {
       const which = one ? c.lookedAt : ORDER_ALL;
-      if (down && !repeat && which >= 0) c.session.command(CMD_ORDER, (w) => (w.u32(which >>> 0), w.u8(order)));
+      if (down && !repeat && which >= 0 && c.session.command(CMD_ORDER, (w) => (w.u32(which >>> 0), w.u8(order)))) c.ui.hear?.(whistleCue(order, !one));
       return true;
     },
   };
@@ -211,7 +216,7 @@ const ATTACK_THIS: KeyRow = {
   guide: [{ code: "Period", group: G_WORLD, title: "Attack this target", detail: "Orders tribe creatures that can hear you." }],
   press(c, _code, down, repeat) {
     const at = c.target;
-    if (down && !repeat && at >= 0) c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_ATTACK), w.u32(at >>> 0)));
+    if (down && !repeat && at >= 0 && c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_ATTACK), w.u32(at >>> 0)))) c.ui.hear?.("whistle/attack");
     return true;
   },
 };
@@ -220,7 +225,7 @@ const ATTACK_MINE: KeyRow = {
   keys: ["BracketRight"],
   guide: [{ code: "BracketRight", group: G_WORLD, title: "Attack my target" }],
   press(c, _code, down, repeat) {
-    if (down && !repeat) c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_YOURS)));
+    if (down && !repeat && c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_YOURS)))) c.ui.hear?.("whistle/attack");
     return true;
   },
 };
@@ -238,7 +243,7 @@ const GO_ONE: KeyRow = {
     else {
       const which = goingFor.get(c) ?? -1;
       goingFor.delete(c);
-      if (which >= 0) orderMove(c.session, which, 0);
+      if (which >= 0 && orderMove(c.session, which, 0)) c.ui.hear?.("whistle/follow");
     }
     return true;
   },
@@ -248,7 +253,7 @@ const GO_ALL: KeyRow = {
   keys: ["Quote"],
   guide: [{ code: "Quote", group: G_WORLD, title: "Go there: all", detail: "Sends tribe creatures that can hear you to where you look, to stay there." }],
   press(c, _code, down, repeat) {
-    if (down && !repeat) orderMove(c.session, ORDER_ALL, 0);
+    if (down && !repeat && orderMove(c.session, ORDER_ALL, 0)) c.ui.hear?.("whistle/follow");
     return true;
   },
 };

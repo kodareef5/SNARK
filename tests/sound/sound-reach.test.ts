@@ -43,13 +43,13 @@ test("a skateboard's tricks ship, and no other vehicle is asked them", () => {
   expect(heard.has("core:helicopter/sound/land")).toBe(false);
 });
 
-test("the occasions no sheet answers: others' hurt, shots no hold fires, pump, notice", () => {
+test("the occasions no sheet answers: others' hurt, shots no hold fires, pump", () => {
   const places = new Map(sheets.map((s) => [s.owner, relative(SOURCE, s.dir).split(sep)[1] ?? ""]));
   const classOf = (o: string): string => ownerClass(reg.defs[reg.index.get(o) ?? -1] ?? null, false, places.get(o) ?? "");
   const silent = coverage(ids, classOf).rows.filter((r) => !r.shared && r.owners.length === 0 && !r.cue.status.startsWith("waits:"));
-  // No client is told of another survivor's hurt; a shot is a gun's report or a bow's release (actions.ts); the
-  // interface has no notice yet.
-  expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual(["hurt/other gap", "knocked_out/other gap", ...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "notice hook"]);
+  // No client is told of another survivor's hurt; a shot is a gun's report or a bow's release (actions.ts). A station
+  // at work waits for its take (the crafting brief's run slots); the fabricator alone hums by its name.
+  expect(silent.map((r) => `${r.key} ${r.cue.status}`)).toEqual(["hurt/other gap", "knocked_out/other gap", ...["hands", "tool", "spear", "bow", "throw"].map((h) => `fire/${h} fire`), "pump fire", "station/run fire"]);
   // The listing asks no weapon by name; the shotguns find their pump under the shared family's name.
   expect(heard.has("core:weapon/sound/pump/shotgun")).toBe(true);
 });
