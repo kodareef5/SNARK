@@ -11,7 +11,7 @@ import { GLINT_JOINED, GLINT_RUN } from "../../client/core/wield-late.ts";
 import { recover } from "../../server/creature-combat.ts";
 import { FADE_IN, wieldIn } from "../../shared/anim/wielded.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { heldOf } from "../../shared/sim/heavy.ts";
 import { ACT_COOL, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP, RECOVER_RECOIL, wieldBits } from "../../shared/sim/wield.ts";
@@ -128,7 +128,7 @@ function mostStep(h: Parameters<typeof tipDrawn>[0], view: Parameters<typeof tip
   return most;
 }
 
-test("a client draws a wielder through a jump in its pose: a spin from the right, a recoil from mid-cut, a drop from the right", async () => {
+test("a client draws a wielder through each jump in its pose, and a sword let go where it was held", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
@@ -160,6 +160,22 @@ test("a client draws a wielder through a jump in its pose: a spin from the right
   to = tipDrawn(h, view);
   far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
   expect([show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([true, true, true]);
+  expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
+  // A cut that gives way to the spin in its window: the spin's clip starts far from where the cut has the blade.
+  ents.creatureCooldown[e] = 0;
+  ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+  h.run(300);
+  start(h, ada, e, BTN_PRIMARY, ACT_SWING);
+  expect(until(h, () => ada.own.act === ACT_SWING && ada.own.actTicks > cut.timing.press![0], 2)).toBe(true);
+  from = tipDrawn(h, view);
+  begun = show.fade.begun;
+  p.buttons |= BTN_SECONDARY;
+  expect(until(h, () => ents.act[e] === ACT_RELOAD, 2)).toBe(true);
+  p.buttons &= ~BTN_SECONDARY;
+  most = mostStep(h, view, FADE_TICKS + 3);
+  to = tipDrawn(h, view);
+  far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
+  expect([ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([LEFT, true, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
   // A cut to the right, and the sword let go from there: the Rex's head comes round to its own idle over the fade.
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
