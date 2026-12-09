@@ -115,7 +115,7 @@ test("ridden, it takes off, flies, glides, banks, hovers and lands uncorrected",
   });
   expect([ways.has(SOAR_SINK), began > 1 && began <= soar.alight.travel.up[0]!, touched, ents.mode[e], ents.act[e], up() < 0.01]).toEqual([true, true, soar.alight.touch, MODE_WALK, ACT_NONE, true]);
   expect([agrees(h, ada, e), ada.stats.corrections - settled]).toEqual([true, 0]);
-  // The flare before it alights is heard once, as its clip begins. With a rider on it, it cried no hunter's cry.
+  // The flare before it alights is heard once, as its clip begins. A tame, it cried no hunter's cry.
   expect([ears.rider.count("alight"), ears.wild.heard.at(-1), ears.rider.count("hunt")]).toEqual([1, ["alight", 0], 0]);
   // On the ground the line says how long until its stamina comes back.
   expect(said(ada)).toMatch(/^Stamina returns in \d+ s$/);
@@ -163,7 +163,7 @@ test("a stoop gains speed past the sprint, ends on the look raised, and keeps it
   p.buttons &= ~BTN_SPRINT;
   run(200);
   expect(ents.act[e]).toBe(ACT_COOL);
-  // Each stoop's end was heard. One with no rider, flying so fast, cries as a hunter; this one did not.
+  // Each stoop's end was heard. A wild one flying so fast cries as a hunter; a tame with its rider did not.
   expect([ears.rider.count("stoop/open") - opened, ears.wild.count("hunt") > 0, ears.rider.count("hunt")]).toEqual([2, true, 0]);
   expect(ada.stats.corrections - settled).toBe(0);
   h.host.shutdown();

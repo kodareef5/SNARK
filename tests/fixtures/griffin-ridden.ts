@@ -40,7 +40,7 @@ const NAMES = new Map(SOAR_CUES.map((name) => [cueKey(name), name] as const));
 /**
  * An ear on griffin `e`, which keeps what the sounds of a flyer's moves ask for. With `rider` it hears through that
  * session's own view, which holds its mount and itself on it. With none it reads the griffin's body as the server
- * has it, as a client that sees no rider on it would. `heard` is each sound's cue and the tick of the griffin's act it
+ * has it and takes it for a wild one, of no tribe and with no rider. `heard` is each sound's cue and the tick of the griffin's act it
  * sounds on, which is exact for the second kind of ear; `loops` the winds asked for, with the level and rate last asked.
  */
 export function ear(h: Harness, e: number, rider?: ClientSession) {
@@ -71,7 +71,7 @@ export function ear(h: Harness, e: number, rider?: ClientSession) {
 
 /**
  * Ada on a tamed griffin of her tribe that faces north (+z), rested. From then on every frame the harness runs is
- * heard by two ears on the griffin: `ears.rider`, Ada's own client, and `ears.wild`, a client that sees no rider on it.
+ * heard by two ears on the griffin: `ears.rider`, Ada's own client, and `ears.wild`, which takes it for a wild one.
  */
 export function mounted(o: CampOptions = {}) {
   const { h, ada, me } = camp({ tribe: "Riders", ...o });

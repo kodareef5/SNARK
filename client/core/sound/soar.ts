@@ -28,7 +28,7 @@ export const SOAR_LOOPS = 81_000_000;
 export const GLIDE_LEVEL = [0.25, 1] as const, STOOP_LEVEL = [0.45, 1] as const, STOOP_RATE = [0.85, 1.35] as const;
 /** Milliseconds the winds fade in and out. */
 const WIND_FADE_MS = 250;
-/** Of its flying sprint, the share at which a flyer with no rider is taken to fly at prey. */
+/** Of its flying sprint, the share at which a wild flyer is taken to fly at prey. */
 const HUNTS_AT = 0.8;
 /** Seconds to a hunter's first cry on the wing at most, and between its cries, at random within these. */
 const HUNT_FIRST = 1.5, HUNT_EVERY: readonly [number, number] = [4, 8];
@@ -113,8 +113,9 @@ export class SoarHearing implements SoundProducer {
       if (flying && act === ACT_HOLD) {
         loop(SOAR_LOOPS + id * 2 + 1, who, STOOP, x, y, z, STOOP_LEVEL[0] + (STOOP_LEVEL[1] - STOOP_LEVEL[0]) * k, true, false, WIND_FADE_MS, STOOP_RATE[0] + (STOOP_RATE[1] - STOOP_RATE[0]) * k);
       }
-      // With no rider, flying fast or stooping, it is after something, and cries now and then as a runner does.
-      const hunts = flying && !r.ridden(i) && (act === ACT_HOLD || ((act === ACT_NONE || act === ACT_SWING) && way === SOAR_FLAP && speed >= sprint * HUNTS_AT));
+      // A wild one flying fast or stooping is after something, and cries now and then as a runner does. A tame that
+      // flies fast follows its owner or carries its rider.
+      const hunts = flying && r.team[i] === 0 && (act === ACT_HOLD || ((act === ACT_NONE || act === ACT_SWING) && way === SOAR_FLAP && speed >= sprint * HUNTS_AT));
       if (!hunts || first) h.nextHunt = 0;
       else if (h.nextHunt === 0) h.nextHunt = now + this.rng.range(0, HUNT_FIRST);
       else if (now >= h.nextHunt) {
