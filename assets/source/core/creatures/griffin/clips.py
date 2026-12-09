@@ -591,7 +591,8 @@ def lie(a, breath=0.0, jaw=0.0, settled=True):
         shift((sign * 0.012 * breath, 0, 0), f"ribs_{side}")
     # The neck and tail come out of their standing curves and lie along the ground.
     out = smooth((a - 0.25) / 0.6)
-    borrow(("withers", "neck_", "skull", "tail_"), source("fly", 0), 0.85 * out)
+    borrow(("withers", "neck_", "skull"), source("fly", 0), 0.85 * out)
+    borrow(("tail_",), source("fly", 0), 0.7 * out)
     # The lower wing spreads as the body goes over, and is turned up against the body as far as the body rolls, so it
     # stays level and ends flat on the ground behind the back.
     wings(source("glide", 0), 0.85 * smooth((a - 0.26) / 0.5), ("_l",))
@@ -601,7 +602,8 @@ def lie(a, breath=0.0, jaw=0.0, settled=True):
         dip("tail_1", -LIE["tail"] * over)
         roll("wing_1_spar_l", LIE["wing"] * over)
         roll("wing_1_spar_r", -12 * over)
-        along(TAIL, lambda i: (0, 3.0 * over, 0))
+        # The tail lies in a slack curve, not a line.
+        along(TAIL, lambda i: (0, (7.0 if i > 1 else 0.0) * over, 0))
         swing("neck_2", -8 * over)
 
 

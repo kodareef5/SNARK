@@ -33,8 +33,8 @@ export const GRIFFIN: readonly Def[] = [
     // Sprinting on the ground costs 6 a second.
     stamina: { sprint: 6, regen: 8, jump: 6 },
     // Its peck: 27, every 0.75 s, for 5 stamina. The bite is the kit's middle beak strike over 23 ticks, the beak farthest
-    // out on tick 11: its tip is then 2.0 m ahead of its hips' rest and 2.0 m up, 1.75 m from its eye.
-    fists: 27, bite: { harvest: "carrion", reach: 1.8, ticks: 23, lands: 11, stamina: 5 },
+    // out on tick 11: its tip is then 2.06 m ahead of the middle of its body and 1.42 m below the eye, 2.5 m from it.
+    fists: 27, bite: { harvest: "carrion", reach: 2.5, ticks: 23, lands: 11, stamina: 5 },
     playable: true,
     // Ridden with no saddle, by seats of its own (planning/workstreams/bareback.md): the rider on the neck's ruff ahead of
     // the wings, hands in the ruff and feet against the shoulders, and one passenger in the hollow between the wing

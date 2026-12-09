@@ -4,7 +4,7 @@
 //   bun tools/snap/griffin-films.ts walk death      these films only
 //   --frames DIR   where the numbered PNG frames go, a folder a film (.cache/griffin-films)
 //   --out DIR      where the films and index.md go (var/griffin/stage1/films)
-//   --level 1      the mesh level drawn (1)
+//   --level 2      the mesh level drawn (1)
 //
 // A frame is a tick, so real speed is 30 frames a second. It shows the griffin from its left and from its front quarter,
 // with the clip and its tick over them. A gait is played by the ground it covers at the speed the game moves the body,

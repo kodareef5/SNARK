@@ -4,7 +4,7 @@
 //   bun tools/snap/griffin-clips.ts walk death      these clips only
 //   --every 4       a frame every so many ticks (6)
 //   --ticks 8-14    these ticks only, every one
-//   --level 1       the mesh level drawn (2)
+//   --level 2       the mesh level drawn (1)
 //   --pack FILE     another pack than the griffin's own
 //   --out DIR       where the pictures go (var/griffin/stage1/strips)
 //
@@ -16,6 +16,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GRIFFIN_RUN, GRIFFIN_WALK } from "../../content/creatures/griffin.ts";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
+import { layer } from "../../shared/anim/creature.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -28,7 +29,7 @@ const CLAY: Rgb = [186, 166, 146], LEFT: Rgb = [204, 130, 112], RIGHT: Rgb = [12
 
 const pack = parsePack(new Uint8Array(readFileSync(value("pack") ?? PACK)));
 export const rig = buildRigs(pack.header.rigs, pack.clips).get("core:griffin")!;
-const lod = unpackMeshes(pack).find((m) => m.id === "core:griffin")!.lods[Number(value("level") ?? 2)]!;
+const lod = unpackMeshes(pack).find((m) => m.id === "core:griffin")!.lods[Number(value("level") ?? 1)]!;
 const boneColour: Rgb[] = rig.names.map((n) => (/_l$/.test(n) ? LEFT : /_r$/.test(n) ? RIGHT : CLAY));
 
 /** What each clip is, for the words over a film and the index. `at` is the speed a gait is filmed at, metres a second. */
@@ -44,9 +45,9 @@ export const TOLD: Record<string, Told> = {
   idle_sway: { from: "Tail.Sway", says: "Stands with its tail swaying" },
   walk: { from: "Ground.Trot", says: "The game's walk: the kit's trot", at: GRIFFIN_WALK },
   run: { from: "Ground.Gallop", says: "The game's run: the kit's gallop", at: GRIFFIN_RUN },
-  amble: { from: "Ground.Walk", says: "The kit's walk, for a slow pace" },
-  stalk: { from: "Ground.Stalk", says: "A low hunting stalk" },
-  strut: { from: "Ground.Strut", says: "A high-stepping strut" },
+  amble: { from: "Ground.Walk", says: "The kit's walk, at the pace it was made for", at: 0.98 },
+  stalk: { from: "Ground.Stalk", says: "A low hunting stalk, at the pace it was made for", at: 0.54 },
+  strut: { from: "Ground.Strut", says: "A high-stepping strut, at the pace it was made for", at: 0.89 },
   attack: { from: "Attack.Beak.Mid", says: "The game's bite: the middle beak strike, sped up" },
   beak_high: { from: "Attack.Beak.High", says: "Beak strike, high" },
   beak_mid: { from: "Attack.Beak.Mid", says: "Beak strike, middle" },
@@ -98,11 +99,33 @@ export function ticksOf(name: string): number {
   return stride && at ? Math.round((stride / at) * TICK_RATE) : clip.frames;
 }
 
-/** Poses the rig at `frame` of `name` and returns it. */
+/** The clips the game adds over another, and the clip each is drawn over here. */
+export const LAYERS: Readonly<Record<string, string>> = { flinch: "idle", torpor_eat: "torpor_idle" };
+
+/** The bones a layer turns: those it turns from rest on any frame. */
+function turned(name: string): Uint8Array {
+  const clip = rig.clips.get(name)!, out: number[] = [];
+  for (let b = 0; b < clip.bones; b++) {
+    for (let f = 0; f < clip.frames; f++) {
+      const i = (f * clip.bones + b) * 4;
+      if (Math.abs(clip.rot[i]!) > 1e-6 || Math.abs(clip.rot[i + 1]!) > 1e-6 || Math.abs(clip.rot[i + 2]!) > 1e-6) {
+        out.push(b);
+        break;
+      }
+    }
+  }
+  return Uint8Array.from(out);
+}
+
+/** Poses the rig at `frame` of `name` and returns it. A layer is added over the clip it is seen on, as the game adds it. */
 export function poseOf(name: string, frame: number): Solved {
   const clip = rig.clips.get(name);
   if (!clip) throw new Error(`the pack has no clip ${name}`);
-  sampleClip(clip, frame, pose);
+  const under = LAYERS[name];
+  if (under) {
+    sampleClip(rig.clips.get(under)!, frame, pose);
+    layer(pose, clip, frame, turned(name));
+  } else sampleClip(clip, frame, pose);
   solve(rig, pose, solved);
   return solved;
 }
@@ -212,21 +235,23 @@ function strip(name: string, outDir: string): void {
   console.log(file);
 }
 
-/** Six moments of every clip from the front quarter, a row a clip. Each row is drawn to its own scale. */
+/** Six moments of every clip from the front quarter, a row a clip, in two columns. Each row is drawn to its own scale. */
 function contactSheet(outDir: string): void {
-  const cell = { width: 300, height: 220 }, across = 6, list = [...rig.clips.keys()];
-  const sheet = new Canvas(PAD * 2 + 190 + across * (cell.width + PAD), PAD * 2 + LABEL + list.length * (cell.height + PAD));
+  const cell = { width: 300, height: 220 }, across = 6, list = [...rig.clips.keys()], rows = Math.ceil(list.length / 2);
+  const column = 190 + across * (cell.width + PAD) + PAD * 2;
+  const sheet = new Canvas(PAD * 2 + column * 2, PAD * 2 + LABEL + rows * (cell.height + PAD));
   sheet.text("The griffin's clips, six moments of each. Red is its left side, blue its right. Green is a rider, olive a passenger.", PAD, PAD, INK, 2);
-  list.forEach((name, row) => {
+  list.forEach((name, n) => {
+    const row = n % rows, left = Math.floor(n / rows) * column;
     const total = ticksOf(name), y = PAD + LABEL + row * (cell.height + PAD), loop = rig.clips.get(name)!.loop;
     const ticks = Array.from({ length: across }, (_, i) => Math.round((i * (loop ? total : total - 1)) / (loop ? across : across - 1)));
     const frames = ticks.map((t) => frameOf(name, frameAt(name, t), t));
     const view = viewOf("front", frames, cell.width * SMOOTH, cell.height * SMOOTH);
-    sheet.text(name, PAD, y + 8, INK, 2);
-    sheet.text(`${rig.clips.get(name)!.frames} ticks${loop ? ", loop" : ""}`, PAD, y + 30, INK, 2);
-    sheet.text(TOLD[name]?.from ?? "", PAD, y + 50, INK, 1);
+    sheet.text(name, left + PAD, y + 8, INK, 2);
+    sheet.text(`${rig.clips.get(name)!.frames} ticks${loop ? ", loop" : ""}`, left + PAD, y + 30, INK, 2);
+    sheet.text(TOLD[name]?.from ?? "", left + PAD, y + 50, INK, 1);
     frames.forEach((f, i) => {
-      const x = PAD + 190 + i * (cell.width + PAD);
+      const x = left + PAD + 190 + i * (cell.width + PAD);
       sheet.shrink(drawGriffin(f, view, cell.width * SMOOTH, cell.height * SMOOTH), x, y);
       sheet.text(`${f.tick}`, x + 6, y + 6, INK, 2);
     });
