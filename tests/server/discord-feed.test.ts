@@ -228,7 +228,7 @@ test("each world tells its own news to the feeds that cover it, one post a slot"
 test("a world that goes quiet is told once across the cluster, and its return", async () => {
   const { net, clock, servers: [miami, vegas, reno], hosts, done } = three();
   try {
-    miami.h.host.discordFeeds.store.make({ name: "Watch", webhook: HOOK, maps: [vegas.world], topics: ["silence"] }, BY, 0, 50);
+    const watch = miami.h.host.discordFeeds.store.make({ name: "Watch", webhook: HOOK, maps: [vegas.world], topics: ["silence"] }, BY, 0, 50);
     await net.advance(1000, ...hosts);
     for (let n = 0; n < 16; n++) {
       beat(miami, reno);
@@ -240,6 +240,15 @@ test("a world that goes quiet is told once across the cluster, and its return", 
       await net.advance(5000, ...hosts);
     }
     expect(net.contents()).toEqual(["Vegas went quiet.", "Vegas is back."]);
+    // A world gone for over a week leaves the page's list of maps, unless a feed names it.
+    clock.ms += 8 * 86_400_000;
+    beat(miami, reno);
+    const feeds = miami.h.host.discordFeeds;
+    const ids = (): number[] => feeds.worlds().map((w) => w.id);
+    expect(ids()).toContain(vegas.world);
+    feeds.store.remove(watch!);
+    feeds.reload();
+    expect(ids().sort()).toEqual([miami.world, reno.world].sort());
   } finally { done(); }
 });
 

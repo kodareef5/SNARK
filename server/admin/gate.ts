@@ -70,13 +70,44 @@ export function changedNothing(req: Request): boolean {
   return reads.has(req);
 }
 
+/** Whether the server has any password a page may sign in with. */
+function hasPassword(gate: AdminGate): boolean {
+  return gate.password !== null || (gate.cluster ?? null) !== null || !!gate.staff?.any();
+}
+
+/** The answer that makes a browser ask for the admin password. */
+function askFor(gate: AdminGate): Response {
+  const realm = gate.world === undefined ? "SNARK admin" : `SNARK admin world ${gate.world}`;
+  return new Response("the admin pages ask for the server's admin password with any name, or a survivor's name or ID with their own password", { status: 401, headers: { "www-authenticate": `Basic realm="${realm}", charset="UTF-8"` } });
+}
+
 /** Null where the admin pages may be shown, else the answer that says why not. */
 export function refused(req: Request, who: string, gate: AdminGate): Response | null {
-  // A development server's open pages manage nothing: they act at staff rank, with cheats only.
-  if (gate.dev) return pass(req, gate, { name: DEVELOPMENT, id: "", pid: 0, rank: RANK_STAFF, via: "page", from: who, baseRank: RANK_STAFF, open: false });
+  if (gate.dev) {
+    // A development server's open pages manage nothing: they act at staff rank, with cheats only. A page that sends one
+    // of the server's passwords acts at that password's rank. A wrong one counts as a wrong guess and opens the open page.
+    if (hasPassword(gate) && req.headers.has("authorization") && checked(req, who, gate) === null) return null;
+    return pass(req, gate, { name: DEVELOPMENT, id: "", pid: 0, rank: RANK_STAFF, via: "page", from: who, baseRank: RANK_STAFF, open: false });
+  }
+  if (!hasPassword(gate)) return new Response("the admin pages open on a development server, where ServerAdminPassword or ClusterAdminPassword is set, or once a survivor has claimed a password", { status: 404 });
+  return checked(req, who, gate);
+}
+
+/**
+ * /admin/signin: asks the browser for a password until one passes, then goes to the admin pages. On a development server
+ * it is how a page signs in above the open page's staff rank.
+ */
+export function signIn(req: Request, who: string, gate: AdminGate): Response {
+  const no = refused(req, who, gate);
+  if (no) return no;
+  if (gate.dev && hasPassword(gate) && actorOf(req).name === DEVELOPMENT) return askFor(gate);
+  return new Response(null, { status: 303, headers: { location: "./", "cache-control": "no-store" } });
+}
+
+/** Null where the request's password passes, else the answer that asks for one or says to wait. */
+function checked(req: Request, who: string, gate: AdminGate): Response | null {
   const cluster = gate.cluster ?? null;
   const staff = gate.staff ?? null;
-  if (gate.password === null && cluster === null && !staff?.any()) return new Response("the admin pages open on a development server, where ServerAdminPassword or ClusterAdminPassword is set, or once a survivor has claimed a password", { status: 404 });
   const wait = gate.guesses.wait(who, gate.tick());
   if (wait > 0) return new Response("too many wrong passwords: wait a while", { status: 429 });
   const auth = /^Basic (.+)$/.exec(req.headers.get("authorization") ?? "");
@@ -87,8 +118,7 @@ export function refused(req: Request, who: string, gate: AdminGate): Response | 
   } catch {
     given = null;
   }
-  const realm = gate.world === undefined ? "SNARK admin" : `SNARK admin world ${gate.world}`;
-  const ask = new Response("the admin pages ask for the server's admin password with any name, or a survivor's name or ID with their own password", { status: 401, headers: { "www-authenticate": `Basic realm="${realm}", charset="UTF-8"` } });
+  const ask = askFor(gate);
   if (given === null) return ask;
   const colon = given.indexOf(":");
   const [typed, secret] = [colon < 0 ? "" : given.slice(0, colon), given.slice(colon + 1)];

@@ -68,6 +68,7 @@ function drawFeeds(): void {
   $("feeds").innerHTML = s.feeds.length ? s.feeds.map(feedHtml).join("") : `<p class="dim">No feed yet.</p>`;
   $("rank").textContent = `This page talks to ${worldName(s.world)}, where you have the ${RANK_NAMES[s.rank] ?? "unknown"} rank.`;
   $<HTMLButtonElement>("new-feed").disabled = !s.own || S.busy;
+  $("signin").hidden = s.own;
   $<HTMLAnchorElement>("settings-link").href = `/admin/worlds/${s.cluster ? s.world : "local"}/settings/`;
 }
 

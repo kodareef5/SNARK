@@ -14,6 +14,8 @@ export const QUIET_MS = 60_000;
 const READ_MS = 1000;
 /** How often a world looks for quiet worlds. */
 const LISTEN_MS = 5000;
+/** A world that has not announced for this long is left off the page's list of maps, unless a feed names it. */
+const GONE_MS = 7 * 86_400_000;
 
 /** What the feeds ask of the world they run in. */
 export interface FeedWorld {
@@ -172,7 +174,11 @@ export class DiscordFeeds {
   worlds(): { id: number; name: string }[] {
     const w = this.o.world;
     if (!w.cluster) return [{ id: w.here, name: w.name() }];
-    return w.announcements().map((a) => ({ id: a.world, name: a.world === w.here ? w.name() : a.name || `world ${a.world}` }));
+    const named = new Set(this.list.flatMap((f) => (f.maps === EVERY_MAP ? [] : f.maps)));
+    const now = w.wall();
+    return w.announcements()
+      .filter((a) => a.world === w.here || named.has(a.world) || a.at <= 0 || now - a.at < GONE_MS)
+      .map((a) => ({ id: a.world, name: a.world === w.here ? w.name() : a.name || `world ${a.world}` }));
   }
 
   /** Reads the feeds again now: this world changed them. */
