@@ -299,6 +299,12 @@ export class Cluster {
     return this.folder.announcements().filter((a) => a.world !== this.world && a.at > 0 && a.at > oldest);
   }
 
+  /** Does another map's save hold `name`, in any case? A map wiped since holds only its new survivors' names. */
+  nameElsewhere(name: string): boolean {
+    const lower = name.toLowerCase();
+    return this.folder.announcements().some((a) => a.world !== this.world && [...(this.folder.names(a.world)?.keys() ?? [])].some((n) => n.toLowerCase() === lower));
+  }
+
   /** The name a world of the cluster goes by. */
   serverName(world: number): string {
     const a = this.folder.announcement(world);

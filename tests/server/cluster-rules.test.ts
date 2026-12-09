@@ -4,7 +4,6 @@
 // machinery carries any record.
 
 import { afterAll, expect, test } from "bun:test";
-import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -204,7 +203,7 @@ test("a new survivor may not take a name another map of the cluster has, in any 
   const a = t.server("Island", "names", clock);
   const b = t.server("Miami", "names", clock);
   const ada = t.survivor(a, "ada");
-  a.h.run(2);
+  beat(a, b);
   for (const opts of [{ intent: "create" as const, createRequest: testKey("draft") }, {}]) {
     for (const name of ["ada", "ADA"]) {
       const s = b.h.join(name, {}, { key: testKey(`another ${name}`), ...opts });
@@ -217,6 +216,17 @@ test("a new survivor may not take a name another map of the cluster has, in any 
     return ((await (await new SurvivorAccess(b.h.host).answer(req, "203.0.113.9")).json()) as { available: boolean }).available;
   };
   expect([await available("Ada"), await available("bo")]).toEqual([false, true]);
+  // On one map too, a name in another case is taken.
+  const bo = b.h.join("bo", {}, { key: testKey("bo") });
+  b.h.run(300);
+  expect(bo.state).toBe("active");
+  expect(await available("BO")).toBe(false);
+  // A map wiped since holds only its new survivors' names, so the old ones are free again.
+  const names = join(a.h.host.cluster!.folder.root, "servers", `${a.world}.names`);
+  const kept = readFileSync(names, "utf8");
+  writeFileSync(names, "{}");
+  expect(await available("Ada")).toBe(true);
+  writeFileSync(names, kept);
   // Ada herself still arrives there with her ticket.
   beat(a, b);
   const ticket = travel(a, ada.session, b.world) as Uint8Array;
@@ -240,10 +250,8 @@ test("a destination that will not take a survivor refuses before it leaves where
   const { session, me } = t.survivor(a, "ada");
   const zed = t.survivor(a, "zed");
   a.h.host.items.mint(me, own.index.get("core:keepsake")!, 3);
-  // The name ada on Miami is someone else's: a clash from before names were the cluster's, so the register forgets Island's ada.
-  const register = new Database(join(folder.root, "permissions.sqlite"));
-  register.query("DELETE FROM issued WHERE name = 'ada'").run();
-  register.close();
+  // The name ada on Miami is someone else's: a clash from before names were the cluster's, when Island had not said its names.
+  writeFileSync(join(folder.root, "servers", `${a.world}.names`), "{}");
   b.h.join("ada", {}, { key: testKey("another ada") });
   b.h.run(300);
   beat(a, b, c, d);

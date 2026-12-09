@@ -2248,8 +2248,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const rec = recordOf(c.name);
     if (rec) takeFor(rec, c.key);
   };
-  // A name is the world's: one any map of the cluster has registered is taken, in any case.
-  game.sessions.nameTaken = (name) => permissionStore.issuedNamed(name).length > 0;
+  // A name is the world's: one this map or another of the cluster holds is taken, in any case.
+  game.sessions.nameTaken = (name) => {
+    const lower = name.toLowerCase();
+    return [...(persistence?.survivors ?? names).keys()].some((n) => n !== name && n.toLowerCase() === lower) || !!cluster?.nameElsewhere(name);
+  };
   game.sessions.onEnter.on(signedInAs);
   game.sessions.onRelink.on(signedInAs);
   if (cluster) {

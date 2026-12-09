@@ -156,7 +156,7 @@ export class Sessions {
   readonly refusals = new Refusals();
   /** May this device key use this name? Called before anything is created. */
   nameAway: ((name:string)=>boolean)|null=null;
-  /** Is a name taken elsewhere in the cluster (the ID register's names), so no new survivor may have it? */
+  /** Is a name taken in another case here, or on another map of the cluster, so no new survivor may have it? */
   nameTaken: ((name: string) => boolean) | null = null;
   sameCreation: ((name:string,key:Uint8Array,request:Uint8Array)=>boolean)|null=null;
   owns: ((name: string, key: Uint8Array) => boolean) | null = null;
