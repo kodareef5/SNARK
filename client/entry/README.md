@@ -9,6 +9,9 @@ live shot follows. Reduced motion and data saver keep the still.
 - A world, survivor or spawn opens from its own card. Back, Escape and tapping the scenery return one step.
   Form actions stay above the fields. Long forms scroll with the page.
   The appearance editor keeps the survivor beside the controls in landscape and above them in portrait.
+- **Music.** The score's `title` theme plays on the title, and its piano layer under the other screens, once the
+  player has turned sound on: the title's Sound button and the game's Sound setting are one saved choice. Its
+  `music.json` is asked for after the title's first paint, from the world the scene loads from.
 - **The roster** belongs to the browser's identity and the world. A survivor's level, looks and
   inventory stay on its world. `?screen=roster` and `?screen=link` open those screens
   directly.
