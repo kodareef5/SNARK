@@ -6,9 +6,10 @@ import { wieldNow } from "../shared/anim/wielded.ts";
 import type { CreatureAttackDef, CreatureGroundActions, CreatureModeDef, WieldCut } from "../shared/content/defs.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
+import { stadium } from "../shared/sim/blockers.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
 import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } from "../shared/sim/wield.ts";
 import { crescentAcross, crescentEnd, crescentPoints, crescentReach, type Crescent } from "../shared/sim/wield-late.ts";
 import { soarBlow, soarSlam } from "../shared/sim/soar-late.ts";
@@ -72,6 +73,8 @@ export class CreatureContacts {
   private readonly seen = new Set<number>();
   private readonly state = new AnimState();
   private readonly point = new Float64Array(3);
+  /** The ends of a blocking body's round in plan (shared/sim/blockers.ts). */
+  private readonly ends = new Float64Array(4);
   private readonly centre: [number, number, number] = [0, 0, 0];
   private readonly witness: [number, number, number] = [0, 0, 0];
   private readonly surface: [number, number, number] = [0, 0, 0];
@@ -160,9 +163,37 @@ export class CreatureContacts {
         continue;
       }
       for (let k = 0; k < n * 3; k += 3) this.sweep(e, rec, attack, mode, swing, [this.from[k]!, this.from[k + 1]!, this.from[k + 2]!], [this.at[k]!, this.at[k + 1]!, this.at[k + 2]!], radius, size, origin, power);
+      if (own && act === ACT_DRAW) this.fallsOn(e, rec, attack, swing, n, radius, power);
     }
     if (this.blows.length > 0) this.swingBlades();
     for (const e of this.swings.keys()) if (!seen.has(e)) this.swings.delete(e);
+  }
+
+  /**
+   * A pounce comes down on the body that stopped its leap. Its fore feet meet the ground in front of that body, and a
+   * tall one has nothing so low for a foot's sweep to meet. So a body whose own round (shared/sim/blockers.ts) is
+   * within the blow's radius of one of the blow's `n` points is struck too, once a pounce.
+   */
+  private fallsOn(e: number, rec: EntityRecord, attack: CreatureAttackDef, swing: Swing, n: number, radius: number, power: number): void {
+    const world = this.ctx.world, ents = world.ents, reg = world.reg, ends = this.ends;
+    for (let k = 0; k < n * 3; k += 3) {
+      const at: Point = [this.at[k]!, this.at[k + 1]!, this.at[k + 2]!];
+      this.targets(e, at, at, radius);
+      for (const victim of this.candidates.slice()) {
+        const pid = ents.pid[victim]!, kind = ents.kind[victim]!, low = ents.y[victim]!, high = low + reg.bodyHeight[kind]!;
+        if (swing.hit.has(pid) || at[1] < low - radius || at[1] > high + radius) continue;
+        // The nearest point of its round's middle line to the foot, in plan.
+        stadium(reg, kind, ents.x[victim]!, ents.z[victim]!, (ents.yaw[victim]! / 65536) * TAU, ends);
+        const ux = ends[2]! - ends[0]!, uz = ends[3]! - ends[1]!, uu = ux * ux + uz * uz;
+        const t = uu > 0 ? Math.max(0, Math.min(1, ((at[0] - ends[0]!) * ux + (at[2] - ends[1]!) * uz) / uu)) : 0;
+        const x = ends[0]! + ux * t, z = ends[1]! + uz * t;
+        if (Math.hypot(at[0] - x, at[2] - z) > radius + (reg.footRadius[kind]! || reg.bodyRadius[kind]!)) continue;
+        const point: Point = [x, Math.max(low, Math.min(high, at[1] + 1)), z];
+        if (!this.clear(at, point)) continue;
+        swing.hit.add(pid);
+        this.ctx.hit(rec, victim, attack, undefined, point, ZONE_TORSO, power, false);
+      }
+    }
   }
 
   /**

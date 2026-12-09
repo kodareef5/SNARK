@@ -80,26 +80,29 @@ test("a stoop that meets the ground steep and fast slams all round where it land
   h.host.shutdown();
 });
 
-test("a pounce strikes a standing parasaur 6 m to 8.2 m off, whichever way it faces", () => {
+test("a pounce strikes the standing animal that stops it, whichever way it faces", () => {
   const { h, ada, e, ents } = mounted();
   const from = pos(h, e), missed: string[] = [];
-  for (const yaw of [0, 16384, 32768, 49152]) {
-    for (const ahead of [6, 6.5, 7.4, 8.2]) {
-      // Back where it began, rested, the last pounce forgotten.
-      ents.setPosition(e, from.x, from.y, from.z);
-      h.world.history.discontinuity(e);
-      ents.creatureCooldown[e] = 0;
-      ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
-      h.run(400);
-      const it = creature(h, "parasaur", { x: from.x, z: from.z + ahead });
-      ents.yaw[it.e] = yaw;
-      const full = h.host.survival.value(it.rec, V_HEALTH);
-      h.run(300);
-      tap(h, ada, BTN_POUNCE);
-      h.run(COMBAT.pounce!.ticks * TICK_MS + 300);
-      if (!it.rec.dead && h.host.survival.value(it.rec, V_HEALTH) >= full) missed.push(`${ahead} m off, facing ${yaw}`);
-      if (!it.rec.dead) h.host.creatures.remove(it.e);
-      h.run(200);
+  // A parasaur stands on two legs or four, and a stego's body is long: each from every side, at two moments of its idle.
+  for (const [species, wait] of [["parasaur", 300], ["parasaur", 1900], ["stego", 300], ["stego", 1900]] as const) {
+    for (const yaw of [0, 16384, 32768, 49152]) {
+      for (const ahead of [6, 6.5, 7.4, 8.2]) {
+        // Back where it began, rested, the last pounce forgotten.
+        ents.setPosition(e, from.x, from.y, from.z);
+        h.world.history.discontinuity(e);
+        ents.creatureCooldown[e] = 0;
+        ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+        h.run(400);
+        const it = creature(h, species, { x: from.x, z: from.z + ahead });
+        ents.yaw[it.e] = yaw;
+        const full = h.host.survival.value(it.rec, V_HEALTH);
+        h.run(wait);
+        tap(h, ada, BTN_POUNCE);
+        h.run(COMBAT.pounce!.ticks * TICK_MS + 300);
+        if (!it.rec.dead && h.host.survival.value(it.rec, V_HEALTH) >= full) missed.push(`a ${species} ${ahead} m off, facing ${yaw}, after ${wait} ms`);
+        if (!it.rec.dead) h.host.creatures.remove(it.e);
+        h.run(200);
+      }
     }
   }
   expect(missed).toEqual([]);
