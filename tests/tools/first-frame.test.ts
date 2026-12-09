@@ -337,6 +337,16 @@ test("sword play's state is in the first frame; its step and poses come later, a
   expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/wield-faults.ts"))).toBe(true);
 });
 
+test("a flyer with moves has its state and its loader in the first frame; its step, poses, words and view come later, and its content's checks are the server's", () => {
+  const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
+  for (const file of ["shared/sim/soar.ts", "client/core/soar-load.ts"]) expect(files, file).toContain(file);
+  const late = ["shared/sim/soar-late.ts", "shared/anim/soared.ts", "client/core/soar-late.ts", "client/core/hud/soar.ts", "client/core/view/soar-view.ts"];
+  expect(late.filter((f) => files.includes(f))).toEqual([]);
+  expect(valueImports(join(CLIENT, "core/soar-late.ts")).map((f) => relative(ROOT, f)).sort()).toEqual([...late.filter((f) => f !== "client/core/soar-late.ts")].sort());
+  expect(readFileSync(join(CLIENT, "core/soar-load.ts"), "utf8")).toContain('import("./soar-late.ts")');
+  expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/soar-faults.ts"))).toBe(true);
+});
+
 test("the uplink's first frame is its stand-ins; its readers, view, terminal and strikes come later", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   for (const file of ["client/core/uplink-load.ts", "client/core/sky-load.ts", "client/core/terminal-load.ts", "client/core/ion-load.ts", "client/core/hud/signal.ts"]) expect(files, file).toContain(file);

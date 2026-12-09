@@ -33,12 +33,12 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_WALK, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
 import { HOLD_WIELD, actionsOf, cancelCreatureAction, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
+import { ACT_NONE, ACT_SWING, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP, GEAR_WORN } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
@@ -72,6 +72,8 @@ export const DID_FIRE = 2;
 export const DID_RELOAD = 4;
 /** The flyer it drives began a barrel roll. */
 export const DID_ROLL = 16;
+/** A ridden flyer with moves brought its beak down this tick: a body it bites into is harvested (server/combat.ts gnaw). */
+export const DID_GNAW = 32;
 
 /** Read every argument and check r.overflow before acting. Returns a RESULT code. `seq` is the command's, for a handler that answers with more than its result. */
 export type CommandHandler = (c: Client, r: BitReader, seq: number) => number;
@@ -340,6 +342,7 @@ export class Players {
             biteCost(b, world.reg.biteStamina[b.kind]!);
           }
           if (stepOut.rolled) c.did |= DID_ROLL;
+          if (combat?.soar && combat.primary && b.act === ACT_SWING && b.actTicks === combat.primary.lands && b.mode === MODE_WALK) c.did |= DID_GNAW;
         }
         ents.storeBody(e, b);
         if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);

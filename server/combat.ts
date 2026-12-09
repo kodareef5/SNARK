@@ -49,7 +49,7 @@ import type { Corpses } from "./corpses.ts";
 import type { Creatures } from "./creatures.ts";
 import { V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
 import type { Client, GameServer } from "./game.ts";
-import { DID_FIRE, DID_RELOAD, DID_BITE, DID_ROLL, DID_STRIKE } from "./players.ts";
+import { DID_FIRE, DID_GNAW, DID_RELOAD, DID_BITE, DID_ROLL, DID_STRIKE } from "./players.ts";
 import type { Harvest } from "./harvest.ts";
 import { Past } from "./history.ts";
 import type { Items } from "./items.ts";
@@ -440,6 +440,7 @@ export class Combat {
       if ((c.did & DID_STRIKE) !== 0) this.strike(c);
       if ((c.did & DID_BITE) !== 0 && c.drive >= 0) this.bite(c.drive);
       if ((c.did & DID_ROLL) !== 0 && c.drive >= 0) this.roll(c.drive);
+      if ((c.did & DID_GNAW) !== 0 && c.drive >= 0) this.gnaw(c.drive);
       if ((c.did & DID_FIRE) !== 0) this.fire(c);
     }
     if (this.rolls.length > 0) this.rolling();
@@ -644,6 +645,21 @@ export class Combat {
     };
     if (!this.keep?.(target, land)) land();
     else this.aimedAt = -1;
+  }
+
+  /**
+   * A mount whose blows are its combat's, not its bite's, brought its jaws down along its rider's look: a body lying
+   * within its bite's reach is harvested into its inventory, as a bite's would be (SpeciesDef.bite.harvest).
+   */
+  gnaw(e: number): void {
+    const { world, records, rules } = this.ctx, ents = world.ents, reg = world.reg, kind = ents.kind[e]!;
+    const rec = records.byPid.get(ents.pid[e]!), corpses = this.corpses;
+    if (!rec || !corpses || (reg.defs[kind] as SpeciesDef).bite?.harvest !== "carrion") return;
+    const d = this.dir, size = creatureSize(world, e);
+    lookDirection(ents.yaw[e]!, ents.pitch[e]!, d);
+    if (!this.eye(e, this.eyeAt) && size !== 1) this.eyeAt[1] = ents.y[e]! + stanceEye(reg.move[kind]!, ents.stance[e]!) * size;
+    const body = corpses.cast(this.eyeAt[0]!, this.eyeAt[1]!, this.eyeAt[2]!, d[0]!, d[1]!, d[2]!, reg.reach[kind]! * size);
+    if (body >= 0) corpses.struck(rec, body, reg.damage[kind]! * statOf(reg, rec, STAT_MELEE, 1) * rules.num("DinoHarvestingDamageMultiplier"), 0);
   }
 
   /** A blow nobody's session swings: a creature's bite, or a flown body's (`punch` the charge of its flying punch, or -1). */
