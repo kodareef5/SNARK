@@ -53,9 +53,9 @@ export function warmingThere(job: Warming | null, address: string, x: number, z:
   return !!job && !job.done && !job.signal.aborted && job.address === address && job.x === x && job.z === z;
 }
 
-export function playSurvivor(rows: readonly EntrySurvivor[], named: string): EntrySurvivor | undefined {
+export function playSurvivor<R extends EntrySurvivor>(rows: readonly R[], named: string): R | undefined {
   if (named) return rows.find((r) => r.name === named);
-  return rows.reduce<EntrySurvivor | undefined>((chosen, row) =>
+  return rows.reduce<R | undefined>((chosen, row) =>
     !chosen || (row.lastLogin ?? 0) > (chosen.lastLogin ?? 0) ? row : chosen, undefined);
 }
 

@@ -1,6 +1,6 @@
 # The title and survivor entry
 
-The start screen a player sees at the cluster's root or at a world's own address. It shows
+The start screen a player sees at the cluster's root or at a map's own address. It shows
 the emblem, Play and a still of the title scene. On a visible tab with a good connection, a
 live shot follows. Reduced motion and data saver keep the still.
 
@@ -9,16 +9,21 @@ live shot follows. Reduced motion and data saver keep the still.
 - A world, survivor or spawn opens from its own card. Back, Escape and tapping the scenery return one step.
   Form actions stay above the fields. Long forms scroll with the page.
   The appearance editor keeps the survivor beside the controls in landscape and above them in portrait.
-- **The roster** belongs to the browser's identity and the world. A survivor's level, looks and
-  inventory stay on its world. `?screen=roster` and `?screen=link` open those screens
-  directly.
+- **A world** is a cluster: the maps that share players and travel, on one origin, are one card
+  in the world list. A map outside a cluster is a world of one map. Choosing a world opens on the
+  map last played there, and a new survivor picks a map before a spawn point.
+- **The roster** lists the survivors of every map of the world, each card naming its map. It
+  belongs to the browser's identity, or under Discord sign-in to the account, on any browser.
+  Signing out forgets that world's survivors on this browser. `?screen=roster` and
+  `?screen=link` open those screens directly. Sign-in is asked for when a player goes to play
+  or create, and the page carries on from there when Discord sends the player back.
 - **Linking another browser**: the owning browser approves a code that lasts five minutes.
   Recovery needs a one-use code saved beforehand.
 - **The live scene** (`flight.html`) runs on the game's own `page.js`: `flight.ts` is built with
   the page's script as a guest (`tools/page-script.ts`) and keeps only its own modules. It loads
   from the world Play would enter, so its files are the ones that world's page wants. A change to
   `flight.ts` needs `bun run build`; `bun tools/build-entry.ts` does not build it.
-- **Choosing a world** downloads what its game page waits for, at the world's own addresses: the
+- **Choosing a world** downloads what its game page waits for, at the address of the map it opens on: the
   script, manifest, reaction curves, asset worker, HUD atlas and font (`entry-media.json`'s
   `game`), the boot pack, content and sky, the map's head, its landmarks' files, then the ground
   round the spawn up to 3 or 4 MiB. The title's guess at a world asks for the same at low

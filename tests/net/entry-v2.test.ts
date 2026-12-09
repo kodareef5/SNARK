@@ -7,7 +7,8 @@ import { SurvivorAccess, ownsSurvivor } from "../../server/survivor-access.ts";
 import type { Host } from "../../server/host.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { SignIn } from "../../server/signin/method.ts";
-import { placeKey, readLaunch, readPlace } from "../../client/core/entry-state.ts";
+import { placeKey, readLaunch, readPlace, type EntrySurvivor } from "../../client/core/entry-state.ts";
+import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent } from "../../client/core/entry-worlds.ts";
 import { MIAMI_FLIGHT, flightPosition } from "../../client/core/title-route.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -180,4 +181,78 @@ test("a survivor stops accruing time on disconnect and restores its activity fro
     h?.host.shutdown();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const miami = { address: "https://tst.example/miami/", name: "Miami", map: "Miami", players: 2, max: 10, cluster: "fifty", world: "Fifty", signin: { method: "discord" } };
+const vegas = { address: "https://tst.example/las-vegas/", name: "Las Vegas", map: "Las Vegas", players: 1, max: 10, cluster: "fifty", world: "Fifty" };
+const survivor = (id: number, name: string): EntrySurvivor => ({ id, name, level: 1, dead: false, look: null });
+const memoryStore = () => {
+  const m = new Map<string, string>();
+  return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+};
+
+test("one cluster's maps make one world card, and a lone map stays its own row", () => {
+  const lone = { address: "https://solo.example/miami/", name: "Solo", map: "Miami", players: 0, max: 5 };
+  // The same cluster name on another origin is another world.
+  const far = { ...vegas, address: "https://far.example/las-vegas/" };
+  const worlds = groupWorlds([miami, lone, vegas, far]);
+  expect(worlds.length).toBe(3);
+  expect(worlds[0]).toMatchObject({ address: miami.address, name: "Fifty", players: 3, max: 20, signin: { method: "discord" } });
+  expect(worlds[0]!.maps!.map((m) => m.map)).toEqual(["Miami", "Las Vegas"]);
+  expect(worlds[1]).toBe(lone);
+  // A cluster with one map up is still named as its world.
+  expect(worlds[2]).toMatchObject({ address: far.address, name: "Fifty", map: "Las Vegas" });
+  expect(groupWorlds([{ ...miami, max: 0 }, vegas])[0]!.max).toBe(0);
+});
+
+test("a world opens on its last played map, else the page's own, else one with room", () => {
+  expect(homeMap([miami, vegas], vegas.address, miami.address)).toBe(vegas);
+  expect(homeMap([miami, vegas], null, vegas.address)).toBe(vegas);
+  expect(homeMap([{ ...miami, players: 10 }, vegas], null, null)).toBe(vegas);
+  const home = { ...miami, spawns: [] };
+  expect(mapsOf([vegas, miami, { ...vegas, cluster: "" }], home)).toEqual([vegas, home]);
+  expect(mapsOf([vegas], { ...miami, cluster: "" })).toEqual([{ ...miami, cluster: "" }]);
+});
+
+test("a merged roster names each survivor's map and each map that did not answer", () => {
+  const la = { ...vegas, address: "https://tst.example/los-angeles/", name: "LA", map: "Los Angeles" };
+  const { rows, silent } = mergeRosters([miami, vegas, la], [[survivor(1, "Reef")], [survivor(1, "Kai")], null]);
+  expect(rows.map((r) => [r.name, r.map, r.world])).toEqual([["Reef", "Miami", miami.address], ["Kai", "Las Vegas", vegas.address]]);
+  expect(silent).toEqual(["Los Angeles is not answering; survivors there are not shown."]);
+});
+
+test("signing out forgets the world's survivors, last played maps and name", () => {
+  const store = memoryStore(), other = "https://solo.example/miami/";
+  const row = (name: string, world: string) => ({ ...survivor(1, name), world, server: "", map: "", played: 1, account: "ab12" });
+  store.setItem(ROSTER_KEY, JSON.stringify([row("Reef", miami.address), row("Kai", vegas.address), row("Solo", other)]));
+  store.setItem("snark.played." + miami.address, JSON.stringify({ name: "Reef", time: 5 }));
+  store.setItem("snark.played." + other, JSON.stringify({ name: "Solo", time: 4 }));
+  store.setItem("snark.name", "Kai");
+  forgetWorld(store, [miami.address, vegas.address]);
+  expect(JSON.parse(store.getItem(ROSTER_KEY)!).map((r: { name: string }) => r.name)).toEqual(["Solo"]);
+  expect([...store.m.keys()].filter((k) => k.startsWith("snark.played."))).toEqual(["snark.played." + other]);
+  expect(store.getItem("snark.name")).toBeNull();
+  store.setItem("snark.name", "Solo");
+  forgetWorld(store, [miami.address]);
+  expect(store.getItem("snark.name")).toBe("Solo");
+});
+
+test("back from signing in, create goes on to create and an empty roster too", () => {
+  const store = memoryStore();
+  keepIntent(store, "create", miami.address);
+  expect(takeIntent(store, miami.address)).toBe("create");
+  expect(takeIntent(store, miami.address)).toBeNull();
+  keepIntent(store, "play", miami.address);
+  expect(takeIntent(store, vegas.address)).toBeNull();
+  expect(afterSignIn("create", 3)).toBe("create");
+  expect(afterSignIn("play", 0)).toBe("create");
+  expect(afterSignIn("roster", 2)).toBe("roster");
+});
+
+test("a new survivor in a world of two maps is asked which map first", () => {
+  const origin = "https://tst.example";
+  expect(startMaps([miami, vegas], origin)).toEqual([miami, vegas]);
+  // One map left goes straight to its spawn points: no map step.
+  expect(startMaps([miami, { ...vegas, online: false }], origin)).toEqual([miami]);
+  expect(startMaps([miami, { ...vegas, address: "https://far.example/las-vegas/" }], origin)).toEqual([miami]);
 });

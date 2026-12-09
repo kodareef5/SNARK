@@ -11,6 +11,14 @@ export function entryCard(title: string, inside: string, primary: string, style:
     <div class="entry-content">${inside}</div></section>`;
 }
 
+/** The line atop a world's survivors that says whose they are. */
+export const accountLine = (name: string) =>
+  `<div class="support account-line"><p class="context">Signed in with Discord as <b>${esc(name)}</b></p>${button("signout", "Sign out", "quiet")}</div>`;
+
+/** The first step of a start in a world of several maps: which map. `cards` open each. */
+export const startCard = (survivor: string, cards: string, notice: string) =>
+  entryCard("Choose where to start", `<p class="context">${esc(survivor)}</p><div class="server-grid">${cards}</div>`, "", "spawn-page", notice);
+
 /** Each spawn tile and chart marker activates its world index directly. */
 export function spawnButton(index: number, name: string, style: "region-card" | "pin" | "chart-place", content: string, point?: { x: number; y: number }): string {
   const label = esc("Spawn at " + name);
