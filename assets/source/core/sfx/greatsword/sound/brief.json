@@ -2,7 +2,7 @@
   "asset": "core/sfx/greatsword",
   "about": "The Rex's greatsword play (planning/workstreams/greatsword.md): an 8.5 m blade swung in the jaws, its cold blue-white energy arc, its clangs and the Rex's closed-mouth effort. Sharp, bright, short: each fires many times a minute.",
   "bits": 16,
-  "notes": "Made 2026-12-08 on the Mac (MLX), in three rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). The picks are by hand, not pick.py's: its rule takes the loudest clean events, and the loudest whoosh was a thump with no air. Stable Audio made thirteen sounds; MOSS made the energy, the parry and the wind, where a start from silence, a long ring or a held level mattered. Whooshes: 'deep' and 'heavy' alone gave thumps under 500 Hz (v1), 'bright airy hiss' gave hiss with no body (v2-41140), and 'a sharp bright airy swish over a deep rush of wind' gave both (v2-41060, v3-41180); the heavy ones ran 1.1 s and are cut 30 dB under their peak at the start and 25 dB at the end. Stable Audio began every clang and chime on its file's first sample: the glint and the perfect are kept with their onsets cut (the file starts at an eighth of the peak), the parry went to MOSS, and the catch's second prompt, which rings, was dropped for it. MOSS's slashes and clangs ring one to two seconds and are cut at 0.58 and 0.74 s, 25 to 30 dB down. A swing asked of MOSS came as a crack with a ringing blade (v2-41080), and its glint as a pure 4 kHz tone two seconds long (v3-41560). Grunt: MOSS's ran a second each with an open throat (v1-42500) and its short ones were mid-pitched huffs (v3-42580); 'mouth shut' on Stable Audio gave the low muffled ones kept, two of them near twins. Wind: Stable Audio's hums were swells under 120 Hz and its singing bowls died away; MOSS's bowl beat by 6 to 12 dB; the take kept is a plain 100 Hz hum, steady within 2.4 dB, with no glassy shimmer. The guard's third prompt gave the low scrape and thud, cut in 0.1 s after the file's start because the scrape was already sounding there. Levels are set no higher than each sound's takes reach with their peaks at -1 dB, so its takes play alike; ranges and levels are guesses.",
+  "notes": "Made 2026-12-08 on the Mac (MLX), in three rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). The picks are by hand, not pick.py's: its rule takes the loudest clean events, and the loudest whoosh was a thump with no air. Stable Audio made thirteen sounds; MOSS made the energy, the parry and the wind, where a start from silence, a long ring or a held level mattered. Whooshes: 'deep' and 'heavy' alone gave thumps under 500 Hz (v1), 'bright airy hiss' gave hiss with no body (v2-41140), and 'a sharp bright airy swish over a deep rush of wind' gave both (v2-41060, v3-41180); the heavy ones ran 1.1 s and are cut 30 dB under their peak at the start and 25 dB at the end. Stable Audio began every clang and chime on its file's first sample: the glint and the perfect are kept with their onsets cut (the file starts at an eighth of the peak), the parry went to MOSS, and the catch's second prompt, which rings, was dropped for it. MOSS's slashes and clangs ring one to two seconds and are cut at 0.58 and 0.74 s, 25 to 30 dB down. A swing asked of MOSS came as a crack with a ringing blade (v2-41080), and its glint as a pure 4 kHz tone two seconds long (v3-41560). Grunt: MOSS's ran a second each with an open throat (v1-42500) and its short ones were mid-pitched huffs (v3-42580); 'mouth shut' on Stable Audio gave the low muffled ones kept, two of them near twins. Wind: Stable Audio's hums were swells under 120 Hz and its singing bowls died away; MOSS's bowl beat by 6 to 12 dB; the take kept is a plain 100 Hz hum, steady within 2.4 dB, with no glassy shimmer. The guard's third prompt gave the low scrape and thud, cut in 0.1 s after the file's start because the scrape was already sounding there. Levels are set no higher than each sound's takes reach with their peaks at -1 dB, so its takes play alike; ranges and levels are guesses. Second pass, 2026-12-08: Nine sounds were made again for a laptop's speakers, with the part that carries each wanted between 300 Hz and 5 kHz. layers.json holds the synthesised voices and the layers; tools/sound/layer.ts sums them into candidates. Still nobody has heard any of it. Glint, perfect and wind are synthesised. Stable Audio's chimes had 94% and more of their energy over 5 kHz on every prompt (a spoon on a glass, a run of tiny bells: v4-44500, v4-44600), and MOSS asked for a rising chime gave one pure tone 2 to 4 s long (v4-41660). The glint is one struck note at 2.6 kHz. The perfect is four struck notes rising from 1.8 to 3.5 kHz, 45 ms apart. The wind is a hum on 98 Hz with its strength at 290 to 590 Hz and beating partials from 2.2 to 7 kHz; every partial turns a whole number of times and a quarter in its 4 s, so cut.py's crossfade holds its level. Ground: 'deep' put 68 to 77% of a take under 120 Hz, and 'a hard heavy crunch of stones and grit with a solid thud and a short metal ring' (v4-44300) put 22 to 24% there with a ring at 2 kHz; its level is -21, the highest both takes reach. Catch: 'is thrown and caught' (v4-44000) left 60 to 125 ms of silence and rang 0.2 s; each kept take is that ring laid on the first pass's dead clack, their peaks within a millisecond. Crescent: 'a great burst of flame' (v4-44740) gave the body, and the first pass's hiss is laid over it. Toss: 'a thin cane whips the air twice' (v4-44920) gave two beats 0.18 s apart, one seed with body and one with air, and the two are summed. Grunt: MOSS's bear (v4-42630) gave short grunts with bands at 400 to 700 Hz and 1 to 3 kHz, its crocodile (v4-42610) growls 3 s long pitched near 80 Hz, its boar and its lion growls of 2 to 4 s (v4-42600, v4-42620); each kept take is a bear's grunt over 0.4 to 0.6 s of the crocodile's growl, faded in and out with it. The heavy whoosh is unchanged: its line at 280 Hz is a band 60 Hz wide and not a tone, and four new prompts gave body or air, never both (v4-44100 to v4-44160). Not used: MOSS's catch, a bright tink (v4-42080); its ground, a thud with no grit (v4-41340); its arc, a mains hum under hiss (v4-41470); Stable Audio's arc and transformer buzzes, hiss with no hum (v4-44400, v4-44420); its rocket and twirled sword (v4-44720, v4-44900).",
   "slots": {
     "whoosh/light": {
       "kind": "impact",
@@ -131,6 +131,46 @@
           "takes": 8,
           "seconds": 2,
           "text": "TrackType: SFX, whoosh, a huge sword slices the air: a sharp bright airy swish over a deep rush of wind, slow and heavy, a full second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44100",
+          "models": [
+            "stable"
+          ],
+          "seed": 44100,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, a huge sail of heavy canvas is swung hard through the air once: a slow deep rush of wind with a bright airy tearing swish over it. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44120",
+          "models": [
+            "stable"
+          ],
+          "seed": 44120,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, a long heavy wooden beam swings past slowly: a sharp bright airy swish over a deep rush of wind, swelling and fading. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44140",
+          "models": [
+            "stable"
+          ],
+          "seed": 44140,
+          "takes": 8,
+          "seconds": 3,
+          "text": "TrackType: SFX, whoosh, a huge sword slices the air: a sharp bright airy swish over a deep rush of wind, slow and heavy, a full second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44160",
+          "models": [
+            "stable"
+          ],
+          "seed": 44160,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a huge sword slices the air slowly: a long sharp bright airy swish over a deep rush of wind, slow and heavy. No impact. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -217,7 +257,7 @@
     "ground": {
       "kind": "impact",
       "range": 120,
-      "level": -20,
+      "level": -21,
       "vary": 0.6,
       "want": "the finisher's edge biting the ground: a deep thud with grit and a short metal ring, 0.5 to 0.9 s",
       "keep": 2,
@@ -241,6 +281,46 @@
           "takes": 6,
           "seconds": 2,
           "text": "TrackType: SFX, a very heavy iron bar slams edge-first into gravelly ground once, a deep boom with gritty debris and a brief metallic ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44300",
+          "models": [
+            "stable"
+          ],
+          "seed": 44300,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge steel blade chops down into rocky ground: a hard heavy crunch of stones and grit with a solid thud and a short metal ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44320",
+          "models": [
+            "stable"
+          ],
+          "seed": 44320,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy steel shovel is driven hard into gravel once: a loud gritty crunch, a thud and a short ring of steel. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44340",
+          "models": [
+            "stable"
+          ],
+          "seed": 44340,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a pickaxe swings down and strikes into stony earth once: a hard crunching thud with a bright metallic ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-41340",
+          "models": [
+            "moss"
+          ],
+          "seed": 41340,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate heavy blows with pauses of silence between them: each time a huge steel blade chops down into stony ground, one hard crunching thud of grit and stones with a short ring of steel. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
     },
@@ -312,6 +392,36 @@
           "takes": 2,
           "seconds": 12,
           "text": "A crystal singing bowl is rubbed continuously: a steady low ringing hum with glassy overtones and a faint airy shimmer, constant and unchanging, no strikes, no pulse. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-44400",
+          "models": [
+            "stable"
+          ],
+          "seed": 44400,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, a high-voltage electric arc buzzes steadily: a constant bright electrical buzz with a thin ringing whine over it, unchanging, no pulses. Dry, close."
+        },
+        {
+          "id": "v4-44420",
+          "models": [
+            "stable"
+          ],
+          "seed": 44420,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, a large power transformer buzzes: a steady harsh electrical buzz rich in overtones with a faint glassy ringing, constant and unchanging. Dry, close."
+        },
+        {
+          "id": "v4-41470",
+          "models": [
+            "moss"
+          ],
+          "seed": 41470,
+          "takes": 1,
+          "seconds": 12,
+          "text": "A high-voltage electric arc buzzes steadily: a constant bright harsh electrical buzz rich in overtones, with a thin glassy ringing whine over it, unchanging, no pulse, no crackle. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
     },
@@ -362,6 +472,16 @@
           "takes": 1,
           "seconds": 30,
           "text": "Six separate tiny chimes with pauses of silence between them: each time one small crystal bell is struck once, a single short bright clear ting that dies away quickly. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-44500",
+          "models": [
+            "stable"
+          ],
+          "seed": 44500,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a small silver spoon swings and taps the rim of a crystal glass once: a tiny bright clear ting. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -402,6 +522,26 @@
           "takes": 8,
           "seconds": 1,
           "text": "TrackType: SFX, a bright chime that glides upward: a clean rising glassy tone with a sparkle on top, short and positive. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-41660",
+          "models": [
+            "moss"
+          ],
+          "seed": 41660,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate rising chimes with pauses of silence between them: each time a bright clear glassy bell tone rings out and glides quickly upward in pitch, a short sparkling sound of success, half a second long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-44600",
+          "models": [
+            "stable"
+          ],
+          "seed": 44600,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a small mallet runs quickly up a row of tiny crystal bells: a short bright rising run of chimes that rings, a sound of success. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -442,6 +582,36 @@
           "takes": 8,
           "seconds": 1,
           "text": "TrackType: SFX, whoosh, a wide blade of wind tears past at great speed: a fast ripping whoosh with a sharp airy hiss over a deep rush of air, half a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44700",
+          "models": [
+            "stable"
+          ],
+          "seed": 44700,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a wide blade of wind flies out fast: a sharp bright airy swish over a deep rush of wind, with a tearing hiss, half a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44720",
+          "models": [
+            "stable"
+          ],
+          "seed": 44720,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a signal rocket shoots past the microphone: a fast tearing whoosh, a low roar under a sharp hiss, half a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44740",
+          "models": [
+            "stable"
+          ],
+          "seed": 44740,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a great burst of flame rushes past: a fast fierce rush of air, a deep roar with a sharp bright tearing hiss on top, half a second long. No impact. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -512,6 +682,26 @@
           "takes": 8,
           "seconds": 1,
           "text": "TrackType: SFX, foley, a heavy sword spins through the air: two fast whooshes one after the other, each a deep rush of air with a sharp bright swish, whup-whup. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44900",
+          "models": [
+            "stable"
+          ],
+          "seed": 44900,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a long steel sword is twirled twice quickly: swish-swish, two fast swishes one after the other, each a sharp bright airy swish over a deep rush of wind. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44920",
+          "models": [
+            "stable"
+          ],
+          "seed": 44920,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a thin cane whips the air twice fast, then again: two quick sharp bright airy swishes with a low rush of air under each. No impact. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -562,6 +752,36 @@
           "takes": 8,
           "seconds": 1,
           "text": "TrackType: SFX, foley, big teeth clamp down on a steel bar wrapped in leather: a single hard clack, then a short metallic ring. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-42080",
+          "models": [
+            "moss"
+          ],
+          "seed": 42080,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate metal clacks with pauses of silence between them: each time a heavy steel bar is caught hard in an iron clamp, one solid hard clack and a short dull metal ring that dies away in a quarter of a second. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-44000",
+          "models": [
+            "stable"
+          ],
+          "seed": 44000,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy steel bar is thrown and caught in a pair of iron tongs: one solid hard clack, and the bar rings briefly. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v4-44020",
+          "models": [
+            "stable"
+          ],
+          "seed": 44020,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a steel sword is dropped into an iron bracket and is caught: a single hard clack with a short metallic ring. Close-miked, dry, no reverb."
         }
       ]
     },
@@ -822,6 +1042,46 @@
           "takes": 1,
           "seconds": 30,
           "text": "Eight separate very short grunts with pauses of silence between them: each time a huge animal gives one quick deep muffled grunt through its closed mouth, half a second long, low and heavy, no roar, no breath after it. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-42600",
+          "models": [
+            "moss"
+          ],
+          "seed": 42600,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate short grunts with pauses of silence between them: each time a huge wild boar gives one short deep rough voiced grunt from its chest, half a second long, low pitched and throaty. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-42610",
+          "models": [
+            "moss"
+          ],
+          "seed": 42610,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate short growls with pauses of silence between them: each time a big crocodile gives one short low rumbling growl with its jaws shut, a rough voiced throaty grunt half a second long, no hiss, no roar. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-42620",
+          "models": [
+            "moss"
+          ],
+          "seed": 42620,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate very short grunts with pauses of silence between them: each time a huge lion gives one quick deep grunt with its mouth shut, a short low rough voiced huh from its chest, a third of a second long, no roar, no growl after it. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v4-42630",
+          "models": [
+            "moss"
+          ],
+          "seed": 42630,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate very short grunts with pauses of silence between them: each time a huge bear gives one quick deep grunt of effort, a short low throaty voiced hrumph, a third of a second long, no growl after it. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
     }
