@@ -1,16 +1,13 @@
-// Small details: feathers knocked loose, dust thrown up, a splash. A species answers what its body does (occasions.ts)
-// as its cue sheet says (shared/pack/details.ts), each answer a burst of particles from a place on its body, seeded by
-// the body, the occasion and its tick, so every client that saw the occasion makes the same ones. They are pictures:
-// nothing here is read by the simulation. planning/reference/round9-details-design.md is the design.
+// The whole of the small details (details.ts says what they are, and what the first frame holds of them): the
+// particles, what bodies are seen to do and the bursts. It comes with the effects' code (effects-late.ts).
 
 import { poseCreatureOn, type CreatureAnim } from "../../../shared/anim/creature.ts";
 import { bodyDown, bodyUp } from "../../../shared/anim/moments.ts";
 import { AnimState, CUE_DEAD, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import { boneToModel, solve, type Solved } from "../../../shared/anim/skeleton.ts";
-import type { Registry } from "../../../shared/content/registry.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { hashString } from "../../../shared/hash.ts";
-import { OCCASIONS, type DetailEffect, type DetailEntry, type DetailPicture, type DetailSheet, type Occasion, type PackDetails } from "../../../shared/pack/details.ts";
+import { OCCASIONS, type DetailEffect, type DetailEntry, type DetailPicture, type DetailSheet, type Occasion } from "../../../shared/pack/details.ts";
 import { Rng } from "../../../shared/rng.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { MODE_WALK } from "../../../shared/sim/character.ts";
@@ -25,17 +22,17 @@ import { castWorld, HIT_NONE, rayHit } from "../../../shared/world/ray.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
 import type { Tier } from "../assets/tiers.ts";
-import { Occasions, type DrawnGait, type Happening, type ShotEnd, type Viewer } from "../occasions.ts";
+import { Occasions, type Happening, type ShotEnd, type Viewer } from "../occasions.ts";
 import { corpseDownAt, type Corpse } from "../ragdoll-load.ts";
 import { LOW } from "../render/atmosphere.ts";
 import type { Camera } from "../render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LIT, DETAIL_PUFF, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, DETAIL_WAKE, GLOW_STEPS, MAX_DETAILS, SMOKE_STEPS, SPECKS_LEAST, SPECKS_MOST, type FramePacket } from "../render/packet.ts";
 import type { RemoteSample } from "../session.ts";
-import { footInWater, type WaterHit, type WaterHitReader, type WaterHitRing } from "../water-hits.ts";
-import { BREAK_NEAR, BREAK_SHARE, breakEffects } from "./breaks.ts";
+import { footInWater, type WaterHit, type WaterHitRing } from "../water-hits.ts";
+import { BREAK_NEAR, BREAK_SHARE } from "./breaks.ts";
+import { BURST_SHARE, DETAILS_CODE, Details } from "./details.ts";
 import { GROUND_WATER, dustColour, groundAt } from "./ground.ts";
 import { Pool } from "./pool.ts";
-import { splashEffects } from "./water.ts";
 
 /** A burst keeps its whole count within this many metres of the eye, and this many over the distance beyond. */
 const NEAR = 10;
@@ -47,11 +44,6 @@ const GROUND_NEAR = 3;
 const FLASH_SECONDS = 0.25;
 /** Seconds over which the fill a bodiless burst was made for stops being held against the next. */
 const PROMISE_SECONDS = 1.5;
-/**
- * The share of the tier's fill of the screen that bursts with no body may take in all: the rockets' smoke and the
- * fire's lobes have the rest (render/blasts.ts TRAIL_SHARE, LOBE_SHARE).
- */
-export const BURST_SHARE = 0.5;
 /** The share of its life a thick puff has had when it begins to tear, and how far it is torn by its end. */
 /**
  * A burst's particles are each held against the screen's fill for what they cover at their largest and nearest. They
@@ -116,123 +108,109 @@ interface Waiting {
   broke?: number;
 }
 
-export class Details {
-  readonly pool: Pool;
-  readonly occasions: Occasions;
-  /** Particles left out this frame because the packet was full, and bursts thinned for the screen's fill. */
-  dropped = 0;
-  thinned = 0;
-  /** The blended fill of the last frame written, in screens. */
-  fill = 0;
-  private readonly effects: readonly DetailEffect[];
-  private readonly pictures: readonly DetailPicture[];
-  private readonly books: (Book | null)[];
+/**
+ * The whole of Details (details.ts): what a Details becomes once this file has been read. It defines no field, since
+ * its constructor never runs for one made before: `arrive` makes what its methods keep.
+ */
+class DetailsLate extends Details {
+  private declare books: (Book | null)[];
   /** The kinds that have a book, each species' sheet, and what each kind plays as it is drawn. */
-  private readonly booked: readonly number[];
-  private readonly sheets: readonly (DetailSheet | null)[];
-  private readonly animOf: (kind: number) => CreatureAnim | null;
-  private readonly drawnPose: ((id: number, kind: number, tick: number) => Solved | null) | null;
-  private readonly reg: Registry;
-  private readonly waiting: Waiting[] = [];
-  private readonly palette: Uint8Array;
-  private readonly st = new AnimState();
-  private last = Number.NaN;
-  private readonly at = [0, 0, 0];
-  private readonly colour = [0, 0, 0];
-  private readonly order = new Uint32Array(MAX_DETAILS);
+  private declare booked: readonly number[];
+  private declare sheets: readonly (DetailSheet | null)[];
+  private declare waiting: Waiting[];
+  private declare st: AnimState;
+  private declare last: number;
+  private declare at: number[];
+  private declare colour: number[];
+  private declare order: Uint32Array;
   /** The see-through particles of the last frame written, which `order` holds far to near. */
-  private blended = 0;
+  private declare blended: number;
   /** Per particle as written, 1 where its effect is one a page may leave out (`muted`). */
-  private readonly tagged = new Uint8Array(MAX_DETAILS);
+  private declare tagged: Uint8Array;
   /** The see-through particles as written, while they are put far to near: words, so that every bit is kept. */
-  private readonly unsorted = new Uint32Array(MAX_DETAILS * DETAIL_FLOATS);
-  private readonly blendCards = new Float32Array(this.unsorted.buffer);
-  private readonly index = new Map<number, number>();
-  private readonly due: Waiting[] = [];
+  private declare unsorted: Uint32Array;
+  private declare blendCards: Float32Array;
+  private declare index: Map<number, number>;
+  private declare due: Waiting[];
   /** The body last posed for a burst this frame, and the tick it was posed at. */
-  private posed = -1;
-  private posedAt = 0;
-  private readonly birth: Float32Array;
-  private readonly engineSmoke: number;
-  private readonly crashSparks: number;
-  private readonly crashChips: number;
-  private readonly wreckSmokeAt = new Map<number, number>();
-  private readonly rotorKinds: Uint8Array;
-  private readonly boatKinds: Uint8Array;
-  private readonly emissions = new Map<number, { wash: number; tail: number; bow: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>();
-  private emissionFrame = 0;
-  private readonly rotation = new Float64Array(4);
-  private readonly up = new Float64Array(3);
-  private readonly emitter = new Float64Array(3);
+  private declare posed: number;
+  private declare posedAt: number;
+  private declare birth: Float32Array;
+  private declare engineSmoke: number;
+  private declare crashSparks: number;
+  private declare crashChips: number;
+  private declare wreckSmokeAt: Map<number, number>;
+  private declare rotorKinds: Uint8Array;
+  private declare boatKinds: Uint8Array;
+  private declare emissions: Map<number, { wash: number; tail: number; bow: number; smoke: number; seen: number; tick: number; x: number; z: number; speed: number; yaw: number; turn: number; travel: number }>;
+  private declare emissionFrame: number;
+  private declare rotation: Float64Array;
+  private declare up: Float64Array;
+  private declare emitter: Float64Array;
   /** The frame of the machine giving off details (machinery). */
-  private readonly machine = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
-  private readonly treeDust: number;
-  private readonly nodeColours = new Uint8Array(6);
-  /** The first of the break effects (breaks.ts), which follow the pack's, and how many of their particles are alive. */
-  private readonly breakFirst: number;
-  breaking = 0;
-  /**
-   * By effect, the feature a page's before and after leaves it undrawn with (passes.ts): 1 for what burns, while
-   * `muting`, and 2 for the water a hit throws up (render/splashes.ts).
-   */
-  readonly muted: Uint8Array;
-  /**
-   * Whether render/splashes.ts throws up the water of every hit: then a sheet's answer to `splash` that is the shared
-   * library's water is left to it, and only what is a body's own is made here.
-   */
-  waterFromHits = false;
+  private declare machine: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; qx: number; qy: number; qz: number; qw: number };
+  private declare nodeColours: Uint8Array;
   /** Per effect, 1 for the shared library's splash drops and ring. */
-  private readonly libraryWater: Uint8Array;
+  private declare libraryWater: Uint8Array;
   /**
    * The speed of what throws the water of the next bursts, as a hull's: its streaks are drawn along the way the water
    * flies from it, which is the line a jet thrown from a moving hull is seen as. Still for the rest.
    */
-  private readonly carried = new Float32Array(3);
+  private declare carried: Float32Array;
   /** The effects a hull throws, by effect: 1 where its water holds the speed of what threw it. */
-  private readonly thrown: Uint8Array;
+  private declare thrown: Uint8Array;
   /** A hull's bow sheet and the fan of its rooster tail (details/water.ts), -1 where there are none. */
-  private readonly bowSheet: number;
-  private readonly tailFan: number;
-  private readonly bowSpray: number;
-  private readonly splashDrop: number;
-  muting = false;
+  private declare bowSheet: number;
+  private declare tailFan: number;
+  private declare bowSpray: number;
+  private declare splashDrop: number;
   /** The last frame's eye, tier, ground and view, which a burst with no body is thinned by (`burst`). */
-  private eyeX = 0;
-  private eyeY = 0;
-  private eyeZ = 0;
-  private tier: Tier | null = null;
-  private hf: Heightfield | null = null;
-  private screen = 1;
+  private declare eyeX: number;
+  private declare eyeY: number;
+  private declare eyeZ: number;
+  private declare tier: Tier | null;
+  private declare hf: Heightfield | null;
+  private declare screen: number;
   /** A burst's own random numbers, seeded by `burst`. */
-  private seeded = 0;
+  private declare seeded: number;
   /** The blended fill of the details' own particles in the last frame written, without what `fill` is given besides. */
-  private own = 0;
+  private declare own: number;
   /** The screen's fill the bodiless bursts of the last seconds were made for, falling away as they do. */
-  private promised = 0;
-  /** Things meeting water (water-hits.ts): a plunge is the occasion `splash`, and a creature's step in water is one more hit. */
-  private hitRing: WaterHitRing | null = null;
-  private hitReader: WaterHitReader | null = null;
-  get hits(): WaterHitRing | null { return this.hitRing; }
-  set hits(ring: WaterHitRing | null) {
-    this.hitRing = ring;
-    this.hitReader = ring ? ring.reader() : null;
-  }
+  private declare promised: number;
 
-  /** `animOf` gives what a species of a kind plays, or null for one not drawn on a rig of its own. */
-  constructor(reg: Registry, details: PackDetails | undefined, palette: Uint8Array, animOf: (kind: number) => CreatureAnim | null, drawnGait: DrawnGait | null = null, drawnPose: ((id: number, kind: number, tick: number) => Solved | null) | null = null) {
-    this.palette = palette;
+  protected override arrive(): void {
+    const reg = this.reg;
+    this.waiting = [];
+    this.st = new AnimState();
+    this.last = Number.NaN;
+    this.at = [0, 0, 0];
+    this.colour = [0, 0, 0];
+    this.order = new Uint32Array(MAX_DETAILS);
+    this.blended = 0;
+    this.tagged = new Uint8Array(MAX_DETAILS);
+    this.unsorted = new Uint32Array(MAX_DETAILS * DETAIL_FLOATS);
+    this.blendCards = new Float32Array(this.unsorted.buffer);
+    this.index = new Map();
+    this.due = [];
+    this.posed = -1;
+    this.posedAt = 0;
+    this.wreckSmokeAt = new Map();
+    this.emissions = new Map();
+    this.emissionFrame = 0;
+    this.rotation = new Float64Array(4);
+    this.up = new Float64Array(3);
+    this.emitter = new Float64Array(3);
+    this.machine = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+    this.nodeColours = new Uint8Array(6);
+    this.carried = new Float32Array(3);
+    this.eyeX = this.eyeY = this.eyeZ = 0;
+    this.tier = null;
+    this.hf = null;
+    this.screen = 1;
+    this.seeded = this.own = this.promised = 0;
     this.birth = reg.birthScale;
     this.boatKinds = Uint8Array.from(reg.vehicle, v => v?.movement === "boat" ? 1 : 0);
     this.rotorKinds = Uint8Array.from(reg.vehicle, v => v?.movement === "rotor" ? 1 : 0);
-    // A pack made before an effect could glow says nothing of it.
-    const effects = (details?.effects ?? []).map((e) => (e.appear === undefined ? { ...e, glow: e.glow ?? 0, opacity: e.opacity ?? 1, thick: e.thick ?? false, stain: e.stain ?? false, appear: 0.08 } : e));
-    this.pictures = details?.pictures ?? [];
-    const groundDust = effects.findIndex(e => e.id === "core:details/dust_ring");
-    this.treeDust = groundDust >= 0 ? groundDust : effects.findIndex(e => e.id.includes("dust") && e.colour !== "body" && e.pass === "blend");
-    this.breakFirst = effects.length;
-    const withBreaks = this.treeDust < 0 ? effects : effects.concat(breakEffects(this.pictures, effects[this.treeDust]!.pictures));
-    this.effects = withBreaks.concat(splashEffects(this.pictures));
-    this.muted = Uint8Array.from(this.effects, (e) => (e.id.startsWith("splash/") && !e.id.startsWith("splash/blast_") ? 2 : 0));
     this.libraryWater = Uint8Array.from(this.effects, (e) => (e.id === "core:details/splash_drops" || e.id === "core:details/splash_ring" ? 1 : 0));
     this.bowSheet = this.effectOf("splash/bow");
     this.tailFan = this.effectOf("splash/tail");
@@ -244,15 +222,12 @@ export class Details {
     this.thrown = new Uint8Array(this.effects.length);
     for (const k of [this.bowSheet, this.tailFan, this.bowSpray]) if (k >= 0) this.thrown[k] = 1;
     this.pool = new Pool(MAX_DETAILS);
-    this.reg = reg;
-    this.animOf = animOf;
-    this.drawnPose = drawnPose;
     const listens = new Uint16Array(reg.defs.length);
-    const boatEffects = details?.sheets.find(s => s.owner === "core:boat");
+    const boatEffects = this.cues.find(s => s.owner === "core:boat");
     this.sheets = reg.defs.map((d, kind) => d?.type === "species"
-      ? details?.sheets.find(s => s.owner === d.id) ?? (this.boatKinds[kind] ? boatEffects : null) ?? null : null);
+      ? this.cues.find(s => s.owner === d.id) ?? (this.boatKinds[kind] ? boatEffects : null) ?? null : null);
     this.books = reg.defs.map((_, kind) => {
-      const anim = this.sheets[kind] ? animOf(kind) : null;
+      const anim = this.sheets[kind] ? this.animOf(kind) : null;
       return anim ? this.bookOf(kind, anim) : null;
     });
     this.booked = this.books.flatMap((b, kind) => (b ? [kind] : []));
@@ -262,17 +237,11 @@ export class Details {
       listens,
       (o) => 1 << OCCASIONS.indexOf(o),
       reg.birthScale,
-      drawnGait,
+      this.drawnGait,
     );
   }
 
-  tint(slot: number): number {
-    const at = slot * 4;
-    return this.palette[at]! | (this.palette[at + 1]! << 8) | (this.palette[at + 2]! << 16);
-  }
-
-  /** A witnessed tree fracture reuses authored dust and the ordinary global particle/fill/distance budgets. */
-  nodeBreak(kind: number, id: number, x: number, y: number, z: number, tick: number, size: number): void {
+  override nodeBreak(kind: number, id: number, x: number, y: number, z: number, tick: number, size: number): void {
     if (this.treeDust < 0 || this.waiting.length >= MOST_WAITING) return;
     const def = this.reg.defs[kind];
     if (def?.type !== "node" || def.material !== "wood") return;
@@ -283,49 +252,28 @@ export class Details {
       due: tick, index: id, origin: { x, y: y + .65, z, floor: y } });
   }
 
-  /**
-   * Dust thrown up from the ground at a place: a supply capsule's jets as it comes down on them, its touchdown, and
-   * its going (render/passes/supply-drops.ts). The trees' authored dust, on the ordinary budgets; `size` scales the puffs
-   * and `least` to `most` is how many.
-   */
-  groundDust(id: number, x: number, y: number, z: number, tick: number, size: number, least: number, most: number): void {
+  override groundDust(id: number, x: number, y: number, z: number, tick: number, size: number, least: number, most: number): void {
     if (this.treeDust < 0 || this.waiting.length >= MOST_WAITING) return;
     const effect = this.effects[this.treeDust]!;
     const h: Happening = { occasion: "struck", id, kind: 0, tick, x, y, z, yaw: 0, size, anim: 0, cue: 0, grounded: true, colours: this.nodeColours, fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse: null };
     this.waiting.push({ h, answer: { effect, delay: 0, entry: { effect: this.treeDust, from: "ground", at: "now", count: [least, most] } }, due: tick, index: id, origin: { x, y: y + 0.25, z, floor: y } });
   }
 
-  /**
-   * One part of a break's burst (breaks.ts BREAK_) at a place: `count` particles as its tier has them, so the tier's share
-   * is not taken again, in the colour word `rgb` or, for -1, the effect's own. `tick` seeds it and `due` is when it is made.
-   * They land on `floor`, or on the ground for NaN.
-   */
-  breakBurst(part: number, id: number, x: number, y: number, z: number, floor: number, tick: number, due: number, size: number, count: number, rgb: number): void {
+  override breakBurst(part: number, id: number, x: number, y: number, z: number, floor: number, tick: number, due: number, size: number, count: number, rgb: number): void {
     if (this.treeDust < 0 || count <= 0 || this.waiting.length >= MOST_WAITING) return;
     const index = this.breakFirst + part, effect = this.effects[index]!;
     const h: Happening = { occasion: "struck", id, kind: 0, tick, x, y, z, yaw: 0, size, anim: 0, cue: 0, grounded: true, colours: this.nodeColours, fromX: NaN, fromY: NaN, fromZ: NaN, foot: -1, corpse: null };
     this.waiting.push({ h, answer: { effect, delay: 0, entry: { effect: index, from: "ground", at: "now", count: [count, count] } }, due, index: part, origin: { x, y, z, floor }, broke: rgb });
   }
 
-  carCrash(hit: RoadImpact): void {
+  override carCrash(hit: RoadImpact): void {
     const size = Math.min(1.1, .22 + hit.speed / 70), seed = hit.car ^ hit.tick;
     this.burst(this.crashSparks, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, seed, size, Math.round(12 * size));
     this.burst(this.crashChips, hit.x, hit.y, hit.z, hit.nx, hit.ny, hit.nz, seed + 1, size * .65, Math.round(5 * size), 0x494d52);
   }
 
-  /** Two blades struck each other at (x, y, z): a spray of sparks, `seed` choosing its way. */
-  clash(x: number, y: number, z: number, seed: number): void {
+  override clash(x: number, y: number, z: number, seed: number): void {
     this.burst(this.crashSparks, x, y, z, 0, 1, 0, seed, 1, 16);
-  }
-
-  /** Effect `i` (`effectOf`), or null for none. */
-  effectAt(i: number): DetailEffect | null {
-    return this.effects[i] ?? null;
-  }
-
-  /** The effect "<owner>/<name>" as `burst` takes it, or -1 where the pack has none. */
-  effectOf(id: string): number {
-    return this.effects.findIndex((e) => e.id === id);
   }
 
   /** The next of a burst's random numbers, 0 to 1 (mulberry32, as shared/rng.ts has it). */
@@ -336,18 +284,7 @@ export class Details {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  /**
-   * A burst of `effect` (`effectOf`) at a place, with no body and no occasion: a blast's smoke and dust, a launcher's
-   * backblast (render/blasts.ts). (nx, ny, nz) is the unit way out of what it is on: its particles' up, and the axis of a
-   * ring or a disc. `scale` sizes it: its particles, how far from the place they start, and how fast they go. `count` is
-   * how many are asked for, -1 for the effect's own; the tier's share, the distance and the screen's fill thin them as
-   * any burst's. `tint` is a colour word in place of the effect's own or the ground's, or -1, and `floor` the height
-   * they land on, NaN for the ground. `most` is the most of the screen's fill it may take, in screens, so that one part
-   * of a blast leaves room for the next. Every random number is from `seed`. Returns how many it made, and makes no object.
-   * `speed`, `life` and `size` scale how fast its particles go, how long they last and how large they are, apart from
-   * `scale`: water thrown up goes as fast as the root of its size, so it rises as high as its size.
-   */
-  burst(effect: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count = -1, tint = -1, floor = Number.NaN, most = Infinity, speed = scale, life = 1, size = scale): number {
+  override burst(effect: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, seed: number, scale: number, count = -1, tint = -1, floor = Number.NaN, most = Infinity, speed = scale, life = 1, size = scale): number {
     const e = this.effects[effect], tier = this.tier;
     if (!e || !tier) return 0;
     const d = Math.hypot(x - this.eyeX, y - this.eyeY, z - this.eyeZ);
@@ -511,11 +448,7 @@ export class Details {
     return { anim, answers, colour: d.type === "species" ? d.color : 0, height: this.reg.bodyHeight[kind]!, radius: this.reg.bodyRadius[kind]!, vehicle: this.reg.vehicle[kind] ?? null };
   }
 
-  /**
-   * Reads what bodies did, makes the bursts whose moment has come, moves every particle on to the tick of `remote`, and
-   * writes those in view into `p`. Returns the first particle of the blended ones; those before it are cut out.
-   */
-  frame(p: FramePacket, cam: Camera, remote: RemoteSample | null, corpses: readonly Corpse[], shots: readonly ShotEnd[], viewer: Viewer | null, hf: Heightfield, tier: Tier, nowMs: number, world?: CollisionWorld, reserve = 0): number {
+  override frame(p: FramePacket, cam: Camera, remote: RemoteSample | null, corpses: readonly Corpse[], shots: readonly ShotEnd[], viewer: Viewer | null, hf: Heightfield, tier: Tier, nowMs: number, world?: CollisionWorld, reserve = 0): number {
     const tick = remote ? remote.tick : nowMs * (TICK_RATE / 1000);
     const dt = this.last === this.last ? Math.min(LONGEST_STEP, Math.max(0, (tick - this.last) / TICK_RATE)) : 0;
     this.last = tick;
@@ -1258,8 +1191,7 @@ export class Details {
     return cut;
   }
 
-  /** How many of the last frame's see-through particles are nearer the eye than `far` metres: the last of them, as they lie far to near. */
-  nearer(far: number): number {
+  override nearer(far: number): number {
     if (!(far < Infinity)) return 0;
     // A key is a distance turned over, in 64ths of a metre, above a row: the least key of what is nearer.
     const least = (0x80000 - Math.min(0x7ffff, Math.floor(far * 64))) * MAX_DETAILS;
@@ -1272,6 +1204,8 @@ export class Details {
     return this.blended - from;
   }
 }
+
+DETAILS_CODE.late = DetailsLate;
 
 /** Writes a particle's half length and half width, each a vector, from `o`. */
 function sides(out: Float32Array, o: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {

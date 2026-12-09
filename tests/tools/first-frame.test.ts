@@ -346,3 +346,11 @@ test("the uplink's first frame is its stand-ins; its readers, view, terminal and
   ];
   expect(late.filter((f) => files.includes(f))).toEqual([]);
 });
+
+test("the details' first frame is their effects' table and a stand-in; the particles and occasions come with the effects", () => {
+  const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
+  expect(files).toContain("client/core/details/details.ts");
+  const late = ["client/core/details/details-late.ts", "client/core/details/pool.ts", "client/core/details/ground.ts", "client/core/occasions.ts", "shared/anim/moments.ts"];
+  expect(late.filter((f) => files.includes(f))).toEqual([]);
+  expect(valueImports(join(CLIENT, "core/effects-late.ts")).map((f) => relative(ROOT, f))).toContain("client/core/details/details-late.ts");
+});

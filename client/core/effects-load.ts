@@ -4,7 +4,7 @@
 // the scene's second frame, or at once when a shot, a blast, a hit, a break or a felled tree is told. The first world
 // frame never waits for it. Until it comes none of them is drawn: a piece taken away is gone and one changed takes its
 // new form at once. The shots, blasts and damage numbers told meanwhile are kept here and played once it lands if they
-// are still fresh.
+// are still fresh. The small details' particles come in the same file (details/details.ts).
 
 import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
 import type { Registry } from "../../shared/content/registry.ts";

@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";
-import { byFolder, scriptModules, segments, writeFirstFrame } from "../../tools/first-frame.ts";
+import { byFolder, leavesWith, scriptModules, segments, writeFirstFrame } from "../../tools/first-frame.ts";
 import { firstFrame } from "../../tools/sizes.ts";
 
 test("a source map's runs are read back to their sources", () => {
@@ -51,4 +51,12 @@ test("a built client is weighed part by part, its script by module, and beside t
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("what would leave the first frame with a module is it and what the entry reaches only through it", () => {
+  const gone = leavesWith(["client/core/render/scene.ts"]);
+  expect(gone).toContain("client/core/render/scene.ts");
+  // The entry stays, and so does a module something else imports too.
+  expect([gone.includes("client/shell/main.ts"), gone.includes("shared/coords.ts")]).toEqual([false, false]);
+  expect(leavesWith(["client/core/render/no-such-file.ts"])).toEqual([]);
 });

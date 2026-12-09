@@ -4,6 +4,10 @@
 //
 //   bun tools/first-frame.ts [client folder]      the weighing of a built client (client/dist), as written or made now
 //   bun tools/sizes.ts --first-frame [folder]     the same
+//   bun tools/first-frame.ts --script <folder>    the modules of a script built alone, in seconds and with no build of
+//                                                 the client: bun tools/page-script.ts --check <folder> makes the folder
+//   ... --most 80                                 that many of the largest modules, not 30
+//   ... --leaves <file> [<file> ...]              what would leave the first frame if those files did, and its weight
 //
 // A module's share is its part of the minified script, as the script's source maps place each run of it, compressed by
 // itself and scaled so that the modules add up to the script's own Brotli bytes. Compression shares what repeats across
@@ -15,6 +19,7 @@ import { brotliCompressSync, constants } from "node:zlib";
 import { checkoutBuild } from "../server/reports.ts";
 import { FIRST_FRAME_BUDGET, firstFrame, mapLandmarks } from "./sizes.ts";
 import { ART, SOURCE } from "./art/source.ts";
+import { ENTRY, SERVER_CHECKED, preloaded } from "./page-script.ts";
 import { pageNoteBytes, scriptNoteBytes } from "./script-notes.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -196,9 +201,50 @@ export function firstFrameLines(w: FirstFrameWeighing, most = 30): string[] {
   return out;
 }
 
+/** The modules of a script built alone into `dist` (tools/page-script.ts --check), weighed as the build weighs them. */
+export function loneScriptModules(dist: string): ModuleWeight[] {
+  const scripts = ["main.js", ...preloaded(dist)];
+  return scriptModules(dist, scripts, scripts.reduce((n, f) => n + brotliCompressSync(readFileSync(join(dist, f))).length, 0));
+}
+
+/**
+ * The first frame's modules that the page's entry reaches only through `gone`, those included: what moving them to a
+ * late file takes out. The walk is that of tests/tools/first-frame.test.ts: value imports, not `import type` or `import()`.
+ */
+export function leavesWith(gone: readonly string[]): string[] {
+  const imports = (file: string): string[] => [...readFileSync(file, "utf8").matchAll(/^(?:import|export)\s+(type\s+)?(?:[^;"']*?\sfrom\s+)?["']([^"']+)["']/gms)]
+    .filter((m) => !m[1] && m[2]!.startsWith(".")).map((m) => join(dirname(file), m[2]!)).filter((f) => existsSync(f));
+  const reached = (without: ReadonlySet<string>): Set<string> => {
+    const seen = new Set<string>(), next = [join(ROOT, ENTRY)];
+    while (next.length > 0) {
+      const file = next.pop()!;
+      if (seen.has(file) || without.has(file)) continue;
+      seen.add(file);
+      if (!SERVER_CHECKED.test(file)) next.push(...imports(file));
+    }
+    return seen;
+  };
+  const left = reached(new Set(gone.map((f) => resolve(ROOT, f))));
+  return [...reached(new Set())].filter((f) => !left.has(f)).map((f) => relative(ROOT, f));
+}
+
 if (import.meta.main) {
-  const dist = resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? join(ROOT, "client/dist"));
-  if (!existsSync(join(dist, "index.html"))) throw new Error(`no built client in ${dist}`);
-  const w = existsSync(join(dist, FIRST_FRAME_FILE)) ? (JSON.parse(readFileSync(join(dist, FIRST_FRAME_FILE), "utf8")) as FirstFrameWeighing) : weighFirstFrame(dist, false);
-  console.log(firstFrameLines(w).join("\n"));
+  const args = process.argv.slice(2), at = (flag: string): number => args.indexOf(flag);
+  const most = at("--most") >= 0 ? Number(args[at("--most") + 1]) : 30;
+  const leaves = at("--leaves") >= 0 ? args.slice(at("--leaves") + 1).filter((a) => !a.startsWith("--")) : [];
+  const lone = at("--script") >= 0 ? resolve(args[at("--script") + 1]!) : null;
+  const dist = lone ?? resolve(args.find((a, k) => !a.startsWith("--") && args[k - 1] !== "--most" && (at("--leaves") < 0 || k < at("--leaves"))) ?? join(ROOT, "client/dist"));
+  if (!existsSync(join(dist, lone ? "page.js" : "index.html"))) throw new Error(lone ? `no script in ${dist}: bun tools/page-script.ts --check ${dist}` : `no built client in ${dist}`);
+  const w = lone ? null : existsSync(join(dist, FIRST_FRAME_FILE)) ? (JSON.parse(readFileSync(join(dist, FIRST_FRAME_FILE), "utf8")) as FirstFrameWeighing) : weighFirstFrame(dist, false);
+  const modules = w ? w.modules : loneScriptModules(dist);
+  const row = (m: ModuleWeight): string => `  ${m.file.padEnd(48)} ${kb(m.bytes).padStart(10)} ${kb(m.raw).padStart(10)}`;
+  if (leaves.length > 0) {
+    const gone = new Set(leavesWith(leaves)), rows = modules.filter((m) => gone.has(m.file));
+    console.log(`With ${leaves.join(", ")}, ${gone.size} modules would leave the first frame, about ${kb(rows.reduce((n, m) => n + m.bytes, 0))} (estimated Brotli, minified):`);
+    for (const m of rows) console.log(row(m));
+  } else if (w) console.log(firstFrameLines(w, most).join("\n"));
+  else {
+    console.log(`The script in ${dist}, ${kb(modules.reduce((n, m) => n + m.bytes, 0))} Brotli, by its ${most} largest modules (estimated Brotli, minified):`);
+    for (const m of modules.slice(0, most)) console.log(row(m));
+  }
 }

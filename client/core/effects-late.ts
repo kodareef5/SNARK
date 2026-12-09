@@ -2,6 +2,8 @@
 // asked for and what stands in until then). Tests and tools import it up front.
 
 import "./render/own-arms.ts";
+// The small details' particles and occasions: a Details made before takes them on its next frame.
+import "./details/details-late.ts";
 import { EFFECTS_CODE, type SceneParts, type SceneEffects } from "./effects-load.ts";
 import { Blasts } from "./render/blasts.ts";
 import { DamageNumbers } from "./render/damage-numbers.ts";
