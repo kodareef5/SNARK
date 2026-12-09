@@ -343,7 +343,7 @@ export class Heavy {
       }
     } else if (ents.seat[body] !== 0 || ents.stance[body] === STANCE_PRONE || this.ctx.arms(c)) return RESULT_DENIED;
     // The drag point nearest the hand or the mouth, within its reach. A hand takes only its own points. A mount that
-    // wields it takes its grip whenever the grip is within reach, as the handle's end may lie nearer.
+    // wields it takes its grip when the grip is in reach and not much farther than the nearest point (nearestDrag).
     const hand = this.at;
     const points = mounted ? facet.mouth : facet.hand, reach = mounted ? MOUTH_REACH * this.size(body) : HAND_REACH;
     const grip = mounted && reg.wield[ents.kind[body]!]?.item === item ? liftPoint(facet) : -1;
