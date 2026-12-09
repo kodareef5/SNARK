@@ -342,16 +342,18 @@ export class Heavy {
         return RESULT_DENIED;
       }
     } else if (ents.seat[body] !== 0 || ents.stance[body] === STANCE_PRONE || this.ctx.arms(c)) return RESULT_DENIED;
-    // The drag point nearest the hand or the mouth, within its reach. A hand takes only its own points.
+    // The drag point nearest the hand or the mouth, within its reach. A hand takes only its own points. A mount that
+    // wields it takes its grip whenever the grip is within reach, as the handle's end may lie nearer.
     const hand = this.at;
-    const points = mounted ? facet.mouth : facet.hand;
+    const points = mounted ? facet.mouth : facet.hand, reach = mounted ? MOUTH_REACH * this.size(body) : HAND_REACH;
+    const grip = mounted && reg.wield[ents.kind[body]!]?.item === item ? liftPoint(facet) : -1;
     this.anchor(body, mounted, ents.x[e]!, ents.z[e]!, hand);
     this.frameOf(e);
-    const best = nearestDrag(points, this.frame, ents.x[e]!, ents.y[e]!, ents.z[e]!, hand[0]!, hand[1]!, hand[2]!, mounted);
-    if (best < 0 || nearest.far > (mounted ? MOUTH_REACH * this.size(body) : HAND_REACH)) return RESULT_FAR;
+    const best = nearestDrag(points, this.frame, ents.x[e]!, ents.y[e]!, ents.z[e]!, hand[0]!, hand[1]!, hand[2]!, mounted, grip, reach);
+    if (best < 0 || nearest.far > reach) return RESULT_FAR;
     // A mount that wields it lifts it in its jaws by the grip, and drags it by any other point. One that lifts drags nothing.
     if (mounted && this.lifts.has(by.pid)) return RESULT_BUSY;
-    if (mounted && reg.wield[ents.kind[body]!]?.item === item && best === liftPoint(facet)) return this.lift(c, e, body, by, item);
+    if (best === grip) return this.lift(c, e, body, by, item);
     const point = points[best]!;
     const g = this.point(e, point);
     const gx = g[0]!, gy = g[1]!, gz = g[2]!;

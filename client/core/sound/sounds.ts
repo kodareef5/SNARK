@@ -108,7 +108,7 @@ export interface SoundView {
 }
 
 /** A looping sound kept playing while it is asked for each frame (Sounds.loop), by its owner's number. */
-export type OwnedLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean) => void;
+export type OwnedLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs?: number, rate?: number) => void;
 
 /** What a late file hears each frame after the rest (mapevent-late.ts): given the ear, owners' numbers by id, hear and loop. */
 export interface SoundProducer {
@@ -153,6 +153,9 @@ interface Looping {
   flat: boolean;
   /** Milliseconds it takes to fade in or out. */
   fade: number;
+  /** The rate it is asked to play at, times its own, and the rate its voice was last told. */
+  rate: number;
+  bent: number;
 }
 
 export class Sounds {
@@ -191,7 +194,7 @@ export class Sounds {
   private readonly crowd = new Map<number, number>();
   private readonly loops = new Map<number, Looping>();
   /** What the supply drops are heard by, and the capsule's number among the owners. */
-  private readonly airLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs?: number): void => this.loop(id, owner, key, x, y, z, level, on, flat, fadeMs);
+  private readonly airLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs?: number, rate?: number): void => this.loop(id, owner, key, x, y, z, level, on, flat, fadeMs, rate);
   private readonly airSounds = new AirSounds();
   private readonly helicopter: number;
   private readonly supply = new SupplySounds();
@@ -371,8 +374,9 @@ export class Sounds {
   /**
    * Keeps a looping sound `id` playing while it is asked for each frame with `on`, fading in to `level`; one not asked
    * for, or asked for with `on` false, fades out and stops. `fadeMs` is how long its fades take, for one that must be quick.
+   * `rate` times its own is the rate it plays at, and one that plays glides to a new one.
    */
-  loop(id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs = FADE_MS): void {
+  loop(id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean, fadeMs = FADE_MS, rate = 1): void {
     let l = this.loops.get(id);
     if (!on) {
       if (l) l.target = 0;
@@ -389,9 +393,10 @@ export class Sounds {
     this.library.want(s, flat ? 5 : this.library.sounds[s]!.range / Math.max(1, d));
     if (!l || l.sound !== s) {
       if (l && l.serial !== 0) this.mixer.end(l.serial, this.packet);
-      this.loops.set(id, (l = { owner, key, sound: s, serial: 0, level: 0, target: level, x, y, z, flat, fade: fadeMs }));
+      this.loops.set(id, (l = { owner, key, sound: s, serial: 0, level: 0, target: level, x, y, z, flat, fade: fadeMs, rate, bent: rate }));
     }
     l.target = Math.max(0.001, level);
+    l.rate = rate;
     l.x = x;
     l.y = y;
     l.z = z;
@@ -405,11 +410,14 @@ export class Sounds {
         const sound = this.library.sounds[l.sound]!;
         const take = this.library.first[l.sound]! + this.rng.int(this.library.takes(l.sound));
         const kind = KIND_NAMES.indexOf(KEYS[l.key]!.cue.kind);
-        l.serial = this.mixer.play(this.packet, this.ear, nowMs, l.sound, take, this.library.seconds[take]!, sound.range, kind, 1, -1, l.x, l.y, l.z, 0, Math.max(0.001, l.level), this.resolver.rate(l.owner, l.key), 0, LOOP | (l.flat ? FLAT : 0));
+        l.serial = this.mixer.play(this.packet, this.ear, nowMs, l.sound, take, this.library.seconds[take]!, sound.range, kind, 1, -1, l.x, l.y, l.z, 0, Math.max(0.001, l.level), this.resolver.rate(l.owner, l.key) * l.rate, 0, LOOP | (l.flat ? FLAT : 0));
+        l.bent = l.rate;
         if (l.serial !== 0) this.library.played(l.sound);
       } else if (l.serial !== 0) {
         this.library.played(l.sound);
         if (!this.mixer.gain(l.serial, l.level, l)) l.serial = 0;
+        // A change of rate under a hundredth is not heard.
+        else if (Math.abs(l.rate - l.bent) > 0.01 * l.bent) this.packet.bends.push(l.serial, this.resolver.rate(l.owner, l.key) * (l.bent = l.rate));
       }
       if (l.target === 0 && l.level <= 0.001) {
         if (l.serial !== 0) this.mixer.end(l.serial, this.packet);

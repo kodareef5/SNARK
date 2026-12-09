@@ -6,9 +6,9 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { cutOf, pathAt, pathEnd, pathOf, type Cut, type CutPath } from "../../client/core/wield-cuts.ts";
 import type { WieldShow } from "../../client/core/wield-late.ts";
 import { wieldIn } from "../../shared/anim/wielded.ts";
-import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { heldOf, heldWorld } from "../../shared/sim/heavy.ts";
-import { ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP, wieldBits } from "../../shared/sim/wield.ts";
 import { pilot, pos, until, type Body } from "../kit/kit.ts";
 import type { Screen } from "../kit/screen.ts";
@@ -21,6 +21,19 @@ export function start(h: Harness, s: ClientSession, rex: number, buttons: number
   p.buttons |= buttons;
   expect(until(h, () => h.world.ents.act[rex] === act, 2)).toBe(true);
   p.buttons &= ~buttons;
+}
+
+/**
+ * Holds secondary for entity `rex`'s wind-up until the rider's own screen shows it `release` ticks in, then lets go and
+ * waits for the server's sweep. Let go a tick or two into a glint (client/core/wield-cuts.ts glintTicks) it is
+ * perfect. `each` runs every frame till then.
+ */
+export function windUp(h: Harness, s: ClientSession, rex: number, release: number, each?: () => void): void {
+  const p = pilot(h, s);
+  p.buttons |= BTN_SECONDARY;
+  expect(until(h, () => (each?.(), s.own.act === ACT_DRAW && s.own.actTicks >= release), 8)).toBe(true);
+  p.buttons &= ~BTN_SECONDARY;
+  expect(until(h, () => (each?.(), h.world.ents.act[rex] === ACT_RELOAD), 2)).toBe(true);
 }
 
 /** What shows the blows on `view`, once the sword's code has come. */

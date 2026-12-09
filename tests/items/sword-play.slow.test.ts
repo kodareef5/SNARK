@@ -11,9 +11,9 @@ import { GLINT_JOINED, GLINT_RUN } from "../../client/core/wield-late.ts";
 import { recover } from "../../server/creature-combat.ts";
 import { FADE_IN, wieldIn } from "../../shared/anim/wielded.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, STAMINA_UNITS } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_USE, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { heldOf } from "../../shared/sim/heavy.ts";
-import { ACT_COOL, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP, RECOVER_RECOIL, wieldBits } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { blowPath, chaining, inJaws, offPath, showOf, start, tipDrawn } from "../fixtures/sword-effects.ts";
@@ -38,7 +38,7 @@ interface Drawn {
  * Runs a string on a screen of `fps` frames a second from the side the blade rests on, chained in time or with the
  * button held, and says what was drawn of each cut. The Rex stands still, so each cut's path is where its clip has it.
  */
-async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Drawn[]; slams: number; marked: number; scar: number; sides: number[]; steady: boolean; rest: number; fades: number }> {
+async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Drawn[]; slams: number; marked: number; scar: number; sides: number[]; steady: boolean; rest: number; fades: number; trailing: number }> {
   const { h, ada } = camp({ screen: true, fps });
   const view = screen(h, ada);
   await swordPass(h, view);
@@ -51,7 +51,7 @@ async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Dr
   const chain = chaining(h, ada, rex), p = pilot(h, ada);
   // The ways a held sword can jump, as its pass has counted them so far.
   const pass = scene.heavyPass as HeavyPass, counted = { ...pass.stats };
-  let marked = 0, held = !timed;
+  let marked = 0, held = !timed, trailing = 0;
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
   if (held) p.buttons |= BTN_PRIMARY;
   const ticks = moves.reduce((n, c, k) => n + (timed && k < moves.length - 1 ? c.timing.join! : c.timing.frames), 0);
@@ -74,7 +74,9 @@ async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Dr
     const glinting = (t.glints ?? []).some((from) => s.tick >= from && s.tick < from + GLINT_RUN) || (s.timed !== TIMED_NOT && s.tick < GLINT_JOINED);
     if (arcs.glints > 0 && glinting) cut.glints++;
     if (arcs.glints > 0 !== glinting) cut.stray++;
-    if (arcs.rimPoints === 0) return;
+    // The arc of the cut before fades on behind this one's: the rim is the first arc drawn, which may be that one.
+    if (arcs.rimOf !== null && arcs.rimOf.move !== s.move) trailing++;
+    if (arcs.rimPoints === 0 || arcs.rimOf?.move !== s.move) return;
     cut.lit++;
     // A cut that comes in from the rest carries its path with its body until it is all its clip's.
     if (s.timed !== TIMED_NOT || s.tick >= FADE_IN) for (let n = 0; n < arcs.rimPoints; n++) cut.astray = Math.max(cut.astray, offPath(paths[k]!.path, arcs.rim, n * 3));
@@ -83,14 +85,16 @@ async function string(timed: boolean, way: number, fps = 60): Promise<{ cuts: Dr
   });
   expect(ents.act[e]).toBe(ACT_NONE);
   const steady = pass.stats.stale === counted.stale && pass.stats.fellBack === counted.fellBack && pass.stats.coarse === counted.coarse;
-  return { cuts, slams: show.stats.slams, marked, scar: arcLook(scene.assets.tier).scar, sides, steady, rest: ents.creatureSide[e]!, fades: show.fade.begun };
+  return { cuts, slams: show.stats.slams, marked, scar: arcLook(scene.assets.tier).scar, sides, steady, rest: ents.creatureSide[e]!, fades: show.fade.begun, trailing };
 }
 
 test("a string chained in time is drawn cut by cut: each arc on its path, timed, glinting, and the last biting the ground", async () => {
-  const { cuts, slams, marked, scar, sides, steady, rest, fades } = await string(true, Math.PI / 2);
+  const { cuts, slams, marked, scar, sides, steady, rest, fades, trailing } = await string(true, Math.PI / 2);
   // Each cut begins where the one before left it, so nothing is faded.
   expect([sides, rest, fades]).toEqual([[LEFT, RIGHT, LEFT], RIGHT, 0]);
   for (const [k, cut] of cuts.entries()) expect([k, cut.lit > 8, cut.astray < 0.05, cut.behind < 0.04]).toEqual([k, true, true, true]);
+  // A cut chained in time begins before the arc of the one before has faded, which fades on behind it.
+  expect(trailing).toBeGreaterThan(2);
   // The first cut was chained from nothing, the second in time, and the third in time after one that was: perfect.
   expect(cuts.map((c) => [...c.timed])).toEqual([[TIMED_NOT], [TIMED_JOINED], [TIMED_PERFECT]]);
   // A glint runs up the blade in the first cut's coil, in the last cut's hang and as a timed cut begins, and at no other time.
@@ -136,15 +140,17 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   h.run(300);
   const ents = h.world.ents, e = rex.e, show = showOf(view), p = pilot(h, ada);
   expect([ents.creatureSide[e], inJaws(h, view, rex)!.left < -0.999]).toEqual([RIGHT, true]);
-  // A spin from the right: the server has the blade out the left on its first tick, and the pose goes to the left's rest.
-  let from = tipDrawn(h, view), begun = show.fade.begun;
+  // A guard raised out of a wind-up from the right: the guard comes up from the rest, far from the wound pose.
   p.buttons |= BTN_SECONDARY;
-  expect(until(h, () => ents.act[e] === ACT_RELOAD, 2)).toBe(true);
-  p.buttons &= ~BTN_SECONDARY;
-  expect(ents.creatureSide[e]).toBe(LEFT);
+  expect(until(h, () => ada.own.act === ACT_DRAW && ada.own.actTicks >= 24, 2)).toBe(true);
+  h.run(60);
+  let from = tipDrawn(h, view), begun = show.fade.begun;
+  p.buttons = (p.buttons & ~BTN_SECONDARY) | BTN_CROUCH;
+  expect(until(h, () => ents.act[e] === ACT_HOLD, 2)).toBe(true);
   let most = mostStep(h, view, FADE_TICKS + 3), to = tipDrawn(h, view), far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
-  // The drawn sword turned over to the left across those ticks: no frame took more than a third of the way.
-  expect([show.fade.begun, far > 6, most < far / 3, inJaws(h, view, rex)!.left > 0.999, inJaws(h, view, rex)!.off < 0.001]).toEqual([begun + 1, true, true, true, true]);
+  // The drawn sword came round to the guard across those ticks: no frame took more than a third of the way.
+  expect([show.fade.begun, far > 3, most < far / 3, ents.creatureSide[e], inJaws(h, view, rex)!.off < 0.001]).toEqual([begun + 1, true, true, RIGHT, true]);
+  p.buttons &= ~BTN_CROUCH;
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
   ents.creatureCooldown[e] = 0;
   // A recoil from the middle of a cut, as a clash sends it: the recoil's clip starts on the rest, far from the cut's pose.
@@ -161,30 +167,34 @@ test("a client draws a wielder through each jump in its pose, and a sword let go
   far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
   expect([show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([true, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
-  // A cut asked for the spin in its window gives way to it on its join tick, with the sword in the jaws again and
-  // out the right. The spin's clip starts on the left, far from there.
+  // A cut from the right asked for the wind-up in its window gives way to it on its join tick, with the sword in the
+  // jaws again and out the left. The wind-up comes in from the cut's pose there, so nothing jumps and no fade begins.
   ents.creatureCooldown[e] = 0;
   ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
   h.run(300);
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
   expect(until(h, () => ada.own.act === ACT_SWING && ada.own.actTicks > cut.timing.press![0], 2)).toBe(true);
-  from = tipDrawn(h, view);
   begun = show.fade.begun;
   p.buttons |= BTN_SECONDARY;
   // The press is kept in the cut's word. That changes no pose, so no fade begins while the rider's own Rex still cuts.
-  let cutTicks = 0, cutting = begun;
+  // The drawn tip's step from the last frame her own Rex cuts to the first it winds up.
+  let cutFrom = -1, cutting = begun, across = -1, cutTip: number[] | null = null;
   const spun = (): boolean => {
-    if (ada.own.act === ACT_SWING) cutting = show.fade.begun;
-    if (ents.act[e] === ACT_SWING) cutTicks = ents.actTicks[e]!;
-    return ents.act[e] === ACT_RELOAD;
+    const o = ada.own, now = tipDrawn(h, view);
+    if (o.act === ACT_SWING) [cutting, cutTip] = [show.fade.begun, now];
+    else if (o.act === ACT_DRAW && cutTip && across < 0) across = Math.hypot(now[0]! - cutTip[0]!, now[1]! - cutTip[1]!, now[2]! - cutTip[2]!);
+    if (ents.act[e] === ACT_SWING) cutFrom = h.world.tick - ents.actTicks[e]!;
+    return ents.act[e] === ACT_DRAW;
   };
   expect(until(h, spun, 2)).toBe(true);
   p.buttons &= ~BTN_SECONDARY;
-  most = mostStep(h, view, FADE_TICKS + 3);
-  to = tipDrawn(h, view);
-  far = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!);
-  expect([cutTicks + 1, cutting - begun, ents.creatureSide[e], show.fade.begun > begun, far > 3, most < far / 2.5]).toEqual([cut.timing.join!, 0, LEFT, true, true, true]);
+  const wound = h.world.tick - ents.actTicks[e]!;
+  expect([wound - cutFrom, cutting - begun, ents.creatureSide[e], show.fade.begun - begun, across >= 0, across < 0.6]).toEqual([cut.timing.join!, 0, LEFT, 0, true, true]);
   expect(until(h, () => ents.act[e] === ACT_NONE, 5)).toBe(true);
+  // The sweep that followed carried the blade to the right, and a toss takes it back.
+  press(h, ada, BTN_RELOAD);
+  expect(until(h, () => ents.act[e] === ACT_NONE && ada.own.act === ACT_NONE, 3)).toBe(true);
+  expect(ents.creatureSide[e]).toBe(LEFT);
   // A cut to the right, and the sword let go from there: the Rex's head comes round to its own idle over the fade.
   start(h, ada, e, BTN_PRIMARY, ACT_SWING);
   expect(until(h, () => ents.act[e] === ACT_NONE, 3)).toBe(true);

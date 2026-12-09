@@ -5,7 +5,7 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { CRESCENT_TICK, GLINT_TICKS, REX_SWEEP, REX_SWORD, SWEEP_TURN } from "../../content/creatures/rex-sword.ts";
-import { bladePath } from "../../shared/anim/wielded.ts";
+import { bladePath, wieldNow } from "../../shared/anim/wielded.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { BONE_FLOATS, type FramePacket } from "../../client/core/render/packet.ts";
@@ -18,7 +18,7 @@ import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { MODE_FLYER } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
-import { heldIn, heldOf } from "../../shared/sim/heavy.ts";
+import { heldOf } from "../../shared/sim/heavy.ts";
 import { ACT_RELOAD } from "../../shared/sim/weapon.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
@@ -148,13 +148,13 @@ function rexSword() {
   const rig = buildRigs(pack.header.rigs, pack.clips).get("core:rex")!, anim = speciesAnim(reg, kind, rig), held = heldOf(anim, wield.def)!;
   const seat = rig.sockets.get("seat")!, st = new AnimState();
   st.grounded = true;
-  /** The sword's grip and axes (heldIn), then the seat, at tick `t` of action `act`. */
+  /** The sword's grip and axes (wieldNow), then the seat, at tick `t` of action `act`, begun from the left at the middle. */
   const at = (act: number, t: number): { m: Float64Array; seat: Float64Array } => {
     const m = new Float64Array(12), s = new Float64Array(3);
     st.setAction(act, HOLD_WIELD, 0);
     creaturePose(anim, st, t, rig.a);
     solve(rig, rig.a, rig.solved);
-    heldIn(rig.solved, held, m);
+    wieldNow(anim, st, t, rig.solved, held, m);
     boneToModel(rig.solved, seat.bone, seat.x, seat.y, seat.z, s);
     return { m, seat: s };
   };
@@ -164,11 +164,11 @@ function rexSword() {
 /** The point `d` metres along a held sword. */
 const on = (m: Float64Array, d: number): number[] => [m[0]! + m[9]! * d, m[1]! + m[10]! * d, m[2]! + m[11]! * d];
 
-test("the Rex's spin lasts as its attack does and keeps the sword off its rider", () => {
+test("the Rex's sweep lasts as its attack does and keeps the sword off its rider", () => {
   const { rig, wield, facet, at } = rexSword();
   expect(rig.clips.get(wield.def.hold!.clip)).toBeDefined();
   // The string's cuts are in the sword play tests below (riderGap).
-  for (const [act, attack] of [[ACT_RELOAD, wield.def.secondary]] as const) {
+  for (const [act, attack] of [[ACT_RELOAD, wield.actions.secondary!]] as const) {
     const clip = rig.clips.get(attack.clip)!;
     expect(clip.frames).toBe(attack.ticks);
     expect(attack.ticks).toBeLessThan(250);
@@ -187,12 +187,12 @@ test("the Rex's spin lasts as its attack does and keeps the sword off its rider"
   }
 });
 
-test("the Rex's spin sweeps all round", () => {
+test("the Rex's sweep cuts all round", () => {
   const { wield, at } = rexSword();
-  const spin = wield.def.secondary;
-  // The spin's blade turns a whole round about the Rex while it lands.
+  const sweep = wield.actions.secondary!;
+  // The sweep's blade turns a whole round about the Rex while it lands.
   let turned = 0, last = NaN;
-  for (let t = spin.lands; t <= spin.through; t++) {
+  for (let t = sweep.lands; t <= sweep.through; t++) {
     const [x, , z] = on(at(ACT_RELOAD, t).m, 4);
     const yaw = Math.atan2(x!, z!);
     if (!Number.isNaN(last)) turned += Math.atan2(Math.sin(yaw - last), Math.cos(yaw - last));

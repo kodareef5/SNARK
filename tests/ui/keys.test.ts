@@ -28,7 +28,7 @@ import type { WieldFacet } from "../../shared/content/creature-combat.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { lifted } from "../fixtures/greatsword.ts";
 import { SWORD_SPAN, SWORD_TITLE } from "../fixtures/sword-hud.ts";
-import { movesRegistry } from "../fixtures/sword-moves.ts";
+import { REX_SLICES, movesRegistry } from "../fixtures/sword-moves.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { camp, screen, tap, until } from "../kit/kit.ts";
 
@@ -408,9 +408,10 @@ test("a wielder's keys: Space cuts, Q is its second attack, R tosses and C held 
 });
 
 test("the prompt lists only the moves a wielder has, and names its old second attack", () => {
-  // The game's Rex has a string and no more, so its wield's own second attack stays. One with no moves has two plain attacks.
-  const rex = coreRegistry().index.get("core:rex")!, slices = coreRegistry().wield[rex]!, plain = movesRegistry(null).wield[rex]!, all = movesRegistry().wield[rex]!;
-  expect([slices.actions.wield!.string.length, slices.actions.wield!.sweep, plain.actions.wield]).toEqual([3, undefined, undefined]);
+  // A wield with a string and no more keeps its own second attack, and one with no moves has two plain attacks. The
+  // game's Rex has every move.
+  const rex = coreRegistry().index.get("core:rex")!, slices = movesRegistry(REX_SLICES).wield[rex]!, plain = movesRegistry(null).wield[rex]!, all = coreRegistry().wield[rex]!;
+  expect([slices.actions.wield!.string.length, slices.actions.wield!.sweep, plain.actions.wield, !!all.actions.wield!.sweep]).toEqual([3, undefined, undefined, true]);
   const parts = (wield: WieldFacet, pulse: boolean, device: number): string[] => {
     const words = wieldWords(wield, "greatsword", pulse, device);
     // No line is wider than the prompt's.

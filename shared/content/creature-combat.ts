@@ -161,7 +161,9 @@ function wieldFaults(d: SpeciesDef, defs: readonly Def[], errors: string[], atta
       if (a && (a.alternateClip || a.bones || a.impale)) errors.push(`${d.id}: a wielded attack moves the whole body, with one clip and no impale`);
       if (a && a.socket !== w.socket) errors.push(`${d.id}: a wielded attack's socket is the grip's`);
     }
-    if (w.moves) errors.push(...wieldMovesFaults(d, w, attack));
-    ai(w.moves?.string?.[0]?.timing ? wieldOf(d, new Map())!.actions : { primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
+    const faults = w.moves ? wieldMovesFaults(d, w, attack) : [];
+    errors.push(...faults);
+    // The AI is checked against the attacks the moves stand in for, once they can be read.
+    ai(w.moves && faults.length === 0 ? wieldOf(d, new Map())!.actions : { primary: w.primary, secondary: w.secondary, ...(w.ai ? { ai: w.ai } : {}) });
   }
 }

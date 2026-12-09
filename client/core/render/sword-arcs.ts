@@ -17,7 +17,12 @@
 // in the bands' place.
 //
 // A cut chained in time draws all of it wider, longer and brighter, with a second pale line past its tip. A glint is a
-// small star that runs up the blade's edge at the ticks a cut's timing names.
+// small star that runs up the blade's edge at the ticks a cut's timing names. A move draws its arc in its own style
+// (wield-cuts.ts ArcStyle): a sweep's lasts most of its turn, so the round reads as a ring, and a toss's is a thin line.
+//
+// Besides the arcs (planning/workstreams/greatsword.md, "sweep, toss and guard in play"): the light a blade gathers
+// through a wind-up, a crescent of energy in flight, and a flash with a ring where a perfect sweep is let go or a blow
+// is parried.
 
 import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import { Pose } from "../../../shared/anim/clip.ts";
@@ -27,7 +32,7 @@ import { quatMulConj, quatRotate } from "../../../shared/math/quat.ts";
 import { detCos, detSin } from "../../../shared/math/scalar.ts";
 import type { HeldLocal } from "../../../shared/sim/heavy.ts";
 import { TIERS, forTouch, tierOf, type Tier } from "../assets/tiers.ts";
-import { BAKE_STEP, PATH_FAST, TIMED_NOT, pathAt, pathEnd, pathGone, pathOf, swordAt, type Cut } from "../wield-cuts.ts";
+import { BAKE_STEP, PATH_FAST, TIMED_NOT, TIMED_PERFECT, pathAt, pathEnd, pathGone, pathOf, swordAt, type Cut } from "../wield-cuts.ts";
 import type { Camera } from "./camera.ts";
 import { BLAST_BY_DAY, type FireLights } from "./fire-lights.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_POOL, DETAIL_TIRE, DETAIL_WIRE, DRAW_BLEND, GLOW_STEPS, type FramePacket } from "./packet.ts";
@@ -54,13 +59,16 @@ export interface ArcLook {
   readonly dust: number;
   readonly lights: number;
   readonly sparks: number;
+  /** The lengths a crescent in flight is drawn in, and the fainter crescents that trail it. */
+  readonly crescent: number;
+  readonly after: number;
 }
 
 export const ARC_LOOKS: Readonly<Record<Tier["name"], ArcLook>> = {
-  lowpoly: { arcs: 1, cards: 32, segments: 7, bands: 1, lines: 0, glow: 0, scar: 0, dust: 0, lights: 0, sparks: 0.5 },
-  medium: { arcs: 2, cards: 70, segments: 11, bands: 2, lines: 0, glow: 2, scar: 6, dust: 4, lights: 1, sparks: 1 },
-  high: { arcs: 3, cards: 126, segments: 16, bands: 2, lines: 2, glow: 2, scar: 9, dust: 8, lights: 2, sparks: 1.5 },
-  ultra: { arcs: 4, cards: 190, segments: 20, bands: 2, lines: 3, glow: 1, scar: 13, dust: 12, lights: 2, sparks: 2 },
+  lowpoly: { arcs: 1, cards: 40, segments: 7, bands: 1, lines: 0, glow: 0, scar: 0, dust: 0, lights: 0, sparks: 0.5, crescent: 6, after: 0 },
+  medium: { arcs: 2, cards: 70, segments: 11, bands: 2, lines: 0, glow: 2, scar: 6, dust: 4, lights: 1, sparks: 1, crescent: 9, after: 0 },
+  high: { arcs: 3, cards: 126, segments: 16, bands: 2, lines: 2, glow: 2, scar: 9, dust: 8, lights: 2, sparks: 1.5, crescent: 12, after: 2 },
+  ultra: { arcs: 4, cards: 190, segments: 20, bands: 2, lines: 3, glow: 1, scar: 13, dust: 12, lights: 2, sparks: 2, crescent: 16, after: 2 },
 };
 
 /** What `tier` draws of a blow: a touch-first device draws as low poly does, whatever its tier. */
@@ -69,7 +77,9 @@ export function arcLook(tier: Tier): ArcLook {
   return ARC_LOOKS[tier !== whole && forTouch(whole, true) === tier ? "lowpoly" : tier.name];
 }
 
-const SEGMENTS_MOST = Math.max(...Object.values(ARC_LOOKS).map((l) => l.segments));
+/** The most times a move's style multiplies a tier's lengths (wield-cuts.ts ArcStyle `lengths`). */
+const LENGTHS_MOST = 2;
+const SEGMENTS_MOST = Math.max(...Object.values(ARC_LOOKS).map((l) => l.segments)) * LENGTHS_MOST;
 const MOST_POOL = Math.max(...TIERS.map((t) => t.details.pool));
 /** Marks in the ground kept at once, the seconds one shows, and the seconds its light lasts. */
 const SCARS = 6;
@@ -117,6 +127,21 @@ const FLARE = 2.5;
 const BLADE_LIGHT = 6, SLAM_LIGHT = 40, FLASH = 0.25;
 /** The colour of the light they throw. */
 const LIGHT = [0.6, 0.86, 1] as const;
+/** Lights the arcs, glints, crescents and flashes of a frame throw at most. */
+const LIGHTS = 8;
+/** The light a fully wound blade gathers, as the eye sees it a metre off by night. */
+const GATHER_LIGHT = 2.5;
+/** Degrees a crescent's arc spans, the share of its width its middle is thick each way, and how far its trailing crescents fall behind, in metres. */
+const CRESCENT_SPAN = 110, CRESCENT_THICK = 0.13, AFTER_GAP = 1.3;
+/** A crescent's light as the eye sees it a metre off by night, and the flash where it breaks. */
+const CRESCENT_LIGHT = 10, BREAK_LIGHT = 60;
+/** Flashes kept at once, the cards one takes, and its seconds: a white star with a ring that runs out from it. */
+const FLASHES = 4, FLASH_CARDS = 22;
+export const FLASH_SECONDS = 0.3;
+/** A flash's kinds: a sweep let go on a glint, a blow parried, a guard broken, a crescent breaking. */
+export const FLASH_PERFECT = 0, FLASH_PARRY = 1, FLASH_BROKEN = 2, FLASH_BREAK = 3;
+/** By FLASH_: the metres its star reaches, its ring's last radius, and its light. */
+const FLASH_STAR = [2.2, 3, 1.4, 2.6], FLASH_RING = [3.2, 4.5, 2.2, 4], FLASH_LIGHT = [50, 80, 25, BREAK_LIGHT];
 
 const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** Colours as bytes, red lowest: the rim, the pale and the full blue of the bands, the deep blue of the tail, and the dark line. */
@@ -137,13 +162,19 @@ const scratch = new WeakMap<Rig, { pose: Pose; solved: Solved }>();
 export class SwordArcs extends VehicleCards {
   /** Whether anything is drawn (passes.ts "arcs"). */
   on = true;
-  /** For a test: arcs drawn this frame, and the first one's rim from tail to head, three numbers a point, in the world. */
+  /** For a test: arcs drawn this frame, and the first one's rim from tail to head, three numbers a point, in the world, and its move. */
   arcs = 0;
   readonly rim = new Float64Array((SEGMENTS_MOST + 1) * 3);
   rimPoints = 0;
+  rimOf: Cut | null = null;
   /** For a test: how much the first arc of the frame shows, as the square metres of its cards each by the share of it shown, and glints drawn. */
   shine = 0;
   glints = 0;
+  /** For a test: crescents drawn this frame, and the middle of the first one's head in the world; flashes drawn; how much a wound blade's light shows. */
+  crescents = 0;
+  readonly crescentAt = new Float64Array(3);
+  flashes = 0;
+  gathered = 0;
   private shown = 0;
 
   private look: ArcLook = ARC_LOOKS.high;
@@ -173,8 +204,11 @@ export class SwordArcs extends VehicleCards {
   /** Lengths the arc being drawn is cut into. */
   private nodes = 0;
   /** The lights this frame's arcs throw: where from the eye, and how strong. */
-  private readonly lit = new Float64Array(4 * 4);
+  private readonly lit = new Float64Array(LIGHTS * 4);
   private lights = 0;
+  /** The flashes kept: where in the world, the FLASH_, how large, and when it was made (ms). */
+  private readonly flashed = new Float64Array(FLASHES * 6).fill(-Infinity);
+  private nextFlash = 0;
   /** The marks kept: where in the world, the way each lies, and when it was made (ms). */
   private readonly scars = new Float64Array(SCARS * 6).fill(-Infinity);
   private nextScar = 0;
@@ -183,7 +217,8 @@ export class SwordArcs extends VehicleCards {
   private nextCut = 0;
 
   constructor() {
-    super(Math.max(...Object.values(ARC_LOOKS).map((l) => l.arcs * l.cards + SCARS * l.scar)) + CUTS * CUT_CARDS + GLINTS * GLINT_CARDS);
+    // As many as the largest tier's share: what each draws is held to its own tier's share (room).
+    super(Math.floor(MOST_POOL / ARC_SHARE));
   }
 
   /** Cards there is room for: the tier's share of its pool, across every arc and mark. */
@@ -194,7 +229,8 @@ export class SwordArcs extends VehicleCards {
   /** A new frame's cards, as `f`'s tier draws them, with the marks still showing. */
   start(f: Frame): void {
     super.begin();
-    this.arcs = this.rimPoints = this.lights = this.shine = this.glints = this.shown = 0;
+    this.arcs = this.rimPoints = this.lights = this.shine = this.glints = this.shown = this.crescents = this.flashes = this.gathered = 0;
+    this.rimOf = null;
     this.look = arcLook(f.tier);
     this.pool = f.tier.details.pool;
     this.eye[0] = f.cam.x;
@@ -205,27 +241,29 @@ export class SwordArcs extends VehicleCards {
     if (!this.on) return;
     this.marks(f);
     this.crosses();
+    this.flashing();
   }
 
   /**
    * The arc of one blow: `cut` of the creature `anim` plays, which holds its sword as `held` and cuts along `blade` of
    * it, at tick `tick` of the blow (fractional), chained as `timed` says (TIMED_). `drawn` is the sword as drawn in the
    * world (heldIn), `root` its wielder's hips as drawn, in its own space, the place then the turn, and `place` its
-   * wielder's x, y, z, yaw and size. Returns the cards it made: none before the path is lit, once it has faded, or
-   * past the tier's arcs.
+   * wielder's x, y, z, yaw and size. `carried` is the tick those were drawn at, where the arc fades on after its move
+   * has given way to the next. Returns the cards it made: none before the path is lit, once it has faded, or past the
+   * tier's arcs.
    */
-  swing(anim: CreatureAnim, held: HeldLocal, blade: { readonly from: number; readonly to: number }, cut: Cut, tick: number, timed: number, drawn: Float64Array, root: Float64Array, place: Float64Array): number {
-    const size = place[4]!;
+  swing(anim: CreatureAnim, held: HeldLocal, blade: { readonly from: number; readonly to: number }, cut: Cut, tick: number, timed: number, drawn: Float64Array, root: Float64Array, place: Float64Array, carried = tick): number {
+    const size = place[4]!, st = cut.arc;
     if (!this.on || this.arcs >= this.look.arcs) return 0;
     const path = pathOf(anim, cut, held, blade), last = pathEnd(path);
-    const wide = TIMED_WIDE[timed] ?? 1, fade = ARC_FADE * (TIMED_LONG[timed] ?? 1), more = TIMED_SHOWS[timed] ?? 1;
+    const wide = (TIMED_WIDE[timed] ?? 1) * st.wide, fade = ARC_FADE * (TIMED_LONG[timed] ?? 1) * st.long, more = (TIMED_SHOWS[timed] ?? 1) * st.shows;
     if (tick < path.from || tick >= last + fade) return 0;
     const head = Math.min(tick, last), tail = Math.max(path.from, tick - fade);
     const from = pathGone(path, tail), long = pathGone(path, head) - from;
     if (long * size < SHORT) return 0;
     const before = this.count, look = this.look, shown = this.shown;
-    this.left = Math.min(look.cards, this.room());
-    this.carry(anim, cut, held, tick, root, place);
+    this.left = Math.min(Math.round(look.cards * st.cards), this.room());
+    this.carry(anim, cut, held, carried, root, place);
     // How far the blade as drawn is from where the clip has it now: its guard, then its tip.
     const b = this.baked, pull = this.both;
     for (let j = 0; j < 3; j++) {
@@ -237,7 +275,7 @@ export class SwordArcs extends VehicleCards {
     const gx = drawn[0]! + drawn[9]! * blade.from * size - this.eye[0]! - pull[0]!, gy = drawn[1]! + drawn[10]! * blade.from * size - this.eye[1]! - pull[1]!, gz = drawn[2]! + drawn[11]! * blade.from * size - this.eye[2]! - pull[2]!;
     const tx = drawn[0]! + drawn[9]! * blade.to * size - this.eye[0]! - pull[3]!, ty = drawn[1]! + drawn[10]! * blade.to * size - this.eye[1]! - pull[4]!, tz = drawn[2]! + drawn[11]! * blade.to * size - this.eye[2]! - pull[5]!;
     // The lit path cut into equal lengths, so a fast blade's crescent bends as smoothly as a slow one's.
-    const n = look.segments, hit = cut.timing.hit ?? [path.from, last];
+    const n = Math.min(SEGMENTS_MOST, Math.round(look.segments * st.lengths)), hit = cut.lit ?? [path.from, last];
     const guard = this.guard, tip = this.tip, both = this.both;
     let at = Math.max(0, Math.floor((tail - path.from) / BAKE_STEP));
     for (let k = 0; k <= n; k++) {
@@ -272,6 +310,7 @@ export class SwordArcs extends VehicleCards {
     if (this.arcs === 0) {
       for (let k = 0; k <= n; k++) for (let j = 0; j < 3; j++) this.rim[k * 3 + j] = tip[k * 3 + j]! + this.eye[j]!;
       this.rimPoints = n + 1;
+      this.rimOf = cut;
     }
     let tubes = 0, banded = 0;
     for (let k = 0; k <= n; k++) {
@@ -290,10 +329,12 @@ export class SwordArcs extends VehicleCards {
     const seed = cut.timing.frames * 0.37 + cut.side * 1.9;
     this.nodes = n;
     // The cards left after the rim, its dark line, its light and the blade's own are spent on the rest, the most
-    // telling first: the bands, the tube, a timed cut's second line, the tube's core, then each line of speed.
+    // telling first: the bands, the tube, a timed cut's second line, the tube's core, then each line of speed. A thin
+    // arc is the rim alone.
     let spare = this.left - 2 * n - 5 - (look.glow > 0 ? Math.ceil(n / look.glow) : 0);
-    const takes = (cards: number): boolean => cards <= spare && ((spare -= cards), true);
-    const bands = takes((look.bands > 1 ? 2 : 1) * banded), tube = takes(tubes), echo = timed > TIMED_NOT && look.bands > 1 && takes(n), core = look.bands > 1 && takes(tubes);
+    const takes = (cards: number): boolean => !st.thin && cards <= spare && ((spare -= cards), true);
+    const echoes = Math.max(timed, st.echo ? TIMED_PERFECT : TIMED_NOT);
+    const bands = takes((look.bands > 1 ? 2 : 1) * banded), tube = takes(tubes), echo = echoes > TIMED_NOT && takes(n), core = look.bands > 1 && takes(tubes);
     let lines = 0;
     while (lines < look.lines && takes(n)) lines++;
     // Tail to head within each layer, and the layers from what is under to what is over: the added light first, so
@@ -316,7 +357,7 @@ export class SwordArcs extends VehicleCards {
       if (core) this.tube(k, 0.97, 0.5 * TUBE * wide, ICE, 0.7 * edge);
     }
     // A cut chained in time has a second, paler line out past its tip.
-    if (echo) for (let k = 0; k < n; k++) this.rimmed(k, 1 + ECHO * timed, 0, RIM * 0.5, ICE, 0.8, 200, 1.3);
+    if (echo) for (let k = 0; k < n; k++) this.rimmed(k, 1 + ECHO * echoes, 0, RIM * 0.5, ICE, 0.8, 200, 1.3);
     for (let line = 0; line < lines; line++) {
       const share = [0.9, 0.72, 0.5][line]!;
       for (let k = 0; k < n; k++) {
@@ -343,16 +384,17 @@ export class SwordArcs extends VehicleCards {
 
   /**
    * A glint on the sword drawn as `drawn` (heldIn, in the world), of a wielder `size` times its kind's: a small star
-   * `along` of the way up the cutting edge of `blade`, `shows` of it, and its light on what is near.
+   * `along` of the way up the cutting edge of `blade`, `shows` of it, and its light on what is near. `big` makes the
+   * star and its light that many times as large: a wind-up's, which a rider lets go on, is the largest.
    */
-  glint(drawn: Float64Array, blade: { readonly from: number; readonly to: number }, size: number, along: number, shows: number): void {
+  glint(drawn: Float64Array, blade: { readonly from: number; readonly to: number }, size: number, along: number, shows: number, big = 1): void {
     if (!this.on || this.glints >= GLINTS) return;
     this.glints++;
     this.left = Math.min(GLINT_CARDS, this.room());
     const d = (blade.from + (blade.to - blade.from) * along) * size, e = EDGE_OUT * size, eye = this.eye;
     const x = drawn[0]! + drawn[9]! * d - drawn[6]! * e - eye[0]!, y = drawn[1]! + drawn[10]! * d - drawn[7]! * e - eye[1]!, z = drawn[2]! + drawn[11]! * d - drawn[8]! * e - eye[2]!;
     // A spike along the blade and a shorter one across it, white whatever the hour, then the star of light over them.
-    const long = GLINT_LONG * size * (0.6 + 0.4 * shows), thin = Math.max(0.05 * size, 1.2 * Math.hypot(x, y, z) * this.pixel);
+    const long = GLINT_LONG * big * size * (0.6 + 0.4 * shows), thin = Math.max(0.05 * big * size, 1.2 * Math.hypot(x, y, z) * this.pixel);
     let px = drawn[10]! * z - drawn[11]! * y, py = drawn[11]! * x - drawn[9]! * z, pz = drawn[9]! * y - drawn[10]! * x;
     const pl = Math.hypot(px, py, pz);
     if (pl > 1e-9) {
@@ -362,14 +404,127 @@ export class SwordArcs extends VehicleCards {
       this.card(x, y, z, drawn[9]! * long, drawn[10]! * long, drawn[11]! * long, px * thin, py * thin, pz * thin, WHITE, DETAIL_POOL, 70, shows);
       this.card(x, y, z, px * long * 0.55, py * long * 0.55, pz * long * 0.55, drawn[9]! * thin, drawn[10]! * thin, drawn[11]! * thin, WHITE, DETAIL_POOL, 70, shows);
     }
-    this.flare(x, y, z, shows, this.look.glow > 0, GLINT_LONG * size);
-    if (this.lights < this.look.lights) {
-      const o = this.lights++ * 4;
-      this.lit[o] = x;
-      this.lit[o + 1] = y;
-      this.lit[o + 2] = z;
-      this.lit[o + 3] = GLINT_LIGHT * shows;
+    this.flare(x, y, z, shows, this.look.glow > 0, GLINT_LONG * big * size);
+    this.light1(x, y, z, GLINT_LIGHT * big * big * shows);
+  }
+
+  /**
+   * The light a blade gathers as it is wound up, on the sword drawn as `drawn` of a wielder `size` times its kind's:
+   * a line along its cutting edge and a soft glow along `blade`, `amount` of 1 showing, and a little light on the ground.
+   */
+  gather(drawn: Float64Array, blade: { readonly from: number; readonly to: number }, size: number, amount: number): void {
+    if (!this.on || amount <= 0.01) return;
+    this.left = Math.min(4, this.room());
+    const eye = this.eye, e = EDGE_OUT * size, a = blade.from * size, b = blade.to * size;
+    // From the guard to the tip along the edge, as eye-facing ribbons: the line, and a wider glow about it.
+    const gx = drawn[0]! + drawn[9]! * a - drawn[6]! * e - eye[0]!, gy = drawn[1]! + drawn[10]! * a - drawn[7]! * e - eye[1]!, gz = drawn[2]! + drawn[11]! * a - drawn[8]! * e - eye[2]!;
+    const hx = (drawn[9]! * (b - a)) / 2, hy = (drawn[10]! * (b - a)) / 2, hz = (drawn[11]! * (b - a)) / 2;
+    const mx = gx + hx, my = gy + hy, mz = gz + hz;
+    this.streak(mx, my, mz, hx, hy, hz, 0.45 * size * (0.5 + 0.5 * amount), CYAN, 1.6, 0.55 * amount);
+    this.ribbon(mx, my, mz, hx, hy, hz, 0.05 * size * (0.6 + 0.6 * amount), ICE, DETAIL_WIRE, 140, Math.min(1, 1.2 * amount));
+    this.gathered = amount;
+    this.light1(gx + hx, gy + hy, gz + hz, GATHER_LIGHT * amount);
+  }
+
+  /**
+   * A crescent of energy in flight, its middle at (x, y, z) of the world, flying the level unit way (dx, dz): an arc of
+   * CRESCENT_SPAN degrees `width` metres from end to end, bowed the way it flies. `shows` of it is drawn. A tier that
+   * has them draws fainter crescents trailing it, `flown` metres of them at most.
+   */
+  crescent(x: number, y: number, z: number, dx: number, dz: number, width: number, shows: number, flown: number): void {
+    if (!this.on || shows <= 0.01) return;
+    const look = this.look, m = look.crescent, half = (CRESCENT_SPAN / 2) * (Math.PI / 180), radius = width / 2 / Math.sin(half);
+    if (this.crescents++ === 0) {
+      this.crescentAt[0] = x;
+      this.crescentAt[1] = y;
+      this.crescentAt[2] = z;
     }
+    // The trailing ones first, under it: each a gap further back, and fainter.
+    for (let j = Math.min(look.after, Math.floor(flown / AFTER_GAP)); j >= 0; j--) {
+      this.left = Math.min(Math.round(m * (j === 0 ? 4.5 : 2)), this.room());
+      const back = j * AFTER_GAP, cx = x - dx * (back + radius) - this.eye[0]!, cy = y - this.eye[1]!, cz = z - dz * (back + radius) - this.eye[2]!;
+      const fade = shows * (j === 0 ? 1 : 0.5 / j), thick = width * CRESCENT_THICK * (j === 0 ? 1 : 0.8);
+      for (let pass = j === 0 ? 0 : 1; pass < 4; pass++) {
+        for (let k = 0; k < m; k++) {
+          // The left of a body that faces (dx, dz) is (dz, -dx).
+          const a0 = -half + (2 * half * k) / m, a1 = -half + (2 * half * (k + 1)) / m;
+          const p0x = cx + radius * (dx * Math.cos(a0) + dz * Math.sin(a0)), p0z = cz + radius * (dz * Math.cos(a0) - dx * Math.sin(a0));
+          const p1x = cx + radius * (dx * Math.cos(a1) + dz * Math.sin(a1)), p1z = cz + radius * (dz * Math.cos(a1) - dx * Math.sin(a1));
+          // Thickest in its middle, to a point at each end.
+          const t = thick * Math.sin((Math.PI * (k + 0.5)) / m) ** 0.7, hx = (p1x - p0x) / 2, hz = (p1z - p0z) / 2, mx = p0x + hx, mz = p0z + hz;
+          if (pass === 0) this.ribbon(mx, cy, mz, hx * 1.05, 0, hz * 1.05, t + OUTLINE, INK, DETAIL_WIRE, 255, 0.55 * fade);
+          else if (pass === 1) this.ribbon(mx, cy, mz, hx * 1.1, 0, hz * 1.1, t * 1.6, CYAN, DETAIL_POOL, 255, 0.8 * fade);
+          else if (pass === 2) this.ribbon(mx, cy, mz, hx, 0, hz, t * 0.4, WHITE, DETAIL_WIRE, 140, fade);
+          else if (look.glow > 0 && j === 0 && (k & 1) === 0) this.streak(mx, cy, mz, hx * 2, 0, hz * 2, t * 3, ICE, 2.4, 0.5 * fade);
+        }
+      }
+    }
+    this.light1(x - this.eye[0]!, y - this.eye[1]!, z - this.eye[2]!, CRESCENT_LIGHT * shows);
+  }
+
+  /** A flash of kind `kind` (FLASH_) at (x, y, z) of the world, `size` times its own, from `now` (ms): a white star and a ring that runs out from it. */
+  flash(x: number, y: number, z: number, kind: number, size: number, now: number): void {
+    const o = this.nextFlash * 6, f = this.flashed;
+    this.nextFlash = (this.nextFlash + 1) % FLASHES;
+    f[o] = x;
+    f[o + 1] = y;
+    f[o + 2] = z;
+    f[o + 3] = kind;
+    f[o + 4] = size;
+    f[o + 5] = now;
+  }
+
+  /** One of the frame's lights, from the eye, while the tier has room for it. */
+  private light1(x: number, y: number, z: number, strength: number): void {
+    if (this.lights >= Math.min(LIGHTS, this.look.lights + 2) || this.look.lights === 0) return;
+    const o = this.lights++ * 4;
+    this.lit[o] = x;
+    this.lit[o + 1] = y;
+    this.lit[o + 2] = z;
+    this.lit[o + 3] = strength;
+  }
+
+  /** The flashes kept, each for FLASH_SECONDS: a hard white star that shrinks, a ring that runs out and thins, and its light. */
+  private flashing(): void {
+    for (let k = 0; k < FLASHES; k++) {
+      const o = k * 6, f = this.flashed, u = (this.now - f[o + 5]!) / (1000 * FLASH_SECONDS);
+      if (!(u >= 0 && u < 1)) continue;
+      this.flashes++;
+      this.left = Math.min(FLASH_CARDS, this.room());
+      const kind = f[o + 3]!, size = f[o + 4]!, x = f[o]! - this.eye[0]!, y = f[o + 1]! - this.eye[1]!, z = f[o + 2]! - this.eye[2]!;
+      const fade = (1 - u) * (1 - u), out = 1 - fade, broken = kind === FLASH_BROKEN;
+      // Level across the eye's ray, and up across both.
+      let rx = -z, rz = x;
+      const rl = Math.hypot(rx, rz), d = Math.hypot(x, y, z) || 1;
+      if (rl < 1e-9) continue;
+      rx /= rl;
+      rz /= rl;
+      const ux = (-rz * y) / d, uy = (rz * x - rx * z) / d, uz = (rx * y) / d;
+      // The star, hardest at once: a broken guard's is short and blue.
+      const star = FLASH_STAR[kind]! * size * (1 - 0.5 * u);
+      this.flare(x, y, z, broken ? 0.6 * fade : (1 - u) ** 3, this.look.glow > 0, star);
+      if (!broken) this.card(x, y, z, rx * star * 0.45, 0, rz * star * 0.45, ux * star * 0.45, uy * star * 0.45, uz * star * 0.45, WHITE, DETAIL_POOL, 50, (1 - u) ** 4);
+      // The ring: a circle in the eye's plane, out to its radius as it fades.
+      const radius = FLASH_RING[kind]! * size * (0.15 + 0.85 * out), parts = 12, thin = Math.max(0.06 * size * (1 - 0.6 * u), 1.4 * d * this.pixel);
+      for (let p = 0; p < parts; p++) {
+        const a0 = (p / parts) * Math.PI * 2, a1 = ((p + 1) / parts) * Math.PI * 2;
+        const x0 = x + radius * (Math.cos(a0) * rx + Math.sin(a0) * ux), y0 = y + radius * Math.sin(a0) * uy, z0 = z + radius * (Math.cos(a0) * rz + Math.sin(a0) * uz);
+        const x1 = x + radius * (Math.cos(a1) * rx + Math.sin(a1) * ux), y1 = y + radius * Math.sin(a1) * uy, z1 = z + radius * (Math.cos(a1) * rz + Math.sin(a1) * uz);
+        this.ribbon((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, thin, broken ? DEEP : ICE, DETAIL_WIRE, broken ? 255 : 160, fade);
+      }
+    }
+  }
+
+  /** An eye-facing ribbon from the eye at (x, y, z), half its length (hx, hy, hz), `half` metres wide each way, as `card` draws it. */
+  private ribbon(x: number, y: number, z: number, hx: number, hy: number, hz: number, half: number, colour: number, kind: number, grey: number, shows: number): void {
+    let wx = hy * z - hz * y, wy = hz * x - hx * z, wz = hx * y - hy * x;
+    const wl = Math.hypot(wx, wy, wz);
+    if (wl < 1e-9) return;
+    const wide = Math.max(half, Math.hypot(x, y, z) * this.pixel) / wl;
+    wx *= wide;
+    wy *= wide;
+    wz *= wide;
+    this.card(x, y, z, hx, hy, hz, wx, wy, wz, colour, kind, grey, shows);
   }
 
   /**
@@ -415,6 +570,10 @@ export class SwordArcs extends VehicleCards {
     for (let k = 0; k < SCARS; k++) {
       const o = k * 6, age = (this.now - this.scars[o + 5]!) / 1000;
       if (age >= 0 && age < FLASH) lights.add(this.scars[o]! - cam.x, this.scars[o + 1]! + 0.5 - cam.y, this.scars[o + 2]! - cam.z, SLAM_LIGHT * (1 - age / FLASH) ** 3, LIGHT[0], LIGHT[1], LIGHT[2], BLAST_BY_DAY, 0, 0, true);
+    }
+    for (let k = 0; k < FLASHES; k++) {
+      const o = k * 6, f = this.flashed, u = (this.now - f[o + 5]!) / (1000 * FLASH_SECONDS);
+      if (u >= 0 && u < 1) lights.add(f[o]! - cam.x, f[o + 1]! - cam.y, f[o + 2]! - cam.z, FLASH_LIGHT[f[o + 3]!]! * f[o + 4]! * (1 - u) ** 3, LIGHT[0], LIGHT[1], LIGHT[2], BLAST_BY_DAY, 0, 0, true);
     }
   };
 

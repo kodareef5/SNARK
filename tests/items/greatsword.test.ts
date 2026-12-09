@@ -12,7 +12,7 @@ import { CARRY_DRAG, CMD_CARRY, CMD_TAKE, RESULT_DENIED, RESULT_HEAVY } from "..
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE, MF_NO_SPRINT } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
-import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP } from "../../shared/sim/wield.ts";
 import { dragRest, handAt, heavyFrame, heldOf, heldRest, heldWorld, mouthAt, mouthIn } from "../../shared/sim/heavy.ts";
 import { fitsSlot } from "../../shared/sim/items.ts";
@@ -356,12 +356,12 @@ test("the Rex keeps it when its rider gets off, and drops it as it dies", () => 
   lying(h);
 });
 
-test("the string lands in front, a spin all round, and neither on the rider", () => {
+test("the string lands in front, a low sweep all round, and neither on the rider", () => {
   const { h, ada } = camp();
   const ents = h.world.ents;
   const { rex } = lifted(h, ada);
   const at = pos(h, rex.e);
-  // Four survivors round the Rex: ahead where the cuts cross and the last comes down, and to each side and behind, in the spin's reach.
+  // Four survivors round the Rex: ahead where the cuts cross and the last comes down, and to each side and behind, in the sweep's reach.
   const round = { ahead: [-3.4, 8], left: [8.5, 0], right: [-8.5, 0], behind: [0, -8.5] } as const;
   const bodies = new Map([...Object.entries(round).map(([name, [dx, dz]]) => [name, record(h, survivor(h, name, { at: { x: at.x + dx, z: at.z + dz } }))] as const), ["rider", record(h, ada)] as const]);
   h.run(500);
@@ -377,11 +377,14 @@ test("the string lands in front, a spin all round, and neither on the rider", ()
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 5)).toBe(true);
   expect(struck(was)).toEqual(["ahead"]);
   was = health();
+  // A tap with the look down winds up the least and sweeps low: a middle sweep passes over a survivor's head.
+  p.pitch = -0.4;
   press(h, ada, BTN_SECONDARY);
-  expect(ents.act[rex.e]).toBe(ACT_RELOAD);
+  expect(ents.act[rex.e]).toBe(ACT_DRAW);
+  expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
   expect(until(h, () => ents.act[rex.e] === ACT_NONE, 5)).toBe(true);
   expect(struck(was).filter((name) => name !== "ahead")).toEqual(["behind", "left", "right"]);
-  // The spin waits on its cooldown.
+  // The sweep waits on its cooldown.
   press(h, ada, BTN_SECONDARY);
   expect(ents.act[rex.e]).toBe(ACT_NONE);
 });
@@ -442,7 +445,7 @@ test("a client names the Rex's sword keys, and draws the sword in its jaws", asy
   });
   expect(h.world.ents.hold[rex.e]).toBe(HOLD_WIELD);
   h.run(300);
-  expect(view.app.hud.prompt).toBe("LMB slice   RMB spin   E drop the greatsword");
+  expect(view.app.hud.prompt).toBe("LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword");
   const pass = view.app.scene!.heavyPass as HeavyPass;
   expect([pass.drawn, pass.lifted]).toEqual([1, 1]);
   press(h, ada, BTN_USE);
