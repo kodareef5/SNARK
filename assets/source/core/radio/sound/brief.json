@@ -1,0 +1,1148 @@
+{
+  "asset": "core/radio",
+  "about": "The radio's songs and jingles: eight songs for each of the five music stations and two or three sung jingles for every station, made by ACE-Step 1.5 from a caption (style and prompt) and lyrics. A track is one layer, `song`, from its prompt alone. stations.json says which station plays each track; `title` and `station` here are for people and the player.",
+  "notes": "v1 (2026-12-09). Four candidates a track; music_pick.py measures them and the owner hears the radio in play. Captions name genres, instruments and the singer's voice and accent, never an artist; tempo and key are the track's bpm and key, not words in the caption.",
+  "candidates": 4,
+  "tracks": {
+    "clutch-three-little-dots": {
+      "title": "Three Little Dots",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 150,
+      "key": "E major",
+      "seconds": 85,
+      "seed": 30000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, hyperpop, pitched-up bright female vocal, chopped vocal hook, fast and bouncy, sugary.",
+      "lyrics": "[verse]\nSent you a text at a quarter to two\nThree little dots, then nothing from you\nChecked it again from the top of the stairs\nSomething with feathers is eating my chairs\n\n[chorus]\nLeft on read, left on read\nEvery single word I said\nIt's giving ghost, it's giving dread\nLeft on read, left on read\n\n[verse]\nLowkey I'm fine, highkey I'm not\nPacing around in the parking lot\nBig feet outside and they're making a scene\nEven the dodo can see what I mean\n\n[bridge]\nBa-da-ping, ba-da-pong\nTyping, typing all night long\nBa-da-ping, ba-da-pong\nWas it me or was it wrong\n\n[chorus]\nLeft on read, left on read\nEvery single word I said\nIt's giving ghost, it's giving dread\nLeft on read, left on read\n\n[outro]\nLeft on read (left on read)",
+      "layers": {
+        "song": {
+          "prompt": "A bubbly hyperpop song about a crush who never texts back, with a ba-da-ping hook.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-ninety-percent-of-a-roof": {
+      "title": "Ninety Percent of a Roof",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 96,
+      "key": "D major",
+      "seconds": 110,
+      "seed": 31000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, soft bedroom pop, lo-fi electric guitar, gentle drum machine, breathy intimate female vocal, warm and sweet.",
+      "lyrics": "[verse]\nWe built a little house out of what we could find\nFour walls and a door and a window that's mine\nThe ceiling's a vibe, it's mostly the sky\nYou said it was home and I didn't ask why\n\n[chorus]\nNinety percent of a roof\nNinety percent of the truth\nBut I'm a hundred percent into you\nUnder ninety percent of a roof\n\n[verse]\nThe rain gets in at the end of the bed\nWe put out a pot and we laughed instead\nSomething walked over at quarter to four\nNow it's eighty percent, maybe more\n\n[chorus]\nNinety percent of a roof\nNinety percent of the truth\nBut I'm a hundred percent into you\nUnder ninety percent of a roof\n\n[outro]\nNinety percent (ninety percent)\nMm, into you",
+      "layers": {
+        "song": {
+          "prompt": "A sweet bedroom pop love song about a home that has most of a roof.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-same-lady-says-hello": {
+      "title": "Same Lady Says Hello",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 140,
+      "key": "A major",
+      "seconds": 90,
+      "seed": 32000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, hyperpop, glitchy pop, confident female vocal with a light Australian accent, cheeky, chant-along hook.",
+      "lyrics": "[verse]\nWalk out the door and the sun hits right\nEverybody's standing like they're waiting on a light\nSame lady says hello every time I pass\nSame little guy in a hat on the grass\n\n[chorus]\nI'm the main character, main character\nDoo-doo-doo-dee-doo\nEverybody else is on a loop\nMain character, main character\nDoo-doo-doo-dee-doo\nI'm the only one who knows it's true\n\n[verse]\nGot a side quest and a brand new fit\nEvery single shop says the same old bit\nAte, no crumbs, and I'm on my way\nSame lady says have a nice day\n\n[bridge]\nDoo-doo-doo-dee-doo\nHello, hello, have a nice day\nDoo-doo-doo-dee-doo\nHello, hello, have a nice day\n\n[chorus]\nI'm the main character, main character\nDoo-doo-doo-dee-doo\nEverybody else is on a loop\nMain character, main character\nDoo-doo-doo-dee-doo\nI'm the only one who knows it's true",
+      "layers": {
+        "song": {
+          "prompt": "A cheeky hyperpop anthem about feeling like the main character while everyone else repeats the same lines.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-every-eight-hours": {
+      "title": "Every Eight Hours",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 88,
+      "key": "G major",
+      "seconds": 105,
+      "seed": 33000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, dreamy bedroom pop, soft synth pads, plucked guitar, airy whispery female vocal, tender and floaty.",
+      "lyrics": "[verse]\nEvery eight hours you came back around\nHeld me a minute and set me down\nFed me a berry and called me your own\nNinety-nine percent, and then I was grown\n\n[chorus]\nI'm imprinted, imprinted on you\nAnything you say, I'm gonna do\nSet me to follow, I'll follow you through\nImprinted, imprinted on you\n\n[verse]\nSomebody else tried to give me a treat\nI turned up my nose and I stayed on my feet\nEveryone else is a stranger to me\nYou are the first face I ever did see\n\n[bridge]\nLa-la-loo, la-la-lee\nYou're the whole world to me\n\n[chorus]\nI'm imprinted, imprinted on you\nAnything you say, I'm gonna do\nSet me to follow, I'll follow you through\nImprinted, imprinted on you\n\n[outro]\nImprinted on you",
+      "layers": {
+        "song": {
+          "prompt": "A tender, dreamy love song about someone who came back every eight hours until the singer was all theirs.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-forty-feet-tall": {
+      "title": "Forty Feet Tall",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 160,
+      "key": "C major",
+      "seconds": 80,
+      "seed": 34000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, hyperpop, sugary distorted synths, fast bouncy beat, playful bubblegum female vocal, nonsense hook.",
+      "lyrics": "[verse]\nHe's forty feet tall and he lives by the park\nHe's quiet all day and he's loud after dark\nHe doesn't text back, doesn't text me at all\nBut he looked at me once from the top of the wall\n\n[chorus]\nDelulu, delulu, it's the solulu\nDoo-loo-loo, doo-loo-loo\nEverybody says he'll never be mine\nDelulu, delulu, I'm doing just fine\n\n[verse]\nI bring him a snack every Tuesday at nine\nHe takes the whole bag and a sleeve that was mine\nMy friends call it red flags, I call it a type\nHe's tall and he's quiet, and his teeth are so white\n\n[bridge]\nDoo-loo-loo-loo (doo-loo-loo)\nHe's just shy, he's just shy\nDoo-loo-loo-loo (doo-loo-loo)\nBig teeth, kind eyes\n\n[chorus]\nDelulu, delulu, it's the solulu\nDoo-loo-loo, doo-loo-loo\nEverybody says he'll never be mine\nDelulu, delulu, I'm doing just fine",
+      "layers": {
+        "song": {
+          "prompt": "A sugary hyperpop crush song about a very tall, very quiet guy who lives by the park.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-somebody-ate-the-grass": {
+      "title": "Somebody Ate the Grass",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 104,
+      "key": "E major",
+      "seconds": 95,
+      "seed": 35000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, indie bedroom pop, jangly clean guitar, loose drums, laid-back male vocal with a London accent, wry and charming.",
+      "lyrics": "[verse]\nThey told me log off and go touch some grass\nSo I put on my trainers and I went outside fast\nFound a big green field by the side of the road\nBut something was eating it, so I went home\n\n[chorus]\nTouch grass, touch grass\nEasy for you to say\nEvery time I find a patch\nSomething chews it away\n\n[verse]\nWent down the park with a blanket and a book\nA big long neck came down to have a look\nIt ate the whole tree and the bench and the sign\nHonestly, mate, I'd rather be online\n\n[bridge]\nLa-di-da, la-di-dee\nWi-fi, come back to me\n\n[chorus]\nTouch grass, touch grass\nEasy for you to say\nEvery time I find a patch\nSomething chews it away",
+      "layers": {
+        "song": {
+          "prompt": "A wry indie bedroom pop song about being told to touch grass and finding the grass already taken.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-pack-the-car": {
+      "title": "Pack the Car",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 150,
+      "key": "D major",
+      "seconds": 80,
+      "seed": 36000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, hyperpop, euphoric supersaw synths, punchy drums, female and male duet vocals, upbeat road trip, shout-along hook.",
+      "lyrics": "[verse]\nYou said, wanna drive to the coast tonight\nWindows down and the city lights\nSnacks in the back and a map that's wrong\nI said yes before you finished, come on\n\n[chorus]\nSay less, say less\nPack the car, I'm already dressed\nSay less, say less\nNa-na-na, na-na, yes, yes, yes\n\n[verse]\nHit the causeway, half of it gone\nTook the long way round until dawn\nSomething's running right next to the car\nKeeping up, it's a superstar\n\n[bridge]\nNa-na-na (say less)\nNa-na-na (say less)\n\n[chorus]\nSay less, say less\nPack the car, I'm already dressed\nSay less, say less\nNa-na-na, na-na, yes, yes, yes",
+      "layers": {
+        "song": {
+          "prompt": "A euphoric hyperpop road trip song where two friends say yes before the question is finished.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-beanbag-tenant": {
+      "title": "Beanbag Tenant",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 86,
+      "key": "A major",
+      "seconds": 110,
+      "seed": 37000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, chill bedroom pop, mellow guitar, soft trap hi-hats, warm bass, relaxed male vocal with a soft Californian accent, lazy and sweet.",
+      "lyrics": "[verse]\nYou moved in on a Tuesday with a bag and a plant\nSaid you'd be gone by the weekend, but now you can't\nYou sleep on the beanbag, you eat all my food\nI'd be mad about it, but it's you\n\n[chorus]\nYou're living in my head rent free\nAnd in my house, also rent free\nWah-wah-wah, it's not cheap for me\nBut you're living in my head rent free\n\n[verse]\nYou keep a little dodo in the bathroom sink\nIt's been there a week, it's in charge, I think\nYou never pay a dollar but you always say please\nAnd honestly, no cap, that's enough for me\n\n[bridge]\nWah-wah-wah-wah\nWah-wah (rent free)\n\n[chorus]\nYou're living in my head rent free\nAnd in my house, also rent free\nWah-wah-wah, it's not cheap for me\nBut you're living in my head rent free",
+      "layers": {
+        "song": {
+          "prompt": "A lazy bedroom pop song about a friend who moved in for a weekend and never left.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-jingle-1": {
+      "title": "Clutch 97.3 jingle 1",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 140,
+      "key": "E major",
+      "seconds": 10,
+      "seed": 38000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, short radio station jingle, sung station name, bright pitched-up female vocals, sparkly synth sting.",
+      "lyrics": "[chorus]\nClutch, ninety-seven three\nClutch (clutch)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Clutch 97.3.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-jingle-2": {
+      "title": "Clutch 97.3 jingle 2",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 140,
+      "key": "E major",
+      "seconds": 10,
+      "seed": 39000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, short radio station jingle, sung station name, stacked sugary female harmonies, glitchy synth sting.",
+      "lyrics": "[chorus]\nFresh out the shell\nClutch, ninety-seven three",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Clutch 97.3.",
+          "seed": 0
+        }
+      }
+    },
+    "clutch-jingle-3": {
+      "title": "Clutch 97.3 jingle 3",
+      "station": "clutch",
+      "model": "ace",
+      "bpm": 140,
+      "key": "E major",
+      "seconds": 10,
+      "seed": 40000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Gen Z pop, sparkly, catchy, playful, short radio station jingle, sung station name, breathy female vocal, soft bedroom pop guitar sting.",
+      "lyrics": "[chorus]\nOoh-ooh, Clutch\nNinety-seven point three (yeah)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Clutch 97.3.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-wah-wah-homework": {
+      "title": "Wah-Wah Homework",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 78,
+      "key": "F major",
+      "seconds": 120,
+      "seed": 41000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, muted jazz trumpet, soft mumbled wah-wah male vocal like a muted trombone, sleepy study beat.",
+      "lyrics": "[instrumental]\n\n[verse]\nWah-wah, wah-wah-wah\nWah-wah-wah, wah-wah\nWah-wah, wah-wah-wah\nMm, page forty-two\n\n[chorus]\nBa-da-dee, ba-da-doo\nNothing much to do\nBa-da-dee, ba-da-doo\nThe dodo ate it too\n\n[instrumental]\n\n[verse]\nWah-wah, wah-wah-wah\nWah-wah-wah, wah-wah\nWah-wah, wah-wah-wah\nMm, chapter two\n\n[chorus]\nBa-da-dee, ba-da-doo\nNothing much to do\nBa-da-dee, ba-da-doo\nThe dodo ate it too\n\n[outro]\nBa-da-dee",
+      "layers": {
+        "song": {
+          "prompt": "A sleepy lo-fi study beat whose vocal is a mumbled wah-wah like a muted trombone, with one clear line about homework.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-incubate": {
+      "title": "Incubate",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 72,
+      "key": "D major",
+      "seconds": 120,
+      "seed": 42000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, warm hummed female vocal, soft and close, gentle tape hiss, slow and sleepy.",
+      "lyrics": "[verse]\nMm-mm, mm-hm\nTurn it twice a day\nMm-mm, mm-hm\nKeep the cold away\n\n[chorus]\nDoo-doo, warm and slow\nDoo-doo, let it grow\nDoo-doo, nice and low\nDoo-doo, nowhere to go\n\n[instrumental]\n\n[verse]\nMm-mm, mm-hm\nLittle knock inside\nMm-mm, mm-hm\nTake your time\n\n[chorus]\nDoo-doo, warm and slow\nDoo-doo, let it grow\nDoo-doo, nice and low\nDoo-doo, nowhere to go\n\n[outro]\nMm-hm",
+      "layers": {
+        "song": {
+          "prompt": "A slow, warm lo-fi lullaby beat with a hummed female vocal about keeping something warm.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-rain-on-the-lean-to": {
+      "title": "Rain on the Lean-To",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 80,
+      "key": "A minor",
+      "seconds": 105,
+      "seed": 43000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, soft rain texture, mellow guitar loop, mumbled male vocal, pitter-pat scat, rainy day.",
+      "lyrics": "[verse]\nBa-da-dee, ba-da-dum\nRain on the lean-to, here it comes\nBa-da-dee, ba-da-dum\nSomebody big wants to share it, hm\n\n[chorus]\nPitter-pat, pitter-pat\nScoot over, scoot over, that's that\nPitter-pat, pitter-pat\nBig old tail where my feet were at\n\n[instrumental]\n\n[verse]\nBa-da-dee, ba-da-dum\nDripping on the both of us, hm\nBa-da-dee, ba-da-dum\nBreathing slow, the rain's a drum\n\n[chorus]\nPitter-pat, pitter-pat\nScoot over, scoot over, that's that\nPitter-pat, pitter-pat\nBig old tail where my feet were at",
+      "layers": {
+        "song": {
+          "prompt": "A rainy-day lo-fi beat with a mumbled vocal about sharing a little shelter with someone much bigger.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-bwop-bwop-snooze": {
+      "title": "Bwop Bwop Snooze",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 84,
+      "key": "Eb major",
+      "seconds": 100,
+      "seed": 44000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, soft vocal chops, sleepy murmured male vocal, bwop sounds, muted kick, cozy morning.",
+      "lyrics": "[verse]\nBwop, bwop, five more minutes\nBwop, bwop, five more\nBwop, bwop, something at the window\nBwop, bwop, snore\n\n[chorus]\nDoo-wah, doo-wah, lie back down\nDoo-wah, doo-wah, it'll go around\nDoo-wah, doo-wah, don't make a sound\nDoo-wah, doo-wah\n\n[instrumental]\n\n[verse]\nBwop, bwop, tap on the glass\nBwop, bwop, let it pass\nBwop, bwop, five more minutes\nBwop, bwop\n\n[chorus]\nDoo-wah, doo-wah, lie back down\nDoo-wah, doo-wah, it'll go around\nDoo-wah, doo-wah, don't make a sound\nDoo-wah, doo-wah",
+      "layers": {
+        "song": {
+          "prompt": "A cozy lo-fi morning beat about pressing snooze while something taps at the window.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-shoo-bee-shell": {
+      "title": "Shoo-Bee Shell",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 82,
+      "key": "Bb major",
+      "seconds": 110,
+      "seed": 45000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, jazzy lo-fi, upright bass, brushed drums, soft scat female vocal, vintage jazz sample feel.",
+      "lyrics": "[verse]\nShoo-bee, shoo-bee, shell\nShoo-bee, doo-bee, well\nLittle crack, little crack\nShoo-bee, all is well\n\n[chorus]\nDoo-bee-doo, doo-bee-day\nSomething hatched today\nDoo-bee-doo, doo-bee-day\nLet it find its way\n\n[instrumental]\n\n[verse]\nShoo-bee, shoo-bee, shell\nShoo-bee, doo-bee, well\nLittle feet, little feet\nShoo-bee, all is well\n\n[chorus]\nDoo-bee-doo, doo-bee-day\nSomething hatched today\nDoo-bee-doo, doo-bee-day\nLet it find its way\n\n[outro]\nShoo-bee, doo-bee, well",
+      "layers": {
+        "song": {
+          "prompt": "A jazzy lo-fi tune with a soft scat vocal about a little crack in a shell.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-mumble-mail": {
+      "title": "Mumble Mail",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 76,
+      "key": "G major",
+      "seconds": 110,
+      "seed": 46000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, muted trombone melody, mumbled wah-wah male vocal like a cartoon grown-up, soft drums, gentle and funny.",
+      "lyrics": "[verse]\nWah-wah-wah, wah wah\nWah-wah, your parcel\nWah-wah-wah, wah wah\nWah, on the roof\n\n[chorus]\nMwah-mwah, mwah-mwah-mwah\nMwah-mwah, sign here\nMwah-mwah, mwah-mwah-mwah\nMwah, it flew away\n\n[instrumental]\n\n[verse]\nWah-wah-wah, wah wah\nWah-wah, your parcel\nWah-wah-wah, wah wah\nWah, in the pool\n\n[chorus]\nMwah-mwah, mwah-mwah-mwah\nMwah-mwah, sign here\nMwah-mwah, mwah-mwah-mwah\nMwah, it flew away",
+      "layers": {
+        "song": {
+          "prompt": "A gentle lo-fi beat whose vocal is a mumbled wah-wah like a muted trombone, with a few clear words about a parcel.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-cozy-den": {
+      "title": "Cozy Den",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 70,
+      "key": "C major",
+      "seconds": 120,
+      "seed": 47000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, hummed male and female harmony vocals, warm crackling fireplace texture, soft piano, very cozy.",
+      "lyrics": "[verse]\nHmm-mm, hmm-mm\nBlanket on the floor\nHmm-mm, hmm-mm\nSomething's snoring by the door\n\n[chorus]\nOoh, ooh, cozy den\nOoh, ooh, count to ten\nOoh, ooh, close your eyes\nOoh, ooh, it's only the tide\n\n[instrumental]\n\n[verse]\nHmm-mm, hmm-mm\nCandle burning low\nHmm-mm, hmm-mm\nBig old breath, in and slow\n\n[chorus]\nOoh, ooh, cozy den\nOoh, ooh, count to ten\nOoh, ooh, close your eyes\nOoh, ooh, it's only the tide",
+      "layers": {
+        "song": {
+          "prompt": "A very cozy lo-fi beat with hummed harmonies about a den where something large is snoring by the door.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-the-road-just-stops": {
+      "title": "The Road Just Stops",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 86,
+      "key": "D minor",
+      "seconds": 105,
+      "seed": 48000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, mellow jazzy trumpet, soft electric piano, doo-dah scat male vocal, late night city rain.",
+      "lyrics": "[verse]\nDoo-dah, doo-dah, night bus\nDoo-dah, nobody but us\nDoo-dah, doo-dah, window seat\nDoo-dah, something on the street\n\n[chorus]\nBa-dum, ba-dum, ride along\nBa-dum, humming my song\nBa-dum, ba-dum, last stop\nBa-dum, the road just stops\n\n[instrumental]\n\n[chorus]\nBa-dum, ba-dum, ride along\nBa-dum, humming my song\nBa-dum, ba-dum, last stop\nBa-dum, the road just stops\n\n[outro]\nDoo-dah",
+      "layers": {
+        "song": {
+          "prompt": "A late-night lo-fi ride on an empty bus with a doo-dah scat vocal, ending where the road just stops.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-jingle-1": {
+      "title": "Low Perch 88.3 jingle 1",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 80,
+      "key": "F major",
+      "seconds": 10,
+      "seed": 49000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, short radio station jingle, sung station name, soft hummed male vocal, Rhodes chord, vinyl crackle.",
+      "lyrics": "[chorus]\nMm, Low Perch\nEighty-eight three",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Low Perch 88.3.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-jingle-2": {
+      "title": "Low Perch 88.3 jingle 2",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 80,
+      "key": "F major",
+      "seconds": 10,
+      "seed": 50000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, short radio station jingle, sung station name, soft scat female vocal, mellow piano sting.",
+      "lyrics": "[chorus]\nBa-da-dee, Low Perch\nBeats to incubate to",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Low Perch 88.3.",
+          "seed": 0
+        }
+      }
+    },
+    "low-perch-jingle-3": {
+      "title": "Low Perch 88.3 jingle 3",
+      "station": "low-perch",
+      "model": "ace",
+      "bpm": 80,
+      "key": "F major",
+      "seconds": 10,
+      "seed": 51000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, short radio station jingle, sung station name, mumbled wah-wah vocal like a muted trombone.",
+      "lyrics": "[chorus]\nWah-wah, Low Perch\nWah, eighty-eight three",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Low Perch 88.3.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-dale-con-cresta": {
+      "title": "Dale con Cresta",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 94,
+      "key": "A minor",
+      "seconds": 105,
+      "seed": 52000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, reggaeton, dembow beat, deep bass, plucked synths, male vocal with a Puerto Rican Spanish accent, smooth and confident, crowd chants.",
+      "lyrics": "[verse]\nLlegamos a la playa con el sol en la cara\nTodo el mundo bailando, nadie dice nada\nHay algo en el agua, no le pongas atención\nSube la música, sube el volumen, mi amor\n\n[chorus]\nDale, dale, con cresta\nEsta noche es la fiesta\nDale, dale, con cresta\nRa-ta-ta, ra-ta-ta, la fiesta\n\n[verse]\nLowkey me gustas, highkey no lo digo\nBailamos en la arena, el sol es testigo\nTu amigo de cresta baila allá en la orilla\nNo cap, mi amor, qué manera, qué maravilla\n\n[bridge]\nWepa, ra-ta-ta\nWepa, ra-ta-ta\nCresta, cresta, cresta, ah\n\n[chorus]\nDale, dale, con cresta\nEsta noche es la fiesta\nDale, dale, con cresta\nRa-ta-ta, ra-ta-ta, la fiesta",
+      "layers": {
+        "song": {
+          "prompt": "A sunny beach reggaeton party with a chant of the station's name and a crested friend who out-dances everyone.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-sabor-en-la-calle-ocho": {
+      "title": "Sabor en la Calle Ocho",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 176,
+      "key": "G minor",
+      "seconds": 100,
+      "seed": 53000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, salsa, brass section, piano montuno, congas and timbales, male lead vocal with a Cuban Spanish accent, call and response chorus, joyful.",
+      "lyrics": "[verse]\nEn la Calle Ocho suena el tambor\nBailan las abuelas, sube el calor\nHasta los de plumas salen a mirar\nCon el pie derecho empiezan a bailar\n\n[chorus]\n¡Sabor con cresta! (¡Wepa, wepa!)\nQue nadie se quede sentado\n¡Sabor con cresta! (¡Wepa, wepa!)\nQue baile hasta el más pesado\n\n[verse]\nAl viejo del dominó se lo llevó un pajarón\nY desde arriba grita: ¡capicúa, campeón!\nLa orquesta no se para, la gente no se va\nY el viejo pide otra desde allá\n\n[bridge]\nWepa, wepa, wepa-pa\nSabor, sabor, pa' la Calle Ocho va\n\n[chorus]\n¡Sabor con cresta! (¡Wepa, wepa!)\nQue nadie se quede sentado\n¡Sabor con cresta! (¡Wepa, wepa!)\nQue baile hasta el más pesado",
+      "layers": {
+        "song": {
+          "prompt": "A joyful salsa about a street party on Calle Ocho where even the heaviest dancer joins in and an old domino player is carried off by a big bird.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-si-cabe-vuela": {
+      "title": "Si Cabe, Vuela",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 128,
+      "key": "E minor",
+      "seconds": 110,
+      "seed": 54000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, bachata, bright requinto guitar, bongos and güira, romantic male vocal with a Dominican Spanish accent, heartfelt and sweet.",
+      "lyrics": "[verse]\nTe fuiste volando un martes en la tarde\nDijiste que volvías, pero ya es muy tarde\nEl nido está vacío, la cama está fría\nY el pájaro que te llevó no contesta todavía\n\n[chorus]\nAy, ay, ay, te fuiste volando\nAy, ay, ay, y yo aquí esperando\nSi cabe, vuela, eso dijiste\nAy, ay, ay, qué triste\n\n[verse]\nDejaste tu chaqueta y tu taza de café\nY unas plumas grandes, de quién son no sé\nLowkey no te extraño, highkey sí, mi vida\nTe espero en la azotea, con la luz prendida\n\n[chorus]\nAy, ay, ay, te fuiste volando\nAy, ay, ay, y yo aquí esperando\nSi cabe, vuela, eso dijiste\nAy, ay, ay, qué triste\n\n[outro]\nAy, qué triste",
+      "layers": {
+        "song": {
+          "prompt": "A heartfelt bachata about a love who flew away one Tuesday afternoon and never called back.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-cumbia-del-puente": {
+      "title": "Cumbia del Puente",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 96,
+      "key": "G major",
+      "seconds": 105,
+      "seed": 55000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, cumbia, accordion, guacharaca scraper, bouncy bass, female vocal with a Colombian Spanish accent, cheerful and sunny.",
+      "lyrics": "[verse]\nEn el puente no se mueve ni un carro\nHay un señor de tres cuernos echado\nNadie pita, nadie dice nada\nPues que suene la cumbia en la parada\n\n[chorus]\nCumbia del puente, ay, qué calor\nBaila en el carro, baila, mi amor\nCumbia del puente, nadie se va\nChiqui-chiqui-cha, chiqui-chiqui-cha\n\n[verse]\nLa señora de al lado me pasó un pastelito\nEl de los tres cuernos se comió un poquito\nLlegó la grúa: tres cuernos, sin gato\nY bailamos todos un ratito\n\n[bridge]\nChiqui-chiqui-cha (¡eso!)\nChiqui-chiqui-cha\n\n[chorus]\nCumbia del puente, ay, qué calor\nBaila en el carro, baila, mi amor\nCumbia del puente, nadie se va\nChiqui-chiqui-cha, chiqui-chiqui-cha",
+      "layers": {
+        "song": {
+          "prompt": "A cheerful cumbia about dancing in a car stuck on a bridge behind a three-horned gentleman asleep in the lane.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-lowkey-caliente": {
+      "title": "Lowkey Caliente",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 100,
+      "key": "A major",
+      "seconds": 105,
+      "seed": 56000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, Spanglish Latin pop, reggaeton-pop beat, Spanish guitar, female vocal with a Cuban-American Miami accent, flirty and sunny.",
+      "lyrics": "[verse]\nOcean Drive and the sky's on fire\nPastel walls and the palm trees higher\nSunglasses on and I got a plan\nDance on the sand till the tide comes in\n\n[chorus]\nLowkey caliente, highkey in love\nMiami mood and the sun above\nLowkey caliente, dale, dale, sí\nSomething in the ocean's staring at me\n\n[verse]\nCafé cubano and a croqueta or two\nA big bird took one, what you gonna do\nMami says cuidado, I say no cap\nI'll be home by midnight if the bridge is back\n\n[bridge]\nAy, ay, dale, dale\nAy, ay, sí, sí, sí\n\n[chorus]\nLowkey caliente, highkey in love\nMiami mood and the sun above\nLowkey caliente, dale, dale, sí\nSomething in the ocean's staring at me",
+      "layers": {
+        "song": {
+          "prompt": "A flirty Spanglish Latin pop song about a hot day on Ocean Drive and something in the ocean staring back.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-merengue-pesado": {
+      "title": "Merengue Pesado",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 150,
+      "key": "C major",
+      "seconds": 95,
+      "seed": 57000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, merengue, fast accordion, tambora drum, güira, saxophone riffs, male vocal with a Dominican Spanish accent, playful and festive.",
+      "lyrics": "[verse]\nBailé con un gigante\nEl sábado en la plaza\nMe pisó los dos pies\nY tembló toda la casa\n\n[chorus]\nMerengue pesado, pa' un lado, pa'l otro\nMerengue pesado, cuidado con el pie\nBum-bum, tiqui-tiqui, bum-bum\nMerengue pesado, ¡ay, qué bien!\n\n[verse]\nDa una vuelta el grandote\nY se lleva el balcón\nPero baila tan bonito\nQue le di mi corazón\n\n[bridge]\nBum-bum, tiqui-tiqui\nBum-bum, tiqui-tiqui-bum\n\n[chorus]\nMerengue pesado, pa' un lado, pa'l otro\nMerengue pesado, cuidado con el pie\nBum-bum, tiqui-tiqui, bum-bum\nMerengue pesado, ¡ay, qué bien!",
+      "layers": {
+        "song": {
+          "prompt": "A festive merengue about dancing with a giant in the plaza who steps on both your feet and shakes the house.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-bolero-para-un-rey": {
+      "title": "Bolero para un Rey",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 76,
+      "key": "E minor",
+      "seconds": 115,
+      "seed": 58000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, romantic bolero, nylon string guitars and requinto, soft maracas, warm male vocal with a Mexican Spanish accent, gentle vibrato, trio harmonies.",
+      "lyrics": "[verse]\nEres el rey de la ciudad\nTodos se apartan al pasar\nPero tus brazos, tan cortitos\nNo me alcanzan a abrazar\n\n[chorus]\nBolero para un rey\nQue no sabe abrazar\nTe quiero de lejitos\nMuy de lejos, nada más\n\n[verse]\nCuando cantas en la noche\nSe despierta todo el barrio\nY aunque nadie te comprenda\nYo te escucho a diario\n\n[bridge]\nAy, mi rey (ay, mi rey)\nCon tus dientes de marfil\n\n[chorus]\nBolero para un rey\nQue no sabe abrazar\nTe quiero de lejitos\nMuy de lejos, nada más\n\n[outro]\nMuy de lejos, nada más",
+      "layers": {
+        "song": {
+          "prompt": "A tender bolero sung to the king of the city, whose arms are too short to hug.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-mi-cuarto-da-a-la-bola": {
+      "title": "Mi Cuarto Da a la Bola",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 116,
+      "key": "B minor",
+      "seconds": 95,
+      "seed": 59000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, Latin trap pop, dembow rhythm, glossy synths, female vocal with a Puerto Rican Spanish accent, sassy and bright, Spanglish slang.",
+      "lyrics": "[verse]\nLlegué a Las Vegas con mi crew y mi maleta\nLa bola está prendida, rosa y violeta\nNo cap, esta noche todo el mundo es estrella\nLa bola me mira y yo la miro a ella\n\n[chorus]\nLa bola, la bola, brillando en la noche\nLa bola, la bola, me ilumina el coche\nLa bola, la bola, no puedo dormir\nMi cuarto da a la bola, ¿qué te puedo decir?\n\n[verse]\nTú con tu rizz, yo con mi outfit\nBailando en el Strip, it's giving, it's giving\nUn señor muy grande se paró a mirar\nSe vio en la pantalla y se puso a bailar\n\n[bridge]\nPa-ra-pa-pam, pa-ra-pa-pam\nLa bola, la bola, ¡pam!\n\n[chorus]\nLa bola, la bola, brillando en la noche\nLa bola, la bola, me ilumina el coche\nLa bola, la bola, no puedo dormir\nMi cuarto da a la bola, ¿qué te puedo decir?",
+      "layers": {
+        "song": {
+          "prompt": "A glossy Spanglish dance song about a Las Vegas hotel room that faces the giant glowing ball.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-jingle-1": {
+      "title": "La Cresta 104.7 jingle 1",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 100,
+      "key": "A minor",
+      "seconds": 10,
+      "seed": 60000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, short radio station jingle, sung station name, festive group vocals, brass stab, congas.",
+      "lyrics": "[chorus]\nLa Cresta\nCiento cuatro siete (¡wepa!)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station La Cresta 104.7.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-jingle-2": {
+      "title": "La Cresta 104.7 jingle 2",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 100,
+      "key": "A minor",
+      "seconds": 10,
+      "seed": 61000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, short radio station jingle, sung station name, reggaeton beat, female and male chant.",
+      "lyrics": "[chorus]\nDale, dale, con cresta\nLa Cresta, ciento cuatro siete",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station La Cresta 104.7.",
+          "seed": 0
+        }
+      }
+    },
+    "la-cresta-jingle-3": {
+      "title": "La Cresta 104.7 jingle 3",
+      "station": "la-cresta",
+      "model": "ace",
+      "bpm": 100,
+      "key": "A minor",
+      "seconds": 10,
+      "seed": 62000,
+      "candidates": 4,
+      "language": "es",
+      "base": "song",
+      "style": "Latin music, Miami, warm summer feeling, short radio station jingle, sung station name, bright female vocal, Spanish guitar flourish.",
+      "lyrics": "[chorus]\nMiami suena con cresta\nLa Cresta",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station La Cresta 104.7.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-heater-on-for-two": {
+      "title": "Heater On for Two",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 100,
+      "key": "A minor",
+      "seconds": 115,
+      "seed": 63000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, synthwave, retro 80s synths, gated reverb drums, pulsing bass arpeggio, smooth male vocal, synth solo.",
+      "lyrics": "[verse]\nNeon on the water and the engine running low\nOcean Drive at midnight, nowhere else to go\nYou said I'm cold-blooded, and maybe that is true\nBut I only warm up when I'm next to you\n\n[chorus]\nCold-blooded, cold-blooded\nDriving through the night\nCold-blooded, cold-blooded\nWarm me with your light\n\n[verse]\nPalm trees in the mirror and a shadow in the sky\nSomething with big wings is drifting by my side\nWindows down, the radio, the heater on for two\nI only warm up when I'm next to you\n\n[instrumental]\n\n[chorus]\nCold-blooded, cold-blooded\nDriving through the night\nCold-blooded, cold-blooded\nWarm me with your light\n\n[outro]\nOoh, cold-blooded",
+      "layers": {
+        "song": {
+          "prompt": "A dreamy synthwave drive along the ocean at midnight about a cold-blooded heart that only warms up beside you.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-friendly-little-fin": {
+      "title": "Friendly Little Fin",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 98,
+      "key": "D major",
+      "seconds": 115,
+      "seed": 64000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, yacht rock, smooth soft rock, Rhodes electric piano, clean guitar, silky saxophone, smooth male vocal with rich harmonies.",
+      "lyrics": "[verse]\nWhite linen on the deck and the sun is going down\nCaptain's hat and a cold drink, the finest boat in town\nEverybody's smiling as we're drifting out to sea\nBut something underneath us keeps on following me\n\n[chorus]\nSmooth sailing (ooh, smooth sailing)\nNothing's gonna bring us down\nSmooth sailing (ooh, smooth sailing)\nExcept the thing that's swimming round\n\n[verse]\nThe captain says relax now, it's a friendly little fin\nA fin about the size of the boat we're sitting in\nI hold you by the railing while the stars come out to play\nIf we're going under, darling, what a way\n\n[instrumental]\n\n[chorus]\nSmooth sailing (ooh, smooth sailing)\nNothing's gonna bring us down\nSmooth sailing (ooh, smooth sailing)\nExcept the thing that's swimming round",
+      "layers": {
+        "song": {
+          "prompt": "A silky yacht rock song about a perfect evening on a boat while a fin the size of the boat follows along.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-brightness-test": {
+      "title": "Brightness Test",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 108,
+      "key": "E minor",
+      "seconds": 100,
+      "seed": 65000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, dreamy synth-pop, shimmering synths, drum machine, airy female vocal with a soft English accent, wistful.",
+      "lyrics": "[verse]\nEvery night at midnight the whole room turns to day\nThe ball outside my window has something big to say\nI pull the curtains closer but the light comes pouring through\nI lie awake in color, thinking about you\n\n[chorus]\nBrightness test, brightness test\nNobody here gets any rest\nBrightness test, brightness test\nShine on me, you look your best\n\n[verse]\nPink, then blue, then emerald, then something I can't name\nEvery room faces the ball, and every night's the same\nYou call me from the lobby and you tell me to look out\nI'm already looking, that's what love's about\n\n[bridge]\nOoh, the wake-up call is free\nOoh, it's shining right on me\n\n[chorus]\nBrightness test, brightness test\nNobody here gets any rest\nBrightness test, brightness test\nShine on me, you look your best",
+      "layers": {
+        "song": {
+          "prompt": "A wistful synth-pop song about a hotel room lit up every midnight by the giant ball outside the window.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-herd-crossing": {
+      "title": "Herd Crossing",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 92,
+      "key": "F major",
+      "seconds": 105,
+      "seed": 66000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, synthwave ballad, lush pads, slow gated drums, male and female duet vocals, tender and nostalgic.",
+      "lyrics": "[verse]\nWe stopped on the overpass, the herd was crossing slow\nForty minutes waiting with the radio on low\nSomewhere around the thirtieth, I turned and looked at you\nAnd by the time the last one passed, I knew\n\n[chorus]\nHerd crossing, herd crossing\nTake your time tonight\nHerd crossing, herd crossing\nHold me in the brake lights\n\n[verse]\nThe big ones and the little ones, they never looked our way\nJust footsteps in the darkness, and the glass began to sway\nYour hand was on the gearstick and I wished that they would stay\n\n[chorus]\nHerd crossing, herd crossing\nTake your time tonight\nHerd crossing, herd crossing\nHold me in the brake lights\n\n[outro]\nTake your time",
+      "layers": {
+        "song": {
+          "prompt": "A tender synthwave duet about falling in love while waiting forty minutes on an overpass for a herd to cross.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-soft-shell": {
+      "title": "Soft Shell",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 88,
+      "key": "G major",
+      "seconds": 110,
+      "seed": 67000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, soft rock, yacht rock, warm acoustic and electric guitars, Rhodes piano, gentle male vocal, mellow harmonies, smooth guitar solo.",
+      "lyrics": "[verse]\nThey say I'm slow to open, say I never let them in\nCarry my house on my back like a second skin\nBut you sat beside me at the harbor in the sun\nAnd slowly, very slowly, I let you be the one\n\n[chorus]\nSoft shell, soft shell\nHard outside, but you know me well\nSoft shell, soft shell\nSlow and steady, I'm under your spell\n\n[verse]\nI've been around a hundred years, I've seen the harbor change\nThe boats got fast, the people loud, the city's getting strange\nBut you sit still beside me and you never rush a thing\nAnd when you hum, I think I'll sing\n\n[instrumental]\n\n[chorus]\nSoft shell, soft shell\nHard outside, but you know me well\nSoft shell, soft shell\nSlow and steady, I'm under your spell",
+      "layers": {
+        "song": {
+          "prompt": "A mellow soft rock song about someone slow to open up, hard on the outside and soft within, who has watched the harbor for a hundred years.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-ninety-one-degrees": {
+      "title": "Ninety-One Degrees",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 112,
+      "key": "F major",
+      "seconds": 95,
+      "seed": 68000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, city pop, funky slap bass, bright electric piano, glossy synth brass, groovy drums, female vocal with a soft Japanese accent singing in English, sunny and breezy.",
+      "lyrics": "[verse]\nSunday on the rooftop and the city's shining bright\nSunglasses on my nose and every window full of light\nI could lie here all the afternoon, I don't need anyone\nJust a towel and a radio and a little more sun\n\n[chorus]\nNinety-one degrees (ooh)\nPerfect, perfect, if you please\nNinety-one degrees (ooh)\nBa-ba-da, ba-ba-da, breeze\n\n[verse]\nSomething on the next roof is basking just like me\nLong and green and very still, as happy as can be\nWe never say hello, we only nod our heads\nWe'll stay till it gets cold and then we'll go to bed\n\n[bridge]\nBa-ba-da, ba-ba-da (ooh)\nBa-ba-da, ninety-one\n\n[chorus]\nNinety-one degrees (ooh)\nPerfect, perfect, if you please\nNinety-one degrees (ooh)\nBa-ba-da, ba-ba-da, breeze",
+      "layers": {
+        "song": {
+          "prompt": "A breezy city pop song about lying on a warm rooftop at the perfect temperature, nodding to a long green neighbor doing the same.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-midnight-causeway": {
+      "title": "Midnight Causeway",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 118,
+      "key": "C minor",
+      "seconds": 100,
+      "seed": 69000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, darkwave synthwave, driving bass arpeggios, punchy gated drums, cool male vocal, tense and stylish, synth solo.",
+      "lyrics": "[verse]\nOut on the causeway, water black as ink\nTwo lights in the mirror and they never blink\nFoot down on the pedal and the city in my eyes\nSix of them behind me, running at my side\n\n[chorus]\nMidnight causeway (ooh-ooh)\nLet the pack pass, let them pass\nMidnight causeway (ooh-ooh)\nNothing ever goes this fast\n\n[verse]\nI pulled up at the toll booth and I waited in the dark\nSix shadows crossing over, headed for the park\nOne looked back and nodded, then they disappeared\nI drove home slow with nothing left to fear\n\n[instrumental]\n\n[chorus]\nMidnight causeway (ooh-ooh)\nLet the pack pass, let them pass\nMidnight causeway (ooh-ooh)\nNothing ever goes this fast",
+      "layers": {
+        "song": {
+          "prompt": "A stylish dark synthwave chase across a causeway at midnight with six shadows running beside the car.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-velvet-elevator": {
+      "title": "Velvet Elevator",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 96,
+      "key": "Bb major",
+      "seconds": 110,
+      "seed": 70000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, sophisti-pop, smooth jazz-pop, fretless bass, soft saxophone, polished drums, male vocal with a refined English accent, elegant and wry.",
+      "lyrics": "[verse]\nWaiting in the lobby with my flowers and my tie\nThirty floors above me there's a light up in the sky\nThe lift is out of order, so I'm climbing every stair\nAnd the manager goes floating past me in a velvet chair\n\n[chorus]\nVelvet elevator, rising up so slow\nVelvet elevator, where did the stairs all go\nOoh, I'll see you at the top\nIf the staircase ever stops\n\n[verse]\nFloor eighteen, I'm breathing, floor nineteen, I'm through\nFloor twenty has a window and the window's facing you\nYou wave from the balcony, I wave from the landing\nLove is just a staircase, and I'm barely standing\n\n[bridge]\nDoo-doo-doo-doo, ooh\nManagement rides for free\n\n[chorus]\nVelvet elevator, rising up so slow\nVelvet elevator, where did the stairs all go\nOoh, I'll see you at the top\nIf the staircase ever stops",
+      "layers": {
+        "song": {
+          "prompt": "An elegant sophisti-pop song about climbing thirty floors to a date while the manager floats past in a velvet chair.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-jingle-1": {
+      "title": "The Bask 95.9 jingle 1",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 100,
+      "key": "D major",
+      "seconds": 10,
+      "seed": 71000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, short radio station jingle, sung station name, smooth vocal harmonies, warm synth swell.",
+      "lyrics": "[chorus]\nThe Bask\nNinety-five nine (ooh)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Bask 95.9.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-jingle-2": {
+      "title": "The Bask 95.9 jingle 2",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 100,
+      "key": "D major",
+      "seconds": 10,
+      "seed": 72000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, short radio station jingle, sung station name, silky male vocal, saxophone lick.",
+      "lyrics": "[chorus]\nWarm music for cold-blooded nights\nThe Bask",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Bask 95.9.",
+          "seed": 0
+        }
+      }
+    },
+    "the-bask-jingle-3": {
+      "title": "The Bask 95.9 jingle 3",
+      "station": "the-bask",
+      "model": "ace",
+      "bpm": 100,
+      "key": "D major",
+      "seconds": 10,
+      "seed": 73000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "smooth, warm, laid-back, night drive, short radio station jingle, sung station name, airy female harmonies, gated drum hit.",
+      "lyrics": "[chorus]\nNinety-five nine\nThe Bask (smooth)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Bask 95.9.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-my-trucks-on-a-roof": {
+      "title": "My Truck's on a Roof",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 112,
+      "key": "G major",
+      "seconds": 105,
+      "seed": 74000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, honky-tonk shuffle, upright bass, male vocal with a Texas drawl, wry and good-humored.",
+      "lyrics": "[verse]\nI woke up Sunday morning and my truck was gone\nTwo muddy tire tracks went halfway across the lawn\nThen they stopped, just stopped, like it up and flew\nNow it's sitting on the bank roof with a better view\n\n[chorus]\nMy truck's on a roof, and my heart's on the ground\nMy baby caught a big bird clear out of town\nHoo-dee, hoo-dee-hoo, ain't nothing I can do\nBut sing up at the rooftop, sing these rooftop blues\n\n[verse]\nI called the tow man, he came out with his trike\nHe looked up at the bank roof, said that's not what he likes\nThree horns will lift a pickup, but they don't climb no stairs\nSo I'm sitting on the porch now with my boots up on a chair\n\n[chorus]\nMy truck's on a roof, and my heart's on the ground\nMy baby caught a big bird clear out of town\nHoo-dee, hoo-dee-hoo, ain't nothing I can do\nBut sing up at the rooftop, sing these rooftop blues\n\n[outro]\nHoo-dee, hoo-dee-hoo",
+      "layers": {
+        "song": {
+          "prompt": "A wry honky-tonk shuffle about waking up to find your truck on the bank roof and your baby gone with a big bird.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-grandmas-chickens": {
+      "title": "Grandma's Chickens",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 140,
+      "key": "D major",
+      "seconds": 90,
+      "seed": 75000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, bluegrass, fast banjo picking, mandolin, upright bass, female vocal with an Appalachian accent, high lonesome harmonies, rollicking.",
+      "lyrics": "[verse]\nGrandma kept her chickens in a coop behind the barn\nFed them corn and kitchen scraps and never meant no harm\nBut one year they got bigger, and they got a little mean\nNow they're six feet tall, the meanest things you've ever seen\n\n[chorus]\nGrandma's chickens got awful tall\nGrandma's chickens jumped the wall\nHoo-dee-doo, hoo-dee-dah\nThey don't lay eggs, they lay down the law\n\n[verse]\nThey open up the screen door and they walk right down the hall\nThey hold a little meeting in the kitchen by the wall\nGrandma just keeps knitting in her rocking chair and hums\nAnd every one comes running when she shakes a can of crumbs\n\n[instrumental]\n\n[chorus]\nGrandma's chickens got awful tall\nGrandma's chickens jumped the wall\nHoo-dee-doo, hoo-dee-dah\nThey don't lay eggs, they lay down the law",
+      "layers": {
+        "song": {
+          "prompt": "A rollicking bluegrass tune about Grandma's chickens growing six feet tall and laying down the law.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-wait-for-them-all": {
+      "title": "Wait for Them All",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 104,
+      "key": "E major",
+      "seconds": 100,
+      "seed": 76000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, outlaw country, truck driving song, chugging rhythm guitar, deep male baritone with an Oklahoma accent, steady and road-worn.",
+      "lyrics": "[verse]\nEighteen wheels and a thermos of black\nFour hundred miles and I'm not looking back\nSomething in the headlights, big old feet\nStepping cross the highway, taking up the street\n\n[chorus]\nLong haul, long haul\nBig old feet and a long-necked crawl\nLong haul, long haul\nBrakes on, honey, wait for them all\n\n[verse]\nRadio's playing that old Gizzard song\nCB's crackling and the night is long\nMama's back in Tulsa with a pie on the sill\nI'll be home by Friday if the herd stands still\n\n[chorus]\nLong haul, long haul\nBig old feet and a long-necked crawl\nLong haul, long haul\nBrakes on, honey, wait for them all\n\n[outro]\nWait for them all",
+      "layers": {
+        "song": {
+          "prompt": "A road-worn truck-driving country song about stopping the rig at night so a herd with big old feet can cross.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-mind-the-big-one": {
+      "title": "Mind the Big One by the Gate",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 76,
+      "key": "A major",
+      "seconds": 110,
+      "seed": 77000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, country ballad, acoustic guitar, soft piano, female vocal with a gentle Texas twang, tender and warm.",
+      "lyrics": "[verse]\nI'll keep the porch light burning, I'll keep the coffee hot\nI'll keep your side of the bed and everything I've got\nThey say the road gets lonely, say the nights get long\nBut you'll see the porch light shining and you'll hear this song\n\n[chorus]\nCome on home, come on home\nFollow that light, you're not alone\nMind the big one by the gate\nHe's real gentle, he can wait\n\n[verse]\nI fed him every morning and he follows me around\nHe's taller than the barn now and he shakes the whole wide ground\nBut when you come up the driveway he will lift you to the door\n'Cause that's what family's for\n\n[chorus]\nCome on home, come on home\nFollow that light, you're not alone\nMind the big one by the gate\nHe's real gentle, he can wait\n\n[outro]\nHe can wait",
+      "layers": {
+        "song": {
+          "prompt": "A tender country ballad calling someone home past a very large, very gentle animal by the gate.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-dodo-rodeo": {
+      "title": "Dodo Rodeo",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 132,
+      "key": "C major",
+      "seconds": 90,
+      "seed": 78000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, western swing, hot fiddle, steel guitar, walking bass, swing drums, male vocal with a cheerful Texas drawl, crowd yips.",
+      "lyrics": "[verse]\nCome on down to the county fair\nDodos running everywhere\nLittle saddles, little reins\nGrown men holding on in vain\n\n[chorus]\nDodo rodeo, yip-yip-yahoo\nRound and round and they don't know who's who\nDodo rodeo, yip-yip-yee\nLast place is a place, and it's good enough for me\n\n[verse]\nMy bird is named Biscuit and she's slower than a tree\nShe stopped to eat a pebble and she stopped to look at me\nMain character energy, she's running her own race\nAnd every single Sunday, Biscuit takes last place\n\n[instrumental]\n\n[chorus]\nDodo rodeo, yip-yip-yahoo\nRound and round and they don't know who's who\nDodo rodeo, yip-yip-yee\nLast place is a place, and it's good enough for me",
+      "layers": {
+        "song": {
+          "prompt": "A hot western swing romp about a county fair dodo race and a bird named Biscuit who always comes last.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-sweet-tea-and-thunder": {
+      "title": "Sweet Tea and Thunder",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 100,
+      "key": "D major",
+      "seconds": 105,
+      "seed": 79000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, country pop, bright acoustic guitar, banjo accents, punchy drums, female vocal with an Australian accent, sunny and catchy.",
+      "lyrics": "[verse]\nSunday on the porch with a glass of sweet tea\nClouds rolling over and the wind in the trees\nThunder in the distance but the sky's still blue\nBoom, boom, boom, and it's coming through\n\n[chorus]\nSweet tea and thunder\nShaking the porch and the floor\nSweet tea and thunder\nThat ain't the weather no more\nBoom, boom, boom\n\n[verse]\nThe ice in my glass is doing a little dance\nThe dog's under the table, he's not taking a chance\nA head as long as a pickup leans over the fence\nEats all of Mama's roses and leaves without a cent\n\n[chorus]\nSweet tea and thunder\nShaking the porch and the floor\nSweet tea and thunder\nThat ain't the weather no more\nBoom, boom, boom",
+      "layers": {
+        "song": {
+          "prompt": "A sunny country pop song about thunder on a clear Sunday that turns out to be footsteps.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-dont-dance-near-the-water": {
+      "title": "Don't Dance Near the Water",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 120,
+      "key": "G major",
+      "seconds": 95,
+      "seed": 80000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, Cajun country two-step, button accordion, triangle, male vocal with a Louisiana Cajun accent, warm and lively.",
+      "lyrics": "[verse]\nSaturday night on the bayou, fiddles playing loud\nLanterns in the cypress and a happy little crowd\nEverybody's two-stepping right up to the edge\nSomething in the water's got its chin up on the ledge\n\n[chorus]\nDon't dance near the water, cher\nDon't dance near the water\nAy-yee, two-step on the dry ground\nDon't dance near the water\n\n[verse]\nTante Marie made gumbo and the pot is going round\nA big old pair of eyes is floating up without a sound\nUncle Joe throws a sausage just to keep him in a smile\nNow he comes to every party and he stays a little while\n\n[instrumental]\n\n[chorus]\nDon't dance near the water, cher\nDon't dance near the water\nAy-yee, two-step on the dry ground\nDon't dance near the water",
+      "layers": {
+        "song": {
+          "prompt": "A lively Cajun two-step about a bayou dance where a pair of big eyes floats up at the edge of the floor.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-anybody-who-can-whistle": {
+      "title": "Anybody Who Can Whistle",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 84,
+      "key": "E minor",
+      "seconds": 115,
+      "seed": 81000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, outlaw country ballad, dusty acoustic guitar, harmonica, lonesome whistling, gravelly male vocal with a West Texas drawl, bittersweet.",
+      "lyrics": "[verse]\nI raised her from a little one, I fed her by the hand\nShe'd carry me to Amarillo, she'd carry half the land\nBut one night at the honky-tonk a stranger came along\nHe whistled just one little note, and Lord, my girl was gone\n\n[chorus]\nShe'll follow anybody who can whistle\nAnybody with a tune\nShe'll follow anybody who can whistle\nDown the road beneath the moon\n\n[verse]\nI saw her down in Lubbock pulling cars out of a ditch\nShe's working for the tow man, three horns and not a hitch\nI whistled her our old song and she turned her head my way\nThen a fella whistled louder and she walked off down the highway\n\n[chorus]\nShe'll follow anybody who can whistle\nAnybody with a tune\nShe'll follow anybody who can whistle\nDown the road beneath the moon\n\n[outro]\nAnybody with a tune",
+      "layers": {
+        "song": {
+          "prompt": "A bittersweet outlaw ballad about a big girl he raised by hand who will follow anybody who can whistle.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-jingle-1": {
+      "title": "The Gizzard 99.5 jingle 1",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 120,
+      "key": "G major",
+      "seconds": 10,
+      "seed": 82000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, short radio station jingle, sung station name, twangy male and female harmonies, pedal steel lick.",
+      "lyrics": "[chorus]\nThe Gizzard\nNinety-nine five (yee-haw)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Gizzard 99.5.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-jingle-2": {
+      "title": "The Gizzard 99.5 jingle 2",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 120,
+      "key": "G major",
+      "seconds": 10,
+      "seed": 83000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, short radio station jingle, sung station name, male vocal with a Texas drawl, fiddle run.",
+      "lyrics": "[chorus]\nCountry with grit in it\nThe Gizzard",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Gizzard 99.5.",
+          "seed": 0
+        }
+      }
+    },
+    "the-gizzard-jingle-3": {
+      "title": "The Gizzard 99.5 jingle 3",
+      "station": "the-gizzard",
+      "model": "ace",
+      "bpm": 120,
+      "key": "G major",
+      "seconds": 10,
+      "seed": 84000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "country, warm, storytelling, short radio station jingle, sung station name, honky-tonk piano, group vocals.",
+      "lyrics": "[chorus]\nNinety-nine point five\nThe Gizzard, all right",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station The Gizzard 99.5.",
+          "seed": 0
+        }
+      }
+    },
+    "squawkback-jingle-1": {
+      "title": "Squawkback AM 1240 jingle 1",
+      "station": "squawkback",
+      "model": "ace",
+      "bpm": 112,
+      "key": "C major",
+      "seconds": 10,
+      "seed": 85000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "vintage AM talk radio jingle, a cappella vocal harmony group, brassy and bright, short radio station jingle, sung station name, mixed voices, ending on a bright chord.",
+      "lyrics": "[chorus]\nSquawkback\nTwelve-forty AM",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Squawkback AM 1240.",
+          "seed": 0
+        }
+      }
+    },
+    "squawkback-jingle-2": {
+      "title": "Squawkback AM 1240 jingle 2",
+      "station": "squawkback",
+      "model": "ace",
+      "bpm": 112,
+      "key": "C major",
+      "seconds": 10,
+      "seed": 86000,
+      "candidates": 4,
+      "language": "en",
+      "base": "song",
+      "style": "vintage AM talk radio jingle, a cappella vocal harmony group, brassy and bright, short radio station jingle, sung station name, mixed voices, a little out of breath, ending on a chord.",
+      "lyrics": "[chorus]\nEvery caller is heard\nSquawkback (some are understood)",
+      "layers": {
+        "song": {
+          "prompt": "A ten-second sung jingle for the radio station Squawkback AM 1240.",
+          "seed": 0
+        }
+      }
+    }
+  }
+}
