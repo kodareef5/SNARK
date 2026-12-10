@@ -11,4 +11,3 @@ Sounds the game wants and does not have, or wants replaced. How they are made is
 
 | Sound | For | Length, loop | Nearest that exists | Asked |
 | --- | --- | --- | --- | --- |
-| `core:great_white_shark/sound/surge` | Water rushes past the rider as the shark accelerates toward the surface | 2 to 4 s, loop | `core:body/sound/swim/stroke` | 2026-12-05, shark breach |
