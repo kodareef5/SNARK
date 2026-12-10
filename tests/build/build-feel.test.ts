@@ -753,7 +753,7 @@ test("a built piece is picked with the form it was built in, by the middle butto
   run(300);
   const door = h.host.build.last;
   expect(h.host.build.placed).toBe(4);
-  // With the foundation in hand, the middle button on the doorframe builds the wall as a doorframe, and empties the hand.
+  // With the foundation in hand, the middle button on the doorframe builds the wall as a doorframe and empties the hand.
   app.key("Digit1", true);
   stand(ox, oz + 2.2);
   aim(ox - 1.2, top + 1.5, oz + 5.4);

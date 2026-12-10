@@ -60,7 +60,7 @@ test("the first key and touch choose the right panels while their code loads", a
     run();
     const survivor = ui.screen<panels.CharacterScreen>("character");
     expect(survivor.tab).toBe(TAB_MAKE);
-    // Loaded, the page is the Hand crafting grid with its search. A screen this short has no level line in the grid's head.
+    // Loaded, the page is the Hand crafting grid with its search. On a screen this short its head has no level line.
     expect([ui.frame.panelPage?.id, ui.frame.find(KEY_CHAR_SEARCH)?.label]).toEqual(["hand-crafting", "Find a recipe"]);
     expect(ui.opened("inventory")).toBe(false);
     survivor.selectTab(TAB_STATS);

@@ -25,7 +25,7 @@ test("a namesake in other capitals cannot use up a survivor's say, get her muted
   h.run(600);
   sessions.nameTaken = taken;
   expect([fake.state, ada.state, bob.state]).toEqual(["active", "active", "active"]);
-  // Under the rule a third in other capitals is refused, and so is no survivor.
+  // Under the rule a third in other capitals is refused, and no survivor is made for her.
   const late = h.join("aDa");
   h.run(300);
   expect([late.state, late.closeReason, h.host.survivorRecord("aDa")]).toEqual(["closed", REJECT_NAME, undefined]);
