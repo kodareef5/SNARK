@@ -1,0 +1,19 @@
+{
+  "sounds": {
+    "hum": {
+      "range": 200, "level": -12, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/hum/moss-pt-65200-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "crack": {
+      "range": 200, "level": -4, "vary": 0.2,
+      "takes": [
+        {"file": "takes/crack/moss-pt-65300-07805.wav", "from": "moss", "start": 0.05, "end": 5.003},
+        {"file": "takes/crack/moss-pt-65302-06110.wav", "from": "moss", "start": 0.05, "end": 2.795},
+        {"file": "takes/crack/moss-pt-65321-00250.wav", "from": "moss", "start": 0.05, "end": 2.205},
+        {"file": "takes/crack/moss-pt-65304-08520.wav", "from": "moss", "start": 0.05, "end": 4.98}
+      ]
+    }
+  }
+}

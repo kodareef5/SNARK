@@ -40,7 +40,11 @@ test("unused vehicle and survivor sounds stay out; voice and on-air banks ship w
   const onair = ids.filter((id) => id.startsWith("core:onair/"));
   expect(onair.length).toBeGreaterThan(300);
   expect([...heard].filter((id) => id.startsWith("core:onair/")).sort()).toEqual(onair.sort());
-  expect([...heard].filter((id) => !id.startsWith("core:voices/") && !id.startsWith("core:onair/")).length).toBeLessThan(ids.length / 4);
+  // The loose file keeps what nothing asks: every sound of a creature with no definition.
+  const defined = new Set(reg.defs.flatMap((d) => (d ? [d.id] : [])));
+  const loose = sheets.filter((s) => s.dir.includes(`${sep}creatures${sep}`) && !defined.has(s.owner));
+  expect(loose.map((s) => s.owner)).toContain("core:allosaur");
+  for (const s of loose) expect([...heard].filter((id) => id.startsWith(`${s.owner}/`))).toEqual([]);
 });
 
 test("a skateboard's tricks ship, and no other vehicle is asked them", () => {

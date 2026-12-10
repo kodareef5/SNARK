@@ -1,0 +1,2254 @@
+{
+  "takes": {
+    "takes/startled/moss-pt-10810-06615.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10810",
+      "prompt": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10810,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10810.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "7c8dac4bb9dc771cf70f4aeda824c8faeccc4f75533301d725d2fc2eb00e6957",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "cf854972ec39d8ecdfac554ef6fcc25bb6227949a70e85a146e8b1d30fb090e4",
+      "cut": {
+        "source_file": "moss-pt-10810.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          315120,
+          348720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10812-02660.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10810",
+      "prompt": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10812,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10812.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "546e8a02738f60d3769120e028fdf4a593e6b577945b33f3970677974e9afc0c",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "fecfdb748e7d5c0ea9f86370c036a69b32c66e95e31141a0be5fbcc82e19cd53",
+      "cut": {
+        "source_file": "moss-pt-10812.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          125280,
+          186240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10823-06475.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10820",
+      "prompt": "A hard-shelled sea creature clamps its shell shut in alarm: a hollow click and a quick scratch of claws, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10823,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10823.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A hard-shelled sea creature clamps its shell shut in alarm: a hollow click and a quick scratch of claws, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "3fa6ddc7d017462e9725573e113445cc5908d942a5282b8989fed7056f3d95d4",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "616f0bde9797f8c0a197115fb2f9ba5d3797aab21152861a25480ba1c0e44416",
+      "cut": {
+        "source_file": "moss-pt-10823.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          308400,
+          325680
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10811-03585.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10810",
+      "prompt": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10811,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10811.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab the size of a car tyre jerks back: a dry rattling chitter of hard legs on stone, four separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ca005d3b2c47a6bed6cab1d4dbe504ae727dc211a7977a9df336eff934eb25af",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "5c3b244b7e56b6d0d5f3330e348f0a3a674271adff1be3fdae4745284b2c2f46",
+      "cut": {
+        "source_file": "moss-pt-10811.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          169680,
+          208800
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10832-04840.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10830",
+      "prompt": "A big hard crab shell is struck with a club: a sharp chitin crack with a wet squelch, four separate blows with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10832,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10832.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big hard crab shell is struck with a club: a sharp chitin crack with a wet squelch, four separate blows with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b0e8a0209682a101eadb81e00141a2479fd48966ce4b824f5259bb9af1adda87",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9c18fbcf0b0483f0d902d7719dde704ddfdbffee83145a6a943ca9569fcd3faf",
+      "cut": {
+        "source_file": "moss-pt-10832.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          229920,
+          244560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10831-04855.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10830",
+      "prompt": "A big hard crab shell is struck with a club: a sharp chitin crack with a wet squelch, four separate blows with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10831,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10831.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big hard crab shell is struck with a club: a sharp chitin crack with a wet squelch, four separate blows with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1c5ccf97aa67a41c292a73cfcc617a9de7b156f32a192f7034e5578764b99e4a",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "020a233b21de32b55ed4a0ea47ff25de47f481c8515fdcd248e6cb6ad03684e1",
+      "cut": {
+        "source_file": "moss-pt-10831.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          230640,
+          248880
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10843-05760.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10840",
+      "prompt": "A large lobster shell cracks under a blow: a hard crunchy snap, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10843,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10843.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster shell cracks under a blow: a hard crunchy snap, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5fbec67692e7506513b72ed6f122f11c01138d1f9b3ecb4ff10c50a83a82e491",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4e0bb755f3c03315ab0b7bb789771859f9bc9f2a9531a0b88d2755b495963b5e",
+      "cut": {
+        "source_file": "moss-pt-10843.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          274080,
+          323520
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10840-05455.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10840",
+      "prompt": "A large lobster shell cracks under a blow: a hard crunchy snap, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10840,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10840.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster shell cracks under a blow: a hard crunchy snap, five separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "505a66daa064c380bdb5297f6465daa299009d69c26fcc2c823441c5caf1036a",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "cf717573f6fdb9df7f6fcd0a127ec2e32e673c312b33a6e00f44589222e63038",
+      "cut": {
+        "source_file": "moss-pt-10840.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          259440,
+          286464
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10861-04480.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10860",
+      "prompt": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10861,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10861.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "bd34ea55db8b8b955ac86473ce11cbb876f42d4ced9e6e35d066472349c841b7",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8b092a579a9f37bd25c192b252277d9aacdbef96b9d8dcd6205d59d3d710be09",
+      "cut": {
+        "source_file": "moss-pt-10861.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          212640,
+          309264
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10862-01435.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10860",
+      "prompt": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10862,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10862.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "35c5f7cb4f6df3115a61928c0900a17805aa2cd142eae5bf4e8f6946a27dfbe0",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d20c0c5f907acb2fb1497c37205bb7f8e8cdbf4d75b8d294b3cc0fcbc3457ccb",
+      "cut": {
+        "source_file": "moss-pt-10862.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          66480,
+          85440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10863-05775.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10860",
+      "prompt": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10863,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10863.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "6b81cdf816aecabef365a084d1f0ffe4df0d86b9b8e32cba47d000a71aadbcf6",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "765fcae04c7eae88f1c85b9722328bb369034b0888767efc1e4b599eb192819d",
+      "cut": {
+        "source_file": "moss-pt-10863.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          274800,
+          325536
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10860-02050.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10860",
+      "prompt": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10860,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10860.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large lobster is crushed: a hollow shell crunch and a soft wet squelch, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ad789f2416f86792b96191a5cbdaf2c7a6268764ef473e1a8f9ddf6a49e5954a",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "61e950bd6568b418f7a4974b63c128a5bc0b515a38e7b2943d1194aeb1dffbe8",
+      "cut": {
+        "source_file": "moss-pt-10860.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          95999,
+          126480
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10870-06865.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10870",
+      "prompt": "A heavy hard-shelled crab the size of a car tyre is dropped on the ground: a hollow shell clack and a dull thud, four separate drops with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10870,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10870.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy hard-shelled crab the size of a car tyre is dropped on the ground: a hollow shell clack and a dull thud, four separate drops with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e2eb1604a91182223e5fa889fce806095d65b86b9988d23c9215738eaca3dd86",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "6fe18fb2cdf94945d085612fadd087ec638011843197b45249ceb9d41cabaef9",
+      "cut": {
+        "source_file": "moss-pt-10870.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          327120,
+          345120
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10871-00060.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10870",
+      "prompt": "A heavy hard-shelled crab the size of a car tyre is dropped on the ground: a hollow shell clack and a dull thud, four separate drops with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10871,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10871.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy hard-shelled crab the size of a car tyre is dropped on the ground: a hollow shell clack and a dull thud, four separate drops with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0044a38cd24a27bac12c2481b22706d1ef40e222e9e3896cef3bf4a44c7fa7e9",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1f536017586a0b7b1e1d2d529954fc7edc81f5511474f3a78d84d16c3e135584",
+      "cut": {
+        "source_file": "moss-pt-10871.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          479,
+          30000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10882-03030.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10880",
+      "prompt": "A large horseshoe crab lands on wet sand: a flat hollow knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10882,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10882.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab lands on wet sand: a flat hollow knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d82bdddcf3fc67321e4c82967701a99ce8bac84fd32621a5f18c086c04634848",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ab3beff2d854d044d887569881b5d95eb555a32d9fb80d8c1cd0678a656b6bef",
+      "cut": {
+        "source_file": "moss-pt-10882.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          143040,
+          157920
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10880-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10880",
+      "prompt": "A large horseshoe crab lands on wet sand: a flat hollow knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10880,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10880.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab lands on wet sand: a flat hollow knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 42.4,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1af21048e3f4c04d6b5e17deecbc75691649ea3c82f49df645230a80621bfa9b",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "22817bfa0d11ee83d4a1346cc942c4852e14ed9ea54a814ed7002fc5c0a1211e",
+      "cut": {
+        "source_file": "moss-pt-10880.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          59040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10890-05605.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10890",
+      "prompt": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10890,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10890.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d206ba5da3b0ea4a88db92c77861306c0e0fde83185d835e72e5ed9da40530d7",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1150f4796cf98c061c7456fe1d5c6a7d6fa1b9fff72e3820860ecf12e530ca9f",
+      "cut": {
+        "source_file": "moss-pt-10890.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          266640,
+          325200
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10891-03055.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10890",
+      "prompt": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10891,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10891.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "770176fa84fd11cf6fe52d60145ca2bec9f3ba9e202c722cef7c7c3ace1f4d6b",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ac2b00a921ccfc888ff7a9e35dd36bb42543e44f8adc79ca0f85aaeddfe69d78",
+      "cut": {
+        "source_file": "moss-pt-10891.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          144240,
+          201360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10901-00300.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10900",
+      "prompt": "A large horseshoe crab weakens: slower and slower clicks of its shell and legs, fading out, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10901,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10901.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab weakens: slower and slower clicks of its shell and legs, fading out, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "2f316950582e99228af6fb39b6477a3d3ebaaf6e1d2f6dde271eb1faac93937c",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0c2169aba5a9a23d1695e7694754c48744c92daf131ea76034345789e1549c46",
+      "cut": {
+        "source_file": "moss-pt-10901.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          12000,
+          55920
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10892-05595.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10890",
+      "prompt": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10892,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10892.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab goes still: a slow dry rattle of many hard legs that slows down and stops, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a7b3861d7684a8ffef0078c46490f38a08e4cfb88246cab3d03233825191ba12",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9279d5dac36dd0c6416affd3371bffdb673892ef3ccdd90ec6a392f8defa0be5",
+      "cut": {
+        "source_file": "moss-pt-10892.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          266160,
+          311040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10923-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10920",
+      "prompt": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10923,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10923.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "7cede531ba8591c6f3c25c705806522c449b4159e6461fcf409bf40038af25f6",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ef0ef6f7d980b82e685276c9e69cee5590b3e12ea46a7aab0f222c4bbd28ce7c",
+      "cut": {
+        "source_file": "moss-pt-10923.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          21120
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10910-03100.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10910",
+      "prompt": "A big armoured crab twitches awake: a sudden quick rattle of many hard legs and a shell click, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10910,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10910.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab twitches awake: a sudden quick rattle of many hard legs and a shell click, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "aa40b97307cf56615da7a49301449907d37b4f4ed970727264dee6912084e4ac",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "6c115dd412a927cc96c0f9ba317043c9053cfb99638e1cbddf998456950cb811",
+      "cut": {
+        "source_file": "moss-pt-10910.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          146400,
+          175680
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10920-04060.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10920",
+      "prompt": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10920,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10920.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b3389981c1dbc66a7a458c8c6c54ef337666de7111f2b12f87f21cfae20341c9",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1dedb094e6365bb0828ed751c07d2143c7e047b274bb5e4709dc065f174f1a0c",
+      "cut": {
+        "source_file": "moss-pt-10920.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          192480,
+          224640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10922-00635.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10920",
+      "prompt": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10922,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10922.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab flips upright: a scratchy scramble of legs on sand and a knock of its shell, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "37fc0047deb463e0dd6bd09bb4385c9965c78db0d33fe91c9cae6a25d102de1a",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "bd912a47fe303fa99a22515aed86f9817f417baff7dec810656e54503cc95d40",
+      "cut": {
+        "source_file": "moss-pt-10922.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          28080,
+          51600
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10940-01970.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10940",
+      "prompt": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10940,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10940.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "58e78bce8254e2a9e8c65d4a2a6a68efbb07de813b3d2d20c324f24e824ccb52",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d5d463f6d4d2b60cb1815357300b970a47993d6d35d209371ba3ae40ff280264",
+      "cut": {
+        "source_file": "moss-pt-10940.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          92160,
+          132720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10932-02275.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10930",
+      "prompt": "A large horseshoe crab scurries away fast: a clattering patter of many hard little legs over sand and pebbles, four separate short bursts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10932,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10932.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab scurries away fast: a clattering patter of many hard little legs over sand and pebbles, four separate short bursts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1b2fb27f872907bc166f4c3ec9ee8cf5ee30e1e03234939d173b409dac618d66",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c4097f123832f3f2164fd375a9f7cb1e6b97163634a28858388b778a9bb516b2",
+      "cut": {
+        "source_file": "moss-pt-10932.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          106800,
+          179040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10941-00035.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10940",
+      "prompt": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10941,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10941.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0c491165de293ed143e12dac9c260b0943f9ded3ea440f8cc09802243f8efb48",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "54b2972fc472f4b9de93ba12e29e0b31a46e94b4fabd46edae67a0e7b5923efe",
+      "cut": {
+        "source_file": "moss-pt-10941.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          30480
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10943-06155.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10940",
+      "prompt": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10943,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10943.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "88a2a8ebaa79305c4c66bcd0da271e56977135be265ddf8c759b59243a8771c5",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "834dfebf1f0a611546d8826b8f2e9952a6e5bf299bc09567a4a3217e0e409181",
+      "cut": {
+        "source_file": "moss-pt-10943.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          293040,
+          380640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10930-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10930",
+      "prompt": "A large horseshoe crab scurries away fast: a clattering patter of many hard little legs over sand and pebbles, four separate short bursts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10930,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10930.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large horseshoe crab scurries away fast: a clattering patter of many hard little legs over sand and pebbles, four separate short bursts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "65f3bde2b4446fba9168a919f050b6c9f2b586af1dc804ece3b9ea1c513597be",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "46122f31dd7f904dceba28e4d8ee423b616664e508eaff6f6f834f8b253564ee",
+      "cut": {
+        "source_file": "moss-pt-10930.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          114720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10942-00525.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10940",
+      "prompt": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves.",
+      "negative_prompt": "",
+      "seed": 10942,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10942.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big armoured crab scuttles across rock: a quick dry skittering of claws, five separate bursts with pauses between them. Close-miked, dry, no music, no human voices, no wind, no waves. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5d5063493eadf2135e0b8abbaa8f281e7d4b050757b386e8e4fdf1dc74f2b9ce",
+      "worker": {
+        "takes": 28,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 899.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 16.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a736bf61e6c6c37a2df0104c358a3c0d3a3865d3bd2c5389b4803539937dd495",
+      "cut": {
+        "source_file": "moss-pt-10942.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          22800,
+          64801
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}
