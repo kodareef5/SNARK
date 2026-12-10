@@ -13,7 +13,7 @@
   },
   "cues": {
     "struck": { "sounds": ["hurt"], "effects": [{ "effect": "scute_flakes", "from": "hit" }] },
-    "down": { "sounds": ["hurt", { "sound": "step", "at": "down" }], "effects": [{ "effect": "dust_ring", "from": "ground", "at": "down", "count": [14, 18], "on": ["grass", "sand", "stone", "built"] }] },
+    "down": { "sounds": ["torpor_in", { "sound": "step", "at": "down" }], "effects": [{ "effect": "dust_ring", "from": "ground", "at": "down", "count": [14, 18], "on": ["grass", "sand", "stone", "built"] }] },
     "death": { "sounds": ["death", { "sound": "step", "at": "down" }], "effects": [{ "effect": "dust_ring", "from": "ground", "at": "down", "count": [14, 18], "on": ["grass", "sand", "stone", "built"] }] },
     "up": { "effects": [{ "effect": "scuff", "from": "ground", "at": "down", "count": [3, 5], "on": ["grass", "sand", "stone", "built"] }] },
     "land": { "sounds": ["step"], "effects": [{ "effect": "dust_ring", "from": "ground", "count": [10, 14], "on": ["grass", "sand", "stone", "built"] }, { "effect": "splash_drops", "from": "body", "count": [10, 14], "on": ["water"] }] },

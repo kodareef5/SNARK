@@ -1,0 +1,50 @@
+{
+  "sounds": {
+    "engine/idle": {
+      "range": 150, "level": -16, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/engine/idle/moss-pt-72020-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/engine/idle/moss-pt-72021-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "engine/low": {
+      "range": 300, "level": -14, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/engine/low/moss-pt-72121-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/engine/low/moss-pt-72120-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "engine/mid": {
+      "range": 400, "level": -12, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/engine/mid/moss-pt-72220-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/engine/mid/moss-pt-72203-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "engine/high": {
+      "range": 500, "level": -10, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/engine/high/moss-pt-72322-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/engine/high/moss-pt-72320-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "engine/start": {
+      "range": 150, "level": -14, "vary": 0.0,
+      "takes": [
+        {"file": "takes/engine/start/moss-pt-72422-00200.wav", "from": "moss", "start": 0.05, "end": 8.75}
+      ]
+    },
+    "engine/stop": {
+      "range": 150, "level": -14, "vary": 0.0,
+      "takes": [
+        {"file": "takes/engine/stop/moss-pt-72502-00200.wav", "from": "moss", "start": 0.05, "end": 8.75}
+      ]
+    },
+    "flyby": {
+      "range": 600, "level": -10, "vary": 0.0,
+      "takes": [
+        {"file": "takes/flyby/moss-pt-72602-00200.wav", "from": "moss", "start": 0.05, "end": 8.75}
+      ]
+    }
+  }
+}

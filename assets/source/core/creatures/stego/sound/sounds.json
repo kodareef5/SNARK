@@ -84,6 +84,24 @@
         {"file": "takes/growl/moss-pt-6630-05900.wav", "from": "moss", "start": 0.05, "end": 1.855},
         {"file": "takes/growl/moss-pt-6630-01690.wav", "from": "moss", "start": 0.05, "end": 2.335}
       ]
+    },
+    "torpor_in": {
+      "range": 90, "level": -20, "vary": 0.5,
+      "takes": [
+        {"file": "takes/torpor_in/moss-pt-9802-00035.wav", "from": "moss", "start": 0.035, "end": 2.59},
+        {"file": "takes/torpor_in/moss-pt-9803-03240.wav", "from": "moss", "start": 0.05, "end": 1.595},
+        {"file": "takes/torpor_in/moss-pt-9801-00230.wav", "from": "moss", "start": 0.05, "end": 1.275},
+        {"file": "takes/torpor_in/moss-pt-9800-02225.wav", "from": "moss", "start": 0.05, "end": 1.595}
+      ]
+    },
+    "torpor_out": {
+      "range": 90, "level": -20, "vary": 0.5,
+      "takes": [
+        {"file": "takes/torpor_out/moss-pt-9821-00255.wav", "from": "moss", "start": 0.05, "end": 2.845},
+        {"file": "takes/torpor_out/moss-pt-9833-03980.wav", "from": "moss", "start": 0.05, "end": 1.49},
+        {"file": "takes/torpor_out/moss-pt-9830-04940.wav", "from": "moss", "start": 0.05, "end": 1.25},
+        {"file": "takes/torpor_out/moss-pt-9823-02700.wav", "from": "moss", "start": 0.05, "end": 0.955}
+      ]
     }
   }
 }
