@@ -1,0 +1,79 @@
+{
+  "takes": {
+    "takes/hum/moss-pt-28001-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hum",
+      "prompt_id": "v1-28000",
+      "prompt": "A vast wall of electric lamps and their power supplies hums: a low steady mains hum with a faint electrical buzz over it and soft fan air beneath, constant and unchanging. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 28001,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-28001.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A vast wall of electric lamps and their power supplies hums: a low steady mains hum with a faint electrical buzz over it and soft fan air beneath, constant and unchanging. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "321b7d1073f3fdbd9e990434a910f1b2046e37ebd33600a8bdbfc9d543d3839c",
+      "worker": {
+        "takes": 12,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 389.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "6ef017ae507b9302374d422222bcfe4ca595c9c9bcee839e3a1d8bf2bf41aa1e",
+      "cut": {
+        "source_file": "moss-pt-28001.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 36000
+      }
+    }
+  }
+}

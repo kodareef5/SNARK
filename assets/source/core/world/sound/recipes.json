@@ -1424,6 +1424,156 @@
         "stored_as": "mono PCM_24",
         "margin_seconds": 0.05
       }
+    },
+    "takes/suit/air/moss-pt-61602-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "suit/air",
+      "prompt_id": "w1-61600",
+      "prompt": "Wind rushing past a closed helmet in fast steady flight: a smooth broad roar of air over a hard shell, constant speed, no gusts, no change, no pauses. Close-miked, dry, no music, no voices.",
+      "negative_prompt": "",
+      "seed": 61602,
+      "seconds": 24,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-61602.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Wind rushing past a closed helmet in fast steady flight: a smooth broad roar of air over a hard shell, constant speed, no gusts, no change, no pauses. Close-miked, dry, no music, no voices. duration: 24.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "21cdd3241fa55b05a58194ec7ff7a3770b60ee2a88989fa832463bddfb72205e",
+      "worker": {
+        "takes": 20,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 646.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 12.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0fd0764f2efd64dbef5d366182298d98f2b5a7c0a30c1b888edb804b79885a88",
+      "cut": {
+        "source_file": "moss-pt-61602.wav",
+        "source_frames": 1152000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/glider/air/moss-pt-61701-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "glider/air",
+      "prompt_id": "w1-61700",
+      "prompt": "Steady wind blowing through a wing of dry palm fronds overhead: a continuous soft papery rustle and flutter over a gentle rush of air, constant, no gusts, no pauses. Close-miked, dry, no music, no voices.",
+      "negative_prompt": "",
+      "seed": 61701,
+      "seconds": 24,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-61701.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Steady wind blowing through a wing of dry palm fronds overhead: a continuous soft papery rustle and flutter over a gentle rush of air, constant, no gusts, no pauses. Close-miked, dry, no music, no voices. duration: 24.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "91c4af00f83a92004247d8a9577db95bfb7a390dc72a51115d6516ef5087b9b2",
+      "worker": {
+        "takes": 20,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 646.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 12.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "67734729ef2cdbe01192cb684576f44377efc71a966ee58497003e22b8ef3ebe",
+      "cut": {
+        "source_file": "moss-pt-61701.wav",
+        "source_frames": 1152000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
     }
   }
 }
