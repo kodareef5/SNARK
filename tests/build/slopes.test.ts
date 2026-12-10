@@ -345,7 +345,8 @@ test("a body dropped into a notch between two faces too steep to stand on is hel
     // Jump-capable bodies come back no faster than they took off; grounded species stay put without spending stamina.
     const stamina = b.stamina;
     stepBody(w, b, 0, 0, 0, 0, BTN_JUMP, p, TICK_DT);
-    if (p.jumpSpeed > 0) {
+    // A flyer's jump takes it off, whatever its hop.
+    if (p.jumpSpeed > 0 || p.flies) {
       if (!(b.vy > 0)) wrong.push(`${id} could not jump from the notch`);
     } else if (!b.grounded || b.vy !== 0 || b.y !== held || b.stamina !== stamina) wrong.push(`${id} jumped or spent stamina despite having no ground jump`);
     land = 0;

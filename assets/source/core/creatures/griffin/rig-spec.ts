@@ -1,5 +1,5 @@
 // The griffin's rig as the game reads it: bones, hit capsules, feet, clips, gaits and ragdoll. ref/DESIGN.md has the measures.
-import { GRIFFIN_FLY, GRIFFIN_FLY_SPRINT, GRIFFIN_SIZE, kit } from "../../../../../content/creatures/griffin.ts";
+import { GRIFFIN_FLY, GRIFFIN_FLY_SPRINT, GRIFFIN_RUN, GRIFFIN_SIZE, GRIFFIN_WALK, kit } from "../../../../../content/creatures/griffin.ts";
 import type { CreatureAsset, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import stretched from "./ref/gaits.json";
 import fitted from "./ref/zones.json";
@@ -32,9 +32,11 @@ export const rigSpec = {
   clips: [...loops, ...once].map((name) => ({ name, source: name, loop: loops.includes(name) })),
   // Metres a turn of each clip, as the kit's. The walk is the kit's trot and the run its gallop, each times what
   // gaits.py lengthens its steps by (ref/gaits.json); the other three are the kit's own strides. The rest have no
-  // ground under them and are stated.
+  // ground under them and are stated. The trot is whole at its walking speed and the gallop at its run: the clips' own
+  // speeds are 1.8 and 4.1 m/s, where a walk at 3 would be half of each.
   gaits: {
-    walk: { stride: kit(stretched.walk.kit * stretched.walk.gain) }, run: { stride: kit(stretched.run.kit * stretched.run.gain) },
+    walk: { stride: kit(stretched.walk.kit * stretched.walk.gain), speed: GRIFFIN_WALK },
+    run: { stride: kit(stretched.run.kit * stretched.run.gain), speed: GRIFFIN_RUN },
     amble: { stride: kit(1.95) }, stalk: { stride: kit(1.6375) }, strut: { stride: kit(2.05) },
     swim: { stride: 4, stated: "It paddles in water, with no ground to hold a foot to; played at its swimming speed, 3 m/s." },
     fly: { stride: (GRIFFIN_FLY * beat) / 30, stated: "It flies, with no ground under it; played alone at ARK's flying speed, 7.5 m/s." },

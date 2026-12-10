@@ -1,3 +1,35 @@
+v0.1.2 — 2026-12-10
+
+Griffin
+- New: the griffin, ridden with no saddle by a rider and a passenger. An admin spawns one with spawn griffin.
+- It walks, gallops and flies. Hold Space to rise. Sprint with the look well down to fold its wings into a stoop.
+- It fights with its beak at three heights, its talons, a pounce and a rake.
+- Six dye regions, a voice and sounds of its own.
+
+Greatsword
+- An 8.5 m sword that lies in the world. An admin lays one with spawn greatsword. Survivors and ridden creatures drag it by the hilt.
+- A ridden Rex lifts it in its jaws. Space cuts, and three timed presses chain into a finisher.
+- Hold Q to wind up a sweep, high, level or low by where you look. Let go on the glint to throw a crescent of energy.
+- R tosses the blade to its other side. C guards, and a guard raised just before a blow parries it.
+
+Tames
+- Stats follow ARK's formula. The survivor and each tame have a stat sheet with a live figure.
+- Hold E on a tame for its wheel of orders.
+- A claimed baby asks for care as it grows. Each want met adds imprinting: better stats, and a bonus for its imprinter as rider.
+- A saddle keeps its quality. Worn gear shows its armour.
+- The Tek Parasaur is rebuilt on a skeleton of its own.
+
+Menus
+- The bag and an open box or tame show side by side. Move stacks by drag, double-click or keys.
+- Store all, sort, search and filters. Wear gear from the bag with E.
+- While building, a strip of the pieces you carry sits over the hotbar. Place from the bag without the hotbar.
+- HUD buttons show their keys.
+
+Hosting
+- Discord sign-in: let in only signed-in players, or only members of your server with a role or a channel.
+- With Discord sign-in, survivors belong to the account and a cluster shows as one world.
+- Server feeds send a world's news to Discord channels.
+
 v0.1.1 — 2026-12-07
 
 Tek creatures
