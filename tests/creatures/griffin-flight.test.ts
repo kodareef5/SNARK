@@ -58,7 +58,7 @@ test("it flies on ARK's numbers, with no barrel roll", () => {
 
 test("in the air the rider's view stands further back, and reaches ahead by its mount's height", () => {
   // A mount got onto in the air has its flying view at once. The look is straight down.
-  const view = { up: 0, boom: 4, forward: 0, turn: 0, down: 0 };
+  const view = { up: 0, boom: 4, forward: 0, turn: 0, down: 0, wield: 0 };
   const frame = { session: { own: { mode: MODE_FLYER, act: ACT_NONE }, bodyKind: kind, driving: 1 }, reg, dt: 16, lookPitch: -Math.PI / 2 };
   MOUNT_VIEW.fly!(null as never, frame as never, view);
   expect(view.boom).toBeCloseTo(4 * SOAR_VIEW.back, 5);
