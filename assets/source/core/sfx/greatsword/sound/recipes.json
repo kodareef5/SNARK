@@ -159,6 +159,231 @@
         "margin_seconds": 0.05
       }
     },
+    "takes/whoosh/light/moss-pt-83020-04845.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "whoosh/light",
+      "prompt_id": "w8-83020",
+      "prompt": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83020,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83020.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c30c5b1934d44135f20182d90200c3ec7eaa2e4dd4d2f7aa196d70a732d200e9",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 777.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "cae6f120514d926850f8dc00767dd19300b80859a61f04f94848666f079b7a96",
+      "cut": {
+        "source_file": "moss-pt-83020.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          230160,
+          252720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/whoosh/light/moss-pt-83023-00405.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "whoosh/light",
+      "prompt_id": "w8-83020",
+      "prompt": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83023,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83023.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a14e69dcd8d19af37e4aa5a20fc5e0a49ec0c6dfde9c6ce744df541e04277342",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 777.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "75fb4a0b7037bb4e11487711c5cb0f062bfc09cdc001d1fefba6f8a43b816b10",
+      "cut": {
+        "source_file": "moss-pt-83023.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          17040,
+          58560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/whoosh/light/moss-pt-83021-04160.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "whoosh/light",
+      "prompt_id": "w8-83020",
+      "prompt": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83021,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83021.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e19d9886219e1b5f63d24b2544ac6fae654c0facec4793368bba44e8d32432e2",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 777.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0df940c8b5b6c1eef622c92ea983e17be9b9ff358993fa35d86d8276a3df9e3a",
+      "cut": {
+        "source_file": "moss-pt-83021.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          197280,
+          240240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
     "takes/whoosh/heavy/stable-41183-00130.wav": {
       "model": "stable",
       "model_name": "Stable Audio 3.0 Small SFX",
@@ -259,6 +484,142 @@
         "frames": [
           3528,
           48511
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/whoosh/heavy/stable-pt-83045-00145.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "whoosh/heavy",
+      "prompt_id": "w8-83040",
+      "prompt": "TrackType: SFX, whoosh, a huge heavy blade swung in a slow wide arc, a long deep rush of wind with a bright airy swish on top, no impact, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83045,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83045.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, whoosh, a huge heavy blade swung in a slow wide arc, a long deep rush of wind with a bright airy swish on top, no impact, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.21,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "9b31230ed55845f506ed87dd4a4765fcdef6ce572046776d2b79a7a6d7ffb00b",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.9,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 16.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "8b45031fb444f894dac913bf1da83088d412afcd23e8a4fed47e647f36674350",
+      "cut": {
+        "source_file": "stable-pt-83045.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          4189,
+          56757
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/whoosh/heavy/stable-pt-83041-00095.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "whoosh/heavy",
+      "prompt_id": "w8-83040",
+      "prompt": "TrackType: SFX, whoosh, a huge heavy blade swung in a slow wide arc, a long deep rush of wind with a bright airy swish on top, no impact, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83041,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83041.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, whoosh, a huge heavy blade swung in a slow wide arc, a long deep rush of wind with a bright airy swish on top, no impact, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.24,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "f6309651feb65a572d75176989a7c2b8619db781bc99409d841fabcc2c084c2a",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.9,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 16.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "37ca8a60b0c8f0a6cc77478b5f64881907b8a86c7c02e7dc91ec3254ef135781",
+      "cut": {
+        "source_file": "stable-pt-83041.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          1984,
+          54155
         ],
         "rate": 44100,
         "stored_as": "mono PCM_16",
@@ -2035,6 +2396,156 @@
           21124
         ],
         "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hit/flesh/moss-pt-83083-07505.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hit/flesh",
+      "prompt_id": "w8-83080",
+      "prompt": "Six separate cuts with a second of silence between them: a huge heavy blade chops into a thick side of meat, a deep wet slicing thud with a short meaty tear. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83083,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83083.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate cuts with a second of silence between them: a huge heavy blade chops into a thick side of meat, a deep wet slicing thud with a short meaty tear. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ee9ab9210f2b278e04314ce0ad620194940d8c42f7e0157af27602937fcd9e30",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 777.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "b294e2d8d93edf308875969153ae5ea1ae7d39fa029c15999bf145c90bcba3c1",
+      "cut": {
+        "source_file": "moss-pt-83083.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          357840,
+          384480
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hit/flesh/moss-pt-83080-05985.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hit/flesh",
+      "prompt_id": "w8-83080",
+      "prompt": "Six separate cuts with a second of silence between them: a huge heavy blade chops into a thick side of meat, a deep wet slicing thud with a short meaty tear. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83080,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83080.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate cuts with a second of silence between them: a huge heavy blade chops into a thick side of meat, a deep wet slicing thud with a short meaty tear. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "879750088affc75d6d1fd542f28f7412d00640d5f8f05278785907da1948c4b1",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 777.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "144e23d04a470cd577fe9e9a8844bac0e24b5c8ffdcaf7bebbc31c73a90fdde4",
+      "cut": {
+        "source_file": "moss-pt-83080.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          284880,
+          309840
+        ],
+        "rate": 48000,
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }

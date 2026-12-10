@@ -55,6 +55,15 @@
         {"file": "takes/bubbles/moss-pt-1400-02175.wav", "from": "moss", "start": 0.05, "end": 3.957}
       ]
     },
+    "rustle/foliage": {
+      "range": 15, "level": -28, "vary": 1.0,
+      "takes": [
+        {"file": "takes/rustle/foliage/moss-pt-66900-06050.wav", "from": "moss", "start": 0.05, "end": 2.965},
+        {"file": "takes/rustle/foliage/moss-pt-66922-07495.wav", "from": "moss", "start": 0.05, "end": 1.555},
+        {"file": "takes/rustle/foliage/moss-pt-66923-07425.wav", "from": "moss", "start": 0.05, "end": 1.01},
+        {"file": "takes/rustle/foliage/moss-pt-66920-02385.wav", "from": "moss", "start": 0.05, "end": 0.77}
+      ]
+    },
     "eat": {
       "range": 20, "level": -24, "vary": 0.6,
       "takes": [

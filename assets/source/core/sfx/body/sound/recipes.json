@@ -1125,6 +1125,306 @@
         "margin_seconds": 0.05
       }
     },
+    "takes/rustle/foliage/moss-pt-66900-06050.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "rustle/foliage",
+      "prompt_id": "w1-66900",
+      "prompt": "Five separate times with a second of silence between them: a person brushes past a leafy bush, a short swish and rustle of leaves and twigs under a second long. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66900,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66900.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a person brushes past a leafy bush, a short swish and rustle of leaves and twigs under a second long. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4556c1cca157f00b5034d9d1777f3d0f4f2034ff76783f8ead0ae6ff436a429d",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 358.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "227a03f9539498ef3654a9a170ba564e95e06ccc4e66f8f06a04eff202f7e33b",
+      "cut": {
+        "source_file": "moss-pt-66900.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          288000,
+          432000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/rustle/foliage/moss-pt-66922-07495.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "rustle/foliage",
+      "prompt_id": "w1-66920",
+      "prompt": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66922,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66922.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "183dffb7f9321378017ae3064f995bad55586e64c503b142d2a1af1deebdcec9",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 358.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8f0df74ccadce3988f9ff3f096c46f8cc56652054e3b3643d3e6bdee66a3cd11",
+      "cut": {
+        "source_file": "moss-pt-66922.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          357360,
+          432000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/rustle/foliage/moss-pt-66923-07425.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "rustle/foliage",
+      "prompt_id": "w1-66920",
+      "prompt": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66923,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66923.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d7c1a0424346d8d075a4eac24cd1c7344f4c5b5392008a086fdbaec98fdb395a",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 358.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e52685de6618e445fdaab76fcd7f48f8f8b0d2fc711b731e99a78354f48e4b98",
+      "cut": {
+        "source_file": "moss-pt-66923.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          354000,
+          404880
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/rustle/foliage/moss-pt-66920-02385.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "rustle/foliage",
+      "prompt_id": "w1-66920",
+      "prompt": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66920,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66920.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "7c44d5f5ff7ae8e6a457e91dc9c760221399f179dc83adc977ffa98a2203941b",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 358.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "af59197eca62cef3a9322fb1b96da18c872a22db35aa1dffcaa5d763fbfb9d11",
+      "cut": {
+        "source_file": "moss-pt-66920.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          112080,
+          151440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
     "takes/eat/moss-pt-40090-05265.wav": {
       "model": "moss",
       "backend": "torch",

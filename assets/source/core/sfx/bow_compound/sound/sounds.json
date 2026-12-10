@@ -1,0 +1,23 @@
+{
+  "sounds": {
+    "release": {
+      "range": 45, "level": -17, "vary": 0.6,
+      "takes": [
+        {"file": "takes/release/moss-pt-83521-02290.wav", "from": "moss", "start": 0.05, "end": 0.53},
+        {"file": "takes/release/moss-pt-83523-02995.wav", "from": "moss", "start": 0.05, "end": 1.36},
+        {"file": "takes/release/moss-pt-83520-00535.wav", "from": "moss", "start": 0.05, "end": 0.32},
+        {"file": "takes/release/moss-pt-83522-01985.wav", "from": "moss", "start": 0.05, "end": 0.625},
+        {"file": "takes/release/stable-pt-83522-00170.wav", "from": "stable", "start": 0.05, "end": 0.404}
+      ]
+    },
+    "draw": {
+      "range": 20, "level": -24, "vary": 0.6,
+      "takes": [
+        {"file": "takes/draw/moss-pt-83540-00305.wav", "from": "moss", "start": 0.05, "end": 1.015},
+        {"file": "takes/draw/moss-pt-83541-00765.wav", "from": "moss", "start": 0.05, "end": 0.385},
+        {"file": "takes/draw/moss-pt-83543-03445.wav", "from": "moss", "start": 0.05, "end": 0.665},
+        {"file": "takes/draw/moss-pt-83542-00320.wav", "from": "moss", "start": 0.05, "end": 0.505}
+      ]
+    }
+  }
+}
