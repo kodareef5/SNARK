@@ -691,23 +691,24 @@ test("a whole client, looking at an egg, is told when it will hatch and takes it
   run(400);
   expect([baby.team, app.ui.screen<NamePrompt>("naming").open, app.ui.frame.find(KEY_NAME_TITLE)!.text]).toEqual([me.team, true, `Yours: a young parasaur, level ${baby.genome!.level}`]);
 
-  // Its want due, the prompt offers care only when she can give it: a food needs one in her bag.
+  // Its want due, the prompt offers care only when she can give it: a food needs one in her bag. A hold of E opens
+  // her creature's wheel either way, and the prompt says so.
   app.key("Escape", true);
   app.key("Escape", false);
   const care = baby.part(IMPRINT)!;
   [care.want, care.food] = [WANT_FOOD, id("berry")];
   say("carenow");
   run(400);
-  expect(app.ui.frame.find(KEY_PROMPT)?.text ?? "").not.toBe("E  care");
+  expect(app.ui.frame.find(KEY_PROMPT)?.text ?? "").toBe("hold E  options");
   say("give berry 1");
   run(400);
-  expect(app.ui.frame.find(KEY_PROMPT)!.text).toBe("E  care");
+  expect(app.ui.frame.find(KEY_PROMPT)!.text).toBe("E  care    hold E  options");
   app.key("KeyE", true);
   run(100);
   app.key("KeyE", false);
   run(400);
   expect(care.quality).toBeGreaterThan(0);
-  expect(app.ui.frame.find(KEY_PROMPT)?.text ?? "").not.toBe("E  care");
+  expect(app.ui.frame.find(KEY_PROMPT)?.text ?? "").toBe("hold E  options");
 });
 
 test("two Tek Parasaurs hatch a Tek egg while an ordinary Parasaur cannot pair", () => {
