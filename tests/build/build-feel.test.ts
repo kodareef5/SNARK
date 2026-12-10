@@ -753,7 +753,7 @@ test("a built piece is picked with the form it was built in, by the middle butto
   run(300);
   const door = h.host.build.last;
   expect(h.host.build.placed).toBe(4);
-  // With the foundation in hand, the middle button on the doorframe takes the wall in hand as a doorframe.
+  // With the foundation in hand, the middle button on the doorframe builds the wall as a doorframe, and empties the hand.
   app.key("Digit1", true);
   stand(ox, oz + 2.2);
   aim(ox - 1.2, top + 1.5, oz + 5.4);
@@ -762,7 +762,7 @@ test("a built piece is picked with the form it was built in, by the middle butto
   app.mouseButton(1, true);
   app.mouseButton(1, false);
   run(300);
-  expect([s.held, b.kind]).toEqual([1, id("doorframe_wood")]);
+  expect([s.held, b.inHand, b.kind]).toEqual([-1, id("piece_wall_wood"), id("doorframe_wood")]);
   // A pad's d-pad right on the windowframe: the same item, as a windowframe.
   aim(ox + 1.45, top + 0.3, oz + 4);
   run(200);
@@ -774,14 +774,14 @@ test("a built piece is picked with the form it was built in, by the middle butto
   pad.buttons[15]!.pressed = false;
   app.gamepads([pad], (at += 16));
   run(200);
-  expect([s.held, b.kind]).toEqual([1, id("windowframe_wood")]);
+  expect([s.held, b.inHand, b.kind]).toEqual([-1, id("piece_wall_wood"), id("windowframe_wood")]);
   // The door, opened, is still picked as the door it was set down as.
   h.world.structs.swap(door, id("door_open_wood"));
   run(300);
   expect(s.world!.structs.chunks[Math.floor(door / 65536)]!.kind[door & 0xffff]).toBe(id("door_open_wood"));
   expect(b.pick(s, reg, door)).toBe(true);
   run(300);
-  expect([s.held, b.kind]).toEqual([2, id("door_wood")]);
+  expect([s.held, b.inHand, b.kind]).toEqual([-1, id("piece_door_wood"), id("door_wood")]);
 });
 
 test("marks of one piece, colour and fade go as one draw of many, each by its own turn class; a plan's holograms go this way", () => {
