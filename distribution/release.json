@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "33b842b2b6564680",
+    "id": "d7e471624a1d63b0",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -181,6 +181,7 @@
       {"name": "core-sfx-body", "file": "core-sfx-body.df6b44cd32f8.tar.zst", "bytes": 3368838, "sha256": "df6b44cd32f88bbf7f6970f9591d9560c956a8d477356b8dcbd1fdd2850909c4"},
       {"name": "core-sfx-boss", "file": "core-sfx-boss.bd60a4776c0e.tar.zst", "bytes": 14140261, "sha256": "bd60a4776c0e279107f2a16bdc661f1cb9c6161fa04a1347f57b92a513f511fd"},
       {"name": "core-sfx-bugs", "file": "core-sfx-bugs.ad53047a863e.tar.zst", "bytes": 8127165, "sha256": "ad53047a863ef9d4799d7e15ce400287cee943b0a4ad575409a6abdceaf7ab5b"},
+      {"name": "core-sfx-city", "file": "core-sfx-city.a8839afc57c7.tar.zst", "bytes": 56978368, "sha256": "a8839afc57c78c281d8d450f988c7ac9402a18a7a66c79e9a67b70b6202d6527"},
       {"name": "core-sfx-click", "file": "core-sfx-click.b760ef30b5a8.tar.zst", "bytes": 2701516, "sha256": "b760ef30b5a845bbc1d64bc8ba1e404a477d6e2ec3f79b920bc48af91d716e1b"},
       {"name": "core-sfx-combat", "file": "core-sfx-combat.b752b10b0021.tar.zst", "bytes": 1317663, "sha256": "b752b10b002158bba19cfc820f166b877314302d6839db33c71437196d3a6bd2"},
       {"name": "core-sfx-cooking", "file": "core-sfx-cooking.0d1a284c98ec.tar.zst", "bytes": 6408168, "sha256": "0d1a284c98ec94c6fe8e0849dc36ab75e3aca3d4ac1b429c34de541cb9eaf81e"},
