@@ -1,0 +1,3379 @@
+{
+  "takes": {
+    "takes/startled/moss-pt-10402-03975.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10400",
+      "prompt": "A big shark is startled at the surface of the sea: one sudden hard whip of its tail and a burst of churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10402,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10402.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is startled at the surface of the sea: one sudden hard whip of its tail and a burst of churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5e4382cf54a855e1de8428b0e18bc9f5a5849455ee68b035076ecc773f332d93",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "daf33e39792e092ac4f0ffccce9c859ca521d0d7ebca6f36e4c04eb0f9760014",
+      "cut": {
+        "source_file": "moss-pt-10402.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188400,
+          260160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10422-04025.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10420",
+      "prompt": "A great tail fin thrashes once on the surface of calm water: a heavy whooshing slap and splash, three separate thrashes with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10422,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10422.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A great tail fin thrashes once on the surface of calm water: a heavy whooshing slap and splash, three separate thrashes with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5a11bad3277b6955b160cad90f1fbd5d752483c6005def9c28ffd7c48558dbfb",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "23cb062e37225b257dd41ade503824de1d679e111a67e67b07cc413883e234ee",
+      "cut": {
+        "source_file": "moss-pt-10422.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          190800,
+          267360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10423-04280.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10420",
+      "prompt": "A great tail fin thrashes once on the surface of calm water: a heavy whooshing slap and splash, three separate thrashes with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10423,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10423.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A great tail fin thrashes once on the surface of calm water: a heavy whooshing slap and splash, three separate thrashes with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5959274f86fdcc7159e769741256f1c11b67ed06da913992161a6ef091a3a43e",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c8c532f61804da2c3fef8ac04bd7db19fb1e7162aa6c624b7e9c2ced1051bb65",
+      "cut": {
+        "source_file": "moss-pt-10423.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          203040,
+          332640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/moss-pt-10400-04795.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "startled",
+      "prompt_id": "w1-10400",
+      "prompt": "A big shark is startled at the surface of the sea: one sudden hard whip of its tail and a burst of churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10400,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10400.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is startled at the surface of the sea: one sudden hard whip of its tail and a burst of churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 39.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0df06a52bb987ea58f260138de5312df4e4131902f252d7b851335ac1ce0926b",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "30448bc27035128d472fa2fcdfd9352681cd9fc4cce0bc33504d545772d7363d",
+      "cut": {
+        "source_file": "moss-pt-10400.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          227760,
+          354240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10430-03120.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10430",
+      "prompt": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10430,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10430.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c379d260726275c7ea3b75e92e13b2cb7a521b2afe171ef28db094a9a5b43497",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e292416c816a36f233242b3c406cd0be3cc83b73cbd3a811b87dd690c7a2f5a1",
+      "cut": {
+        "source_file": "moss-pt-10430.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          147360,
+          252960
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10431-02645.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10430",
+      "prompt": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10431,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10431.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "427ed200b31c602b3ec7e45f16e3bb629898428c6287c0e2b7f468b2e47b81d2",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0c6535a637163b84b00f219c885977e6d91009ac5bfbeecbc15469595b6084c4",
+      "cut": {
+        "source_file": "moss-pt-10431.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          124560,
+          215616
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10433-02355.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10430",
+      "prompt": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10433,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10433.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f4920f511987290b97185e057beb3e7b33f6fc38ff34d910988f0e762399e6c2",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "21f340e09e60f3bef446e6c489f5c63dde54b1c1150987db634ee10033182e14",
+      "cut": {
+        "source_file": "moss-pt-10433.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          110640,
+          209280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/moss-pt-10432-02685.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hurt",
+      "prompt_id": "w1-10430",
+      "prompt": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10432,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10432.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark is wounded and thrashes violently at the surface: churning splashes and a heavy body slapping the water, three separate thrashes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "509b1992d9554321d7708d33b2fe237f99a8b0c29848bcdf88954ecc3d118426",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "540fbdffa41090949f94c118e3ee9d30708fb9912c2e3c008ee3afb73f4d76ea",
+      "cut": {
+        "source_file": "moss-pt-10432.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          126480,
+          233280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10460-04050.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10460",
+      "prompt": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10460,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10460.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "bf87d7c2392a8afe2e148c83367f2653bb31f4fe20eb3da5e2a976411066b9c4",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0c2b4c1f9217cc1d4f141a0b0a965787ed924a3e618e410a638a4e8a611dba31",
+      "cut": {
+        "source_file": "moss-pt-10460.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          192000,
+          306960
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10462-00030.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10460",
+      "prompt": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10462,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10462.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "17337f3b2854136edceeafe6ee606876b27555251831e308db57a3a051e212b9",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d99b9173a4dee80c8c6290dcfff9fc999e4895e7a93e3c779189ec24274f9572",
+      "cut": {
+        "source_file": "moss-pt-10462.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          129360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10461-00205.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10460",
+      "prompt": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10461,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10461.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f5dfb8f5dd520e74a6be6352a9f96936ffa29158771063a265eb1500bd224902",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "256d6a14e153ca7ade3eea1d9c6b5b3836c1fa02d47b28c4c878032595d688e0",
+      "cut": {
+        "source_file": "moss-pt-10461.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          7439,
+          121200
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/moss-pt-10463-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "death",
+      "prompt_id": "w1-10460",
+      "prompt": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10463,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10463.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge fish rolls over and goes still: a slow heavy roll in the water with a gurgle and a fading slosh, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c840d92307940706ce94e2f301709b26f466a7d17ff3cbf63c7ed231d0d4fe6a",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "42b4de8b757460d08723d0ce90d796baff56927ae416faa0cf471d60fcc93fd5",
+      "cut": {
+        "source_file": "moss-pt-10463.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          116400
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/moss-pt-10490-02030.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "attack",
+      "prompt_id": "w1-10490",
+      "prompt": "Powerful jaws snap shut on a big fish in the water: a wet tearing crunch and a sharp water slap, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10490,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10490.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Powerful jaws snap shut on a big fish in the water: a wet tearing crunch and a sharp water slap, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f21e30badb016e6030d0f5e1e5b9ed4899a680b029b5acd1d2b3ee9e8f3a2c57",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9d58bda50be06e8b3e0d2458c259bc5d8b1f9ef4684bd2000ed74f297ae9652a",
+      "cut": {
+        "source_file": "moss-pt-10490.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          95039,
+          118560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/moss-pt-10471-04900.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "attack",
+      "prompt_id": "w1-10470",
+      "prompt": "A big shark bites a carcass at the surface: huge jaws clamp shut with a wet crunch of bone and a slap of water, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10471,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10471.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark bites a carcass at the surface: huge jaws clamp shut with a wet crunch of bone and a slap of water, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "2caccc9e2d08dcfec2727da245a6b04bbaddc06f9b5f0d7c7ed06c93321f288c",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ca6fc6c86250f0fc4430504ac13259707bb04a0b56842dcfb0646365ce0822ed",
+      "cut": {
+        "source_file": "moss-pt-10471.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          232800,
+          304176
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/moss-pt-10470-04010.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "attack",
+      "prompt_id": "w1-10470",
+      "prompt": "A big shark bites a carcass at the surface: huge jaws clamp shut with a wet crunch of bone and a slap of water, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10470,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10470.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark bites a carcass at the surface: huge jaws clamp shut with a wet crunch of bone and a slap of water, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ed8ed5ca721d7fedbcd84b856c74dac813f21708bde0204c28109e34e6c8c8f6",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "fb97752a25f85967974da9052cfde91366457efabb5bd7bd8eab59ab058042f0",
+      "cut": {
+        "source_file": "moss-pt-10470.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          190080,
+          233760
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/moss-pt-10491-04990.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "attack",
+      "prompt_id": "w1-10490",
+      "prompt": "Powerful jaws snap shut on a big fish in the water: a wet tearing crunch and a sharp water slap, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10491,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10491.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Powerful jaws snap shut on a big fish in the water: a wet tearing crunch and a sharp water slap, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4595301362462591ee53a59db2a4258ae5479fa5d5ba363a60e1d09a7274a2c5",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4061aa927e02513952bce4c66235a119a421fc35b2a834a8493b6ed96d7340af",
+      "cut": {
+        "source_file": "moss-pt-10491.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          237120,
+          275040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10500-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10500",
+      "prompt": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10500,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10500.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "3ed642cc75301c5352695c5577cd6e074b3ae30f5f9cfa1060b7fccb45ff8c0e",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1eda43fe5a43500a640bcd5a15ca2bfd5ed9d7020be5465c59d687c231447aa8",
+      "cut": {
+        "source_file": "moss-pt-10500.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          53281
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10502-05990.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10500",
+      "prompt": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10502,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10502.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4b69c1953bc940e7a7d3890ffa5d0c3c7e5d3e9f453037dd46aebf3e987c2660",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "046ce056ee4755e1a506e099def261998f9db5eb90c39acddef9bb3ebcf70ed0",
+      "cut": {
+        "source_file": "moss-pt-10502.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          285120,
+          355440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10501-01975.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10500",
+      "prompt": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10501,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10501.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge wet fish five metres long slams down onto a wooden boat deck: a heavy wet slap and a hard thud with water spraying, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "11efb76c3fdecb7375ae84d51532e81a1f584274a92c2815824419fbc0926f77",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e39fe875bd813550b6fdf53da34833c374309a6b75dc62a256065121dcd28a48",
+      "cut": {
+        "source_file": "moss-pt-10501.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          92400,
+          151920
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/land/moss-pt-10510-06065.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "land",
+      "prompt_id": "w1-10510",
+      "prompt": "A big shark flops onto a sandy beach: a heavy wet thump and a slap of its body, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10510,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10510.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark flops onto a sandy beach: a heavy wet thump and a slap of its body, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "58dbb44a90d64a2fa5889b161a120a7668b52685d83be7c0daf840bc1b351ba3",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d0010ce92dc3fb7d30e20b563ed22be5d6da7fc3feedfbfba7aa1beb529537e7",
+      "cut": {
+        "source_file": "moss-pt-10510.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          288720,
+          371280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10523-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10520",
+      "prompt": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10523,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10523.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "049727ea196ae536a7aead96ba8f99890ca577e9f283aded0b7efe046e5898b8",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "33a7f34c9fa425fcca7e0023855faa498e7c35ddc5a696bf60141c324b4c6bd1",
+      "cut": {
+        "source_file": "moss-pt-10523.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          69600
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10520-06135.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10520",
+      "prompt": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10520,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10520.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "3ff51cd836eac47a17d2b7f5a37e927adac249c126709fd212fdd5e0ae8797d2",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "7447e8173574d8982b0a12b0dea611d6ad6e22468233cbcdad07b31b48e2fb33",
+      "cut": {
+        "source_file": "moss-pt-10520.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          292080,
+          351360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10521-03980.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10520",
+      "prompt": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10521,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10521.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark goes limp in the water: three slow tail swishes that weaken and stop, then a soft gurgle of bubbles, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e2e9ea182725b958479d0863488a3b9046bcb24e58a8c49133bb58c5252f7eb6",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c53d4d5879056b318afb31f7c204cdf5e3013199645dee89cd809430cf0b270f",
+      "cut": {
+        "source_file": "moss-pt-10521.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188640,
+          234480
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-10531-06475.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-10530",
+      "prompt": "A huge fish slowly stops swimming: a few lazy weakening swishes of water and a quiet slosh as it settles, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10531,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10531.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A huge fish slowly stops swimming: a few lazy weakening swishes of water and a quiet slosh as it settles, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ffbf5f5208542886e3add85eac7d235948ae779e671ec55e895e5fab27ce0c75",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "954d849484ee83c199522ac6e30ac21e2521e810d758efc6a2ccea6831c296b0",
+      "cut": {
+        "source_file": "moss-pt-10531.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          308400,
+          382080
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10543-06025.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10540",
+      "prompt": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10543,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10543.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "985398bc9d3745f4ec53695dc80118c63482fcfcd6c85fe9946d55929984bbc9",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "678811aa5e56ee9785558da69599f6d8b0b5c9dda08476e1c9aceb914eda4876",
+      "cut": {
+        "source_file": "moss-pt-10543.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          286800,
+          362640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10542-05565.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10540",
+      "prompt": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10542,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10542.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "75ee4a9973dc73a57e0dd1d8d2a71182ab8652f54b1950722087e05ac32a0858",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c3e742df28e3cd8f91dc504cbc2d4eb41a5d90a31c9bdc8512ec1248704fde93",
+      "cut": {
+        "source_file": "moss-pt-10542.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          264720,
+          384000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10540-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10540",
+      "prompt": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10540,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10540.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a88762a2918ea15bbad04c760b2158178a310135746540711ee8e5f8d01777a3",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "772417958ea18af95e78088a68406eaaf5614512de0c3253d0f5bb99ea451246",
+      "cut": {
+        "source_file": "moss-pt-10540.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          67440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-10541-00160.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-10540",
+      "prompt": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10541,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10541.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark jerks awake in the water: a sudden flurry of tail beats and churning water, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e0e4b23ea28637aa1e75ece966d55fe821718fe9f7c5e32f1cf11f0175498035",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1026.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "17a53c251303a2931fd301c606d1589c46d1009dd290fdb7fce1bcde0f8dcd15",
+      "cut": {
+        "source_file": "moss-pt-10541.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          5280,
+          127680
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/eat/moss-pt-10571-02065.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "eat",
+      "prompt_id": "w1-10570",
+      "prompt": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10571,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10571.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "25c1aa800892b21de3668741a2dd60a6fbae1b58f054dfd58ef2d4c5450dd503",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "05eaf817a091c2556a9de5d2f98b259e35fa367ed6f59afa8f66918dd8e85eac",
+      "cut": {
+        "source_file": "moss-pt-10571.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          96720,
+          132000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/eat/moss-pt-10570-02910.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "eat",
+      "prompt_id": "w1-10570",
+      "prompt": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10570,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10570.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9b02a63c41351ae26230005341097d4951d1f06361e955b39ed4a3eda97d4b07",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "2f42b3bde0ec0df6e5c424a48e27920f146a1808b766e1aae91b5cf73643c404",
+      "cut": {
+        "source_file": "moss-pt-10570.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          137280,
+          168240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/eat/moss-pt-10573-03375.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "eat",
+      "prompt_id": "w1-10570",
+      "prompt": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10573,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10573.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Large jaws crunch and swallow raw fish at the surface: a wet crunch and a small splash, four separate mouthfuls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ab1ccf1c12351bf6c91e63060a0fcee9925bb4884f1938d4e04f4f7bffc31add",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "476d85777b504c5af1eced89d10ac1bb5f077bdbfed935a802ce9629e0db2c82",
+      "cut": {
+        "source_file": "moss-pt-10573.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          159600,
+          200160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/eat/moss-pt-10563-01890.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "eat",
+      "prompt_id": "w1-10560",
+      "prompt": "A big shark tears at a chunk of meat in shallow water: a wet ripping bite and a gulp, three separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10563,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10563.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark tears at a chunk of meat in shallow water: a wet ripping bite and a gulp, three separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "919e3c24573fcacdb1a960193de680676b10bde5975c6a7396bcdf6a28d8553a",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1e766a5ef17b67c7499de7ec9648536d6b85c55ea6794732ed9fae5cd103b486",
+      "cut": {
+        "source_file": "moss-pt-10563.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          88320,
+          155184
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10581-04130.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10580",
+      "prompt": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10581,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10581.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d9d294b5f14234dc0f5fb8cc7f57a50d8bdfc650dc8e9c5041eebb00740cbe51",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "7d66f3f0efce09f047f0b7b8861b27970595c0c38b1888f35923083e31558e0b",
+      "cut": {
+        "source_file": "moss-pt-10581.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          195840,
+          330480
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10583-00195.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10580",
+      "prompt": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10583,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10583.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b41f4a5097fd6ac68b0827fc264d6c24d1ced4b9c005900ca0aaf477f90fdcb6",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "fec5f97487c4bfd90f11304d71f3f65a35859f8e8ded82ebfd090ad8eb816253",
+      "cut": {
+        "source_file": "moss-pt-10583.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          6960,
+          148320
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10593-02635.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10590",
+      "prompt": "A large fish cuts through the sea at speed: a sharp watery whoosh as its fin slices the surface, four separate passes with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10593,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10593.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large fish cuts through the sea at speed: a sharp watery whoosh as its fin slices the surface, four separate passes with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e6c9f1776ca29df0fa98b323186c53de896a334d5321d0c9cd34f4c62deddbe5",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "cef1d924e03e83606b7a3223d4add3b122e14638595b1249e8dad4c47cec6c39",
+      "cut": {
+        "source_file": "moss-pt-10593.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          124080,
+          184560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/moss-pt-10582-00165.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "chase",
+      "prompt_id": "w1-10580",
+      "prompt": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10582,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10582.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A big shark speeds through the water just under the surface: a fast powerful swish of its tail and a rush of water, four separate swishes with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e8b0344bfa7f1b725e356304fed6691ef73f5ea0e5d8aba084e686d708cd1559",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "df6d4f9f887675e6250f066df8deef636dd4c6ffd6aab187b25194c53639bb15",
+      "cut": {
+        "source_file": "moss-pt-10582.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          5520,
+          134160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/out/moss-pt-10611-04205.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/out",
+      "prompt_id": "w1-10610",
+      "prompt": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10611,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10611.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a9d2ec18a5a97c6744e5d2a8d3d9d7ddb5e9a8d4f00da50c962748df783506c0",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c02566172746ff4bb674f31a52652c5a1514ade4d232082898f009574bfb6c52",
+      "cut": {
+        "source_file": "moss-pt-10611.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          199440,
+          338400
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/out/moss-pt-10612-00190.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/out",
+      "prompt_id": "w1-10610",
+      "prompt": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10612,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10612.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "86205a9a457cf2d714c02a3afe432e07222a89521656fb7fed08623dbc5a73d2",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ddf447ff820db1e298554f09f380958225b9521f22a9f3a22554003c3b1be9ec",
+      "cut": {
+        "source_file": "moss-pt-10612.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          6720,
+          94560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/out/moss-pt-10613-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/out",
+      "prompt_id": "w1-10610",
+      "prompt": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10613,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10613.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b6f08d0361289f0521eaa502cc4674df6ac92d9c3b9d9afcba67f245725f6002",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "59b69ff459fabed96a3ec6596a8cf3fee14c526a159951a437359d87f364b41b",
+      "cut": {
+        "source_file": "moss-pt-10613.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          64560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/out/moss-pt-10610-00115.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/out",
+      "prompt_id": "w1-10610",
+      "prompt": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10610,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10610.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy animal the size of a small boat leaps out of the water: an explosive surge of water and spray falling back, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a90e9868b1cf7f367f07f0c39c87237ab39a7c6d0b6e6ab57fd4b6d3a26a9d35",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.2,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1036.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "90c50c7ebef49dc6420e89bcdc8f09f3def9d09cab5b716153a93595771dd886",
+      "cut": {
+        "source_file": "moss-pt-10610.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          3120,
+          77040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/in/moss-pt-10651-00015.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/in",
+      "prompt_id": "w1-10650",
+      "prompt": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10651,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10651.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c0a0ea5fdcbebc852739c121e7b19b051d35ff33089abdc28363e051cac05e2a",
+      "worker": {
+        "takes": 14,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 456.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 9.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "6ab55460d85f1cddbb162ac1a2a18cf063a8d0957497147c9e6a2bd32015b4ee",
+      "cut": {
+        "source_file": "moss-pt-10651.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          134160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/in/moss-pt-10642-03985.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/in",
+      "prompt_id": "w1-10640",
+      "prompt": "A heavy body five metres long crashes into the water on its side: a huge slapping splash and churning foam, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10642,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10642.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy body five metres long crashes into the water on its side: a huge slapping splash and churning foam, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9ddc5f63e6d8b5fd91b5f48ba99b8f552e44602aaf2dc3b827ad7f4a2cf7dd98",
+      "worker": {
+        "takes": 14,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 456.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 9.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "5d6a49b1b9fd1b9698a38ec26229c8748b0bf9728e3c9f5bc42b9e3dc07f1c08",
+      "cut": {
+        "source_file": "moss-pt-10642.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188880,
+          337200
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/in/moss-pt-10650-03975.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/in",
+      "prompt_id": "w1-10650",
+      "prompt": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10650,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10650.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "95230c1ca3ea8d741e3c690948035eb924b0037e0595ace71afeec686c903a56",
+      "worker": {
+        "takes": 14,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 456.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 9.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "dd09b0b610d40540061e9539a90974d3883010199c4dce142892dd67fe6daa18",
+      "cut": {
+        "source_file": "moss-pt-10650.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188400,
+          278640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/splash/in/moss-pt-10653-03975.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "splash/in",
+      "prompt_id": "w1-10650",
+      "prompt": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine.",
+      "negative_prompt": "",
+      "seed": 10653,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10653.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large animal drops into the ocean: a big wet crash of water and spray settling, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind, no boat engine. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "cc81a695de2394f0e479a0c90378a168e42d65e9a5c1788fa59927ccae6abd27",
+      "worker": {
+        "takes": 14,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 456.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 9.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1e1a9f06a5cc6199c905eb90acc01432fb10255d090c05a228dd8f7c13446d4e",
+      "cut": {
+        "source_file": "moss-pt-10653.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188400,
+          263520
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/surge/moss-pt-10661-00500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "surge",
+      "prompt_id": "w1-10660",
+      "prompt": "Water rushes past a big shark speeding up toward the surface: a steady powerful rush and swirl of flowing water, continuous and even, no single splashes. Close-miked, dry, no music, no human voices, no wind, no bubbles bursting.",
+      "negative_prompt": "",
+      "seed": 10661,
+      "seconds": 6,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-10661.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Water rushes past a big shark speeding up toward the surface: a steady powerful rush and swirl of flowing water, continuous and even, no single splashes. Close-miked, dry, no music, no human voices, no wind, no bubbles bursting. duration: 6.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "af6112ce543a4c1fafc8a5ce0423bbc5165a22c242f259d9b44ee43b4579028f",
+      "worker": {
+        "takes": 14,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 456.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 9.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "fc86ad780da1f13c1b0cb4c66c9e514e9cc2080426c703f2ac86595ef731d9fb",
+      "cut": {
+        "source_file": "moss-pt-10661.wav",
+        "source_frames": 288000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          24000,
+          204000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    }
+  }
+}
