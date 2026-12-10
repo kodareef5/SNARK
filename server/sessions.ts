@@ -156,6 +156,8 @@ export class Sessions {
   readonly refusals = new Refusals();
   /** May this device key use this name? Called before anything is created. */
   nameAway: ((name:string)=>boolean)|null=null;
+  /** Is a name taken in another case here, or on another map of the cluster, so no new survivor may have it? */
+  nameTaken: ((name: string) => boolean) | null = null;
   sameCreation: ((name:string,key:Uint8Array,request:Uint8Array)=>boolean)|null=null;
   owns: ((name: string, key: Uint8Array) => boolean) | null = null;
   authorize: ((name: string, key: Uint8Array) => boolean) | null = null;
@@ -312,6 +314,8 @@ export class Sessions {
       const retry=request && (this.sameCreation?.(name,key,request) || (active?.createRequest && key.every((b,i)=>active.key[i]===b) && request.every((b,i)=>active.createRequest![i]===b)));
       if(name.trim()!==name || (!isNew || active) && !retry)return this.refuse(conn,REJECT_NAME);
     }
+    // A name another map of the cluster has is no new survivor's here. One away from here, or arriving, is this one's own.
+    if (isNew && !ticket && !this.nameAway?.(name) && this.nameTaken?.(name)) return this.refuse(conn, REJECT_NAME);
     if (isNew && this.game.bus.before(NAME_SET, { what: "survivor", text: name }) !== "") return this.refuse(conn, REJECT_NAME);
     if (this.game.bus.before(SESSION_LOGIN, { name, address: conn.address ?? "", isNew }) !== "") return this.refuse(conn, REJECT_DENIED);
     // A survivor arriving takes nothing until there is room for its session, so a full server leaves its ticket unused.

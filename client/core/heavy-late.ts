@@ -15,6 +15,7 @@ import { handleIndex } from "../../shared/ids.ts";
 import { BTN_MELEE } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
+import { ACT_NONE } from "../../shared/sim/weapon.ts";
 import { PI, TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { HAND_REACH, LOOK_PAD, MOUTH_REACH, dragsBySize, handAt, heavyFrame, liftPoint, mouthAt, mouthToward, nearest, nearestDrag, rayHeavy } from "../../shared/sim/heavy.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
@@ -41,11 +42,16 @@ function frameOf(r: RemoteSample, i: number): void {
   heavyFrame(r.yaw[i]!, st.pitch * STEP, frame);
 }
 
-/** The use key's words while item `item` is held: a mount that wields it says its moves too, by the device played with (hud/sword.ts). */
-function heldWords(f: AppFrame, item: number): string {
+/**
+ * The use key's words while item `item` is held: a mount that wields it says its moves too, by the device played with
+ * (hud/sword.ts). They stand under the crosshair, over the mount and what it fights, so they go while it makes a move.
+ * A finger's pill stays, by the thumb.
+ */
+function heldWords(f: AppFrame, item: number): string | null {
   const s = f.session, reg = f.reg, label = itemLabel(reg, item);
   const wield = s.driving >= 0 && s.mountHold === HOLD_WIELD ? reg.wield[s.bodyKind] : null;
   if (!wield) return `E  let go of the ${label}`;
+  if (s.own.act !== ACT_NONE && f.device !== 2) return null;
   return wieldWords(wield, label, reg.saddlePulse[f.body.gear[GEAR_WORN]!]?.trigger === BTN_MELEE, f.device);
 }
 

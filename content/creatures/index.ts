@@ -13,6 +13,7 @@ import { CARBONEMYS } from "./carbonemys.ts";
 import { REX } from "./rex.ts";
 import { DODO } from "./dodo.ts";
 import { GREAT_WHITE_SHARK } from "./great_white_shark.ts";
+import { GRIFFIN } from "./griffin.ts";
 import { GRAZER } from "./grazer.ts";
 import { PARASAUR } from "./parasaur.ts";
 import { PTERANODON } from "./pteranodon.ts";
@@ -29,4 +30,4 @@ import { TEK_PARASAUR } from "./tek_parasaur.ts";
 import { TEK_STEGO } from "./tek_stego.ts";
 import { TEK_TRIKE } from "./tek_trike.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE];
+export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE, ...GRIFFIN];

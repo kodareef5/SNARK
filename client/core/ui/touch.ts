@@ -202,6 +202,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   const driving = m.vehicle?.active === true, v = driving ? m.vehicle! : null;
   // What a wielder's buttons say (hud/sword.ts): the cut, the second attack, the toss and the guard.
   const sword = !driving && m.sword?.on ? m.sword.touch : null;
+  // What a ridden flyer with moves has its buttons say (hud/soar.ts).
+  const says = situation === "flyer" ? m.mountSays : null;
   const auxiliary = t.tools || driving || situation !== "foot" || sword !== null;
   // The right wheel's hub keeps its column at the edge.
   const rim = touchDock.actionRimWidth(f.unit) + touchDock.RIM_PADDING;
@@ -289,7 +291,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   } else if (m.playButton) {
     at(T_RELOAD, 0, BUTTON, I_ROTATE, m.playButton);
   } else if (auxiliary) {
-    corner(T_ATTACK, I_ATTACK, sword?.[0] || "Attack", sword !== null);
+    corner(T_ATTACK, I_ATTACK, sword?.[0] || says?.[0] || "Attack", sword !== null);
     at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);
     if (t.more) {
       // The second page: a blow by hand, the view and the orbit camera, and the whistles to every creature that hears.
@@ -309,7 +311,12 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     } else {
       const flyer = situation === "flyer";
       at(T_JUMP, 0, BUTTON, flyer ? I_WINGS : I_JUMP, flyer ? "Take off or land" : "Jump");
-      if (flyer) { at(T_ROLL, 1, BUTTON, I_ROTATE, "Roll"); at(T_HOLD, 2, BUTTON, I_BRAKE, "Brake"); }
+      // A flyer with moves has no roll: on the ground its buttons are its pounce and its second attack, in the air its brake.
+      if (flyer && says) {
+        if (says[2]) at(T_ROLL, 1, BUTTON, I_CROUCH, says[2]);
+        if (says[1]) at(T_PULSE, 2, BUTTON, I_AIM, says[1]);
+        else at(T_HOLD, 2, BUTTON, I_BRAKE, "Brake");
+      } else if (flyer) { at(T_ROLL, 1, BUTTON, I_ROTATE, "Roll"); at(T_HOLD, 2, BUTTON, I_BRAKE, "Brake"); }
       else if (situation === "swimmer") {
         at(T_ROLL, 1, BUTTON, I_UP, "Surge");
         if (m.sharkPulse) at(T_PULSE, 2, BUTTON, I_AIM, "Plasma pulse");

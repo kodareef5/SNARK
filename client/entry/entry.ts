@@ -5,9 +5,10 @@ import { defaultLook, randomLook, setFace, setRegion } from "../../shared/anim/l
 import { faceAction, randomFace } from "../../shared/people/face-controls.ts";
 import { Rng } from "../../shared/rng.ts";
 import { loadIdentity } from "../core/identity.ts";
-import { readLaunch, launchKey, savedName, validName, type EntrySurvivor, type Launch, type Remembered } from "../core/entry-state.ts";
+import { readLaunch, launchKey, savedName, validName, type Launch, type Placed, type Remembered } from "../core/entry-state.ts";
+import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent, type Intent } from "../core/entry-worlds.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
-import { button, esc, field, entryCard, spawnButton, spawnCard } from "../core/entry-card.ts";
+import { accountLine, button, esc, field, entryCard, needsList, spawnButton, spawnCard, startCard, type Needs } from "../core/entry-card.ts";
 import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
@@ -22,6 +23,10 @@ interface Account {
   name?: string;
   ok: boolean;
   why: string;
+  /** A tag of the account signed in, "" when none. */
+  account?: string;
+  /** What the world asks of an account, while this one may not join. */
+  needs?: Needs;
 }
 interface Details extends World {
   signin?: { method: string };
@@ -49,7 +54,13 @@ const write = (k: string, v: string) => {
     localStorage.setItem(k, v);
   } catch {}
 };
-const store = { getItem: read, setItem: write };
+const drop = (k: string) => {
+  memory.delete(k);
+  try {
+    localStorage.removeItem(k);
+  } catch {}
+};
+const store = { getItem: read, setItem: write, removeItem: drop };
 const music = new TitleMusic(read, write);
 const identity = loadIdentity(
   store,
@@ -59,10 +70,9 @@ const identity = loadIdentity(
   "",
 );
 const key = Array.from(identity.key, (b) => b.toString(16).padStart(2, "0")).join("");
-const rosterStore = "snark.survivors.v2";
 function remembered(): Remembered[] {
   try {
-    return (JSON.parse(read(rosterStore) ?? "[]") as Remembered[])
+    return (JSON.parse(read(ROSTER_KEY) ?? "[]") as Remembered[])
       .filter((r) => r && savedName(r.name) && worldUrl(r.world, home) === r.world)
       .sort((a, b) => b.played - a.played);
   } catch {
@@ -81,8 +91,13 @@ let screen: Screen = "title",
   listed: Listing[] = [],
   selected: World | null = null,
   data: Details | null = null,
-  known: EntrySurvivor[] = [],
+  known: Placed[] = [],
+  /** The maps of the selected world, the selected one among them. */
+  worldMaps: World[] = [],
+  /** A line for each map of the world that did not give its survivors. */
+  silent: string[] = [],
   pick = "",
+  pickAt = "",
   notice = "",
   query = "",
   mapFilter = "",
@@ -100,7 +115,12 @@ let draft = "",
   backup = "",
   password = "",
   connecting = false,
-  fromWorld = false;
+  fromWorld = false,
+  intent: Intent = "roster";
+/** The map a new survivor starts on, with its entry-world.json; null while a world of several maps asks which. */
+let startAt: { map: World; info: Details } | null = null;
+/** Where a launch waiting on the password screen goes. */
+let pendingAt = "";
 interface SpawnWarm { job: AbortController; signal: AbortSignal; address: string; x: number; z: number; done: boolean }
 let prep: SpawnWarm | null = null,
   selectionPrep: AbortController | null = null,
@@ -125,12 +145,13 @@ const base = () => selected?.address || home;
 const directWorld = (): World | null => direct
   ? worlds.find((w) => w.address === home) ?? { address: home, name: "World", map: "", mapId: "", players: 0, max: 0 }
   : null;
-const selectedRow = () => known.find((r) => r.name === pick);
-/** A resume of `name`, with where the roster last saw it, so the game asks for the ground there before the welcome. */
-const resume = (name: string): Launch => {
-  const r = known.find((k) => k.name === name);
-  return { intent: "resume", name, password: "", ...(r && !r.dead && typeof r.x === "number" && typeof r.z === "number" ? { x: r.x, z: r.z } : {}) };
-};
+const rowOf = (name: string, at = "") => known.find((r) => r.name === name && r.world === at) ?? known.find((r) => r.name === name);
+const selectedRow = () => rowOf(pick, pickAt);
+const worldName = () => selected?.world || selected?.name;
+/** Resumes `r` on its map, with where the roster last saw it, so the game asks for the ground there before the welcome. */
+const play = (r: Placed) =>
+  enter({ intent: "resume", name: r.name, password: "", ...(!r.dead && typeof r.x === "number" && typeof r.z === "number" ? { x: r.x, z: r.z } : {}) }, r.world);
+const gone = (name: string) => name + (account?.signed ? " is not one of this account's survivors." : " is no longer available on this browser.");
 const getInput = (id: string) => document.querySelector<HTMLInputElement>("#" + id)?.value ?? "";
 const freshRng = () => new Rng(crypto.getRandomValues(new Uint32Array(1))[0]!);
 async function json(url: string, opts?: RequestInit) {
@@ -144,17 +165,17 @@ async function json(url: string, opts?: RequestInit) {
   if (!r.ok) throw Error(result.error || "The server could not complete that request.");
   return result;
 }
-function owner(action: string, extra: Record<string, unknown> = {}) {
-  if (new URL(base()).origin !== location.origin) throw Error("Open this server to use its survivors.");
-  return json(new URL("survivors", base()).href, {
+function owner(action: string, extra: Record<string, unknown> = {}, at = base()) {
+  if (new URL(at).origin !== location.origin) throw Error("Open this server to use its survivors.");
+  return json(new URL("survivors", at).href, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, key, ...extra }),
   });
 }
-function sign(action: string, extra: Record<string, unknown> = {}) {
-  if (new URL(base()).origin !== location.origin) throw Error("Open this server to sign in to it.");
-  return json(new URL("signin", base()).href, {
+function sign(action: string, extra: Record<string, unknown> = {}, at = base()) {
+  if (new URL(at).origin !== location.origin) throw Error("Open this server to sign in to it.");
+  return json(new URL("signin", at).href, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, key, ...extra }),
@@ -184,25 +205,27 @@ function lastVisit(world: string): { name: string; time: number } | null {
     return null;
   }
 }
-function lastPlayed() {
-  const saved = remembered().filter(r => r.played > 0);
-  const visits = worlds.flatMap(w => {
+/** The survivor played last, on any world or on the maps `only` names. */
+function lastPlayed(only?: string[]) {
+  const saved = remembered().filter(r => r.played > 0 && (!only || only.includes(r.world)));
+  const visits = (only ? allRows().filter(w => only.includes(w.address)) : worlds).flatMap(w => {
     const visit = lastVisit(w.address);
     return visit ? [{ name: visit.name, played: visit.time, world: w.address, server: w.name, map: w.map }] : [];
   });
   return [...saved, ...visits].sort((a, b) => b.played - a.played)[0];
 }
-function remember(world: World, rows: EntrySurvivor[]) {
-  const old = remembered(), visit = lastVisit(world.address);
-  const next = old.filter(r => r.world !== world.address);
+/** Keeps `rows` as the survivors of the maps `answered` names, in place of what was kept for them, each marked with the account `tag`. */
+function remember(rows: Placed[], answered: string[], tag: string) {
+  const old = remembered();
+  const next: Remembered[] = old.filter(r => !answered.includes(r.world));
   for (const r of rows) {
-    const previous = old.find(p => p.world === world.address && p.id === r.id);
+    const visit = lastVisit(r.world), previous = old.find(p => p.world === r.world && p.id === r.id);
     next.push({
-      ...r, world: world.address, server: world.name, map: world.map,
+      ...r, account: tag,
       played: visit?.name === r.name ? visit.time : previous?.played ?? (r.name === read("snark.name") ? 1 : 0),
     });
   }
-  write(rosterStore, JSON.stringify(next));
+  write(ROSTER_KEY, JSON.stringify(next));
 }
 function launchWarm(address: string, chosen: boolean): AbortController {
   const job = new AbortController();
@@ -227,11 +250,12 @@ function warmTitleAfterPaint(): void {
 }
 
 function warm() {
+  if (screen === "spawn" && !startAt) return;
   const survivor = screen === "roster" ? selectedRow() : undefined;
-  const p = survivor && !survivor.dead && typeof survivor.x === "number" && typeof survivor.z === "number"
-    ? { x: survivor.x, z: survivor.z }
-    : data?.spawns[spawn];
-  const address = base();
+  const alive = survivor && !survivor.dead && typeof survivor.x === "number" && typeof survivor.z === "number" ? survivor : null;
+  const place = screen === "spawn" ? startAt : null;
+  const p = alive ? { x: alive.x!, z: alive.z! } : (place?.info ?? data)?.spawns[spawn];
+  const address = alive?.world ?? place?.map.address ?? base();
   if (p && warmingThere(prep, address, p.x, p.z)) return;
   prep?.job.abort();
   prep = null;
@@ -249,6 +273,7 @@ function createDraft(): void {
   draft = savedName(prior) && !known.some((r) => r.name === prior) ? prior : "";
   look = defaultLook();
   priorLaunch = null;
+  startAt = null;
   customise = false;
   editor = "appearance";
   group = 0;
@@ -276,11 +301,14 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   selectionPrep = launchWarm(address, true);
   if (alreadyWarming) selectionPrep.signal.addEventListener("abort", () => alreadyWarming.abort(), { once: true });
   lastWorldRequest = { screen: to, wanted };
+  intent = to === "create" ? "create" : "roster";
   status.textContent = "";
   const v = ++version;
   selected = { ...w, address };
   data = null;
   known = [];
+  worldMaps = [];
+  silent = [];
   pick = wanted;
   spawn = -1;
   password = "";
@@ -300,24 +328,37 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
     const info = await json(new URL("entry-world.json", address).href);
     if (v !== version) return false;
     const signed = info.signin ? await signedIn() : null;
+    // A page opened at a map's own address learns the rest of its world from the first world list.
+    await firstWorlds;
     let roster = await asked;
     if (v !== version) return false;
     // A sign-in finished just now was not yet in force when the roster was asked for.
     if (signed?.ok && roster instanceof Error) roster = await owner("roster");
     if (v !== version) return false;
     if (roster instanceof Error && !signed) throw roster;
+    const current: World = { ...w, ...info, address };
+    const maps = mapsOf(allRows(), current), waits = !!signed && !signed.ok;
+    // A map on another origin keeps its survivors under another key, so it is not asked.
+    const reach = waits ? [] : maps.filter((m) => new URL(m.address).origin === location.origin);
+    const answers = await Promise.all(reach.map((m) => m === current
+      ? (roster instanceof Error ? null : roster.survivors)
+      : owner("roster", {}, m.address).then((r) => r.survivors, () => null)));
+    if (v !== version) return false;
+    const merged = mergeRosters(reach, answers);
     data = info;
     account = signed;
-    known = roster instanceof Error ? [] : roster.survivors;
-    if (signed && !signed.ok) screen = "signin";
-    const current: World = { ...w, ...info, address };
+    known = merged.rows;
+    silent = merged.silent;
+    worldMaps = maps;
+    if (waits) screen = "signin";
     selected = current;
-    const chosen = playSurvivor(known, wanted) ?? playSurvivor(known, "");
+    const chosen = (wanted ? rowOf(wanted, address) : undefined) ?? playSurvivor(known, "");
     pick = chosen?.name ?? "";
+    pickAt = chosen?.world ?? "";
     spawn = address === home && priorLaunch?.intent === "create" && info.spawns[priorLaunch.spawn!]
       ? priorLaunch.spawn!
       : defaultEntrySpawn(info.spawns, read("snark.spawn." + address));
-    remember(current, known);
+    if (!waits) remember(known, reach.filter((_, i) => answers[i]).map((m) => m.address), signed?.account ?? "");
     warm();
   } catch (e) {
     if (v !== version) return false;
@@ -398,7 +439,8 @@ function nav(next: Screen) {
 function syncScene() {
   const saved = screen === "roster" && fromWorld ? selectedRow()?.look : null;
   const portrait = screen === "create" || !!saved;
-  const cover = screen === "spawn" ? mapArt(selected?.mapId, selected?.map)?.cover : undefined;
+  const on = startAt?.map ?? selected;
+  const cover = screen === "spawn" ? mapArt(on?.mapId, on?.map)?.cover : undefined;
   document.body.style.setProperty("--world-cover", cover ? "url(" + JSON.stringify(cover) + ")" : "");
   sceneFor(screen, selected?.address ?? "", portrait, saved ? Uint8Array.from(saved) : look, Math.max(0, spawn), turn, false);
 }
@@ -408,18 +450,23 @@ function panel(title: string, inside: string, primary = "", style = "") {
   return entryCard(title, inside, retry, style, notice);
 }
 
-function visibleWorlds() {
+/** Every map heard of, each once, by name. */
+function allRows(): World[] {
   const dedupe = new Map<string, World>();
   for (const w of listed) dedupe.set(w.address, w);
   // A world of this cluster keeps what a list says of it, its featured mark too, and is online whatever the list heard.
   for (const w of worlds) dedupe.set(w.address, { ...dedupe.get(w.address), ...w, online: w.online });
   // A list of many worlds sends them a page at a time, so the order by name is made here.
-  return featuredFirst([...dedupe.values()].sort((a, b) => a.name.localeCompare(b.name))).filter(
-    (w) =>
-      (w.name + " " + w.map + " " + w.address).toLowerCase().includes(query.toLowerCase()) &&
-      (!mapFilter || mapFilter === w.map) &&
-      (!accessFilter || (accessFilter === "locked" ? w.password === true : w.password === false)),
-  );
+  return [...dedupe.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+function visibleWorlds() {
+  const q = query.toLowerCase();
+  return featuredFirst(groupWorlds(allRows()).sort((a, b) => a.name.localeCompare(b.name))).filter((w) => {
+    const maps = w.maps ?? [w];
+    return maps.some((m) => (w.name + " " + m.name + " " + m.map + " " + m.address).toLowerCase().includes(q)) &&
+      (!mapFilter || maps.some((m) => m.map === mapFilter)) &&
+      (!accessFilter || (accessFilter === "locked" ? w.password === true : w.password === false));
+  });
 }
 function topOfPage() {
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -452,35 +499,37 @@ function renderList() {
   const list = root.querySelector("#results");
   if (!list) return;
   const rows = visibleWorlds();
-  updateCards(list, rows.map(serverCard).join("") || "<p>No matching servers.</p>");
+  updateCards(list, rows.map((w) => serverCard(w)).join("") || "<p>No matching servers.</p>");
   const n = root.querySelector("#result-count");
   if (n) n.textContent = rows.length + " " + (rows.length === 1 ? "world" : "worlds");
 }
 function survivors(): { content: string; primary: string } {
-  const local = fromWorld ? known : remembered();
+  const local: (Placed & { account?: string })[] = fromWorld ? known : remembered();
   const cards = local
     .map((r) => {
-      const saved = "world" in r ? (r as Remembered) : undefined;
-      const address = saved?.world ?? base(),
-        server = saved?.server ?? selected?.name,
-        map = saved?.map ?? selected?.map;
-      const art = mapArt(saved ? undefined : selected?.mapId, map);
-      const name = esc(r.name), attr = `data-name="${name}"`;
+      const art = mapArt(fromWorld ? worldMaps.find((m) => m.address === r.world)?.mapId : undefined, r.map);
+      // In a world, a card names the survivor's map; across worlds, its server too.
+      const where = fromWorld ? r.map || r.server : [...new Set([r.server, r.map].filter(Boolean))].join(" · ");
+      const name = esc(r.name), attr = `data-name="${name}" data-world="${esc(r.world)}"`;
       const manage = fromWorld && !account
         ? `<details class="survivor-tools"><summary>Manage ${name}</summary>${button("approve", "Link another browser", "quiet", attr)}${button("backup", "Save recovery code", "quiet", attr)}</details>`
         : "";
       const label = (r.dead ? "Return as " : "Play as ") + r.name;
-      return `<article class="survivor-card"><button class="pick" type="button" data-action="pick" data-world="${esc(address)}" ${attr}>
-        ${imageTile(art?.cover)}<span><small>${esc([...new Set([server, map].filter(Boolean))].join(" · "))}</small><strong>${esc(label)}</strong></span>
+      return `<article class="survivor-card"><button class="pick" type="button" data-action="pick" ${attr}>
+        ${imageTile(art?.cover)}<span><small>${esc(where)}</small><strong>${esc(label)}</strong></span>
         <b class="choice-arrow" aria-hidden="true">→</b></button>${survivorStats(r)}
         ${r.dead ? '<span class="respawn-note">Choose a respawn point after entering the world.</span>' : ""}${manage}</article>`;
     })
     .join("");
+  const signed = fromWorld && !loadingWorld && account?.signed;
+  // An account's survivors come to any browser it signs in on, so there is nothing to link.
+  const linked = fromWorld ? !!account : local.length > 0 && local.every((r) => r.account);
   return {
     primary: loadingWorld ? button("wait", "Finding survivors…", "primary", "disabled") : button("new", "Create a survivor", local.length ? "quiet" : "primary"),
-    content: '<div class="roster-grid">' + (loadingWorld ? "" : cards || "<p>No survivors yet.</p>") + '</div><div class="support">'
-      + (fromWorld && account ? button("signout", "Sign out of " + (account.name ?? "Discord"), "quiet")
-        : button(fromWorld ? "link" : "link-world", "Link this browser", "quiet")) + "</div>",
+    content: (signed ? accountLine(account!.name ?? "Discord") : "")
+      + (fromWorld && !loadingWorld ? silent.map((s) => `<p class="context">${esc(s)}</p>`).join("") : "")
+      + '<div class="roster-grid">' + (loadingWorld ? "" : cards || "<p>No survivors yet.</p>") + "</div>"
+      + (linked ? "" : '<div class="support">' + button(fromWorld ? "link" : "link-world", "Link this browser", "quiet") + "</div>"),
   };
 }
 
@@ -531,19 +580,21 @@ function render() {
     const identity = `<div class="identity-fields">${identityFields(look, draft)}</div>
       <div class="support">${button("customise", "Customize appearance", "quiet")}</div>`;
     html = panel(title, customise ? controls : identity, button("spawn", "Choose spawn", "primary"), "creator");
+  } else if (screen === "spawn" && !startAt) {
+    html = startCard(draft, startMaps(worldMaps, location.origin).map((m) => serverCard(m, "start-map")).join(""), notice);
   } else if (screen === "spawn") {
-    const points = data?.spawns ?? [], art = mapArt(selected?.mapId, selected?.map);
+    const at = startAt!.info, points = at.spawns, art = mapArt(startAt!.map.mapId, startAt!.map.map);
     let places: string;
-    if (chart && art?.overview && data) {
-      const { width, height } = data;
+    if (chart && art?.overview) {
+      const { width, height } = at;
       const pins = points.map((p, i) => spawnButton(i, p.name, "pin", String(i + 1),
         { x: (1 - p.x / width) * 100, y: (1 - p.z / height) * 100 }));
       const names = points.map((p, i) => spawnButton(i, p.name, "chart-place",
         `<span aria-hidden="true">${i + 1}</span> ${esc(p.name)} <b class="choice-arrow" aria-hidden="true">→</b>`));
       places = `<div class="chart" style="aspect-ratio:${width / height};background-image:url('${esc(art.overview)}')">${pins.join("")}</div>
         <div class="chart-names">${names.join("")}</div>`;
-    } else places = regionTiles(points, art, data?.width ?? 1, data?.height ?? 1);
-    html = spawnCard(draft, selected?.map ?? "", places, !!art?.overview, chart, notice);
+    } else places = regionTiles(points, art, at.width, at.height);
+    html = spawnCard(draft, startAt!.map.map, places, !!art?.overview, chart, notice);
   } else if (screen === "direct") {
     html = panel("Join by address",
       field("address", "Server address", "", 'placeholder="https://play.example.org/" inputmode="url" autocomplete="url"'),
@@ -555,7 +606,7 @@ function render() {
       code ? button("wait", "Waiting for approval", "primary", "disabled") : button("pair", "Get a linking code", "primary"));
   } else if (screen === "approve") {
     html = panel("Approve another browser",
-      `<p>${esc(pick)} · ${esc(selected?.name)}</p>` + field("pair-code", "Code shown on the new browser", "", 'autocomplete="off"'),
+      `<p>${esc(pick)} · ${esc(selectedRow()?.server ?? selected?.name)}</p>` + field("pair-code", "Code shown on the new browser", "", 'autocomplete="off"'),
       button("grant", "Approve link", "primary"));
   } else if (screen === "backup") {
     html = panel("Recovery code", backup
@@ -568,16 +619,18 @@ function render() {
       button("restore", "Recover survivor", "primary"));
   } else if (screen === "password") {
     html = panel("World password",
-      field("password", "Password for " + (selected?.name ?? "this world"), "", 'type="password" autocomplete="current-password"'),
+      field("password", "Password for " + (worldMaps.find((m) => m.address === pendingAt)?.name ?? selected?.name ?? "this world"), "", 'type="password" autocomplete="current-password"'),
       button("unlock", "Enter world", "primary"));
   } else if (screen === "signin") {
-    const world = selected?.name ?? "This world";
-    const invite = data?.discord ? `<a class="server-link" href="${esc(data.discord)}" target="_blank" rel="noopener noreferrer">${esc(world)} on Discord ↗</a>` : "";
+    const world = worldName() ?? "This world";
+    const needs = account?.needs ? needsList(world, account.needs, !!account.signed) : "";
+    // The list's own Join link is the invite where it names the Discord server.
+    const invite = data?.discord && !account?.needs?.guild ? `<a class="server-link" href="${esc(data.discord)}" target="_blank" rel="noopener noreferrer">${esc(world)} on Discord ↗</a>` : "";
     html = account?.signed
       ? panel("Sign in", `<p class="lead">${esc(account.why || "This Discord account may not join yet.")}</p><p class="context">Signed in as ${esc(account.name)}</p>
-        <div class="support">${invite}${button("signout", "Use another Discord account", "quiet")}</div>`, button("retry-world", "Check again", "primary"))
+        ${needs}<div class="support">${invite}${button("signout", "Use another Discord account", "quiet")}</div>`, button("retry-world", "Check again", "primary"))
       : panel("Sign in", `<p class="lead">${esc(account?.why || world + " asks you to sign in with Discord.")}</p>
-        <p class="context">Your survivors here belong to your Discord account, on any browser.</p><div class="support">${invite}</div>`, button("discord", "Continue with Discord", "primary discord"));
+        <p class="context">Your survivors here belong to your Discord account, on any device.</p>${needs}<div class="support">${invite}</div>`, button("discord", "Continue with Discord", "primary discord"));
   }
   root.innerHTML = html;
   document.body.dataset.entryScreen = screen;
@@ -602,10 +655,11 @@ function updateWorldDetails() {
     root.querySelector(".message")!.textContent = notice;
   }
   document.querySelector("#world-label")!.textContent = selected && fromWorld && !["title", "servers"].includes(screen)
-    ? [...new Set([selected.name, selected.map].filter(Boolean))].join(" · ") : "";
+    ? [...new Set([worldName(), worldMaps.length > 1 ? "" : selected.map].filter(Boolean))].join(" · ") : "";
   syncScene();
 }
-function enter(launch: Launch) {
+/** Opens the game at the map `at` with `launch`, by way of the password screen where the map asks one. */
+function enter(launch: Launch, at = base()) {
   try {
     if (localStorage.getItem("snark.key") !== key) throw Error();
   } catch {
@@ -613,12 +667,13 @@ function enter(launch: Launch) {
   }
   if (launch.intent === "create" && !launch.request)
     launch.request = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  if (data?.password && !password) {
+  if ([startAt?.map, selected, ...worldMaps].find((m) => m?.address === at)?.password && !password) {
     pending = launch;
+    pendingAt = at;
     nav("password");
     return;
   }
-  const dest = new URL("play.html", base());
+  const dest = new URL("play.html", at);
   launch.password = password;
   try {
     sessionStorage.setItem(launchKey(dest.pathname), JSON.stringify(launch));
@@ -626,7 +681,7 @@ function enter(launch: Launch) {
     throw Error("Allow session storage in this tab to enter the world.");
   }
   dest.searchParams.set("name", launch.name);
-  void warmers?.then(({ enteringWorld }) => enteringWorld(base())).catch(() => {});
+  void warmers?.then(({ enteringWorld }) => enteringWorld(at)).catch(() => {});
   location.assign(dest.href);
   entering = true;
 }
@@ -660,6 +715,11 @@ async function action(a: string, b: HTMLElement) {
       customise = false;
       render();
       topOfPage();
+    } else if (screen === "spawn" && startAt && startMaps(worldMaps, location.origin).length > 1) {
+      startAt = null;
+      notice = "";
+      render();
+      topOfPage();
     } else if (screen === "spawn") nav("create");
     else if (screen === "password" && pending?.intent === "create") nav("spawn");
     else if (screen === "recover") nav("link");
@@ -686,10 +746,13 @@ async function action(a: string, b: HTMLElement) {
     if (last) {
       const knownWorld = worlds.find((w) => w.address === last.world);
       const rememberedWorld = { address: last.world, name: last.server, map: last.map, mapId: "", players: 0, max: 0 };
-      if (await selectWorld(knownWorld ?? rememberedWorld, "roster", last.name)) {
-        if (pick === last.name) enter(resume(pick));
+      const ready = await selectWorld(knownWorld ?? rememberedWorld, "roster", last.name);
+      intent = "play";
+      if (ready) {
+        const row = selectedRow();
+        if (row?.name === last.name) play(row);
         else {
-          notice = `${last.name} is no longer available on this browser.`;
+          notice = gone(last.name);
           render();
         }
       }
@@ -701,9 +764,12 @@ async function action(a: string, b: HTMLElement) {
       nav("servers");
       return;
     }
-    if (!(await selectWorld(world))) return;
-    if (known.length) {
-      enter(resume(pick));
+    const ready = await selectWorld(world);
+    intent = "play";
+    if (!ready) return;
+    const row = selectedRow();
+    if (row) {
+      play(row);
     } else {
       createDraft();
       nav("create");
@@ -725,11 +791,15 @@ async function action(a: string, b: HTMLElement) {
     const { url } = await sign("start", another ? { another } : {});
     if (gesture !== actionVersion) return;
     if (new URL(url).origin !== "https://discord.com") throw Error("The server did not give a Discord address.");
+    try {
+      keepIntent(sessionStorage, intent, base());
+    } catch {}
     location.assign(url);
     return;
   }
   if (a === "signout" && selected) {
     await sign("out");
+    forgetWorld(store, (worldMaps.length ? worldMaps : [selected]).map((m) => m.address));
     another = true;
     if (gesture !== actionVersion) return;
     await selectWorld(selected, "roster");
@@ -740,19 +810,23 @@ async function action(a: string, b: HTMLElement) {
     if (w && joinable(w)) {
       const next = afterWorld;
       if (next === "create") createDraft();
-      if (await selectWorld(w, next)) afterWorld = "roster";
+      const maps = w.maps?.map((m) => m.address);
+      const opening = w.maps ? homeMap(w.maps, lastPlayed(maps)?.world ?? null, direct ? home : null) : w;
+      if (await selectWorld(opening, next)) afterWorld = "roster";
     }
     return;
   }
   if (a === "pick") {
-    const name = b.dataset.name!;
+    const name = b.dataset.name!, at = b.dataset.world!;
     if (!fromWorld) {
-      const r = remembered().find((r) => r.world === b.dataset.world && r.name === name);
+      const r = remembered().find((r) => r.world === at && r.name === name);
       if (!r || !await selectWorld({ address: r.world, name: r.server, map: r.map, mapId: "", players: 0, max: 0 }, "roster", name)) return;
     }
-    if (!known.some(r => r.name === name)) throw Error(name + " is no longer available on this browser.");
+    const row = rowOf(name, at);
+    if (!row) throw Error(gone(name));
     pick = name;
-    enter(resume(name));
+    pickAt = row.world;
+    play(row);
     return;
   }
   if (a === "new") {
@@ -822,32 +896,49 @@ async function action(a: string, b: HTMLElement) {
       root.querySelector<HTMLInputElement>("#name")?.focus();
       throw Error("Enter 1–24 letters, numbers, spaces, hyphens or underscores.");
     }
-    if (!data || spawn < 0) throw Error("This world has no public spawn points.");
+    const several = startMaps(worldMaps, location.origin).length > 1;
+    if (!data || (spawn < 0 && !several)) throw Error("This world has no public spawn points.");
     const checking = draft, selectedVersion = version;
     const answer = await owner("available", { name: checking });
     if (gesture !== actionVersion || screen !== "create" || checking !== draft || selectedVersion !== version) return;
     if (!answer.available) throw Error("That name is already in use on this world.");
+    startAt = several ? null : { map: selected!, info: data };
     nav("spawn");
     warm();
     return;
   }
+  if (a === "start-map") {
+    const m = startMaps(worldMaps, location.origin).find((m) => m.address === b.dataset.world);
+    if (!m) return;
+    const info: Details = m.address === base() ? data! : await json(new URL("entry-world.json", m.address).href);
+    if (gesture !== actionVersion || screen !== "spawn") return;
+    spawn = m.address === home && priorLaunch?.intent === "create" && info.spawns[priorLaunch.spawn!]
+      ? priorLaunch.spawn!
+      : defaultEntrySpawn(info.spawns, read("snark.spawn." + m.address));
+    if (spawn < 0) throw Error((m.map || m.name) + " has no public spawn points.");
+    startAt = { map: { ...m, ...info, address: m.address }, info };
+    render();
+    topOfPage();
+    warm();
+    return;
+  }
   if (a === "place") {
-    const next = Number(b.dataset.index);
-    if (!data?.spawns[next]) return;
+    const next = Number(b.dataset.index), at = startAt;
+    if (!at?.info.spawns[next]) return;
     if (spawn !== next) {
       spawn = next;
       warm();
     }
-    write("snark.spawn." + base(), data.spawns[spawn]!.name);
-    const request = priorLaunch?.intent === "create" && priorLaunch.name === draft && priorLaunch.spawn === spawn
+    write("snark.spawn." + at.map.address, at.info.spawns[spawn]!.name);
+    const request = at.map.address === home && priorLaunch?.intent === "create" && priorLaunch.name === draft && priorLaunch.spawn === spawn
       && priorLaunch.look?.every((n, i) => n === look[i]) ? priorLaunch.request : undefined;
-    enter({ intent: "create", name: draft, look: Array.from(look), spawn, password: "", request });
+    enter({ intent: "create", name: draft, look: Array.from(look), spawn, password: "", request }, at.map.address);
     return;
   }
   if (a === "unlock" && pending) {
     password = getInput("password");
     if (!password) throw Error("Enter the server password.");
-    enter(pending);
+    enter(pending, pendingAt || base());
     return;
   }
   if (a === "go-direct") {
@@ -860,8 +951,10 @@ async function action(a: string, b: HTMLElement) {
     return;
   }
   if (a === "backup" || a === "approve") {
-    if (!known.some(r => r.name === b.dataset.name)) return;
-    pick = b.dataset.name!;
+    const row = known.find((r) => r.name === b.dataset.name && r.world === b.dataset.world);
+    if (!row) return;
+    pick = row.name;
+    pickAt = row.world;
     backup = "";
   }
   if (a === "recover") recoveryName = pick;
@@ -885,7 +978,7 @@ async function action(a: string, b: HTMLElement) {
   }
   if (a === "grant") {
     const at = version;
-    await owner("approve", { name: pick, code: getInput("pair-code") });
+    await owner("approve", { name: pick, code: getInput("pair-code") }, selectedRow()?.world);
     if (screen !== "approve" || at !== version) return;
     nav("roster");
     notice = "Browser approved. Continue from the new browser.";
@@ -894,7 +987,7 @@ async function action(a: string, b: HTMLElement) {
   }
   if (a === "make-backup") {
     const at = version;
-    const { code: secret } = await owner("backup", { name: pick });
+    const { code: secret } = await owner("backup", { name: pick }, selectedRow()?.world);
     if (screen !== "backup" || at !== version) return;
     backup = secret;
     render();
@@ -952,9 +1045,10 @@ root.addEventListener("click", async (e) => {
 });
 addEventListener("pageshow", () => { entering = false; });
 root.addEventListener("focusin", (e) => {
-  const name = (e.target as HTMLElement).closest<HTMLElement>('[data-action="pick"]')?.dataset.name;
-  if (fromWorld && name && name !== pick) {
+  const card = (e.target as HTMLElement).closest<HTMLElement>('[data-action="pick"]'), name = card?.dataset.name;
+  if (fromWorld && name && (name !== pick || card!.dataset.world !== pickAt)) {
     pick = name;
+    pickAt = card!.dataset.world ?? "";
     warm();
     syncScene();
   }
@@ -1001,16 +1095,12 @@ addEventListener("keydown", (e) => {
 async function discoverSurvivors() {
   await worldsRefresh();
   // Discover old named survivors with their existing key, including names used only by a legacy deep link.
-  for (const w of worlds.filter((w) => new URL(w.address).origin === location.origin)) {
+  await Promise.all(worlds.filter((w) => new URL(w.address).origin === location.origin).map(async (w) => {
     try {
-      const r = await json(new URL("survivors", w.address).href, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "roster", key }),
-      });
-      remember(w, r.survivors);
+      const [r, signed] = await Promise.all([owner("roster", {}, w.address), w.signin ? sign("status", {}, w.address) : null]);
+      remember(mergeRosters([w], [r.survivors]).rows, [w.address], signed?.account ?? "");
     } catch {}
-  }
+  }));
   if (screen === "roster" && !fromWorld) render();
 }
 let firstWorlds: Promise<void> = Promise.resolve();
@@ -1043,7 +1133,17 @@ async function start() {
       } catch {}
     }
     const wanted = new URLSearchParams(location.search).get("survivor") ?? "";
-    await selectWorld(directWorld()!, (["roster", "link", "create"].includes(route ?? "") ? route : "roster") as Screen, wanted);
+    let back: Intent | null = null;
+    try {
+      if (returning !== null) back = takeIntent(sessionStorage, home);
+    } catch {}
+    if (back === "create") createDraft();
+    await selectWorld(directWorld()!, (back === "create" ? "create" : ["roster", "link", "create"].includes(route ?? "") ? route : "roster") as Screen, wanted);
+    // Back from signing in, the page carries on: an account with no survivors here goes on to make one.
+    if (back && screen === "roster" && !loadError && afterSignIn(back, known.length) === "create") {
+      createDraft();
+      nav("create");
+    }
   } else {
     render();
     warmTitleAfterPaint();

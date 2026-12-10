@@ -168,6 +168,8 @@ export interface SurvivorRow {
   playMs: number | null;
   /** Oldest first, as many as its record keeps. */
   deaths: SurvivorDeath[];
+  /** The account it belongs to, by its name at its last sign-in, or "" for none. */
+  account: string;
 }
 
 /** /admin/survivors.json. */

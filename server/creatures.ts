@@ -5,6 +5,7 @@ import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
 import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { actionsOf, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
+import { BTN_POUNCE } from "../shared/sim/soar.ts";
 import type { CreatureGroundActions } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
 // Creatures in sleeping chunks are not stepped or iterated. Slow quantities such as hunger are lazy and belong to server/survival.ts.
@@ -12,7 +13,7 @@ import type { CreatureGroundActions } from "../shared/content/defs.ts";
 import { AnimState, bodySeed, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROAR, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, LAYER_EAT, LAYER_FLINCH, LAYER_NONE } from "../shared/anim/pose.ts";
 import { posedSubmerged } from "../shared/anim/breath.ts";
 import { CHUNK_SIZE, TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, FISTS, SWING_TICKS, actionOut, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { Behavior, GOAL_NONE } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
@@ -40,6 +41,13 @@ const RAD_YAW = 65536 / (Math.PI * 2);
 /** A tame with a sweep uses it on a target whose middle is this many metres over its feet, and on one with another body to fight this near it. */
 const SWEEP_ABOVE = 4;
 const SWEEP_CROWD = 6;
+/** A pounce is tried from this much short of its leap to this much past it, where its fore feet come down, within this of its own height, and this far off its facing (65536 to a turn). */
+const POUNCE_SHORT = 0;
+const POUNCE_LONG = 2.2;
+const POUNCE_LEVEL = 2;
+const POUNCE_AHEAD = 2731;
+/** Ticks of a wild flyer's fight on the ground that go to its beak twice, then to its talons once. */
+const SWIPE_TICKS = 45;
 function angleDelta(a: number, b: number): number { return ((a - b + 32768) & 65535) - 32768; }
 interface Tactic { gen: number; target: number; targetGen: number; retreat: boolean; check: number; safe: boolean }
 
@@ -446,6 +454,12 @@ export class Creatures {
       input.yaw = this.still[kind] ? ents.yaw[e]! : mind.look[e]!; input.pitch = mind.pitch[e]!; input.side = -1;
       if (flown) { input.move = flown.moveZ; input.buttons = flown.buttons; input.pressed = flown.pressed; input.yaw = flown.yaw; input.pitch = flown.pitch; }
       if (combat?.ai && !this.still[kind]) this.tactical(e, tick, p, combat);
+      if (combat?.soar) {
+        if (combat.pounce) this.opens(e, combat);
+        this.swipes(e, tick);
+        // A mind that gives no way means to stop there, as a flyer with no glide does: it brakes, where a rider would coast.
+        if (ents.mode[e] === MODE_FLYER && input.move === 0 && (input.buttons & BTN_JUMP) !== 0) input.buttons |= BTN_BRAKE;
+      }
       if (guarded) {
         input.move = input.buttons = input.pressed = 0;
         input.yaw = ents.yaw[e]!;
@@ -545,6 +559,27 @@ export class Creatures {
     }
     this.lane.leave();
     this.stepped = stepped;
+  }
+
+  /**
+   * A flyer with a pounce opens with it: on the ground with what it hunts ahead of it, about a leap away and near
+   * its own height, it presses its pounce. The step refuses one that has not waited.
+   */
+  private opens(e: number, combat: CreatureGroundActions): void {
+    const ents = this.world.ents, target = this.mind.targetOf(e), q = combat.pounce!;
+    if (target < 0 || ents.mode[e] !== MODE_WALK || ents.act[e] !== ACT_NONE || ents.creatureCooldown[e] !== 0 || (ents.flags[e]! & F_GROUNDED) === 0) return;
+    const dx = ents.x[target]! - ents.x[e]!, dz = ents.z[target]! - ents.z[e]!, far = Math.hypot(dx, dz), size = creatureSize(this.world, e);
+    if (far < (q.forward - POUNCE_SHORT) * size || far > (q.forward + POUNCE_LONG) * size || Math.abs(ents.y[target]! - ents.y[e]!) > POUNCE_LEVEL) return;
+    if (Math.abs(angleDelta(Math.round(Math.atan2(dx, dz) * RAD_YAW) & 65535, ents.yaw[e]!)) > POUNCE_AHEAD) return;
+    this.input.pressed |= BTN_POUNCE;
+  }
+
+  /** In reach of what it hunts on the ground, a flyer with moves strikes with its beak, and one blow in three with its talons. */
+  private swipes(e: number, tick: number): void {
+    const ents = this.world.ents, input = this.input;
+    if ((input.pressed & BTN_PRIMARY) === 0 || ents.mode[e] !== MODE_WALK || Math.floor((tick + e) / SWIPE_TICKS) % 3 !== 2) return;
+    input.pressed = (input.pressed & ~BTN_PRIMARY) | BTN_SECONDARY;
+    input.buttons &= ~BTN_PRIMARY;
   }
 
   /** Changes only AI input: action timing, turning limits and movement remain in the ridden/shared controller. */

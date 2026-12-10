@@ -3,6 +3,7 @@
 // tame-wheel-load.ts. A digit picks a cell, as a press or a tap does. The server decides every order.
 
 import { ANIM_ACTION_SHIFT, CUE_DEAD, CUE_HELD, CUE_OUT } from "../../../shared/anim/pose.ts";
+import { mountSeats } from "../../../shared/anim/seat.ts";
 import { SHELL_ACTION, SHELL_SPECIES } from "../../../shared/anim/shell.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { makeHandle } from "../../../shared/ids.ts";
@@ -64,8 +65,8 @@ const S_WHEEL_SMALL = S_WHEEL_NAME + 1, S_WHEEL_WORD = S_WHEEL_NAME + 2;
 /** The cells a creature of `kind` lists, in order: digit n + 1 chooses the nth. */
 export function actionsOf(reg: Registry, kind: number): number[] {
   const out = [W_OPEN, W_FOLLOW, W_WANDER, W_STANCE, W_MATE, W_NAME];
-  // Ride stands first on a species some saddle fits.
-  if (reg.saddleFits.indexOf(reg.family[kind]!) > 0) out.unshift(W_RIDE);
+  // Ride stands first on a species some saddle fits, or one with seats of its own.
+  if (reg.speciesSeats[kind] || reg.saddleFits.indexOf(reg.family[kind]!) > 0) out.unshift(W_RIDE);
   if (reg.ids[kind] === SHELL_SPECIES) out.push(W_SHELL);
   if (reg.flies[kind]) out.push(W_LAND);
   return out;
@@ -217,7 +218,7 @@ export class TameWheel implements Screen {
     }
     const name = r.name[i] || `the ${speciesOf(reg, kind)}`;
     const out = (r.cue[i]! & CUE_OUT) !== 0, young = r.grown[i] !== 0;
-    const saddled = reg.saddleSeats[r.gear[i * GEAR_COUNT + GEAR_WORN]!] != null;
+    const saddled = mountSeats(reg, kind, r.gear[i * GEAR_COUNT + GEAR_WORN]!) != null;
     const tucked = (r.anim[i]! & (SHELL_ACTION << ANIM_ACTION_SHIFT)) !== 0;
     const breeds = reg.breedEgg[kind] !== 0xffff;
     this.actions = actionsOf(reg, kind);

@@ -548,6 +548,12 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
 
   /** Where the game's links go, read at each request, so the live file changes them. */
   const links = (): SiteLinks => ({ wiki: linkOf(host.rules.text("WikiUrl")), repository: linkOf(host.rules.text("RepositoryUrl")) });
+  /** The world this map is part of: its cluster's id and name, or the map's own name when it is alone. */
+  const whole = (): { cluster: string; world: string } => {
+    const c = host.cluster;
+    if (!c) return { cluster: "", world: host.rules.text("SessionName") || mapLabel(registry, host.world.mapId) };
+    return { cluster: c.id, world: cut(plain(host.rules.text("ClusterName")), 80) || c.id };
+  };
   /** The worlds the start screen and the wiki's maps list: the cluster's running, this one among them, or this one alone outside a cluster. */
   const worlds = (requestHost: string, access=false): SiteWorld[] => {
     const c = host.cluster;
@@ -555,9 +561,11 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
     const all: (Omit<Destination, "world" | "why"> & { world: SiteWorld["id"] })[] = c ? [c.here(), ...c.destinations()].sort((a, b) => a.world - b.world) : [{ world: "local", name: host.rules.text("SessionName") || map, map, mapId: host.world.mapId, port: server.port ?? 0, url: base, players: host.game.playerCount, max: host.game.opts.maxClients }];
     const straight = Number(/:(\d+)$/.exec(requestHost)?.[1] ?? 0) === server.port;
     const locks=new Map(access&&c ? c.folder.announcements().map(a=>[a.port,a.password]) : []);
+    const named = whole();
     return all.map(w=>{
       const password=w.port===server.port ? !!host.game.opts.password : locks.get(w.port);
-      return {id:w.world,name:w.name,map:w.map,mapId:w.mapId,address:c ? worldAddress(w,requestHost,straight) : base + "/",players:w.players,max:w.max,...(access && password!==undefined ? {password}: {})};
+      const method = w.port === server.port ? host.signin.entry()?.method : w.signin?.method;
+      return {id:w.world,name:w.name,map:w.map,mapId:w.mapId,address:c ? worldAddress(w,requestHost,straight) : base + "/",players:w.players,max:w.max,...named,...(method && method !== "key" ? { signin: { method } } : {}),...(access && password!==undefined ? {password}: {})};
     });
   };
   /**
@@ -648,7 +656,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       // The scripts a page of an older build fetches afresh before it loads again (files.ts fixedFiles).
       if (path === "/fixed.json") return new Response(JSON.stringify(fixedFiles(clientDir)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/ready.json") return new Response(JSON.stringify({ started: meter.startedAt, wire, page: builtWire(clientDir), map: host.world.mapId } satisfies Ready), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, lists:asksLists, pve:host.rules.on("serverPVE"), about:cut(plain(host.rules.text("ServerDescription")),ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
+      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), ...whole(), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, lists:asksLists, pve:host.rules.on("serverPVE"), about:cut(plain(host.rules.text("ServerDescription")),ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
       if (entryBuilt && (path === "/" || path === "/index.html") && [...url.searchParams.keys()].every(k => ["screen","invite","survivor","signin"].includes(k))) return htmlResponse(startPage(worlds(req.headers.get("host") ?? ""),links(),{world:true,directory}));
       if (path === "/ws" || path === "/voice") {
         if (!local) {

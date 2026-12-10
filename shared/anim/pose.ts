@@ -308,6 +308,8 @@ export class AnimState {
   react = 0;
   /** Offset of the grounded stride clock in 256ths of a turn, or -1 for a locally tracked gait. */
   stride = -1;
+  /** A creature with a rider on it, which then plays only the idles that suit one. Not replicated: whoever poses it says. */
+  ridden = false;
   /**
    * The share of a turn the body faces, as its yaw does. A body a topple or a rise lays down lies against the facing it
    * had then (shared/anim/reactions.ts). Not replicated: whoever poses a body sets it; NaN lays it against its own.
@@ -395,6 +397,7 @@ export class AnimState {
     // What is held is not in the word: it poses as a plain hold until its item is given again.
     this.wields = POSE_PLAIN;
     this.kick = this.kickTicks = this.coolTicks = this.reloadTicks = 0;
+    this.ridden = false;
     this.unpackCue(cue);
     this.unpackEmote(emote);
     this.react = react;

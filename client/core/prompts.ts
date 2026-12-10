@@ -9,6 +9,7 @@ import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
 import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HELD, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
+import { mountSeats } from "../../shared/anim/seat.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
 import { FORM_BREACH_A, FORM_OPEN } from "../../shared/content/breaks.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -18,7 +19,7 @@ import { PI, TAU } from "../../shared/math/scalar.ts";
 import { inFlight } from "../../shared/sim/loose-flight.ts";
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { WANT_CUDDLE, WANT_FOOD, WANT_WALK, youngScale } from "../../shared/sim/breeding.ts";
-import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
+import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { motionProgress, motionTicks } from "../../shared/sim/motion.ts";
 import { IMPALE_SLOT, type Seat } from "../../shared/sim/seats.ts";
@@ -45,6 +46,7 @@ import type { FieldDock } from "./ui/field-dock.ts";
 import type { EmoteBase } from "./ui/emote-base.ts";
 import { DASH_CODE, type Placement } from "./dash-load.ts";
 import { HEAVY_CODE } from "./heavy-load.ts";
+import { SOAR_CODE } from "./soar-load.ts";
 import { lookAt, riddenOf } from "./vehicle-look.ts";
 import { WHEEL_CODE, askWheel } from "./tame-wheel-load.ts";
 
@@ -470,6 +472,7 @@ export class Prompts implements FramePart {
       const motion = s.own.mode === MODE_SWIM ? (pad ? "hold RS surge" : "hold C surge") : s.own.grounded ? (pad ? "A flop" : "Space flop") : "look to turn";
       return `${motion}   ${pad ? "RT" : "LMB"} bite   ${pulse ? (pad ? "LT" : "RMB") + " plasma pulse   " : ""}${inv}${pad ? "Y" : "E"} get off`;
     }
+    if (combat?.soar && SOAR_CODE.code) return SOAR_CODE.code.words(combat, s.own.mode === MODE_FLYER, inv, f.device, s.own.act);
     if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   ${inv}E get off`;
     if (pulse) return `LMB bite   RMB plasma pulse   ${inv}E get off`;
     if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   ${inv}E get off`;
@@ -488,8 +491,8 @@ export class Prompts implements FramePart {
     if (move && move !== JACK_FREE) return "";
     if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
     // While something too heavy to carry is dragged the key lets it go, and a mount's mouth at one takes it.
-    const heavy = HEAVY_CODE.code?.held(f) ?? "";
-    if (heavy !== "") return heavy;
+    const heavy = HEAVY_CODE.code ? HEAVY_CODE.code.held(f) : "";
+    if (heavy !== "") return heavy ?? "";
     if (s.driving >= 0) return playPrompt(s, r, this.drivePrompt(f), f.device);
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {
@@ -524,8 +527,8 @@ export class Prompts implements FramePart {
         if (code) return code.vehiclePrompt(reg, r, hit, ox, s.own.y, oz, world.hf.waterTop(ox, s.own.y, oz), s.own.mode === MODE_SWIM, s.pve ? 0 : s.tribe.team);
         return reg.vehicle[r.kind[hit]!]!.seats.length ? "E  get in" : "";
       }
-      // A saddled creature of the tribe, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
-      const seats = reg.saddleSeats[r.gear[hit * GEAR_COUNT + GEAR_WORN]!];
+      // A creature of the tribe that has seats, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
+      const seats = mountSeats(reg, r.kind[hit]!, r.gear[hit * GEAR_COUNT + GEAR_WORN]!);
       if (seats) this.ridden = "creature";
       if (reg.ids[r.kind[hit]!] === SHELL_SPECIES && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && !(r.cue[hit]! & (CUE_OUT | CUE_DEAD))) {
         if ((r.anim[hit]! >>> ANIM_ACTION_SHIFT) & SHELL_ACTION) return "Retracted    F  shell orders";

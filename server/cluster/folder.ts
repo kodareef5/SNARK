@@ -40,6 +40,8 @@ export interface Announcement {
   items: boolean;
   /** It takes full soul balls from another server: neither PreventDownloadDinos nor noTributeDownloads is set. */
   creatures: boolean;
+  /** How it signs survivors in (SignIn) and what it asks of an account as a tag. Older announcements omit it. */
+  signin?: { method: string; policy: string };
   /** Wall clock, milliseconds, of the last time it said so. */
   at: number;
   /**

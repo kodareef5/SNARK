@@ -1,6 +1,7 @@
 import { JACKED_OUT, JACK_FREE, JACK_HAUL, JACK_HELD, JACK_WIND, seatMoveOf } from "../../../shared/anim/reactions.ts";
 import { strikeLunge } from "../render/strike-contact.ts";
 import { seatRecoil } from "../../../shared/anim/seat-phase.ts";
+import { mountSeats } from "../../../shared/anim/seat.ts";
 import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // Where the camera goes, by what the view's subject is: behind or inside a vehicle the body drives, behind the mount it
 // rides, with the seat it is a passenger in, or with the body on foot, where a body there is none of looks from where it
@@ -33,8 +34,9 @@ export function wheelEye(frame: VehicleFrame, eye: Float64Array, share: number):
 /** Metres the orbit's camera is behind the eye before the body is drawn whole; nearer than the near plane its head is not seen. */
 const HEAD_CLEAR = .1;
 
-/** What moves a ridden mount's view past its own framing each frame: the sword's late code (view/wield-view.ts). */
-export const MOUNT_VIEW: { lean: ((d: Director, f: AppFrame, view: Director["mount"]) => void) | null } = { lean: null };
+type MountLean = (d: Director, f: AppFrame, view: Director["mount"]) => void;
+/** What moves a ridden mount's view past its own framing each frame: the sword's late code (view/wield-view.ts), and a flyer with moves' (view/soar-view.ts). */
+export const MOUNT_VIEW: { lean: MountLean | null; fly: MountLean | null } = { lean: null, fly: null };
 
 export function place(d: Director, f: AppFrame): void {
   const session = f.session;
@@ -176,7 +178,7 @@ function mountView(d: Director, f: AppFrame, kind: number, saddle: number): Dire
     out.up = def.camera.height; out.boom = def.camera.distance; out.forward = def.camera.forward ?? 0;
     return out;
   }
-  const seats = reg.saddleSeats[saddle], slot = seats ? driverSlot(seats) : 0;
+  const seats = mountSeats(reg, kind, saddle), slot = seats ? driverSlot(seats) : 0;
   const size = Math.max(f.scene.characters.reach(kind) ?? 0, reg.bodyHeight[kind]!, 2 * reg.bodyRadius[kind]!);
   out.up = slot > 0 ? seats![slot - 1]!.anchor[1] + 0.75 : reg.bodyHeight[kind]! + 0.5; out.boom = 1.5 + 1.2 * size; out.forward = 0;
   return out;
@@ -199,6 +201,7 @@ function riding(d: Director, f: AppFrame): void {
     view.forward = 0;
   }
   MOUNT_VIEW.lean?.(d, f, view);
+  MOUNT_VIEW.fly?.(d, f, view);
   const identity = makeHandle(body.id, body.generation!);
   const px = f.bx + Math.sin(body.yaw) * view.forward, pz = f.bz + Math.cos(body.yaw) * view.forward;
   // A posed dinosaur solves body clearance and roof height together. Other mounts anticipate the roof from inside their capsule.

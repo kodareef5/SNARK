@@ -1,0 +1,773 @@
+{
+  "asset": "core/creatures/griffin",
+  "about": "The griffin (planning/workstreams/griffin.md): a great eagle-lion, 4 m at the head with an 8 m wingspan, ridden bareback, that walks, gallops, flies, strikes with beak and talons and stoops. The head of an eagle on the chest of a lion, at the Rex's scale: a piercing scream with weight under it, a big cat's chest rumble, feathers the size of oars.",
+  "bits": 16,
+  "notes": "Made 2026-12-09 on the Mac (MLX) in two rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). Every pick is by hand. Of 86 takes, 75 are layered (layers.json, summed by tools/sound/layer.ts) and 11 are a model's own: six steps, three gulps, the stoop's wind and the sleeper's breath. Voice: MOSS's eagle screams sit at 1.2 to 2 kHz whatever size the prompt gives the bird, and ran 2 to 3 s each where half a second or a second was asked (a dying scream 7 s, growls 5 to 7 s, grunts 1.5 s, huffs 2 s). Each cry is a span of one, slowed by a part's rate of 0.5 to 0.9 until its line is near 950 Hz: between the Pteranodon's calls (lines at 0.9 to 2 kHz, centroid 2 kHz, no chest) and the Rex's (100 Hz, centroid 150 to 600 Hz). A long scream's start and end are joined across 0.12 s (the call). One line of a scream may hold nearly all of it: v1-46800 (one long scream that falls in pitch) is 98% its fundamental, a whistle, and is not used; v1-46900 gave two clear screams (80%) and three hoarse ones on 2 kHz (50 to 57%), v1-46600 shrieks from 28 to 93%, v1-46700 squawks that are all noise (30%). The call is two of the hoarse screams and one clear one, each over the growl (v1-46100: 60 to 90% of it at 80 to 300 Hz on a 100 Hz pitch, a rasp only in its first second) and the breath of v1-46010, a lion's roar that came with no chest at all (300 to 1500 Hz). The growl is the same pair the other way up. The death is four parts falling: a shriek at 1.2 kHz, a hoarse scream's wavering tail an octave lower, a groan, and the rattle of v1-46810 (thin, at 3 to 5 kHz, 30 dB down; slowed to half). The chirr: v1-46300 (a soft low chattering trill) gave two chirps in 30 s, v2-46320 (a raven's rolling croak) a steady three-band drone, v2-46330 (chitters softly, a quick low rattle of clucks) syllables that waver between 1 and 3 kHz, which are used over the purr. The purr (v1-46200) is 90% under 300 Hz, so the sentry has a sleeper's voiced breath over it. The game calls `chase` every second or three while a creature runs, ridden or wild, so the griffin's chase is two grunts, a pair of huffs and a bark, and its hunting screams are `hunt`, which waits to be fired on the wing. Two of those and two of the strike's barks have a squawk's noise under them: the clearest were 66 and 81% one line. Foley: Stable Audio's rustles, whumps and soft winds carry sub-bass the sheets do not show (a feather rustle 71 to 90% under 80 Hz, the first glide prompt 98%, a padded paw 71 to 91% on both prompts): a part's highpass takes it off. A rustle sits at 5 to 7 kHz; at a rate of 0.5 it sits at 3 kHz, for feathers the size of oars. The wingbeat is a whoosh (v1-48000) cut so its whump comes 0.4 s in, where the down-stroke is fastest after the top of the stroke the game fires on, with a slowed rustle over it; v1-48020 gave thumps under 300 Hz cut at the file's start and v1-48040 a flutter of five flaps. The take-off, the landing and the mantle follow their clips (three footfalls, the wings thrown open, one down-stroke at 1.45 s; the hind feet, then the fore feet 0.33 s on; a rustle as the wings open and one as they fold). Steps: the taloned foot on earth (v1-48220) is kept whole for soft ground; on stone the click and scrape of v2-48280 (16 of 16 start 5 ms into the file) is laid over a paw's thud. The glide is synthesised air (low-passed noise, steady within 0.4 dB) under the airy hiss of one take of v2-48620 (seed 48622): the model's soft winds were all under 80 Hz (v1-48600), a hiss that swells and dies (v2-48620) or a whistle (v2-48640, 68 to 83% one line). The stoop's wind is one take of v1-48700 (seed 48701), steady within 2 dB over the loop. Levels are no higher than each sound's takes all reach with their peaks at -1 dB, so its takes play alike; a beak's clack reaches -20 dB and sets the attack's. Ranges and levels are guesses. Not used: MOSS's gulps (v1-49010, a second each), its beak snaps but for two clicks (v1-46510, bright pairs), the padded paw alone, the three-wingbeat take-off as made (v1-48500 gave two or three beats that do not quicken: its beats are parts of other takes).",
+  "slots": {
+    "call": {
+      "kind": "voice",
+      "range": 150,
+      "level": -16,
+      "vary": 0.5,
+      "want": "its great cry, 1.5 s: an eagle's scream slowed to its size, a lion's growl and breath under it",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46000",
+          "models": [
+            "moss"
+          ],
+          "seed": 46000,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate screams with pauses of silence between them: each time a gigantic eagle gives one long fierce piercing scream, harsh and powerful, about two seconds long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-46010",
+          "models": [
+            "moss"
+          ],
+          "seed": 46010,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate roars with pauses of silence between them: each time a huge lion gives one deep rough roar from the chest, powerful and close, about two seconds long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 90,
+      "level": -20,
+      "vary": 0.6,
+      "want": "at the gallop, where the game calls every second or three: two short grunts, a pair of huffs, a bark. Its prompt's screams serve the call, the hunt and the death",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v1-46900",
+          "models": [
+            "moss"
+          ],
+          "seed": 46900,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate cries with pauses of silence between them: each time a gigantic eagle gives one fierce hunting cry, a sharp piercing scream about a second long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "hunt": {
+      "kind": "voice",
+      "range": 150,
+      "level": -17,
+      "vary": 0.6,
+      "want": "the hunting cry on the wing, a second of scream with a hard start (waits: hunt)",
+      "keep": 4,
+      "prompts": []
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 90,
+      "level": -18,
+      "vary": 0.5,
+      "want": "the lion's warning, 2 s: a growl on 100 Hz with a roar's breath over it for a rasp",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46100",
+          "models": [
+            "moss"
+          ],
+          "seed": 46100,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate growls with pauses of silence between them: each time a huge lion gives a deep rolling warning growl, low and menacing, about two seconds long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "attack": {
+      "kind": "voice",
+      "range": 100,
+      "level": -20,
+      "vary": 0.6,
+      "want": "the beak's strike, under half a second: its clack, and on three takes of five a bark",
+      "keep": 5,
+      "prompts": [
+        {
+          "id": "v1-46500",
+          "models": [
+            "moss"
+          ],
+          "seed": 46500,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate screeches with pauses of silence between them: each time a gigantic eagle gives one very short sharp angry screech, a harsh bark half a second long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-46510",
+          "models": [
+            "moss"
+          ],
+          "seed": 46510,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate beak snaps with pauses of silence between them: each time a huge eagle snaps its heavy hooked beak shut, one hard hollow bony clack. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-49200",
+          "models": [
+            "stable"
+          ],
+          "seed": 49200,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, two heavy blocks of horn slam together: one hard hollow bony clack, like a huge beak snapping shut. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 140,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a pained shriek, 0.9 s, harsh",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v1-46600",
+          "models": [
+            "moss"
+          ],
+          "seed": 46600,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate shrieks with pauses of silence between them: each time a gigantic eagle shrieks in pain, one harsh shrill broken cry about a second long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "startled": {
+      "kind": "voice",
+      "range": 140,
+      "level": -17,
+      "vary": 0.5,
+      "want": "a startled squawk, 1 s, over a rush of feathers",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46700",
+          "models": [
+            "moss"
+          ],
+          "seed": 46700,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate squawks with pauses of silence between them: each time a gigantic eagle gives one sudden loud startled squawk, sharp and rising, under a second long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-49120",
+          "models": [
+            "stable"
+          ],
+          "seed": 49120,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge bird flinches and half opens its wings: one sudden loud rustling rush of big feathers, half a second long. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "death": {
+      "kind": "voice",
+      "range": 150,
+      "level": -16,
+      "vary": 0.4,
+      "want": "a shriek, a hoarse scream under it that wavers and falls, a groan and a rattle, 2.7 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-46800",
+          "models": [
+            "moss"
+          ],
+          "seed": 46800,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Three separate dying cries with long pauses of silence between them: each time a gigantic eagle gives one long scream that falls in pitch and grows weak, then breaks into a dry rattle in the throat, about three seconds long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v1-46810",
+          "models": [
+            "moss"
+          ],
+          "seed": 46810,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Five separate death rattles with pauses of silence between them: each time a huge animal breathes out its last breath as a weak dry rattle in the throat, about a second and a half long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 90,
+      "level": -20,
+      "vary": 0.4,
+      "want": "going under: a long groan that sinks, 2.2 s",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-47200",
+          "models": [
+            "moss"
+          ],
+          "seed": 47200,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Four separate groans with pauses of silence between them: each time a huge lion gives one long tired groan that sinks and fades away as it falls asleep, about two seconds long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 90,
+      "level": -20,
+      "vary": 0.4,
+      "want": "coming round: a long breath out over a low groan, 1.5 s",
+      "keep": 2,
+      "prompts": []
+    },
+    "snore": {
+      "kind": "voice",
+      "range": 40,
+      "level": -24,
+      "vary": 0.2,
+      "want": "lying knocked out: two slow voiced breaths and their pauses, a 12 s loop (waits: snore)",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v1-47100",
+          "models": [
+            "moss"
+          ],
+          "seed": 47100,
+          "takes": 1,
+          "seconds": 30,
+          "text": "A huge animal lies asleep and breathes slowly and deeply: long slow breaths in and out through the nostrils, each breath three seconds long, with a quiet pause between breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "eat": {
+      "kind": "impact",
+      "range": 40,
+      "level": -22,
+      "vary": 0.6,
+      "want": "a gulp",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-49000",
+          "models": [
+            "stable"
+          ],
+          "seed": 49000,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a large animal swallows a big lump of meat whole: one wet heavy gulp deep in the throat. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-49010",
+          "models": [
+            "moss"
+          ],
+          "seed": 49010,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate gulps with pauses of silence between them: each time a huge animal swallows a big lump of meat whole, one wet heavy gulp deep in the throat. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "idle_tilt": {
+      "kind": "voice",
+      "range": 50,
+      "level": -24,
+      "vary": 0.6,
+      "want": "head tilt: a soft wavering chitter over a purr, 1.1 s",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46300",
+          "models": [
+            "moss"
+          ],
+          "seed": 46300,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate calls with pauses of silence between them: each time a very large eagle makes a soft low chattering trill in its throat, calm and curious, about a second long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v2-46320",
+          "models": [
+            "moss"
+          ],
+          "seed": 46320,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate calls with pauses of silence between them: each time a very large raven makes a soft low rolling croak in its throat, a short rattling purr, calm and curious, about a second long. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v2-46330",
+          "models": [
+            "moss"
+          ],
+          "seed": 46330,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate calls with pauses of silence between them: each time a huge bird of prey chitters softly, a quick low rattle of clucks deep in its throat, calm, half a second long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "idle_sentry": {
+      "kind": "voice",
+      "range": 50,
+      "level": -22,
+      "vary": 0.5,
+      "want": "sentry: a purr with a sleeper's voiced breath and a little growl over it, 1.8 s",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46200",
+          "models": [
+            "moss"
+          ],
+          "seed": 46200,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Six separate rumbles with pauses of silence between them: each time a huge lion makes a soft low rumbling purr deep in its chest, calm and content, about a second and a half long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "idle_scent": {
+      "kind": "voice",
+      "range": 50,
+      "level": -24,
+      "vary": 0.6,
+      "want": "scent: a sniff or two and a huff of breath",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-46400",
+          "models": [
+            "moss"
+          ],
+          "seed": 46400,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate breaths with pauses of silence between them: each time a huge animal huffs once, a short strong breath blown out through wide nostrils, like a horse's soft snort. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "idle_mantle": {
+      "kind": "impact",
+      "range": 60,
+      "level": -24,
+      "vary": 0.6,
+      "want": "mantle: the wings opened and folded, a rustle for each, 3.4 s as the clip goes",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-49100",
+          "models": [
+            "stable"
+          ],
+          "seed": 49100,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a huge bird ruffles and shakes out its big wing feathers: a soft dry rustling flutter, one second long. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "preen_l": {
+      "kind": "impact",
+      "range": 40,
+      "level": -26,
+      "vary": 0.6,
+      "want": "preening: the beak drawn through stiff feathers. Under the clip's word, not its name, so the game plays it each time the beak dips",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-49140",
+          "models": [
+            "stable"
+          ],
+          "seed": 49140,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a huge bird preens: its beak is drawn through stiff dry feathers, a soft rasping rustle, one second long. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "preen_r": {
+      "kind": "impact",
+      "range": 40,
+      "level": -26,
+      "vary": 0.6,
+      "want": "preening, the other side: takes of its own from the same rasps",
+      "keep": 2,
+      "prompts": []
+    },
+    "idle_sway": {
+      "kind": "impact",
+      "range": 40,
+      "level": -26,
+      "vary": 0.5,
+      "want": "the tail sways: two clacks of the beak",
+      "keep": 2,
+      "prompts": []
+    },
+    "step": {
+      "kind": "step",
+      "range": 70,
+      "level": -22,
+      "vary": 0.8,
+      "want": "a heavy foot on soft ground: a thud with a scratch of talons",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "v1-48200",
+          "models": [
+            "stable"
+          ],
+          "seed": 48200,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single footstep: the heavy padded paw of a huge lion comes down on dry grass and earth, a soft solid thud with a crunch of grass. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48220",
+          "models": [
+            "stable"
+          ],
+          "seed": 48220,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single footstep: a huge bird's taloned foot comes down on dry earth, a solid thud with a scratch of hard claws. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-48260",
+          "models": [
+            "stable"
+          ],
+          "seed": 48260,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single footstep: the heavy paw of a huge lion comes down on dry grass, a muffled crunch of grass and earth with a solid thud. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "step/stone": {
+      "kind": "step",
+      "range": 70,
+      "level": -22,
+      "vary": 0.8,
+      "want": "the same foot on stone and paving: the talons' click and scrape over a paw's thud",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v1-48240",
+          "models": [
+            "stable"
+          ],
+          "seed": 48240,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single footstep: a huge heavy animal's clawed foot comes down on stone paving, a solid thud with a hard click of claws on stone. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v2-48280",
+          "models": [
+            "stable"
+          ],
+          "seed": 48280,
+          "takes": 16,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a single footstep: a huge heavy clawed foot is lifted and comes down hard on a stone floor, a solid thud with a sharp click and scrape of claws on stone. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "land": {
+      "kind": "impact",
+      "range": 100,
+      "level": -21,
+      "vary": 0.5,
+      "want": "the plant, as its clip goes: the hind feet at once, the wings folding, the fore feet a third of a second on",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-48300",
+          "models": [
+            "stable"
+          ],
+          "seed": 48300,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a huge heavy animal drops onto the ground on all four feet at once: a hard heavy solid thud with a crunch of earth and a rustle of big feathers. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48320",
+          "models": [
+            "stable"
+          ],
+          "seed": 48320,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, whoosh, an enormous bird spreads its wings wide to brake as it lands: one big soft whump of air caught in feathers, then a rustle as the wings fold. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "thump": {
+      "kind": "impact",
+      "range": 90,
+      "level": -24,
+      "vary": 0.5,
+      "want": "its body going down: two heavy falls and a rustle",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-48400",
+          "models": [
+            "stable"
+          ],
+          "seed": 48400,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, a huge heavy animal collapses onto its side on the ground: a heavy dull body fall with a solid thud and a rustle of feathers. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "flap": {
+      "kind": "impact",
+      "range": 90,
+      "level": -22,
+      "vary": 0.8,
+      "want": "one down-stroke of an 8 m wing: a whoosh whose whump comes 0.4 s in, with feather noise",
+      "keep": 5,
+      "prompts": [
+        {
+          "id": "v1-48000",
+          "models": [
+            "stable"
+          ],
+          "seed": 48000,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, one slow powerful downstroke of an enormous feathered wing: a soft bright airy swish of feathers over a deep whump of air, half a second long. No voice. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48020",
+          "models": [
+            "stable"
+          ],
+          "seed": 48020,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge bird beats its wings once close to the microphone: a heavy thump of air and a rustling swish of big feathers. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48040",
+          "models": [
+            "stable"
+          ],
+          "seed": 48040,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a heavy canvas sail is swung down hard once: a deep whump of air with a bright rustling flutter of cloth. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "take_off": {
+      "kind": "impact",
+      "range": 100,
+      "level": -25,
+      "vary": 0.4,
+      "want": "the take-off, as its clip goes: three footfalls quickening, the wings thrown open, one great down-stroke at 1.45 s (waits: take_off)",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-48500",
+          "models": [
+            "stable"
+          ],
+          "seed": 48500,
+          "takes": 8,
+          "seconds": 2,
+          "text": "TrackType: SFX, foley, an enormous bird takes off from the ground: three powerful wingbeats, each quicker than the last, heavy whumps of air with rustling feathers. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "alight": {
+      "kind": "impact",
+      "range": 90,
+      "level": -22,
+      "vary": 0.4,
+      "want": "the flare before it plants: one slow braking stroke (waits: alight)",
+      "keep": 2,
+      "prompts": []
+    },
+    "glide": {
+      "kind": "impact",
+      "range": 50,
+      "level": -26,
+      "vary": 0.0,
+      "want": "air over spread feathers: a steady loop, to be levelled by speed (waits: glide)",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v1-48600",
+          "models": [
+            "stable"
+          ],
+          "seed": 48600,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, ambience, steady soft wind flowing over the spread feathers of a huge gliding bird: a smooth airy rush with a faint low flutter, constant and even. No voice, no reverb."
+        },
+        {
+          "id": "v2-48620",
+          "models": [
+            "stable"
+          ],
+          "seed": 48620,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, ambience, a soft bright airy hiss of wind over the spread feathers of a gliding bird, with a gentle rush of air under it, smooth, constant and even. No voice, no reverb."
+        },
+        {
+          "id": "v2-48640",
+          "models": [
+            "stable"
+          ],
+          "seed": 48640,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, ambience, air flowing fast and smooth over a wing: a steady soft whistling rush of wind, bright and airy, constant and even. No voice, no reverb."
+        }
+      ]
+    },
+    "stoop": {
+      "kind": "impact",
+      "range": 120,
+      "level": -22,
+      "vary": 0.0,
+      "want": "the dive's wind: a steady tearing rush, a loop to be pitched up by speed (waits: stoop)",
+      "loop": true,
+      "prompts": [
+        {
+          "id": "v1-48700",
+          "models": [
+            "stable"
+          ],
+          "seed": 48700,
+          "takes": 6,
+          "seconds": 6,
+          "text": "TrackType: SFX, ambience, strong wind roaring and tearing past at great speed in a steep dive: a loud steady rush of air with a harsh fluttering tear, constant and even. No voice, no reverb."
+        }
+      ]
+    },
+    "stoop/open": {
+      "kind": "impact",
+      "range": 120,
+      "level": -21,
+      "vary": 0.4,
+      "want": "the wings opening at the pull-out: a crack of air caught, a whump and a rush (waits: stoop/open)",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-48800",
+          "models": [
+            "stable"
+          ],
+          "seed": 48800,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge parachute snaps open in fast air: a sharp crack of fabric with a deep whump of air caught. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48820",
+          "models": [
+            "stable"
+          ],
+          "seed": 48820,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, enormous feathered wings snap open against rushing air: a sharp crack and a heavy whump, then a rush of feathers. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "swipe": {
+      "kind": "impact",
+      "range": 70,
+      "level": -23,
+      "vary": 0.8,
+      "want": "the talons: a swish with a low rush under it and a rasp of claws (waits: swipe)",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-48100",
+          "models": [
+            "stable"
+          ],
+          "seed": 48100,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, whoosh, a huge clawed paw swipes fast through the air: a sharp bright airy swish over a deep rush of wind, half a second long. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "v1-48120",
+          "models": [
+            "stable"
+          ],
+          "seed": 48120,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, long hard claws rake across rough dry leather: one short harsh scraping rasp. Close-miked, dry, no reverb."
+        }
+      ]
+    },
+    "pounce": {
+      "kind": "voice",
+      "range": 90,
+      "level": -18,
+      "vary": 0.6,
+      "want": "a grunt of effort as it springs, a lion's with a growl under it (waits: pounce)",
+      "keep": 3,
+      "prompts": [
+        {
+          "id": "v1-47000",
+          "models": [
+            "moss"
+          ],
+          "seed": 47000,
+          "takes": 1,
+          "seconds": 30,
+          "text": "Eight separate very short grunts with pauses of silence between them: each time a huge lion grunts once with effort as it leaps, a deep short grunt a third of a second long. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "pounce/land": {
+      "kind": "impact",
+      "range": 100,
+      "level": -21,
+      "vary": 0.5,
+      "want": "both fore feet striking: a scrape of talons over a heavy thud (waits: pounce/land)",
+      "keep": 2,
+      "prompts": [
+        {
+          "id": "v1-48900",
+          "models": [
+            "stable"
+          ],
+          "seed": 48900,
+          "takes": 8,
+          "seconds": 1,
+          "text": "TrackType: SFX, foley, a huge clawed animal leaps and lands hard on its forefeet: a hard heavy solid thud with a scrape of claws through dirt. Close-miked, dry, no reverb."
+        }
+      ]
+    }
+  }
+}

@@ -8,7 +8,8 @@ import { CREATE_REQUEST, addBrowserHash, hasBrowserHash, ownerOf, ownsAs, setOwn
 import { SignIn } from "./signin/method.ts";
 import { SignInStore } from "./signin/store.ts";
 import { DiscordApi, type Fetch } from "./signin/discord-api.ts";
-import { DiscordSignIn } from "./signin/discord.ts";
+import { DiscordSignIn, accessLinkOf } from "./signin/discord.ts";
+import { ABOUT_MAX, cut, discordOf, plain } from "../shared/listing.ts";
 import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
@@ -81,6 +82,7 @@ import { Overhead } from "./overhead.ts";
 import { Gaze } from "./gaze.ts";
 import { growthStep, youngShare } from "../shared/sim/breeding.ts";
 import { creatureAnims } from "../shared/anim/creature.ts";
+import { mountSeats } from "../shared/anim/seat.ts";
 import { buildRigs } from "../shared/anim/rigs.ts";
 import type { CorpseImpact } from "../shared/anim/corpse.ts";
 import type { PackRig } from "../shared/pack/pack.ts";
@@ -877,6 +879,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     say,
     ...(opts.discord?.now ? { now: opts.discord.now } : {}),
     ...(opts.discord?.page ? { page: opts.discord.page } : {}),
+    peers: () => cluster?.destinations() ?? [],
     config: () => ({
       clientId: rules.text("DiscordClientId").trim(),
       secret: opts.discord?.secret || rules.text("DiscordClientSecret"),
@@ -887,6 +890,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       days: rules.num("DiscordSignInDays"),
       recheckMinutes: rules.num("DiscordRecheckMinutes"),
       outageHours: rules.num("DiscordOutageHours"),
+      invite: discordOf(rules.text("DiscordUrl")),
+      help: cut(plain(rules.text("DiscordAccessText")), ABOUT_MAX),
+      helpUrl: accessLinkOf(rules.text("DiscordAccessUrl")),
     }),
   });
   const signin = new SignIn(rules, [discord]);
@@ -942,6 +948,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         wornSeen.delete(rec.pid);
       },
       say,
+      signin: () => signin.announced(),
     },
     loaded!.fresh,
   );
@@ -1256,9 +1263,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (carry.held(e)) return RESULT_BUSY;
     const taken = carry.use(c, e);
     if (taken >= 0) return taken;
-    // An ally may take a passenger seat on a saddled tame.
+    // An ally may take a passenger seat on a tame that has seats.
     if (rules.on("bDisableDinoRiding")) return -1;
-    if (!rec || rec.keyHash !== null || rec.saddle === 0 || rec.out || rec.grown !== 0 || !world.trust.mayUse(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return -1;
+    if (!rec || rec.keyHash !== null || !mountSeats(world.reg, rec.kind, rec.saddle) || rec.out || rec.grown !== 0 || !world.trust.mayUse(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return -1;
     return riding.mount(c, e);
   };
   // A held creature's peck spares its carrier and is credited to it, as a mount's bite is to its rider.
@@ -1313,9 +1320,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
     landCut(world, target, attack, share);
   });
-  // A raised guard has its say on every hand's and creature's blow, and keeps a rider's for their lag.
+  // A raised guard has its say on every hand's and creature's blow, and keeps each on a rider's for their lag.
   const guards = new Guards({ world, game, records, combat, creatures });
   combat.guard = (src, target, full, x, y, z) => guards.judge(src, target, full, x, y, z);
+  combat.keep = (target, land) => guards.keeps(target, land);
   const creatureContacts = new CreatureContacts({ world, records, harvest,
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
     hit: (by, target, attack, mode, point, zone, power, flown) => guards.contact(by, target, attack, mode, point, zone, power, flown),
@@ -2244,10 +2252,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (!hasBrowserHash(rec, hash)) addBrowserHash(rec, hash);
     records.dirty.add(rec.pid);
   };
+  // The account each session came in as, so a survivor made in the creator is that account's even if the sign-in ends meanwhile.
+  const enteredAs = new WeakMap<Client, string>();
   // Remember the owner after admission for both a new session and a reconnect.
   const signedInAs = (c: Client): void => {
+    enteredAs.set(c, subjectOfKey(c.key));
     const rec = recordOf(c.name);
     if (rec) takeFor(rec, c.key);
+  };
+  // A name is the world's: one this map or another of the cluster holds is taken, in any case.
+  game.sessions.nameTaken = (name) => {
+    const lower = name.toLowerCase();
+    return [...(persistence?.survivors ?? names).keys()].some((n) => n !== name && n.toLowerCase() === lower) || !!cluster?.nameElsewhere(name);
   };
   game.sessions.onEnter.on(signedInAs);
   game.sessions.onRelink.on(signedInAs);
@@ -2274,6 +2290,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       if (persistence) persistence.bindSurvivor(c.name, rec.pid);
       else names.set(c.name, rec.pid);
       made.add(rec.pid);
+      const subject = enteredAs.get(c) ?? "";
+      if (subject !== "") setOwner(rec, subject);
     }
     if (!rec.keyHash) {
       rec.keyHash = hashKey(c.key);

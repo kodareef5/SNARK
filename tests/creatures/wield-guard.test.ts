@@ -280,19 +280,51 @@ test("a guard raised inside its rider's lag after the blow met still parries", (
   expect(late.guards.stats.kept).toBeGreaterThan(0);
 });
 
+test("a hand's blow on a ridden guard is judged after its rider's lag", () => {
+  const f = guarding(), { h, rex, ents, p, at, guards } = f;
+  const bob = survivor(h, "bob", { items: { pike: 1 }, at: { x: at.x, z: at.z + 5 } });
+  takeInHand(h, bob, id("pike"));
+  look(h, bob, rex.e);
+  const q = pilot(h, bob);
+  /** Bob's thrust, with ada's guard key pressed as it is kept or not: the tick it met, the tick it landed, and the tick the guard went up. */
+  const thrust = (guard: boolean): { met: number; landed: number; raised: number } => {
+    const kept = guards.stats.kept, health = f.health();
+    q.buttons |= BTN_PRIMARY;
+    let raised = -1;
+    const up = (): void => void (raised < 0 && ents.act[rex.e] === ACT_HOLD && (raised = h.world.tick - ents.actTicks[rex.e]!));
+    expect(until(h, () => (up(), guards.stats.kept > kept), 3)).toBe(true);
+    q.buttons &= ~BTN_PRIMARY;
+    if (guard) p.buttons = BTN_CROUCH;
+    const met = h.world.tick;
+    // Nothing lands on the tick it meets: the Rex only heals a little.
+    expect(f.health()).toBeGreaterThanOrEqual(health);
+    expect(until(h, () => (up(), guards.stats.parried + guards.stats.blocked > 0 || f.health() < health - 1), 1)).toBe(true);
+    return { met, landed: h.world.tick, raised };
+  };
+  // With no guard it lands whole, its rider's lag after it met.
+  const bare = thrust(false);
+  expect([bare.landed > bare.met, bare.landed - bare.met <= KEPT_MOST, guards.stats.parried]).toEqual([true, true, 0]);
+  // Ada's key, pressed once the pike has met, raises the guard there after it. By what she saw it was up in time.
+  h.run(1500);
+  const health = f.health(), seen = thrust(true);
+  expect(seen.raised).toBeGreaterThan(seen.met);
+  expect([guards.stats.parried, f.health() >= health]).toEqual([1, true]);
+});
+
 test("a parried bite stops the creature that bit, as a roar does", () => {
   const f = guarding(), { h, rex, ents, p, at, guards } = f, health = f.health();
   // A wild Rex with nothing in its jaws, set on ada's.
   const wild: Body = creature(h, "rex", { x: at.x, z: at.z + 7 }, 30);
   ents.yaw[wild.e] = wild.rec.yaw = 32768;
   h.host.creatures.mind.attack(wild.e, rex.e);
-  // Its jaws swing; the guard goes up as they come.
-  expect(until(h, () => ents.act[wild.e] === ACT_SWING, 10)).toBe(true);
+  // Its jaws swing and meet the Rex before ada's guard is up. The bite is kept for her lag, and her guard, raised as it
+  // was kept, is up by what she saw: it is parried.
+  expect(until(h, () => guards.stats.kept > 0, 10)).toBe(true);
   p.buttons = BTN_CROUCH;
   expect(until(h, () => guards.stats.parried + guards.stats.blocked > 0 || f.health() < health, 3)).toBe(true);
   expect([guards.stats.parried, f.health() >= health]).toEqual([1, true]);
-  // It is stopped where it stands, startled, and hunts nothing for as long as a wielder is thrown.
   const st = new AnimState();
+  // It is stopped where it stands, startled, and hunts nothing for as long as a wielder is thrown.
   st.unpack(ents.anim[wild.e]!, ents.cue[wild.e]!);
   expect([ents.act[wild.e], st.cue, h.host.creatures.mind.targetOf(wild.e)]).toEqual([ACT_NONE, CUE_STARTLE, -1]);
   const stopped = h.world.tick;

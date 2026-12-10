@@ -1,0 +1,5 @@
+Griffin
+
+The griffin was created for SNARK. Tencent HY 3D generated the base 3D model with AI from the project's concept
+picture. The rig and the animation were made for the project. SNARK adapted the model for the game: a close mesh,
+one baked atlas, six dye regions and distance meshes.

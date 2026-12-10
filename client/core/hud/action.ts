@@ -12,6 +12,7 @@ import { playButton, throwStyle } from "../play.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BAR, type UiFrame } from "../ui/nodes.ts";
 import { S_HEALTH, S_OXYGEN, S_STAMINA } from "../ui/style.ts";
+import { SOAR_CODE } from "../soar-load.ts";
 import type { SwordModel } from "./sword.ts";
 import { band, type HudLayout, type HudWidget } from "./widget.ts";
 
@@ -53,6 +54,8 @@ export interface ActionModel {
   playStyle?: string;
   playButton?: string;
   sharkPulse?: boolean;
+  /** What a ridden flyer with moves has its touch buttons say (hud/soar.ts): the attack, the second attack, the crouch key's. */
+  mountSays?: readonly string[] | null;
   /** An ACTION_ kind, and how far along it is, 0 to 1. */
   actionKind: number;
   actionFraction: number;
@@ -62,6 +65,7 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
   if (m.buildSays !== undefined) m.buildSays = "";
   m.sportStyle = m.playStyle = "";
   m.sharkPulse = false;
+  m.mountSays = null;
   m.actionKind = ACTION_NONE;
   m.actionFraction = 0;
   m.ammo = "";
@@ -88,6 +92,7 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
   const creature = session.driving >= 0 ? actionsOf(reg, b.kind, session.mountHold) : null;
   if (creature) {
     if (session.mountHold === HOLD_WIELD && SWORD_HUD.code?.fill(m, session, creature)) return;
+    if (creature.soar) return SOAR_CODE.code?.fill(m, session, creature);
     const charge = creature.charge, impale = creature.secondary?.impale;
     if (b.act === ACT_DRAW && charge) {
       m.actionKind = ACTION_DRAW; m.actionFraction = Math.min(1, b.actTicks / charge.windup);

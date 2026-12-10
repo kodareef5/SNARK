@@ -23,6 +23,8 @@ export interface SignInMethod {
   carry(keyHash: Uint8Array, subject: string): void;
   /** Answers a request under /signin, or null where the path is not one of its own. */
   answer(call: SignInCall): Promise<Response> | Response | null;
+  /** What it asks of an account, as a tag the cluster's maps compare, or none. */
+  policyTag?(): string;
 }
 
 /** The browser key alone, as a server with nothing set: every key may come in, and none stands for an account. */
@@ -55,6 +57,12 @@ export class SignIn {
   get method(): SignInMethod {
     const name = this.rules.text("SignIn").trim().toLowerCase() || KEY_METHOD.id;
     return this.methods.get(name) ?? unknown(name);
+  }
+
+  /** What this map announces to its cluster: the method, and what it asks as a tag. */
+  announced(): { method: string; policy: string } {
+    const m = this.method;
+    return { method: m.id, policy: m.policyTag?.() ?? "" };
   }
 
   /** What entry-world.json says of it: null for the browser key, which asks nothing of the page. */

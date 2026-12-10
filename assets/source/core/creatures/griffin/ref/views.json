@@ -1,0 +1,21 @@
+{
+  "scale": 0.8,
+  "poses": {
+    "rest": { "clip": null, "frame": 0, "kit": null },
+    "folded": { "clip": "idle_sentry", "frame": 40, "kit": "Idle.Sentry" },
+    "mantle": { "clip": "idle_mantle", "frame": 40, "kit": "Idle.Mantle" },
+    "flight": { "clip": "glide", "frame": 20, "kit": "Air.Glide" }
+  },
+  "views": {
+    "rest": { "pose": "rest", "around": 20, "above": 8, "centre": [0, 2.88, -0.64], "radius": 4.8 },
+    "folded": { "pose": "folded", "around": 42, "above": 10, "centre": [0, 1.95, -0.75], "radius": 3.1 },
+    "mantle": { "pose": "mantle", "around": 28, "above": 12, "centre": [0, 2.5, -0.5], "radius": 3.3 },
+    "flight": { "pose": "flight", "around": 35, "above": 25, "centre": [0, 2.4, -0.64], "radius": 5.2 },
+    "head": { "pose": "rest", "around": 60, "above": 5, "centre": [0, 3.8, 0.88], "radius": 0.48 },
+    "wing-edge": { "pose": "rest", "around": 12, "above": 4, "centre": [3.3, 4.2, 0.14], "radius": 0.9 },
+    "forefoot": { "pose": "rest", "around": 40, "above": 15, "centre": [0.6, 0.36, 0.88], "radius": 0.52 },
+    "rider": { "pose": "folded", "around": 172, "above": 32, "centre": [0, 2.75, 0.35], "radius": 1.25 }
+  },
+  "turntable": { "pose": "rest", "above": 10, "centre": [0, 2.88, -0.64], "radius": 4.8, "around": [0, 45, 90, 135, 180, 225, 270, 315] },
+  "dyes": [[55, 159, 184], [235, 160, 52], [85, 123, 198], [222, 98, 56], [114, 193, 82], [210, 150, 193]]
+}

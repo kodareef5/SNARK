@@ -1131,8 +1131,8 @@ function fieldHeld(w: CollisionWorld, fs: FieldSet, b: Body, x: number, y: numbe
   return [b.x, b.y, b.z];
 }
 
-/** Axes run from −127 to 127. Yaw and pitch use 65536 units per turn. */
-export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw: number, pitch: number, buttons: number, p: MoveParams, dt: number): void {
+/** Clears what the last step told, as a step begins. A step of a body's own (shared/sim/soar-late.ts) calls it too. */
+export function clearStepOut(): void {
   stepOut.landSpeed = 0;
   stepOut.breachHit = 0;
   stepOut.breachTime = 1;
@@ -1143,6 +1143,18 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   stepOut.wallNx = stepOut.wallNz = stepOut.wallInto = stepOut.wallY = 0;
   wallMost = 0;
   stepOut.punch = -1;
+  stepOut.jumped = false;
+  stepOut.waterEntrySpeed = 0;
+  stepOut.tookOff = false;
+  stepOut.setDown = false;
+  stepOut.rolled = false;
+  stepOut.glideOpened = false;
+  stepOut.glideFolded = false;
+}
+
+/** Axes run from −127 to 127. Yaw and pitch use 65536 units per turn. */
+export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: number, yaw: number, pitch: number, buttons: number, p: MoveParams, dt: number): void {
+  clearStepOut();
   const priorThrust = b.jetThrust;
   b.jetThrust = 0;
   if (b.jetRecovery > 0) b.jetRecovery--;
@@ -1151,13 +1163,6 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
   const jetPressed = jetKeys & ~b.jetKeys;
   b.jetKeys = jetKeys;
   if (b.mode !== MODE_WALK || b.seat || !(b.jetGear & JET_CUIRASS)) b.jetJumpTap = b.jetArmed = b.jetCharge = b.jetCoast = 0;
-  stepOut.jumped = false;
-  stepOut.waterEntrySpeed = 0;
-  stepOut.tookOff = false;
-  stepOut.setDown = false;
-  stepOut.rolled = false;
-  stepOut.glideOpened = false;
-  stepOut.glideFolded = false;
   // A glider is flown in the walking step alone. Any other mode folds it and forgets its keys.
   if (b.mode !== MODE_WALK) {
     if (b.glide) stepOut.glideFolded = true;
@@ -2279,7 +2284,7 @@ function stepFlyer(w: CollisionWorld, b: Body, moveZ: number, yaw: number, pitch
   const cap = b.staminaMax * STAMINA_UNITS;
   let stamina = (b.stamina > cap ? cap : b.stamina) - (sprint ? p.staminaFlySprint : p.staminaFly);
   // The barrel roll, rollTicks apart, not encumbered (ASE 203.1): a burst of speed along its look.
-  const roll = !down && (buttons & BTN_ROLL) !== 0 && b.rollWait === 0 && (flags & MF_NO_SPRINT) === 0 && stamina >= p.staminaRoll;
+  const roll = !down && p.rollTicks > 0 && (buttons & BTN_ROLL) !== 0 && b.rollWait === 0 && (flags & MF_NO_SPRINT) === 0 && stamina >= p.staminaRoll;
   if (roll) {
     stamina -= p.staminaRoll;
     b.rollWait = p.rollTicks;
@@ -2328,14 +2333,16 @@ function stepFlyer(w: CollisionWorld, b: Body, moveZ: number, yaw: number, pitch
     vz += c * cp * p.rollBurst;
   }
   // Flyers do not go under water (ARK's Flying page): it skims the surface, and going down it settles to its float line.
-  const hf = w.hf;
-  const sink = swimDepth(p);
-  flyThrough(w, b, vx, vy, vz, p, dt, down ? sink : 0);
+  flyThrough(w, b, vx, vy, vz, p, dt, down ? swimDepth(p) : 0);
   b.grounded = false;
   b.stance = STANCE_STAND;
   if (b.y >= WORLD_MAX_Y && b.vy > 0) b.vy = 0;
-  if (!down || b.vy > 0) return;
-  // Going down, it sets down on what it can stand on, as a walker comes to rest, or afloat on water deep enough to swim in.
+  if (down && b.vy <= 0) flyerSetDown(w, b, p);
+}
+
+/** A flyer going down sets down on what it can stand on, as a walker comes to rest, or afloat on water deep enough to swim in. Whether it did. */
+export function flyerSetDown(w: CollisionWorld, b: Body, p: MoveParams): boolean {
+  const hf = w.hf;
   const under = groundUnder(hf, b.x, b.z, p.radius);
   const on = b.y - under <= GROUND_PROBE && groundStands(p.slopeCos) ? b.y : restingAt(w, b.x, b.y, b.z, p.radius, p.height, GROUND_PROBE, p.slopeCos);
   if (!Number.isNaN(on)) {
@@ -2343,14 +2350,14 @@ function stepFlyer(w: CollisionWorld, b: Body, moveZ: number, yaw: number, pitch
     b.vy = 0;
     b.grounded = true;
     b.mode = MODE_WALK;
-    stepOut.setDown = true;
-    return;
+    return (stepOut.setDown = true);
   }
   const sea = hf.waterTop(b.x, b.y, b.z);
-  if (b.y <= sea - sink + GROUND_PROBE && sea - under > swimDepth(p, SWIM_ENTER)) {
+  if (b.y <= sea - swimDepth(p) + GROUND_PROBE && sea - under > swimDepth(p, SWIM_ENTER)) {
     b.mode = MODE_SWIM;
-    stepOut.setDown = true;
+    return (stepOut.setDown = true);
   }
+  return false;
 }
 
 /**
@@ -2359,7 +2366,7 @@ function stepFlyer(w: CollisionWorld, b: Body, moveZ: number, yaw: number, pitch
  * goes no lower than `sink` under the surface where it is going, though it may rise from under it: Infinity for the admin's
  * fly. Stores its position and velocity.
  */
-function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, vz: number, p: MoveParams, dt: number, sink: number): void {
+export function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, vz: number, p: MoveParams, dt: number, sink: number): void {
   const hf = w.hf;
   const r = p.radius;
   const height = p.height;

@@ -537,6 +537,9 @@ export class Taming {
     // Nothing young is saddled.
     if (tame.grown !== 0) return RESULT_DENIED;
     if (tame.team === 0 || !this.ctx.tribes.may(this.ctx.records.byPid.get(c.pid), tame.team)) return RESULT_NOT_YOURS;
+    // Ridden bareback, it keeps the seats it has until its riders are off.
+    const e = this.ctx.records.entOf.get(tame.pid);
+    if (e !== undefined && this.ridden?.(e)) return RESULT_BUSY;
     if (!items.burn(holder, slot, 1)) return RESULT_STALE;
     tame.saddle = item;
     tame.saddleQuality = quality;

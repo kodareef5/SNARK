@@ -6,11 +6,16 @@ import { wieldNow } from "../shared/anim/wielded.ts";
 import type { CreatureAttackDef, CreatureGroundActions, CreatureModeDef, WieldCut } from "../shared/content/defs.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
+import { stadium } from "../shared/sim/blockers.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
+import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../shared/sim/weapon.ts";
 import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } from "../shared/sim/wield.ts";
 import { crescentAcross, crescentEnd, crescentPoints, crescentReach, type Crescent } from "../shared/sim/wield-late.ts";
+import { soarBlow, soarSlam } from "../shared/sim/soar-late.ts";
+import "../shared/anim/soared.ts";
+import { MODE_FLYER } from "../shared/sim/character.ts";
+import { ZONE_TORSO } from "../shared/anim/human.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
 import { heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
@@ -68,6 +73,8 @@ export class CreatureContacts {
   private readonly seen = new Set<number>();
   private readonly state = new AnimState();
   private readonly point = new Float64Array(3);
+  /** The ends of a blocking body's round in plan (shared/sim/blockers.ts). */
+  private readonly ends = new Float64Array(4);
   private readonly centre: [number, number, number] = [0, 0, 0];
   private readonly witness: [number, number, number] = [0, 0, 0];
   private readonly surface: [number, number, number] = [0, 0, 0];
@@ -98,9 +105,15 @@ export class CreatureContacts {
       const act = ents.act[e]!, rec = records.byPid.get(ents.pid[e]!);
       // Each cut of a wield's string is an attack of its own, and the body's power says which is under way.
       const cut: WieldCut | undefined = c.wield?.string[(ents.creaturePower[e]! & POWER_STEP) - 1];
-      const attack = act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
+      // A flyer with moves lands its own blows (shared/sim/soar-late.ts): by its foot's side, or with both feet.
+      const flying = ents.mode[e] === MODE_FLYER, side = ents.creatureSide[e]!;
+      if (c.soar && rec && !rec.dead && !rec.out) this.slam(e, rec, c, act, flying);
+      const own = c.soar ? soarBlow(c, act, flying, side, ents.creaturePower[e]!) : null;
+      const attack = c.soar ? own?.attack : act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
       if (!attack || !rec || rec.dead || rec.out) continue;
-      const anim = world.anims[kind], socket = anim?.rig.sockets.get(attack.socket);
+      const other = own && attack.alternateSocket ? attack.alternateSocket : "";
+      const anim = world.anims[kind], socket = anim?.rig.sockets.get(own && !own.both && side && other ? other : attack.socket);
+      const second = own?.both && other ? anim?.rig.sockets.get(other) : undefined;
       // A missing authored socket never invents a hit from the eye or the origin.
       if (!anim || !socket || (act === ACT_RELOAD && !anim.rig.clips.has(attack.clip))) continue;
       // A wielder's blows land along its item's blade, from its grip as its pose holds it.
@@ -110,15 +123,17 @@ export class CreatureContacts {
       seen.add(e);
       const ticks = ents.actTicks[e]!, start = world.tick - ticks;
       this.state.unpack(ents.anim[e]!, ents.cue[e]!); this.state.seed = bodySeed(e);
+      this.state.ridden = ents.driven[e] !== 0;
       const size = ents.grown[e] ? youngScale(world.reg.birthScale[kind]!, ents.span[e]!, ents.grown[e]!, world.tick) : 1;
       const yaw = ents.yaw[e]! / 65536 * TAU, s = detSin(yaw), cs = detCos(yaw);
       poseCreatureOn(anim, this.state, world.tick, world, ents.x[e]!, ents.y[e]!, ents.z[e]!, yaw, size);
-      const n = held && blade ? this.bladeAt(anim, held, blade, attack.radius, size, e, yaw) : 1;
-      if (n === 1) {
-        boneToModel(anim.rig.solved, socket.bone, socket.x, socket.y, socket.z, this.point);
-        this.at[0] = ents.x[e]! + size * (cs * this.point[0]! + s * this.point[2]!);
-        this.at[1] = ents.y[e]! + size * this.point[1]!;
-        this.at[2] = ents.z[e]! + size * (cs * this.point[2]! - s * this.point[0]!);
+      const n = held && blade ? this.bladeAt(anim, held, blade, attack.radius, size, e, yaw) : second ? 2 : 1;
+      if (!held) for (let k = 0; k < n; k++) {
+        const from = k === 0 ? socket : second!;
+        boneToModel(anim.rig.solved, from.bone, from.x, from.y, from.z, this.point);
+        this.at[k * 3] = ents.x[e]! + size * (cs * this.point[0]! + s * this.point[2]!);
+        this.at[k * 3 + 1] = ents.y[e]! + size * this.point[1]!;
+        this.at[k * 3 + 2] = ents.z[e]! + size * (cs * this.point[2]! - s * this.point[0]!);
       }
       let swing = this.swings.get(e);
       if (!swing || swing.gen !== ents.gen[e] || swing.pid !== rec.pid || swing.start !== start || swing.act !== act || swing.was.length !== n * 3) {
@@ -137,7 +152,7 @@ export class CreatureContacts {
       if (act !== ACT_HOLD && (ticks < attack.lands || ticks > attack.through)) continue;
       const radius = attack.radius * size, mode = c.modes?.[swing.mode];
       const origin: Point = [ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[kind]! * .5 * size, ents.z[e]!];
-      const power = act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : c.wield ? wieldPower(c, act, ents.creaturePower[e]!) : 1;
+      const power = own ? own.power : act === ACT_HOLD ? .6 + .4 * ents.creaturePower[e]! / 255 : c.wield ? wieldPower(c, act, ents.creaturePower[e]!) : 1;
       if (held) {
         const ways = new Float64Array(n * 6);
         for (let k = 0; k < n; k++) {
@@ -147,10 +162,58 @@ export class CreatureContacts {
         this.blows.push({ e, rec, attack, mode, swing, ways, radius, size, origin, power, recoils: !!c.wield });
         continue;
       }
-      this.sweep(e, rec, attack, mode, swing, [this.from[0]!, this.from[1]!, this.from[2]!], [this.at[0]!, this.at[1]!, this.at[2]!], radius, size, origin, power);
+      for (let k = 0; k < n * 3; k += 3) this.sweep(e, rec, attack, mode, swing, [this.from[k]!, this.from[k + 1]!, this.from[k + 2]!], [this.at[k]!, this.at[k + 1]!, this.at[k + 2]!], radius, size, origin, power);
+      if (own && act === ACT_DRAW) this.fallsOn(e, rec, attack, swing, n, radius, power);
     }
     if (this.blows.length > 0) this.swingBlades();
     for (const e of this.swings.keys()) if (!seen.has(e)) this.swings.delete(e);
+  }
+
+  /**
+   * A pounce comes down on the body that stopped its leap. Its fore feet meet the ground in front of that body, and a
+   * tall one has nothing so low for a foot's sweep to meet. So a body whose own round (shared/sim/blockers.ts) is
+   * within the blow's radius of one of the blow's `n` points is struck too, once a pounce.
+   */
+  private fallsOn(e: number, rec: EntityRecord, attack: CreatureAttackDef, swing: Swing, n: number, radius: number, power: number): void {
+    const world = this.ctx.world, ents = world.ents, reg = world.reg, ends = this.ends;
+    for (let k = 0; k < n * 3; k += 3) {
+      const at: Point = [this.at[k]!, this.at[k + 1]!, this.at[k + 2]!];
+      this.targets(e, at, at, radius);
+      for (const victim of this.candidates.slice()) {
+        const pid = ents.pid[victim]!, kind = ents.kind[victim]!, low = ents.y[victim]!, high = low + reg.bodyHeight[kind]!;
+        if (swing.hit.has(pid) || at[1] < low - radius || at[1] > high + radius) continue;
+        // The nearest point of its round's middle line to the foot, in plan.
+        stadium(reg, kind, ents.x[victim]!, ents.z[victim]!, (ents.yaw[victim]! / 65536) * TAU, ends);
+        const ux = ends[2]! - ends[0]!, uz = ends[3]! - ends[1]!, uu = ux * ux + uz * uz;
+        const t = uu > 0 ? Math.max(0, Math.min(1, ((at[0] - ends[0]!) * ux + (at[2] - ends[1]!) * uz) / uu)) : 0;
+        const x = ends[0]! + ux * t, z = ends[1]! + uz * t;
+        if (Math.hypot(at[0] - x, at[2] - z) > radius + (reg.footRadius[kind]! || reg.bodyRadius[kind]!)) continue;
+        const point: Point = [x, Math.max(low, Math.min(high, at[1] + 1)), z];
+        if (!this.clear(at, point)) continue;
+        swing.hit.add(pid);
+        this.ctx.hit(rec, victim, attack, undefined, point, ZONE_TORSO, power, false);
+      }
+    }
+  }
+
+  /**
+   * A stoop that met the ground this tick strikes each body within its radius of where `e` landed, once, if no wall
+   * stands between. ARK's dive bomb does its damage "around the impact point".
+   */
+  private slam(e: number, rec: EntityRecord, c: CreatureGroundActions, act: number, flying: boolean): void {
+    const world = this.ctx.world, ents = world.ents;
+    const blow = soarSlam(c, act, flying, ents.actTicks[e]!, ents.creaturePower[e]!);
+    if (!blow) return;
+    const attack = blow.attack, power = blow.power, r = attack.radius;
+    const at: Point = [ents.x[e]!, ents.y[e]! + 0.5, ents.z[e]!];
+    this.targets(e, at, at, r);
+    for (const victim of this.candidates.slice()) {
+      const kind = ents.kind[victim]!, reach = r + world.reg.bodyRadius[kind]!;
+      const y = Math.max(ents.y[victim]!, Math.min(ents.y[victim]! + world.reg.bodyHeight[kind]!, at[1]));
+      if (Math.hypot(ents.x[victim]! - at[0], y - at[1], ents.z[victim]! - at[2]) > reach) continue;
+      const point: Point = [ents.x[victim]!, y, ents.z[victim]!];
+      if (this.clear(at, point)) this.ctx.hit(rec, victim, attack, undefined, point, ZONE_TORSO, power, false);
+    }
   }
 
   /**

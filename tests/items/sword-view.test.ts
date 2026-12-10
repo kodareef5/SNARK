@@ -4,12 +4,14 @@
 
 import { expect, test } from "bun:test";
 import type { PadSample } from "../../client/core/gamepad.ts";
-import { WIELD_VIEW } from "../../client/core/view/wield-view.ts";
+import { FOLLOW, WIELD_VIEW, crownsInTheWay, through } from "../../client/core/view/wield-view.ts";
+import { glintTicks } from "../../client/core/wield-cuts.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { BTN_PRIMARY, BTN_USE } from "../../shared/sim/character.ts";
 import { ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { POWER_STEP } from "../../shared/sim/wield.ts";
+import { POWER_PERFECT, POWER_STEP } from "../../shared/sim/wield.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
+import { windUp } from "../fixtures/sword-effects.ts";
 import { camp, pilot, screen, until } from "../kit/kit.ts";
 import type { Screen } from "../kit/screen.ts";
 
@@ -26,7 +28,7 @@ function steps(seen: { far: number; up: number }[]): { most: number; way: number
   return { most, way: Math.hypot(seen.at(-1)!.far - seen[0]!.far, seen.at(-1)!.up - seen[0]!.up) };
 }
 
-test("the view stands back, up and looks down as the sword is lifted, and comes back as it is dropped, never in a jump", async () => {
+test("the view rises as the sword is lifted and comes back as it drops, with no jump", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);
   await swordPass(h, view);
@@ -85,7 +87,7 @@ function rumblePad(asked: { strongMagnitude: number; weakMagnitude: number; dura
   };
 }
 
-test("the finisher swings the view round and back, and its bite rumbles a pad unless the view's shake is off", async () => {
+test("the finisher swings the view round and back, and its bite rumbles a pad", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada), asked: { strongMagnitude: number; weakMagnitude: number; duration: number }[] = [];
   await swordPass(h, view);
@@ -111,4 +113,94 @@ test("the finisher swings the view round and back, and its bite rumbles a pad un
     if (!shake) expect(asked).toEqual([]);
     else expect(asked.reduce((a, b) => Math.max(a, b.strongMagnitude), 0)).toBeCloseTo(0.7, 2);
   }
+});
+
+test("looking up raises the view by part of the look, so cuts are seen from above", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  lifted(h, ada);
+  const pitchAt = (look: number): number => {
+    pilot(h, ada).pitch = look;
+    h.run(1000);
+    return view.app.cam.pitch;
+  };
+  const level = pitchAt(0), up = pitchAt(0.45);
+  // Before, the view at a look 0.45 up looked up past the level and the cuts were beams.
+  expect(up - level).toBeCloseTo(WIELD_VIEW.rise * 0.45, 1);
+  expect(up).toBeLessThan(-0.1);
+});
+
+test("a perfect sweep's view goes after its crescent and comes back", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  pilot(h, ada).pitch = 0;
+  h.run(800);
+  const rest = framing(view), arcs = view.app.scene!.swordArcs!, cam = view.app.cam, sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!;
+  windUp(h, ada, rex.e, glintTicks(sweep)[0]! + 2);
+  expect(h.world.ents.creaturePower[rex.e]! & POWER_PERFECT).toBe(POWER_PERFECT);
+  // Each frame: how wide the crescent's 6 m show on a view 900 pixels high while it flies, and how far the camera stands
+  // from the Rex after it breaks; and the nearest the camera comes to being over the Rex.
+  let flying = 0, last = 0, most = 0, behind = Infinity;
+  const seen: { far: number; up: number }[] = [];
+  h.run(3000, () => {
+    if (arcs.crescents > 0) {
+      flying++;
+      const a = arcs.crescentAt, cp = Math.cos(cam.pitch);
+      const depth = (a[0]! - cam.x) * Math.sin(cam.yaw) * cp + (a[1]! - cam.y) * Math.sin(cam.pitch) + (a[2]! - cam.z) * Math.cos(cam.yaw) * cp;
+      last = (6 * 450) / (Math.tan(cam.fovY / 2) * depth);
+    }
+    if (flying > 0 && arcs.crescents === 0) most = Math.max(most, framing(view).far);
+    behind = Math.min(behind, view.app.director.own.z - cam.z);
+    seen.push(framing(view));
+  });
+  // As it breaks it is 160 pixels wide or more; from the view stood back for the sweep's ring it was about 100. The
+  // camera stays behind the Rex, which faces north.
+  expect(flying).toBeGreaterThan(5);
+  expect(last).toBeGreaterThan(160);
+  expect(behind).toBeGreaterThan(3);
+  // After it the view never stands back for the ring again, and it comes back to the wield framing, eased.
+  expect(most).toBeLessThan(rest.far + 1);
+  const end = seen.at(-1)!;
+  // The blade ends out the other side, where the pivot stands a little differently.
+  expect([Math.abs(end.far - rest.far) < 1, Math.abs(end.up - rest.up) < 1]).toEqual([true, true]);
+  expect(steps(seen).most).toBeLessThan(1.5);
+});
+
+test("a rider thrown off mid-follow keeps no zoom and thins no crown", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  pilot(h, ada).pitch = 0;
+  h.run(800);
+  const cam = view.app.cam, plain = cam.fovY, sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!;
+  windUp(h, ada, rex.e, glintTicks(sweep)[0]! + 2);
+  // Until the view has gone after the crescent and narrowed, with the crowns' point on the Rex.
+  const followed = (): boolean => FOLLOW.zoom > 0.1;
+  expect(until(h, followed, 4)).toBe(true);
+  expect(Number.isNaN(through.x)).toBe(false);
+  h.host.riding.dismount(h.client(ada)!);
+  h.run(1500);
+  expect(ada.driving).toBe(-1);
+  expect([FOLLOW.zoom, Number.isNaN(through.x), Math.abs(cam.fovY - plain) < 1e-6]).toEqual([0, true, true]);
+});
+
+test("a crown between the raised view and its mount is thinned, most on the line", () => {
+  // A palm 14 m high and 5 m across, three of them, in a chunk whose corner is at (-50, -50); the eye 17 m up and 11 m
+  // behind the mount, which stands at the origin.
+  const table = { high: Float32Array.of(14), side: Float32Array.of(5) }, cam = { x: 0, y: 17, z: -11 }, mount = { x: 0, y: 2.5, z: 0, round: 1 };
+  const at = [[0, -6], [3.4, -6], [12, -6], [0, 6]];
+  const places = new Float32Array(at.length * 5);
+  at.forEach(([x, z], i) => places.set([x! + 50, 0, z! + 50], i * 5));
+  const b = { minX: -50, maxX: 50, minZ: -50, maxZ: 50, places }, out = new Int32Array(8), share = new Float32Array(8);
+  const n = crownsInTheWay(table, cam, mount, b, 0, at.length, 0, 1, -50 - cam.x, -cam.y, -50 - cam.z, out, share);
+  // The one on the line is all but bare, the one beside it thinned less, and neither the far one nor one beyond the mount.
+  expect([n, out[0], out[1]]).toEqual([2, 0, 1]);
+  expect(share[0]).toBeLessThan(0.15);
+  expect([share[1]! > share[0]!, share[1]! < 1]).toEqual([true, true]);
+  // With no mount to see, nothing is thinned.
+  expect(crownsInTheWay(table, cam, { ...mount, x: Number.NaN }, b, 0, at.length, 0, 1, -50 - cam.x, -cam.y, -50 - cam.z, out, share)).toBe(0);
 });

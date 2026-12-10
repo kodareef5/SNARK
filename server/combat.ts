@@ -16,7 +16,7 @@ import { wield } from "../shared/anim/wield.ts";
 import { BODY_REACH, BODY_REACH_Y, rayBody } from "../shared/anim/zones.ts";
 import { seatMovePlace } from "../shared/anim/seat-move.ts";
 import { OccupantBody, clipSeatEye, createOccupantSeat, occupantSeat } from "../shared/anim/occupant.ts";
-import { SEAT_FLOATS, riderTargets, saddleSeat, seatOn } from "../shared/anim/seat.ts";
+import { SEAT_FLOATS, mountSeat, riderTargets, seatOn } from "../shared/anim/seat.ts";
 import type { FallenPose } from "../shared/anim/human-fall.ts";
 import { REACT_CREATURE_DOWN, REACT_RISE, reactKind } from "../shared/anim/reactions.ts";
 import { rayCreature, type CreatureAnim } from "../shared/anim/creature.ts";
@@ -49,7 +49,7 @@ import type { Corpses } from "./corpses.ts";
 import type { Creatures } from "./creatures.ts";
 import { V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
 import type { Client, GameServer } from "./game.ts";
-import { DID_FIRE, DID_RELOAD, DID_BITE, DID_ROLL, DID_STRIKE } from "./players.ts";
+import { DID_FIRE, DID_GNAW, DID_RELOAD, DID_BITE, DID_ROLL, DID_STRIKE } from "./players.ts";
 import type { Harvest } from "./harvest.ts";
 import { Past } from "./history.ts";
 import type { Items } from "./items.ts";
@@ -249,6 +249,8 @@ export class Combat {
   resistanceModifier: ((rec: EntityRecord) => number) | null = null;
   /** The share that lands of a hand's or a creature's blow on body `target`, which would take `full` points at (x, y, z): a raised guard's say (server/wield.ts). */
   guard: ((src: Source, target: number, full: number, x: number, y: number, z: number) => number) | null = null;
+  /** Keeps a hand's blow or a bite on body `target` until a guard's rider has seen it, to land then: false lands it now (server/wield.ts). */
+  keep: ((target: number, land: () => void) => boolean) | null = null;
   private readonly human: Uint8Array;
   /** Vehicle origins can be in an adjacent chunk even when their hull touches a ray. */
   private readonly vehicleReach: Float32Array;
@@ -438,6 +440,7 @@ export class Combat {
       if ((c.did & DID_STRIKE) !== 0) this.strike(c);
       if ((c.did & DID_BITE) !== 0 && c.drive >= 0) this.bite(c.drive);
       if ((c.did & DID_ROLL) !== 0 && c.drive >= 0) this.roll(c.drive);
+      if ((c.did & DID_GNAW) !== 0 && c.drive >= 0) this.gnaw(c.drive);
       if ((c.did & DID_FIRE) !== 0) this.fire(c);
     }
     if (this.rolls.length > 0) this.rolling();
@@ -628,6 +631,37 @@ export class Combat {
     }, ref, point[0], point[1], point[2], 1, true);
   }
 
+  /**
+   * Lands a hand's blow or a bite on `target` now, or keeps it for a guard's rider (`keep`) with the ray that brought
+   * it, which the blow's impact is told by.
+   */
+  private struck(src: Source, target: number, zone: number, x: number, y: number, z: number, far: number, panel: number): void {
+    const aimed = this.aimedAt, bone = this.aimedBone, ray = Float64Array.from(this.ray), was = { ...src };
+    const land = (): void => {
+      this.aimedAt = aimed;
+      this.aimedBone = bone;
+      this.ray.set(ray);
+      this.land(was, target, zone, x, y, z, far, undefined, true, panel, true);
+    };
+    if (!this.keep?.(target, land)) land();
+    else this.aimedAt = -1;
+  }
+
+  /**
+   * A mount whose blows are its combat's, not its bite's, brought its jaws down along its rider's look: a body lying
+   * within its bite's reach is harvested into its inventory, as a bite's would be (SpeciesDef.bite.harvest).
+   */
+  gnaw(e: number): void {
+    const { world, records, rules } = this.ctx, ents = world.ents, reg = world.reg, kind = ents.kind[e]!;
+    const rec = records.byPid.get(ents.pid[e]!), corpses = this.corpses;
+    if (!rec || !corpses || (reg.defs[kind] as SpeciesDef).bite?.harvest !== "carrion") return;
+    const d = this.dir, size = creatureSize(world, e);
+    lookDirection(ents.yaw[e]!, ents.pitch[e]!, d);
+    if (!this.eye(e, this.eyeAt) && size !== 1) this.eyeAt[1] = ents.y[e]! + stanceEye(reg.move[kind]!, ents.stance[e]!) * size;
+    const body = corpses.cast(this.eyeAt[0]!, this.eyeAt[1]!, this.eyeAt[2]!, d[0]!, d[1]!, d[2]!, reg.reach[kind]! * size);
+    if (body >= 0) corpses.struck(rec, body, reg.damage[kind]! * statOf(reg, rec, STAT_MELEE, 1) * rules.num("DinoHarvestingDamageMultiplier"), 0);
+  }
+
   /** A blow nobody's session swings: a creature's bite, or a flown body's (`punch` the charge of its flying punch, or -1). */
   bite(e: number, punch = -1): void {
     const rec = this.ctx.records.byPid.get(this.ctx.world.ents.pid[e]!);
@@ -706,7 +740,7 @@ export class Combat {
       if (wears) items.wear(rec, slot, 1);
     } else if (target >= 0) {
       const t = this.t;
-      this.land(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, undefined, true, this.panel, true);
+      this.struck(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, this.panel);
       landed = true;
       if (wears) items.wear(rec, slot, 1);
     } else if (what === HIT_NODE && harvest) {
@@ -1139,7 +1173,7 @@ export class Combat {
       occupantSeat(vehicle, seat, frame, yaw, this.seatedAt);
       this.occupant.vehicle(world.anim, this.st, poseTick, this.seatedAt, rest);
     } else {
-      const seat = saddleSeat(world.reg, was.saddle, was.seatSlot);
+      const seat = mountSeat(world.reg, was.hostKind, was.saddle, was.seatSlot);
       if (!seat) return false;
       const st = this.mountSt; st.unpack(was.hostAnim, was.hostCue); st.seed = bodySeed(host);
       const anim = this.anims[was.hostKind] ?? null;
@@ -1256,6 +1290,7 @@ export class Combat {
         st.unpack(past.anim, past.cue);
         if (this.anims[kind]?.aquatic && !st.out && !st.dead && Number.isFinite(past.tilt)) st.pitch = past.tilt;
         st.seed = bodySeed(i);
+        st.ridden = world.ents.driven[i] !== 0;
         // A young creature is its kind's shape scaled down about its position. The ray is scaled up about that
         // point instead, and the hit distance is scaled back.
         const fallen = past.react === REACT_CREATURE_DOWN ? this.downPose(i, Math.floor(tick)) : null;

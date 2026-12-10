@@ -305,7 +305,7 @@ test("a ridden Rex lifts it crosswise in its jaws with E, cuts with it, and E dr
   lying(h);
 });
 
-test("a mount that wields it takes it by the grip though the handle's end lies a little nearer", () => {
+test("a mount that wields it takes it by the grip, with the handle's end nearer", () => {
   const facet = coreRegistry().heavy[SWORD]!, grip = liftPoint(facet), f = new Float64Array(9);
   // The sword lies along +Z with its grip's centre at the origin; its other mouth point is 0.6 m back along it.
   heavyFrame(0, 0, f);
@@ -457,6 +457,15 @@ test("a client names the Rex's sword keys, and draws the sword in its jaws", asy
   });
   expect(h.world.ents.hold[rex.e]).toBe(HOLD_WIELD);
   h.run(300);
+  expect(view.app.hud.prompt).toBe("LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword");
+  // While a move plays the words go, so they do not stand over the mount and what it fights.
+  pilot(h, ada).buttons |= BTN_PRIMARY;
+  expect(until(h, () => ada.own.act === ACT_SWING, 2)).toBe(true);
+  pilot(h, ada).buttons &= ~BTN_PRIMARY;
+  h.run(100);
+  expect(view.app.hud.prompt).toBe("");
+  expect(until(h, () => ada.own.act === ACT_NONE, 4)).toBe(true);
+  h.run(100);
   expect(view.app.hud.prompt).toBe("LMB slice   hold RMB sweep   R toss   hold C guard\nE drop the greatsword");
   const pass = view.app.scene!.heavyPass as HeavyPass;
   expect([pass.drawn, pass.lifted]).toEqual([1, 1]);

@@ -10,11 +10,13 @@ import { SUIT_STEP_DEFAULT, suitStep, suitTuning, type SuitTuning } from "../../
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import { COLOR_REGIONS, IMPRINT_GAIN, STAT_COUNT, STAT_NAMES, TAMED_ADD, TAMED_AFFINITY, WILD_STATS, type ColorSet, type StatCurve, type StatName, type TameTerms } from "../../sim/genome.ts";
 import type { TameParams } from "../../sim/taming.ts";
+import { validateSeats, type Seat } from "../../sim/seats.ts";
 import { type VehicleDefinition } from "../../sim/vehicle.ts";
 import { validateVehicleDefinition } from "../../sim/vehicle-checks.ts";
 import { HOLD_HANDS, W_MELEE } from "../../sim/weapon.ts";
 import type { Lean, SwordTiming } from "../../anim/wielded.ts";
 import { creatureCombatFaults, groundActionsOf, wieldOf, type WieldFacet } from "../creature-combat.ts";
+import { soarFaults } from "./soar-faults.ts";
 import { drawnFaults, f, f32, icon, list, mesh, paletteIndex, row, stub, u16, u32, u8, type Fields, type Kind, type Named, type Slot } from "../kind.ts";
 import type { DamageType } from "./damage.ts";
 
@@ -198,6 +200,8 @@ export interface SpeciesDef extends Named {
   readonly defendsEgg?: boolean;
   /** The share of a rider's weight that counts on it, 0 to 1 (ARK's PassengerWeightMultiplier). 1 where not given (FL2). */
   readonly riderWeight?: number;
+  /** Seats of its own, as a saddle's are (ItemDef.saddle): a tame with no saddle on is ridden by them. Omitted, it is ridden only saddled. */
+  readonly seats?: readonly Seat[];
   /**
    * Multiplier on the damage of a hit from a missile, a projectile that is not a bullet: an arrow, a dart, a stone, a
    * thrown weapon. ARK's flyers take 1.5 (ASE 231.4). 1 where not given. The weapons program's damage function reads it.
@@ -246,6 +250,12 @@ export interface CreatureAttackDef {
   readonly name: string;
   readonly clip: string;
   readonly alternateClip?: string;
+  /** The socket its alternate clip strikes from. Omitted, the same one. */
+  readonly alternateSocket?: string;
+  /** Clips for a strike aimed high and low: the look in degrees above which the first plays and below which the second, and the speed they play at. */
+  readonly heights?: { readonly high: string; readonly low: string; readonly above: number; readonly below: number; readonly rate?: number };
+  /** How many times its own speed its clip plays at, where a flyer's moves pose it (shared/anim/soared.ts). 1 where not given. */
+  readonly rate?: number;
   /** A planted strike brakes on entry and holds the body’s stance and heading until recovery ends. */
   readonly braced?: boolean;
   /** Additive action layer on these bones, leaving the planted locomotion below it intact. Omitted, a whole-body clip. */
@@ -338,6 +348,69 @@ export interface CreatureGroundActions {
   };
   /** A wield's moves (CreatureWieldDef.moves). With them shared/sim/wield-late.ts steps its acts, and `primary` is its first cut. */
   readonly wield?: WieldMoves;
+  /** A leap that strikes where it lands, on the crouch key. Read only for a flyer with moves (`soar`). */
+  readonly pounce?: PounceDef;
+  /** A flyer's moves (SpeciesDef.fly.soar). With them shared/sim/soar-late.ts steps all it does, on the ground and in the air. */
+  readonly soar?: SoarDef;
+}
+
+/** Travel a clip's root had, which the step gives back: metres forward and up at each `every` ticks from its first. */
+export interface TravelDef {
+  readonly every: number;
+  readonly forward: readonly number[];
+  readonly up: readonly number[];
+}
+
+/** A leap along its facing. Its clip crouches until `leaves`, is in the air until `touch`, and recovers until `ticks`. */
+export interface PounceDef {
+  readonly ticks: number;
+  readonly leaves: number;
+  readonly touch: number;
+  /** Metres it goes forward and rises over level ground. */
+  readonly forward: number;
+  readonly up: number;
+  readonly stamina: number;
+  /** Ticks from one to the next. */
+  readonly cooldown: number;
+  /** The blow as it lands: its `lands` and `through` count from the clip's first tick. */
+  readonly attack: CreatureAttackDef;
+}
+
+/**
+ * A heavy flyer's moves (planning/workstreams/griffin.md): a take-off that runs, a glide that holds, a landing that
+ * flares, an attack in the air and a stoop. Distances are metres, speeds metres a second, angles degrees.
+ */
+export interface SoarDef {
+  /** Its take-off clip's ticks, the tick its feet leave the ground, and the travel taken off the clip. */
+  readonly takeOff: { readonly ticks: number; readonly lifts: number; readonly travel: TravelDef };
+  /** Its alighting clip's ticks, the tick it touches down, the travel taken off it, and the speed it sinks toward it. */
+  readonly alight: { readonly ticks: number; readonly touch: number; readonly travel: TravelDef; readonly sink: number };
+  /** With no way given it coasts on spread wings: the metres a second squared it slows by and the speed it sinks at. */
+  readonly glide: { readonly slow: number; readonly sink: number };
+  /** The speed it slides sideways and backs at in the air. */
+  readonly strafe: number;
+  /** Metres a second squared its brake stops it by. */
+  readonly brake: number;
+  /** Degrees a second its path comes round to its look, however fast it goes. */
+  readonly steer: number;
+  /**
+   * The stoop: sprinting with the look more than `enter` below level it folds its wings and gains `pull` metres a second
+   * squared straight down, up to `top`. It ends with the look above `exit` below level, the sprint let go, or the ground.
+   * Past its flying sprint it then loses `keep` metres a second squared. Its clip folds the wings by tick `fold`, holds
+   * them folded to `open`, and has opened them by `ticks`.
+   */
+  readonly stoop: { readonly enter: number; readonly exit: number; readonly pull: number; readonly top: number; readonly keep: number; readonly fold: number; readonly open: number; readonly ticks: number };
+  /** Its attack in the air. */
+  readonly rake: CreatureAttackDef;
+  /**
+   * The same attack from a stoop. Its clip starts on tick `from`. Its damage grows from the rake's at the flying sprint
+   * to `damage` at the stoop's top speed.
+   */
+  readonly swoop: { readonly damage: number; readonly stamina: number; readonly from: number; readonly lands: number; readonly through: number };
+  /** A stoop that meets the ground faster than `speed` strikes all within `radius` of where it lands, `damage` at the top speed. */
+  readonly slam: { readonly speed: number; readonly radius: number; readonly damage: number };
+  /** Idles it does not play with a rider on it. */
+  readonly bare?: readonly string[];
 }
 
 /** A wielded move's clips, with the blade out its left and out its right at the start, and their timings. */
@@ -471,9 +544,11 @@ export interface FlyFacet {
   readonly wait: number;
   /**
    * The barrel roll: metres per second it adds to its speed, and seconds from one roll to the next. FL2: the damage it does
-   * to each body it passes, at 100% melee, 0 where not given.
+   * to each body it passes, at 100% melee, 0 where not given. Omitted, it does not roll.
    */
-  readonly roll: { readonly burst: number; readonly every: number; readonly damage?: number };
+  readonly roll?: { readonly burst: number; readonly every: number; readonly damage?: number };
+  /** A heavy flyer's moves. With them it may have `combat` too. */
+  readonly soar?: SoarDef;
 }
 
 const FIELDS = {
@@ -542,12 +617,13 @@ const FIELDS = {
   eggChance: f("number", "the chance of an egg in place of feces"),
   // The flyers' contracts (planning/reference/flyers-plan.md, FL0), each read once its package builds it: `fly` by the step,
   // `defendsEgg` by the egg rule.
-  fly: f("facet", "the flying speed, sprint and stamina, and the barrel roll"),
+  fly: f("facet", "the flying speed, sprint and stamina, the barrel roll, and a heavy flyer's moves"),
   grab: stub("flyers", "facet", "the most drag weight a flyer carries"),
   knockable: f("switch", "a conscious creature can fall as its ragdoll"),
   playable: f("switch", "a survivor may play as it, thrown from its soul ball"),
   defendsEgg: f("switch", "a skittish flyer that turns on an egg thief"),
   riderWeight: f("number", "PassengerWeightMultiplier"),
+  seats: f("list"),
   missiles: stub("flyers", "number", "the flyers' damage from projectiles that are not bullets"),
   structures: stub("flyers", "number", "the flyers' damage to structures"),
   tameBonus: f("facet", "TamingMaxStatAdditions and TamingMaxStatMultipliers"),
@@ -585,9 +661,12 @@ function flyerFaults(d: SpeciesDef): string[] {
     for (const cost of ["fly", "sprint", "roll", "grab"] as const) within(`stamina.${cost}`, f.stamina?.[cost], 0, 1e6, false);
     // Both counters of a body hold FLIGHT_TICKS_MAX.
     within("wait", f.wait, 0, FLIGHT_TICKS_MAX / TICK_RATE, false);
-    within("roll.burst", f.roll?.burst, 0, 40, false);
-    within("roll.every", f.roll?.every, 0, FLIGHT_TICKS_MAX / TICK_RATE);
-    if (f.roll?.damage !== undefined) within("roll.damage", f.roll.damage, 0, 1e6, false);
+    if (f.roll) {
+      within("roll.burst", f.roll.burst, 0, 40, false);
+      within("roll.every", f.roll.every, 0, FLIGHT_TICKS_MAX / TICK_RATE);
+      if (f.roll.damage !== undefined) within("roll.damage", f.roll.damage, 0, 1e6, false);
+    }
+    out.push(...soarFaults(d));
   }
   if (d.grab && !(d.grab.drag > 0 && d.grab.drag <= 1e6 && d.grab.reach > 0 && d.grab.reach <= 100)) out.push(`${d.id}: grab needs a drag above 0 and a reach above 0 and at most 100 m`);
   if (d.riderWeight !== undefined && !(d.riderWeight >= 0 && d.riderWeight <= 1)) out.push(`${d.id}: riderWeight must be from 0 to 1`);
@@ -727,8 +806,8 @@ function flight(f: SpeciesDef["fly"]) {
     staminaRoll: f ? Math.round(f.stamina.roll * STAMINA_UNITS) : 0,
     staminaGrab: f ? Math.round(f.stamina.grab * STAMINA_UNITS) : 0,
     regenWaitTicks: f ? Math.round(f.wait * TICK_RATE) : 0,
-    rollBurst: f?.roll.burst ?? 0,
-    rollTicks: f ? Math.max(1, Math.round(f.roll.every * TICK_RATE)) : 0,
+    rollBurst: f?.roll?.burst ?? 0,
+    rollTicks: f?.roll ? Math.max(1, Math.round(f.roll.every * TICK_RATE)) : 0,
   };
 }
 
@@ -802,6 +881,8 @@ const columns = (n: number) => ({
   defendsEgg: u8(n),
   /** FL2, per species: the share of a rider's weight that counts on it, 1 where not given, and the stamina units one bite costs. */
   riderWeight: f32(n, 1),
+  /** Per species: the seats of its own a tame with no saddle on is ridden by (SpeciesDef.seats), or null. */
+  speciesSeats: list<readonly Seat[]>(n),
   biteStamina: u32(n),
   /** FL2, per species: the damage its barrel roll does to each body it passes (`fly.roll.damage`), 0 for none. */
   rollDamage: f32(n),
@@ -824,7 +905,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -929,6 +1010,11 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     if (d.size !== undefined && !BODY_SIZES.includes(d.size)) errors.push(`${d.id}: size is one of ${BODY_SIZES.join(", ")}`);
     if (d.eggChance !== undefined && !(d.eggChance >= 0 && d.eggChance <= 1)) errors.push(`${d.id}: eggChance must be from 0 to 1`);
     if (d.fistsTorpor !== undefined && !(d.fistsTorpor >= 0)) errors.push(`${d.id}: fistsTorpor must not be negative`);
+    if (d.seats !== undefined) {
+      try {
+        validateSeats(d.seats, 0, "species");
+      } catch (e) { errors.push(`${d.id}: ${(e as Error).message}`); }
+    }
     errors.push(...flyerFaults(d), ...creatureCombatFaults(d, input));
     drawnFaults(d, cx);
   },
@@ -962,8 +1048,9 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.grabReach[i] = d.grab?.reach ?? 0;
     if (d.defendsEgg) reg.defendsEgg[i] = 1;
     reg.riderWeight[i] = d.riderWeight ?? 1;
+    reg.speciesSeats[i] = d.seats ?? null;
     reg.biteStamina[i] = Math.round((d.bite?.stamina ?? 0) * STAMINA_UNITS);
-    reg.rollDamage[i] = d.fly?.roll.damage ?? 0;
+    reg.rollDamage[i] = d.fly?.roll?.damage ?? 0;
     reg.missileMul[i] = d.missiles ?? 1;
     reg.biteStructureMul[i] = d.structures ?? 1;
     reg.damage[i] = d.fists ?? 8;

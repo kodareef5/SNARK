@@ -2,10 +2,10 @@
 import { afterAll, expect, test } from "bun:test";
 import { defaultLook, setFace } from "../../shared/anim/look.ts";
 import { hashKey } from "../../server/records.ts";
-import { NOT_MEMBER, NOT_SET_UP, NO_CHANNEL, NO_ROLE, PENDING, SIGN_IN, UNREACHABLE } from "../../server/signin/discord.ts";
+import { NOT_MEMBER, NOT_SET_UP, NO_CHANNEL, NO_ROLE, PENDING, SIGN_IN, UNREACHABLE, tagOf } from "../../server/signin/discord.ts";
 import { SurvivorAccess, ownerOf } from "../../server/survivor-access.ts";
-import { REJECT_DENIED, REJECT_SIGNIN } from "../../shared/net/protocol.ts";
-import { TestCluster, keyAt, rec, travel } from "../fixtures/cluster.ts";
+import { REJECT_DENIED, REJECT_SIGNIN, SESSION_ALIVE, SESSION_CREATING } from "../../shared/net/protocol.ts";
+import { TestCluster, beat, keyAt, rec, travel } from "../fixtures/cluster.ts";
 import { ADMINISTRATOR, FakeDiscord, PAGE, VIEW_CHANNEL, discordReturn, discordWorld, hexKey, signInAs, signinPost, startSignIn, type Overwrite } from "../fixtures/discord.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
 import { loadConfig } from "../../server/settings/config.ts";
@@ -46,7 +46,8 @@ test("a browser joins only once it has signed in, and its survivor is its Discor
   expect(h.host.signin.entry()).toEqual({ method: "discord" });
   expect(await joined(h, "Ada", key)).toEqual(["closed", REJECT_SIGNIN]);
   expect(await roster(h, key)).toEqual({ status: 403, names: [], signin: true });
-  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toEqual({ method: "discord", signed: false, ok: false, why: "" });
+  const needs = { guild: "Reef Club", invite: "", roles: [], channel: "", help: "", link: "", missing: "" };
+  expect((await signinPost(h.host, { action: "status", key: hexKey(key) })).body).toEqual({ method: "discord", signed: false, ok: false, why: "", account: "", needs });
 
   const { body, cookie } = await signinPost(h.host, { action: "start", key: hexKey(key) });
   const ask = new URL(String(body.url));
@@ -55,7 +56,7 @@ test("a browser joins only once it has signed in, and its survivor is its Discor
   const state = ask.searchParams.get("state")!;
   expect(cookie).toMatch(/^__Host-.*; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
   expect(await discordReturn(h.host, `code=${fake.code(ADA, "Ada L")}&state=${state}`, cookie)).toBe(`/?signin=${state}`);
-  expect((await signinPost(h.host, { action: "finish", key: hexKey(key), state })).body).toEqual({ method: "discord", signed: true, name: "Ada L", ok: true, why: "" });
+  expect((await signinPost(h.host, { action: "finish", key: hexKey(key), state })).body).toEqual({ method: "discord", signed: true, name: "Ada L", ok: true, why: "", account: tagOf(`discord:${ADA}`) });
   // The token Discord gave was handed back.
   expect(fake.calls.filter((c) => c.endsWith("/oauth2/token/revoke"))).toHaveLength(1);
 
@@ -237,12 +238,16 @@ test("an account's survivors follow it to another browser, and a signed-out brow
   await signInAs(h.host, fake, phone, ADA);
   expect((await roster(h, phone)).names).toEqual(["Ada"]);
   expect(await joined(h, "Ada", phone)).toEqual(["active", 0]);
+  // Both browsers are told the same account, which the page keys its survivors by.
+  const account = async (key: Uint8Array): Promise<unknown> => (await signinPost(h.host, { action: "status", key: hexKey(key) })).body.account;
+  expect(await account(laptop)).toBe(await account(phone));
   // Lending and recovering a survivor are the browser key's ways, and are not offered here.
   const pair = new Request(`${PAGE}/survivors`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "pair", key: hexKey(phone) }) });
   expect((await new SurvivorAccess(h.host).answer(pair, "203.0.113.5")).status).toBe(400);
 
   // Ben signs in on Ada's laptop: her survivor is not his, though the laptop played it.
   await signInAs(h.host, fake, laptop, BEN, "Ben");
+  expect(await account(laptop)).not.toBe(await account(phone));
   expect((await roster(h, laptop)).names).toEqual([]);
   expect(await joined(h, "Ada", laptop)).toEqual(["closed", REJECT_DENIED]);
 
@@ -259,12 +264,73 @@ test("a survivor made before the server asked for Discord is taken by the accoun
   expect(ownerOf(h.host.survivorRecord("Ada")!)).toBe("");
   expect(h.host.setSetting("SignIn", "discord")).toBe("");
   await signInAs(h.host, fake, key, ADA);
+  // Listing it is enough: it is the account's on every browser before it is played again.
   expect((await roster(h, key)).names).toEqual(["Ada"]);
-  expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
   expect(ownerOf(h.host.survivorRecord("Ada")!)).toBe(`discord:${ADA}`);
+  const phone = testKey("ada-phone");
+  await signInAs(h.host, fake, phone, ADA);
+  expect((await roster(h, phone)).names).toEqual(["Ada"]);
+  expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
   // Back on the browser key, the browsers that played it still own it.
   expect(h.host.setSetting("SignIn", "key")).toBe("");
   expect(await joined(h, "Ada", key)).toEqual(["active", 0]);
+});
+
+test("a refused account is told by name what it lacks, and where to get it", async () => {
+  const fake = new FakeDiscord();
+  const clock = { ms: 1_700_000_000_000 };
+  fake.channels.set(LOBBY, { name: "lobby", overwrites: [deny(fake.guildId), allow(SURVIVOR)] });
+  const h = discordWorld(fake, {
+    DiscordRoles: `${SURVIVOR}, ${HELPER}`,
+    DiscordChannel: LOBBY,
+    DiscordUrl: "https://discord.gg/reef",
+    DiscordAccessText: "Ask in #welcome for the Survivor role.",
+    DiscordAccessUrl: "https://discord.com/channels/2200000000000000002/5500000000000000009",
+  }, clock);
+  const key = testKey("ada-laptop");
+  // Each change waits out Discord's last answer, kept ten seconds.
+  const told = async (): Promise<unknown> => {
+    clock.ms += 11_000;
+    return (await signinPost(h.host, { action: "status", key: hexKey(key) })).body.needs;
+  };
+  const needs = { guild: "Reef Club", invite: "https://discord.gg/reef", roles: ["Survivor", "Helper"], channel: "lobby", help: "Ask in #welcome for the Survivor role.", link: "https://discord.com/channels/2200000000000000002/5500000000000000009" };
+  // Before signing in, a player sees what the world asks.
+  expect(await told()).toEqual({ ...needs, missing: "" });
+  await signInAs(h.host, fake, key, ADA);
+  expect(await told()).toEqual({ ...needs, missing: "member" });
+  fake.members.set(ADA, []);
+  fake.pending.add(ADA);
+  expect(await told()).toEqual({ ...needs, missing: "pending" });
+  fake.pending.delete(ADA);
+  expect(await told()).toEqual({ ...needs, missing: "role" });
+  fake.members.set(ADA, [HELPER]);
+  expect(await told()).toEqual({ ...needs, missing: "channel" });
+  // Let in, the page is told nothing more.
+  fake.members.set(ADA, [SURVIVOR]);
+  expect(await told()).toBeUndefined();
+  expect(await h.host.discord.report()).toContain(`discord: a player who may not join is told: ${needs.help} ${needs.link}`);
+  // A link that is not https is not given.
+  expect(h.host.setSetting("DiscordAccessUrl", "javascript:alert(1)")).toBe("");
+  await signInAs(h.host, fake, testKey("bo"), BEN, "Ben");
+  expect(((await signinPost(h.host, { action: "status", key: hexKey(testKey("bo")) })).body.needs as { link: string }).link).toBe("");
+});
+
+test("a survivor made in the creator is the account's though the sign-in ended there", async () => {
+  const fake = new FakeDiscord();
+  fake.members.set(ADA, []);
+  const h = discordWorld(fake);
+  const key = testKey("ada-laptop");
+  await signInAs(h.host, fake, key, ADA);
+  const s = h.join("Ada", {}, { key, look: null, intent: "create", createRequest: testKey("draft") });
+  h.run(300);
+  await settle();
+  h.run(300);
+  expect(s.sessionState).toBe(SESSION_CREATING);
+  expect((await signinPost(h.host, { action: "out", key: hexKey(key) })).body).toMatchObject({ signed: false });
+  s.create(defaultLook(), 0);
+  h.run(400);
+  expect(s.sessionState).toBe(SESSION_ALIVE);
+  expect(ownerOf(h.host.survivorRecord("Ada")!)).toBe(`discord:${ADA}`);
 });
 
 test("a server whose Discord settings are not whole lets nobody in, and says what is missing", async () => {
@@ -283,6 +349,8 @@ test("a server whose Discord settings are not whole lets nobody in, and says wha
     "discord: the bot Reef Gate is in Reef Club; asks for Survivor or 3300000000000000009, which is not a role there",
     `  ${SURVIVOR}  Survivor`,
     `  ${HELPER}  Helper`,
+    "discord: DiscordUrl is empty, so a player who is not in your Discord server is not shown how to join it",
+    "discord: DiscordAccessText and DiscordAccessUrl are empty, so a player who may not join is told what they need but not where to get it",
     lists,
   ]);
   expect(h.host.setSetting("DiscordGuild", "2200000000000000009")).toBe("");
@@ -491,6 +559,8 @@ test("the discord report warns of @everyone, names the channel, lists redirects 
     "discord: the bot Reef Gate is in Reef Club; asks for @everyone or Survivor",
     `  ${SURVIVOR}  Survivor`,
     `  ${HELPER}  Helper`,
+    "discord: DiscordUrl is empty, so a player who is not in your Discord server is not shown how to join it",
+    "discord: DiscordAccessText and DiscordAccessUrl are empty, so a player who may not join is told what they need but not where to get it",
     `discord: DiscordRoles lists ${fake.guildId}, which is @everyone: no member holds it as a role. Leave DiscordRoles empty to let every member in.`,
     "discord: the application's redirects must list <the address players open>/signin/discord/callback",
     `discord: a sign-in since the start used the redirect ${PAGE}/signin/discord/callback`,
@@ -537,6 +607,24 @@ test("a survivor travelling to a world at another address is signed in there as 
   expect(arrived.state).toBe("active");
   expect(b.h.host.signin.method.subject(hashKey(there))).toBe(`discord:${ADA}`);
   expect(ownerOf(rec(b, "Ada")!)).toBe(`discord:${ADA}`);
+});
+
+test("each map announces how it signs in, and the report names a map that asks otherwise", async () => {
+  const fake = new FakeDiscord();
+  const clock = { ms: 1_700_000_000_000 };
+  const discord = { secret: fake.secret, botToken: fake.botToken, fetch: fake.fetch, now: () => clock.ms };
+  const [a, b] = [cluster.server("Miami", "announce", clock, { host: { discord } }), cluster.server("Tampa", "announce", clock, { host: { discord } })];
+  for (const s of [a, b]) for (const [name, words] of [["SignIn", "discord"], ["DiscordClientId", fake.clientId], ["DiscordGuild", fake.guildId]] as const) expect(s.h.host.setSetting(name, words)).toBe("");
+  const differ = async (): Promise<string[]> => {
+    beat(a, b);
+    return (await a.h.host.discord.report()).filter((l) => l.includes("Tampa"));
+  };
+  expect(await differ()).toEqual([]);
+  expect(a.h.host.cluster!.destinations()[0]!.signin).toEqual({ method: "discord", policy: a.h.host.discord.policyTag() });
+  b.h.host.setSetting("DiscordRoles", SURVIVOR);
+  expect(await differ()).toEqual(["discord: Tampa asks for another guild, roles or channel; give every map of the cluster the same ones"]);
+  b.h.host.setSetting("SignIn", "key");
+  expect(await differ()).toEqual(["discord: Tampa does not ask for Discord sign-in; give every map of the cluster the same sign-in settings"]);
 });
 
 test("a world using browser keys leaves account verification to the destination", async () => {

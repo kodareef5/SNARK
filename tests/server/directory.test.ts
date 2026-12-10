@@ -155,6 +155,10 @@ test("a blurb, a Discord invite and tags are kept to what a list can show", () =
   const said = listing({ name: "Reef", map: "Miami", players: 1, max: 10, about: "y".repeat(400) })!;
   expect([said.about.length, said.pve, said.discord, said.tags, said.password]).toEqual([300, false, "", {}, false]);
   expect([listing({ name: "", map: "Miami", players: 1, max: 10 }), listing({ name: "Reef", map: "Miami", players: 11, max: 10 })]).toEqual([null, null]);
+  // A map of a cluster says which, and the cluster's name; a bad id or no name says nothing.
+  const map = { name: "Reef", map: "Miami", players: 1, max: 10 };
+  expect(listing({ ...map, cluster: "gulf", world: " Gulf  Coast " })).toMatchObject({ cluster: "gulf", world: "Gulf Coast" });
+  for (const bad of [{ cluster: "gulf/../x", world: "Gulf" }, { cluster: "gulf", world: "" }, { cluster: 7, world: "Gulf" }]) expect(Object.keys(listing({ ...map, ...bad })!)).not.toContain("cluster");
 });
 
 const reef = { name: "Reef", map: "Miami", mapId: "core:miami", version: "0.0.19", players: 2, max: 10 };
@@ -171,6 +175,19 @@ test("a listing keeps its map id and release, and drops ones that are not", asyn
   expect(directory.search().map((w) => [w.address, w.mapId, w.version])).toEqual([
     [good, "core:miami", "0.0.19"],
     [bad, "", ""],
+  ]);
+  directory.close();
+});
+
+test("a listed map of a cluster keeps the cluster and its name, which a title groups by", async () => {
+  const [miami, vegas] = ["https://play.example.org/miami/", "https://play.example.org/vegas/"];
+  const { read } = worlds({ [miami]: { ...reef, cluster: "gulf", world: "Gulf Coast" }, [vegas]: reef });
+  const directory = openDirectory(":memory:", read);
+  await directory.announce(miami, "a");
+  await directory.announce(vegas, "b");
+  expect(directory.search().map((w) => [w.address, w.cluster ?? "", w.world ?? ""])).toEqual([
+    [miami, "gulf", "Gulf Coast"],
+    [vegas, "", ""],
   ]);
   directory.close();
 });

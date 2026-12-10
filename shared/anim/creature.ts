@@ -126,6 +126,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
    */
   readonly idles: readonly Clip[];
   readonly slot: number;
+  /** By idle: 1 for one it does not play with a rider on it (SoarDef.bare). */
+  readonly bare: Uint8Array;
   /** Its walk, run and swim as gaits, where its asset gives each a stride; a swim without one plays at its own rate at the swim speed. */
   readonly walkGait: GaitClip | null;
   readonly backupGaits: readonly GaitClip[] | null;
@@ -239,6 +241,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     const idleAction = canine ? rig.clips.get("sniff") : this.call;
     if (idleAction) idles.push(idleAction);
     this.idles = this.idle ? idles : [];
+    this.bare = Uint8Array.from(this.idles, (c) => (combat?.soar?.bare?.some((n) => rig.clips.get(n) === c) ? 1 : 0));
     const longest = Math.max(0, ...this.idles.map((c) => c.frames - 1 + FADE));
     this.slot = this.idle ? this.idle.frames * Math.max(1, Math.ceil(longest / this.idle.frames)) : 1;
     const gait = (clip: Clip | null, name: RigClip): GaitClip | null => {
@@ -451,7 +454,7 @@ function swimControl(cruise: Clip | null, take: Clip | null, base: Pose): Clip |
   return { ...take, rot };
 }
 
-function smooth(x: number): number {
+export function smooth(x: number): number {
   return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 }
 
@@ -491,7 +494,7 @@ export function idleOf(a: CreatureAnim, seed: number, t: number): number {
  * Plays `clip` `s` ticks in over what `out` holds, which is what plays after it. It comes in over `fade` ticks from
  * `from`, what played before it (`out` itself where null), and after its last frame goes out into `out` over FADE ticks.
  */
-function oneShot(rig: Rig, clip: Clip, s: number, out: Pose, from: Pose | null, fade = FADE): void {
+export function oneShot(rig: Rig, clip: Clip, s: number, out: Pose, from: Pose | null, fade = FADE): void {
   const end = clip.frames - 1;
   if (s >= end + FADE) return;
   if (s >= fade && s <= end) {
@@ -688,8 +691,9 @@ export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: n
   // Out of the air they are kept as it last flew, for a landing to come in from.
   if (!aloft(a, st)) return;
   // A flyer's shares and roll come to what its state says over SHARE_EASE, so a step of what it is sent is no jump.
-  airShares(a, st, st.speed * FLY_SPEED_STEP);
-  const roll = bankRoll(st);
+  const soar = a.combat?.soar ? SOARED.pose : null;
+  if (!soar) airShares(a, st, st.speed * FLY_SPEED_STEP);
+  const roll = soar ? soar.shares(a, st, shares) : bankRoll(st);
   const seconds = (tick - before) / TICK_RATE;
   const k = metres < 0 || !(g.hover >= 0) || !(seconds > 0) ? 1 : seconds / (SHARE_EASE + seconds);
   g.hover = eased(g.hover, shares.hover, k);
@@ -734,6 +738,18 @@ export interface SwordPose {
 export const SWORD: { pose: SwordPose | null } = { pose: null };
 /** The clip the body creaturePose is posing rests on in place of its idle, or null. */
 let rest: Clip | null = null;
+/** Whether the body creaturePose is posing has a rider, and so plays none of its `bare` idles. */
+let ridden = false;
+
+/** How a flyer with moves (CreatureGroundActions.soar) is posed, and the shares of its flight a client's gait eases. */
+export interface SoarPose {
+  /** Poses its flight and its acts over `out`, which holds what it does besides. False where it leaves `out` as it is. */
+  act(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null): boolean;
+  /** Fills a flyer's shares of each way it flies from its state, and returns the roll they go with. */
+  shares(a: CreatureAnim, st: AnimState, into: typeof shares): number;
+}
+/** Filled as shared/anim/soared.ts loads: on a server at its start, on a client with such a flyer's code. Until then it is posed as any flyer. */
+export const SOARED: { pose: SoarPose | null } = { pose: null };
 
 /** Shuts its jaw on what it holds: its idle's jaw with its hold clip's turn added, whatever turn the jaw had. */
 function biteDown(a: CreatureAnim, pose: Pose): void {
@@ -749,7 +765,8 @@ function idleAt(a: CreatureAnim, seed: number, t: number, out: Pose): void {
     out.rest();
     return;
   }
-  const which = mouthFull ? -1 : idleOf(a, seed, t);
+  let which = mouthFull ? -1 : idleOf(a, seed, t);
+  if (ridden && a.bare[which]) which = -1;
   if (which < 0) {
     sampleClip(idle, t, out);
     return;
@@ -837,7 +854,7 @@ function clamp01(x: number): number {
  * Where its wing beat is at `tick`, in turns from the top of a stroke. A take-off ends at the top of a stroke; for a beat
  * after it the beat comes from there into the one its clock gives, a little quicker or slower, so the wings never jump.
  */
-function beatAt(a: CreatureAnim, st: AnimState, tick: number): number {
+export function beatAt(a: CreatureAnim, st: AnimState, tick: number): number {
   const clock = (tick + st.seed) / a.beat;
   if (st.cue === CUE_TAKEOFF && a.takeOff) {
     const s = since(tick, st.cueStart);
@@ -917,7 +934,7 @@ function flight(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
 }
 
 /** Turns its whole body about its pivot, pitched up by `pitch` and rolled to its right about its own length by `roll`, in radians. */
-function turnBody(a: CreatureAnim, pose: Pose, pitch: number, roll: number): void {
+export function turnBody(a: CreatureAnim, pose: Pose, pitch: number, roll: number): void {
   if (pitch === 0 && roll === 0) return;
   bodyRotation(pitch, roll, q);
   rotateBody(a, pose);
@@ -1078,6 +1095,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   mouthFull = mouthFullOf(a, st, dragging);
   const sword = a.wield?.wield && (st.action >>> 3) === HOLD_WIELD ? SWORD.pose : null;
   rest = sword ? sword.rest(a, st, tick) : null;
+  ridden = st.ridden;
   if (a.retract && !st.out && !st.dead && !st.held && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) {
     const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
     sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
@@ -1112,7 +1130,9 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
       }
     }
   } else if (!st.held) {
-    if (aloft(a, st)) {
+    if (a.combat?.soar && SOARED.pose?.act(a, st, tick, out, gait)) {
+      // Its flight and its acts are its own.
+    } else if (aloft(a, st)) {
       if (st.cue === CUE_TAKEOFF && a.takeOff) {
         // From the crouch it stands in, up into its flight. It begins where it stood and holds the ground as the step lifts
         // it, so it comes in at once, as a fade would float its planted hands and feet up with the body; only its neck and
@@ -1236,7 +1256,8 @@ function biteAloft(a: CreatureAnim, st: AnimState, tick: number, out: Pose): voi
  */
 function talons(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void {
   if (!a.carry && !a.grab && !a.release) return;
-  const equip = (st.action & 7) === ACT_EQUIP;
+  // A flyer with moves takes off in that act: its feet take hold of nothing.
+  const equip = (st.action & 7) === ACT_EQUIP && !a.combat?.soar;
   const s = equip ? since(tick, st.actionStart) : Infinity;
   if (st.action >>> 3 === HOLD_CARRY) {
     const taking = a.grab !== null && s < a.grab.frames - 1;

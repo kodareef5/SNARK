@@ -12,8 +12,8 @@ export interface HeavyCode {
   lookHit(f: AppFrame, i: number, ox: number, oy: number, oz: number, d: ArrayLike<number>): number;
   /** The use key's words for the heavy thing that is remote body `i`, looked at on foot within reach. */
   looked(f: AppFrame, i: number): string;
-  /** The use key's words while the survivor or its mount drags one, or while its mount's mouth is at one: else "". */
-  held(f: AppFrame): string;
+  /** The use key's words while the survivor or its mount drags one, or while its mount's mouth is at one: else "". Null while one is held and nothing is to be said. */
+  held(f: AppFrame): string | null;
 }
 
 export const HEAVY_CODE: { code: HeavyCode | null } = { code: null };

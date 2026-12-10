@@ -22,7 +22,7 @@ import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
-import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, MARKER_DEATH, REJECT_FULL, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, MARKER_DEATH, REJECT_DENIED, REJECT_FULL, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH } from "../../shared/world/snap.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
@@ -85,6 +85,7 @@ import { IonPart } from "./ion-load.ts";
 import { TeleportPart } from "./teleport/part.ts";
 import { MountsPart } from "./mounts-load.ts";
 import { HeavyPart } from "./heavy-load.ts";
+import { SoarPart } from "./soar-load.ts";
 import type { Hammer } from "./hammer.ts";
 import { PredictBuild } from "./predict-build.ts";
 import { STRUCT_REASONS, structName, type StructBase } from "./ui/structure-base.ts";
@@ -205,6 +206,8 @@ export class GameApp {
   readonly mounts = new MountsPart(this);
   /** Things too heavy to carry: their code fetched when one is in view (heavy-load.ts). */
   readonly heavy = new HeavyPart();
+  /** A flyer with moves: its code fetched when one is in view (soar-load.ts). */
+  readonly soar = new SoarPart(() => this.sounds);
   get visor(): Visor { return this.sight.visor; }
   get glass(): Glass { return this.sight.glass; }
   get visorOptic(): OpticFacet | null { return this.sight.visorOptic; }
@@ -806,7 +809,7 @@ export class GameApp {
     const s = this.session;
     const c = this.controls;
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
-    if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER);
+    if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
     this.flying = flyer;
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
@@ -1011,6 +1014,7 @@ export class GameApp {
       ["teleports", this.teleports],
       // Who drags a heavy thing in its mouth, before any creature is posed, the own mount first among them.
       ["heavy", this.heavy],
+      ["soar", this.soar],
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
       ["fallen", this.fallen],
@@ -1112,7 +1116,7 @@ export class GameApp {
       this.dash.none(hud);
       // Only the reasons a player can act on are spelled out.
       // A page the server sent to wait, or one that lost it, says so: it comes back by itself (waiting.ts).
-      hud.status = session.waiting !== "" ? session.waiting : session.leaving ? "The server is restarting. One moment." : session.lost ? "The server went away. Waiting for it to come back." : session.travelled ? "travelling to another server" : session.closeReason === REJECT_TRAVEL ? `turned away: ${session.closeText}` : session.closeReason === REJECT_FULL ? "turned away: this server is full" : session.closeReason === REJECT_PASSWORD ? "disconnected: this server asks a password, and that was not it" : session.closeReason === REJECT_SIGNIN ? "disconnected: this server asks you to sign in; open its start page" : session.closeReason === CLOSED_BAD_CONTENT ? "disconnected: this client's content is not this server's" : session.closeReason === REJECT_VERSION || session.closeReason === CLOSED_BAD_VERSION ? "disconnected: this page is not the server's version; reload it" : `disconnected (reason ${session.closeReason})`;
+      hud.status = session.waiting !== "" ? session.waiting : session.leaving ? "The server is restarting. One moment." : session.lost ? "The server went away. Waiting for it to come back." : session.travelled ? "travelling to another server" : session.closeReason === REJECT_TRAVEL ? `turned away: ${session.closeText}` : session.closeReason === REJECT_FULL ? "turned away: this server is full" : session.closeReason === REJECT_PASSWORD ? "disconnected: this server asks a password, and that was not it" : session.closeReason === REJECT_SIGNIN ? "disconnected: this server asks you to sign in; open its start page" : session.closeReason === REJECT_DENIED ? "disconnected: this survivor belongs to another account or browser" : session.closeReason === REJECT_NAME ? "disconnected: that name is taken in this world" : session.closeReason === CLOSED_BAD_CONTENT ? "disconnected: this client's content is not this server's" : session.closeReason === REJECT_VERSION || session.closeReason === CLOSED_BAD_VERSION ? "disconnected: this page is not the server's version; reload it" : `disconnected (reason ${session.closeReason})`;
       this.ui.build(f.aspect, hud, session);
       if (this.sound) this.sounds?.hush(this.sound);
       return false;

@@ -1,6 +1,5 @@
-// Sword play's guard on the server (planning/workstreams/greatsword.md, second pass): what a raised guard stops and
-// what it parries, a blow kept until its rider has seen it, and the events that tell clients of a block, a parry and a
-// crescent thrown. The guard's own ticks and its stamina by the second are the shared step's (shared/sim/wield-late.ts).
+// Sword play's guard on the server (planning/workstreams/greatsword.md): what a raised guard stops and what it parries,
+// a blow kept until its rider has seen it, and the events that tell clients of a block, a parry and a crescent thrown. The guard's own ticks and its stamina by the second are the shared step's (shared/sim/wield-late.ts).
 
 import { CUE_STARTLE } from "../shared/anim/pose.ts";
 import type { CreatureAttackDef, CreatureModeDef } from "../shared/content/defs.ts";
@@ -27,18 +26,12 @@ export const KEPT_MOST = 6;
 /** Ticks within which one body's blows on one guard are told once: a blade meets a guard and its rider a tick or two apart. */
 export const TOLD_ONCE = 6;
 
-/** A creature's blow that met a ridden wielder, kept until the tick its rider has seen it. */
+/** A blow that met a ridden wielder, kept until the tick its rider has seen it, and what lands it then. */
 interface Kept {
   due: number;
-  by: EntityRecord;
   target: number;
   gen: number;
-  attack: CreatureAttackDef;
-  mode: CreatureModeDef | undefined;
-  point: Point;
-  zone: number;
-  power: number;
-  flown: boolean;
+  land: () => void;
 }
 
 export interface GuardContext {
@@ -70,15 +63,23 @@ export class Guards {
    * of the blow still stops it.
    */
   contact(by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number, flown: boolean): void {
+    const land = (): void => this.land(by, target, attack, mode, point, zone, power, flown);
+    if (!this.keeps(target, land)) land();
+  }
+
+  /**
+   * Keeps a blow on `target`, which `land` lands, until a rider who steers `target`, or the creature it sits on, has
+   * seen it, where that one's moves have a guard: their view's lag later, KEPT_MOST ticks at most. False where it is
+   * not kept, for its caller to land it now. A hand's blow and a bite come here from Combat, a creature's from `contact`.
+   */
+  keeps(target: number, land: () => void): boolean {
     const { world, combat } = this.ctx, ents = world.ents, g = this.before(target);
     const rider = actionsOf(world.reg, ents.kind[g]!, ents.hold[g]!)?.wield?.guard ? this.riderOf(g) : null;
     const lag = rider ? Math.min(KEPT_MOST, Math.ceil(world.tick - combat.viewTick(rider))) : 0;
-    if (lag <= 0) {
-      this.land(by, target, attack, mode, point, zone, power, flown);
-      return;
-    }
-    this.kept.push({ due: world.tick + lag, by, target, gen: ents.gen[target]!, attack, mode, point, zone, power, flown });
+    if (lag <= 0) return false;
+    this.kept.push({ due: world.tick + lag, target, gen: ents.gen[target]!, land });
     this.stats.kept++;
+    return true;
   }
 
   /** Lands the kept blows that have come due, on what is still there to take them. */
@@ -87,7 +88,7 @@ export class Guards {
     let left = 0;
     for (const k of kept) {
       if (k.due > tick) kept[left++] = k;
-      else if (ents.gen[k.target] === k.gen && (ents.flags[k.target]! & F_ALIVE) !== 0) this.land(k.by, k.target, k.attack, k.mode, k.point, k.zone, k.power, k.flown);
+      else if (ents.gen[k.target] === k.gen && (ents.flags[k.target]! & F_ALIVE) !== 0) k.land();
     }
     kept.length = left;
   }

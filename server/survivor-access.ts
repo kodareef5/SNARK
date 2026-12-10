@@ -147,14 +147,20 @@ export class SurvivorAccess {
       const hash = hashKey(key);
       for (const pid of this.host.survivorIds()) {
         const r = this.host.records.byPid.get(pid);
-        if (r && (subject !== "" && ownerOf(r) !== "" ? ownerOf(r) === subject : hasBrowserHash(r, hash))) list.push(summary(r));
+        if (!r) continue;
+        // A survivor no account has taken becomes the account's signed in on the browser that made it.
+        if (subject !== "" && ownerOf(r) === "" && hasBrowserHash(r, hash)) {
+          setOwner(r, subject);
+          this.host.records.dirty.add(r.pid);
+        }
+        if (subject !== "" ? ownerOf(r) === subject : hasBrowserHash(r, hash)) list.push(summary(r));
       }
       return entryReply({ survivors: list });
     }
     if (data.action === "available")
       return entryReply({
         available:
-          /^[A-Za-z0-9 _-]{1,24}$/.test(name) && name.trim() !== "" && !rec && !this.host.game.sessions.nameAway?.(name) && !this.host.game.clients.some((c) => c?.active && c.name === name),
+          /^[A-Za-z0-9 _-]{1,24}$/.test(name) && name.trim() !== "" && !rec && !this.host.game.sessions.nameAway?.(name) && !this.host.game.sessions.nameTaken?.(name) && !this.host.game.clients.some((c) => c?.active && c.name === name),
       });
     if (data.action === "pair") {
       if (this.pairs.size >= 2048) return entryReply({ error: "Try again shortly" }, 429);

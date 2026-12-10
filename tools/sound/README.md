@@ -156,6 +156,9 @@ and, for each slot, its named layers; the head of `layer.ts` gives the fields.
 - Use it where the models fail: a chime that must start from silence, a hum that must loop, a body under a thin take.
 - Place a voice 50 ms into the mix (`"at": 0.05`) and start the pick a few milliseconds before it, so the build's
   fade lands on silence.
+- A part's `rate` plays its span slower and lower (0.66) or quicker and higher. Its `highpass` takes what is under
+  that many Hz off its file before the span is cut. Use the first to bring a cry to its animal's size, and the second
+  where a take's rumble would set its level.
 - `remake.py` sums a layered take again from the candidates in `.work`. Run `generate.py` on the brief first: it
   brings back a model's part.
 - Do not name a voice in `sounds.json` beside archived takes. The build takes the tracked voice file as proof that
@@ -388,6 +391,39 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
   before calling it a tone.
 - Measure a hit's bands with the file padded a window each side. Unpadded, the window loses a hit at the file's start
   and the low tail counts for too much: one ground hit read 45% under 120 Hz, and 24% padded.
+- MOSS ran every cry long. Screams asked at "half a second" and "about a second" came 2 to 3 s each, growls 5 to 7 s,
+  grunts and huffs 1.5 to 2 s, a dying scream 7 s. Cut a span of one. Where a cry's start and end are both wanted,
+  join them across 0.12 s: two parts of one layer, the first faded out as the second fades in.
+- MOSS's eagle screams sit at 1.2 to 2 kHz whatever size the prompt gives the bird. A part's `rate` of 0.5 to 0.78
+  brought them near 950 Hz for an animal the Rex's size, and slowed their rasp with them.
+- One line of a scream may hold nearly all of it, and then it is a whistle. "One long scream that falls in pitch"
+  held 98% in its fundamental. "A fierce hunting cry" held 50 to 80%, "shrieks in pain, one harsh shrill broken cry"
+  28 to 93% from one event to the next, and "a sudden loud startled squawk" 30%. Measure the share of each frame's
+  strongest line before taking a cry. The Pteranodon's shipped calls hold 36 to 77%.
+- A lion's growl from MOSS had its chest (60 to 90% at 80 to 300 Hz, on a 100 Hz pitch) and a rasp only in its first
+  second. A lion's roar came as breath at 300 to 1500 Hz with no chest. Summed, they are a growl a laptop gives.
+  A lion's purr was 90% under 300 Hz.
+- A soft bird sound is hard to ask for. "A soft low chattering trill" gave two chirps in 30 s, "a raven's soft low
+  rolling croak" a steady drone, and "chitters softly, a quick low rattle of clucks" wavering syllables for 5 s.
+- Stable Audio's rustles, whumps and soft winds carry sub-bass a mel sheet does not show: a feather rustle had 71 to
+  90% of its energy under 80 Hz, a soft wind 98%, a padded paw 71 to 91% on two prompts. The build levels a take by
+  all of it, so take the rumble off with a part's `highpass`.
+- A rustle of feathers from Stable Audio sits at 5 to 7 kHz. At a `rate` of 0.5 it sits at 3 kHz and lasts twice as
+  long, as larger feathers would.
+- A part's `gain` is against its file's own level, and two models' takes may be 25 dB apart: a rustle needed +10 dB
+  to be an eighth of a whoosh's energy. Measure the mix's bands after summing, not the gains.
+- A wind asked of Stable Audio as "steady, constant and even" held within 2 dB over 3.5 s when it was "strong wind
+  roaring and tearing past". Asked soft, it was all under 80 Hz; asked "bright airy hiss", it swelled and died away
+  40 dB down; asked "whistling", it was one line. A soft wind that loops is low-passed noise from `layer.ts` (a
+  voice with no modes and a long decay), with a model's hiss over it.
+- `review.py` writes "silent" on a step whose hit is on the file's first sample: it finds no peak at the edge. The
+  file is a cut onset, not silence. "A clawed foot is lifted and comes down hard" left 5 ms before all 16 hits.
+- A sound a clip sets off is heard from the tick the game fires it. A wingbeat is fired at the top of the stroke,
+  0.4 s before the wing is fastest: put the whump there. Read the clip's bones for when feet plant and wings open.
+- The game plays `chase` every 1.2 to 3.5 s while a creature runs, and `growl` every 4 to 8 s near a walking hunter,
+  tame or wild. Keep both short and low. A scream belongs on a cue that fires once.
+- A sound's level can be no higher than its quietest-reaching take: `prepareTake` (`tools/pack/sound.ts`) says how
+  far each take is brought down. A beak's clack reaches -20 dB, a scream -8 dB, a thud -21 to -24 dB.
 
 ## Rules
 

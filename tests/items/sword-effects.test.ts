@@ -96,6 +96,26 @@ test("hit stop holds the drawn clock and never the simulation", async () => {
   expect(show.stats.blows).toBe(1);
 });
 
+test("hit stop holds nothing on a blow at the rider's own tribe", async () => {
+  const { h, ada } = camp({ screen: true });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  const show = showOf(view);
+  // Ada's own trike, standing where the first cut's blade passes in the middle of its blow.
+  const { cut, baked } = blowPath(h, view, rex, ACT_SWING), under = bladeMiddle(h, rex, baked, cut.timing.hit![0] + 2);
+  const trike = creature(h, "trike", { x: under.x, z: under.z }, 60);
+  h.host.taming.give(trike.rec, h.host.records.byPid.get(h.client(ada)!.pid)!, 1);
+  h.host.creatures.mind.order(trike.e, 0);
+  h.run(400);
+  expect([trike.rec.team, trike.rec.team === rex.rec.team]).toEqual([expect.any(Number), true]);
+  start(h, ada, rex.e, BTN_PRIMARY, ACT_SWING);
+  h.run((cut.timing.frames + 6) * TICK_MS);
+  // The blade met the trike, and the server spared it.
+  const last = h.host.combat.last;
+  expect([show.stats.stops, last.victim === trike.rec.pid, last.damage]).toEqual([0, true, 0]);
+});
+
 test("a held clock holds, then catches up over twice as long", () => {
   const stop = new HitStop();
   expect(stop.lag(7, 100)).toBe(0);

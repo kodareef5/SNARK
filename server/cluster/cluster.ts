@@ -48,6 +48,7 @@ export interface Destination {
   players: number;
   max: number;
   why: string;
+  signin?: { method: string; policy: string };
 }
 
 /** A map as a person reads it: the label content gives it, as the map screen shows it, or its id where it has none. */
@@ -77,6 +78,8 @@ export interface ClusterContext {
   /** Lets go of what the systems keep of a record that is leaving the running world. */
   forget(rec: EntityRecord): void;
   say(line: string): void;
+  /** How this map signs survivors in, for its announcement. */
+  signin?(): { method: string; policy: string };
 }
 
 /** A survivor whose name is this world's and who is elsewhere: the transfer it left by, and where it went. */
@@ -273,6 +276,7 @@ export class Cluster {
       survivors: !rules.on("PreventDownloadSurvivors") && !rules.on("noTributeDownloads"),
       items: !rules.on("PreventDownloadItems") && !rules.on("noTributeDownloads"),
       creatures: !rules.on("PreventDownloadDinos") && !rules.on("noTributeDownloads"),
+      ...(this.ctx!.signin ? { signin: this.ctx!.signin() } : {}),
       at: this.now(),
       ...(this.files ? { files: this.files } : {}),
     };
@@ -295,6 +299,12 @@ export class Cluster {
     return this.folder.announcements().filter((a) => a.world !== this.world && a.at > 0 && a.at > oldest);
   }
 
+  /** Does another map's save hold `name`, in any case? A map wiped since holds only its new survivors' names. */
+  nameElsewhere(name: string): boolean {
+    const lower = name.toLowerCase();
+    return this.folder.announcements().some((a) => a.world !== this.world && [...(this.folder.names(a.world)?.keys() ?? [])].some((n) => n.toLowerCase() === lower));
+  }
+
   /** The name a world of the cluster goes by. */
   serverName(world: number): string {
     const a = this.folder.announcement(world);
@@ -304,13 +314,13 @@ export class Cluster {
   /** This server as the others list it, so that a page can list it among them (server/site.ts). */
   here(): Destination {
     const a = this.announcement();
-    return { world: a.world, name: a.name, map: a.map, mapId: a.mapId, port: a.port, url: a.url, players: a.players, max: a.max, why: "" };
+    return { world: a.world, name: a.name, map: a.map, mapId: a.mapId, port: a.port, url: a.url, players: a.players, max: a.max, why: "", ...(a.signin ? { signin: a.signin } : {}) };
   }
 
   /** The other servers of the cluster that are running, each with why a survivor of this one cannot go there now. */
   destinations(): Destination[] {
     return this.livePeers()
-      .map((a) => ({ world: a.world, name: a.name, map: a.map, mapId: a.mapId, port: a.port, url: a.url, players: a.players, max: a.max, why: this.whyNot(a) }));
+      .map((a) => ({ world: a.world, name: a.name, map: a.map, mapId: a.mapId, port: a.port, url: a.url, players: a.players, max: a.max, why: this.whyNot(a), ...(a.signin ? { signin: a.signin } : {}) }));
   }
 
   private whyNot(a: Announcement): string {

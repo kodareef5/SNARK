@@ -307,6 +307,12 @@ legend { margin-bottom: 6px; color: var(--muted); padding: 0; }
 .support { gap: 4px 12px; }
 .support button { padding-inline: 0; color: var(--ice); }
 .context, .lead { font-size: .92rem; color: var(--muted); }
+.needs ul { margin: 6px 0 10px; padding-left: 1.3rem; font-size: .92rem; line-height: 1.35; }
+.needs li { margin-block: 5px; }
+.needs li.has { color: var(--muted); }
+.needs li.has::marker { content: "✓  "; color: #9fe3b4; }
+.needs li.lacks::marker { content: "✗  "; color: #ffc5a6; }
+.needs li.lacks b { color: #ffc5a6; }
 .identity-fields { display: grid; gap: 14px; }
 .appearance-editor { display: grid; gap: 13px; }
 .appearance-editor > .chips:first-child { padding-bottom: 10px; border-bottom: 1px solid var(--edge); }

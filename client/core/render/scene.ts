@@ -7,7 +7,7 @@ import { writeEyeSky } from "./tide-eye.ts";
 import type { TreeFalls } from "../tree-fall.ts";
 import { EYE_FROM } from "../optics.ts";
 import type { TreePresentationEvent } from "../vehicle-trees.ts";
-import { IMPALE_SLOT, MAX_SEATS } from "../../../shared/sim/seats.ts";
+import { IMPALE_SLOT } from "../../../shared/sim/seats.ts";
 import { makeHandle } from "../../../shared/ids.ts";
 import { remoteVehiclePose } from "../vehicle-view.ts";
 // Structures are drawn per chunk and per mesh as instanced batches. A chunk's instance buffer is rebuilt only when a
@@ -31,7 +31,7 @@ import { LOOK_BYTES } from "../../../shared/anim/look.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../../shared/sim/entities.ts";
 import { AnimState, CUE_DEAD, CUE_HELD, PITCH_STEPS, bodySeed } from "../../../shared/anim/pose.ts";
-import { SEAT_FLOATS } from "../../../shared/anim/seat.ts";
+import { SEAT_FLOATS, mountSeat, seatProfile, type SeatLists } from "../../../shared/anim/seat.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
 import { sortU32 } from "../../../shared/sort.ts";
 import { Details } from "../details/details.ts";
@@ -562,7 +562,7 @@ export class Scene {
   /** By remote entity this frame: whether it rides in a seat, and the rows of that seat's turn (Characters.seat). */
   /** Per body this frame: 1 for one astride the seat that steers its creature, 2 for a passenger astride, else 0. */
   private readonly seated = new Uint8Array(MAX_VIEW);
-  private readonly saddleSeats: Registry["saddleSeats"];
+  private readonly seats: SeatLists;
   /** A kind's mesh's half length along its way, 0 until its bounds have come: what contact takes a long body's length from. */
   private readonly halfLength = (kind: number): number => {
     const m = this.meshOfKind[kind];
@@ -647,6 +647,8 @@ export class Scene {
   get chunkCells(): number { return this.nearStore.chunkCells; }
   /** The map's pieces that shimmer for a moment, as a usable vehicle does (near-store.ts `shine`). */
   set shine(of: NearStore["shine"]) { this.nearStore.shine = of; }
+  /** Finds the trees whose crowns stand in the view's way, whose leaves are thinned (near-store.ts `inTheWay`). */
+  set inTheWay(find: NearStore["inTheWay"]) { this.nearStore.inTheWay = find; }
   set chunkCells(n: number) { this.nearStore.chunkCells = n; }
   get baseMesh(): boolean { return this.nearStore.baseMesh; }
   set baseMesh(on: boolean) { this.nearStore.baseMesh = on; }
@@ -769,7 +771,7 @@ export class Scene {
     this.colorOfKind = new Uint8Array(reg.defs.length);
     this.pitched = Uint8Array.from(reg.defs, (d) => (d?.type === "prop" && d.pitched ? 1 : 0));
     this.birthScale = reg.birthScale;
-    this.saddleSeats = reg.saddleSeats;
+    this.seats = reg;
     this.sizes = reg;
     this.parkedContacts = new ParkedContacts(reg);
     this.groundFlags = new Uint16Array(table.count);
@@ -1684,8 +1686,9 @@ export class Scene {
       if (remote.vehicleDoors[i] && this.sizes.vehicle[remote.kind[i]!]?.breakablePanels) continue;
       const mount = this.bodyMount[k]!, slot = remote.seatSlot[i]!;
       const saddle = mount === MOUNT_OWN ? this.own!.gear[GEAR_WORN]! : mount >= 0 ? remote.gear[mount * GEAR_COUNT + GEAR_WORN]! : 0;
+      const on = mount === MOUNT_OWN ? this.own!.kind : mount >= 0 ? remote.kind[mount]! : 0;
       // Missing authored sockets can only over-reserve; valid seats match add()'s separate fitted stand-in exactly.
-      const profile = this.bodyRides[k] && this.saddleSeats[saddle]?.[slot - 1]?.rider ? saddle * (MAX_SEATS + 1) + slot : 0;
+      const profile = this.bodyRides[k] && mountSeat(this.seats, on, saddle, slot)?.rider ? seatProfile(on, saddle, slot) : 0;
       const kind = remote.kind[i]!;
       const size = remote.grown[i] ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
       need -= ch.bones(remote.kind[i]!) + this.faceReserve[k]! - 1 - ch.standInBones(remote.kind[i]!, remote.hasLook[i] !== 0 ? remote.look : null, i * LOOK_BYTES, st, this.bodyRides[k] !== 0, slot === IMPALE_SLOT, profile, remote.gear, i * GEAR_COUNT, remote.id[i]!, remote.tick, remote.vehicleMissingPanels[i], size);
@@ -1735,7 +1738,7 @@ export class Scene {
     place[k * 4 + 3] = yaw;
     // A rider sits in its seat's whole frame; one in a vehicle's seat is posed in the vehicle's (vehicleSeats).
     if (!found || held || impaled || this.vehicleSeats[i]) return;
-    const steers = remote.seatSlot[i] === 0 || this.saddleSeats[saddle]?.[remote.seatSlot[i]! - 1]?.driver === true;
+    const steers = remote.seatSlot[i] === 0 || mountSeat(this.seats, mount === MOUNT_OWN ? this.own!.kind : remote.kind[mount]!, saddle, remote.seatSlot[i]!)?.driver === true;
     this.seated[i] = steers ? 1 : 2;
     for (let q = 0; q < 9; q++) this.seatTurn[i * 9 + q] = at[3 + q]!;
     // A passenger looks and aims as it will: its own facing turns it within the seat.

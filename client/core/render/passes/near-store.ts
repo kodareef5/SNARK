@@ -104,6 +104,10 @@ interface Unlaid {
   box: Float64Array;
 }
 
+/** Trees in the view's way drawn thinned in one range at most. */
+export const THINNED = 32;
+export type InTheWay = (b: ChunkBatch, first: number, count: number, mesh: number, size: number, ox: number, oy: number, oz: number, out: Int32Array, share: Float32Array) => number;
+
 export interface ChunkBatch {
   basePieces: boolean;
   /** The table's `shape` and `placed` when the instances were built. */
@@ -563,6 +567,14 @@ export class NearStore implements Pass {
   private litN = 0;
   /** The store whose chunks are being drawn, where its pieces may shimmer: not the node field's. */
   private litStore: StructureStore | null = null;
+  /**
+   * Finds the trees of a range whose crowns stand in the view's way (view/wield-view.ts): their instances in order into
+   * `out` and the share of their leaves drawn into `share`, as many as it returns. Each is drawn as a draw of its own.
+   */
+  inTheWay: InTheWay | null = null;
+  private readonly thinned = new Int32Array(THINNED);
+  private readonly thinShare = new Float32Array(THINNED);
+  private thinN = 0;
 
   /** Finds the pieces of chunk `chunk` that shimmer, in the order their instances lie in `b`. */
   private light(b: ChunkBatch, chunk: number): void {
@@ -600,6 +612,13 @@ export class NearStore implements Pass {
   private drawSpan(cam: Camera, mesh: number, level: number, id: number, first: number, count: number, ox: number, oy: number, oz: number, flags: number, passes: number, hand: number, crown: number, leaves: number): void {
     let from = first;
     const end = first + count;
+    for (let n = 0; n < this.thinN; n++) {
+      const i = this.thinned[n]!;
+      if (i < from || i >= end) continue;
+      if (i > from) this.put.draw(mesh, level, id, from, i - from, ox, oy, oz, flags, passes, hand, 0, crown, leaves);
+      this.put.draw(mesh, level, id, i, 1, ox, oy, oz, flags, passes, hand, 0, crown, leaves * this.thinShare[n]!);
+      from = i + 1;
+    }
     for (let n = 0; n < this.litN; n++) {
       const i = this.lit[n * 2]!;
       if (i < from || i >= end) continue;
@@ -1086,6 +1105,7 @@ export class NearStore implements Pass {
       const errors = this.assets.table.error[mesh]!;
       const reach = b.reach[q]!;
       const tree = sized && this.treeOf[mesh] === 1;
+      this.thinN = tree && this.inTheWay ? this.inTheWay(b, b.ranges[r + 1]!, b.ranges[r + 2]!, mesh, reach, ox, oy, oz, this.thinned, this.thinShare) : 0;
       // Trees whose cells change level by a swap (swapOf).
       const swaps = tree && swapMs > 0;
       const near = this.assets.choose(errors, (dist * cover) / reach, b.level[q]!);
