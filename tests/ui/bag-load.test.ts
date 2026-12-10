@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { GameApp } from "../../client/core/game-app.ts";
 import { playUi } from "../../client/core/ui/bag-load.ts";
 import * as panels from "../../client/core/ui/bag-panels.ts";
-import { KEY_CHAR_TITLE, TAB_MAKE, TAB_STATS } from "../../client/core/ui/character.ts";
+import { KEY_CHAR_SEARCH, TAB_MAKE, TAB_STATS } from "../../client/core/ui/character.ts";
 import { KEY_FIELD_HUB, KEY_FIELD_LEAF } from "../../client/core/ui/field-dock.ts";
 import { KEY_INV_TITLE, KEY_OPEN_TITLE } from "../../client/core/ui/inventory.ts";
 import * as touch from "../../client/core/ui/touch.ts";
@@ -54,12 +54,14 @@ test("the first key and touch choose the right panels while their code loads", a
     openCraft();
     expect(ui.opened("character")).toBe(true);
     expect(requests()).toBe(1);
+    expect(ui.frame.panelPage?.id).toBe("character-loading");
     settle();
     await Promise.resolve();
     run();
     const survivor = ui.screen<panels.CharacterScreen>("character");
     expect(survivor.tab).toBe(TAB_MAKE);
-    expect(ui.frame.find(KEY_CHAR_TITLE)).not.toBeNull();
+    // Loaded, the page is the Hand crafting grid with its search. A screen this short has no level line in the grid's head.
+    expect([ui.frame.panelPage?.id, ui.frame.find(KEY_CHAR_SEARCH)?.label]).toEqual(["hand-crafting", "Find a recipe"]);
     expect(ui.opened("inventory")).toBe(false);
     survivor.selectTab(TAB_STATS);
     app.key("Escape", true);
