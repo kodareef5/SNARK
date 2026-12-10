@@ -716,7 +716,7 @@ def torpor_eat(f):
 
 
 def fly_fast(f):
-    # The kit's wingbeat, a turn of it in FAST_BEAT ticks, with the neck stretched out low and the legs and tail drawn in line.
+    # The kit's wingbeat, a turn in FAST_BEAT ticks, the neck stretched out low and the legs and tail drawn in line.
     start(source("_fly", f * 40 / FAST_BEAT))
     head(7, 0)
     dip("chest", 2)

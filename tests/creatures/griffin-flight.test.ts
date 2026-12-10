@@ -7,6 +7,8 @@ import { expect } from "bun:test";
 import "../../client/core/hud/soar.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { SOAR_CODE } from "../../client/core/soar-load.ts";
+import { MOUNT_VIEW } from "../../client/core/view/place.ts";
+import { SOAR_VIEW } from "../../client/core/view/soar-view.ts";
 import { GRIFFIN_FLY, GRIFFIN_FLY_SPRINT } from "../../content/creatures/griffin.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
@@ -51,6 +53,16 @@ test("it flies on ARK's numbers, with no barrel roll", () => {
   expect([m.rollTicks, m.rollBurst, m.staminaRoll, def.fly!.roll]).toEqual([0, 0, 0, undefined]);
   // Its moves are its combat's too, and its path turns slower than it faces, so it banks.
   expect([COMBAT.soar === soar, soar.steer < def.fly!.turn, soar.stoop.top > GRIFFIN_FLY_SPRINT * 1.365]).toEqual([true, true, true]);
+});
+
+
+test("in the air the rider's view stands further back, and reaches ahead by its mount's height", () => {
+  // A mount got onto in the air has its flying view at once. The look is straight down.
+  const view = { up: 0, boom: 4, forward: 0, turn: 0, down: 0 };
+  const frame = { session: { own: { mode: MODE_FLYER, act: ACT_NONE }, bodyKind: kind, driving: 1 }, reg, dt: 16, lookPitch: -Math.PI / 2 };
+  MOUNT_VIEW.fly!(null as never, frame as never, view);
+  expect(view.boom).toBeCloseTo(4 * SOAR_VIEW.back, 5);
+  expect(view.forward).toBeCloseTo(SOAR_VIEW.ahead * reg.bodyHeight[kind]!, 5);
 });
 
 

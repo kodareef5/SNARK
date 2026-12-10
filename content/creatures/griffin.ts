@@ -81,8 +81,9 @@ export const GRIFFIN: readonly Def[] = [
     combat: {
       // The beak, ARK's peck, by the look: level it is the bite's clip, above 8 degrees the high one and below 22 down
       // the low one. Those two are the kit's at 2.4 times their speed, as the bite's is, so all three land on tick 11.
-      // At 0.56 the three strike 2.27 m, 1.42 m and 0.59 m up, and 1.14 m, 1.44 m and 1.32 m ahead: over a survivor's
-      // head and onto a parasaur's back, at a survivor's chest, and at its shins.
+      // At 0.56 the three strike 2.27 m, 1.42 m and 0.59 m up, and 1.14 m, 1.44 m and 1.32 m ahead. The high one passes
+      // over a survivor and meets a parasaur's head or a trike's frill, the level one a survivor's chest, the low one
+      // its shins.
       primary: { name: "Beak", clip: "attack", heights: { high: "beak_high", low: "beak_low", above: 8, below: -22, rate: 2.4 },
         socket: "beak_tip", radius: kit(0.5625), reach: kit(5.375), damage: 27, type: "melee", ticks: 23, lands: 11, through: 13, stamina: 5 },
       // Chosen, ARK has one claw swipe with its peck's numbers: a fore foot swept out and across, left and right in turn,

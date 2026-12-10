@@ -1,8 +1,9 @@
 """Lengthens the steps of the walk and the run. Runs after import.py.
 
 The kit's gaits cover little ground a turn: its trot 2.54 m and its gallop 4.39 m at the kit's own size, and less at
-the game's. At the speeds the game moves the body they would turn over too fast for an animal this big. Each foot's path is stretched fore and aft
-by GAIN, so a turn of the clip covers that much more ground. Height, sideways place and timing stay the kit's.
+the game's. At the speeds the game moves the body they would turn over too fast for an animal this big. Each foot's
+path is stretched fore and aft by GAIN, so a turn of the clip covers that much more ground. Height, sideways place
+and timing stay the kit's.
 
 - The kit's fore feet work ahead of the shoulder and are nearly straight at their farthest forward. They keep that
   reach and stroke farther back under the chest.

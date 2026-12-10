@@ -16,7 +16,7 @@ def size():
     return float(subprocess.check_output(["bun", "-e", query], text=True))
 
 
-# The kit stands 2.72 m at the chest joint. Every script works at this share of it (ref/DESIGN.md).
+# The kit's back is 2.75 m up. Every script works at this share of the kit's size (ref/DESIGN.md).
 SCALE = size()
 # Each leg: the bone it stands on, and the three above it that reach.
 LEGS = {

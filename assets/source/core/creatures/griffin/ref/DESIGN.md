@@ -17,35 +17,44 @@ the skin's `low0.npz` and pictures in `tex/` ([how they are made](README.md)).
 
 The build runs these scripts in Blender, in one session:
 
-- `import.py` opens the GLB, scales it, renames the bones, rounds each clip to whole ticks, takes the root's travel
-  off and names the clips. Its `hand_over(body)` is the skin lane's hook: with a `mesh.py` in the folder it calls
+- `import.py` opens the GLB, scales it to the griffin's size, renames the bones, rounds each clip to whole ticks, takes
+  the root's travel off and names the clips. Its `hand_over(body)` is the skin lane's hook: with a `mesh.py` in the folder it calls
   `mesh.skin(body)` and draws what that returns. Without one it welds the kit's mesh and cuts it to 42,000 triangles.
-- `gaits.py` lengthens the steps of the walk and the run.
-- `clips.py` keys the clips the kit lacks and fits three of the kit's to the game.
-- `rig.py` holds the names and helpers the three share.
+- `gaits.py` lengthens the steps of the walk and the run, by what `ref/gaits.json` says.
+- `clips.py` keys the clips the kit lacks and fits four of the kit's to the game.
+- `rig.py` holds the names and helpers the three share, and reads the size.
 
 After a build that changes the skin or the bones, run `bun assets/source/core/creatures/griffin/ref/zones.ts` and
-build again. `bun tools/griffin/measure.ts` prints what the clip tests hold. `ref/settle.ts` times the ragdoll.
+build again. `bun tools/griffin/measure.ts` prints what the clip tests hold, where it stands and sits, its paces and
+where each blow lands. `ref/settle.ts` times the ragdoll.
 
 ## Size
 
-The kit stands 2.72 m at the chest joint. The game's griffin is 0.8 of it (`import.py` `SCALE`). Standing in its idle:
+The griffin is 0.56 of its kit. That is one number, `GRIFFIN_SIZE` in `content/creatures/griffin.ts`. `rig.py` reads it
+for the three scripts. The species, `rig-spec.ts`, `sockets.ts` and `ref/zones.ts` write each length of its body as the
+kit's, and `kit()` brings it to the size. Standing in its idle:
 
-| | Metres |
-| --- | ---: |
-| Top of the back, at the loin | 2.2 |
-| Top of the neck's ruff | 3.4 |
-| Eye | 3.45 |
-| Top of the head, and of the crest | 3.96, 4.23 |
-| Beak tip, ahead of the middle | 1.88 |
-| Rump, behind the middle | 1.95 |
-| Tail's tuft, behind the middle | 3.67 |
-| Width at the ruff, and across the folded wings | 1.7, 2.7 |
-| Wingspan spread | 8.2 |
+| | On the kit, metres | At 0.56 |
+| --- | ---: | ---: |
+| Top of the back, at the loin | 2.75 | 1.54 |
+| Top of the neck's ruff | 4.25 | 2.38 |
+| Eye | 4.31 | 2.41 |
+| Top of the head, and of the crest | 4.95, 5.29 | 2.77, 2.96 |
+| Beak tip, ahead of the middle | 2.35 | 1.32 |
+| Rump, behind the middle | 2.44 | 1.37 |
+| Tail's tuft, behind the middle | 4.59 | 2.57 |
+| Width at the ruff, and across the folded wings | 2.13, 3.38 | 1.19, 1.89 |
+| Wingspan spread | 10.2 | 5.7 |
 
-A survivor was drawn astride it at 0.8 and at 1.0 by the game's rider code (`bun tools/griffin/rider.ts`). At 0.8 the
-rider is already small on it: the ruff is 1.7 m across where the legs go. At 1.0 the rider reads as a child on a
-draft horse. It is built at 0.8.
+It was first built at 0.8, with its back 2.2 m up and its head 4 m. The owner rode it and found it a third too big: a
+1.8 m survivor on it was a child on a draft horse. At 0.56 its back is a horse's height, and a rider and a passenger
+are people on a big mount.
+
+**To change its size:** set `GRIFFIN_SIZE`, build, run `ref/zones.ts`, and build again. Then fit the seats again, since
+a rider does not change size with it: `bun tools/griffin/rider.ts --try FILE` draws a survivor on contacts given as
+points on the standing animal and prints what `ref/rider.json` would hold. Put the seats' anchors in the species, and
+read `bun tools/griffin/measure.ts` beside its comments and the clip tests. What does not follow the size by itself:
+the seats, the `overhead` socket, the tests' rooms about a rider, and the species' speeds.
 
 ## Bones
 
@@ -65,7 +74,7 @@ The kit has 119 bones. The game's rig has 118: the kit's `Root` holds no skin an
 The engine finds the spine, the neck, the head, the jaw, the ten tail bones and the four legs by these names, and
 plants each foot by its two bones above it (`shared/anim/rig-sections.ts`).
 
-**The wings fold by sliding.** The feather bones travel along the spars, up to 2.1 m, in every clip. So the rig keeps
+**The wings fold by sliding.** The feather bones travel along the spars, up to 1.5 m, in every clip. So the rig keeps
 joint travel (`jointMotion`), as the Carbonemys does for its shell. 65 bones slide in each clip.
 
 **No bone is dropped.** Four of them move almost no skin (`wing_2_leading` and `wing_2_trailing`, each side: under
@@ -97,24 +106,24 @@ camera and prop actions for its reel, a sheep, three film scenes and four option
 | Idle.Breathe | `idle` | 120 loop | |
 | Idle.HeadTilt, Scent, Sentry, Mantle, Tail.Sway | `idle_tilt`, `idle_scent`, `idle_sentry`, `idle_mantle`, `idle_sway` | 105, 110, 140, 120, 110 | Loops in the kit that hold the head and tail off the idle's own. Each is eased from the idle's first frame over 16 ticks and back over 18, so it plays as a turn of the idle. |
 | Groom.Preen.L, R | `idle_preen_l`, `idle_preen_r` | 103 | |
-| Ground.Trot | `walk` | 35 loop | Stride 2.03 m in the kit, 2.54 m here. |
-| Ground.Gallop | `run` | 28 loop | Stride 3.51 m in the kit, 4.74 m here. |
-| Ground.Walk | `amble` | 48 loop | Stride 1.56 m. |
-| Ground.Stalk, Strut | `stalk`, `strut` | 73, 55 loop | Strides 1.31 m and 1.64 m. |
+| Ground.Trot | `walk` | 35 loop | Stride 2.54 m on the kit, 1.42 m at this size, and 2.13 m with its steps lengthened. |
+| Ground.Gallop | `run` | 28 loop | Stride 4.39 m on the kit, 2.46 m at this size, and 3.81 m with its steps lengthened. |
+| Ground.Walk | `amble` | 48 loop | Stride 1.09 m. |
+| Ground.Stalk, Strut | `stalk`, `strut` | 73, 55 loop | Strides 0.92 m and 1.15 m. |
 | Attack.Beak.Mid | `attack` | 23 | The whole strike at 2.4 times its speed. The beak is farthest out on tick 11. |
 | Attack.Beak.High, Mid, Low | `beak_high`, `beak_mid`, `beak_low` | 55 | The strike is at its farthest on tick 23 to 28. |
 | Attack.Foretalon.L, R | `talon_l`, `talon_r` | 55 | The foot is highest and farthest on tick 26. |
-| Attack.Pounce | `pounce` | 69 | The root's hop, 0.66 m up at tick 30, is taken off. |
-| Air.Takeoff | `take_off` | 80 | The root's travel is taken off: 6.74 m forward and 1.76 m up. The last hind paw leaves the ground after tick 35. It ends on `fly`'s first frame. |
-| Air.Hover | `hover` | 45 loop | |
-| Air.Wingbeat | `fly` | 40 loop | Starts just before the top of the stroke. |
+| Attack.Pounce | `pounce` | 69 | The root's hop, 0.46 m up at tick 30, is taken off. |
+| Air.Takeoff | `take_off` | 80 | The root's travel is taken off: 4.72 m forward and 1.23 m up. The last hind paw leaves the ground after tick 35. It ends on `fly`'s first frame. |
+| Air.Hover | `hover` | 45 loop | The game plays it over `fly`'s beat. |
+| Air.Wingbeat | `fly` | 33 loop | The kit's 40 ticks, made quicker for the size. Starts just before the top of the stroke. |
 | Air.Glide | `glide` | 80 loop | |
 | Air.Stoop | `dive` | 73 loop | |
-| Air.Land | `alight` | 83 | The root's travel is taken off: from 1.6 m up, 1.44 m forward. It touches down at tick 46. |
-| Air.Land, from tick 46 | `land` | 37 | The touchdown. The root goes on 0.2 m over the planted feet: that stays, measured back from its end. |
+| Air.Land | `alight` | 83 | The root's travel is taken off: from 1.12 m up, 1.01 m forward. It touches down at tick 46. |
+| Air.Land, from tick 46 | `land` | 37 | The touchdown. The root goes on 0.14 m over the planted feet: that stays, measured back from its end. |
 | Attack.Rake | `attack_air` | 50 | |
 | Air.Bank.L, R | `bank_l`, `bank_r` | 60 loop | |
-| Air.Strafe.L, R | `strafe_l`, `strafe_r` | 90 loop | The root's travel is taken off: 2.56 m to the side. Each starts and ends in the hover's pose. |
+| Air.Strafe.L, R | `strafe_l`, `strafe_r` | 90 loop | The root's travel is taken off: 1.79 m to the side. Each starts and ends in the hover's pose. |
 | Carry.Seize | `grab` | 65 | The kit binds its load to `carry` at tick 40. |
 | Carry.LoadedFlight | `carry` | 48 loop | |
 | Carry.Release | `release` | 55 | The kit lets go at tick 21. |
@@ -124,25 +133,31 @@ camera and prop actions for its reel, a sheep, three film scenes and four option
 The kit plays its gaits in place and holds each planted foot to a line. At the game's size they cover little ground a
 turn, so at their own rates they are slow:
 
-| Kit gait | Stride | Ticks | Speed the stride implies |
-| --- | ---: | ---: | ---: |
-| Walk | 1.56 m | 48 | 0.98 m/s |
-| Trot | 2.03 m | 35 | 1.74 m/s |
-| Gallop | 3.51 m | 28 | 3.76 m/s |
+| Kit gait | Stride on the kit | At 0.56 | Ticks | Speed the stride implies |
+| --- | ---: | ---: | ---: | ---: |
+| Walk | 1.95 m | 1.09 m | 48 | 0.68 m/s |
+| Trot | 2.54 m | 1.42 m | 35 | 1.22 m/s |
+| Gallop | 4.39 m | 2.46 m | 28 | 2.63 m/s |
 
 The game moves the griffin at ARK's speeds, 3.0 m/s walking and 7.5 m/s sprinting (10.2 tamed). A survivor walks at
-4.5. Clips play by distance, so at those speeds the kit's walk would turn over 1.9 times a second and its gallop 2.1.
+4.5. Clips play by distance, so at those speeds the kit's trot would turn over 2.1 times a second and its gallop 3.1.
 Two things were chosen:
 
-- **The game's `walk` is the kit's trot.** A body with its hips 1.9 m up goes from a walk to a trot at about 3 m/s.
-  The kit's walk is kept as `amble`.
-- **The steps are longer** (`gaits.py`): the trot's by a quarter and the gallop's by 0.35. Each foot's path is
-  stretched fore and aft and leg IK reaches for it. The fore feet were nearly straight at their farthest forward, so
-  they stroke farther back instead; the hind feet reach farther forward. Height, timing and the body's motion stay
-  the kit's.
+- **The game's `walk` is the kit's trot.** A body with its hips 1.3 m up trots at 3 m/s. The kit's walk is kept as
+  `amble`.
+- **The steps are longer** (`gaits.py`, by `ref/gaits.json`): the trot's by a half and the gallop's by 0.55. Each
+  foot's path is stretched fore and aft and leg IK reaches for it. The fore feet were nearly straight at their
+  farthest forward, so they stroke farther back instead; the hind feet reach farther forward. Height, timing and the
+  body's motion stay the kit's. The legs reach 0.98 of their length at most. The gallop's reach 1.0 at 0.65.
 
-The walk turns over 1.2 times a second at 3 m/s and the run 1.6 times at 7.5 m/s. Played at the stride, a planted
-sole slides under 7 mm in the walk and the run (`bun tools/griffin/measure.ts`).
+The walk turns over 1.4 times a second at 3 m/s and the run 2.0 times at 7.5 m/s. At 0.8, with steps a quarter and
+0.35 longer, they turned over 1.2 and 1.6 times. An animal 0.7 the size turns over 1.2 times as fast at the same
+gait, by the square root of its size, and these are that. With the old gains they would be 1.7 and 2.3. Played at the
+stride, a planted sole slides under 7 mm in the walk and the run (`bun tools/griffin/measure.ts`).
+
+**The wingbeat is quicker by the same rule.** The kit beats once in 40 ticks, which was kept at 0.8. `clips.py` plays
+it over 33 ticks at 0.56, and `fly_fast` over 22 where it was 26: 0.9 and 1.4 beats a second. The game plays the
+beat by time, not by distance. The Pteranodon, 7 m across, beats once a second.
 
 ### Keyed clips
 
@@ -163,7 +178,7 @@ its mark by leg IK while the body moves over it. Lying down, each part is lowere
 | `death` | 58 | The head is thrown back and the right wing flies open, then it goes down as it does knocked out. It is limp from tick 44. |
 | `swim`, `swim_idle` | 40, 84 loop | The body level, the head up, the four legs paddling, the tail trailing. |
 | `fall` | 40 loop | The kit's flare before touchdown, held, the wings beating short. |
-| `fly_fast` | 26 loop | The kit's wingbeat at 1.5 times its rate, the neck lower and the legs trailing. |
+| `fly_fast` | 22 loop | The kit's wingbeat at one and a half times `fly`'s rate, the neck lower and the legs trailing. |
 
 The game fades a one-shot from what plays and back over six ticks, so every standing clip starts and ends on the
 idle's first frame, as the kit's own strikes do.
@@ -175,26 +190,37 @@ forward):
 
 | Socket | Bone | At |
 | --- | --- | --- |
-| `head` | skull | 0, 3.50, 1.50 |
-| `mouth` | jaw | 0, 3.38, 1.80 |
-| `beak_tip` | skull | 0, 3.30, 1.88 |
-| `overhead` | chest | 0, 4.20, 0.60 |
-| `vent` | pelvis | 0, 1.50, -1.72 |
-| `carry` | carry | 0, 0, 1.06 |
-| `seat` | chest | 0, 2.93, 0.16 |
-| `seat_2` | chest | 0, 2.30, -0.78 |
+| `head` | skull | 0, 2.45, 1.05 |
+| `mouth` | jaw | 0, 2.37, 1.26 |
+| `beak_tip` | skull | 0, 2.31, 1.32 |
+| `overhead` | chest | 0, 3.20, 0.42 |
+| `vent` | pelvis | 0, 1.05, -1.21 |
+| `carry` | carry | 0, 0, 0.74 |
+| `seat` | chest | 0, 2.03, 0.08 |
+| `seat_2` | pelvis | 0, 1.45, -0.62 |
 | `grip_l`, `knee_l`, `rest_l`, `sole_l` | chest | the rider's hands in the ruff, knees, ankles and soles |
 | `fore_sole_l/r`, `hind_sole_l/r` | palm, paw | under each foot, on the ground |
 
-**The seats.** The rider sits on the back of the neck's ruff, ahead of the wing roots, knees forward into the
-feathers. A passenger sits in the hollow between the wing roots. `ref/rider.json` holds both seats and the rider's
-contacts as offsets on the chest.
+`overhead` is where its name is drawn: over its crest and over a rider's head. It and the seats are fitted at this
+size. The rest are the kit's, brought to it.
 
-- The seat rides the chest, not the neck. The skin under it is the neck's, and shifts under the rider by up to
-  19 cm in a strike and 30 cm as it preens. On the neck the rider would lean 30 degrees standing and 64 in the run.
-- The wings stay clear of the rider's trunk by 57 cm or more in every ground clip, the mantle included, and of the
-  passenger's by 28 cm.
-- The ruff is 1.7 m across where the rider's legs go, so the legs are in the feathers to the knee.
+**The seats.** The rider sits in the back of the neck's ruff, ahead of the wing roots, 12 cm into the feathers, with
+its hands in the ruff ahead and its legs down the shoulders in front of the wings. A passenger sits behind on the
+loin, between the folded wings, where the back is as narrow as a horse's, its legs down between the flank and the
+wing. `ref/rider.json` holds both seats and the rider's contacts.
+
+- The rider's seat rides the chest, not the neck. The skin under it is the neck's, and shifts under the rider by up
+  to 10 cm in the run, 13 cm in a strike and 16 cm in the take-off. The chest leans 20 degrees back and 23 forward in
+  the run. On the neck the rider would lean far more.
+- The passenger's seat rides the pelvis, whose skin is under it. There the skin shifts 2 cm at most and the seat
+  leans 5 degrees in the run. On the chest it would rise and sink 16 cm on the back each stride and lean with the
+  rider.
+- The body is 1.1 m across at the rider's hips and knees, wing roots and ruff together. So the thighs are in the
+  feathers, and the shins come out along the shoulders. At the passenger it is 0.6 m across.
+- A rider is no smaller on a smaller griffin, so the room between its trunk and the wings is less than at 0.8. In
+  every ground clip the wings stay clear of the rider's trunk by 24 cm or more, the mantle included, and of the
+  passenger's by 16 cm, but for the turn on the spot, where a wing comes within 12 cm of the passenger. In the air
+  the least is 15 cm for the rider and 10 cm for the passenger, in the side-slip.
 
 ## Feet, hit capsules and ragdoll
 
@@ -209,14 +235,17 @@ to 6 and hold the spars' own skin: a shot through the feathers passes.
 The ragdoll's bodies are the pelvis, the chest, the skull, the tail's middle, each wing at its second spar, each
 fore leg at the radius and each hind leg at the tibia. Fifteen more capsules ride them as contacts. It goes limp at
 tick 44 of the death, lying. Each limit is well past what the death clip bends the joint: a joint that goes limp at
-its limit is pushed back, and the body jumps. On the test's slope it sleeps within 1.9 to 3.1 s from six headings.
+its limit is pushed back, and the body jumps. On the test's slope it sleeps within 1.5 to 2.0 s from five headings
+and 4.4 s from the sixth.
 
 ## Rough, and left
 
-- The neck's capsules are fitted to the ruff's feathers: spheres up to 0.86 m across. The thigh's capsule is stated,
-  because the thigh bone moves almost no skin of its own.
+- The neck's capsules are fitted to the ruff's feathers: spheres up to 0.63 m in radius. The thigh's capsule is
+  stated, because the thigh bone moves almost no skin of its own.
+- A capsule fitted before the skin's last change is stale. Those on `main` at 0.8 were up to 24 cm from a fresh fit.
 - `torpor_in` and `torpor_out` share one way of going over, run both ways. The kit's clips have more life.
 - The swim is a paddle on the standing pose. It has not been seen in water.
-- The rider's legs are inside the ruff. A rider's own clip for this seat would sit better than the plain riding pose.
+- The rider's thighs are inside the ruff, and the passenger sits in the plain riding pose, its hands on nothing. A
+  rider's own clip for each seat would sit better.
 - For flight (stage 4): no `barrel_roll`, `torpor_fall` or `death_air`. The take-off, alighting, strafes and pounce
   are in place, and the travel each had is in the table above for the server to give back.
