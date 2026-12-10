@@ -1,0 +1,27 @@
+{
+  "sounds": {
+    "siren": {
+      "range": 600, "level": -8, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/siren/moss-pt-66043-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/siren/moss-pt-66041-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "siren/yelp": {
+      "range": 600, "level": -8, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/siren/yelp/moss-pt-66121-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/siren/yelp/moss-pt-66120-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "horn": {
+      "range": 250, "level": -9, "vary": 0.03,
+      "takes": [
+        {"file": "takes/horn/stable-pt-66222-00100.wav", "from": "stable", "start": 0.05, "end": 2.006},
+        {"file": "takes/horn/stable-pt-66226-00933.wav", "from": "stable", "start": 0.05, "end": 1.252},
+        {"file": "takes/horn/stable-pt-66224-00284.wav", "from": "stable", "start": 0.05, "end": 0.709},
+        {"file": "takes/horn/stable-pt-66231-00414.wav", "from": "stable", "start": 0.05, "end": 1.29}
+      ]
+    }
+  }
+}

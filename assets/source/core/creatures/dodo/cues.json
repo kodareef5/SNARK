@@ -12,7 +12,7 @@
     },
     "struck": { "sounds": ["hurt"], "effects": [{ "effect": "feathers_struck", "from": "hit" }] },
     "down": {
-      "sounds": ["hurt", { "sound": "land", "at": "down" }],
+      "sounds": ["torpor_in", { "sound": "land", "at": "down" }],
       "effects": [
         { "effect": "dust_ring", "from": "ground", "at": "down" },
         { "effect": "feathers_fall", "from": "body", "at": "down", "count": [1, 1] }

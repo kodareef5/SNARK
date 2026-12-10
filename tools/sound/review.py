@@ -51,7 +51,8 @@ def accepted_map(brief):
         return {}
     out = {}
     for slot, spec in json.loads(p.read_text())["sounds"].items():
-        for t in spec["takes"]:
+        # A take with no cut is a whole file placed by hand, not a candidate the sheets show.
+        for t in (t for t in spec["takes"] if "start" in t):
             out.setdefault((slot, Path(t["file"]).stem), []).append((t["start"], t["end"]))
     return out
 
