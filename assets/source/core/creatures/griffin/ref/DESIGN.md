@@ -9,8 +9,10 @@ is the skin lane's, and its notes are `ref/README.md`.
 
 ```sh
 bun run art -- core:griffin --no-sheet     # Blender, conversion and the check: about 35 seconds
-bun run art -- core:griffin --repack       # after a change to feet, gaits or ragdoll in rig-spec.ts: no Blender
+bun run art -- core:griffin --repack       # after a change to feet, gaits, hit capsules or ragdoll: no Blender
 ```
+
+A change to a socket or a seat needs the whole build: a repack keeps the sockets the pack has.
 
 The build needs `source.glb`, the kit's `griffin-animated.glb` (sha256 `943bfe53…b2d8`, checked by `import.py`), and
 the skin's `low0.npz` and pictures in `tex/` ([how they are made](README.md)).
