@@ -1,9 +1,10 @@
 // Two survivors whose names differ only by capitals or spacing are two survivors. One of them must not be able to speak for,
-// be muted as, be invited as or be put out as the other.
+// be muted as, be invited as or be put out as the other. A new survivor may not take such a name (server/sessions.ts,
+// nameTaken). An older save still holds such pairs, and two made on two maps before the rule may meet by travel.
 
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
-import { RESULT_BUSY, RESULT_OK, TEXT_GLOBAL } from "../../shared/net/protocol.ts";
+import { REJECT_NAME, RESULT_BUSY, RESULT_OK, TEXT_GLOBAL } from "../../shared/net/protocol.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 
@@ -16,9 +17,18 @@ const heard = (s: ClientSession, from: number): string[] =>
 
 test("a namesake in other capitals cannot use up a survivor's say, get her muted, change whom she hears, or be invited or put out in her place", () => {
   const h = new Harness({}, 1, 60, { dev: true });
-  // The impersonator arrives first, so wherever the first match is taken, it is hers.
+  // The two are made as before the rule on new names. The impersonator arrives first, so wherever the first match is
+  // taken, it is hers.
+  const sessions = h.host.game.sessions, taken = sessions.nameTaken;
+  sessions.nameTaken = null;
   const [fake, ada, bob] = ["ADA", "Ada", "bob"].map((n) => h.join(n)) as [ClientSession, ClientSession, ClientSession];
   h.run(600);
+  sessions.nameTaken = taken;
+  expect([fake.state, ada.state, bob.state]).toEqual(["active", "active", "active"]);
+  // Under the rule a third in other capitals is refused, and so is no survivor.
+  const late = h.join("aDa");
+  h.run(300);
+  expect([late.state, late.closeReason, h.host.survivorRecord("aDa")]).toEqual(["closed", REJECT_NAME, undefined]);
   const g = flatGround(h, 16, 16);
   [fake, ada, bob].forEach((s, i) => {
     h.say(s, "enablecheats");
