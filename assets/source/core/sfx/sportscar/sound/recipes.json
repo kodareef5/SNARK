@@ -1,0 +1,2299 @@
+{
+  "takes": {
+    "takes/engine/idle/moss-pt-60022-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/idle",
+      "prompt_id": "v60020",
+      "prompt": "A steady crisp burbling sports car idle with no change, from a high-revving sports car engine idling at rest. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60022,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60022.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady crisp burbling sports car idle with no change, from a high-revving sports car engine idling at rest. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4e5f5bd14cbecd77ce2b41bffd6288ceb6fc96e0704f5365106a473527714449",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "51df7adec96027f2bc7804f59eb6ca0d1b8bdc518f61962ddf2442364a0c5217",
+      "cut": {
+        "source_file": "moss-pt-60022.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/idle/moss-pt-60023-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/idle",
+      "prompt_id": "v60020",
+      "prompt": "A steady crisp burbling sports car idle with no change, from a high-revving sports car engine idling at rest. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60023,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60023.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady crisp burbling sports car idle with no change, from a high-revving sports car engine idling at rest. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.9,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "760074d8e335c3991e24b6bcd8f6727026c8b21e6f673561465e610f462e4a39",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8e286030408a07ba9484dfd8443bde253764bb497878eb739c0a0d775c6ad6d3",
+      "cut": {
+        "source_file": "moss-pt-60023.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/low/moss-pt-60123-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/low",
+      "prompt_id": "v60120",
+      "prompt": "A steady throaty low-rev sports engine hum with no change, from a high-revving sports car engine cruising in a low gear. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60123,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60123.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady throaty low-rev sports engine hum with no change, from a high-revving sports car engine cruising in a low gear. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.9,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "835fca578deb1266b47b5f9555339b9e42c4bad5d14ba84bae6f4938c163f180",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e9b15be0962745364f7636351b580795777c3bed7bf2bda7deb762e14d962a40",
+      "cut": {
+        "source_file": "moss-pt-60123.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/low/moss-pt-60120-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/low",
+      "prompt_id": "v60120",
+      "prompt": "A steady throaty low-rev sports engine hum with no change, from a high-revving sports car engine cruising in a low gear. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60120,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60120.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady throaty low-rev sports engine hum with no change, from a high-revving sports car engine cruising in a low gear. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.9,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "09596eb804d5b0493ce579fd63461893364f0dcdc72ce537c4570f9de5935b89",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "11d793371065671b7ceece9e02277b9f8a6ae29d5b88a2688d3ac4b631c05185",
+      "cut": {
+        "source_file": "moss-pt-60120.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/mid/moss-pt-60223-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/mid",
+      "prompt_id": "v60220",
+      "prompt": "A steady hard smooth sports engine snarl at mid revs with no change, from a high-revving sports car engine held under load. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60223,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60223.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady hard smooth sports engine snarl at mid revs with no change, from a high-revving sports car engine held under load. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.9,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "43f53d2393941a29dd17f8c05fcb98c18028e80f1604153e449e2fe876df910b",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "579d864f27ccfc341eb39e72e96955a7337fa9aa8be92c1361cfdec1c3e4f1ef",
+      "cut": {
+        "source_file": "moss-pt-60223.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/mid/moss-pt-60220-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/mid",
+      "prompt_id": "v60220",
+      "prompt": "A steady hard smooth sports engine snarl at mid revs with no change, from a high-revving sports car engine held under load. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60220,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60220.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady hard smooth sports engine snarl at mid revs with no change, from a high-revving sports car engine held under load. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.9,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "6f01f244245a10a87ac0d11b6e918ad88ec9b9cc4e6e793b08d6b875acdc32c4",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "6d8b44639bda6ca89daa6f57b1a77a228f7c059609f88f167f7e602fec0b4654",
+      "cut": {
+        "source_file": "moss-pt-60220.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/high/moss-pt-60320-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/high",
+      "prompt_id": "v60320",
+      "prompt": "A steady high metallic sports engine wail near the limit with no change, from a high-revving sports car engine flat out. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60320,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60320.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady high metallic sports engine wail near the limit with no change, from a high-revving sports car engine flat out. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "59537afab939223a6c8a412a212101a40618f9dfb3de0d8658f30f0948a912c8",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "88f6118b5992d51445860e2701f4e341efd8f43c2f7589a79cfeea6de0be1d32",
+      "cut": {
+        "source_file": "moss-pt-60320.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/high/moss-pt-60321-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/high",
+      "prompt_id": "v60320",
+      "prompt": "A steady high metallic sports engine wail near the limit with no change, from a high-revving sports car engine flat out. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60321,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60321.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady high metallic sports engine wail near the limit with no change, from a high-revving sports car engine flat out. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "98675dda6ca647e24c918c9c36bbbb34caa1d5dd3979b4aa2dab22d408a8989c",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 2.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1040.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 28.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9b89554155c0e2f1926f04ef6f8ee7de3f4690110482076e35ff2c5a1f8350f6",
+      "cut": {
+        "source_file": "moss-pt-60321.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/start/moss-pt-60400-00780.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/start",
+      "prompt_id": "v60400",
+      "prompt": "A sports car engine is started: a quick starter whirr, a sharp rev flare and a settling burble, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60400,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60400.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car engine is started: a quick starter whirr, a sharp rev flare and a settling burble, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 39.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "fe5d51c3e15caff0fd28da6d555577487b91ed25ccb9ffbcf7e1e5a9a04adf4e",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "582a368b7923b2d04e2a247874190395fa0d92a808cfcfafedd74dcccbd15ef3",
+      "cut": {
+        "source_file": "moss-pt-60400.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          35040,
+          537360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/engine/start/moss-pt-60403-01980.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/start",
+      "prompt_id": "v60400",
+      "prompt": "A sports car engine is started: a quick starter whirr, a sharp rev flare and a settling burble, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60403,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60403.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car engine is started: a quick starter whirr, a sharp rev flare and a settling burble, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b13b2a314674c351cd1804447ebdcc1b55dece1509ee28d647ad5f7272c42f5c",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "19c8e1f30d73d352120652bd50fcef09b407e977a8c274ec1bacc0b0b5d052e1",
+      "cut": {
+        "source_file": "moss-pt-60403.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          92640,
+          882960
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/engine/stop/moss-pt-60503-04780.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/stop",
+      "prompt_id": "v60500",
+      "prompt": "A sports car engine is switched off: the burble cuts and the exhaust ticks once, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60503,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60503.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car engine is switched off: the burble cuts and the exhaust ticks once, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "8b8bf38619e30e12b08ba965bc955c87e55366fc41a32d29ac8185e5fdd52194",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4ce1227cd8a79ffdb6475dcdf11bc98f5e7baf3436027f11fa3cc289706368b2",
+      "cut": {
+        "source_file": "moss-pt-60503.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          227040,
+          526801
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/engine/stop/moss-pt-60502-11075.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/stop",
+      "prompt_id": "v60500",
+      "prompt": "A sports car engine is switched off: the burble cuts and the exhaust ticks once, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60502,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60502.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car engine is switched off: the burble cuts and the exhaust ticks once, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "57e52a89cfb6855e55b95c94bb95922b5ca6c05c271c6e25becad24706517fd7",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "5ca04ba057b238bef8ce7221e4de235c06f5b545b4de2e9c2e2c6f7cf939d7be",
+      "cut": {
+        "source_file": "moss-pt-60502.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          529199,
+          840481
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-60626-01711.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v60620",
+      "prompt": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "negative_prompt": "",
+      "seed": 60626,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60626.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "f4bb42c59fa7760f664fc344089af190868d23e48509540851328df2e63b1296",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "d4efb7f8eb145dd32a0193bf335d8f349ffb2ac72956a41156c1f45284e7557a",
+      "cut": {
+        "source_file": "stable-pt-60626.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          73250,
+          93051
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-60621-00534.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v60620",
+      "prompt": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "negative_prompt": "",
+      "seed": 60621,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60621.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "7f659ce0b211b4856e9632be509490e0a8ba68a4e69603d3802131fcf013f5b4",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "cccd859f44e92efac5649ab45342e552dd336f9645722e64dfc45d47b2ce0628",
+      "cut": {
+        "source_file": "stable-pt-60621.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          21344,
+          39602
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-60624-01716.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v60620",
+      "prompt": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "negative_prompt": "",
+      "seed": 60624,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60624.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "f0c767d8561850a7dfdf62c923cacf6e88d7bd592b3d306a6234b640aba75fe4",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "27ee159c1b975c002f0be6e49a4304e8cc1b38a6e8db4c9718667a6ac351e20a",
+      "cut": {
+        "source_file": "stable-pt-60624.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          73470,
+          93713
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-60627-01721.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v60620",
+      "prompt": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "negative_prompt": "",
+      "seed": 60627,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60627.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a bright twin-tone car horn, one press",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "8d2d41fad4b61f75774b414bf69c99f0545a798de5ca3cf23b3e0b9ef7481b28",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "cae7218524d0711d5edf3f8ca409bea3640d4563ae9dc4f8c3f3cab98dc3b166",
+      "cut": {
+        "source_file": "stable-pt-60627.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          73691,
+          90891
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/brake/stable-pt-60711-00219.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "brake",
+      "prompt_id": "v60700",
+      "prompt": "TrackType: SFX, a car's brakes squealing as it stops hard",
+      "negative_prompt": "",
+      "seed": 60711,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60711.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car's brakes squealing as it stops hard",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "528e51115a8820771255f1b12e40482e8842869fac52708f801f50b952b05dba",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "6abebd4d37ce7078aa1aa2b4b5f71d4006a3e2f91db7148dcc8b0f24148c127a",
+      "cut": {
+        "source_file": "stable-pt-60711.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          7452,
+          98784
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/brake/stable-pt-60728-00644.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "brake",
+      "prompt_id": "v60720",
+      "prompt": "TrackType: SFX, a car's brakes squealing as it stops hard, short",
+      "negative_prompt": "",
+      "seed": 60728,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60728.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car's brakes squealing as it stops hard, short",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "7ad451d2395fc85c732b10a961bab408b36ed765ecd7602ce4fc2a104278072e",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "28d51d4001c4bd305d56d6789037817ecdc22ce42591efc36b0bfab2d189d1f8",
+      "cut": {
+        "source_file": "stable-pt-60728.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          26195,
+          99887
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/brake/stable-pt-60727-00639.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "brake",
+      "prompt_id": "v60720",
+      "prompt": "TrackType: SFX, a car's brakes squealing as it stops hard, short",
+      "negative_prompt": "",
+      "seed": 60727,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60727.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car's brakes squealing as it stops hard, short",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "91cf7f38c40550d53245eee29f97d419aa22cc8751c3535ea9a9c5ecaebb6f09",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "cabc4ff6b9f69ff38385cf3d440f5fe15ccbc67793df8cb1e1ebe76fbd5f9b03",
+      "cut": {
+        "source_file": "stable-pt-60727.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          25974,
+          85599
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/brake/stable-pt-60708-00319.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "brake",
+      "prompt_id": "v60700",
+      "prompt": "TrackType: SFX, a car's brakes squealing as it stops hard",
+      "negative_prompt": "",
+      "seed": 60708,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60708.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car's brakes squealing as it stops hard",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "decf6a810c0595011649aa3810738bab8799806aed7511e673c69216f9d6a370",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "ea73c6e8a6a78aaf388e3693355f53e12afd2231239203057107d41abac76c2b",
+      "cut": {
+        "source_file": "stable-pt-60708.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          11862,
+          110339
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/handbrake/stable-pt-60824-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "handbrake",
+      "prompt_id": "v60820",
+      "prompt": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "negative_prompt": "",
+      "seed": 60824,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60824.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "4010783fc6cb43536a240edf79f2dedbda28a311a4bb4c4ddbd415dbb6b96705",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "4b6449780dc779e3e2c11732a32f16d2634d828119bcdab39cfa70daefef334c",
+      "cut": {
+        "source_file": "stable-pt-60824.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          48643
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/handbrake/stable-pt-60825-00294.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "handbrake",
+      "prompt_id": "v60820",
+      "prompt": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "negative_prompt": "",
+      "seed": 60825,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60825.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "97875b0ef0b0d2ef5e39e394c8ed4ac534eff2557172722f2228ad0a3af34051",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "1de24f9777c0f28355a0de429f7d7e492b1a34fe8db1763f44068358d2956e99",
+      "cut": {
+        "source_file": "stable-pt-60825.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          10760,
+          35633
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/handbrake/stable-pt-60830-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "handbrake",
+      "prompt_id": "v60820",
+      "prompt": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "negative_prompt": "",
+      "seed": 60830,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60830.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "d93c8660249962a9b52256b7e714e0472dd85f3f46a3f1a21ee2ad913696827c",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "b4124432998d14834c5cc8ec404ac51c7e7dea65ca9fec46d9c30c488b902e15",
+      "cut": {
+        "source_file": "stable-pt-60830.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          36515
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/handbrake/stable-pt-60829-00005.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "handbrake",
+      "prompt_id": "v60820",
+      "prompt": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "negative_prompt": "",
+      "seed": 60829,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60829.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car handbrake lever ratchet clicking up, quick",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "24d4012de387cedf4941b0f9a013c7a081483d398ab596bbec6ee2d0a16543af",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "f76c858fc54a7f0631874e9a1672b52abd89c6b8bab112b087481f200cc1a61a",
+      "cut": {
+        "source_file": "stable-pt-60829.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          51950
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/shift/moss-pt-60922-10750.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "shift",
+      "prompt_id": "v60920",
+      "prompt": "A sports car gearbox shifts, a quick mechanical snick and a soft clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60922,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60922.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car gearbox shifts, a quick mechanical snick and a soft clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9904ca86b7f6464775d3d471752d7e78f8752b47094bbd5af2b1ed60b4d6fe71",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 774.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 17.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a415b982db1cb598f25457e6599326cb8beff582e79e0c23683601e370a4c5e8",
+      "cut": {
+        "source_file": "moss-pt-60922.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          513599,
+          534961
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/shift/moss-pt-60923-08975.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "shift",
+      "prompt_id": "v60920",
+      "prompt": "A sports car gearbox shifts, a quick mechanical snick and a soft clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60923,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60923.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A sports car gearbox shifts, a quick mechanical snick and a soft clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "704b7cccd6890eafe54dbaacfead2873cec174b83dd8a1866cc890e4b7856a15",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 774.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 17.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "82b5e2a87d21eebd07fc3d237d9124f19bb53f8e0c1e87a7172f64f9e698c35a",
+      "cut": {
+        "source_file": "moss-pt-60923.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          428399,
+          465360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/shift/stable-pt-60922-00783.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "shift",
+      "prompt_id": "v60920",
+      "prompt": "TrackType: SFX, a gear lever snapping into gear, metal click, single",
+      "negative_prompt": "",
+      "seed": 60922,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-60922.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a gear lever snapping into gear, metal click, single",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "356d62d2a0804b8443f9a5d61e82adf9969260a29f23c634e996aec57ac8f527",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "738435a67faf90552dac2d0631720540202c0fcf2c466dcceeb9a1d74403278c",
+      "cut": {
+        "source_file": "stable-pt-60922.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          32325,
+          49525
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/shift/moss-pt-60901-10825.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "shift",
+      "prompt_id": "v60900",
+      "prompt": "A short-throw gear lever snaps into gear with a tight metal click and a clunk, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 60901,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-60901.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A short-throw gear lever snaps into gear with a tight metal click and a clunk, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "30784fc1f534ad88a3b0a0a9e358b6b070ccf5c6dae853bf46bd0b68caec3fbe",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 774.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 17.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ac6ceb25ec8106bcd46bfceafdd884b84dd0b0845dc767ca1822446620fdc095",
+      "cut": {
+        "source_file": "moss-pt-60901.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          517199,
+          530880
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/moss-pt-61001-07255.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "suspension",
+      "prompt_id": "v61000",
+      "prompt": "A low car lands on its stiff springs, a hard thump and a short metal rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 61001,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-61001.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A low car lands on its stiff springs, a hard thump and a short metal rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4b74b8cfc9ad833edbea51a69712821c376a9e7a7680efe54569c6e5b2ceeaf5",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 774.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 17.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9e66a5959854ffa3afa65613b6291b1e38a2ff5a93baaf174a5f4fc2c37651f2",
+      "cut": {
+        "source_file": "moss-pt-61001.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          345840,
+          379680
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/moss-pt-61002-03555.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "suspension",
+      "prompt_id": "v61000",
+      "prompt": "A low car lands on its stiff springs, a hard thump and a short metal rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 61002,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-61002.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A low car lands on its stiff springs, a hard thump and a short metal rattle, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "45406216ad186fb05a7ab364404979abc74cbe2726965e419d265a5693e78cf2",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 774.1,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 17.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "abab300c24b376e1adbc4140c2eaf4df3437dcba21bcd04aacc21f87d1d0956b",
+      "cut": {
+        "source_file": "moss-pt-61002.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          168240,
+          204240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/stable-pt-61011-00055.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "suspension",
+      "prompt_id": "v61000",
+      "prompt": "TrackType: SFX, a car landing hard on its suspension, thud",
+      "negative_prompt": "",
+      "seed": 61011,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61011.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car landing hard on its suspension, thud",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "a080a118cf1e72fbcc58c2641aabf84159e38d81110e245cd6605f05356c50f1",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "7ae512a190b7cd811a9005ad73091748be5ea9d3689530ba80c9a31baa8ee94c",
+      "cut": {
+        "source_file": "stable-pt-61011.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          220,
+          48643
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/stable-pt-61002-00055.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "suspension",
+      "prompt_id": "v61000",
+      "prompt": "TrackType: SFX, a car landing hard on its suspension, thud",
+      "negative_prompt": "",
+      "seed": 61002,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61002.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a car landing hard on its suspension, thud",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.17,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "d313ae303917bd57e1cfec6ac4d2b1924decda70c2c04ec17d15ba5d01b575d8",
+      "worker": {
+        "takes": 120,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 21.7,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "b00f847785b96c9667153408d12544e65555b4377fa6a1f4ed443456167b6bae",
+      "cut": {
+        "source_file": "stable-pt-61002.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          220,
+          58521
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

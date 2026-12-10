@@ -151,6 +151,55 @@
         {"file": "takes/done/moss-pt-24191-02990.wav", "from": "moss", "start": 0.05, "end": 0.332},
         {"file": "takes/done/moss-pt-24190-02540.wav", "from": "moss", "start": 0.05, "end": 0.315}
       ]
+    },
+    "run/mortar": {
+      "range": 10, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/mortar/moss-pt-90742-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/mortar/moss-pt-90740-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/smithy": {
+      "range": 25, "level": -18, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/smithy/moss-pt-90760-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/smithy/moss-pt-90762-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/chemistry": {
+      "range": 15, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/chemistry/moss-pt-90802-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/chemistry/moss-pt-90800-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/workstation": {
+      "range": 15, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/workstation/moss-pt-90860-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/workstation/moss-pt-90842-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/grinder": {
+      "range": 25, "level": -18, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/grinder/moss-pt-90880-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/grinder/moss-pt-90881-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/cooking": {
+      "range": 10, "level": -22, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/cooking/moss-pt-90922-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/cooking/moss-pt-90923-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "run/cooker": {
+      "range": 15, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/run/cooker/moss-pt-90963-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/run/cooker/moss-pt-90962-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
     }
   }
 }

@@ -170,6 +170,24 @@
         {"file": "takes/shout/moss-pt-26232-00120.wav", "from": "moss", "start": 0.05, "end": 0.72},
         {"file": "takes/shout/moss-pt-26230-03870.wav", "from": "moss", "start": 0.05, "end": 0.745}
       ]
+    },
+    "walla/small/day": {
+      "range": 30, "level": -22, "vary": 0.04, "loop": true,
+      "takes": [
+        {"file": "takes/walla/small/day/moss-pt-46900-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "walla/street/day": {
+      "range": 60, "level": -20, "vary": 0.04, "loop": true,
+      "takes": [
+        {"file": "takes/walla/street/day/moss-pt-46910-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "walla/market/day": {
+      "range": 80, "level": -18, "vary": 0.04, "loop": true,
+      "takes": [
+        {"file": "takes/walla/market/day/moss-pt-46921-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
     }
   }
 }

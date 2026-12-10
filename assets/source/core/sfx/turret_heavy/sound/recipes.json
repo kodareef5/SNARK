@@ -1,0 +1,1509 @@
+{
+  "takes": {
+    "takes/fire/moss-pt-63302-05955.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "fire",
+      "prompt_id": "w1-63300",
+      "prompt": "Four separate short bursts with a second and a half of silence between them: a heavy machine gun on a steel mount fires four rounds in a fast burst, deep booming cracks and the heavy clank of its action. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63302,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63302.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate short bursts with a second and a half of silence between them: a heavy machine gun on a steel mount fires four rounds in a fast burst, deep booming cracks and the heavy clank of its action. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "215a0c4b86b8b082302edd05d96df30618cc8125d275916280b42215b111002e",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "23a3aa482f7950400281ea09937c1c04b3530ae8cb586506f913cbefccf2de5e",
+      "cut": {
+        "source_file": "moss-pt-63302.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          283440,
+          359280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fire/moss-pt-63320-00350.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "fire",
+      "prompt_id": "w1-63320",
+      "prompt": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63320,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63320.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a37d653425eed267b246bc153bcf8c0064eaa9f143c2420a457d7fc657f630a7",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "adf2fd6ce72e8de9d3839f6885150a6cc868108843b36548bba6befdd0e5b8b7",
+      "cut": {
+        "source_file": "moss-pt-63320.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          14400,
+          107280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fire/moss-pt-63301-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "fire",
+      "prompt_id": "w1-63300",
+      "prompt": "Four separate short bursts with a second and a half of silence between them: a heavy machine gun on a steel mount fires four rounds in a fast burst, deep booming cracks and the heavy clank of its action. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63301,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63301.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate short bursts with a second and a half of silence between them: a heavy machine gun on a steel mount fires four rounds in a fast burst, deep booming cracks and the heavy clank of its action. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "cb9bc1e54ba0d2bf82e3efeef1462bbbec30882d600ce7f733cceea3611493b5",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "927cd5f12730f9085abbc6e832cd9a294e49529e4311b9dcc7e2535d384b0760",
+      "cut": {
+        "source_file": "moss-pt-63301.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          117360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fire/moss-pt-63322-04455.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "fire",
+      "prompt_id": "w1-63320",
+      "prompt": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63322,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63322.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "2e3cb51cca080d4c76fad031481a2b3efe2efad0ed4e9ad5fbd59fcb987e933c",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e3cb0a5eb24fd56bff66bd95f4f139130dc439bea5c9e353dd672929087c2ef3",
+      "cut": {
+        "source_file": "moss-pt-63322.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          211440,
+          265920
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fire/moss-pt-63324-05620.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "fire",
+      "prompt_id": "w1-63320",
+      "prompt": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63324,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63324.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a large calibre automatic cannon fires a quick four-shot burst, thudding heavy reports with a metallic rattle. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "91c22d866055e871b29faaa9b144c2d96dab941d0c382f2081f0d7eca05e8dbd",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9d04d5f050f556b8ed6922899a74b0d4e23357dee3ab40fefe037e5c87a95df2",
+      "cut": {
+        "source_file": "moss-pt-63324.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          267360,
+          309360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/battery/moss-pt-63402-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "battery",
+      "prompt_id": "w1-63400",
+      "prompt": "Several heavy machine guns firing together a short way off: a continuous deep pounding roar of overlapping heavy shots, unbroken and steady, no explosions, no pauses. Dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63402,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-63402.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Several heavy machine guns firing together a short way off: a continuous deep pounding roar of overlapping heavy shots, unbroken and steady, no explosions, no pauses. Dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "92a4dce8cc1bff1ee5b79acef061206fd0306e83f529b28acbd874bdce82daf2",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "95825a263baa1be675e93684d9db87ce2f1e49f339fabdb3bcfb7914a41a37e8",
+      "cut": {
+        "source_file": "moss-pt-63402.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/power/on/stable-pt-90130-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/on",
+      "prompt_id": "o1-90120",
+      "prompt": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90130,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90130.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "0b19d121670ca34b3f2d40e8464ea35ccfdd573c0f4f7cb8431a704b2eb07911",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "af16500539c6b07f3d89ee03fd81609c2978c064ff6191caaa0cc939ecd2b436",
+      "cut": {
+        "source_file": "stable-pt-90130.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          70428
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/on/stable-pt-90149-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/on",
+      "prompt_id": "o1-90140",
+      "prompt": "TrackType: SFX, a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90149,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90149.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "03dcb83afd516c66bc0378253b8e5bfece8bf46b56b11d66dd27aed99899736b",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "75d799cd8d2b1a4035fed060b0c25fad96824740bd97a91b308b37611549a14c",
+      "cut": {
+        "source_file": "stable-pt-90149.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          75897
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/on/stable-pt-90147-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/on",
+      "prompt_id": "o1-90140",
+      "prompt": "TrackType: SFX, a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90147,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90147.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy contactor slams shut, a big motor and a hydraulic pump wind up in a low rising whine that levels off, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "f375961af853df21ab13816cddd011a249ab48002374d1e6e4fa38140c624ca6",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "68f201856bfd7cc014b861c5d180cfa442f9ab86005f4823d87cb199b8af8d9d",
+      "cut": {
+        "source_file": "stable-pt-90147.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          76779
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/on/stable-pt-90125-00085.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/on",
+      "prompt_id": "o1-90120",
+      "prompt": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90125,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90125.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "c77b3a2f6ab8271c109fda16f1d42c407256847623e06f85ade901447bad055f",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "5bade2681beba9de05d4a74bb404a0902c7d348b58386a225ec932b99bcd05a8",
+      "cut": {
+        "source_file": "stable-pt-90125.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          1543,
+          71751
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/on/stable-pt-90128-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/on",
+      "prompt_id": "o1-90120",
+      "prompt": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90128,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90128.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers up: a heavy relay clunk, a large electric motor spinning up with a deep rising whine that settles, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "adb95899fb0f4cf278972bf557c79b6a80fa139f651d7ef57e449c8350a9f442",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "29f30519cbdb88324277f440a778a95aa5efe8c6fa609ea534a0d5d42839cbf4",
+      "cut": {
+        "source_file": "stable-pt-90128.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          69987
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/off/stable-pt-90169-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/off",
+      "prompt_id": "o1-90160",
+      "prompt": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90169,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90169.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "8fd9a5a4500192f840d92b05b3aff4652be9e1d40d4126abd315a08c7f63a967",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "fb6163767573663b58f9e412ea3b28dd49db1a8a18cef6c03c3f692e78e369ae",
+      "cut": {
+        "source_file": "stable-pt-90169.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          69546
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/off/stable-pt-90160-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/off",
+      "prompt_id": "o1-90160",
+      "prompt": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90160,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90160.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "b293577a104727623e9927c17684d28d48a5eb52186615cdb4c4dbc945c8a73c",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "9a656ba1d795ab9537606cba3a0cee64a7aa10dc2ea11c84ffbf68bd0ca17d4f",
+      "cut": {
+        "source_file": "stable-pt-90160.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          69326
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/off/stable-pt-90164-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/off",
+      "prompt_id": "o1-90160",
+      "prompt": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90164,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90164.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "172a0f3f78de41c4da5408754d95e8f6c50c55f0b2279758cc01b1883285def6",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "15544a516e60c29437287df1cfba58528ef0dbef64ad38e4763e674bc82bd279",
+      "cut": {
+        "source_file": "stable-pt-90164.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          71972
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/off/stable-pt-90170-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/off",
+      "prompt_id": "o1-90160",
+      "prompt": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90170,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90170.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "e736cf6fb11befd5c45255486b78e3605dcabeb8d2c99647b0cb405878b8b7ba",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "645eca176e5342ecdcbf71a33e70d7be32dde0c7c656f25abb688891680f79ac",
+      "cut": {
+        "source_file": "stable-pt-90170.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          69767
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/power/off/stable-pt-90161-00000.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "power/off",
+      "prompt_id": "o1-90160",
+      "prompt": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 90161,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-90161.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a heavy gun turret powers down: a large motor whine winding down in pitch and a heavy relay dropping with a clunk, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.15,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "d0227a64970aefdf6f690014b4750280be594d582dfd204e8af9444dbee03f0d",
+      "worker": {
+        "takes": 96,
+        "process": {
+          "max_rss_gb": 5.59
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 15.7,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "3c4697e2f5202e170daaa71bae1a2a1f358b02fa1cec9cd12b7415d1683ff0db",
+      "cut": {
+        "source_file": "stable-pt-90161.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          71531
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/servo/moss-pt-90220-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "servo",
+      "prompt_id": "o1-90220",
+      "prompt": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 90220,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-90220.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c84f8d9dddd70afaafe2d296c392f5c2924a82b3515bea9cd0134813c770b4ee",
+      "worker": {
+        "takes": 10,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 328.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "09f29865e0139a32d3cf92cc8967272d06802d560c8044355081f6a734b0c75e",
+      "cut": {
+        "source_file": "moss-pt-90220.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          86640
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/servo/moss-pt-90222-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "servo",
+      "prompt_id": "o1-90220",
+      "prompt": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 90222,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-90222.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d1676d32342f70afef978ca6b37674b715be8bab31e0203de42aa4d8c6670e87",
+      "worker": {
+        "takes": 10,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 328.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4cabd65b68e0063b3547e48e6752727852de4d0393c1d96540759d79e6012ae3",
+      "cut": {
+        "source_file": "moss-pt-90222.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          118080
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/servo/moss-pt-90201-07460.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "servo",
+      "prompt_id": "o1-90200",
+      "prompt": "Six separate times with a second of silence between them: a heavy gun turret's head swings round on its mount, a short powerful geared motor whir and a heavy mechanical stop. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 90201,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-90201.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with a second of silence between them: a heavy gun turret's head swings round on its mount, a short powerful geared motor whir and a heavy mechanical stop. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "42d1b7fe86770ff22f3b9832dbe9dc82abe7d7a645f0613fd0a5b07da2197de3",
+      "worker": {
+        "takes": 10,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 328.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e2e3407c8698d318bd27d7b6edd8f113f1c1f8bd395f0b7d1d94a8147a01f854",
+      "cut": {
+        "source_file": "moss-pt-90201.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          355680,
+          395520
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/servo/moss-pt-90221-05980.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "servo",
+      "prompt_id": "o1-90220",
+      "prompt": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 90221,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-90221.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate short traverses with pauses between them: a big turret ring turns quickly, a gruff electric motor whine with gear rumble, ending in a solid clunk. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "8af28dc681486e8f7dd8320a12e99c7c261e05f7c325686643c9ba13978d20c5",
+      "worker": {
+        "takes": 10,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 328.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "b9b2e75b49e50b4474a2ca4cee98531c57fa3877a167cafa623dca868b1f224b",
+      "cut": {
+        "source_file": "moss-pt-90221.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          284640,
+          394081
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/servo/moss-pt-90200-07460.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "servo",
+      "prompt_id": "o1-90200",
+      "prompt": "Six separate times with a second of silence between them: a heavy gun turret's head swings round on its mount, a short powerful geared motor whir and a heavy mechanical stop. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 90200,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-90200.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with a second of silence between them: a heavy gun turret's head swings round on its mount, a short powerful geared motor whir and a heavy mechanical stop. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5fb4dff2506a3eee1442b7d5ce7621d660b7d3117a8ba19efce8e02c9aab624c",
+      "worker": {
+        "takes": 10,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 328.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "51b554c45b75f9ba2e384275ff6e7be20e23775791c3220a6c2233ab2edde450",
+      "cut": {
+        "source_file": "moss-pt-90200.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          355680,
+          392160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

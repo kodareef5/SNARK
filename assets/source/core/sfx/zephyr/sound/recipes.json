@@ -1,0 +1,426 @@
+{
+  "takes": {
+    "takes/thruster/boost/moss-pt-61841-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "thruster/boost",
+      "prompt_id": "w1-61840",
+      "prompt": "A steady jet of cold gas from two nozzles at the back of a car: a dense roaring whoosh with a hard hissing edge, even pressure, unchanging, no flame, no pauses. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 61841,
+      "seconds": 24,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-61841.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady jet of cold gas from two nozzles at the back of a car: a dense roaring whoosh with a hard hissing edge, even pressure, unchanging, no flame, no pauses. Close-miked, dry, no music, no voices, quiet background. duration: 24.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "6f49cd4783e68635dc309a5295361f690996a1d2c3b9fe9bfc40d644fefaa5b0",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 864.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1c13f30ab8f6fead2980352fa91c39f99a7b21f819e5645b1ceae4093a180583",
+      "cut": {
+        "source_file": "moss-pt-61841.wav",
+        "source_frames": 1152000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/thruster/burst/stable-pt-61900-00020.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "thruster/burst",
+      "prompt_id": "w1-61900",
+      "prompt": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 61900,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61900.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 1.19,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "1f31266f2e6f28a8fc6b60a477916d4b43e9420178bace4115a30a73873ec52b",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.56
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 5.3,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "5fa2279184b4c622ce8c41ebc2b9a5e11b51fa0f0db6817102f3b71b604b7032",
+      "cut": {
+        "source_file": "stable-pt-61900.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          42469
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/thruster/burst/stable-pt-61906-00050.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "thruster/burst",
+      "prompt_id": "w1-61900",
+      "prompt": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 61906,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61906.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "fa4f476a9a22650e7b965d55434c96a479116af14ce872c02bd68312ea5ad2cc",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.56
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 5.3,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "b23ee35a1ab80fa042d1f1727804464d4cdfe9c7757ded2dceba2d8977383d6d",
+      "cut": {
+        "source_file": "stable-pt-61906.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          43792
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/thruster/burst/stable-pt-61910-00025.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "thruster/burst",
+      "prompt_id": "w1-61900",
+      "prompt": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 61910,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61910.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "8804503510d5c8e8e4050b8d254720d634e0022b5fcba4cb92861e18b65a2e3b",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.56
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 5.3,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "d26f0748d4dea9f639d1c783718cf2b275a1572b2bef7b2def763ca8eb868bef",
+      "cut": {
+        "source_file": "stable-pt-61910.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          40484
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/thruster/burst/moss-pt-61901-06960.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "thruster/burst",
+      "prompt_id": "w1-61900",
+      "prompt": "Four separate blasts with a second of silence between them: compressed air bursts from four nozzles under a car at once, a hard thump and a sharp loud hiss that trails off quickly, no flame, no ignition. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 61901,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-61901.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate blasts with a second of silence between them: compressed air bursts from four nozzles under a car at once, a hard thump and a sharp loud hiss that trails off quickly, no flame, no ignition. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0e1fa130d1c0ce350955dda9939fb90350fb15cd7f2629f550d22957261f528c",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 864.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a98bd63b78be9d626a9aa48253c07a2caf272885ac51bcb6cdfddcbcdd92633b",
+      "cut": {
+        "source_file": "moss-pt-61901.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          331680,
+          423601
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/thruster/burst/stable-pt-61901-00025.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "thruster/burst",
+      "prompt_id": "w1-61900",
+      "prompt": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 61901,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-09",
+      "file": "stable-pt-61901.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.2,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "e93100639dab28928938530fb97caa3a28af13feab1580dbe6ab17da6d6c0a39",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.56
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 5.3,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "99ae8477529e83ced896c5a0190b4dfddb49d9425065ac4d822348be55a59b6e",
+      "cut": {
+        "source_file": "stable-pt-61901.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          49084
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

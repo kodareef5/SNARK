@@ -1,0 +1,30 @@
+{
+  "sounds": {
+    "orb/hum": {
+      "range": 40, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/orb/hum/moss-pt-62103-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "impact/glass": {
+      "range": 60, "level": -14, "vary": 0.4,
+      "takes": [
+        {"file": "takes/impact/glass/moss-pt-62202-07450.wav", "from": "moss", "start": 0.05, "end": 0.565},
+        {"file": "takes/impact/glass/moss-pt-62203-03995.wav", "from": "moss", "start": 0.05, "end": 0.942},
+        {"file": "takes/impact/glass/moss-pt-62200-04455.wav", "from": "moss", "start": 0.05, "end": 1.035},
+        {"file": "takes/impact/glass/stable-pt-62230-00110.wav", "from": "stable", "start": 0.05, "end": 1.467},
+        {"file": "takes/impact/glass/moss-pt-62201-05950.wav", "from": "moss", "start": 0.05, "end": 0.99},
+        {"file": "takes/impact/glass/moss-pt-62244-05955.wav", "from": "moss", "start": 0.05, "end": 0.9}
+      ]
+    },
+    "blast/far": {
+      "range": 300, "level": -10, "vary": 0.2,
+      "takes": [
+        {"file": "takes/blast/far/moss-pt-62320-02890.wav", "from": "moss", "start": 0.05, "end": 5.85},
+        {"file": "takes/blast/far/moss-pt-62302-08475.wav", "from": "moss", "start": 0.05, "end": 2.91},
+        {"file": "takes/blast/far/stable-pt-62310-00060.wav", "from": "stable", "start": 0.05, "end": 2.494},
+        {"file": "takes/blast/far/moss-pt-62304-00000.wav", "from": "moss", "start": 0.0, "end": 2.285}
+      ]
+    }
+  }
+}
