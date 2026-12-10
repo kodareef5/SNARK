@@ -19,7 +19,7 @@ const keeps = (name: string): number => reg.spoilTicks[at(name)]! / TICK_RATE;
 test("every creature takes 70% from guns, and a survivor all of it (Longneck Rifle)", () => {
   const bullet = DAMAGE_TYPES.indexOf("bullet");
   const creatures = reg.defs.filter((d) => d?.type === "species" && d.class === "creature").map((d) => d!.id.slice(5));
-  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite"]);
+  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite"]);
   for (const name of creatures) expect([name, reg.takes[at(name)]![bullet]]).toEqual([name, Math.fround(0.7)]);
   expect(reg.takes[at("survivor")]![bullet]).toBe(1);
 });

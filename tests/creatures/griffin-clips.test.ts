@@ -2,8 +2,9 @@
 // and renamed, and those keyed on its rig. `bun tools/griffin/measure.ts` prints what these tests hold them to.
 
 import { expect } from "bun:test";
-import { kit } from "../../content/creatures/griffin.ts";
-import { FADE } from "../../shared/anim/creature.ts";
+import { GRIFFIN_RUN, GRIFFIN_WALK, kit } from "../../content/creatures/griffin.ts";
+import { CreatureAnim, FADE, creatureStride } from "../../shared/anim/creature.ts";
+import { AnimState, SPEED_STEP } from "../../shared/anim/pose.ts";
 import { closure, clearance, slides } from "../../tools/griffin/measure.ts";
 import { FROM_STANDING, GAITS, apart, clip, joints, rig } from "../fixtures/griffin.ts";
 import { test } from "../fixtures/needs-art.ts";
@@ -45,6 +46,19 @@ test("a planted foot holds in the walk and the run", () => {
     }
   }
   expect([rig.strides.get("walk"), rig.strides.get("run"), GAITS.every((g) => rig.strides.has(g))]).toEqual([kit(3.81), kit(6.797), true]);
+});
+
+test("it trots whole at a walk, wild or ridden, and gallops whole at its run", () => {
+  const a = new CreatureAnim(rig, 5, 0), st = new AnimState();
+  // The trot's and the gallop's shares at a speed as the wire tells it, in steps.
+  const shares = (speed: number): number[] => {
+    st.speed = Math.round(speed / SPEED_STEP);
+    creatureStride(a, st, st.speed * SPEED_STEP);
+    return [rig.w[0]!, rig.w[1]!];
+  };
+  // A slow wander, the wild walk, and a tame's walk, which the taming bonus makes 4.1 m/s.
+  for (const speed of [1.2, GRIFFIN_WALK, 4.1]) expect([speed, shares(speed)[0]! > 0.99]).toEqual([speed, true]);
+  for (const speed of [GRIFFIN_RUN, 9]) expect([speed, shares(speed)]).toEqual([speed, [0, 1]]);
 });
 
 test("the turn ends where it starts", () => {

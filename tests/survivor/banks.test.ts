@@ -211,7 +211,8 @@ function creased(w: TestWorld, x: number, z: number, from: number, deg: number, 
     if (!b.grounded || b.vy !== 0 || land > G * TICK_DT + 1e-6 || !(held > low)) wrong.push(`${id} in the crease: grounded ${b.grounded}, vy ${b.vy}, landed at ${land} once in, ${held} up`);
     const stamina = b.stamina;
     stepBody(w, b, 0, 0, 0, 0, BTN_JUMP, p, TICK_DT);
-    if (p.jumpSpeed > 0) {
+    // A flyer's jump takes it off, whatever its hop.
+    if (p.jumpSpeed > 0 || p.flies) {
       if (!(b.vy > 0)) wrong.push(`${id} could not jump from the crease`);
     } else if (!b.grounded || b.vy !== 0 || b.y !== held || b.stamina !== stamina) wrong.push(`${id} jumped or spent stamina despite having no ground jump`);
     land = 0;
