@@ -298,8 +298,9 @@ test("a fresh sound pack streams the pit bull's bark when its alert fires", () =
     cpSync(join(SOURCE, folder), join(root, folder), { recursive: true });
     const ids = findSheets(root).flatMap(s => Object.keys(s.sheet.sounds).map(key => s.owner + "/sound/" + key));
     const built = buildSounds(1, root, null, soundsHeard(ids, reg))!;
-    expect(built.sounds.map(s => s.id)).toEqual([id]);
-    expect(built.sounds[0]!.takes.length).toBeGreaterThan(1);
+    const bark = built.sounds.findIndex(s => s.id === id);
+    expect(bark).toBeGreaterThanOrEqual(0);
+    expect(built.sounds[bark]!.takes.length).toBeGreaterThan(1);
     const net = new FakeNet([new Uint8Array(0), built.bytes], { latencyMs: 1, bytesPerSecond: 1e8 });
     const sounds = new Sounds({ sounds: built.sounds }, net, reg, () => null);
     const remote = new RemoteSample(), state = new AnimState(), emitted: number[] = [];
@@ -312,15 +313,16 @@ test("a fresh sound pack streams the pit bull's bark when its alert fires", () =
       sounds.creatures.update(remote, hf, 0, 0, 0, s => emitted.push(s), s => sounds.library.want(s, 1));
       sounds.library.end(sounds.packet);
     };
-    for (let ms = 10; ms <= 100; ms += 10) frame(ms);
-    expect(sounds.library.ready(0)).toBe(true);
+    // Its whole set comes in over these frames, the bark among them.
+    for (let ms = 10; ms <= 300; ms += 10) frame(ms);
+    expect(sounds.library.ready(bark)).toBe(true);
     expect(emitted).toEqual([]);
     state.cue = CUE_ROAR;
     state.cueStart = 8;
     remote.cue[0] = state.packCue();
-    frame(110);
-    frame(120);
-    expect(emitted).toEqual([0]);
+    frame(310);
+    frame(320);
+    expect(emitted).toEqual([bark]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
