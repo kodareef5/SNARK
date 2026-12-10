@@ -8,6 +8,7 @@ import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MODE_WALK, STAMINA_UNITS 
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_COOL, ACT_HOLD } from "../../shared/sim/weapon.ts";
 import { BTN_POUNCE } from "../../shared/sim/soar.ts";
+import { POUNCE_LONG } from "../../server/creatures.ts";
 import { COMBAT, SOAR, TICK_MS, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { creature, pos, until } from "../kit/kit.ts";
@@ -70,7 +71,7 @@ test("a stoop that meets the ground steep and fast slams all round where it land
   let near: ReturnType<typeof held> | null = null;
   const down = (): boolean => {
     // A body is put beside where it will land, as it comes.
-    if (!near && ents.act[e] === ACT_HOLD && up() < 25) near = held(h, e, 2.5, -up(), ents.vz[e]! * (up() / Math.max(1, -ents.vy[e]!)));
+    if (!near && ents.act[e] === ACT_HOLD && up() < 25) near = held(h, e, 0.6 * SOAR.slam.radius, -up(), ents.vz[e]! * (up() / Math.max(1, -ents.vy[e]!)));
     return ents.mode[e] === MODE_WALK;
   };
   expect(until(h, down, 12)).toBe(true);
@@ -82,11 +83,12 @@ test("a stoop that meets the ground steep and fast slams all round where it land
 
 test("a pounce strikes the standing animal that stops it, whichever way it faces", () => {
   const { h, ada, e, ents } = mounted();
-  const from = pos(h, e), missed: string[] = [];
+  const from = pos(h, e), missed: string[] = [], q = COMBAT.pounce!, long = POUNCE_LONG * q.attack.radius;
   // A parasaur stands on two legs or four, and a stego's body is long: each from every side, at two moments of its idle.
   for (const [species, wait] of [["parasaur", 300], ["parasaur", 1900], ["stego", 300], ["stego", 1900]] as const) {
     for (const yaw of [0, 16384, 32768, 49152]) {
-      for (const ahead of [6, 6.5, 7.4, 8.2]) {
+      // From its leap away to as far past that as a wild one tries it from.
+      for (const ahead of [0, 0.25, 0.65, 1].map((share) => +(q.forward + share * long).toFixed(2))) {
         // Back where it began, rested, the last pounce forgotten.
         ents.setPosition(e, from.x, from.y, from.z);
         h.world.history.discontinuity(e);

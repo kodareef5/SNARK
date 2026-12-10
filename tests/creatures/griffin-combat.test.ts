@@ -4,6 +4,7 @@
 // griffin-combat.slow.test.ts.
 
 import { expect } from "bun:test";
+import { kit } from "../../content/creatures/griffin.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, MODE_FLYER, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
@@ -12,6 +13,7 @@ import { soarBlow } from "../../shared/sim/soar-late.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { COMBAT, GRIFFIN_DEF, SOAR, TICK_MS, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
+import { posed, socketAt } from "../fixtures/griffin.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { creature, pos, until } from "../kit/kit.ts";
 
@@ -32,9 +34,12 @@ test("its attacks are ARK's peck and claw, at the ticks its clips strike", () =>
 
 test("the beak strikes high, middle or low by the rider's look, at that height only", () => {
   const { h, ada, e, ents, p, ears } = world();
-  // Three bodies ahead of its beak: on the ground, 1.9 m up and 3 m up.
-  const bodies = [held(h, e, 0, 0, 1.85), held(h, e, 0, 1.9, 1.85), held(h, e, 0, 3, 1.85)];
-  const beak = COMBAT.primary!;
+  // Three dodos, each where one clip brings the beak's tip as its blow lands. The blows are 0.63 m through and their
+  // tips 0.85 m apart in height, so the middle dodo is a little past its tip and the high one a little short of its own.
+  const beak = COMBAT.primary!, rate = beak.heights!.rate!;
+  const tip = (clip: string, speed: number): [number, number, number] => (posed(clip, beak.lands * speed), socketAt(beak.socket));
+  const low = tip(beak.heights!.low, rate), mid = tip(beak.clip, 1), high = tip(beak.heights!.high, rate);
+  const bodies = [held(h, e, 0, 0, low[2]), held(h, e, 0, mid[1] - 0.12, mid[2] + 0.3), held(h, e, 0, high[1] - 0.27, high[2] - 0.19)];
   /** A strike with the look at `pitch`: its height, whether its blow landed on its ticks, whom it struck, and its stamina. */
   const strike = (pitch: number): (number | number[])[] => {
     const before = bodies.map((b) => b.lost());
@@ -57,7 +62,8 @@ test("the beak strikes high, middle or low by the rider's look, at that height o
 
 test("the talons swipe right and left in turn, each foot at what is on its side", () => {
   const { h, ada, e, ents, ears } = world();
-  const left = held(h, e, 0.85, 0, 1.85), right = held(h, e, -0.85, 0, 1.85), before = ears.rider.count("swipe");
+  // A dodo before each fore foot: 1.06 m aside and 2.3 m ahead on the kit.
+  const left = held(h, e, kit(1.06), 0, kit(2.3)), right = held(h, e, -kit(1.06), 0, kit(2.3)), before = ears.rider.count("swipe");
   const swipe = (): number[] => {
     const before = [left.lost(), right.lost()];
     tap(h, ada, BTN_SECONDARY);
@@ -81,7 +87,7 @@ test("the pounce leaps alike on server and client, strikes there, and then waits
   const { h, ada, e, ents, ears } = world();
   const q = COMBAT.pounce!, from = pos(h, e), settled = ada.stats.corrections, heard = ears.wild.heard.length;
   // What stands a leap and a foot's reach ahead.
-  const prey = held(h, e, 0, 0, q.forward + 1.2);
+  const prey = held(h, e, 0, 0, q.forward + q.attack.radius);
   const spent = tap(h, ada, BTN_POUNCE);
   expect([ents.act[e], ada.own.act, spent]).toEqual([ACT_DRAW, ACT_DRAW, q.stamina]);
   let top = 0, airborne = 0;
@@ -106,7 +112,7 @@ test("the pounce leaps alike on server and client, strikes there, and then waits
 test("the pounce strikes a standing animal that stops the leap short of it", () => {
   const { h, ada, e, ents } = world();
   // A parasaur broadside to the leap, a little past it: its body stops the griffin before its feet come down.
-  const at = pos(h, e), it = creature(h, "parasaur", { x: at.x, z: at.z + 7.4 });
+  const at = pos(h, e), it = creature(h, "parasaur", { x: at.x, z: at.z + COMBAT.pounce!.forward + 1.1 });
   ents.yaw[it.e] = 49152;
   const full = h.host.survival.value(it.rec, V_HEALTH);
   ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
@@ -122,9 +128,10 @@ test("in the air its rake strikes what is below and ahead, not what is at its ba
   const heard = ears.wild.heard.length;
   p.buttons |= BTN_JUMP;
   h.run(SOAR.takeOff.ticks * TICK_MS + 1200);
-  expect([ents.mode[e], up() > 1.5]).toEqual([MODE_FLYER, true]);
-  // Its feet hang at its origin: a body under its chest to each side, and one beside its back.
-  const below = held(h, e, 0.5, -0.2, 1.3), other = held(h, e, -0.5, -0.2, 1.3), level = held(h, e, 0, 2.4, 1.9);
+  expect([ents.mode[e], up() > 0.8 * SOAR.takeOff.travel.up.at(-1)!]).toEqual([MODE_FLYER, true]);
+  // Its feet hang at its origin: a body under its chest to each side, and one beside its back. On the kit they are
+  // 0.625 m aside, 0.25 m down and 1.625 m ahead, and 3 m up and 2.375 m ahead.
+  const below = held(h, e, kit(0.625), -kit(0.25), kit(1.625)), other = held(h, e, -kit(0.625), -kit(0.25), kit(1.625)), level = held(h, e, 0, kit(3), kit(2.375));
   tap(h, ada, BTN_PRIMARY);
   expect([ents.act[e], ents.creatureSide[e]]).toEqual([ACT_SWING, 0]);
   h.run(SOAR.rake.ticks * TICK_MS);

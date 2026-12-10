@@ -11,8 +11,8 @@ import type { AppFrame } from "../frame.ts";
 import type { Director } from "./director.ts";
 import { MOUNT_VIEW } from "./place.ts";
 
-/** The view in the air and in a stoop: the boom's length as a multiple, metres the middle goes ahead looking straight down, and the milliseconds each comes in over. */
-export const SOAR_VIEW = { back: 1.3, stoop: 1.25, ahead: 4.5, ms: 900, stoopMs: 500 };
+/** The view in the air and in a stoop: the boom's length as a multiple, how many of the mount's heights the middle goes ahead looking straight down, and the milliseconds each comes in over. */
+export const SOAR_VIEW = { back: 1.3, stoop: 1.25, ahead: 1.15, ms: 900, stoopMs: 500 };
 
 const was = { mount: -1, air: 0, stoop: 0 };
 
@@ -41,7 +41,7 @@ function soarView(_d: Director, f: AppFrame, view: Director["mount"]): void {
   const air = smooth(was.air), stoop = smooth(was.stoop);
   if (air <= 0) return;
   view.boom *= (1 + (v.back - 1) * air) * (1 + (v.stoop - 1) * stoop);
-  view.forward += v.ahead * air * Math.max(0, -Math.sin(f.lookPitch));
+  view.forward += v.ahead * f.reg.bodyHeight[s.bodyKind]! * air * Math.max(0, -Math.sin(f.lookPitch));
 }
 
 MOUNT_VIEW.fly = soarView;

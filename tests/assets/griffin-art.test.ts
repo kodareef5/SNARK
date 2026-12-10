@@ -2,6 +2,7 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { GRIFFIN_SIZE } from "../../content/creatures/griffin.ts";
 import { fastBlocks } from "../../shared/pack/fastblocks.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { findAssets } from "../../tools/art/assets.ts";
@@ -96,7 +97,9 @@ test("the textures are a 2048 base and normal, 1024 packed map and masks and a 5
   expect(built.spec.budgets.texture!.top).toBe(2048);
 });
 
-// Places on the skin at the game's size, read off the bake: x to its left, y up, z ahead. A region of -1 takes no dye.
+// Places on the skin of a griffin 0.8 of the kit, read off the bake: x to its left, y up, z ahead. The test brings each
+// to the size built. A region of -1 takes no dye.
+const PROBED_AT = 0.8;
 const PROBES: { patch: string; point: number[]; region: number }[] = [
   { patch: "breast feathers", point: [0.629, 2.453, 0.299], region: 0 },
   { patch: "wing coverts", point: [1.933, 3.399, -0.009], region: 1 },
@@ -114,13 +117,15 @@ test("six dye regions are named and each mask holds its own patch", () => {
   const first = readPicture(join(asset.dir, "tex/griffin_mask.png"));
   const second = readPicture(join(asset.dir, "tex/griffin_mask2.png"));
   const lod = body.lods[0]!;
-  for (const { patch, point, region } of PROBES) {
+  const size = GRIFFIN_SIZE / PROBED_AT;
+  for (const { patch, point: probed, region } of PROBES) {
+    const point = probed.map((c) => c * size);
     let nearest = Infinity, at = 0;
     for (let v = 0; v < lod.positions.length; v += 3) {
       const d = (lod.positions[v]! - point[0]!) ** 2 + (lod.positions[v + 1]! - point[1]!) ** 2 + (lod.positions[v + 2]! - point[2]!) ** 2;
       if (d < nearest) [nearest, at] = [d, v / 3];
     }
-    expect(nearest, patch).toBeLessThan(0.04 ** 2);
+    expect(nearest, patch).toBeLessThan((0.04 * size) ** 2);
     const [u, w] = [lod.uvs![at * 2]!, lod.uvs![at * 2 + 1]!];
     const weights = [first, second].flatMap((map) => {
       const texel = (Math.min(map.height - 1, Math.floor(w * map.height)) * map.width + Math.min(map.width - 1, Math.floor(u * map.width))) * map.channels;

@@ -80,7 +80,7 @@ test("a wild griffin takes off by its own clip; a riderless tame follows and ali
   };
   expect(until(h, flying, 25)).toBe(true);
   // Nobody rides it, so its flight costs it no stamina.
-  expect([ran >= soar.takeOff.lifts - 3, wild.up() > 1.5, ents.stamina[wild.e]]).toEqual([true, true, had]);
+  expect([ran >= soar.takeOff.lifts - 3, wild.up() > 0.8 * soar.takeOff.travel.up.at(-1)!, ents.stamina[wild.e]]).toEqual([true, true, had]);
   h.host.creatures.remove(wild.e);
   // Her tame, told to follow, takes wing after her as she flies off, and comes down to her when she walks.
   const mine = flown(h, tame(h, ada, "griffin").e), p = pilot(h, ada);

@@ -25,6 +25,8 @@ const ALIGHT_SPEED = 4;
 /** Sinking, it slows from this many times its height over the ground, and no slower than SINK_LEAST metres a second. */
 const SINK_EASE = 1.5;
 const SINK_LEAST = 1.5;
+/** Alighting, it sets down once it is this near the ground, metres. */
+const SET_DOWN = 0.02;
 /** A stoop meets the ground as a slam only when it comes down steeper than this share of its speed. */
 const SLAM_STEEP = 0.5;
 /** Metres a second squared a take-off begun at a run loses its speed by, down to its clip's own. */
@@ -227,12 +229,13 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     return;
   }
   if (act === ACT_COOL && b.creatureMode === SOAR_SINK) {
-    // Alighting: down the height that is left by its clip's travel, so it meets the ground on the touchdown's tick.
+    // Alighting: down the height that is left by its clip's travel, so it meets the ground on the touchdown's tick, or
+    // on the tick that travel would leave it within SET_DOWN of the ground: it sets down on the ground, not over it.
     const k = s.alight, tr = k.travel, before = at(tr.up, tr.every, t - 1), now = at(tr.up, tr.every, t);
     const h = b.y - groundUnder(hf, b.x, b.z, p.radius), f = forwardAt(tr, t, dt);
     spendFlight(b, p, false);
-    flyThrough(w, b, sy * f, -(t < k.touch && before > 0 ? (h * (before - now)) / before : h) / dt, cy * f, p, dt, swimDepth(p));
-    if (now <= 0 || t >= k.touch || b.y - groundUnder(hf, b.x, b.z, p.radius) <= 0.02) {
+    flyThrough(w, b, sy * f, -(t < k.touch && before > 0 && (h * now) / before > SET_DOWN ? (h * (before - now)) / before : h) / dt, cy * f, p, dt, swimDepth(p));
+    if (now <= 0 || t >= k.touch || b.y - groundUnder(hf, b.x, b.z, p.radius) <= SET_DOWN) {
       if (!flyerSetDown(w, b, p)) {
         if (t >= k.touch) finish(b);
       } else if (b.mode === MODE_WALK) landed(b, s, false);

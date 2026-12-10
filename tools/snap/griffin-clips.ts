@@ -5,7 +5,7 @@
 //   --every 4       a frame every so many ticks (6)
 //   --ticks 8-14    these ticks only, every one
 //   --level 2       the mesh level drawn (1)
-//   --pack FILE     another pack than the griffin's own
+//   --griffin FILE  another pack than the griffin's own
 //   --out DIR       where the pictures go (var/griffin/stage1/strips)
 //
 // A gait is played by the ground it covers, at the speed the species moves at, as the game plays it. The griffin's left
@@ -27,13 +27,17 @@ import { Canvas, GRID, INK, SMOOTH, VIEWS, View, drawCell, value, type Frame, ty
 export const PACK = "assets/source/core/creatures/griffin/griffin.snpk";
 const CLAY: Rgb = [186, 166, 146], LEFT: Rgb = [204, 130, 112], RIGHT: Rgb = [122, 148, 194], RIDER: Rgb = [60, 160, 90], PASSENGER: Rgb = [150, 150, 70];
 
-const pack = parsePack(new Uint8Array(readFileSync(value("pack") ?? PACK)));
+const pack = parsePack(new Uint8Array(readFileSync(value("griffin") ?? PACK)));
 export const rig = buildRigs(pack.header.rigs, pack.clips).get("core:griffin")!;
 const lod = unpackMeshes(pack).find((m) => m.id === "core:griffin")!.lods[Number(value("level") ?? 1)]!;
 const boneColour: Rgb[] = rig.names.map((n) => (/_l$/.test(n) ? LEFT : /_r$/.test(n) ? RIGHT : CLAY));
 
 /** What each clip is, for the words over a film and the index. `at` is the speed a gait is filmed at, metres a second. */
 export interface Told { from: string; says: string; at?: number }
+/** The speed a gait covers its stride at when its clip plays at its own rate, to the centimetre a second. */
+function own(name: string): number {
+  return Math.round(((rig.strides.get(name) ?? 0) * TICK_RATE * 100) / rig.clips.get(name)!.frames) / 100;
+}
 export const TOLD: Record<string, Told> = {
   idle: { from: "Idle.Breathe", says: "Standing, breathing" },
   idle_tilt: { from: "Idle.HeadTilt", says: "Listens and cocks its head" },
@@ -45,9 +49,9 @@ export const TOLD: Record<string, Told> = {
   idle_sway: { from: "Tail.Sway", says: "Stands with its tail swaying" },
   walk: { from: "Ground.Trot", says: "The game's walk: the kit's trot", at: GRIFFIN_WALK },
   run: { from: "Ground.Gallop", says: "The game's run: the kit's gallop", at: GRIFFIN_RUN },
-  amble: { from: "Ground.Walk", says: "The kit's walk, at the pace it was made for", at: 0.98 },
-  stalk: { from: "Ground.Stalk", says: "A low hunting stalk, at the pace it was made for", at: 0.54 },
-  strut: { from: "Ground.Strut", says: "A high-stepping strut, at the pace it was made for", at: 0.89 },
+  amble: { from: "Ground.Walk", says: "The kit's walk, at the pace it was made for", at: own("amble") },
+  stalk: { from: "Ground.Stalk", says: "A low hunting stalk, at the pace it was made for", at: own("stalk") },
+  strut: { from: "Ground.Strut", says: "A high-stepping strut, at the pace it was made for", at: own("strut") },
   attack: { from: "Attack.Beak.Mid", says: "The game's bite: the middle beak strike, sped up" },
   beak_high: { from: "Attack.Beak.High", says: "Beak strike, high" },
   beak_mid: { from: "Attack.Beak.Mid", says: "Beak strike, middle" },
@@ -58,7 +62,7 @@ export const TOLD: Record<string, Told> = {
   take_off: { from: "Air.Takeoff", says: "Take-off, played in place" },
   hover: { from: "Air.Hover", says: "Hovering" },
   fly: { from: "Air.Wingbeat", says: "Level flight" },
-  fly_fast: { from: "Air.Wingbeat", says: "Fast flight: the wingbeat at 1.5 times its rate, the neck low and the legs trailing" },
+  fly_fast: { from: "Air.Wingbeat", says: "Fast flight: the wingbeat at one and a half times its rate, the neck low and the legs trailing" },
   glide: { from: "Air.Glide", says: "Gliding" },
   dive: { from: "Air.Stoop", says: "The stoop" },
   alight: { from: "Air.Land", says: "Flare and alight, played in place" },

@@ -4,7 +4,8 @@ From the kit:
 - `attack` is its middle beak strike, played over the game's bite.
 - `land` is the touchdown of its alighting, with the travel that carries the body over its planted feet.
 - Each idle variant is eased from the idle's first frame and back to it, so it can take a turn of the idle's place.
-- `fly_fast` is its wingbeat at a quicker rate, stretched out low.
+- `fly` is its wingbeat at the rate a griffin of the size built beats at, and `fly_fast` the same at a quicker rate,
+  stretched out low.
 
 Keyed here: flinch, startled, call, turn, the four torpor clips, death, swim, swim_idle and fall.
 
@@ -21,8 +22,15 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
-from rig import BODY, LEG_BONES, LEGS, NECK, RIG, TAIL, fcurves, play, smooth
+from rig import BODY, LEG_BONES, LEGS, NECK, RIG, SCALE, TAIL, fcurves, play, smooth
 
+# A length written here is in metres on a griffin 0.8 of the kit, the size these clips were keyed at. M brings it to
+# the size built, so every clip is the same motion at any size.
+M = SCALE / 0.8
+# Ticks of a wingbeat, and of a fast one. The kit's 40 and 26 were kept for a griffin 0.8 of the kit. A smaller one beats
+# quicker, by the square root of how much smaller, as animals of one build do. rig-spec.ts works out the same two.
+BEAT = round(40 * math.sqrt(M))
+FAST_BEAT = round(26 * math.sqrt(M))
 TAU = 2 * math.pi
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 SIDES = (("l", 1), ("r", -1))
@@ -375,6 +383,12 @@ def landing():
     bpy.data.actions.remove(bpy.data.actions["_alight"])
 
 
+def wingbeat():
+    """The kit's wingbeat over BEAT ticks. The kit's own is kept as `_fly` for `fly_fast` to read."""
+    bpy.data.actions["fly"].name = "_fly"
+    retimed("fly", "_fly", 0, 40, BEAT)
+
+
 def meet_idle(name, ease_in, ease_out):
     """Eases the start of a clip from the idle's first frame, and its end back to it. The kit's idle variants are loops
     that hold the head and tail a little off the idle's own."""
@@ -426,8 +440,8 @@ def wings(pose, weight, sides=("_l", "_r")):
 
 def mantle(amount):
     """Opens the wings up over the back by the kit's own mantling, 0 folded to 1 spread."""
-    # The kit's mantling starts with its hidden leading feathers a metre from where the idle keeps them, so the first
-    # third of the opening eases over to its pose.
+    # The kit's mantling starts with its hidden leading feathers far from where the idle keeps them, so the first third
+    # of the opening eases over to its pose.
     if amount > 0:
         wings(source("idle_mantle", 25 + 22 * min(1.0, amount)), smooth(amount / 0.3))
 
@@ -443,8 +457,8 @@ def tail_knock(f, amount, side=0.0, period=16.0):
 
 
 def crouch(depth, back=0.0):
-    """Lowers the body over its planted feet by `depth` metres, its weight `back` metres toward the haunches. The legs
-    are bent a little first, to tell the IK which way each joint folds."""
+    """Lowers the body over its planted feet by `depth` metres, its weight `back` metres toward the haunches, both as
+    keyed. The legs are bent a little first, to tell the IK which way each joint folds."""
     c = depth / 0.5
     for side, _ in SIDES:
         dip(f"hind_thigh_{side}", -14 * c)
@@ -452,7 +466,7 @@ def crouch(depth, back=0.0):
         dip(f"hind_hock_{side}", -12 * c)
         dip(f"fore_scapula_{side}", 10 * c)
         dip(f"fore_radius_{side}", -16 * c)
-    shift((0, back, -depth))
+    shift((0, back * M, -depth * M))
 
 
 def startled(f):
@@ -502,8 +516,8 @@ def turn_in_place(f):
     # Each foot steps once, the fore foot on the inside of the turn first.
     for foot, up, down in TURN_STEPS:
         lift = pulse(f, up, (up + down) / 2, down)
-        feet.hold(foot, moved(MARKS[foot], (0, 0, 0.16 * lift)))
-    shift((0.03 * math.sin(TAU * t), 0, -0.02 * math.sin(2 * TAU * t) ** 2))
+        feet.hold(foot, moved(MARKS[foot], (0, 0, 0.16 * M * lift)))
+    shift((0.03 * M * math.sin(TAU * t), 0, -0.02 * M * math.sin(2 * TAU * t) ** 2))
     # The tail swings out the other way and comes round late.
     along(TAIL, lambda i: (0, -14 * (0.3 + 0.7 * i / 9) * math.sin(math.pi * min(1.0, max(0.0, t * 1.27 - 0.03 * i))) ** 2, 0))
     wings(source("idle_mantle", 31), 0.22 * lead, ("_r",))
@@ -516,7 +530,7 @@ def swim(f, frames, quiet):
     k = 0.45 if quiet else 1.0
     t = f / frames
     bob = math.sin(2 * TAU * t)
-    shift((0, 0, 0.18 + 0.025 * k * bob))
+    shift((0, 0, (0.18 + 0.025 * k * bob) * M))
     roll("pelvis", 2.2 * k * math.sin(TAU * t))
     dip("pelvis", 1.2 * k * math.sin(2 * TAU * t + 1.0))
     # The neck is drawn up, and gives against the body's roll so the head stays level.
@@ -544,7 +558,7 @@ def swim(f, frames, quiet):
 def fall(f):
     start(FLARE)
     t = f / 40
-    shift((0, 0, FLARE_LIFT + 0.03 * math.sin(TAU * t)))
+    shift((0, 0, FLARE_LIFT + 0.03 * M * math.sin(TAU * t)))
     dip("pelvis", 2.5 * math.sin(TAU * t + 0.6))
     wings(source("hover", (t * 45 * 2) % 45), 0.32)
     for side, sign in SIDES:
@@ -563,6 +577,7 @@ def fall(f):
 
 LIE = {"head": 0.0, "tail": 0.0, "wing": 0.0}
 LIE_FEET = {"fore_palm_l": (-1.0, -0.78, 0.13), "fore_palm_r": (-0.86, -0.42, 0.36), "hind_paw_l": (-1.06, 1.82, 0.13), "hind_paw_r": (-0.96, 1.5, 0.38)}
+LIE_FEET = {foot: tuple(v * M for v in place) for foot, place in LIE_FEET.items()}
 
 
 def lie(a, breath=0.0, jaw=0.0, settled=True):
@@ -575,20 +590,20 @@ def lie(a, breath=0.0, jaw=0.0, settled=True):
     for foot, mark in MARKS.items():
         low = foot.endswith("_l")
         lain = (Vector(LIE_FEET[foot]), turned @ mark[1])
-        feet.hold(foot, between(mark, lain, over, 0.0 if low else 0.25))
+        feet.hold(foot, between(mark, lain, over, 0.0 if low else 0.25 * M))
     for side, _ in SIDES:
         dip(f"hind_thigh_{side}", -30 * rear)
         dip(f"hind_tibia_{side}", 42 * rear)
         dip(f"hind_hock_{side}", -26 * rear)
         dip(f"fore_scapula_{side}", 22 * front)
         dip(f"fore_radius_{side}", -34 * front)
-    shift((0.1 * over, 0, -1.0 * (0.5 * front + 0.5 * rear) * (1 - over) - 1.27 * over))
+    shift((0.1 * M * over, 0, (-1.0 * (0.5 * front + 0.5 * rear) * (1 - over) - 1.27 * over) * M))
     dip("pelvis", 7 * (front - rear))
     roll("pelvis", 90 * over)
     dip("chest", breath)
     dip("loin", breath * 0.5)
     for side, sign in SIDES:
-        shift((sign * 0.012 * breath, 0, 0), f"ribs_{side}")
+        shift((sign * 0.012 * M * breath, 0, 0), f"ribs_{side}")
     # The neck and tail come out of their standing curves and lie along the ground.
     out = smooth((a - 0.25) / 0.6)
     borrow(("withers", "neck_", "skull"), source("fly", 0), 0.85 * out)
@@ -612,9 +627,9 @@ def lying():
     lie(1.0, settled=False)
     update()
     shift((0, 0, STOOD - lowest("trunk", "hind_l", "fore_l")))
-    LIE["wing"] = settle(lambda v: roll("wing_1_spar_l", v), lambda: lowest("tip_l"), -140, -40, STOOD + 0.03)
-    LIE["head"] = settle(lambda v: dip("neck_1", v), lambda: lowest("head"), -20, 70, STOOD + 0.01)
-    LIE["tail"] = settle(lambda v: dip("tail_1", -v), lambda: lowest("tail"), -30, 60, STOOD + 0.01)
+    LIE["wing"] = settle(lambda v: roll("wing_1_spar_l", v), lambda: lowest("tip_l"), -140, -40, STOOD + 0.03 * M)
+    LIE["head"] = settle(lambda v: dip("neck_1", v), lambda: lowest("head"), -20, 70, STOOD + 0.01 * M)
+    LIE["tail"] = settle(lambda v: dip("tail_1", -v), lambda: lowest("tail"), -30, 60, STOOD + 0.01 * M)
     print(f"griffin: lying, the lower wing turns {LIE['wing']:.1f} degrees to the ground, the neck {LIE['head']:.1f}, the tail {LIE['tail']:.1f}")
 
 
@@ -701,8 +716,8 @@ def torpor_eat(f):
 
 
 def fly_fast(f):
-    # The kit's wingbeat, a turn of it in 26 ticks, with the neck stretched out low and the legs and tail drawn in line.
-    start(source("fly", f * 40 / 26))
+    # The kit's wingbeat, a turn in FAST_BEAT ticks, the neck stretched out low and the legs and tail drawn in line.
+    start(source("_fly", f * 40 / FAST_BEAT))
     head(7, 0)
     dip("chest", 2)
     for side, _ in SIDES:
@@ -729,6 +744,7 @@ FLARE_LIFT = STOOD - lowest()
 
 retimed("attack", "beak_mid", 0, 55, 23)
 landing()
+wingbeat()
 for name in ("idle_tilt", "idle_scent", "idle_sentry", "idle_mantle", "idle_sway"):
     meet_idle(name, 16, 18)
 
@@ -741,7 +757,8 @@ make("turn", 36, turn_in_place)
 make("swim", 40, lambda f: swim(f, 40, False), loop=True)
 make("swim_idle", 84, lambda f: swim(f, 84, True), loop=True)
 make("fall", 40, fall, loop=True)
-make("fly_fast", 26, fly_fast, loop=True)
+make("fly_fast", FAST_BEAT, fly_fast, loop=True)
+bpy.data.actions.remove(bpy.data.actions["_fly"])
 make("flinch", 17, flinch)
 make("torpor_eat", 44, torpor_eat)
 for name, frames, pose in (("torpor_in", 62, torpor_in), ("torpor_idle", 96, torpor_idle), ("torpor_out", 82, torpor_out), ("death", 58, death)):

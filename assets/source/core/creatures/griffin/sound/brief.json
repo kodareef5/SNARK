@@ -1,8 +1,8 @@
 {
   "asset": "core/creatures/griffin",
-  "about": "The griffin (planning/workstreams/griffin.md): a great eagle-lion, 4 m at the head with an 8 m wingspan, ridden bareback, that walks, gallops, flies, strikes with beak and talons and stoops. The head of an eagle on the chest of a lion, at the Rex's scale: a piercing scream with weight under it, a big cat's chest rumble, feathers the size of oars.",
+  "about": "The griffin (planning/workstreams/griffin.md): a great eagle-lion, 2.8 m at the head with a 5.7 m wingspan, ridden bareback, that walks, gallops, flies, strikes with beak and talons and stoops. The head of an eagle on the chest of a lion, at the Rex's scale: a piercing scream with weight under it, a big cat's chest rumble, feathers the size of oars.",
   "bits": 16,
-  "notes": "Made 2026-12-09 on the Mac (MLX) in two rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). Every pick is by hand. Of 86 takes, 75 are layered (layers.json, summed by tools/sound/layer.ts) and 11 are a model's own: six steps, three gulps, the stoop's wind and the sleeper's breath. Voice: MOSS's eagle screams sit at 1.2 to 2 kHz whatever size the prompt gives the bird, and ran 2 to 3 s each where half a second or a second was asked (a dying scream 7 s, growls 5 to 7 s, grunts 1.5 s, huffs 2 s). Each cry is a span of one, slowed by a part's rate of 0.5 to 0.9 until its line is near 950 Hz: between the Pteranodon's calls (lines at 0.9 to 2 kHz, centroid 2 kHz, no chest) and the Rex's (100 Hz, centroid 150 to 600 Hz). A long scream's start and end are joined across 0.12 s (the call). One line of a scream may hold nearly all of it: v1-46800 (one long scream that falls in pitch) is 98% its fundamental, a whistle, and is not used; v1-46900 gave two clear screams (80%) and three hoarse ones on 2 kHz (50 to 57%), v1-46600 shrieks from 28 to 93%, v1-46700 squawks that are all noise (30%). The call is two of the hoarse screams and one clear one, each over the growl (v1-46100: 60 to 90% of it at 80 to 300 Hz on a 100 Hz pitch, a rasp only in its first second) and the breath of v1-46010, a lion's roar that came with no chest at all (300 to 1500 Hz). The growl is the same pair the other way up. The death is four parts falling: a shriek at 1.2 kHz, a hoarse scream's wavering tail an octave lower, a groan, and the rattle of v1-46810 (thin, at 3 to 5 kHz, 30 dB down; slowed to half). The chirr: v1-46300 (a soft low chattering trill) gave two chirps in 30 s, v2-46320 (a raven's rolling croak) a steady three-band drone, v2-46330 (chitters softly, a quick low rattle of clucks) syllables that waver between 1 and 3 kHz, which are used over the purr. The purr (v1-46200) is 90% under 300 Hz, so the sentry has a sleeper's voiced breath over it. The game calls `chase` every second or three while a creature runs, ridden or wild, so the griffin's chase is two grunts, a pair of huffs and a bark, and its hunting screams are `hunt`, which waits to be fired on the wing. Two of those and two of the strike's barks have a squawk's noise under them: the clearest were 66 and 81% one line. Foley: Stable Audio's rustles, whumps and soft winds carry sub-bass the sheets do not show (a feather rustle 71 to 90% under 80 Hz, the first glide prompt 98%, a padded paw 71 to 91% on both prompts): a part's highpass takes it off. A rustle sits at 5 to 7 kHz; at a rate of 0.5 it sits at 3 kHz, for feathers the size of oars. The wingbeat is a whoosh (v1-48000) cut so its whump comes 0.4 s in, where the down-stroke is fastest after the top of the stroke the game fires on, with a slowed rustle over it; v1-48020 gave thumps under 300 Hz cut at the file's start and v1-48040 a flutter of five flaps. The take-off, the landing and the mantle follow their clips (three footfalls, the wings thrown open, one down-stroke at 1.45 s; the hind feet, then the fore feet 0.33 s on; a rustle as the wings open and one as they fold). Steps: the taloned foot on earth (v1-48220) is kept whole for soft ground; on stone the click and scrape of v2-48280 (16 of 16 start 5 ms into the file) is laid over a paw's thud. The glide is synthesised air (low-passed noise, steady within 0.4 dB) under the airy hiss of one take of v2-48620 (seed 48622): the model's soft winds were all under 80 Hz (v1-48600), a hiss that swells and dies (v2-48620) or a whistle (v2-48640, 68 to 83% one line). The stoop's wind is one take of v1-48700 (seed 48701), steady within 2 dB over the loop. Levels are no higher than each sound's takes all reach with their peaks at -1 dB, so its takes play alike; a beak's clack reaches -20 dB and sets the attack's. Ranges and levels are guesses. Not used: MOSS's gulps (v1-49010, a second each), its beak snaps but for two clicks (v1-46510, bright pairs), the padded paw alone, the three-wingbeat take-off as made (v1-48500 gave two or three beats that do not quicken: its beats are parts of other takes).",
+  "notes": "Made 2026-12-09 on the Mac (MLX) in two rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). Every pick is by hand. Of 86 takes, 75 are layered (layers.json, summed by tools/sound/layer.ts) and 11 are a model's own: six steps, three gulps, the stoop's wind and the sleeper's breath. Voice: MOSS's eagle screams sit at 1.2 to 2 kHz whatever size the prompt gives the bird, and ran 2 to 3 s each where half a second or a second was asked (a dying scream 7 s, growls 5 to 7 s, grunts 1.5 s, huffs 2 s). Each cry is a span of one, slowed by a part's rate of 0.5 to 0.9 until its line is near 950 Hz: between the Pteranodon's calls (lines at 0.9 to 2 kHz, centroid 2 kHz, no chest) and the Rex's (100 Hz, centroid 150 to 600 Hz). A long scream's start and end are joined across 0.12 s (the call). One line of a scream may hold nearly all of it: v1-46800 (one long scream that falls in pitch) is 98% its fundamental, a whistle, and is not used; v1-46900 gave two clear screams (80%) and three hoarse ones on 2 kHz (50 to 57%), v1-46600 shrieks from 28 to 93%, v1-46700 squawks that are all noise (30%). The call is two of the hoarse screams and one clear one, each over the growl (v1-46100: 60 to 90% of it at 80 to 300 Hz on a 100 Hz pitch, a rasp only in its first second) and the breath of v1-46010, a lion's roar that came with no chest at all (300 to 1500 Hz). The growl is the same pair the other way up. The death is four parts falling: a shriek at 1.2 kHz, a hoarse scream's wavering tail an octave lower, a groan, and the rattle of v1-46810 (thin, at 3 to 5 kHz, 30 dB down; slowed to half). The chirr: v1-46300 (a soft low chattering trill) gave two chirps in 30 s, v2-46320 (a raven's rolling croak) a steady three-band drone, v2-46330 (chitters softly, a quick low rattle of clucks) syllables that waver between 1 and 3 kHz, which are used over the purr. The purr (v1-46200) is 90% under 300 Hz, so the sentry has a sleeper's voiced breath over it. The game calls `chase` every second or three while a creature runs, ridden or wild, so the griffin's chase is two grunts, a pair of huffs and a bark, and its hunting screams are `hunt`, which waits to be fired on the wing. Two of those and two of the strike's barks have a squawk's noise under them: the clearest were 66 and 81% one line. Foley: Stable Audio's rustles, whumps and soft winds carry sub-bass the sheets do not show (a feather rustle 71 to 90% under 80 Hz, the first glide prompt 98%, a padded paw 71 to 91% on both prompts): a part's highpass takes it off. A rustle sits at 5 to 7 kHz; at a rate of 0.5 it sits at 3 kHz, for feathers the size of oars. The wingbeat is a whoosh (v1-48000) cut so its whump comes 0.4 s in, where the down-stroke is fastest after the top of the stroke the game fires on, with a slowed rustle over it; v1-48020 gave thumps under 300 Hz cut at the file's start and v1-48040 a flutter of five flaps. The take-off, the landing and the mantle follow their clips (three footfalls, the wings thrown open, one down-stroke at 1.45 s; the hind feet, then the fore feet 0.33 s on; a rustle as the wings open and one as they fold). Steps: the taloned foot on earth (v1-48220) is kept whole for soft ground; on stone the click and scrape of v2-48280 (16 of 16 start 5 ms into the file) is laid over a paw's thud. The glide is synthesised air (low-passed noise, steady within 0.4 dB) under the airy hiss of one take of v2-48620 (seed 48622): the model's soft winds were all under 80 Hz (v1-48600), a hiss that swells and dies (v2-48620) or a whistle (v2-48640, 68 to 83% one line). The stoop's wind is one take of v1-48700 (seed 48701), steady within 2 dB over the loop. Levels are no higher than each sound's takes all reach with their peaks at -1 dB, so its takes play alike; a beak's clack reaches -20 dB and sets the attack's. Ranges and levels are guesses. The takes were made for a griffin 4 m at the head. When it was made 0.56 of its kit, a horse's height at the back, its footfalls, landings and fall were set 2 dB lower and heard 20 m less far, and its wingbeat and alighting 1 dB lower, here and on the sheet; no take was made again, so none is higher in pitch. A step is 53 to 83% under 100 Hz: a lighter one wants new takes. Not used: MOSS's gulps (v1-49010, a second each), its beak snaps but for two clicks (v1-46510, bright pairs), the padded paw alone, the three-wingbeat take-off as made (v1-48500 gave two or three beats that do not quicken: its beats are parts of other takes).",
   "slots": {
     "call": {
       "kind": "voice",
@@ -422,8 +422,8 @@
     },
     "step": {
       "kind": "step",
-      "range": 70,
-      "level": -22,
+      "range": 50,
+      "level": -24,
       "vary": 0.8,
       "want": "a heavy foot on soft ground: a thud with a scratch of talons",
       "keep": 6,
@@ -462,8 +462,8 @@
     },
     "step/stone": {
       "kind": "step",
-      "range": 70,
-      "level": -22,
+      "range": 50,
+      "level": -24,
       "vary": 0.8,
       "want": "the same foot on stone and paving: the talons' click and scrape over a paw's thud",
       "keep": 4,
@@ -492,8 +492,8 @@
     },
     "land": {
       "kind": "impact",
-      "range": 100,
-      "level": -21,
+      "range": 80,
+      "level": -23,
       "vary": 0.5,
       "want": "the plant, as its clip goes: the hind feet at once, the wings folding, the fore feet a third of a second on",
       "keep": 3,
@@ -522,8 +522,8 @@
     },
     "thump": {
       "kind": "impact",
-      "range": 90,
-      "level": -24,
+      "range": 70,
+      "level": -26,
       "vary": 0.5,
       "want": "its body going down: two heavy falls and a rustle",
       "keep": 2,
@@ -543,7 +543,7 @@
     "flap": {
       "kind": "impact",
       "range": 90,
-      "level": -22,
+      "level": -23,
       "vary": 0.8,
       "want": "one down-stroke of an 8 m wing: a whoosh whose whump comes 0.4 s in, with feather noise",
       "keep": 5,
@@ -603,7 +603,7 @@
     "alight": {
       "kind": "impact",
       "range": 90,
-      "level": -22,
+      "level": -23,
       "vary": 0.4,
       "want": "the flare before it plants: one slow braking stroke (waits: alight)",
       "keep": 2,
@@ -751,8 +751,8 @@
     },
     "pounce/land": {
       "kind": "impact",
-      "range": 100,
-      "level": -21,
+      "range": 80,
+      "level": -23,
       "vary": 0.5,
       "want": "both fore feet striking: a scrape of talons over a heavy thud (waits: pounce/land)",
       "keep": 2,

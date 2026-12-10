@@ -1,8 +1,23 @@
 """Names and small helpers the griffin's scripts share. Importing it does nothing to the scene."""
 
+import json
+import os
+import subprocess
+
 import bpy
 
 RIG, BODY, MATERIAL = "griffin", "griffin_body", "griffin"
+
+
+def size():
+    """The griffin's share of its kit's size: GRIFFIN_SIZE in content/creatures/griffin.ts, the one place it is written."""
+    content = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../../content/creatures/griffin.ts"))
+    query = f"import {{ GRIFFIN_SIZE }} from {json.dumps(content)}; console.log(GRIFFIN_SIZE)"
+    return float(subprocess.check_output(["bun", "-e", query], text=True))
+
+
+# The kit's back is 2.75 m up. Every script works at this share of the kit's size (ref/DESIGN.md).
+SCALE = size()
 # Each leg: the bone it stands on, and the three above it that reach.
 LEGS = {
     "fore_palm_l": ("fore_scapula_l", "fore_radius_l", "fore_pastern_l"),

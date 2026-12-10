@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "676d168af74a35d9",
+    "id": "76e740837e22026e",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -22,7 +22,7 @@
       {"name": "core-creatures-giga", "file": "core-creatures-giga.22ec25ccc5dc.tar.zst", "bytes": 3582566, "sha256": "22ec25ccc5dc334463e77b6c9b6bca43becc87fc58b78df857df7608d232719d"},
       {"name": "core-creatures-grazer", "file": "core-creatures-grazer.238da371acea.tar.zst", "bytes": 5796427, "sha256": "238da371aceac427c7af705498a67904d63a1da2979b71d7262e335a0927981d"},
       {"name": "core-creatures-great_white_shark", "file": "core-creatures-great_white_shark.cdb2b4e09f90.tar.zst", "bytes": 17357240, "sha256": "cdb2b4e09f90687d44f6eb6363aec5e0852b3735bcadb8bb6aa66c6c199b36b0"},
-      {"name": "core-creatures-griffin", "file": "core-creatures-griffin.bf7850100ed1.tar.zst", "bytes": 56505027, "sha256": "bf7850100ed112a449f9748017d62711e5331e316579bfa8a6de5fd76ffb3fa3"},
+      {"name": "core-creatures-griffin", "file": "core-creatures-griffin.23fd66d66297.tar.zst", "bytes": 56490624, "sha256": "23fd66d662970ded578a86626f2aade6e0e24a1b9295438a880c4dd87d3f5d8a"},
       {"name": "core-creatures-ichthy", "file": "core-creatures-ichthy.7af438bd3ac3.tar.zst", "bytes": 2037722, "sha256": "7af438bd3ac34744c14134b747ba495fc91f02a59f046d3a84f34c21836dd498"},
       {"name": "core-creatures-kapro", "file": "core-creatures-kapro.3ab563d96e02.tar.zst", "bytes": 2503883, "sha256": "3ab563d96e022a0bd4cba0394f8314902b798a8dce39648cc28655b006302c0e"},
       {"name": "core-creatures-mammoth", "file": "core-creatures-mammoth.83b6a7536758.tar.zst", "bytes": 7247364, "sha256": "83b6a75367581cc19616874100ad65b1bac8fcab8ab5e3c027a7576ba94d3e5c"},

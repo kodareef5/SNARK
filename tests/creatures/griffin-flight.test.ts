@@ -7,6 +7,8 @@ import { expect } from "bun:test";
 import "../../client/core/hud/soar.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { SOAR_CODE } from "../../client/core/soar-load.ts";
+import { MOUNT_VIEW } from "../../client/core/view/place.ts";
+import { SOAR_VIEW } from "../../client/core/view/soar-view.ts";
 import { GRIFFIN_FLY, GRIFFIN_FLY_SPRINT } from "../../content/creatures/griffin.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_SPRINT, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
@@ -54,6 +56,16 @@ test("it flies on ARK's numbers, with no barrel roll", () => {
 });
 
 
+test("in the air the rider's view stands further back, and reaches ahead by its mount's height", () => {
+  // A mount got onto in the air has its flying view at once. The look is straight down.
+  const view = { up: 0, boom: 4, forward: 0, turn: 0, down: 0, wield: 0 };
+  const frame = { session: { own: { mode: MODE_FLYER, act: ACT_NONE }, bodyKind: kind, driving: 1 }, reg, dt: 16, lookPitch: -Math.PI / 2 };
+  MOUNT_VIEW.fly!(null as never, frame as never, view);
+  expect(view.boom).toBeCloseTo(4 * SOAR_VIEW.back, 5);
+  expect(view.forward).toBeCloseTo(SOAR_VIEW.ahead * reg.bodyHeight[kind]!, 5);
+});
+
+
 test("ridden, it takes off, flies, glides, banks, hovers and lands uncorrected", () => {
   const { h, ada, e, ents, p, up, speed, acts, ways, run, ears } = world();
   const from = pos(h, e), settled = ada.stats.corrections, quick = ents.speedQ[e]! / 1000;
@@ -70,8 +82,9 @@ test("ridden, it takes off, flies, glides, banks, hovers and lands uncorrected",
   expect([acts.has(ACT_EQUIP), left > soar.takeOff.lifts - 3 && left < soar.takeOff.lifts + 8, ents.mode[e], ents.act[e], line]).toEqual([true, true, MODE_FLYER, ACT_NONE, "Taking off"]);
   // Its take-off is heard once, from its first tick, by its rider and by any who see it.
   expect([ears.rider.count("take_off"), ears.wild.heard]).toEqual([1, [["take_off", 0]]]);
-  // It has gone where the clip's root went: 6.74 m forward and 1.76 m up.
-  expect([Math.abs(pos(h, e).z - from.z - 6.74) < 0.4, Math.abs(up() - 1.76) < 0.1]).toEqual([true, true]);
+  // It has gone where the clip's root went, forward and up.
+  const went = soar.takeOff.travel;
+  expect([Math.abs(pos(h, e).z - from.z - went.forward.at(-1)!) < 0.4, Math.abs(up() - went.up.at(-1)!) < 0.1]).toEqual([true, true]);
   // Forward along the look it flies at 750 units a second times its speed stat, and sprinting at 1,500.
   p.moveZ = 1;
   p.pitch = 0.3;
@@ -113,7 +126,8 @@ test("ridden, it takes off, flies, glides, banks, hovers and lands uncorrected",
     if (ents.act[e] === ACT_COOL && ents.mode[e] === MODE_FLYER && began < 0) began = up();
     if (ents.mode[e] === MODE_WALK && touched < 0) touched = ents.actTicks[e]!;
   });
-  expect([ways.has(SOAR_SINK), began > 1 && began <= soar.alight.travel.up[0]!, touched, ents.mode[e], ents.act[e], up() < 0.01]).toEqual([true, true, soar.alight.touch, MODE_WALK, ACT_NONE, true]);
+  const above = soar.alight.travel.up[0]!;
+  expect([ways.has(SOAR_SINK), began > 0.8 * above && began <= above, touched, ents.mode[e], ents.act[e], up() < 0.01]).toEqual([true, true, soar.alight.touch, MODE_WALK, ACT_NONE, true]);
   expect([agrees(h, ada, e), ada.stats.corrections - settled]).toEqual([true, 0]);
   // The flare before it alights is heard once, as its clip begins. A tame, it cried no hunter's cry.
   expect([ears.rider.count("alight"), ears.wild.heard.at(-1), ears.rider.count("hunt")]).toEqual([1, ["alight", 0], 0]);
