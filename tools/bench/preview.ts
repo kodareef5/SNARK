@@ -36,8 +36,10 @@ export function previewRows(section: Section, record: Row): void {
     const world: CollisionWorld = { hf, structs };
     // The builder stands outside the south wall, at its middle, with walls in hand.
     const own = { x: 190 + side * 1.5, y: 0, z: 186 };
-    const inventory = { hotbar: 0, cap: 10, version: 1, count: new Uint16Array(10).fill(100), item: new Uint16Array(10).fill(item("wall")), total: () => 100 };
-    const session = { buildPreview: { ...makeBuildPreview(), smallCap: 40, radius: 2.25 }, previewMapped: () => 0, buildLimitsVersion: 0, command: () => 0, inventory, held: 0, handChanging: false, tribe: { team: TEAM }, own, ownKind: reg.index.get("core:survivor")!, ownHandle: 1, world } as unknown as ClientSession;
+    const inventory = { hotbar: 0, cap: 10, version: 1, count: new Uint16Array(10).fill(100), item: new Uint16Array(10).fill(item("wall")), flags: new Uint8Array(10), total: () => 100 };
+    // The build strip counts what the hands could make from the progress: a survivor who has learned nothing and makes nothing.
+    const progress = { level: 1, engrams: [], jobs: [], version: 0 };
+    const session = { progress, serverTick: 0, buildPreview: { ...makeBuildPreview(), smallCap: 40, radius: 2.25 }, previewMapped: () => 0, buildLimitsVersion: 0, command: () => 0, inventory, held: 0, handChanging: false, tribe: { team: TEAM }, own, ownKind: reg.index.get("core:survivor")!, ownHandle: 1, world } as unknown as ClientSession;
     const b = new Builder();
     const dir = [0, 0, 0];
     let frame = 0;
