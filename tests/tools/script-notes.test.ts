@@ -73,7 +73,7 @@ test("the page is sent without its comments, and is the page", () => {
   expect(sent).not.toContain("<!--");
   expect(/<style>[\s\S]*\/\*[\s\S]*<\/style>/.test(sent)).toBe(false);
   expect(/^\s*\/\//m.test(sent)).toBe(false);
-  for (const kept of ['<link rel="modulepreload" href="main.js">', 'for (const href of ["map.json","assets/manifest.json"])', "@font-face", ":is(#ui,.hud-page-content) > button:focus-visible", '<script type="module" src="main.js"></script>']) expect(sent).toContain(kept);
+  for (const kept of ['<link rel="modulepreload" href="main.js">', 'for (const href of ["map.json","assets/manifest.json"])', "@font-face", ":is(#ui,.hud-page-content,.hud-shelf-content) > button:focus-visible", '<script type="module" src="main.js"></script>']) expect(sent).toContain(kept);
   expect(pageNoteBytes(page)).toBeGreaterThan(300);
   expect(pageNoteBytes(sent)).toBe(0);
 });

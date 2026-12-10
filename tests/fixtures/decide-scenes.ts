@@ -151,10 +151,13 @@ export function woodWander(seed = 1, count = 12): Scene {
 
 /** Wanderers of two kinds loose in a thick wood as `woodWander`, each a survivor's tame told to wander. */
 export function ownedWander(seed = 1, count = 12): Scene {
-  const s = woodWander(seed, count), ents = s.w.world.ents, mind = s.w.host.creatures.mind;
+  const s = woodWander(seed, count), ents = s.w.world.ents, host = s.w.host, mind = host.creatures.mind;
   for (const e of s.movers) {
-    ents.team[e] = 1;
-    s.w.host.creatures.claimed(e);
+    // The record is the tame: the body's team and the speed its taming bonus gives come from it.
+    const rec = host.records.byPid.get(ents.pid[e]!)!;
+    rec.team = 1;
+    host.refreshBody(rec);
+    host.creatures.claimed(e);
     mind.wander(e);
   }
   return s;

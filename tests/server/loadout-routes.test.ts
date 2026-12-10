@@ -222,6 +222,8 @@ test("apply reaches only the survivor picked, never one whose name is like it", 
   away.close();
   h.run(300);
   expect(h.host.online(Ada.pid)).toBe(false);
+  // No new survivor may take a name like one here. The two are made as before that rule: an older save holds such pairs.
+  h.host.game.sessions.nameTaken = null;
   h.join("ada");
   h.run(500);
   const ada = h.host.survivorRecord("ada")!;
