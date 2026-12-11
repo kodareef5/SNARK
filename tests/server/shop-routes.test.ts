@@ -1,5 +1,5 @@
 // The shop's admin page's requests against a running world (server/admin/shop-routes.ts): the catalogue is read and saved
-// with its revision, balances are changed and read with the ledger, and an ArkShop config is checked and then applied.
+// with its revision, and balances are changed and read with the ledger.
 
 import { afterAll, expect, test } from "bun:test";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -11,10 +11,9 @@ import { AdminPages } from "../../server/admin/routes.ts";
 import { ShopRoutes } from "../../server/admin/shop-routes.ts";
 import { gaugesOf } from "../../server/admin/stats.ts";
 import { Guesses } from "../../server/guesses.ts";
-import { arkName, arkWords } from "../../server/shop/import.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import type { LoadoutFault } from "../../shared/loadout/book.ts";
-import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog, ShopImportAnswer } from "../../shared/shop/page.ts";
+import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog } from "../../shared/shop/page.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-shop-routes-"));
@@ -33,41 +32,6 @@ function world() {
   const acts = (): string[] => h.host.acts.recent(0, 100).map((a) => a.what);
   return { h, get, post, acts };
 }
-
-/** A small ArkShop config.json, with what has a match here and what has none. */
-const ARKSHOP = `{
-  // ArkShop allows comments and a trailing comma.
-  "General": { "TimedPointsReward": { "Enabled": true, "Interval": 5, "StackRewards": false, "Groups": { "Default": { "Amount": 5 }, "Premiums": { "Amount": 15 } } } },
-  "Kits": {
-    "Starter Kit": {
-      "DefaultAmount": 2, "Price": 90, "Description": "Tools to begin", "OnlyFromSpawn": true, "MinLevel": 1, "MaxLevel": 20, "Permissions": "Default,Premiums",
-      "Items": [
-        { "Amount": 1, "Quality": 0, "ForceBlueprint": false, "Blueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Weapons/PrimalItem_WeaponPike.PrimalItem_WeaponPike'" },
-        { "Amount": 1, "Quality": 0, "ForceBlueprint": false, "Blueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Weapons/PrimalItem_WeaponLaserSword.PrimalItem_WeaponLaserSword'" }
-      ],
-      "Dinos": [ { "Level": 10, "Blueprint": "Blueprint'/Game/PrimalEarth/Dinos/Para/Para_Character_BP.Para_Character_BP'", "SaddleBlueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Items/Armor/Saddles/PrimalItemArmor_ParaSaddle.PrimalItemArmor_ParaSaddle'" } ],
-      "Commands": [ { "Command": "addxp {steamid} 10", "ExecuteAsAdmin": true } ]
-    }
-  },
-  "ShopItems": {
-    "ingots100": { "Type": "item", "Description": "100 metal ingots", "Price": 15, "Items": [ { "Amount": 100, "Quality": 0, "ForceBlueprint": false, "Blueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_MetalIngot.PrimalItemResource_MetalIngot'" } ] },
-    "raptor": { "Type": "dino", "Description": "A raptor", "Level": 30, "Price": 50, "Neutered": true, "Blueprint": "Blueprint'/Game/PrimalEarth/Dinos/Raptor/Raptor_Character_BP.Raptor_Character_BP'" },
-    "carno": { "Type": "dino", "Description": "A carno", "Level": 15, "Price": 50, "Blueprint": "Blueprint'/Game/PrimalEarth/Dinos/Carno/Carno_Character_BP.Carno_Character_BP'" },
-    "exp1000": { "Type": "experience", "Description": "1000 experience", "Price": 55, "GiveToDino": false, "Amount": 1000.0 },
-    "crate25": { "Type": "beacon", "Description": "A blue crate", "Price": 100, "ClassName": "SupplyCrate_Level25_Double_C", "Permissions": "Admins,Premiums" },
-    "fly": { "Type": "command", "Description": "Fly", "Price": 5000, "Items": [ { "Command": "fly", "ExecuteAsAdmin": true } ] },
-  },
-  "SellItems": {
-    "stone": { "Type": "item", "Description": "100x stone", "Price": 10, "Amount": 100, "Blueprint": "Blueprint'/Game/Mods/Stack50/Resources/PrimalItemResource_Stone_Child.PrimalItemResource_Stone_Child'" }
-  }
-}`;
-
-test("ARK's blueprint paths are read as the words of their class name", () => {
-  expect(arkName("Blueprint'/Game/PrimalEarth/CoreBlueprints/Weapons/PrimalItem_WeaponPike.PrimalItem_WeaponPike'")).toBe("PrimalItem_WeaponPike");
-  expect(arkName("/Game/Mods/X/PrimalItemResource_Stone_Child.PrimalItemResource_Stone_Child_C")).toBe("PrimalItemResource_Stone_Child");
-  expect([arkWords("PrimalItem_WeaponPike", false), arkWords("PrimalItemResource_Stone_Child", false), arkWords("PrimalItemConsumable_CookedMeat", false), arkWords("Para_Character_BP", true)])
-    .toEqual([["pike"], ["stone"], ["cooked", "meat"], ["para"]]);
-});
 
 test("the page reads the catalogue in force, and a catalogue with engrams", async () => {
   const { h, get } = world();
@@ -120,34 +84,6 @@ test("balances are added to, set, found and kept in the ledger and the admin log
   h.host.shutdown();
 });
 
-test("an ArkShop config is checked, shown, then applied as the next revision", async () => {
-  const { h, post, acts } = world();
-  const checked = await post<ShopImportAnswer>("import", { do: "plan", text: ARKSHOP });
-  const a = checked.answer;
-  expect([checked.status, a.counts, a.faults, h.host.shop.book().revision]).toEqual([200, { kits: 1, offers: 5, sell: 1 }, [], 0]);
-  expect(a.settings).toEqual([{ name: "ShopRewardMinutes", value: "5" }, { name: "ShopRewardGroups", value: "Default=5, Premiums=15" }, { name: "ShopRewardStack", value: "False" }]);
-  const said = a.notes.join("\n");
-  for (const words of ["kit Starter Kit is called starter-kit here.", "the game has no item for PrimalItem_WeaponLaserSword", "Para_Character_BP is read as core:parasaur.", "the game has no creature for Carno_Character_BP", "There is no group Premiums here yet", "SupplyCrate_Level25_Double_C is a blue drop", "{steamid} and {playerid} are written {id}", "Neutered has no match here"]) expect(said).toContain(words);
-  // Nothing is changed by a check, and an apply without one is refused.
-  expect([(await post("import", { do: "apply", text: ARKSHOP })).status, h.host.shop.book().revision]).toEqual([400, 0]);
-  const applied = await post<ShopImportAnswer>("import", { do: "apply", text: ARKSHOP, digest: a.digest });
-  const book = h.host.shop.book();
-  expect([applied.status, applied.answer.revision, book.revision, book.name]).toEqual([200, 1, 1, "Survivor Shop"]);
-  const kit = book.kits[0]!;
-  expect([kit.id, kit.label, kit.uses, kit.price, kit.onlyAtSpawn, kit.minLevel, kit.maxLevel, kit.groups, kit.entries, kit.commands]).toEqual([
-    "starter-kit", "Tools to begin", 2, 90, true, 0, 20, ["Default", "Premiums"],
-    [{ item: "core:pike", count: 1, place: "bag" }, { tame: "core:parasaur", level: 10, saddled: true, place: "bag" }], ["addxp {id} 10"],
-  ]);
-  expect(book.offers.map((o) => [o.id, o.kind, o.category])).toEqual([["ingots100", "items", "Items"], ["raptor", "items", "Creatures"], ["exp1000", "xp", "Experience"], ["crate25", "command", "Drops"], ["fly", "command", "Commands"]]);
-  expect([book.offers[0]!.entries, book.offers[3]!.commands, book.sell]).toEqual([[{ item: "core:ingot", count: 100, place: "bag" }], ["supply call here blue shelter"], [{ id: "stone", item: "core:stone", count: 100, price: 10 }]]);
-  expect(acts()).toContain("shop catalogue imported from ArkShop, 1 kits, 5 offers, 1 buy-backs: revision 1");
-  // The plan shown was made over revision 0: once the catalogue moved, the same digest is refused with the plan as it is now.
-  const again = await post<ShopImportAnswer>("import", { do: "apply", text: ARKSHOP, digest: a.digest });
-  expect([again.status, again.answer.digest !== a.digest, h.host.shop.book().revision]).toEqual([409, true, 1]);
-  expect([(await post("import", { do: "plan", text: "{ not json" })).status, (await post("import", { do: "plan", text: "{}" })).status]).toEqual([400, 400]);
-  h.host.shutdown();
-});
-
 test("the admin pages serve the shop page and its routes past their gate", async () => {
   const h = new Harness({}, 1, 30, { log: () => {} });
   copyFileSync(join(import.meta.dir, "../../client/admin/shop.html"), join(dir, "shop.html"));
@@ -158,6 +94,6 @@ test("the admin pages serve the shop page and its routes past their gate", async
     return (await pages.answer(req, "1.2.3.4", gate, new URL(req.url).pathname))!;
   };
   const page = await ask("/admin/shop.html");
-  expect([(await ask("/admin/shop/book.json", "wrong")).status, (await ask("/admin/shop/book.json")).status, page.status, (await page.text()).includes("Import from ArkShop")]).toEqual([401, 200, 200, true]);
+  expect([(await ask("/admin/shop/book.json", "wrong")).status, (await ask("/admin/shop/book.json")).status, page.status, (await page.text()).includes("<h1>Shop</h1>")]).toEqual([401, 200, 200, true]);
   h.host.shutdown();
 });

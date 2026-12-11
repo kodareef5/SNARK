@@ -8,7 +8,7 @@
   </head>
   <body>
     <main class="tool-page loadouts-page shop-page">
-      <header class="tool-intro"><h1>Shop</h1><p>Kits, offers and buy-backs for points, each survivor's balance and the ledger, and an import of an ArkShop config.</p></header>
+      <header class="tool-intro"><h1>Shop</h1><p>Kits, offers and buy-backs for points, each survivor's balance and the ledger.</p></header>
       <section class="glass">
         <div id="bar"></div><p class="dim" id="world"></p>
         <p id="msg" class="dim" aria-live="polite"></p>
@@ -58,14 +58,6 @@
           <input id="ledger-who" placeholder="every survivor, or one ID" aria-label="Survivor's ID" spellcheck="false" style="width: 16em"><button data-do="ledger">Show</button><button data-do="ledger-all">Everyone</button>
         </div>
         <div id="ledger"></div>
-      </section>
-      <section class="glass" id="import-part">
-        <h2>Import from ArkShop</h2>
-        <p class="faint">An ArkShop <code>config.json</code>: its kits, shop items and sell items take the place of the catalogue's. Check shows what it would make and what it leaves out; nothing changes until Apply.</p>
-        <div class="bar"><input id="arkshop-file" type="file" accept="application/json,.json" aria-label="ArkShop config file"><span class="faint">or paste it below</span></div>
-        <textarea id="arkshop" rows="6" spellcheck="false" placeholder='{ "Kits": { ... }, "ShopItems": { ... }, "SellItems": { ... } }' aria-label="ArkShop config"></textarea>
-        <div class="bar"><button data-do="check-import">Check</button></div>
-        <div id="import"></div>
       </section>
       <input id="file" type="file" accept="application/json,.json" hidden>
     </main>

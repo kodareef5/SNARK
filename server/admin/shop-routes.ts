@@ -1,27 +1,25 @@
 // What the shop's admin page asks of a world (planning/workstreams/shop.md): the catalogue, balances and the ledger read
-// with GET; a save, a balance's change and an ArkShop import with POST, behind the admin pages' gate (gate.ts). A change
-// is refused as the loadouts page's is (loadout-routes.ts): 403 from another site, 400 for a body the route does not
-// take, 409 for a catalogue saved over another editor's, 422 for one with faults. Every change is an act in the admin log.
+// with GET; a save and a balance's change with POST, behind the admin pages' gate (gate.ts). A change is refused as the
+// loadouts page's is (loadout-routes.ts): 403 from another site, 400 for a body the route does not take, 409 for a
+// catalogue saved over another editor's, 422 for one with faults. Every change is an act in the admin log.
 
-import { shopErrors, shopFaults, type ShopBook } from "../../shared/shop/book.ts";
+import { SHOP_MOST, shopErrors, shopFaults, type ShopBook } from "../../shared/shop/book.ts";
 import { loadoutCatalog } from "../../shared/loadout/catalog.ts";
-import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog, ShopImportAnswer } from "../../shared/shop/page.ts";
+import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog } from "../../shared/shop/page.ts";
 import { POINTS_MOST, pointsText } from "../../shared/shop/rules.ts";
 import { isSurvivorId } from "../../shared/permissions/model.ts";
 import type { Actor } from "../acts.ts";
 import { shopSurvivor } from "../commands/shop.ts";
 import type { Host } from "../host.ts";
-import { ARKSHOP_TEXT_MOST, planArkShop, shopPlanDigest, type ShopImportPlan, type ShopPlanned } from "../shop/import.ts";
 import type { Account } from "../shop/store.ts";
-import { actorOf, onlyRead, stillHolds } from "./gate.ts";
+import { actorOf, stillHolds } from "./gate.ts";
 import { body, refusedWrite } from "./supply-routes.ts";
 
 const JSON_HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 const json = (answer: unknown, status = 200): Response => new Response(JSON.stringify(answer), { status, headers: JSON_HEADERS });
-/** The largest body a change may be: an ArkShop config at its largest, as JSON text. */
-export const SHOP_BODY_MOST = ARKSHOP_TEXT_MOST * 2 + 4096;
+/** The largest body a change may be: a catalogue at its largest, and its note. */
+export const SHOP_BODY_MOST = SHOP_MOST.bytes + 4096;
 const STALE = "The catalogue was saved by another editor since this page read it.";
-const PLAN_CHANGED = "What the import would do changed since it was checked. Nothing was changed: look at what it would do now, and apply that.";
 /** The most balances a page asks for at once. */
 const ROWS_MOST = 200;
 
@@ -44,15 +42,7 @@ export class ShopRoutes {
     const no = refusedWrite(req);
     if (no) return no;
     const by = actorOf(req);
-    return body(req, SHOP_BODY_MOST).then((b) => {
-      if (b === null) return json({ error: "Expected a JSON object no larger than an ArkShop config." }, 400);
-      // A check changes nothing, so it waits for no rank.
-      if (what === "import" && b.do === "plan") {
-        onlyRead(req);
-        return this.importing(b, by);
-      }
-      return stillHolds(req, this.host) ?? this.write(what, b, by);
-    });
+    return body(req, SHOP_BODY_MOST).then((b) => (b === null ? json({ error: "Expected a JSON object no larger than a catalogue." }, 400) : stillHolds(req, this.host) ?? this.write(what, b, by)));
   }
 
   private read(what: string, url: URL): Response {
@@ -74,7 +64,7 @@ export class ShopRoutes {
     if (what === "catalog") {
       // The content does not change while the world runs.
       if (this.catalog === "") {
-        const catalog: ShopCatalog = { ...loadoutCatalog(this.host.world.reg), engrams: this.engrams().map((e) => ({ id: e.id, label: e.label })) };
+        const catalog: ShopCatalog = { ...loadoutCatalog(this.host.world.reg), engrams: this.engrams() };
         this.catalog = JSON.stringify(catalog);
       }
       return new Response(this.catalog, { headers: JSON_HEADERS });
@@ -106,7 +96,6 @@ export class ShopRoutes {
       return this.save({ ...(b.book as ShopBook), revision: expected }, expected, by, `shop catalogue saved${note === "" ? "" : ` (${note})`}`);
     }
     if (what === "points") return this.points(b, by);
-    if (what === "import") return this.importing(b, by);
     return json({ error: "No such act." }, 404);
   }
 
@@ -141,49 +130,13 @@ export class ShopRoutes {
     return json({ row: this.row(done) });
   }
 
-  /** Checks an ArkShop config, or applies the plan the page was shown. */
-  private importing(b: Record<string, unknown>, by: Actor): Response {
-    if (typeof b.text !== "string") return json({ error: "Send the ArkShop config as text." }, 400);
-    if (b.do !== "plan" && b.do !== "apply") return json({ error: "An import is checked, then applied." }, 400);
-    if (b.do === "apply" && (typeof b.digest !== "string" || b.digest === "")) return json({ error: "Check the import first: Apply makes only the changes the check showed." }, 400);
-    const planned = this.plan(b.text);
-    if (!planned.ok) return json({ error: planned.reason }, 400);
-    const shown = this.shown(planned.plan);
-    if (b.do === "plan") return json(shown);
-    if (shown.digest !== b.digest) return json({ ...shown, ok: false, why: PLAN_CHANGED }, 409);
-    if (shown.faults.length > 0) return json({ ...shown, ok: false, why: "The catalogue it makes has faults." }, 422);
-    const c = shown.counts;
-    const saved = this.save(planned.plan.book, planned.plan.book.revision, by, `shop catalogue imported from ArkShop, ${c.kits} kits, ${c.offers} offers, ${c.sell} buy-backs`);
-    if (saved.status !== 200) return saved;
-    return json({ ...shown, revision: this.host.shop.book().revision } satisfies ShopImportAnswer);
-  }
-
-  private plan(text: string): ShopPlanned {
-    const { host } = this;
-    const drops = host.supply.compiled().book;
-    return planArkShop(text, {
-      inForce: host.shop.book(),
-      catalog: loadoutCatalog(host.world.reg),
-      engrams: this.engrams(),
-      commands: host.console.commands.keys(),
-      group: (name) => host.permissions.group(name) !== undefined,
-      tiers: drops.tiers.map((t) => ({ key: t.key, level: t.level })),
-      classes: drops.classes.map((k) => k.key),
-    });
-  }
-
-  private shown(p: ShopImportPlan): ShopImportAnswer {
-    const faults = shopErrors(p.book, this.host.world.reg);
-    return { ok: true, why: "", notes: [...p.notes], settings: [...p.settings], counts: { kits: p.book.kits.length, offers: p.book.offers.length, sell: p.book.sell.length }, faults, digest: shopPlanDigest(p) };
-  }
-
-  /** The game's engrams, each with the item it teaches. */
-  private engrams(): { id: string; label: string; item: string }[] {
-    const out: { id: string; label: string; item: string }[] = [];
+  /** The game's engrams, for the picker of an offer that teaches them. */
+  private engrams(): { id: string; label: string }[] {
+    const out: { id: string; label: string }[] = [];
     for (const d of this.host.world.reg.defs) {
       if (d?.type !== "engram") continue;
-      const e = d as unknown as { id: string; label?: string; item?: string };
-      out.push({ id: e.id, label: e.label ?? e.id, item: e.item ?? "" });
+      const e = d as unknown as { id: string; label?: string };
+      out.push({ id: e.id, label: e.label ?? e.id });
     }
     return out;
   }

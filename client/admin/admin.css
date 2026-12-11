@@ -119,7 +119,6 @@ th { color: var(--dim); font-weight: 650; font-size: .78rem }
 .shop-page label.block { display: grid; gap: 4px; margin-block: 7px; font-size: .85rem; color: var(--dim) }
 .shop-page textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace }
 .shop-page table.narrow { width: auto }
-.shop-page .notes { margin: 6px 0; padding-left: 1.2em; font-size: .85rem; display: grid; gap: 3px }
 .shop-page tr.on td { background: var(--edge) }
 .shop-page td.num,.shop-page th.num { text-align: right }
 .cast-page { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start }

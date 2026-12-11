@@ -39,24 +39,6 @@ const at = `http://127.0.0.1:${server.port}/admin/worlds/local/shop/`;
 const socket = `ws://127.0.0.1:${server.port}/ws`;
 console.log(`the shop page: ${at}`);
 
-/** A small ArkShop config.json, as an admin brings one. */
-const ARKSHOP = JSON.stringify({
-  General: { TimedPointsReward: { Enabled: true, Interval: 5, StackRewards: false, Groups: { Default: { Amount: 5 }, Premiums: { Amount: 15 } } } },
-  Kits: {
-    starter: {
-      DefaultAmount: 2, Price: 90, Description: "Tools to begin", OnlyFromSpawn: true, Permissions: "Default",
-      Items: [{ Amount: 1, Quality: 0, ForceBlueprint: false, Blueprint: "Blueprint'/Game/PrimalEarth/CoreBlueprints/Weapons/PrimalItem_WeaponPike.PrimalItem_WeaponPike'" }],
-      Dinos: [{ Level: 10, Blueprint: "Blueprint'/Game/PrimalEarth/Dinos/Para/Para_Character_BP.Para_Character_BP'" }],
-    },
-  },
-  ShopItems: {
-    ingots100: { Type: "item", Description: "100 metal ingots", Price: 15, Items: [{ Amount: 100, Quality: 0, ForceBlueprint: false, Blueprint: "Blueprint'/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_MetalIngot.PrimalItemResource_MetalIngot'" }] },
-    carno: { Type: "dino", Description: "A carno", Level: 15, Price: 50, Blueprint: "Blueprint'/Game/PrimalEarth/Dinos/Carno/Carno_Character_BP.Carno_Character_BP'" },
-    exp1000: { Type: "experience", Description: "1000 experience", Price: 55, Amount: 1000 },
-  },
-  SellItems: { stone: { Type: "item", Description: "100x stone", Price: 10, Amount: 100, Blueprint: "Blueprint'/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_Stone.PrimalItemResource_Stone'" } },
-}, null, 1);
-
 const q = (selector: string): string => `document.querySelector(${JSON.stringify(selector)})`;
 
 /** Works the page as an admin does, each act judged by what the server then holds. */
@@ -119,15 +101,6 @@ async function drive(chrome: string, host: Host): Promise<string[]> {
       await page.press('[data-do="set-points"]');
       check("the wallet is set", [await said("Bob has 120"), host.points.account(id).wallet], [true, 120]);
       check("the ledger shows both", await page.wait(`${q("#ledger")}.textContent.includes("SetPoints") && ${q("#ledger")}.textContent.includes("ChangePoints")`), true);
-      // The import: checked, then applied.
-      await page.run(`${q("#arkshop")}.value = ${JSON.stringify(ARKSHOP)}`);
-      await page.press('[data-do="check-import"]');
-      check("the check shows the plan", await page.wait(`${q("#import")}.textContent.includes("the game has no creature for Carno_Character_BP")`), true);
-      check("nothing is changed by a check", host.shop.book().revision, 1);
-      await page.press('[data-do="apply-import"]');
-      check("the import is revision 2", await said("Imported from ArkShop as revision 2."), true);
-      const now = host.shop.book();
-      check("the imported catalogue", [now.kits.map((k) => k.id), now.offers.map((o) => o.id), now.sell.map((s) => s.id), now.name], [["starter"], ["ingots100", "exp1000"], ["stone"], "Trading post"]);
       check("the page asked once, before the set", page.dialogs.length, 1);
       check("the page raised no error", page.errors, []);
     });
@@ -136,7 +109,7 @@ async function drive(chrome: string, host: Host): Promise<string[]> {
   }
   for (const s of here) await s.leave();
   const acts = host.acts.recent(0, 100).map((a) => a.what);
-  for (const want of ["shop catalogue saved (first edit): revision 1", "points of Bob", "shop catalogue imported from ArkShop"]) check(`the admin log has "${want}"`, acts.some((a) => a.startsWith(want)), true);
+  for (const want of ["shop catalogue saved (first edit): revision 1", "points of Bob"]) check(`the admin log has "${want}"`, acts.some((a) => a.startsWith(want)), true);
   return faults;
 }
 
@@ -158,10 +131,6 @@ async function shots(chrome: string, host: Host): Promise<string[]> {
       await page.type('[data-key="offer.price"]', "1750");
       await page.tab();
       await picture("draft");
-      await page.run(`${q("#arkshop")}.value = ${JSON.stringify(ARKSHOP)}`);
-      await page.press('[data-do="check-import"]');
-      if (!(await page.wait(`${q("#import")}.textContent.includes("Carno")`))) return void faults.push("the import was not checked");
-      await picture("import");
     });
   } catch (err) {
     faults.push(err instanceof Error ? err.message : String(err));

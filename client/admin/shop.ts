@@ -1,15 +1,14 @@
 import { adminContext } from "./shell.ts";
 // The admin's shop page: the catalogue (server/admin/shop-routes.ts), changed as a draft and saved whole with the revision
-// it was read at; balances and the ledger; and an ArkShop import, checked and then applied. What it shows is made in
-// client/core/admin/shop.ts; this is the page's wiring.
+// it was read at; balances and the ledger. What it shows is made in client/core/admin/shop.ts; this is the page's wiring.
 
 import type { Entry, LoadoutFault } from "../../shared/loadout/book.ts";
 import { SHOP_MOST, type OfferKind, type ShopBook } from "../../shared/shop/book.ts";
-import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog, ShopImportAnswer } from "../../shared/shop/page.ts";
+import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog } from "../../shared/shop/page.ts";
 import { $, ask } from "./dom.ts";
 import { addTo, changeIn, datalistsHtml, fieldChange, knownOf, moveIn, picked, removeIn, withServer, type Known } from "../core/admin/loadouts.ts";
 import {
-  addKit, addOffer, addSell, balancesHtml, barHtml, copyOne, differs, draftFaults, draftOf, headChange, headHtml, importHtml, kitHtml, kitOf, ledgerHtml, offerHtml, offerOf,
+  addKit, addOffer, addSell, balancesHtml, barHtml, copyOne, differs, draftFaults, draftOf, headChange, headHtml, kitHtml, kitOf, ledgerHtml, offerHtml, offerOf,
   parseShop, pickHtml, removeKit, removeOffer, renameOne, sellChange, sellHtml, setDiscount, setKind, setKit, setOffer, setSell, shopListsHtml,
 } from "../core/admin/shop.ts";
 
@@ -25,8 +24,6 @@ const S = {
   conflict: -1,
   balances: [] as BalanceRow[],
   chosen: "",
-  plan: null as ShopImportAnswer | null,
-  planned: "",
 };
 
 let toSay: [text: string, kind: string] | null = null;
@@ -74,7 +71,6 @@ function draw(): void {
   document.getElementById("shop-lists")?.remove();
   document.body.insertAdjacentHTML("beforeend", `<div id="shop-lists" hidden>${shopListsHtml(catalog, wire.groups, draft)}</div>`);
   $("balances").innerHTML = balancesHtml(S.balances, wire.currency, wire.bank, S.chosen);
-  $("import").innerHTML = importHtml(S.plan, differs(wire.book, draft).length > 0);
   if (held !== "") document.querySelector<HTMLElement>(held)?.focus();
 }
 
@@ -166,38 +162,6 @@ async function changePoints(set: boolean): Promise<void> {
   await ledger($<HTMLInputElement>("ledger-who").value.trim());
 }
 
-async function checkImport(): Promise<void> {
-  const text = $<HTMLTextAreaElement>("arkshop").value;
-  if (text.trim() === "") return say("Paste an ArkShop config, or choose its file.", "warn");
-  const { status, answer } = await post("import", { do: "plan", text });
-  if (status !== 200) {
-    S.plan = null;
-    draw();
-    return say(`Not read: ${String(answer.error ?? status)}`, "bad");
-  }
-  S.plan = answer as unknown as ShopImportAnswer;
-  S.planned = text;
-  say("Checked. Nothing is changed until Apply.");
-  draw();
-}
-
-async function applyImport(): Promise<void> {
-  const plan = S.plan;
-  if (!plan || !S.wire || !S.draft) return;
-  if (differs(S.wire.book, S.draft).length > 0 && !confirm("The draft has changes that are not saved. Apply the import and lose them?")) return;
-  const { status, answer } = await post("import", { do: "apply", text: S.planned, digest: plan.digest });
-  if (status === 200) {
-    S.plan = answer as unknown as ShopImportAnswer;
-    return start(`Imported from ArkShop as revision ${String(answer.revision)}.`, "well");
-  }
-  if (status === 409 && typeof answer.digest === "string") {
-    S.plan = answer as unknown as ShopImportAnswer;
-    say(String(answer.why ?? answer.error), "warn");
-    return draw();
-  }
-  say(`Not imported: ${String(answer.why || answer.error || status)}`, "bad");
-}
-
 /** The entries of the kit or offer a control of the entry rows belongs to. */
 function entriesOf(at: Element): Entry[] | null {
   const d = S.draft!;
@@ -264,8 +228,6 @@ async function act(at: HTMLElement): Promise<void> {
     $<HTMLInputElement>("ledger-who").value = "";
     return ledger("");
   } else if (what === "add-points" || what === "set-points") return changePoints(what === "set-points");
-  else if (what === "check-import") return checkImport();
-  else if (what === "apply-import") return applyImport();
   else return;
   changed(true);
 }
@@ -286,15 +248,11 @@ document.addEventListener("change", (e) => {
   const { wire, draft: d, known } = S;
   if (!wire || !d || !known) return;
   const ticked = at instanceof HTMLInputElement && at.type === "checkbox";
-  if (at.id === "file" || at.id === "arkshop-file") {
+  if (at.id === "file") {
     const file = (at as HTMLInputElement).files?.[0];
     if (!file) return;
     void file.text().then((text) => {
       at.value = "";
-      if (at.id === "arkshop-file") {
-        $<HTMLTextAreaElement>("arkshop").value = text;
-        return checkImport();
-      }
       const made = parseShop(text);
       if ("error" in made) return say(`Not read: ${made.error}`, "bad");
       made.book.revision = wire.revision;
@@ -304,7 +262,7 @@ document.addEventListener("change", (e) => {
     }).catch(failed);
     return;
   }
-  if (at.id === "arkshop" || at.id === "find" || at.id === "top" || at.id === "who" || at.id === "amount" || at.id === "ledger-who" || at.id === "disc-group" || at.id === "disc-share" || at.id === "note") return;
+  if (at.id === "find" || at.id === "top" || at.id === "who" || at.id === "amount" || at.id === "ledger-who" || at.id === "disc-group" || at.id === "disc-share" || at.id === "note") return;
   const value = ticked ? (at as HTMLInputElement).checked : at.value;
   if (at.dataset.shop === "name") d.name = at.value.trim();
   else if (at.dataset.discount !== undefined) setDiscount(d, at.dataset.discount, Number(at.value) / 100);

@@ -4,7 +4,7 @@
 
 import type { LoadoutFault } from "../../../shared/loadout/book.ts";
 import { OFFER_KINDS, SHOP_ID, SHOP_MOST, shopFaults, type Kit, type Offer, type OfferKind, type SellOffer, type ShopBook } from "../../../shared/shop/book.ts";
-import type { BalanceRow, LedgerLine, ShopCatalog, ShopImportAnswer } from "../../../shared/shop/page.ts";
+import type { BalanceRow, LedgerLine, ShopCatalog } from "../../../shared/shop/page.ts";
 import { pointsText } from "../../../shared/shop/rules.ts";
 import { esc } from "./format.ts";
 import { entriesHtml, entryWarnings, faultAt, markHtml, option, savable, wrong, type Known } from "./loadouts.ts";
@@ -399,20 +399,6 @@ export function ledgerHtml(rows: readonly LedgerLine[], bank: boolean): string {
     `<tr><td class="faint">${esc(new Date(r.at).toISOString().slice(0, 16).replace("T", " "))}</td><td>${esc(r.name || r.id)}</td><td class="num">${signed(r.wallet)}</td><td class="num">${pointsText(r.walletAfter)}</td>${bank ? `<td class="num">${signed(r.bank)}</td><td class="num">${pointsText(r.bankAfter)}</td>` : ""}<td>${esc(r.reason)}</td><td class="faint">${esc(r.by)}</td></tr>`,
   );
   return `<div class="scroll"><table><thead><tr><th>When (UTC)</th><th>Survivor</th><th class="num">Wallet</th><th class="num">After</th>${bank ? '<th class="num">Bank</th><th class="num">After</th>' : ""}<th>Why</th><th>By</th></tr></thead><tbody>${body.join("")}</tbody></table></div>`;
-}
-
-/** What an ArkShop import would do, and the button that does it. */
-export function importHtml(a: ShopImportAnswer | null, changed: boolean): string {
-  if (!a) return "";
-  const settings = a.settings.length === 0 ? "" : `<h3>Settings it asks for</h3><p class="faint">Set these on the settings page: the import does not change settings.</p><pre>${a.settings.map((s) => `${esc(s.name)}=${esc(s.value)}`).join("\n")}</pre>`;
-  const faults = a.faults.length === 0 ? "" : `<div class="bad">${a.faults.slice(0, 8).map((f) => `${esc(f.path)}: ${esc(f.message)}`).join("<br>")}</div>`;
-  const notes = a.notes.length === 0 ? '<p class="dim">Everything in the file has a match here.</p>' : `<ul class="notes">${a.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
-  const done = a.revision !== undefined;
-  return (
-    `<p><b>${done ? "Imported" : "The file makes"}</b> ${plural(a.counts.kits, "kit")}, ${plural(a.counts.offers, "offer")} and ${plural(a.counts.sell, "thing", "things")} the shop buys, in place of the catalogue's.${done ? ` The catalogue is revision ${a.revision}.` : " Its name and discounts stay."}</p>` +
-    `${faults}${notes}${settings}` +
-    (done ? "" : `<div class="bar"><button data-do="apply-import" class="go"${a.faults.length > 0 ? " disabled" : ""}>Apply: save it as the catalogue</button>${changed ? '<span class="warn">The draft above has changes that are not saved: they go.</span>' : ""}</div>`)
-  );
 }
 
 /** Whether the faults leave the draft fit to save. */

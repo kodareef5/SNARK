@@ -22,8 +22,8 @@
 //   POST /admin/stop        the server stops for an update after a countdown, or a stop is taken back (stop.ts)
 //   /admin/loadouts.html    the loadouts' page (client/admin/loadouts.ts), and /admin/loadouts/... what it reads and
 //                           changes (loadout-routes.ts)
-//   /admin/shop.html        the shop's page (client/admin/shop.ts), and /admin/shop/... its catalogue, balances, ledger
-//                           and ArkShop import (shop-routes.ts)
+//   /admin/shop.html        the shop's page (client/admin/shop.ts), and /admin/shop/... its catalogue, balances and
+//                           ledger (shop-routes.ts)
 //   /admin/first-frame.html what the client's first frame downloads (client/admin/first-frame.ts), and
 //                           /admin/first-frame.json the build's weighing of it, beside the client (tools/first-frame.ts)
 //   /admin/me.json          who the viewer is: the gate's name, ID and rank, and the cluster's world id or 0

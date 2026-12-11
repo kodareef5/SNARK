@@ -44,23 +44,3 @@ export interface LedgerLine {
   reason: string;
   by: string;
 }
-
-/** A setting an ArkShop config asks for, which the admin sets on the settings page. */
-export interface SettingAsked {
-  name: string;
-  value: string;
-}
-
-/** What an import's check or apply answers. */
-export interface ShopImportAnswer {
-  ok: boolean;
-  why: string;
-  notes: string[];
-  settings: SettingAsked[];
-  counts: { kits: number; offers: number; sell: number };
-  /** Faults that stop the catalogue from being saved. */
-  faults: LoadoutFault[];
-  digest: string;
-  /** The revision an apply saved. */
-  revision?: number;
-}
