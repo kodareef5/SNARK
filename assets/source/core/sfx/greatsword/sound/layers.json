@@ -31,6 +31,25 @@
       "a": [{"take": "grunt/moss-42630", "start": 13.58, "end": 13.98}, {"take": "grunt/moss-42610", "start": 5.0, "end": 5.36, "at": 0.02, "gain": -3, "rise": 0.05, "fade": 0.22}],
       "b": [{"take": "grunt/moss-42630", "start": 11.39, "end": 11.86}, {"take": "grunt/moss-42610", "start": 16.6, "end": 17.02, "at": 0.02, "gain": -7, "rise": 0.06, "fade": 0.24}],
       "c": [{"take": "grunt/moss-42630", "start": 19.335, "end": 19.93}, {"take": "grunt/moss-42610", "start": 23.6, "end": 24.16, "at": 0.02, "gain": 0, "rise": 0.06, "fade": 0.3}]
+    },
+    "fell/cut": {
+      "a": [{"take": "fell/cut/stable-45140", "end": 0.42, "fade": 0.1}, {"take": "fell/cut/stable-45125", "end": 0.25, "at": 0.016, "highpass": 150, "gain": -6}, {"take": "fell/cut/moss-45080", "start": 4.43, "end": 4.98, "highpass": 1000, "gain": -8, "fade": 0.3}],
+      "b": [{"take": "fell/cut/stable-45141", "end": 0.42, "fade": 0.1}, {"take": "fell/cut/stable-45127", "end": 0.25, "at": 0.036, "highpass": 150, "gain": -5}, {"take": "fell/cut/moss-45080", "start": 26.295, "end": 26.85, "at": 0.007, "highpass": 1000, "gain": -3, "fade": 0.3}],
+      "c": [{"take": "fell/cut/stable-45147", "end": 0.42, "fade": 0.1}, {"take": "fell/cut/stable-45120", "end": 0.25, "at": 0.031, "highpass": 150, "gain": -6}, {"take": "fell/cut/moss-45080", "start": 0.18, "end": 0.73, "highpass": 1000, "gain": -2, "fade": 0.3}]
+    },
+    "fell/slide": {
+      "a": [{"take": "fell/slide/stable-45281", "start": 0.03, "end": 0.8, "highpass": 110, "gain": -4, "fade": 0.35}, {"take": "fell/slide/stable-45320", "start": 0.02, "end": 0.62, "at": 0.5, "highpass": 110, "rise": 0.15}],
+      "b": [{"take": "fell/slide/stable-45283", "start": 0.03, "end": 0.8, "highpass": 110, "fade": 0.35}, {"take": "fell/slide/stable-45322", "start": 0.02, "end": 0.62, "at": 0.5, "highpass": 110, "rise": 0.15}],
+      "c": [{"take": "fell/slide/stable-45280", "start": 0.03, "end": 0.8, "highpass": 110, "fade": 0.35}, {"take": "fell/slide/stable-45323", "start": 0.02, "end": 0.62, "at": 0.5, "highpass": 110, "rise": 0.15}]
+    },
+    "fell/land": {
+      "a": [{"take": "fell/land/stable-45500", "start": 0.31, "end": 0.95, "highpass": 70, "rise": 0.01, "fade": 0.3}, {"take": "fell/land/moss-45480", "start": 10.495, "end": 10.62, "at": 0.045, "gain": -3, "fade": 0.05}, {"take": "fell/land/stable-45560", "start": 0.12, "end": 1.25, "rate": 0.8, "at": 0.02, "gain": 6, "fade": 1.0}],
+      "b": [{"take": "fell/land/stable-45521", "start": 0.36, "end": 1.18, "rate": 0.8, "highpass": 70, "rise": 0.01, "fade": 0.3}, {"take": "fell/land/stable-45462", "start": 0.03, "end": 0.3, "at": 0.036, "gain": -3, "fade": 0.1}, {"take": "fell/land/stable-45563", "start": 0.12, "end": 1.25, "rate": 0.8, "at": 0.02, "gain": 4, "fade": 1.0}],
+      "c": [{"take": "fell/land/stable-45503", "start": 0.315, "end": 0.95, "highpass": 70, "rise": 0.01, "fade": 0.3}, {"take": "fell/land/moss-45480", "start": 16.42, "end": 16.56, "at": 0.044, "gain": -3, "fade": 0.05}, {"take": "fell/land/stable-45562", "start": 0.12, "end": 1.25, "rate": 0.8, "at": 0.02, "gain": 5, "fade": 1.0}]
+    },
+    "fell/burn": {
+      "a": [{"take": "fell/burn/stable-45604", "end": 0.86, "rate": 0.66}, {"take": "fell/burn/stable-45747", "start": 0.05, "end": 0.72, "rate": 0.515, "gain": -5}, {"take": "fell/burn/stable-45761", "start": 0.07, "end": 0.85, "rate": 0.6, "gain": 3, "rise": 0.8}],
+      "b": [{"take": "fell/burn/stable-45606", "end": 0.86, "rate": 0.66}, {"take": "fell/burn/stable-45743", "start": 0.05, "end": 0.72, "rate": 0.515, "gain": -5}, {"take": "fell/burn/stable-45763", "start": 0.07, "end": 0.85, "rate": 0.6, "gain": 3, "rise": 0.8}]
     }
   }
 }

@@ -106,6 +106,37 @@
         {"file": "takes/grunt/layer-b-00012.wav", "from": "layer", "start": 0.012, "end": 0.455},
         {"file": "takes/grunt/layer-c-00012.wav", "from": "layer", "start": 0.012, "end": 0.585}
       ]
+    },
+    "fell/cut": {
+      "range": 120, "level": -21, "vary": 1.0,
+      "takes": [
+        {"file": "takes/fell/cut/layer-a-00035.wav", "from": "layer", "start": 0.035, "end": 0.55},
+        {"file": "takes/fell/cut/layer-b-00040.wav", "from": "layer", "start": 0.04, "end": 0.56},
+        {"file": "takes/fell/cut/layer-c-00040.wav", "from": "layer", "start": 0.04, "end": 0.55}
+      ]
+    },
+    "fell/slide": {
+      "range": 70, "level": -24, "vary": 0.8,
+      "takes": [
+        {"file": "takes/fell/slide/layer-a-00000.wav", "from": "layer", "start": 0.0, "end": 1.1},
+        {"file": "takes/fell/slide/layer-b-00000.wav", "from": "layer", "start": 0.0, "end": 1.1},
+        {"file": "takes/fell/slide/layer-c-00000.wav", "from": "layer", "start": 0.0, "end": 1.1}
+      ]
+    },
+    "fell/land": {
+      "range": 150, "level": -24, "vary": 1.0,
+      "takes": [
+        {"file": "takes/fell/land/layer-a-00020.wav", "from": "layer", "start": 0.02, "end": 1.43},
+        {"file": "takes/fell/land/layer-b-00020.wav", "from": "layer", "start": 0.02, "end": 1.43},
+        {"file": "takes/fell/land/layer-c-00020.wav", "from": "layer", "start": 0.02, "end": 1.43}
+      ]
+    },
+    "fell/burn": {
+      "range": 80, "level": -25, "vary": 0.4,
+      "takes": [
+        {"file": "takes/fell/burn/layer-a-00000.wav", "from": "layer", "start": 0.0, "end": 1.3},
+        {"file": "takes/fell/burn/layer-b-00000.wav", "from": "layer", "start": 0.0, "end": 1.3}
+      ]
     }
   }
 }

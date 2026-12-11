@@ -358,6 +358,13 @@ All are pinned by repository and revision in `models.py` (and `music.py`); a tak
   tame or wild. Keep both short and low. A scream belongs on a cue that fires once.
 - A sound's level can be no higher than its quietest-reaching take: `prepareTake` (`tools/pack/sound.ts`) says how
   far each take is brought down. A beak's clack reaches -20 dB, a scream -8 dB, a thud -21 to -24 dB.
+- A thing that falls and lands, asked of Stable Audio, comes with 0.3 to 0.4 s of rustle before its thud and little
+  after. Start the take 40 ms before the thud and lay a rush under it: "a big leafy tree branch is shaken hard" rises
+  in 0.1 s and dies away over 1.5 s.
+- Every hiss asked of either model sat over 3 kHz: frost, gas, steam and cold wind alike. A part's `rate` of 0.5 to
+  0.66 puts its body at 1 to 3 kHz. A hiss that rises is "a rising rush of cold wind", cut where it is loudest.
+- A sword through a bamboo pole came from Stable Audio as a swish, a crack and a short ring; one through a tree trunk
+  came as hiss. MOSS's cut was a ringing blade with no wood: its ring falls 25 dB in 0.3 s, then holds a tone. Fade it.
 
 ## Rules
 

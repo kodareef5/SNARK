@@ -164,6 +164,30 @@ test("a blow's sounds are cued to its ticks, a timed cut's ring higher, and a mi
   expect(heard.map((r) => [r[0], r[2]])).toEqual([[cueKey("sword/grunt"), lift], [cueKey("sword/energy"), 0.85 * lift], [cueKey("sword/glint"), lift]]);
 });
 
+test("a cut tree's four moments ask for their cues, at the moment's level and rate", () => {
+  const from: WieldHeard = { swings: [], moments: [] }, ear = { x: 0, y: 0, z: 0 } as Parameters<WieldHearing["update"]>[0];
+  const heard: (readonly [key: number, level: number, rate: number | undefined, x: number, owner: number])[] = [];
+  const run = (hearing: WieldHearing): void => hearing.update(ear, (id) => (id === WIELD_OWNER ? 9 : -1), (owner, key, _entity, x, _y, _z, _lift, level, _flat, _delay, rate) => void heard.push([key, level, rate, x, owner]), () => {});
+  // The cut, the slide, the landing and the burn: each is asked of the sword once, where it happened.
+  const hearing = new WieldHearing(from), moves = ["fell", "slide", "land", "burn"], cues = ["sword/fell/cut", "sword/fell/slide", "sword/fell/land", "sword/fell/burn"];
+  for (const [k, move] of moves.entries()) from.moments.push({ move, x: 10 + k, y: 0, z: 0 });
+  run(hearing);
+  expect(heard).toEqual(cues.map((cue, k) => [cueKey(cue), 1, 1, 10 + k, 9]));
+  expect([from.moments.length, hearing.asked, hearing.skipped]).toEqual([0, 4, 0]);
+  // A slow fall lands softer and lower. A moment's level and rate are over its cue's own, as a block's are.
+  heard.length = 0;
+  from.moments.push({ move: "land", x: 0, y: 0, z: 0, level: 0.4, rate: 0.9 }, { move: "block", x: 0, y: 0, z: 0, level: 0.5, rate: 2 });
+  run(hearing);
+  const block = WIELD_CUES.block![0]!;
+  expect(heard.map((r) => [r[0], r[1], r[2]])).toEqual([[cueKey("sword/fell/land"), 0.4, 0.9], [cueKey("sword/clash"), block.level! * 0.5, block.rate! * 2]]);
+  // A moment whose cue the catalogue lacks is skipped and counted, and one the table lacks asks for nothing.
+  heard.length = 0;
+  const other = new WieldHearing(from, { fell: [{ cue: "sword/fell/none-such", tick: 0 }, { cue: "sword/fell/cut", tick: 0 }] });
+  from.moments.push({ move: "fell", x: 0, y: 0, z: 0, level: 0.7 }, { move: "none-such", x: 0, y: 0, z: 0 });
+  run(other);
+  expect([heard.map((r) => [r[0], r[1]]), other.asked, other.skipped]).toEqual([[[cueKey("sword/fell/cut"), 0.7]], 1, 1]);
+});
+
 test("arcs and marks never take more cards than a tier's share, however many swing", async () => {
   const { h, ada } = camp({ screen: true });
   const view = screen(h, ada);

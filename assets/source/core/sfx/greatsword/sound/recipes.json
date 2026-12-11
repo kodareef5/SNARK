@@ -2569,6 +2569,1858 @@
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
+    },
+    "takes/fell/cut/layer-a-00035.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/cut",
+      "prompt_id": "a",
+      "prompt": "fell/cut/stable-45140 + fell/cut/stable-45125 + fell/cut/moss-45080",
+      "parts": [
+        {
+          "take": "fell/cut/stable-45140",
+          "end": 0.42,
+          "fade": 0.1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45140",
+            "prompt": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45140,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45140.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "wall_seconds": 7.78,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.08,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "a2836b49f0c05b371e60a9c097b352a45f56635c9b47d303e18d9700268c7104"
+          }
+        },
+        {
+          "take": "fell/cut/stable-45125",
+          "end": 0.25,
+          "at": 0.016,
+          "highpass": 150,
+          "gain": -6,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45120",
+            "prompt": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45125,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45125.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.99,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.58,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "204d4c0d48bc6f0dd6f1f480f5c45416e1fd86577e36a1fe9989f0ad9e05d604"
+          }
+        },
+        {
+          "take": "fell/cut/moss-45080",
+          "start": 4.43,
+          "end": 4.98,
+          "highpass": 1000,
+          "gain": -8,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "fell/cut",
+            "prompt_id": "f1-45080",
+            "prompt": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 45080,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-11",
+            "file": "moss-45080.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 188.5,
+            "sha256": "f74c8f6abe91e80177254b66da97594e08b85c7f1ab45dd2f63e122e3cfd306b",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.7,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.5,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 813.5,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 17.5,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": 1,
+      "date": "2026-12-11",
+      "file": "layer-a.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "5e0f118aa1b3ff20e36f51dab4cffe4e98cc6403b4ebec6d03749d177c8c1ead",
+      "source_sha256": "5e0f118aa1b3ff20e36f51dab4cffe4e98cc6403b4ebec6d03749d177c8c1ead",
+      "cut": {
+        "source_file": "layer-a.wav",
+        "source_frames": 26400,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          26400
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/cut/layer-b-00040.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/cut",
+      "prompt_id": "b",
+      "prompt": "fell/cut/stable-45141 + fell/cut/stable-45127 + fell/cut/moss-45080",
+      "parts": [
+        {
+          "take": "fell/cut/stable-45141",
+          "end": 0.42,
+          "fade": 0.1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45140",
+            "prompt": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45141,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45141.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "wall_seconds": 4.22,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.08,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "602764f07cd226bb1fdb4ab44a1d3740b11457f6b6c8154d0895777fb1dce062"
+          }
+        },
+        {
+          "take": "fell/cut/stable-45127",
+          "end": 0.25,
+          "at": 0.036,
+          "highpass": 150,
+          "gain": -5,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45120",
+            "prompt": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45127,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45127.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.97,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "36e9cdfef95b4c86edd8f4cc23e71b1f20ec0f125035f0db0843756712a5210f"
+          }
+        },
+        {
+          "take": "fell/cut/moss-45080",
+          "start": 26.295,
+          "end": 26.85,
+          "at": 0.007,
+          "highpass": 1000,
+          "gain": -3,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "fell/cut",
+            "prompt_id": "f1-45080",
+            "prompt": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 45080,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-11",
+            "file": "moss-45080.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 188.5,
+            "sha256": "f74c8f6abe91e80177254b66da97594e08b85c7f1ab45dd2f63e122e3cfd306b",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.7,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.5,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 813.5,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 17.5,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": 0.5,
+      "date": "2026-12-11",
+      "file": "layer-b.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "15cfcc87492e11704caeca892f6c0aa6b62b4d354d1b50bb899c14b5914db854",
+      "source_sha256": "15cfcc87492e11704caeca892f6c0aa6b62b4d354d1b50bb899c14b5914db854",
+      "cut": {
+        "source_file": "layer-b.wav",
+        "source_frames": 26976,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          26976
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/cut/layer-c-00040.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/cut",
+      "prompt_id": "c",
+      "prompt": "fell/cut/stable-45147 + fell/cut/stable-45120 + fell/cut/moss-45080",
+      "parts": [
+        {
+          "take": "fell/cut/stable-45147",
+          "end": 0.42,
+          "fade": 0.1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45140",
+            "prompt": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45147,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45147.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a steel sword swings and slices through a thick bamboo pole: a quick bright metallic shing and a sharp hollow crack of the bamboo. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.92,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "322ac57cc89027bd9e9516ef3d2b9fcd34a9c4d61ab514f2d7608b59ad40be8a"
+          }
+        },
+        {
+          "take": "fell/cut/stable-45120",
+          "end": 0.25,
+          "at": 0.031,
+          "highpass": 150,
+          "gain": -6,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/cut",
+            "prompt_id": "f2-45120",
+            "prompt": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45120,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45120.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big axe swings and chops clean through a thick tree branch: one loud dry woody chop with splinters, crisp and short. Close-miked, dry, no reverb.",
+            "wall_seconds": 3.06,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "f57b3964b1b629cf5507142f71311321b7e275e5d50d10a0b96b1b6c2219fc49"
+          }
+        },
+        {
+          "take": "fell/cut/moss-45080",
+          "start": 0.18,
+          "end": 0.73,
+          "highpass": 1000,
+          "gain": -2,
+          "fade": 0.3,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "fell/cut",
+            "prompt_id": "f1-45080",
+            "prompt": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 45080,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-11",
+            "file": "moss-45080.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Six separate sword cuts with pauses of silence between them: each time a huge steel blade slices clean through a tree trunk in one stroke, a short bright ring of steel over one sharp dry crack of wood. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 188.5,
+            "sha256": "f74c8f6abe91e80177254b66da97594e08b85c7f1ab45dd2f63e122e3cfd306b",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.7,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.5,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 813.5,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 17.5,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        }
+      ],
+      "gain_db": 1.7,
+      "date": "2026-12-11",
+      "file": "layer-c.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "22750bb545c777a8cef14e66d0671ed30d25fde445ca4ce387f22da8fb3c148c",
+      "source_sha256": "22750bb545c777a8cef14e66d0671ed30d25fde445ca4ce387f22da8fb3c148c",
+      "cut": {
+        "source_file": "layer-c.wav",
+        "source_frames": 26400,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          26400
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/slide/layer-a-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/slide",
+      "prompt_id": "a",
+      "prompt": "fell/slide/stable-45281 + fell/slide/stable-45320",
+      "parts": [
+        {
+          "take": "fell/slide/stable-45281",
+          "start": 0.03,
+          "end": 0.8,
+          "highpass": 110,
+          "gain": -4,
+          "fade": 0.35,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45280",
+            "prompt": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45281,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45281.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.02,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.27,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "929e2e7971f8ccda4f31e9e4722bf3b20619249e94ed17a31f9513afad7d945f"
+          }
+        },
+        {
+          "take": "fell/slide/stable-45320",
+          "start": 0.02,
+          "end": 0.62,
+          "at": 0.5,
+          "highpass": 110,
+          "rise": 0.15,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45320",
+            "prompt": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45320,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45320.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.97,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.32,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "afdc4338b63c21cbfeae6b1d0b0809d6185a6aaf3862c9b3668b8a368169ad0a"
+          }
+        }
+      ],
+      "gain_db": 8.4,
+      "date": "2026-12-11",
+      "file": "layer-a.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "bd34576c2457a79c5455e85f0bfa07626bb98f8dd749f530d1dca52dc78243f3",
+      "source_sha256": "bd34576c2457a79c5455e85f0bfa07626bb98f8dd749f530d1dca52dc78243f3",
+      "cut": {
+        "source_file": "layer-a.wav",
+        "source_frames": 48510,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          48510
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/slide/layer-b-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/slide",
+      "prompt_id": "b",
+      "prompt": "fell/slide/stable-45283 + fell/slide/stable-45322",
+      "parts": [
+        {
+          "take": "fell/slide/stable-45283",
+          "start": 0.03,
+          "end": 0.8,
+          "highpass": 110,
+          "fade": 0.35,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45280",
+            "prompt": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45283,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45283.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.12,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "191a0b71da1011f577f4e68a652449463b3af2c096209c5346cda9ec3205e279"
+          }
+        },
+        {
+          "take": "fell/slide/stable-45322",
+          "start": 0.02,
+          "end": 0.62,
+          "at": 0.5,
+          "highpass": 110,
+          "rise": 0.15,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45320",
+            "prompt": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45322,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45322.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.36,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.2,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "e92cc0eed60666ae39b56111485bd81a4f47e64e13e755e043bb3f18ea562483"
+          }
+        }
+      ],
+      "gain_db": 6.4,
+      "date": "2026-12-11",
+      "file": "layer-b.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "95301000a37418d1d43c9c1417fdacf19ac7989a6d6c096696ec2040b08b495e",
+      "source_sha256": "95301000a37418d1d43c9c1417fdacf19ac7989a6d6c096696ec2040b08b495e",
+      "cut": {
+        "source_file": "layer-b.wav",
+        "source_frames": 48510,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          48510
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/slide/layer-c-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/slide",
+      "prompt_id": "c",
+      "prompt": "fell/slide/stable-45280 + fell/slide/stable-45323",
+      "parts": [
+        {
+          "take": "fell/slide/stable-45280",
+          "start": 0.03,
+          "end": 0.8,
+          "highpass": 110,
+          "fade": 0.35,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45280",
+            "prompt": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45280,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45280.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy old wooden door is pushed slowly: one long low groaning creak of dry wood. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.09,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.59,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "1e1aecc98005476222939b4fbe5412cd2b5ace7df5521afc6b947ea5f3a5fc19"
+          }
+        },
+        {
+          "take": "fell/slide/stable-45323",
+          "start": 0.02,
+          "end": 0.62,
+          "at": 0.5,
+          "highpass": 110,
+          "rise": 0.15,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/slide",
+            "prompt_id": "f2-45320",
+            "prompt": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45323,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45323.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy log is pushed and slides across a wooden deck: a rough dry woody scraping slide that speeds up. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.13,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.44,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "eb95f36fd2722fca159bd6a2998de840313b3b217e6e339742f860765c45d359"
+          }
+        }
+      ],
+      "gain_db": 9.1,
+      "date": "2026-12-11",
+      "file": "layer-c.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "bf5cbd02979d008c1eb0e4ce6afbf3250e19be3be362fa86987f07b7ef77091c",
+      "source_sha256": "bf5cbd02979d008c1eb0e4ce6afbf3250e19be3be362fa86987f07b7ef77091c",
+      "cut": {
+        "source_file": "layer-c.wav",
+        "source_frames": 48510,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          48510
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/land/layer-a-00020.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/land",
+      "prompt_id": "a",
+      "prompt": "fell/land/stable-45500 + fell/land/moss-45480 + fell/land/stable-45560",
+      "parts": [
+        {
+          "take": "fell/land/stable-45500",
+          "start": 0.31,
+          "end": 0.95,
+          "highpass": 70,
+          "rise": 0.01,
+          "fade": 0.3,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f2-45500",
+            "prompt": "TrackType: SFX, foley, a heavy tree trunk slams down onto grass and its leafy branches crash down after it: one heavy thud, then a loud rush and crackle of leaves and twigs settling. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45500,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45500.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy tree trunk slams down onto grass and its leafy branches crash down after it: one heavy thud, then a loud rush and crackle of leaves and twigs settling. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.06,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "c1858ace96cb15e55a54ce26360935b0ad2abba8682934cccf719f125052dde1"
+          }
+        },
+        {
+          "take": "fell/land/moss-45480",
+          "start": 10.495,
+          "end": 10.62,
+          "at": 0.045,
+          "gain": -3,
+          "fade": 0.05,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "fell/land",
+            "prompt_id": "f1-45480",
+            "prompt": "Five separate crashes with pauses of silence between them: each time the leafy top of a felled tree lands on grass, one heavy solid thud with a loud rush of leaves and snapping twigs, one second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 45480,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-11",
+            "file": "moss-45480.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Five separate crashes with pauses of silence between them: each time the leafy top of a felled tree lands on grass, one heavy solid thud with a loud rush of leaves and snapping twigs, one second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 189.5,
+            "sha256": "0cc9aef21b90a4ffdf8eeaadb4f4abff1e7634d210c15bb3f21acf1f914569f4",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.7,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.5,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 813.5,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 17.5,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        },
+        {
+          "take": "fell/land/stable-45560",
+          "start": 0.12,
+          "end": 1.25,
+          "rate": 0.8,
+          "at": 0.02,
+          "gain": 6,
+          "fade": 1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f3-45560",
+            "prompt": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45560,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45560.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.27,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.48,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "7d258c88325c958ccca429401e528064d8eec570fa7b7a12938c69be2eb1fe5e"
+          }
+        }
+      ],
+      "gain_db": -0.8,
+      "date": "2026-12-11",
+      "file": "layer-a.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "0626684b9484293f971ca8231e94a6fafe912d096658794b687238b7026a06ae",
+      "source_sha256": "0626684b9484293f971ca8231e94a6fafe912d096658794b687238b7026a06ae",
+      "cut": {
+        "source_file": "layer-a.wav",
+        "source_frames": 68760,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          68760
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/land/layer-b-00020.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/land",
+      "prompt_id": "b",
+      "prompt": "fell/land/stable-45521 + fell/land/stable-45462 + fell/land/stable-45563",
+      "parts": [
+        {
+          "take": "fell/land/stable-45521",
+          "start": 0.36,
+          "end": 1.18,
+          "rate": 0.8,
+          "highpass": 70,
+          "rise": 0.01,
+          "fade": 0.3,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f2-45520",
+            "prompt": "TrackType: SFX, foley, a huge bundle of dry palm fronds is thrown down onto sand: a heavy soft thump and a loud dry rattling swish of fronds. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45521,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45521.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a huge bundle of dry palm fronds is thrown down onto sand: a heavy soft thump and a loud dry rattling swish of fronds. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.36,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "45ebcb5cd8d2b2834f8c377947b1a3769a0b9c29d9b88cc9df7a0876a9af2a8a"
+          }
+        },
+        {
+          "take": "fell/land/stable-45462",
+          "start": 0.03,
+          "end": 0.3,
+          "at": 0.036,
+          "gain": -3,
+          "fade": 0.1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f1-45460",
+            "prompt": "TrackType: SFX, foley, a heavy sack of sand is dropped onto grass: one solid heavy thud, short. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45462,
+            "seconds": 1,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45462.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy sack of sand is dropped onto grass: one solid heavy thud, short. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.94,
+            "peak_memory": "1.46 GB",
+            "process": {
+              "max_rss_gb": 1.59,
+              "peak_footprint_gb": 1.79
+            },
+            "sha256": "305890d27b755cb17fdf2ec59ced9b36ff77418042c4b33b3c3f19c6bb71cd29"
+          }
+        },
+        {
+          "take": "fell/land/stable-45563",
+          "start": 0.12,
+          "end": 1.25,
+          "rate": 0.8,
+          "at": 0.02,
+          "gain": 4,
+          "fade": 1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f3-45560",
+            "prompt": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45563,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45563.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.99,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "7461503cf03348dc0f89d5e6739453751f0548268113c392ca50a4777759378d"
+          }
+        }
+      ],
+      "gain_db": 5,
+      "date": "2026-12-11",
+      "file": "layer-b.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "1cdadd8f6b93b39409677b8b79bbcfaf6fd7e106d99fbe018983fe248f00961e",
+      "source_sha256": "1cdadd8f6b93b39409677b8b79bbcfaf6fd7e106d99fbe018983fe248f00961e",
+      "cut": {
+        "source_file": "layer-b.wav",
+        "source_frames": 63173,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          63173
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/land/layer-c-00020.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/land",
+      "prompt_id": "c",
+      "prompt": "fell/land/stable-45503 + fell/land/moss-45480 + fell/land/stable-45562",
+      "parts": [
+        {
+          "take": "fell/land/stable-45503",
+          "start": 0.315,
+          "end": 0.95,
+          "highpass": 70,
+          "rise": 0.01,
+          "fade": 0.3,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f2-45500",
+            "prompt": "TrackType: SFX, foley, a heavy tree trunk slams down onto grass and its leafy branches crash down after it: one heavy thud, then a loud rush and crackle of leaves and twigs settling. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45503,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45503.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a heavy tree trunk slams down onto grass and its leafy branches crash down after it: one heavy thud, then a loud rush and crackle of leaves and twigs settling. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.21,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "98c471be22659e68fbd2021db56faf84cb1b45c15022b8a158b79c5524fc6c29"
+          }
+        },
+        {
+          "take": "fell/land/moss-45480",
+          "start": 16.42,
+          "end": 16.56,
+          "at": 0.044,
+          "gain": -3,
+          "fade": 0.05,
+          "recipe": {
+            "model": "moss",
+            "model_name": "MOSS-SoundEffect v2.0 (MLX bf16 conversion)",
+            "repo": "mlx-community/MOSS-SoundEffect-v2.0-bf16",
+            "revision": "71a08a420dcac61b73fc1f721d56ac41078973bf",
+            "code": {
+              "repo": "github.com/xocialize/moss-soundeffect-mlx",
+              "commit": "4e8e3e36d4d9c991d16a3e65a4b7099d406b9ed8",
+              "package": "moss-sfx-mlx 0.1.0",
+              "licence": "Apache-2.0"
+            },
+            "licence": "Apache License 2.0",
+            "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+            "slot": "fell/land",
+            "prompt_id": "f1-45480",
+            "prompt": "Five separate crashes with pauses of silence between them: each time the leafy top of a felled tree lands on grass, one heavy solid thud with a loud rush of leaves and snapping twigs, one second long. Close-miked, dry, no music, no voices, quiet background.",
+            "negative_prompt": "",
+            "seed": 45480,
+            "seconds": 30,
+            "settings": {
+              "steps": 100,
+              "cfg": 4,
+              "sigma_shift": 5,
+              "max_seconds": 30,
+              "dtype": "bf16",
+              "dit": "int4",
+              "decode_margin": 1
+            },
+            "date": "2026-12-11",
+            "file": "moss-45480.wav",
+            "upstream": {
+              "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+              "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d"
+            },
+            "pipeline": "tools/sound/generate.py run_moss: the moss_sfx_mlx components in three stages (text encoder, DiT, VAE), one resident at a time; same maths as MossSoundEffectPipeline, with the VAE decode cut to seconds + decode_margin (null = the full 30 s, as upstream)",
+            "dit_weights": {
+              "repo": "mlx-community/MOSS-SoundEffect-v2.0-4bit",
+              "revision": "51d53e8b51bb5f7eff1ac28ca6faf8d14557dfcb",
+              "file": "mlx/dit.safetensors",
+              "quantisation": "4-bit, group 64, transformer-block Linear layers"
+            },
+            "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+            "prompt_sent": "Five separate crashes with pauses of silence between them: each time the leafy top of a felled tree lands on grass, one heavy solid thud with a loud rush of leaves and snapping twigs, one second long. Close-miked, dry, no music, no voices, quiet background. duration: 30.0s",
+            "sample_seconds": 189.5,
+            "sha256": "0cc9aef21b90a4ffdf8eeaadb4f4abff1e7634d210c15bb3f21acf1f914569f4",
+            "worker": {
+              "takes": 4,
+              "process": {
+                "max_rss_gb": 3.7,
+                "peak_footprint_gb": 7.25
+              },
+              "stages": {
+                "text": {
+                  "seconds": 1.5,
+                  "peak_gb": 3.75
+                },
+                "dit-int4": {
+                  "seconds": 813.5,
+                  "peak_gb": 1.96
+                },
+                "vae": {
+                  "seconds": 17.5,
+                  "peak_gb": 6.7
+                }
+              }
+            }
+          }
+        },
+        {
+          "take": "fell/land/stable-45562",
+          "start": 0.12,
+          "end": 1.25,
+          "rate": 0.8,
+          "at": 0.02,
+          "gain": 5,
+          "fade": 1,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/land",
+            "prompt_id": "f3-45560",
+            "prompt": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45562,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45562.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a big leafy tree branch is shaken hard: a loud continuous rush and rustle of many leaves. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.98,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "7af00803bed65dd7049c2780c1339ff50348528954af6e58040c60903a6d34ea"
+          }
+        }
+      ],
+      "gain_db": -1,
+      "date": "2026-12-11",
+      "file": "layer-c.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "9c18b0668be5d0216683dbdb8e8db42a6c3039d105f4f09f6de84235dfffed12",
+      "source_sha256": "9c18b0668be5d0216683dbdb8e8db42a6c3039d105f4f09f6de84235dfffed12",
+      "cut": {
+        "source_file": "layer-c.wav",
+        "source_frames": 68760,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          68760
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/burn/layer-a-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/burn",
+      "prompt_id": "a",
+      "prompt": "fell/burn/stable-45604 + fell/burn/stable-45747 + fell/burn/stable-45761",
+      "parts": [
+        {
+          "take": "fell/burn/stable-45604",
+          "end": 0.86,
+          "rate": 0.66,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f1-45600",
+            "prompt": "TrackType: SFX, frost spreads fast over dry wood and freezes it: an airy hiss that rises and swells, with a fine glassy crackle of ice crystals. Cold and bright. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45604,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45604.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, frost spreads fast over dry wood and freezes it: an airy hiss that rises and swells, with a fine glassy crackle of ice crystals. Cold and bright. Close-miked, dry, no reverb.",
+            "wall_seconds": 0.99,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "0a3e95dd30211778d95373b4fe4a3b5693cf6ccb5d181690d5ed48324a463caf"
+          }
+        },
+        {
+          "take": "fell/burn/stable-45747",
+          "start": 0.05,
+          "end": 0.72,
+          "rate": 0.515,
+          "gain": -5,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f2-45740",
+            "prompt": "TrackType: SFX, a rising rush of cold wind with a bright airy hiss over it and a fine glassy crackle of ice, swelling for a second and stopping suddenly. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45747,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45747.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, a rising rush of cold wind with a bright airy hiss over it and a fine glassy crackle of ice, swelling for a second and stopping suddenly. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.54,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "86b46df28afb310bcba830ba5a4b43f1d0a737058e3011cd9ddd99ab6fb434d0"
+          }
+        },
+        {
+          "take": "fell/burn/stable-45761",
+          "start": 0.07,
+          "end": 0.85,
+          "rate": 0.6,
+          "gain": 3,
+          "rise": 0.8,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f2-45760",
+            "prompt": "TrackType: SFX, foley, a handful of tiny glass beads is poured slowly onto a glass plate: a fine bright glassy crackle and tinkle. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45761,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45761.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a handful of tiny glass beads is poured slowly onto a glass plate: a fine bright glassy crackle and tinkle. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.2,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.28,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "813833f196e1ce847881b439a5031aa77eaf870f87cd683e75083dc736a99a2e"
+          }
+        }
+      ],
+      "gain_db": 1.8,
+      "date": "2026-12-11",
+      "file": "layer-a.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "eca00db6f88c8db3934fe403aa998641ebb223ac1281786c97ad2379f9471310",
+      "source_sha256": "eca00db6f88c8db3934fe403aa998641ebb223ac1281786c97ad2379f9471310",
+      "cut": {
+        "source_file": "layer-a.wav",
+        "source_frames": 57463,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          57463
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/fell/burn/layer-b-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "fell/burn",
+      "prompt_id": "b",
+      "prompt": "fell/burn/stable-45606 + fell/burn/stable-45743 + fell/burn/stable-45763",
+      "parts": [
+        {
+          "take": "fell/burn/stable-45606",
+          "end": 0.86,
+          "rate": 0.66,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f1-45600",
+            "prompt": "TrackType: SFX, frost spreads fast over dry wood and freezes it: an airy hiss that rises and swells, with a fine glassy crackle of ice crystals. Cold and bright. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45606,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45606.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, frost spreads fast over dry wood and freezes it: an airy hiss that rises and swells, with a fine glassy crackle of ice crystals. Cold and bright. Close-miked, dry, no reverb.",
+            "wall_seconds": 1.2,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.11,
+              "peak_footprint_gb": 1.81
+            },
+            "sha256": "05b1643e5f922099265d07941b5c1a913622c7f9b3e80dc4fe48c916d3902341"
+          }
+        },
+        {
+          "take": "fell/burn/stable-45743",
+          "start": 0.05,
+          "end": 0.72,
+          "rate": 0.515,
+          "gain": -5,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f2-45740",
+            "prompt": "TrackType: SFX, a rising rush of cold wind with a bright airy hiss over it and a fine glassy crackle of ice, swelling for a second and stopping suddenly. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45743,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45743.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, a rising rush of cold wind with a bright airy hiss over it and a fine glassy crackle of ice, swelling for a second and stopping suddenly. Close-miked, dry, no reverb.",
+            "wall_seconds": 2.29,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.33,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "eca7e8c0e2267754c2f6bb6cc80cb7ce60e3bf0ee742b0742ff4854e8be1c3f5"
+          }
+        },
+        {
+          "take": "fell/burn/stable-45763",
+          "start": 0.07,
+          "end": 0.85,
+          "rate": 0.6,
+          "gain": 3,
+          "rise": 0.8,
+          "recipe": {
+            "model": "stable",
+            "model_name": "Stable Audio 3.0 Small SFX",
+            "repo": "stabilityai/stable-audio-3-optimized",
+            "revision": "30cb2644da54bfa63275d1bc7f1fa67fc718680f",
+            "code": {
+              "repo": "github.com/Stability-AI/stable-audio-3",
+              "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+              "path": "optimized/mlx/scripts/sa3_mlx.py",
+              "licence": "MIT"
+            },
+            "licence": "Stability AI Community License (last updated 2024-07-05)",
+            "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+            "slot": "fell/burn",
+            "prompt_id": "f2-45760",
+            "prompt": "TrackType: SFX, foley, a handful of tiny glass beads is poured slowly onto a glass plate: a fine bright glassy crackle and tinkle. Close-miked, dry, no reverb.",
+            "negative_prompt": "",
+            "seed": 45763,
+            "seconds": 2,
+            "settings": {
+              "steps": 8,
+              "cfg": 1,
+              "apg": 1,
+              "dit": "sm-sfx",
+              "decoder": "same-s",
+              "dit_dtype": "fp16"
+            },
+            "date": "2026-12-11",
+            "file": "stable-45763.wav",
+            "writer": "sa3_mlx.py save_wav: 16-bit PCM, stereo, 44.1 kHz, clipped to [-1, 1]",
+            "prompt_sent": "TrackType: SFX, foley, a handful of tiny glass beads is poured slowly onto a glass plate: a fine bright glassy crackle and tinkle. Close-miked, dry, no reverb.",
+            "wall_seconds": 3.43,
+            "peak_memory": "1.47 GB",
+            "process": {
+              "max_rss_gb": 1.1,
+              "peak_footprint_gb": 1.8
+            },
+            "sha256": "652e887029592df4ba24021c4353699b94298be7fbd3aa85ad65e51fe7de6bf1"
+          }
+        }
+      ],
+      "gain_db": 2.2,
+      "date": "2026-12-11",
+      "file": "layer-b.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "a02ed9ee817d553e771b1c86469c18c88ef7d40ff5f5f930dd57ac0e08338ec1",
+      "source_sha256": "a02ed9ee817d553e771b1c86469c18c88ef7d40ff5f5f930dd57ac0e08338ec1",
+      "cut": {
+        "source_file": "layer-b.wav",
+        "source_frames": 57463,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          57463
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
     }
   }
 }

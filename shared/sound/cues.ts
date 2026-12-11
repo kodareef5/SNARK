@@ -251,6 +251,11 @@ sword("parry", "hit", "world", "a blow is turned in time", 2);
 sword("clash", "hit", "world", "two swords meet (EVENT_CLASH)", 2);
 sword("hit/flesh", "hit", "world", "the blade cuts flesh, over the material's impact", 2);
 sword("grunt", "vocal", "body", "the wielder strains with its jaws shut on the grip", 2);
+// A tree the blade cut (planning/workstreams/tree-cut.md), each where it happens.
+sword("fell/cut", "hit", "world", "the blade passes through a tree's trunk, at the seam", 2);
+sword("fell/slide", "hit", "world", "a cut tree's top leaves its stump", 2);
+sword("fell/land", "hit", "world", "a cut tree's top lands", 2);
+sword("fell/burn", "weapon", "world", "the cold front eats a fallen top", 2);
 
 // ---- Building. Shared family core:structure, by tier (the material without its `mat_`).
 cue("place/{tier}", "structure", "build", "world", "fire", "a structure row appears in an empty slot", { falls: ["{owner}/place", "core:structure/place/{tier}"] });

@@ -31,6 +31,8 @@ export interface WieldCue {
  * The sounds of a moment by its name: "hit", a blade's blow landing on a body; "clash", two blades meeting; "ground", a
  * blade's edge biting the ground; "fly" and "break", a crescent leaving and breaking; "parry", "block" and "broken", a
  * blow on a guard turned, stopped, or too heavy for it. A block and a break of a guard are the metal's own clash.
+ * "fell", "slide", "land" and "burn" are a tree the blade cut (tree-cut-late.ts): the blade through its trunk, its top
+ * leaving the stump, the top landing, and the cold front eating it.
  */
 export const WIELD_CUES: Readonly<Record<string, readonly WieldCue[]>> = {
   hit: [{ cue: "sword/hit/flesh", tick: 0 }],
@@ -41,6 +43,10 @@ export const WIELD_CUES: Readonly<Record<string, readonly WieldCue[]>> = {
   parry: [{ cue: "sword/parry", tick: 0 }],
   block: [{ cue: "sword/clash", tick: 0, level: 0.35, rate: 1.15 }],
   broken: [{ cue: "sword/clash", tick: 0, level: 0.9, rate: 0.75 }],
+  fell: [{ cue: "sword/fell/cut", tick: 0 }],
+  slide: [{ cue: "sword/fell/slide", tick: 0 }],
+  land: [{ cue: "sword/fell/land", tick: 0 }],
+  burn: [{ cue: "sword/fell/burn", tick: 0 }],
 };
 
 /** What a cut chained in time plays its sounds faster by, and one chained in time as every cut before it was. */
@@ -68,6 +74,9 @@ export interface WieldMoment {
   x: number;
   y: number;
   z: number;
+  /** How loud of 1, and the rate it plays at, over its cue's own: a slow fall lands softer, and no two cuts of a sweep alike. */
+  level?: number;
+  rate?: number;
 }
 
 /** What the producer hears from: the blows drawn this frame, and the moments since it last looked, which it takes. */
@@ -123,7 +132,7 @@ export class WieldHearing implements SoundProducer {
       if (hum >= 0) loop(WIELD_LOOPS + s.id, who, hum, s.x, s.y, s.z, humAt(s.wind, HUM_LEVEL), true, false, HUM_FADE_MS, humAt(s.wind, HUM_RATE));
     }
     for (const [id, h] of this.heard) if (frame - h.frame > KEPT) this.heard.delete(id);
-    for (const m of this.from.moments) for (const cue of this.cues[m.move] ?? []) this.play(hear, who, cue, -1, m.x, m.y, m.z, 0, 1);
+    for (const m of this.from.moments) for (const cue of this.cues[m.move] ?? []) this.play(hear, who, cue, -1, m.x, m.y, m.z, 0, m.rate ?? 1, m.level ?? 1);
     this.from.moments.length = 0;
   }
 
@@ -141,13 +150,13 @@ export class WieldHearing implements SoundProducer {
     return key;
   }
 
-  private play(hear: Hear, who: number, cue: WieldCue, entity: number, x: number, y: number, z: number, delay: number, lift: number): void {
+  private play(hear: Hear, who: number, cue: WieldCue, entity: number, x: number, y: number, z: number, delay: number, lift: number, loud = 1): void {
     const key = this.key(cue.cue);
     if (key < 0) {
       this.skipped++;
       return;
     }
     this.asked++;
-    hear(who, key, entity, x, y, z, 0, cue.level ?? 1, false, delay, (cue.rate ?? 1) * lift);
+    hear(who, key, entity, x, y, z, 0, (cue.level ?? 1) * loud, false, delay, (cue.rate ?? 1) * lift);
   }
 }
