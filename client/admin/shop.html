@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Shop · SNARK Admin</title>
+    <link rel="stylesheet" href="/admin/ui/admin.css">
+  </head>
+  <body>
+    <main class="tool-page loadouts-page shop-page">
+      <header class="tool-intro"><h1>Shop</h1><p>Kits, offers and buy-backs for points, each survivor's balance and the ledger, and an import of an ArkShop config.</p></header>
+      <section class="glass">
+        <div id="bar"></div><p class="dim" id="world"></p>
+        <p id="msg" class="dim" aria-live="polite"></p>
+      </section>
+      <section class="glass" id="head-part">
+        <h2>The shop</h2>
+        <div id="head"></div>
+      </section>
+      <section class="glass">
+        <h2>Kits</h2>
+        <p class="faint">Taken with <code>kit &lt;id&gt;</code>: the free uses first, then uses bought with <code>buykit</code> at the price.</p>
+        <div class="loadout-editor">
+          <div><div id="kits" class="picks"></div><div class="bar"><button data-do="new-kit">New</button><button data-do="copy-kit">Copy</button><button data-do="remove-kit" class="risk">Delete</button></div></div>
+          <div id="kit"></div>
+        </div>
+      </section>
+      <section class="glass">
+        <h2>Offers</h2>
+        <p class="faint">Bought with <code>buy &lt;id&gt; [amount]</code>, and shown on the Shop screen under their category.</p>
+        <div class="loadout-editor">
+          <div><div id="offers" class="picks"></div><div class="bar"><button data-do="new-offer">New</button><button data-do="copy-offer">Copy</button><button data-do="remove-offer" class="risk">Delete</button></div></div>
+          <div id="offer"></div>
+        </div>
+      </section>
+      <section class="glass">
+        <h2>What the shop buys</h2>
+        <p class="faint">Sold with <code>sell &lt;id&gt; [lots]</code>: each lot is the count of the item, for the price.</p>
+        <div id="sell"></div>
+      </section>
+      <section class="glass" id="balances-part">
+        <h2>Balances</h2>
+        <div class="bar">
+          <input id="find" placeholder="a survivor's name or ID" aria-label="Find a survivor" style="width: 18em"><button data-do="find">Find</button>
+          <label>The richest <input id="top" type="number" min="1" max="200" step="1" value="25" style="width: 5em"></label><button data-do="top">Show</button>
+        </div>
+        <div id="balances"></div>
+        <div class="bar change">
+          <input id="who" placeholder="survivor's ID" aria-label="Survivor's ID" spellcheck="false" style="width: 14em">
+          <input id="amount" type="number" step="1" placeholder="amount" aria-label="Amount" style="width: 9em">
+          <button data-do="add-points" title="Adds to the wallet; a minus takes.">Add</button><button data-do="set-points" class="risk" title="Sets the wallet to the amount.">Set</button>
+          <span class="faint">The wallet only, as AddPoints, ChangePoints and SetPoints do. Each change is in the admin log and the ledger.</span>
+        </div>
+      </section>
+      <section class="glass" id="ledger-part">
+        <h2>Ledger</h2>
+        <div class="bar">
+          <input id="ledger-who" placeholder="every survivor, or one ID" aria-label="Survivor's ID" spellcheck="false" style="width: 16em"><button data-do="ledger">Show</button><button data-do="ledger-all">Everyone</button>
+        </div>
+        <div id="ledger"></div>
+      </section>
+      <section class="glass" id="import-part">
+        <h2>Import from ArkShop</h2>
+        <p class="faint">An ArkShop <code>config.json</code>: its kits, shop items and sell items take the place of the catalogue's. Check shows what it would make and what it leaves out; nothing changes until Apply.</p>
+        <div class="bar"><input id="arkshop-file" type="file" accept="application/json,.json" aria-label="ArkShop config file"><span class="faint">or paste it below</span></div>
+        <textarea id="arkshop" rows="6" spellcheck="false" placeholder='{ "Kits": { ... }, "ShopItems": { ... }, "SellItems": { ... } }' aria-label="ArkShop config"></textarea>
+        <div class="bar"><button data-do="check-import">Check</button></div>
+        <div id="import"></div>
+      </section>
+      <input id="file" type="file" accept="application/json,.json" hidden>
+    </main>
+    <script type="module" src="/admin/ui/shop.js"></script>
+  </body>
+</html>

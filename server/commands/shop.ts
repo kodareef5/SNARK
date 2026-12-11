@@ -12,7 +12,7 @@ import { idText } from "../survivor-ids.ts";
 const CLOSED = "The shop is closed on this server.";
 
 /** A survivor a command names, by ID or name, here or on another map; or why none is found. */
-function who(host: Host, word: string | undefined): { id: string; name: string } | string {
+export function shopSurvivor(host: Host, word: string | undefined): { id: string; name: string } | string {
   const w = (word ?? "").trim();
   if (w === "") return "Name a survivor, or give their ID.";
   if (/^[0-9]+$/.test(w)) {
@@ -99,7 +99,7 @@ const player: ConsoleCommand[] = [
       if (args.length < 2) return "Usage: trade <survivor> <amount>";
       const n = pointsOf(args[args.length - 1]);
       if (!(n > 0)) return "Give a whole number of points above 0.";
-      const to = who(ctx.host, args.slice(0, -1).join(" "));
+      const to = shopSurvivor(ctx.host, args.slice(0, -1).join(" "));
       if (typeof to === "string") return to;
       return points.trade(id, to.id, n).replace("You gave ", `You gave ${to.name} `);
     },
@@ -232,7 +232,7 @@ function adminChange(name: string, help: string, signed: boolean, change: (ctx: 
       if (args.length < 2) return `Usage: ${name} <survivor> <amount>`;
       const n = pointsOf(args[args.length - 1], signed);
       if (Number.isNaN(n)) return `The amount is a whole number${signed ? "" : " of 0 or more"}.`;
-      const to = who(ctx.host, args.slice(0, -1).join(" "));
+      const to = shopSurvivor(ctx.host, args.slice(0, -1).join(" "));
       if (typeof to === "string") return to;
       const done = change(ctx, to.id, n);
       const { points } = ctx.host;
@@ -253,7 +253,7 @@ const admin: ConsoleCommand[] = [
     help: "Say how many points a survivor has, and the last changes to them.",
     admin: true,
     run(ctx, args) {
-      const to = who(ctx.host, args.join(" "));
+      const to = shopSurvivor(ctx.host, args.join(" "));
       if (typeof to === "string") return to;
       const { points } = ctx.host;
       const a = points.account(to.id);
@@ -292,7 +292,7 @@ admin.push(
       if (Number.isNaN(n)) return "The amount is a whole number.";
       const kit = ctx.host.shop.book().kits.find((k) => k.id === args[args.length - 2]!.toLowerCase());
       if (!kit) return `There is no kit called "${args[args.length - 2]}".`;
-      const to = who(ctx.host, args.slice(0, -2).join(" "));
+      const to = shopSurvivor(ctx.host, args.slice(0, -2).join(" "));
       if (typeof to === "string") return to;
       ctx.host.shopStore.addKitUses(to.id, kit.id, n);
       return `${to.name} has ${ctx.host.shop.usesLeft(to.id, kit)} ${kit.label} kits left.`;
