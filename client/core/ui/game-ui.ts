@@ -225,6 +225,14 @@ export class GameUi {
     s?.selectTab?.(tab);
   }
 
+  /** A chat line that a screen answers to (Screen.word) opens that screen: what chat says, or null. */
+  opensBy(line: string, session: ClientSession | null): string | null {
+    const s = this.screens.find((x) => x.word !== undefined && x.word === line.toLowerCase());
+    if (!s || !session) return null;
+    this.openBag(s, 0, this.at(session));
+    return s.isOpen() ? "" : null;
+  }
+
   /** The ctx with what this call knows. */
   private at(session: ClientSession | null, hud?: HudModel): ScreenCtx {
     const c = this.ctx;

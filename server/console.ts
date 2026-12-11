@@ -5,7 +5,7 @@ import { maskSecret, tokenize } from "../shared/console.ts";
 import type { Def } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import type { Registry } from "../shared/content/registry.ts";
-import { RANK_CLUSTER, RANK_NAMES } from "../shared/ranks.ts";
+import { RANK_ADMIN, RANK_CLUSTER, RANK_NAMES } from "../shared/ranks.ts";
 import { OPERATOR, sessionActor, type Actor } from "./acts.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 import type { Client } from "./game.ts";
@@ -17,6 +17,8 @@ export interface CommandContext {
   readonly client: Client | null;
   /** Who the act is by where it is not the session or the operator: an admin page runs commands with the operator's rights. */
   readonly actor?: Actor;
+  /** The session runs this line with an admin's rights: a line of the shop's catalogue, which only an admin writes. */
+  readonly asAdmin?: boolean;
 }
 
 export interface ConsoleCommand {
@@ -70,11 +72,11 @@ export class Console {
   }
 
   isAdmin(ctx: CommandContext): boolean {
-    return ctx.client === null || ctx.client.admin;
+    return ctx.client === null || ctx.client.admin || ctx.asAdmin === true;
   }
 
   rankOf(ctx: CommandContext): number {
-    return ctx.client === null ? RANK_CLUSTER : ctx.client.rank;
+    return ctx.client === null ? RANK_CLUSTER : ctx.asAdmin ? Math.max(ctx.client.rank, RANK_ADMIN) : ctx.client.rank;
   }
 
   /** Whether a session without every cheat has this one from its groups (Cheat.<name>, ArkApi's AdminsPermissions). */
@@ -97,7 +99,7 @@ export class Console {
     if (!cmd) return `unknown command "${name}"; try help`;
     // A session whose powers come from its groups is judged by the file as it is now: another map may have just lowered it.
     const c = ctx.client;
-    if (c && c.signed && (cmd.admin || cmd.rank !== undefined) && !ctx.host.freshStanding(c)) {
+    if (c && c.signed && !ctx.asAdmin && (cmd.admin || cmd.rank !== undefined) && !ctx.host.freshStanding(c)) {
       const covered = (!cmd.admin || c.passwordCheats || ctx.host.creative.forAll) && (cmd.rank === undefined || c.passwordRank >= cmd.rank);
       if (!covered) return "denied: the permissions file could not be read just now; try again in a moment";
     }

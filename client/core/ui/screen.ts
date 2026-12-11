@@ -91,6 +91,8 @@ export interface Screen {
   readonly shiftKeys?: Readonly<Record<string, number>>;
   /** The tab it shows. */
   readonly tab?: number;
+  /** A chat line, after its slash, that opens it (GameUi.opensBy). */
+  readonly word?: string;
   selectTab?(tab: number): void;
   /** The name its open and close sounds go by, where not its own. */
   readonly sound?: string;

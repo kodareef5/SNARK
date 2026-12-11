@@ -19,10 +19,11 @@ import { StructBase } from "./structure-base.ts";
 import { StripBase } from "./strip-base.ts";
 import { TalkPanel } from "./talk.ts";
 import { TravelBase } from "./travel-base.ts";
+import { ShopBase } from "./shop-base.ts";
 import { TribeBase } from "./tribe-base.ts";
 
 /** These screens join the list when the interface has a player session. */
-export const SESSION_SCREENS: readonly ScreenRow[] = [() => new TribeBase()];
+export const SESSION_SCREENS: readonly ScreenRow[] = [() => new TribeBase(), () => new ShopBase()];
 
 export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly ScreenRow[] {
   return [

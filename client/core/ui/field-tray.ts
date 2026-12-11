@@ -7,7 +7,7 @@ const titles = { emblem: "Field destinations", actions: "Field actions", moves: 
 /** The key that does a leaf's work from play, as on the tab rail too. A leaf without one shows the digit that picks it in its tray. */
 export const bindings: Record<string, string> = {
   jump: "Space", crouch: "C", prone: "X", reload: "R", melee: "G", view: "V", follow: "J", stay: "U", "attack-target": ".",
-  bag: "I", craft: "⇧I", survivor: "P", engrams: "⇧P", map: "M", radio: "↵", tribe: "\\", settings: "O",
+  bag: "I", craft: "⇧I", survivor: "P", engrams: "⇧P", map: "M", radio: "↵", tribe: "\\", shop: "⇧O", settings: "O",
 };
 interface Choice { id: string; label: string; art: string }
 

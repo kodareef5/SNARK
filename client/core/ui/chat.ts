@@ -37,7 +37,7 @@ const FADE_TICKS = 2 * 30;
 const HELP: readonly string[] = [
   "Enter opens chat. Tab changes the channel (Global, Local, Tribe, Alliance).",
   "A line that begins with / is a command: /who, /pos, /time, /help give. The ` key opens the console.",
-  "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings.",
+  "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings, Shift+O the shop where the server has one (or /shop).",
   "In the inventory, over a stack or on the chosen one: E use or wear (a saddle fits the open tame), T across (Shift+T half, Ctrl+T one), Q or O drop, 1-0 or Shift+1-0 hotbar; Ctrl+1-0 empties that hotbar slot. Drag a stack, or double-click to send it across. E or a drag off a worn slot takes it off.",
   "Sort orders a side of the inventory by name, type, weight, spoil time or quality. Take all and Store all move what that side's search finds.",
   "On Engrams and Hand crafting the arrows pick a tile (up from the top row, the search). Enter or a double-click learns or makes one; E does it over a tile and A makes all. At a station E over a recipe queues one, A all.",
@@ -172,7 +172,8 @@ export class ChatState {
     const answer = line === "" || line === "help" ? null : (this.local?.(line) ?? null);
     if (line === "" || line === "help") {
       for (const text of HELP) this.print(TEXT_NOTICE, text, at, HELP_TICKS);
-    } else if (answer !== null) this.print(TEXT_NOTICE, answer, at);
+    } else if (answer) this.print(TEXT_NOTICE, answer, at);
+    else if (answer === "") return;
     else if (!session || (session.text(line) === 0 && session.state !== "active")) {
       this.print(TEXT_NOTICE, "Not connected; nothing was done.", at);
     } else this.answers = at + ANSWER_TICKS;

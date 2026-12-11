@@ -102,6 +102,10 @@ import { Voice } from "./voice.ts";
 import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
+import { Points } from "./shop/points.ts";
+import { ShopFeed } from "./shop/feed.ts";
+import { Shop } from "./shop/shop.ts";
+import { ShopStore } from "./shop/store.ts";
 import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
 import { changeWords } from "../shared/permissions/commands.ts";
@@ -115,7 +119,7 @@ import { WebhookSender } from "./discord/webhook.ts";
 import { TribeBook } from "./tribe-book.ts";
 import { savedAlliances } from "./trust.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
-import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
+import { RANK_ADMIN, RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
 import { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { Buffs } from "./buffs.ts";
@@ -480,6 +484,13 @@ export interface Host {
   /** Smoke and gas where grenades went off (W5). */
   readonly clouds: Clouds;
   readonly progression: Progression;
+  /** Each survivor's points, kept by ID in shop.sqlite (server/shop/points.ts). */
+  readonly points: Points;
+  /** Kits, offers and the things the shop buys, over each survivor's points (server/shop/shop.ts). */
+  readonly shop: Shop;
+  /** The shop's screen, sent to the sessions that have it open. */
+  readonly shopFeed: ShopFeed;
+  readonly shopStore: ShopStore;
   /** Null for a world whose map has no resource nodes. */
   readonly harvest: Harvest | null;
   readonly deadlines: DeadlineHeap;
@@ -895,6 +906,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const signin = new SignIn(rules, [discord]);
   const permissionStore = new PermissionStore(cluster ? join(cluster.folder.root, "permissions.sqlite") : opts.dbPath ? `${opts.dbPath}.permissions.sqlite` : ":memory:");
   opened.push(permissionStore);
+  // Points are the cluster's, as its permissions are: by survivor ID, in no save.
+  const shopStore = new ShopStore(cluster ? join(cluster.folder.root, "shop.sqlite") : opts.dbPath ? `${opts.dbPath}.shop.sqlite` : ":memory:", records.worldId, opts.survivorLog?.wall ?? Date.now);
+  shopStore.patience(250);
+  opened.push(shopStore);
   // The cluster's people, shared by its worlds as its permission groups are; prints and manifests go with its screens' media.
   const root = cluster?.folder.root;
   const people = new PeopleStore(root ? { db: join(root, "people.sqlite"), media: join(root, "media"), tmp: join(root, "tmp") } : opts.dbPath ? { db: `${opts.dbPath}.people.sqlite`, media: `${opts.dbPath}.media` } : { db: ":memory:" });
@@ -1405,6 +1420,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const code = rise(c, p, why);
       const rec = code === RESULT_OK ? records.byPid.get(c.pid) : undefined;
       if (rec) loadouts.risen(c, rec, why);
+      if (rec && why === CHOOSE_DIED) shop.spawned(rec.pid);
       return code;
     },
     mayLeave: (c, rec) => (rec.out ? "you are unconscious" : riding.riding(c) ? "get off your mount first" : urban.riding(c) ? "get out of the vehicle first" : carry.holding(c) >= 0 ? "put down what is in your arms first" : ""),
@@ -1693,6 +1709,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       dying.delete(rec.pid);
     }
   };
+  /** What a survivor's death takes of its points, judged by who struck last; a store that cannot be written takes nothing. */
+  const shopDied = (rec: EntityRecord, by: number): void => {
+    const killer = by !== 0 ? records.byPid.get(by) : undefined;
+    const credit = !killer ? null : killer.kind === survivor ? killer : (combat.riderOf?.(killer) ?? null);
+    try {
+      points.died(rec, { team: killer?.team ?? 0, credit });
+    } catch (err) {
+      say(`the shop could not settle a death: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   const died = (rec: EntityRecord, cause: number, by: number, impact?: CorpseImpact): void => {
     if (bus.n[DEATH] !== 0) {
       // The killer is whoever struck last, or gave the buff that did it. A kill by a ridden creature is credited to its rider.
@@ -1719,6 +1745,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     castHost.fell(rec, by);
     corpses.fell(rec, cause, by, impact);
     if (rec.kind === survivor) beds.died(rec, by !== 0 ? (records.byPid.get(by)?.team ?? 0) : 0);
+    if (rec.kind === survivor) shopDied(rec, by);
     death.die(rec, cause);
   };
   // Unconsciousness, an injury and any buff change how a body moves.
@@ -2317,6 +2344,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       world.ents.pid[c.ent] = rec.pid;
     }
     if (first) loadouts.first(c, rec);
+    if (first) shop.spawned(rec.pid);
     refreshBody(rec);
     survival.suspend(rec, false);
     // A save from a server that stopped without standing its drivers down has them inside their cars.
@@ -2362,6 +2390,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const id = rec ? idText(rec) : "";
     return rec && id ? { id, team: tribes.byId.has(rec.team) ? rec.team : 0, signed: c.signed, world: permissions.world } : null;
   };
+  const points = new Points({
+    store: shopStore, rules, game, records, world, bus, say,
+    groupsOf: (c) => {
+      const subject = subjectOf(c);
+      return subject ? permissions.groupsOf(subject).map((g) => g.name) : [];
+    },
+    levelOf: (rec) => progression.levelOf(rec.xp),
+  });
   const creative = new Creative(world, game, rules, bus, acts, records, buffs);
   creative.groups = (c) => {
     const subject = subjectOf(c);
@@ -2512,6 +2548,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return rec;
   };
   const loadouts = new Loadouts({ world, records, items, creative, store: loadoutBook, refresh: (rec) => refreshBody(rec), keptVehicle }, (opts.seed ?? 1) + 113);
+  // What the shop does in a survivor's name is the shop's act; the round brackets keep it from being any survivor's name.
+  const shopActor: Actor = Object.freeze({ name: "(shop)", id: "", pid: 0, rank: RANK_ADMIN, via: "module", from: "", baseRank: RANK_ADMIN, open: false });
+  const shop = new Shop({
+    store: shopStore, points, rules, world, records, items, game, progression, fought, say,
+    groupsOf: (c) => {
+      const subject = subjectOf(c);
+      return subject ? permissions.groupsOf(subject).map((g) => g.name) : [];
+    },
+    levelOf: (rec) => progression.levelOf(rec.xp),
+    give: (rec, loadout) => loadouts.give(rec, loadout, { tames: true }),
+    run: (c, line) => con.exec({ host, client: c, actor: shopActor, asAdmin: true }, line),
+    group: (name) => permissions.group(name),
+    join: (id, group, hours) => changePermissions(shopActor, { op: "addMember", kind: "survivor", key: id, group, world: permissions.world, ...(hours > 0 ? { hours } : {}) }),
+  });
+  const shopFeed = new ShopFeed(shop, points, game, records);
   game.sessions.onEnter.on((c) => {
     // A survivor that joins dead gets no onBody call, so its pid is set here.
     if (c.pid === 0) c.pid = recordOf(c.name)?.pid ?? 0;
@@ -3340,6 +3391,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         settleStanding();
       },
     },
+    { step: (tick) => points.step(tick) },
+    { step: (tick) => shop.step(tick) },
+    { step: (tick) => shopFeed.step(tick) },
     gaze,
     { step: followFocus },
     mark(PART.focus),
@@ -3484,6 +3538,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     discordFeeds,
     tribeBook,
     fought,
+    points,
+    shop,
+    shopFeed,
+    shopStore,
     chat,
     voice,
     build,

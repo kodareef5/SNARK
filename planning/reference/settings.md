@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 880 of them: 552 take effect,
+is listed here, 899 of them: 571 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -223,6 +223,25 @@ the admin's settings page may change a setting without a restart.
 | `MapPlayers` | `off` | Which survivors of other tribes are marked on the map: off for none, view for those in view, all for every one. Tribe mates and tames are always marked. *Ours. ARK marks nobody. Any other word is off.* | yes |
 | `FarRadius` | 2048 | Metres. Every tribe's structures within this distance of a survivor are sent to it as 4 m blocks of colour and height, with no owner, so its client can draw bases on the horizon; a client on a lower graphics setting asks for less. Containers, crafting stations and beds are left out. A base behind a hill is sent too, so a changed client could show it. Nothing of this reaches the map. 0 sends none. *Ours. ARK sends structures by distance alone, with no test of sight, at ranges it never published.* | yes |
 | `GoneRadius` | 8192 | Metres. A client that holds the map file draws the map's own buildings from it far past the pieces it is sent. Within this distance of a survivor it is told which of them no longer stand, a few bytes a chunk, so a tower brought down is gone from the skyline for everyone who can see it; a client asks for no more than it draws. 0 sends none, and a far building then stands until it is come near. *Ours. ARK's buildings do not break.* | yes |
+| `ShopEnabled` | False | Survivors hold points, as ArkShop gives them: paid for time played, spent, traded, and taken by deaths where ShopDeathLoss says so. A balance is kept by survivor ID in shop.sqlite, the same on every map of a cluster. Off, nothing is paid or taken and the shop's commands say it is closed. *Ours. ArkShop is a plugin of ARK's private servers.* | yes |
+| `ShopCurrency` | `Points` | What the points are called: Points, Coins, Gold, Dollars. *Ours.* | yes |
+| `ShopRewardMinutes` | 15 | Minutes a survivor plays, not idle, for each payment of its groups' amount. Each survivor's minutes are its own, and they carry over between maps and visits. 0 pays nothing for time. *ArkShop's TimedPointsReward Interval.* | yes |
+| `ShopRewardGroups` | `Default=10` | What time pays the members of each permission group, as Group=Amount separated by commas: Default=10, Vip=25. Everyone is in Default. A survivor in several groups is paid the best amount, or their sum with ShopRewardStack. *ArkShop's TimedPointsReward Groups.* | yes |
+| `ShopRewardStack` | False | A survivor in several groups of ShopRewardGroups is paid the sum of their amounts, not the best one. *ArkShop's StackRewards.* | yes |
+| `ShopIdleMinutes` | 5 | A survivor who has pressed nothing for this many minutes is idle, and its time does not count. *Ours. ArkShop pays whoever is connected.* | yes |
+| `ShopBank` | False | Each survivor has a bank beside its wallet: deposit and withdraw move points between them, a death never takes what is banked, and buying spends the wallet first, then the bank. *Ours.* | yes |
+| `ShopDepositFee` | 0 | The share of a deposit the bank keeps, 0 to 1. A fee of any share is at least one point. *Ours.* | yes |
+| `ShopTrade` | True | Survivors may give each other points with trade. *ArkShop's /trade.* | yes |
+| `ShopTradeTax` | 0 | The share of a trade that goes to nobody, 0 to 1. A tax of any share is at least one point. *Ours.* | yes |
+| `ShopDeathLoss` | `off` | Which deaths take points from the wallet: off for none; pvp for a death by another tribe's survivor, creature or turret on a PvP server; any for every death. What is banked is never taken. *Ours. ArkShop takes nothing. Any other word is off.* | yes |
+| `ShopDeathLossLeast` | 0 | The least share of the wallet a death takes, 0 to 1. *Ours.* | yes |
+| `ShopDeathLossMost` | 0.5 | The most share of the wallet a death takes, 0 to 1. The share is drawn at random between the least and the most. *Ours.* | yes |
+| `ShopDeathLossTo` | `killer` | Where the points a death takes go: killer for the survivor who killed, or rode the creature that did; none for nobody. A death by a turret or a creature nobody rode gives them to nobody. *Ours. Any other word is none.* | yes |
+| `ShopDeathLossFloor` | 0 | Points a death never takes. *Ours.* | yes |
+| `ShopDeathLossLevel` | 0 | A survivor below this level loses nothing by dying. *Ours.* | yes |
+| `ShopDeathLossWaitMinutes` | 10 | Minutes after a death took points before another can, so a survivor killed again and again is not emptied. *Ours.* | yes |
+| `ShopCombatSeconds` | 30 | Seconds after a fight with another tribe in which a survivor may not buy, sell, take a kit, deposit or trade points. 0 lets it at any time. *Ours. ArkShop refuses only the unconscious, the carried and the handcuffed.* | yes |
+| `ShopPlayRanks` | none | Ranks earned by hours played, as Hours=Group separated by commas: 10=Regular, 100=Veteran. A survivor who has played that many hours, not idle, on any map joins the group for good. Only an open group that holds no cheat is given. *Ours. Private servers give such ranks by hand or by other plugins.* | yes |
 | `CarjackSeconds` | 1 | Seconds it takes to pull a driver from the wheel. *Ours.* | yes |
 | `CarjackSlipMetres` | 0.5 | Metres a car may roll before the attempt to pull its driver out fails. *Ours.* | yes |
 | `CarjackCooldownSeconds` | 5 | Seconds a survivor waits to try again after failing to pull a driver out. *Ours.* | yes |

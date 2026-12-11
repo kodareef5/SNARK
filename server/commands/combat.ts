@@ -7,7 +7,7 @@ import { PIECE_SCALE } from "../../shared/sim/damage.ts";
 import { QUALITY_MUL } from "../../shared/sim/items.ts";
 import { startBase } from "../../shared/world/lattice/place.ts";
 import { fortressCommand, furnishCommand, sightCommand } from "./fortress.ts";
-import { named, type Console, type ConsoleCommand } from "../console.ts";
+import { actorOf, named, type Console, type ConsoleCommand } from "../console.ts";
 import type { Host } from "../host.ts";
 import type { EntityRecord } from "../records.ts";
 
@@ -41,6 +41,43 @@ export function dress(host: Host, rec: EntityRecord, item: number): boolean {
   return false;
 }
 
+/** Every dev kit's name: a weapon with what it fires, or an armor set. */
+const DEV_KITS: readonly string[] = [...Object.keys(KITS), ...TIERS];
+
+/**
+ * The shop's kit by its id where the shop is open (server/shop/shop.ts), else a dev kit an admin gives itself. One word
+ * serves both, as ArkShop's /kit and the old admin kit each took it.
+ */
+const kitCommand: ConsoleCommand = {
+  name: "kit",
+  usage: "[kit]",
+  examples: ["kit", "kit starter", "kit bow", "kit meridian"],
+  help: `Take a use of one of the shop's kits, or with no name list yours. An admin may also give itself a dev kit: ${DEV_KITS.join(", ")}.`,
+  admin: false,
+  run(ctx, args) {
+    const c = ctx.client;
+    const rec = c ? ctx.host.records.byPid.get(c.pid) : undefined;
+    if (!c || !rec) return "this needs a survivor";
+    const name = (args[0] ?? "").toLowerCase();
+    const open = ctx.host.points.enabled();
+    if (open && name === "") return ctx.host.shop.kits(c);
+    if (open && ctx.host.shop.book().kits.some((k) => k.id === name)) return ctx.host.shop.kit(c, name).text;
+    const kit = KITS[name] ?? (TIERS.includes(name) ? PIECES.map((p) => [`${name}_${p}`, 1] as const) : null);
+    if (!kit) return open ? `There is no kit called "${name}". Type kit to see yours.` : `no kit "${name}"; one of ${DEV_KITS.join(", ")}`;
+    if (!ctx.host.console.isAdmin(ctx) && !ctx.host.console.granted(ctx, kitCommand)) return "denied: cheats are not enabled for you";
+    ctx.host.acts.write(actorOf(ctx), `kit ${args.join(" ")}`);
+    const reg = ctx.host.world.reg;
+    const out: string[] = [];
+    for (const [what, n] of kit) {
+      const item = reg.index.get(`core:${what}`)!;
+      const made = ctx.host.items.mint(rec, item, n);
+      const def = reg.defs[item] as ItemDef;
+      out.push(`${made} ${def.label ?? what}${made < n ? ` (${n - made} did not fit)` : ""}`);
+    }
+    return `gave ${out.join(", ")}`;
+  },
+};
+
 export function addCombatCommands(con: Console): void {
   const commands: ConsoleCommand[] = [
     fortressCommand,
@@ -71,30 +108,7 @@ export function addCombatCommands(con: Console): void {
         return tier === undefined ? "a bare dummy" : `a dummy in ${tier}`;
       },
     },
-    {
-      name: "kit",
-      usage: `<${[...Object.keys(KITS), ...TIERS].join("|")}>`,
-      examples: ["kit tools", "kit bow", "kit meridian"],
-      help: "Give yourself a set of things: a weapon with what it fires, or five pieces of armor.",
-      admin: true,
-      run(ctx, args) {
-        const c = ctx.client;
-        const rec = c ? ctx.host.records.byPid.get(c.pid) : undefined;
-        if (!c || !rec) return "this needs a survivor";
-        const reg = ctx.host.world.reg;
-        const name = args[0] ?? "";
-        const kit = KITS[name] ?? (TIERS.includes(name) ? PIECES.map((p) => [`${name}_${p}`, 1] as const) : null);
-        if (!kit) return `no kit "${name}"; one of ${[...Object.keys(KITS), ...TIERS].join(", ")}`;
-        const out: string[] = [];
-        for (const [what, n] of kit) {
-          const item = reg.index.get(`core:${what}`)!;
-          const made = ctx.host.items.mint(rec, item, n);
-          const def = reg.defs[item] as ItemDef;
-          out.push(`${made} ${def.label ?? what}${made < n ? ` (${n - made} did not fit)` : ""}`);
-        }
-        return `gave ${out.join(", ")}`;
-      },
-    },
+    kitCommand,
     {
       name: "armor",
       usage: `<${TIERS.join("|")}|off>`,

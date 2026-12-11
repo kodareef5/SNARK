@@ -156,7 +156,7 @@ ev("transfer.done", "after", "op what", "", "server/cluster/cluster.ts", "wired"
 ev("cluster.message", "after", "from topic body", "cross-server chat", "server/host.ts", "transfers", "Another server of the cluster said something.");
 ev("perm.changed", "after", "account group", "the permissions plugin's callbacks", "server/host.ts", "wired", "What an account may do changed: `account` is a survivor's ID or a tribe's team number, empty for a change to a group alone.");
 ev("ban.changed", "after", "account banned", "ban and unban", "server/host.ts", "ops", "An account was banned or let back.");
-ev("points.changed", "after", "account delta reason balance", "the shop's add-points call", "server/host.ts", "points", "An account's points changed.");
+ev("points.changed", "after", "account delta reason balance", "the shop's add-points call", "server/shop/points.ts", "wired", "A survivor's points changed: `account` is its ID, `delta` what the wallet and bank gained together (less than 0 for a loss), `reason` why, such as \"time played\", \"trade\" or \"death\", and `balance` the wallet and bank after.");
 ev("limit.hit", "after", "pid team what", "structure and tame limit plugins", "server/host.ts", "limits", "Something was refused because a limit was reached.");
 ev("protect.changed", "after", "team on", "offline raid protection", "server/host.ts", "offline", "A tribe's protection came on or went off.");
 

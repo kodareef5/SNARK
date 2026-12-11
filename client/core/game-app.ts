@@ -381,7 +381,7 @@ export class GameApp {
     // Within the press that chose it, which is when a browser lets a page open another.
     this.ui.screen<MenuScreen>("menu").openLink = (url) => this.page?.open?.(url);
     this.ui.local = (line) => this.debugWord(line) ?? (this.sounds ? GameApp.late!.soundCommand(line, this.sounds, this.session.own, this.controls.yaw, this.nowMs) : null);
-    this.ui.chat.local = (line) => this.debugWord(line);
+    this.ui.chat.local = (line) => this.ui.opensBy(line, this.session) ?? this.debugWord(line);
     // The inventory pictures the build drew, fetched as they are first shown.
     if (stream?.manifest.icons) new Icons(stream.manifest, reg.defs).install(this.ui.frame);
     installFieldIcons(this.ui.frame);
