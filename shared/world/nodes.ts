@@ -19,6 +19,37 @@ export const SEA_DRY = 0;
 export const SEA_UNDER = 1;
 export const SEA_EITHER = 2;
 
+/** The lowest a tree is cut above its base, and the step between the heights its cut forms' boxes are clipped at, in metres. */
+export const CUT_LOW = 1;
+export const CUT_STEP = 0.5;
+/** A cut's word holds its height in these to the metre, and each of its slopes in these to one. */
+export const CUT_HEIGHT_UNITS = 16;
+export const CUT_SLOPE_UNITS = 64;
+
+/**
+ * The word of a cut tree: the plane it was cut on, in 24 bits. Its low byte is the height above the tree's base at which
+ * the plane crosses the tree's upright axis, in CUT_HEIGHT_UNITS. The next two bytes are the plane's slopes along the
+ * world's x and z, in CUT_SLOPE_UNITS, each held as its count plus 128. So the plane is
+ * y = y0 + height + sx * (x - x0) + sz * (z - z0) for a tree whose base is (x0, y0, z0). 0 is no cut.
+ */
+export function cutWord(height: number, sx: number, sz: number): number {
+  const h = Math.min(255, Math.max(1, Math.round(height * CUT_HEIGHT_UNITS)));
+  const slope = (s: number): number => Math.min(255, Math.max(1, Math.round(s * CUT_SLOPE_UNITS) + 128));
+  return h | (slope(sx) << 8) | (slope(sz) << 16);
+}
+
+export function cutHeight(word: number): number {
+  return (word & 255) / CUT_HEIGHT_UNITS;
+}
+
+export function cutSlopeX(word: number): number {
+  return (((word >>> 8) & 255) - 128) / CUT_SLOPE_UNITS;
+}
+
+export function cutSlopeZ(word: number): number {
+  return (((word >>> 16) & 255) - 128) / CUT_SLOPE_UNITS;
+}
+
 /** The use key picks plants and soft resources such as clams. */
 export function handPickable(material: string | undefined): boolean {
   return material === "plant" || material === undefined;
@@ -58,6 +89,18 @@ export interface NodeForms {
   readonly most: Uint8Array;
   /** Per form that grows, what is left of it once used up, or 0 if nothing is. */
   readonly left: Uint16Array;
+  /**
+   * Per form of a cut tree, which of its tree's cut heights its boxes are clipped at, from 1: CUT_LOW + (it - 1) * CUT_STEP
+   * metres. 0 for every other form. A cut form is used up, and its mesh is the one it stood as.
+   */
+  readonly cut: Uint8Array;
+  /** Per form of a cut tree, the form it stood as. 0 for every other form. */
+  readonly whole: Uint16Array;
+  /** Per form that grows: the first of its cut forms and how many it has, 0 where a blade never cuts it. They run by height. */
+  readonly cuts: Uint16Array;
+  readonly cutSteps: Uint8Array;
+  /** Per form that grows, the height in metres above its base to which it is one clean trunk, at its size. 0 where it is never cut. */
+  readonly stem: Float32Array;
   /** Per form, its mesh id, or "" for its kind's own. */
   readonly mesh: readonly string[];
   /** Per form, as a StructureStore of forms takes them. */
@@ -123,6 +166,10 @@ function buildForms(reg: Registry): NodeForms {
   const mesh = [""];
   const soft = [0];
   const boxes: ShapeBox[][] = [[]];
+  // What a blade's cuts add: [form, its place among its tree's cut heights, the form it stood as], and per form that
+  // grows [form, its first cut form, how many, its stem in metres].
+  const cutOf: number[][] = [];
+  const cutsOf: number[][] = [];
   const add = (k: number, v: number, s: number, largest: number, gone: boolean, id: string, of: readonly ShapeBox[], isSoft: boolean): number => {
     const scale = s / SIZE_UNITS;
     kind.push(k);
@@ -163,6 +210,26 @@ function buildForms(reg: Registry): NodeForms {
       if (!gone) continue;
       for (let step = 0; step < s; step++) left[first[k]! + v * s + step] = add(k, v, sizeAt(lo, hi, step, s), largest, true, gone.mesh, gone.boxes ?? [], d.soft === true);
     }
+    // A tree cut by a blade stands as its own boxes clipped level, a form for each height a cut may be at, up to its stem.
+    if (d.material !== "wood") continue;
+    for (let v = 0; v < variants.length; v++) {
+      const of = variants[v]!.boxes ?? own;
+      const stem = variants[v]!.stem ?? of[0]!.at[1] + of[0]!.half[1];
+      for (let step = 0; step < s; step++) {
+        const size = sizeAt(lo, hi, step, s), scale = size / SIZE_UNITS, stood = first[k]! + v * s + step;
+        const heights = stem * scale < CUT_LOW ? 0 : Math.min(255, Math.floor((stem * scale - CUT_LOW) / CUT_STEP) + 1);
+        cutsOf.push([stood, heights === 0 ? 0 : kind.length, heights, heights === 0 ? 0 : stem * scale]);
+        for (let h = 0; h < heights; h++) {
+          // The boxes are the model's, sized after: the height is brought to the model's own.
+          const at = (CUT_LOW + h * CUT_STEP) / scale;
+          const under = of.filter((b) => b.at[1] - b.half[1] < at).map((b): ShapeBox => {
+            const low = b.at[1] - b.half[1], high = Math.min(at, b.at[1] + b.half[1]);
+            return { at: [b.at[0], (low + high) / 2, b.at[2]], half: [b.half[0], (high - low) / 2, b.half[2]] };
+          });
+          cutOf.push([add(k, v, size, largest, true, variants[v]!.mesh, under, d.soft === true), h + 1, stood]);
+        }
+      }
+    }
   }
   const count = kind.length;
   // A structure store keeps a form in 16 bits.
@@ -177,6 +244,16 @@ function buildForms(reg: Registry): NodeForms {
     boxes[f]!.forEach((b, i) => box.set([...b.at, ...b.half], (start[f]! + i) * 6));
     [halfX[f], halfY[f], halfZ[f]] = shapeHalf(boxes[f]!);
   }
+  const cut = new Uint8Array(count), whole = new Uint16Array(count), cuts = new Uint16Array(count), cutSteps = new Uint8Array(count), stem = new Float32Array(count);
+  for (const [form, place, stood] of cutOf) {
+    cut[form!] = place!;
+    whole[form!] = stood!;
+  }
+  for (const [form, from, heights, high] of cutsOf) {
+    cuts[form!] = from!;
+    cutSteps[form!] = heights!;
+    stem[form!] = high!;
+  }
   return {
     count,
     kind: Uint16Array.from(kind),
@@ -185,6 +262,11 @@ function buildForms(reg: Registry): NodeForms {
     depleted: Uint8Array.from(depleted),
     most: Uint8Array.from(most),
     left: Uint16Array.from(left),
+    cut,
+    whole,
+    cuts,
+    cutSteps,
+    stem,
     mesh,
     halfX,
     halfY,
@@ -209,6 +291,16 @@ export function nodeForms(reg: Registry): NodeForms {
   let forms = built.get(reg);
   if (!forms) built.set(reg, (forms = buildForms(reg)));
   return forms;
+}
+
+/**
+ * The form a tree that stood as `form` takes once cut on `word`: the one of its cut forms whose boxes are clipped nearest
+ * the word's height. 0 where a blade never cuts it, or for no word.
+ */
+export function cutFormOf(forms: NodeForms, form: number, word: number): number {
+  const heights = forms.cutSteps[form]!;
+  if (heights === 0 || word === 0) return 0;
+  return forms.cuts[form]! + Math.min(heights - 1, Math.max(0, Math.round((cutHeight(word) - CUT_LOW) / CUT_STEP)));
 }
 
 /** What grows at a place: content indices repeated for weight, with 0 for bare ground, or null where nothing grows. */
@@ -428,6 +520,19 @@ export class NodeField {
   private readonly dims: MapDims;
   /** Each kind's starting hit count. */
   private hits: Float32Array;
+  /** Per filled chunk that holds a cut tree, each slot's cut word, 0 for none. */
+  private readonly words: (Uint32Array | undefined)[] = [];
+
+  /** The word of the cut tree in a slot (cutWord), or 0: it holds none, or its chunk is not filled. */
+  cutAt(chunk: number, index: number): number {
+    return this.words[chunk]?.[index] ?? 0;
+  }
+
+  private word(chunk: number, index: number, word: number): void {
+    const held = this.words[chunk];
+    if (held) held[index] = word;
+    else if (word !== 0) (this.words[chunk] = new Uint32Array(this.source.perChunk))[index] = word;
+  }
 
   /** Takes the starting hit counts from content a server's settings have changed. Nodes already loaded keep what they have left. */
   retable(reg: Registry): void {
@@ -451,8 +556,9 @@ export class NodeField {
    * Retains (delta +1) or releases (delta -1) the square of chunks within `radius` of `center`. A chunk fills when its count leaves
    * zero, with every node of the map: those `gone` reports as what is left of them, the rest at the hit count `left` gives or else
    * the kind's full count. A source override must return the same immutable map spots; vehicles use it to memoize cold fills.
+   * `cut` gives the word of a used-up tree a blade cut, or 0: it stands as its cut form.
    */
-  retain(center: number, radius: number, delta: number, gone: (chunk: number, index: number) => boolean, left?: (chunk: number, index: number) => number, crushed?: (chunk: number, index: number) => boolean, source = this.source): void {
+  retain(center: number, radius: number, delta: number, gone: (chunk: number, index: number) => boolean, left?: (chunk: number, index: number) => number, crushed?: (chunk: number, index: number) => boolean, source = this.source, cut?: (chunk: number, index: number) => number): void {
     const dims = this.dims;
     const cx = chunkCx(dims, center);
     const cz = chunkCz(dims, center);
@@ -461,21 +567,26 @@ export class NodeField {
         const chunk = z * dims.chunksX + x;
         const before = this.refs[chunk]!;
         this.refs[chunk] = before + delta;
-        if (before === 0 && delta > 0) this.fill(chunk, gone, left, crushed, source);
-        else if (before === 1 && delta < 0) this.store.dropChunk(chunk);
+        if (before === 0 && delta > 0) this.fill(chunk, gone, left, crushed, source, cut);
+        else if (before === 1 && delta < 0) {
+          this.store.dropChunk(chunk);
+          this.words[chunk] = undefined;
+        }
       }
     }
   }
 
-  private fill(chunk: number, gone: (chunk: number, index: number) => boolean, left: ((chunk: number, index: number) => number) | undefined, crushed: ((chunk: number, index: number) => boolean) | undefined, source: NodeSource): void {
+  private fill(chunk: number, gone: (chunk: number, index: number) => boolean, left: ((chunk: number, index: number) => number) | undefined, crushed: ((chunk: number, index: number) => boolean) | undefined, source: NodeSource, cut: ((chunk: number, index: number) => number) | undefined): void {
     const spot = this.spot;
     for (let i = 0; i < source.perChunk; i++) {
       source.at(chunk, i, spot);
       if (spot.kind === 0) continue;
       if (gone(chunk, i)) {
         if (crushed?.(chunk, i)) continue;
-        const rest = this.forms.left[spot.form]!;
+        const word = cut?.(chunk, i) ?? 0, felled = cutFormOf(this.forms, spot.form, word);
+        const rest = felled || this.forms.left[spot.form]!;
         if (rest !== 0) this.store.put(chunk, i, rest, spot.x, spot.y, spot.z, spot.yaw, 0, 0, 1);
+        if (felled !== 0) this.word(chunk, i, word);
         continue;
       }
       const hp = left ? left(chunk, i) : -1;
@@ -483,12 +594,17 @@ export class NodeField {
     }
   }
 
-  /** `present` false marks the node used up, true grown back. Does nothing if its chunk is not filled. */
-  set(chunk: number, index: number, present: boolean, crushed = false): void {
+  /**
+   * `present` false marks the node used up, true grown back. A tree used up by a blade's cut on `cut` (cutWord) stands as
+   * its cut form, where it has one. Does nothing if its chunk is not filled.
+   */
+  set(chunk: number, index: number, present: boolean, crushed = false, cut = 0): void {
     if (!this.isLoaded(chunk)) return;
     const spot = this.spot;
     this.source.at(chunk, index, spot);
-    const form = spot.kind === 0 || !present && crushed ? 0 : present ? spot.form : this.forms.left[spot.form]!;
+    const felled = present || crushed || spot.kind === 0 ? 0 : cutFormOf(this.forms, spot.form, cut);
+    this.word(chunk, index, felled === 0 ? 0 : cut);
+    const form = spot.kind === 0 || !present && crushed ? 0 : present ? spot.form : felled || this.forms.left[spot.form]!;
     if (form === 0) this.store.put(chunk, index, 0, 0, 0, 0, 0, 0, 0, 1);
     else this.store.put(chunk, index, form, spot.x, spot.y, spot.z, spot.yaw, 0, present ? this.hits[spot.kind]! : 0, 1);
   }

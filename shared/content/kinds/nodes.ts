@@ -26,6 +26,11 @@ export interface NodeVariant extends NodeShape {
   readonly weight?: number;
   /** What is left of it once used up, in place of the kind's. */
   readonly depleted?: NodeShape;
+  /**
+   * Metres up its model to which it is one clean trunk: a blade cuts a tree no higher (shared/world/nodes.ts, cut forms).
+   * 0 for one that is never cut. Without it, the top of its first box.
+   */
+  readonly stem?: number;
 }
 
 /** A resource node: a tree, a rock, a bush. Node positions come from the map and are the same on every client. Only touched nodes are saved. */
