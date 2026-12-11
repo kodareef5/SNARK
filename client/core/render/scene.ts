@@ -37,7 +37,7 @@ import { sortU32 } from "../../../shared/sort.ts";
 import { Details } from "../details/details.ts";
 import { DEFAULT_FINISH_GLOSS, DEFAULT_ROAD_FINISH } from "../settings.ts";
 import { StreetDraws } from "./street-draws.ts";
-import { COLUMN_FLOATS, FELL_CORES, FELL_TOP, PALM, askFell, fellColumn } from "./fell-cut.ts";
+import { COLUMN_FLOATS, FELL_CORES, PALM, askFell, fellColumn } from "./fell-cut.ts";
 import { streetTextureBytes } from "./street-finish.ts";
 import { StreetReflections } from "./street-reflections.ts";
 import { RoadLighting } from "./passes/road-lighting.ts";
@@ -160,7 +160,7 @@ export interface RenderWorld {
 }
 
 /** Scene.showFelled, which says what each is. */
-export type ShowFelled = (cam: Camera, form: number, x: number, y: number, z: number, yaw: number, word: number, pose: ArrayLike<number>, side: number, heat: number, level: number, rise?: number) => void;
+export type ShowFelled = (cam: Camera, form: number, x: number, y: number, z: number, yaw: number, word: number, pose: ArrayLike<number>, side: number, heat: number, level: number, rise?: number, leaves?: number) => void;
 
 /**
  * The fields' pass as a scene holds it (passes/fields.ts): what it draws, the light the nearest orb casts (orb.ts
@@ -1236,7 +1236,8 @@ export class Scene {
       ["ion", { update: (f) => this.ionPass?.update(f) }],
       ["beams", this.marks],
       ["rubble", { update: (f) => this.made?.rubble.update(f), draw: (f) => this.made?.rubble.draw(f) }],
-      ["tree falls", { draw: () => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); } }],
+      // A tree cut by a blade is stepped before the near store draws, which draws its hot stump (tree-cut-late.ts).
+      ["tree falls", { update: (f) => this.made?.treeCuts.update(f), draw: (f) => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); this.made?.treeCuts.draw(f); } }],
       ["ghost", this.placing],
       ["things", this.loose],
       // Before the details, so a plunge's drops and mist are drawn over its sheets.
@@ -1327,7 +1328,7 @@ export class Scene {
   /** The effects, made the first time they are asked for once their code has come, with what was set for them before. */
   private effects(): SceneEffects | null {
     if (this.made || !EFFECTS_CODE.code) return this.made;
-    const fx = (this.made = EFFECTS_CODE.code.sceneEffects({ reg: this.splashReg, assets: this.assets, put: this.put, details: this.details, palette: this.palette, hf: this.world.hf, pictures: this.pictures, loose: this.looseEntities }));
+    const fx = (this.made = EFFECTS_CODE.code.sceneEffects({ scene: this, reg: this.splashReg, assets: this.assets, put: this.put, details: this.details, palette: this.palette, hf: this.world.hf, pictures: this.pictures, loose: this.looseEntities }));
     fx.rubble.falling = this.fallingNow;
     fx.blasts.on = this.burstsOn;
     fx.splashes.on = this.splashOn;
@@ -1804,21 +1805,12 @@ export class Scene {
   }
 
   /** A falling tree's draw, made once for `treeFalls.frame`. */
-  private readonly fallTree = (event: TreePresentationEvent, pose: Float64Array, age: number): void => this.showTreeFall(this.frame.cam, event, pose, age);
+  private readonly fallTree = (event: TreePresentationEvent, pose: Float64Array): void => this.showTreeFall(this.frame.cam, event, pose);
 
-  private showTreeFall(cam: Camera, event: TreePresentationEvent, pose: Float64Array, age = 0): void {
+  private showTreeFall(cam: Camera, event: TreePresentationEvent, pose: Float64Array): void {
     const p = this.packet, mesh = this.meshOfForm[event.form]!;
     // A cut stump that goes has no top to fall.
     if (this.cutOfForm[event.form] !== 0) return;
-    if (event.word) {
-      // A cut tree's top alone, its face cooling as it goes.
-      const size = this.sizeOfForm[event.form]! / SIZE_UNITS, reach = mesh === HIDDEN ? 0 : this.radiusOfMesh[mesh]! * size;
-      const far = Math.hypot(event.x - cam.x, event.y - cam.y, event.z - cam.z);
-      if (mesh === HIDDEN || far > 72) return;
-      const held = this.assets.choose(this.assets.table.error[mesh]!, Math.max(0, far - reach), -1);
-      this.showFelled(cam, event.form, event.x, event.y, event.z, event.yaw, event.word, pose, FELL_TOP, Math.max(0, 1 - age * 2), held);
-      return;
-    }
     if (mesh === HIDDEN || p.boneCount + 2 > Math.min(p.tier.bones, MAX_BONES) || p.transientCount >= p.transientIds.length) return;
     const x = event.x - cam.x, y = event.y - cam.y, z = event.z - cam.z, size = this.sizeOfForm[event.form]! / SIZE_UNITS;
     const radius = this.radiusOfMesh[mesh]! * size, distance = Math.hypot(x, y, z);
@@ -1843,7 +1835,8 @@ export class Scene {
    * has come). `form` is the form it stood as, at (x, y, z) turned `yaw`, a sixteen-bit turn, and `word` its cut
    * (nodes.ts cutWord). `pose` is how it has moved from there, three rows of four in the world: all of it at rest is
    * the standing tree. `side` is FELL_STUMP, FELL_TOP or FELL_EATEN (fell-cut.ts), `heat` the cut's light, 0 to 1,
-   * `level` the level it holds, and `rise` the metres the plane has gone up the tree since the cut.
+   * `level` the level it holds, `rise` the metres the plane of a top being eaten is over the cut's, up the tree, and
+   * `leaves` the share of its leaves drawn.
    */
   showFelled(...side: Parameters<ShowFelled>): void {
     askFell();

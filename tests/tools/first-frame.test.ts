@@ -236,6 +236,7 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/rubble.ts",
     "client/core/fragments.ts",
     "client/core/tree-fall.ts",
+    "client/core/tree-cut-late.ts",
     "client/core/render/fragment-meshes.ts",
     "client/core/render/passes/rubble.ts",
     "client/core/render/bases-late.ts",

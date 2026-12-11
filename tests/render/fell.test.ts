@@ -5,7 +5,8 @@
 
 import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
-import { COLUMN_FLOATS, FELL, FELL_FLOATS, FELL_PALE, FELL_STUMPS, FELL_TOP, fellColumn, fellMode } from "../../client/core/render/fell-cut.ts";
+import { COLUMN_FLOATS, FELL, FELL_EATEN, FELL_FLOATS, FELL_PALE, FELL_STUMPS, FELL_TOP, fellColumn, fellMode } from "../../client/core/render/fell-cut.ts";
+import { eatenHeat, eatenRise, fellEaten, fellHeat } from "../../client/core/render/fell-face.ts";
 import { DRAW_CUTOUT, DRAW_RANGED, DRAW_SIZED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket, markJoins } from "../../client/core/render/packet.ts";
 import { LATE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
@@ -246,4 +247,51 @@ artTest("a cut range is flat and clipped until its lit text has come, and takes 
   } finally {
     LATE.fell = late;
   }
+});
+
+test("a top being eaten keeps its heat and its plane's rise in one number, and burns behind its plane", () => {
+  for (const [heat, rise] of [[1, -3.21], [0.5, 0], [0, 12.25], [0.25, -70]] as const) {
+    const held = fellEaten(heat, rise);
+    // The rise to a sixty-fourth of a metre and no lower than 64 m under the cut; the heat under 1.
+    // As a draw's float holds it.
+    const held32 = Math.fround(held);
+    expect(Math.abs(eatenRise(held32) - Math.max(-64, rise))).toBeLessThanOrEqual(1 / 128);
+    expect(Math.abs(eatenHeat(held32) - Math.min(heat, 0.99))).toBeLessThan(2e-3);
+    expect(Math.abs(eatenRise(held) - eatenRise(held32))).toBe(0);
+  }
+  const light = [0, 0, 0], sum = (): number => light[0]! + light[1]! + light[2]!;
+  // The cut's seam is a hairline on the bark inside the column. The burn's front is wide, with a tail, on all the top keeps.
+  fellHeat(light, 1, 0.1, 1, false);
+  const seam = sum();
+  fellHeat(light, 1, 0.1, -1, false, 2);
+  const front = sum();
+  fellHeat(light, 1, 1, -1, false, 2);
+  const tail = sum();
+  expect([seam < 0.3, front > 2, tail > 0.05 && tail < front / 4]).toEqual([true, true, true]);
+  // Its face lights only once its plane is past the cut: until then the face shown is the cut's, long cold.
+  fellHeat(light, 1, 0, 1, true, -1);
+  expect(sum()).toBe(0);
+  fellHeat(light, 1, 0, 1, true, 1);
+  expect(sum()).toBeGreaterThan(front);
+});
+
+artTest("a palm's and an oak's top are handed to their burn pixel for pixel, the cut's face too", () => {
+  for (const [id, word, look, under] of [["core:palm_6", tilted(11.8), { stem: 12.5 }, -13], ["core:oak_1", tilted(1.5), {}, -3]] as const) {
+    // From a rider's height, and from under the cut looking up at its face, where the trunk's line crosses it.
+    const column = stage.column(id, "stem" in look ? look.stem : 0), high = (word & 255) / 16, c = Math.cos(AT.yaw!), sn = Math.sin(AT.yaw!);
+    const mx = column[0]! + column[2]! * high, mz = column[1]! + column[3]! * high, bx = AT.x + c * mx + sn * mz, bz = AT.z - sn * mx + c * mz;
+    for (const eye of [undefined, [bx - 2 * Math.sin(0.3), AT.y + high - 1.5, bz - 2 * Math.cos(0.3), 0.3, Math.atan2(1.5, 2), 0.9]] as const) {
+      const top = shot(id, 2, word, FELL_TOP, look, eye), eaten = shot(id, 2, word, FELL_EATEN, { ...look, rise: under }, eye);
+      expect(top.filter((k) => k !== PICK_SKY).length).toBeGreaterThan(1500);
+      expect([id, !!eye, top.filter((k, i) => k !== eaten[i]).length]).toEqual([id, !!eye, 0]);
+      if (eye) expect(top.filter((k) => k === PICK_CUT).length).toBeGreaterThan(20);
+    }
+  }
+  // A palm cut under its crown: begun at the cut's own plane, its hanging fronds would go at once.
+  const look = { stem: 12.5 }, word = tilted(11.8), seen = (side: number, rise: number): number => shot("core:palm_6", 0, word, side, { ...look, rise }).filter((k) => k !== PICK_SKY).length;
+  const whole = seen(FELL_TOP, 0);
+  expect(seen(FELL_EATEN, 0)).toBeLessThan(whole - 200);
+  // Risen 2 m past the cut, less is left; past its top, nothing.
+  expect(seen(FELL_EATEN, 2)).toBeLessThan(seen(FELL_EATEN, 0));
+  expect(seen(FELL_EATEN, 8)).toBe(0);
 });

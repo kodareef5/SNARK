@@ -157,6 +157,8 @@ export class Blasts {
   readonly shake = new Shake();
   /** Pixels the view is high, which a far rocket's glow is sized by. The scene sets it. */
   viewHeight = 720;
+  /** Lights handed on with the blasts' own, from the eye: a cut tree's (tree-cut-late.ts). */
+  more: ((lights: FireLights, cam: Camera) => void) | null = null;
   /** Flames, blasts' draws and cards put in the last frame, the lobes among them, and the share of the screen they cover. */
   flames = 0;
   draws = 0;
@@ -921,8 +923,9 @@ export class Blasts {
    * fireball's glow while it burns, orange or its look's cold blue, each as strong as its fireball is large.
    */
   light(lights: FireLights, cam: Camera, nowMs: number): void {
-    // A wielded blade's light goes with the blasts': its code has no call of its own in the frame.
+    // A wielded blade's light goes with the blasts': its code has no call of its own in the frame. So does a cut tree's.
     WIELD.light?.(lights, cam);
+    this.more?.(lights, cam);
     if (!this.on) return;
     for (let b = 0; b < MAX_BURSTS; b++) {
       if (this.bLive[b] === 0) continue;

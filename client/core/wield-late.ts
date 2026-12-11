@@ -33,6 +33,7 @@ import { woodForms } from "../../shared/world/fell.ts";
 import type { AppFrame } from "./frame.ts";
 import type { Shake } from "./view/shake.ts";
 import { FOLLOW, wieldRest } from "./view/wield-view.ts";
+import { askFell } from "./render/fell-cut.ts";
 import { HitStop } from "./render/hit-stop.ts";
 import type { Frame } from "./render/pass.ts";
 import type { Scene } from "./render/scene.ts";
@@ -80,6 +81,9 @@ const SPARKS = 0, FLASH = 1, RING = 2, DUST = 3, METAL = 4;
 const ICE_WORD = (170 | (232 << 8) | (255 << 16)) >>> 0;
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+// A blade cuts trees: what draws a cut tree is asked for now, so the first top falls with no gap (render/fell-late.ts).
+askFell();
 
 type Blade = { readonly from: number; readonly to: number };
 

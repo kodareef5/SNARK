@@ -65,7 +65,7 @@ import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE
 import { domeLight, theSky, trueSun } from "../../client/core/render/sky.ts";
 import { wearLate } from "../../client/core/render/wear.ts";
 import { FELL_PALE } from "../../client/core/render/fell-cut.ts";
-import { FACE_MRO, FELL_IN, FELL_LOW, FELL_STEEP, fellGrain, fellHeat } from "../../client/core/render/fell-face.ts";
+import { FACE_MRO, FELL_IN, FELL_LOW, FELL_STEEP, fellAsh, fellGrain, fellHeat } from "../../client/core/render/fell-face.ts";
 import { Felling } from "./felling.ts";
 import { printPicture, printedOver, type PrintPicture } from "../../client/core/render/print-term.ts";
 import { PRINT_REGION } from "../../client/core/render/prints.ts";
@@ -2385,7 +2385,7 @@ export class Rasterizer {
           const ry = (q0 * poly[v0 + 1]! + q1 * poly[v1 + 1]! + q2 * poly[v2 + 1]!) * qs;
           const rz = (q0 * poly[v0 + 2]! + q1 * poly[v1 + 2]! + q2 * poly[v2 + 2]!) * qs;
           if (ry < this.transfer) continue;
-          if (cut && (fell.keeps(rx, ry, rz) < 0 || (back && fell.above * fell.eye > 0))) continue;
+          if (cut && (fell.keeps(rx, ry, rz) < 0 || (back && (fell.above - fell.face) * (fell.eye - fell.face) > 0))) continue;
           const face = cut && back && fell.wood;
           // A dry shell's hole in the sea and the lakes, as the WATER program cuts it (dry-path.ts).
           if (blend && this.drawing >= 0 && (p.drawFlags[this.drawing]! & DRAW_WATER) !== 0 && dryHeld(p.frame) && dryHolds(p.frame, rx, ry, rz)) continue;
@@ -2680,17 +2680,19 @@ export class Rasterizer {
           if (cut && fell.keeps(carried[0]!, carried[1]!, carried[2]!) < 0) continue;
           const above = fell.above, within = fell.inside;
           if (faced) {
-            if (above * fell.eye > 0) continue;
+            // Over the face's plane, which for a top being eaten is the cut's until its own has come up to it.
+            const over = above - fell.face, eye = fell.eye - fell.face;
+            if (over * eye > 0) continue;
             // Where the eye's ray meets the plane, lit by the plane's normal; inside the trunk's core and the wood's own reach, as deep as the plane.
-            const t = Math.max(0, Math.min(1, fell.eye / (fell.eye - above)));
+            const t = Math.max(0, Math.min(1, eye / (eye - over)));
             for (let i = 0; i < 3; i++) {
               carried[i]! *= t;
-              carriedNormal[i] = fell.eye > 0 ? -fell.up[i]! : fell.up[i]!;
+              carriedNormal[i] = eye > 0 ? -fell.up[i]! : fell.up[i]!;
             }
             const turn = Math.abs(carried[0]! * fell.up[0]! + carried[1]! * fell.up[1]! + carried[2]! * fell.up[2]!) / Math.hypot(carried[0]!, carried[1]!, carried[2]!);
             const steep = smoothStep(FELL_LOW, FELL_STEEP, turn), core = fell.at[3]!, far = Math.hypot(carried[0]! - fell.at[0]!, carried[1]! - fell.at[1]!, carried[2]! - fell.at[2]!);
             // Outside the column it is no face: the back of a root seen through a gap between roots.
-            if (far > fell.reach) continue;
+            if (fell.columned && far > fell.reach) continue;
             if (far < Math.min(core, FELL_IN * fell.off + (core - FELL_IN * fell.off) * steep)) {
               z = this.stored((m[2]! * carried[0]! + m[6]! * carried[1]! + m[10]! * carried[2]! + m[14]!) / (m[3]! * carried[0]! + m[7]! * carried[1]! + m[11]! * carried[2]!));
             }
@@ -2805,6 +2807,7 @@ export class Rasterizer {
             mro.set(FACE_MRO);
             bump[0] = bump[1] = 128 / 255;
           }
+          if (cut && fell.gap === fell.gap) fellAsh(albedo, fell.heat, above);
           if (s.rock) rockGrain(s.rock, albedo, bump, mask, mask2, u, v, spread, dist);
           if (s.print >= 0) printedOver(albedo, base, s.grey, p.printTable, s.print, this.prints[s.print] ?? null, p.printSwatches, u, v, ux, vx, uy, vy);
           if (s.pieceWear > 0) for (let i = 0; i < 3; i++) albedo[i]! *= wearShade(s.pieceWear);
@@ -3025,7 +3028,7 @@ export class Rasterizer {
           }
           if (cut && fell.heat > 0) {
             // As FELL_HEAT: the cut's light, the same whatever the exposure.
-            fellHeat(glowLight, fell.heat, above, within, faced);
+            fellHeat(glowLight, fell.heat, above, within, faced, fell.gap);
             for (let c = 0; c < 3; c++) light[c]! += glowLight[c]! / Math.max(p.frame[FRAME.exposure]!, 1e-6);
           }
           shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);

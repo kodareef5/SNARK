@@ -1096,7 +1096,7 @@ void main() {}`);
     // A body's fragment drops what a teleport's field has swept past (transfer-cut.ts): the field is past none of the wall.
     if (vertex && text.fragment.includes("in highp float vTransfer;")) vertex = vertex.replace("void main() {", "out highp float vTransfer;\nvoid main() {\n  vTransfer = 10000.0;");
     // A tree's fragment drops what a blade cut away (fell-cut.ts): the wall is no cut tree.
-    if (vertex && text.fragment.includes("in highp vec3 vFell;")) vertex = vertex.replace("void main() {", "out highp vec3 vFell;\nflat out highp float vFellCode;\nvoid main() {\n  vFell = vec3(0.0);\n  vFellCode = 0.0;");
+    if (vertex && text.fragment.includes("in highp vec4 vFell;")) vertex = vertex.replace("void main() {", "out highp vec4 vFell;\nflat out highp float vFellCode;\nvoid main() {\n  vFell = vec4(0.0);\n  vFellCode = 0.0;");
     // The test wall is ordinary stone with no Tek phase transition.
     if (vertex && text.fragment.includes("in highp vec4 vTekCell;")) vertex = vertex.replace("void main() {", "out highp vec4 vTekCell;\nvoid main() {\n  vTekCell = vec4(0.0);");
     // A near static's fragment weathers its wall by its own frame (world-surfaces.ts ownVertex): the wall's place, one instance, no edges known, no made material.

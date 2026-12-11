@@ -4,7 +4,7 @@
 
 import { BONE_FLOATS } from "../../client/core/render/packet.ts";
 import { FELL, FELL_EATEN, FELL_FLOATS, FELL_STUMPS, FELL_TOP, fellMode } from "../../client/core/render/fell-cut.ts";
-import { HEART } from "../../client/core/render/fell-face.ts";
+import { HEART, eatenHeat, eatenRise } from "../../client/core/render/fell-face.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { CUT_HEIGHT_UNITS, CUT_SLOPE_UNITS, SIZE_UNITS } from "../../shared/world/nodes.ts";
 
@@ -26,6 +26,11 @@ export class Felling {
   readonly along = new Float64Array(3);
   reach = 0;
   heart = 0;
+  /** A top being eaten: the metres its plane is over the cut's, NaN for any other draw; and the metres the face's plane is over the draw's. */
+  gap = Number.NaN;
+  face = 0;
+  /** Whether the face is only inside the column: not where a top being eaten is cut by its own plane. */
+  columned = true;
   /** At the pixel `keeps` was last asked of: metres over the plane, inside the column, and from the trunk's line. */
   above = 0;
   inside = 0;
@@ -48,7 +53,7 @@ export class Felling {
     this.mode = fellMode(code);
     this.wood = code < 0;
     this.palm = Math.floor(Math.abs(code)) >= 8;
-    this.heat = fell[this.o + FELL.heat]!;
+    this.heat = this.mode === FELL_EATEN ? eatenHeat(fell[this.o + FELL.heat]!) : fell[this.o + FELL.heat]!;
   }
 
   /**
@@ -77,6 +82,13 @@ export class Felling {
       along[r] = m[r * 4]!;
     }
     const ul = Math.hypot(up[0]!, up[1]!, up[2]!);
+    // As fellHeight's `fg`: the mesh's upright, as long as the plane has risen, along the normal.
+    const rise = this.mode === FELL_EATEN ? eatenRise(f[o + FELL.heat]!) : Number.NaN;
+    this.gap = (rise * (up[0]! * m[1]! + up[1]! * m[5]! + up[2]! * m[9]!)) / ul;
+    this.face = this.gap < 0 ? -this.gap : 0;
+    this.columned = !(this.gap >= 0);
+    // The face's plane crosses the trunk's line at the cut's height until the draw's own has come up to it.
+    if (rise < 0) h -= rise;
     this.far = 0;
     for (let r = 0; r < 3; r++) {
       up[r]! /= ul;
@@ -87,6 +99,8 @@ export class Felling {
     for (let r = 0; r < 3; r++) along[r]! -= up[r]! * lean;
     const al = Math.hypot(along[0]!, along[1]!, along[2]!);
     for (let r = 0; r < 3; r++) along[r]! /= al;
+    // `far` and `eye` are the draw's own plane's again.
+    this.far -= this.face;
     this.eye = -this.far;
     const cx = f[o + FELL.line]!, cz = f[o + FELL.line + 1]!, lx = f[o + FELL.line + 2]!, lz = f[o + FELL.line + 3]!;
     const y = (h + sx * cx + sz * cz) / (1 - sx * lx - sz * lz), x = cx + lx * y, z = cz + lz * y;
@@ -117,7 +131,7 @@ export class Felling {
 
   /** How far inside what the draw keeps a point `above` the plane and `inside` the column lies: under 0, it is dropped. */
   kept(above: number, inside: number): number {
-    return this.mode === FELL_EATEN ? above : this.mode === FELL_TOP ? Math.max(above, -inside) : Math.min(-above, inside);
+    return this.mode === FELL_EATEN ? Math.min(above, Math.max(above + this.gap, -inside)) : this.mode === FELL_TOP ? Math.max(above, -inside) : Math.min(-above, inside);
   }
 
   /** Takes the triangle of vertices ia, ib, ic, whose places from the eye are in `pos`. */

@@ -20,6 +20,7 @@ import { Falling } from "./rubble.ts";
 import { HarvestContact } from "./harvest-contact.ts";
 import { HarvestHud } from "./hud/harvest.ts";
 import { Shots } from "./shots.ts";
+import { TreeCuts } from "./tree-cut-late.ts";
 import { TreeFalls } from "./tree-fall.ts";
 import { WaterHits } from "./water-bodies.ts";
 
@@ -28,6 +29,8 @@ function sceneEffects(s: SceneParts): SceneEffects {
   blasts.hf = s.hf;
   const dust = new DustColumns();
   dust.pictures(s.pictures);
+  const treeCuts = new TreeCuts(s.scene, s.reg, s.details, s.hf);
+  blasts.more = treeCuts.light;
   return {
     blasts,
     splashes: new Splashes(s.details),
@@ -38,6 +41,7 @@ function sceneEffects(s: SceneParts): SceneEffects {
     screens: new Screens(s.reg.screenFace, s.reg.seat),
     rubble: new Rubble(s.reg, s.loose),
     treeFalls: new TreeFalls(),
+    treeCuts,
   };
 }
 
