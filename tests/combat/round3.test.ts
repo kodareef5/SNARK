@@ -369,8 +369,16 @@ test("settings: a player's own, stepped from a screen, and what they change", ()
   // The Input tab is a part of the page, drawn with its own keys: its first row's value is its own key 5.
   s.tab = 2; f.begin(16/9); buildSettings(f,s,0,0,null,{ settings: s, focus: 0 } as ScreenCtx);
   expect(f.find(KEY_SETTINGS_PARTS + 2 * PART_KEYS + 1 + 5)!.text).toBe("20%");
+  // The talk key's row is on the Input tab, under its own key there: row 4 of the part's keys.
+  const talkKey = (): string => {
+    s.tab = 2; f.begin(16/9); buildSettings(f,s,0,0,null,{ settings: s, focus: 0 } as ScreenCtx);
+    const text = f.find(KEY_SETTINGS_PARTS + 2 * PART_KEYS + 1 + 17)!.text;
+    s.tab = 1;
+    return text;
+  };
+  expect(talkKey()).toBe("hold");
   s.tab = 1; f.begin(16/9); buildSettings(f,s);
-  expect([f.find(KEY_SETTINGS_ROW + 13)!.text, f.find(KEY_SETTINGS_ROW + 17)!.text]).toEqual(["100%", "hold"]);
+  expect(f.find(KEY_SETTINGS_ROW + 13)!.text).toBe("100%");
   for (let n = 0; n < 40; n++) settingsClick(KEY_SETTINGS_ROW + 12 + 3, s);
   expect(s.voiceVolume).toBe(VOLUME_MAX);
   for (let n = 0; n < 40; n++) settingsClick(KEY_SETTINGS_ROW + 12 + 2, s);
@@ -386,7 +394,8 @@ test("settings: a player's own, stepped from a screen, and what they change", ()
   expect([meter(0), meter(1), meter(2)]).toEqual([0, 1, 1]);
   expect(meter(0.03)).toBe(8/16);
   expect(meter(0.0001)).toBe(0);
-  expect([f.find(KEY_SETTINGS_ROW + 13)!.text, f.find(KEY_SETTINGS_ROW + 17)!.text]).toEqual(["0%", "on and off"]);
+  expect(f.find(KEY_SETTINGS_ROW + 13)!.text).toBe("0%");
+  expect(talkKey()).toBe("on and off");
 
   const h = new Harness({}, 1, 60, { dev: true });
   const app = new App(h.join("ada", {}, { manual: true }), h.reg, corePack());
