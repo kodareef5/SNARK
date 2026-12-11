@@ -9,7 +9,7 @@ import { $, ask } from "./dom.ts";
 import { addTo, changeIn, datalistsHtml, fieldChange, knownOf, moveIn, picked, removeIn, withServer, type Known } from "../core/admin/loadouts.ts";
 import {
   addKit, addOffer, addSell, balancesHtml, barHtml, copyOne, differs, draftFaults, draftOf, headChange, headHtml, kitHtml, kitOf, ledgerHtml, offerHtml, offerOf,
-  parseShop, pickHtml, removeKit, removeOffer, renameOne, sellChange, sellHtml, setDiscount, setKind, setKit, setOffer, setSell, shopListsHtml,
+  parseShop, pickHtml, removeKit, removeOffer, renameOne, sellChange, sellHtml, setDiscount, setKind, setKit, setOffer, setRest, setSell, shopListsHtml,
 } from "../core/admin/shop.ts";
 
 /** The page's state: the catalogue in force as read, the draft and its faults, and the revision a save lost to. */
@@ -265,6 +265,7 @@ document.addEventListener("change", (e) => {
   if (at.id === "find" || at.id === "top" || at.id === "who" || at.id === "amount" || at.id === "ledger-who" || at.id === "disc-group" || at.id === "disc-share" || at.id === "note") return;
   const value = ticked ? (at as HTMLInputElement).checked : at.value;
   if (at.dataset.shop === "name") d.name = at.value.trim();
+  else if (at.dataset.rest !== undefined) toSay = [setRest(d, at.dataset.rest, at.value) ? "" : "That is not what this field takes.", "warn"];
   else if (at.dataset.discount !== undefined) setDiscount(d, at.dataset.discount, Number(at.value) / 100);
   else if (at.dataset.kit !== undefined || at.dataset.offer !== undefined) {
     const scope = at.dataset.kit !== undefined ? "kits" : "offers";

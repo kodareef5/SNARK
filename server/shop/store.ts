@@ -9,7 +9,7 @@ import { POINTS_MOST, splitSpend } from "../../shared/shop/rules.ts";
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS account (
     id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', wallet INTEGER NOT NULL DEFAULT 0, bank INTEGER NOT NULL DEFAULT 0,
-    played INTEGER NOT NULL DEFAULT 0, toward INTEGER NOT NULL DEFAULT 0, lost_at INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL DEFAULT 0
+    played INTEGER NOT NULL DEFAULT 0, lost_at INTEGER NOT NULL DEFAULT 0, made INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS ledger (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, world INTEGER NOT NULL, id TEXT NOT NULL,
@@ -34,10 +34,8 @@ export interface Account {
   readonly id: string;
   readonly wallet: number;
   readonly bank: number;
-  /** Minutes played, not idle, on any map. */
+  /** Minutes played on any map, counted a round at a time. */
   readonly played: number;
-  /** Minutes played since time last paid. */
-  readonly toward: number;
   /** When a death last took points, in ms, or 0. */
   readonly lostAt: number;
 }
@@ -62,12 +60,11 @@ export interface KitUse {
   readonly last: number;
 }
 
-/** A survivor who played whole minutes since the last count. */
+/** A survivor a round of the clock counts: the minutes it played, and what the round pays it. */
 export interface Played {
   readonly id: string;
   readonly name: string;
   readonly minutes: number;
-  /** What a reward pays it. */
   readonly pays: number;
 }
 
@@ -83,13 +80,12 @@ interface AccountSql {
   wallet: number;
   bank: number;
   played: number;
-  toward: number;
   lost_at: number;
 }
 
-const ACCOUNT = "SELECT id, wallet, bank, played, toward, lost_at FROM account";
-const accountOf = (r: AccountSql): Account => ({ id: r.id, wallet: r.wallet, bank: r.bank, played: r.played, toward: r.toward, lostAt: r.lost_at });
-const none = (id: string): Account => ({ id, wallet: 0, bank: 0, played: 0, toward: 0, lostAt: 0 });
+const ACCOUNT = "SELECT id, wallet, bank, played, lost_at FROM account";
+const accountOf = (r: AccountSql): Account => ({ id: r.id, wallet: r.wallet, bank: r.bank, played: r.played, lostAt: r.lost_at });
+const none = (id: string): Account => ({ id, wallet: 0, bank: 0, played: 0, lostAt: 0 });
 
 export class ShopStore {
   private db: Database | null = null;
@@ -164,7 +160,7 @@ export class ShopStore {
       const row = this.open()
         .query<AccountSql, [number, number, string, number]>(
           "UPDATE account SET wallet = wallet + ?1, bank = bank + ?2 WHERE id = ?3 AND wallet + ?1 >= 0 AND bank + ?2 >= 0" +
-            " AND wallet + ?1 <= ?4 AND bank + ?2 <= ?4 RETURNING id, wallet, bank, played, toward, lost_at",
+            " AND wallet + ?1 <= ?4 AND bank + ?2 <= ?4 RETURNING id, wallet, bank, played, lost_at",
         )
         .get(wallet, bank, id, POINTS_MOST);
       if (!row) return null;
@@ -205,25 +201,18 @@ export class ShopStore {
     });
   }
 
-  /**
-   * Counts whole minutes played, and pays each survivor its reward for every `interval` minutes it reached, in one write.
-   * `interval` 0 counts and pays nothing.
-   */
-  play(rows: readonly Played[], interval: number): Paid[] {
+  /** A round of the clock: each survivor's minutes counted and its reward given, in one write. */
+  play(rows: readonly Played[]): Paid[] {
     const paid: Paid[] = [];
     if (rows.length === 0) return paid;
     this.transaction(() => {
       const db = this.open();
       for (const r of rows) {
         this.make(r.id, r.name);
-        const row = db.query<{ toward: number }, [number, string, string]>("UPDATE account SET played = played + ?1, toward = toward + ?1, name = ?2 WHERE id = ?3 RETURNING toward").get(r.minutes, r.name, r.id)!;
-        if (interval <= 0 || row.toward < interval) continue;
-        const times = Math.floor(row.toward / interval);
-        db.query("UPDATE account SET toward = toward - ? WHERE id = ?").run(times * interval, r.id);
-        const was = this.account(r.id);
-        const gives = Math.min(POINTS_MOST - was.wallet, r.pays * times);
-        const account = gives > 0 ? this.change(r.id, gives, 0, "time played", "") : this.account(r.id);
-        if (gives > 0 && account) paid.push({ id: r.id, paid: gives, account });
+        db.query("UPDATE account SET played = played + ?1, name = ?2 WHERE id = ?3").run(r.minutes, r.name, r.id);
+        const gives = Math.min(POINTS_MOST - this.account(r.id).wallet, r.pays);
+        const account = gives > 0 ? this.change(r.id, gives, 0, "time played", "") : null;
+        if (account) paid.push({ id: r.id, paid: gives, account });
       }
     });
     return paid;

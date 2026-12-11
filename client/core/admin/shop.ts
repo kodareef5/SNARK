@@ -183,11 +183,26 @@ export function setDiscount(book: ShopBook, group: string, share: number): boole
   return true;
 }
 
+/** Sets a field of the rest: a price, the creatures' level, or the ids never sold. False for what the field does not take. */
+export function setRest(book: ShopBook, field: string, raw: string): boolean {
+  const t = raw.trim().replace(/,/g, "");
+  if (field === "except") {
+    book.rest.except = [...new Set(raw.split(/[\s,]+/).filter((id) => id !== ""))];
+    return true;
+  }
+  if (!/^\d+$/.test(t)) return false;
+  if (field === "item" || field === "tame") book.rest[field] = Math.min(1_000_000_000, Number(t));
+  else if (field === "level") book.rest.level = Math.min(1000, Math.max(1, Number(t)));
+  else return false;
+  return true;
+}
+
 /** What the draft changes of the book in force, a line each, none where they are the same. */
 export function differs(inForce: ShopBook, draft: ShopBook): string[] {
   const out: string[] = [];
   if (inForce.name !== draft.name) out.push("the shop's name");
   if (!same(inForce.discounts, draft.discounts)) out.push("the discounts");
+  if (!same(inForce.rest, draft.rest)) out.push("what everything else costs");
   const lists = [["kits", "kit"], ["offers", "offer"]] as const;
   for (const [list, word] of lists) {
     const was = new Map((inForce[list] as (Kit | Offer)[]).map((x) => [x.id, x]));
@@ -210,6 +225,7 @@ export function draftFaults(draft: ShopBook, known: Known): LoadoutFault[] {
   draft.kits.forEach((k, i) => Array.isArray(k.entries) && out.push(...entryWarnings(k.entries, `kits[${i}].entries`, known)));
   draft.offers.forEach((o, i) => o.kind === "items" && Array.isArray(o.entries) && out.push(...entryWarnings(o.entries, `offers[${i}].entries`, known)));
   draft.sell.forEach((s, i) => s.item !== "" && !known.item.has(s.item) && out.push({ path: `sell[${i}].item`, message: `${s.item} is not among the items the game hands out`, warn: true }));
+  if (Array.isArray(draft.rest?.except)) for (const id of draft.rest.except) if (!known.item.has(id) && !known.species.has(id)) out.push({ path: "rest.except", message: `the game has no ${id}`, warn: true });
   return out;
 }
 
@@ -229,13 +245,18 @@ export function parseShop(text: string): { book: ShopBook } | { error: string } 
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-/** The shop's own fields: its name, and each group's discount. */
+/** The shop's own fields: its name, what everything it does not list costs, and each group's discount. */
 export function headHtml(book: ShopBook, faults: readonly LoadoutFault[]): string {
   const rows = Object.entries(book.discounts).map(([g, d]) =>
     `<tr><td>${esc(g)}</td><td><input data-key="disc.${esc(g)}" data-discount="${esc(g)}" type="number" min="0" max="100" step="1" value="${Math.round(d * 100)}" aria-label="Discount for ${esc(g)}"${wrong(faults, `discounts.${g}`)}> %</td><td class="tools"><button data-do="undiscount" data-group="${esc(g)}" class="risk" title="Take this discount away">×</button></td></tr>`,
   );
   return (
     `<div class="fields"><label>Name <input data-key="name" data-shop="name" value="${esc(book.name)}" maxlength="${SHOP_MOST.label}" style="width: 18em"${wrong(faults, "name")}></label></div>${markHtml(faults.filter((f) => f.path === "name"))}` +
+    `<h3>Everything else</h3><p class="faint">Every item the game hands out and every creature is sold too, unless an offer below gives it already: a stack of the item, or the creature in a soul ball. A price of 0 sells none.</p>` +
+    `<div class="fields"><label>A stack of any item <input data-key="rest.item" data-rest="item" type="number" min="0" step="1" value="${book.rest.item}" style="width: 7em"${wrong(faults, "rest.item")}></label>` +
+    `<label>Any creature <input data-key="rest.tame" data-rest="tame" type="number" min="0" step="1" value="${book.rest.tame}" style="width: 7em"${wrong(faults, "rest.tame")}></label>` +
+    `<label>at level <input data-key="rest.level" data-rest="level" type="number" min="1" max="1000" step="1" value="${book.rest.level}" style="width: 5em"${wrong(faults, "rest.level")}></label></div>` +
+    `<label class="block">Never sold this way, by id, one a line<textarea data-key="rest.except" data-rest="except" rows="2" spellcheck="false"${wrong(faults, "rest.except")}>${esc(book.rest.except.join("\n"))}</textarea></label>${markHtml(faults.filter((f) => f.path.startsWith("rest")))}` +
     `<h3>Discounts by group</h3><p class="faint">A member of several groups gets the best one.</p>` +
     (rows.length === 0 ? '<p class="dim">No group has a discount.</p>' : `<table class="narrow"><thead><tr><th>Group</th><th>Off every price</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table>`) +
     `<div class="bar"><input id="disc-group" list="groups" placeholder="a group" aria-label="Group" style="width: 12em"><input id="disc-share" type="number" min="1" max="100" step="1" placeholder="%" aria-label="Share off" style="width: 5em"><button data-do="discount">Add a discount</button></div>`

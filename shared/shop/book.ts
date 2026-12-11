@@ -6,7 +6,7 @@ import { isTame, loadoutFaults, type Entry, type LoadoutFault } from "../loadout
 import { POINTS_MOST } from "./rules.ts";
 
 /** The most of each a book may hold, so a mistaken document costs a bounded amount to check, send and hand out. */
-export const SHOP_MOST = { kits: 64, offers: 256, sell: 128, entries: 32, commands: 8, groups: 16, label: 40, about: 300, category: 24, bytes: 512 * 1024, amount: 100 } as const;
+export const SHOP_MOST = { kits: 64, offers: 256, sell: 128, entries: 32, commands: 8, groups: 16, label: 40, about: 300, category: 24, bytes: 512 * 1024, amount: 100, except: 512 } as const;
 /** An id a console line carries unescaped: lower case, digits, dashes and underscores. */
 export const SHOP_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
@@ -74,6 +74,18 @@ export interface SellOffer {
   price: number;
 }
 
+/** What the offers do not list, sold all alike: every other item the game hands out, and every other creature. */
+export interface Rest {
+  /** Points for a stack of an item; 0 sells none of them. */
+  item: number;
+  /** Points for a creature in a soul ball, saddled where a saddle fits it; 0 sells none of them. */
+  tame: number;
+  /** The level such a creature comes at. */
+  level: number;
+  /** Content ids of items and creatures the rest leaves out. */
+  except: string[];
+}
+
 export interface ShopBook {
   /** Raised by every save; a save names the revision it changed. */
   revision: number;
@@ -81,6 +93,7 @@ export interface ShopBook {
   name: string;
   /** A share off every price for members of a group, 0 to 1: the best one counts. */
   discounts: Record<string, number>;
+  rest: Rest;
   kits: Kit[];
   offers: Offer[];
   sell: SellOffer[];
@@ -138,6 +151,16 @@ export function shopFaults(book: unknown, reg?: Registry): LoadoutFault[] {
   else for (const [g, d] of Object.entries(b.discounts)) {
     if (!groupName(g)) bad(`discounts.${g}`, "a group's name");
     if (typeof d !== "number" || !(d >= 0 && d <= 1)) bad(`discounts.${g}`, "a share from 0 to 1");
+  }
+
+  if (!isObject(b.rest)) bad("rest", "an object: item, tame, level and except");
+  else {
+    const r = b.rest as Record<string, unknown>;
+    if (!whole(r.item, 0, POINTS_MOST)) bad("rest.item", `a whole number from 0 to ${POINTS_MOST}`);
+    if (!whole(r.tame, 0, POINTS_MOST)) bad("rest.tame", `a whole number from 0 to ${POINTS_MOST}`);
+    if (!whole(r.level, 1, 1000)) bad("rest.level", "a whole number from 1 to 1000");
+    if (!Array.isArray(r.except) || r.except.length > SHOP_MOST.except || !r.except.every((e) => typeof e === "string" && e.length >= 1 && e.length <= 80)) bad("rest.except", `up to ${SHOP_MOST.except} content ids`);
+    else if (reg) for (const e of r.except as string[]) if (!reg.index.has(e)) out.push({ path: "rest.except", message: `the game has no ${e}`, warn: true });
   }
 
   const terms = (at: string, t: Record<string, unknown>): void => {

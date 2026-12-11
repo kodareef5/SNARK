@@ -80,7 +80,7 @@ const player: ConsoleCommand[] = [
       if (!points.enabled()) return CLOSED;
       const id = mine(ctx);
       if (!id || !ctx.client) return "this needs a survivor";
-      const next = points.nextIn(ctx.client, id);
+      const next = points.nextIn(ctx.client);
       const pays = points.rewardOf(ctx.client);
       return points.words(points.account(id)) + (next < 0 ? "" : ` Time played pays ${points.amount(pays)} in ${Math.ceil(next)} min.`);
     },

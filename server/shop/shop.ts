@@ -6,10 +6,12 @@ import { builtinShop } from "../../content/shop.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { Applied } from "../loadout/apply.ts";
 import { isTame, type Entry, type Loadout } from "../../shared/loadout/book.ts";
+import { loadoutCatalog, type LoadoutCatalog } from "../../shared/loadout/catalog.ts";
 import { RANK_OPEN } from "../../shared/ranks.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { barred, dayOf, discountFor, priceAt, priceFor, shopErrors, SHOP_MOST, type Kit, type Offer, type ShopBook } from "../../shared/shop/book.ts";
 import { ROW_KIT, ROW_OFFER, ROW_SELL, type ShopRow } from "../../shared/net/shop.ts";
+import { restOffers } from "../../shared/shop/rest.ts";
 import { parseAmounts, pointsText } from "../../shared/shop/rules.ts";
 import type { Fought } from "../fought.ts";
 import type { Client, GameServer } from "../game.ts";
@@ -26,6 +28,8 @@ import type { ShopStore } from "./store.ts";
 /** Minutes after a survivor is made or rises in which a kit for the spawn may be taken. */
 export const SPAWN_MINUTES = 10;
 const MINUTE = 60 * TICK_RATE;
+/** The most offers the shop command lists at once. */
+const LISTED_MOST = 24;
 
 /** Minutes in words: "45 min", "3 h", "2 days". */
 export function minutesText(m: number): string {
@@ -65,6 +69,13 @@ export interface Answer {
 const no = (text: string): Answer => ({ ok: false, text });
 const yes = (text: string): Answer => ({ ok: true, text });
 
+/** An offer for sale with what the screen shows of it, which is the same for every survivor. */
+interface Listed {
+  readonly offer: Offer;
+  readonly picture: string;
+  readonly contents: string;
+}
+
 /** A survivor about to deal with the shop. */
 interface Buyer {
   readonly c: Client;
@@ -78,6 +89,10 @@ export class Shop {
   private readonly ctx: ShopContext;
   private cached: ShopBook | null = null;
   private cachedAt = -1;
+  /** The book's offers, then those its rest makes; and each by id. */
+  private listed: Listed[] = [];
+  private readonly byId = new Map<string, Offer>();
+  private catalog: LoadoutCatalog | null = null;
   /** The tick the file was last asked for the catalogue's revision. */
   private askedAt = -1;
   /** The tick each survivor was last made or rose, by pid. */
@@ -110,7 +125,17 @@ export class Shop {
     }
     this.cached = book;
     this.cachedAt = revision;
+    this.catalog ??= loadoutCatalog(this.ctx.world.reg);
+    this.listed = [...book.offers, ...restOffers(book, this.catalog)].map((offer) => ({ offer, picture: this.pictureOf(offer, book), contents: this.contentsOf(offer, book) }));
+    this.byId.clear();
+    for (const l of this.listed) this.byId.set(l.offer.id, l.offer);
     return book;
+  }
+
+  /** Everything for sale: the catalogue's offers, then what its rest makes of the game's items and creatures. */
+  offers(): readonly Offer[] {
+    this.book();
+    return this.listed.map((l) => l.offer);
   }
 
   /** Saves a catalogue over revision `expected`. The faults that stopped it, a conflict, or "". */
@@ -142,7 +167,8 @@ export class Shop {
   buy(c: Client, offerId: string, n: number): Answer {
     const b = this.buyer(c);
     if (typeof b === "string") return no(b);
-    const o = this.book().offers.find((x) => x.id === offerId.toLowerCase());
+    this.book();
+    const o = this.byId.get(offerId.toLowerCase());
     if (!o) return no(`There is nothing called "${offerId}" in the shop. Type shop to see what is.`);
     if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return no(`Buy from 1 to ${SHOP_MOST.amount} at once.`);
     const why = barred(o, b.groups, b.level) || this.cannot(b, o, n);
@@ -242,15 +268,23 @@ export class Shop {
     const b = this.buyer(c);
     if (typeof b === "string") return b;
     const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-    const offers = this.book().offers.filter((o) => words.every((w) => `${o.id} ${o.label} ${o.category} ${o.about}`.toLowerCase().includes(w)));
+    const offers = this.offers().filter((o) => words.every((w) => `${o.id} ${o.label} ${o.category} ${o.about}`.toLowerCase().includes(w)));
     if (offers.length === 0) return find ? `Nothing in the shop matches "${find}".` : "The shop has nothing for sale.";
     const lines = [`${this.book().name}. ${this.ctx.points.words(this.ctx.points.account(b.id))} Type buy <id> [amount].`];
+    if (offers.length > LISTED_MOST && words.length === 0) {
+      // Too many for the chat: the headings, and how to see under one.
+      const counts = new Map<string, number>();
+      for (const o of offers) counts.set(o.category || "Other", (counts.get(o.category || "Other") ?? 0) + 1);
+      lines.push(`${offers.length} things are for sale: ${[...counts].map(([name, n]) => `${name} ${n}`).join(", ")}.`, "Type shop and a word to list what matches, as shop metal.");
+      return lines.join("\n");
+    }
     let category = "";
-    for (const o of offers) {
+    for (const o of offers.slice(0, LISTED_MOST)) {
       if (o.category !== category) lines.push(`${(category = o.category) || "Other"}:`);
       const why = barred(o, b.groups, b.level);
       lines.push(`  ${o.id}  ${o.label}  ${this.ctx.points.amount(this.priceOf(c, o.price))}${why ? `  (${why.replace(/\.$/, "")})` : ""}`);
     }
+    if (offers.length > LISTED_MOST) lines.push(`and ${offers.length - LISTED_MOST} more: add a word to narrow it.`);
     return lines.join("\n");
   }
 
@@ -289,14 +323,15 @@ export class Shop {
     const held = this.held(c);
     const off = discountFor(b.groups, book.discounts);
     const day = dayOf(store.now());
-    for (const o of book.offers) {
+    const free = this.freeSlots(b);
+    for (const { offer: o, picture, contents } of this.listed) {
       const bought = o.dayLimit > 0 ? store.boughtOn(b.id, o.id, day) : 0;
       const left = o.dayLimit > 0 ? Math.max(0, o.dayLimit - bought) : SHOP_MOST.amount;
-      const lock = held || barred(o, b.groups, b.level) || this.cannot(b, o, 1) || (left === 0 ? `You bought ${o.dayLimit} today.` : "");
+      const lock = held || barred(o, b.groups, b.level) || this.cannot(b, o, 1, free) || (left === 0 ? `You bought ${o.dayLimit} today.` : "");
       const once = o.kind === "engram" || (o.kind === "group" && o.hours === 0);
       rows.push({
-        section: ROW_OFFER, id: o.id, label: o.label, category: o.category || "Other", about: o.about, picture: this.pictureOf(o),
-        contents: this.contentsOf(o), price: priceAt(o.price, off), most: lock ? 0 : once ? 1 : left,
+        section: ROW_OFFER, id: o.id, label: o.label, category: o.category || "Other", about: o.about, picture,
+        contents, price: priceAt(o.price, off), most: lock ? 0 : once ? 1 : left,
         lock, note: o.dayLimit > 0 ? `${left} of ${o.dayLimit} left today` : "",
       });
     }
@@ -305,10 +340,10 @@ export class Shop {
       const u = uses.get(k.id) ?? { bought: 0, used: 0, last: 0 };
       const left = Math.max(0, k.uses + u.bought - u.used);
       const wait = k.cooldownMinutes > 0 && u.last > 0 ? Math.ceil((k.cooldownMinutes * 60_000 - (now - u.last)) / 60_000) : 0;
-      const lock = held || barred(k, b.groups, b.level) || this.spawnOnly(b, k) || (left === 0 ? "No uses left." : "") || (wait > 0 ? `Again in ${minutesText(wait)}.` : "") || this.roomFor(b, k.entries, 1);
+      const lock = held || barred(k, b.groups, b.level) || this.spawnOnly(b, k) || (left === 0 ? "No uses left." : "") || (wait > 0 ? `Again in ${minutesText(wait)}.` : "") || this.roomFor(b, k.entries, 1, free);
       const every = k.cooldownMinutes > 0 ? ` · once every ${minutesText(k.cooldownMinutes)}` : "";
       rows.push({
-        section: ROW_KIT, id: k.id, label: k.label, category: "Kits", about: k.about, picture: this.pictureOf(k), contents: this.entriesText(k.entries),
+        section: ROW_KIT, id: k.id, label: k.label, category: "Kits", about: k.about, picture: this.pictureOf(k, book), contents: this.entriesText(k.entries),
         price: k.price > 0 ? priceAt(k.price, off) : 0, most: lock ? 0 : 1, lock, note: `${left} ${left === 1 ? "use" : "uses"} left${every}`,
       });
     }
@@ -398,11 +433,11 @@ export class Shop {
   }
 
   /** Why an offer cannot be handed to this survivor now, before it pays, or "". */
-  private cannot(b: Buyer, o: Offer, n: number): string {
+  private cannot(b: Buyer, o: Offer, n: number, free = this.freeSlots(b)): string {
     const reg = this.ctx.world.reg;
     switch (o.kind) {
       case "items":
-        return this.roomFor(b, o.entries ?? [], n);
+        return this.roomFor(b, o.entries ?? [], n, free);
       case "engram": {
         const all = (o.engrams ?? []).map((e) => reg.index.get(e)).filter((e): e is number => e !== undefined);
         if (all.length === 0) return "The game has none of its engrams.";
@@ -429,8 +464,16 @@ export class Shop {
     return at !== undefined && this.ctx.world.tick - at <= SPAWN_MINUTES * MINUTE ? "" : `It is taken within ${SPAWN_MINUTES} minutes of being made or rising.`;
   }
 
-  /** Why the bag has no room for `times` of these entries, or "". */
-  private roomFor(b: Buyer, entries: readonly Entry[], times: number): string {
+  /** The empty slots of a survivor's bag. */
+  private freeSlots(b: Buyer): number {
+    const inv = this.ctx.items.inv(b.rec);
+    let free = 0;
+    for (let s = 0; s < inv.bag; s++) if (inv.item[s] === 0) free++;
+    return free;
+  }
+
+  /** Why the bag, with `free` empty slots, has no room for `times` of these entries, or "". */
+  private roomFor(b: Buyer, entries: readonly Entry[], times: number, free = this.freeSlots(b)): string {
     const reg = this.ctx.world.reg;
     let need = 0;
     for (const e of entries) {
@@ -441,9 +484,6 @@ export class Shop {
         need += e.blueprint ? e.count * times : Math.ceil((e.count * times) / stack);
       }
     }
-    const inv = this.ctx.items.inv(b.rec);
-    let free = 0;
-    for (let s = 0; s < inv.bag && free < need; s++) if (inv.item[s] === 0) free++;
     return free >= need ? "" : `It needs ${need} free ${need === 1 ? "slot" : "slots"} in your inventory.`;
   }
 
@@ -501,18 +541,18 @@ export class Shop {
   }
 
   /** The content id whose picture stands for an offer or a kit: its first item or creature, or its engram. */
-  private pictureOf(o: Offer | Kit): string {
+  private pictureOf(o: Offer | Kit, book: ShopBook): string {
     if ("kind" in o && o.kind === "engram") return o.engrams?.[0] ?? "";
     if ("kind" in o && o.kind === "kit") {
-      const k = this.book().kits.find((x) => x.id === o.kit);
-      return k ? this.pictureOf(k) : "";
+      const k = book.kits.find((x) => x.id === o.kit);
+      return k ? this.pictureOf(k, book) : "";
     }
     const first = o.entries?.[0];
     return !first ? "" : isTame(first) ? first.tame : first.item;
   }
 
   /** What an offer gives, in words. */
-  private contentsOf(o: Offer): string {
+  private contentsOf(o: Offer, book: ShopBook): string {
     switch (o.kind) {
       case "items":
         return this.entriesText(o.entries ?? []);
@@ -523,7 +563,7 @@ export class Shop {
       case "group":
         return o.hours ? `${o.group} for ${o.hours} hours` : `${o.group} for good`;
       case "kit":
-        return `One more use of the ${this.book().kits.find((k) => k.id === o.kit)?.label ?? o.kit} kit`;
+        return `One more use of the ${book.kits.find((k) => k.id === o.kit)?.label ?? o.kit} kit`;
       default:
         return "";
     }

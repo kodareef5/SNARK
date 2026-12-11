@@ -5,6 +5,8 @@ import { afterAll, expect, test } from "bun:test";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { knownOf } from "../../client/core/admin/loadouts.ts";
+import { differs, draftFaults, headHtml, setRest } from "../../client/core/admin/shop.ts";
 import { builtinShop } from "../../content/shop.ts";
 import { TickMeter } from "../../server/admin/meter.ts";
 import { AdminPages } from "../../server/admin/routes.ts";
@@ -13,8 +15,10 @@ import { gaugesOf } from "../../server/admin/stats.ts";
 import { Guesses } from "../../server/guesses.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import type { LoadoutFault } from "../../shared/loadout/book.ts";
+import { loadoutCatalog } from "../../shared/loadout/catalog.ts";
 import type { BalanceRow, LedgerLine, ShopBookWire, ShopCatalog } from "../../shared/shop/page.ts";
 import { Harness } from "../fixtures/net.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-shop-routes-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -59,10 +63,22 @@ test("a save is in force and logged; a stale one is 409 and a faulty one 422", a
   broken.kits[1]!.price = -5;
   broken.offers.push({ ...broken.offers[0]!, kind: "kit", kit: "nothing" });
   const refused = await post<{ faults: LoadoutFault[] }>("book", { book: broken, expected: 1, note: "" });
-  expect([refused.status, refused.answer.faults.map((f) => f.path).sort(), h.host.shop.book().revision]).toEqual([422, ["kits[1].price", "offers[12].id", "offers[12].kit"], 1]);
+  expect([refused.status, refused.answer.faults.map((f) => f.path).sort(), h.host.shop.book().revision]).toEqual([422, ["kits[1].price", "offers[2].id", "offers[2].kit"], 1]);
   // Another site's page cannot change the catalogue, nor a body that is not the page's.
   expect([(await post("book", { book: draft, expected: 1 }, { origin: "https://elsewhere.example" })).status, (await post("book", { book: draft })).status, (await post("nothing", {})).status]).toEqual([403, 400, 404]);
   h.host.shutdown();
+});
+
+test("the draft sets what everything else costs, and names an id the game has not", () => {
+  const known = knownOf(loadoutCatalog(coreRegistry()));
+  const draft = builtinShop();
+  expect([setRest(draft, "item", "1,500"), setRest(draft, "tame", "0"), setRest(draft, "level", "80"), setRest(draft, "item", "cheap")]).toEqual([true, true, true, false]);
+  expect(setRest(draft, "except", "core:greatsword\ncore:pistol, core:nothing")).toBe(true);
+  expect(draft.rest).toEqual({ item: 1500, tame: 0, level: 80, except: ["core:greatsword", "core:pistol", "core:nothing"] });
+  expect(differs(builtinShop(), draft)).toEqual(["what everything else costs"]);
+  const faults = draftFaults(draft, known);
+  expect(faults).toEqual([{ path: "rest.except", message: "the game has no core:nothing", warn: true }]);
+  expect(headHtml(draft, faults)).toContain('data-rest="item" type="number" min="0" step="1" value="1500"');
 });
 
 test("balances are added to, set, found and kept in the ledger and the admin log", async () => {

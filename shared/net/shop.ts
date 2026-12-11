@@ -6,14 +6,15 @@
 // OWN_SHOP starts with a form, 2 bits. HEAD: open 1 bit, then the shop's name, the currency's name, wallet varint, bank
 // varint, bank on 1 bit, the reward varint and the minutes to it varint (0 for none), and the rows' serial varint. ROWS, a
 // page of rows: the serial varint, page u8, last 1 bit, count u8, then each row. SAID: the command's seq varint, done 1
-// bit, and its words string.
+// bit, and its words string. SOME, rows that changed in the set of a serial: the serial varint, count u8, then for each
+// its place in the set as a varint and the row.
 // A row: its section 2 bits (ROW_), id, label, category, about, picture, contents strings, price varint, the most at once
 // varint, the lock string ("" where it may be had) and the note string.
 
 import { fitBytes, utf8Length, type BitReader, type BitWriter } from "./codec.ts";
 
 export const SHOP_WATCH = 0, SHOP_UNWATCH = 1, SHOP_BUY = 2, SHOP_KIT = 3, SHOP_BUY_KIT = 4, SHOP_SELL = 5, SHOP_BANK = 6;
-export const SHOP_HEAD = 0, SHOP_ROWS = 1, SHOP_SAID = 2;
+export const SHOP_HEAD = 0, SHOP_ROWS = 1, SHOP_SAID = 2, SHOP_SOME = 3;
 /** What a row is: something sold, a kit, or something the shop buys. */
 export const ROW_OFFER = 0, ROW_KIT = 1, ROW_SELL = 2;
 
@@ -21,8 +22,8 @@ export const ROW_OFFER = 0, ROW_KIT = 1, ROW_SELL = 2;
 export const SHOP_BYTES = { id: 40, label: 80, category: 40, about: 240, picture: 80, contents: 240, lock: 120, note: 80, name: 60, said: 400 } as const;
 /** Bytes of a page of rows before its message is full: a message is 4,096 at most. */
 export const SHOP_PAGE_BYTES = 3600;
-/** A row's numbers and section at their widest. */
-const ROW_FIXED = 12;
+/** A row's numbers and section at their widest, with its place in the set. */
+const ROW_FIXED = 15;
 
 export interface ShopHead {
   open: boolean;
@@ -60,7 +61,14 @@ export interface ShopRow {
 export type ShopMessage =
   | { form: typeof SHOP_HEAD; head: ShopHead }
   | { form: typeof SHOP_ROWS; serial: number; page: number; last: boolean; rows: ShopRow[] }
-  | { form: typeof SHOP_SAID; seq: number; done: boolean; text: string };
+  | { form: typeof SHOP_SAID; seq: number; done: boolean; text: string }
+  | { form: typeof SHOP_SOME; serial: number; rows: Placed[] };
+
+/** A row and its place in the set last sent whole. */
+export interface Placed {
+  at: number;
+  row: ShopRow;
+}
 
 export type ShopAsk =
   | { op: typeof SHOP_WATCH | typeof SHOP_UNWATCH }
@@ -135,19 +143,40 @@ export function pagesOf(rows: readonly ShopRow[]): ShopRow[][] {
   return pages;
 }
 
+function writeRow(w: BitWriter, r: ShopRow): void {
+  w.bits(r.section, 2);
+  for (const s of [r.id, r.label, r.category, r.about, r.picture, r.contents]) w.string(s);
+  w.varint(r.price);
+  w.varint(r.most);
+  w.string(r.lock);
+  w.string(r.note);
+}
+
+function readRow(r: BitReader): ShopRow {
+  const b = SHOP_BYTES;
+  const section = r.bits(2);
+  const [id, label, category, about, picture, contents] = [r.string(b.id), r.string(b.label), r.string(b.category), r.string(b.about), r.string(b.picture), r.string(b.contents)];
+  const price = r.varint(), most = r.varint(), lock = r.string(b.lock), note = r.string(b.note);
+  return { section, id, label, category, about, picture, contents, price, most, lock, note };
+}
+
 export function writeRows(w: BitWriter, serial: number, page: number, last: boolean, rows: readonly ShopRow[]): void {
   w.bits(SHOP_ROWS, 2);
   w.varint(serial);
   w.u8(page);
   w.bool(last);
   w.u8(rows.length);
-  for (const r of rows) {
-    w.bits(r.section, 2);
-    for (const s of [r.id, r.label, r.category, r.about, r.picture, r.contents]) w.string(s);
-    w.varint(r.price);
-    w.varint(r.most);
-    w.string(r.lock);
-    w.string(r.note);
+  for (const r of rows) writeRow(w, r);
+}
+
+/** Fitted rows that changed, each with its place; up to 255, within SHOP_PAGE_BYTES by rowBytes. */
+export function writeSome(w: BitWriter, serial: number, rows: readonly Placed[]): void {
+  w.bits(SHOP_SOME, 2);
+  w.varint(serial);
+  w.u8(rows.length);
+  for (const p of rows) {
+    w.varint(p.at);
+    writeRow(w, p.row);
   }
 }
 
@@ -170,13 +199,13 @@ export function readShop(r: BitReader): ShopMessage | null {
   } else if (form === SHOP_ROWS) {
     const serial = r.varint(), page = r.u8(), last = r.bool(), count = r.u8();
     const rows: ShopRow[] = [];
-    for (let i = 0; i < count && !r.overflow; i++) {
-      const section = r.bits(2);
-      const [id, label, category, about, picture, contents] = [r.string(b.id), r.string(b.label), r.string(b.category), r.string(b.about), r.string(b.picture), r.string(b.contents)];
-      const price = r.varint(), most = r.varint(), lock = r.string(b.lock), note = r.string(b.note);
-      rows.push({ section, id, label, category, about, picture, contents, price, most, lock, note });
-    }
+    for (let i = 0; i < count && !r.overflow; i++) rows.push(readRow(r));
     m = { form, serial, page, last, rows };
+  } else if (form === SHOP_SOME) {
+    const serial = r.varint(), count = r.u8();
+    const rows: Placed[] = [];
+    for (let i = 0; i < count && !r.overflow; i++) rows.push({ at: r.varint(), row: readRow(r) });
+    m = { form, serial, rows };
   } else if (form === SHOP_SAID) {
     m = { form, seq: r.varint(), done: r.bool(), text: r.string(b.said) };
   }

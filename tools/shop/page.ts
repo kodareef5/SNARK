@@ -63,6 +63,8 @@ async function drive(chrome: string, host: Host): Promise<string[]> {
       // The shop's name, a discount, and a kit's price and entry.
       await page.type('[data-key="name"]', "Trading post");
       await page.tab();
+      await page.type('[data-key="rest.item"]', "750");
+      await page.tab();
       await page.type("#disc-group", "Vip");
       await page.type("#disc-share", "20");
       await page.press('[data-do="discount"]');
@@ -89,8 +91,8 @@ async function drive(chrome: string, host: Host): Promise<string[]> {
       check("the save is revision 1", await said("Saved as revision 1."), true);
       const book = host.shop.book();
       const gatherer = book.kits.find((k) => k.id === "gatherer");
-      check("the catalogue in force", [book.name, book.discounts, gatherer?.price, gatherer?.entries[2], book.offers.at(-1)?.kind, book.offers.at(-1)?.xp, book.sell[5]], [
-        "Trading post", { Vip: 0.2 }, 175, { item: "core:wood", count: 50, place: "bag" }, "xp", 2500, { id: "new", item: "core:fiber", count: 1, price: 3 },
+      check("the catalogue in force", [book.name, book.rest.item, book.discounts, gatherer?.price, gatherer?.entries[2], book.offers.at(-1)?.kind, book.offers.at(-1)?.xp, book.sell[5]], [
+        "Trading post", 750, { Vip: 0.2 }, 175, { item: "core:wood", count: 50, place: "bag" }, "xp", 2500, { id: "new", item: "core:fiber", count: 1, price: 3 },
       ]);
       // Balances: find Bob, add, then set.
       await page.type("#find", "bo");
@@ -130,8 +132,8 @@ async function shots(chrome: string, host: Host): Promise<string[]> {
       };
       if (!(await page.wait(`${q('[data-pick="kits"][data-id="starter"]')} && ${q("#balances")}.textContent.includes("Cy")`, 150))) return void faults.push("the page did not show the kits and the balances");
       await picture("page");
-      await page.press('[data-pick="offers"][data-id="raptor"]');
-      await page.type('[data-key="offer.price"]', "1750");
+      await page.press('[data-pick="offers"][data-id="xp"]');
+      await page.type('[data-key="offer.price"]', "250");
       await page.tab();
       await picture("draft");
     });

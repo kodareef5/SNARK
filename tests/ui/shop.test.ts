@@ -11,7 +11,7 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import * as P from "../../shared/net/protocol.ts";
-import { ROW_KIT, ROW_OFFER, ROW_SELL, SHOP_BANK, SHOP_BUY, SHOP_KIT, SHOP_SELL, SHOP_UNWATCH, SHOP_WATCH, pagesOf, readAsk, writeHead, writeRows, writeSaid, type ShopAsk, type ShopHead, type ShopRow } from "../../shared/net/shop.ts";
+import { ROW_KIT, ROW_OFFER, ROW_SELL, SHOP_BANK, SHOP_BUY, SHOP_KIT, SHOP_SELL, SHOP_UNWATCH, SHOP_WATCH, pagesOf, readAsk, writeHead, writeRows, writeSaid, writeSome, type ShopAsk, type ShopHead, type ShopRow } from "../../shared/net/shop.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 
@@ -118,6 +118,10 @@ test("rows come in pages and show as cards under a head with the balance", () =>
   const f = p.ui.frame;
   expect(f.panelPage!.head).toBe(f.midPage!.bottom);
   expect(f.panelPage!.bottom).toBeGreaterThan(f.height);
+  // A row that changed takes its place in the set; one of a set no longer held is let go.
+  p.feed((w) => writeSome(w, HEAD.serial, [{ at: 7, row: row(ROW_OFFER, "thing-7", { price: 75, lock: "It needs level 9." }) }]));
+  p.feed((w) => writeSome(w, HEAD.serial + 1, [{ at: 8, row: row(ROW_OFFER, "thing-8", { price: 1 }) }]));
+  expect(shopFeedOf(p.session).rows.slice(7, 9).map((r) => [r.price, r.lock])).toEqual([[75, "It needs level 9."], [50, ""]]);
 });
 
 test("the shop is centred on a desktop and fits a phone either way up", () => {

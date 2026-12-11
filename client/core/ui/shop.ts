@@ -4,7 +4,7 @@
 // takes or sells the chosen row; the arrows move the choice, - and = the amount, 1 to 4 the tabs.
 
 import { CMD_SHOP, OWN_SHOP } from "../../../shared/net/protocol.ts";
-import { ROW_KIT, ROW_OFFER, ROW_SELL, SHOP_BANK, SHOP_BUY, SHOP_BUY_KIT, SHOP_HEAD, SHOP_KIT, SHOP_ROWS, SHOP_SAID, SHOP_SELL, SHOP_UNWATCH, SHOP_WATCH, readShop, writeAsk, type ShopAsk, type ShopHead, type ShopRow } from "../../../shared/net/shop.ts";
+import { ROW_KIT, ROW_OFFER, ROW_SELL, SHOP_BANK, SHOP_BUY, SHOP_BUY_KIT, SHOP_HEAD, SHOP_KIT, SHOP_ROWS, SHOP_SAID, SHOP_SELL, SHOP_SOME, SHOP_UNWATCH, SHOP_WATCH, readShop, writeAsk, type ShopAsk, type ShopHead, type ShopRow } from "../../../shared/net/shop.ts";
 import { pointsText } from "../../../shared/shop/rules.ts";
 import { ownKinds } from "../readers.ts";
 import type { ClientSession } from "../session.ts";
@@ -30,6 +30,8 @@ export const KEY_SHOP_BODY = KEY + 300, KEY_SHOP_EMPTY = KEY + 301;
 /** The bank's words, its amount field, then deposit, withdraw, deposit all and withdraw all. */
 export const KEY_SHOP_BANK = KEY + 400;
 export const KEY_SHOP_BANK_FIELD = KEY_SHOP_BANK + 2, KEY_SHOP_DEPOSIT = KEY_SHOP_BANK + 3, KEY_SHOP_WITHDRAW = KEY_SHOP_BANK + 4, KEY_SHOP_DEPOSIT_ALL = KEY_SHOP_BANK + 5, KEY_SHOP_WITHDRAW_ALL = KEY_SHOP_BANK + 6;
+/** A heading over a category's cards on the Buy tab. */
+const KEY_SHOP_GROUP = KEY + 500;
 /** A row's card, its picture, name and corner: four keys each. */
 export const KEY_SHOP_CARD = KEY + 1000;
 const TAB_NAMES = ["Buy", "Kits", "Sell", "Bank"] as const;
@@ -37,10 +39,21 @@ const SECTION_OF = [ROW_OFFER, ROW_KIT, ROW_SELL] as const;
 /** Milliseconds between two presses of one card that make a double press. */
 const TWICE_MS = 350;
 
+/** A category's chip: its place among them, and where it sits in its line. */
+interface Chip {
+  name: string;
+  value: string;
+  n: number;
+  x: number;
+  w: number;
+}
+
 /** What the server last said of the shop to a session. */
 export interface ShopFeed {
   head: ShopHead | null;
   rows: ShopRow[];
+  /** The serial of the rows held, which later changes to single rows name. */
+  serial: number;
   /** Rows of a serial still coming, page by page. */
   coming: { serial: number; rows: ShopRow[] } | null;
   said: string;
@@ -51,7 +64,7 @@ const feeds = new WeakMap<ClientSession, ShopFeed>();
 
 export function shopFeedOf(s: ClientSession): ShopFeed {
   let f = feeds.get(s);
-  if (!f) feeds.set(s, (f = { head: null, rows: [], coming: null, said: "", saidOk: true }));
+  if (!f) feeds.set(s, (f = { head: null, rows: [], serial: -1, coming: null, said: "", saidOk: true }));
   return f;
 }
 
@@ -67,8 +80,10 @@ ownKinds.add({
       if (m.page === 0 || f.coming?.serial !== m.serial) f.coming = { serial: m.serial, rows: [] };
       f.coming.rows.push(...m.rows);
       if (!m.last) return;
-      f.rows = f.coming.rows;
+      [f.rows, f.serial] = [f.coming.rows, f.coming.serial];
       f.coming = null;
+    } else if (m.form === SHOP_SOME && m.serial === f.serial) {
+      for (const p of m.rows) if (p.at < f.rows.length) f.rows[p.at] = p.row;
     }
   },
 });
@@ -113,9 +128,11 @@ export class ShopScreen extends ShopBase {
     const titleH = (short ? 40 : 58) * u;
     const tabsY = top + titleH;
     const tabsH = (narrow && this.tab !== SHOP_BANK_TAB ? 94 : 44) * u;
-    const chips = this.chipRows(categories, inner, u);
-    const chipsY = tabsY + tabsH + (chips.length ? 8 * u : 0);
-    const chipsH = chips.length * 38 * u;
+    // A narrow or short screen has no room for them in the head: there they lead the cards and scroll with them.
+    const chipsScroll = narrow || short;
+    const chips = this.chipRows(categories, inner, u, chipsScroll ? 12 : 3);
+    const chipsY = tabsY + tabsH + (chips.length && !chipsScroll ? 8 * u : 0);
+    const chipsH = chipsScroll ? 0 : chips.length * 38 * u;
     const showY = chipsY + chipsH + 10 * u;
     const showH = this.tab === SHOP_BANK_TAB || !head?.open ? 0 : (narrow ? 150 : short ? 66 : 96) * u;
     const saidY = showY + showH;
@@ -134,7 +151,10 @@ export class ShopScreen extends ShopBase {
       panelWords(f, KEY_SHOP_EMPTY, left, cy, inner, fitText(head.name, inner, S_LABEL), "muted");
       cy += 40 * u;
     } else if (this.tab === SHOP_BANK_TAB) cy = this.bank(f, head, left, cy, inner, u, touch);
-    else cy = this.cards(f, rows, left, cy, inner, u, gap);
+    else {
+      if (chipsScroll && chips.length) cy = this.chipsAt(f, chips, left, cy, u) + 6 * u;
+      cy = this.cards(f, rows, left, cy, inner, u, gap);
+    }
     const bottom = cy + pad;
     body.h = bottom - body.y;
     finishPanel(f, "shop", "Shop", start, bottom, touch);
@@ -171,12 +191,7 @@ export class ShopScreen extends ShopBase {
       search.text = this.filter;
       search.interactive = true;
     }
-    chips.forEach((line, i) => {
-      for (const chip of line) {
-        const b = panelButton(f, KEY_SHOP_CATEGORY + chip.n, left + chip.x, chipsY + i * 38 * u, chip.w, 32 * u, chip.name, true, chip.value === this.category);
-        b.panelClass += " shop-chip";
-      }
-    });
+    if (!chipsScroll) this.chipsAt(f, chips, left, chipsY, u);
     if (row && showH > 0) this.details(f, head!, row, left, showY, inner, u, narrow, short, touch);
     if (feed.said) {
       const said = panelWords(f, KEY_SHOP_SAID, left, saidY, inner, fitText(feed.said, inner, S_LABEL), "muted");
@@ -194,10 +209,21 @@ export class ShopScreen extends ShopBase {
     return rows.filter((r) => r.section === section && (section !== ROW_OFFER || !this.category || r.category === this.category) && words.every((w) => `${r.label} ${r.category} ${r.contents} ${r.about}`.toLowerCase().includes(w)));
   }
 
-  /** The categories' chips in lines that fit `inner`: "All" first. */
-  private chipRows(categories: readonly string[], inner: number, u: number): { name: string; value: string; n: number; x: number; w: number }[][] {
+  /** Draws the chips' lines from `y` down. Returns their foot. */
+  private chipsAt(f: UiFrame, chips: readonly Chip[][], left: number, y: number, u: number): number {
+    chips.forEach((line, i) => {
+      for (const chip of line) {
+        const b = panelButton(f, KEY_SHOP_CATEGORY + chip.n, left + chip.x, y + i * 38 * u, chip.w, 32 * u, chip.name, true, chip.value === this.category);
+        b.panelClass += " shop-chip";
+      }
+    });
+    return y + chips.length * 38 * u;
+  }
+
+  /** The categories' chips in up to `most` lines that fit `inner`: "All" first. */
+  private chipRows(categories: readonly string[], inner: number, u: number, most: number): Chip[][] {
     if (categories.length < 2) return [];
-    const lines: { name: string; value: string; n: number; x: number; w: number }[][] = [[]];
+    const lines: Chip[][] = [[]];
     let at = 0;
     ["", ...categories].forEach((value, n) => {
       const name = value || "All";
@@ -209,7 +235,7 @@ export class ShopScreen extends ShopBase {
       lines[lines.length - 1]!.push({ name, value, n, x: at, w });
       at += w + 6 * u;
     });
-    return lines.slice(0, 3);
+    return lines.slice(0, most);
   }
 
   /** The grid of cards, grouped by category on the Buy tab with no category chosen. Returns the foot. */
@@ -223,7 +249,7 @@ export class ShopScreen extends ShopBase {
         if (col) y += tileH + gap;
         col = 0;
         group = r.category;
-        panelWords(f, KEY_SHOP_CATEGORY + 64 + heads++, left, y + 4 * u, inner, group, "muted");
+        panelWords(f, KEY_SHOP_GROUP + Math.min(499, heads++), left, y + 4 * u, inner, group, "muted");
         y += 30 * u;
       }
       const key = KEY_SHOP_CARD + i * 4, tx = left + col * (tileW + gap);
