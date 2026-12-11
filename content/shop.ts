@@ -35,8 +35,7 @@ export function builtinShop(): ShopBook {
       kit("vip", "VIP mount", "A saddled raptor in a soul ball, once a day, for members of Vip.", { groups: ["Vip"], uses: 1, cooldownMinutes: 1440, entries: [tame("raptor", 30)] }),
     ],
     offers: [
-      offer("xp", "1,000 experience", "Experience", 200, { kind: "xp", xp: 1000, dayLimit: 10 }),
-      offer("gatherer-kit", "Gatherer kit", "Kits", 150, { kind: "kit", kit: "gatherer", about: "One more use of the Gatherer kit." }),
+      offer("xp", "1,000 experience", "Other", 200, { kind: "xp", xp: 1000, dayLimit: 10 }),
     ],
     sell: [sell("wood", 100, 10), sell("stone", 100, 10), sell("fiber", 100, 8), sell("crystal", 10, 20), sell("ingot", 10, 40)],
   };

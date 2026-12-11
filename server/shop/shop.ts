@@ -11,7 +11,7 @@ import { RANK_OPEN } from "../../shared/ranks.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { barred, dayOf, discountFor, priceAt, priceFor, shopErrors, SHOP_MOST, type Kit, type Offer, type ShopBook } from "../../shared/shop/book.ts";
 import { ROW_KIT, ROW_OFFER, ROW_SELL, type ShopRow } from "../../shared/net/shop.ts";
-import { restOffers } from "../../shared/shop/rest.ts";
+import { forSale } from "../../shared/shop/rest.ts";
 import { parseAmounts, pointsText } from "../../shared/shop/rules.ts";
 import type { Fought } from "../fought.ts";
 import type { Client, GameServer } from "../game.ts";
@@ -89,7 +89,7 @@ export class Shop {
   private readonly ctx: ShopContext;
   private cached: ShopBook | null = null;
   private cachedAt = -1;
-  /** The book's offers, then those its rest makes; and each by id. */
+  /** The book's offers and those its rest makes, in the order shown; and each by id. */
   private listed: Listed[] = [];
   private readonly byId = new Map<string, Offer>();
   private catalog: LoadoutCatalog | null = null;
@@ -126,13 +126,13 @@ export class Shop {
     this.cached = book;
     this.cachedAt = revision;
     this.catalog ??= loadoutCatalog(this.ctx.world.reg);
-    this.listed = [...book.offers, ...restOffers(book, this.catalog)].map((offer) => ({ offer, picture: this.pictureOf(offer, book), contents: this.contentsOf(offer, book) }));
+    this.listed = forSale(book, this.catalog).map((offer) => ({ offer, picture: this.pictureOf(offer, book), contents: this.contentsOf(offer, book) }));
     this.byId.clear();
     for (const l of this.listed) this.byId.set(l.offer.id, l.offer);
     return book;
   }
 
-  /** Everything for sale: the catalogue's offers, then what its rest makes of the game's items and creatures. */
+  /** Everything for sale: the catalogue's offers and what its rest makes of the game's items and creatures. */
   offers(): readonly Offer[] {
     this.book();
     return this.listed.map((l) => l.offer);
@@ -548,7 +548,8 @@ export class Shop {
       return k ? this.pictureOf(k, book) : "";
     }
     const first = o.entries?.[0];
-    return !first ? "" : isTame(first) ? first.tame : first.item;
+    // A creature with no picture of its own is shown as the full soul ball it comes in.
+    return !first ? "" : isTame(first) ? `${first.tame}|core:soul_ball_full` : first.item;
   }
 
   /** What an offer gives, in words. */

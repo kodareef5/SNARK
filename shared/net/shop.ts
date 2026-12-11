@@ -44,7 +44,7 @@ export interface ShopRow {
   label: string;
   category: string;
   about: string;
-  /** A content id whose picture stands for it, or "". */
+  /** Content ids parted by `|`: the first that has a picture stands for the row. "" for none. */
   picture: string;
   /** What it gives, or for a row the shop buys, what it takes. */
   contents: string;

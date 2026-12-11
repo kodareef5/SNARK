@@ -365,10 +365,14 @@ export class ShopScreen extends ShopBase {
     return pointsText(r.price);
   }
 
-  /** A content's picture, or a full soul ball's for a creature that has none. */
-  private picture(f: UiFrame, key: number, x: number, y: number, size: number, owner: string) {
-    if (!owner) return null;
-    return f.picture(key, x, y, size, size, S_LABEL, owner) ?? f.picture(key, x, y, size, size, S_LABEL, "core:soul_ball_full");
+  /** The first picture there is among the contents `owners` names, which `|` parts. */
+  private picture(f: UiFrame, key: number, x: number, y: number, size: number, owners: string) {
+    if (!owners) return null;
+    for (const owner of owners.split("|")) {
+      const n = f.picture(key, x, y, size, size, S_LABEL, owner);
+      if (n) return n;
+    }
+    return null;
   }
 
   private typed(): number {

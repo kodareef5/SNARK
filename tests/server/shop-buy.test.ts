@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { builtinShop } from "../../content/shop.ts";
 import { loadoutCatalog } from "../../shared/loadout/catalog.ts";
 import { shopFaults, type ShopBook } from "../../shared/shop/book.ts";
-import { restOffers } from "../../shared/shop/rest.ts";
+import { forSale, restOffers } from "../../shared/shop/rest.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { sampleShop } from "../fixtures/shop.ts";
@@ -35,7 +35,7 @@ test("by default every item and every creature is for sale at 999, but what the 
   expect([count(h, ada, "pistol"), count(h, ada, "wood"), count(h, ada, "soul_ball_full")]).toEqual([1, 100, 1]);
   expect(h.say(ada, "buy greatsword")[0]).toStartWith('There is nothing called "greatsword"');
   // The chat is given the headings, and the offers once a word narrows them.
-  expect(h.say(ada, "shop")[1]).toMatch(/^\d+ things are for sale: Experience 1, Kits 1, Resources \d+, .*Creatures \d+\.$/);
+  expect(h.say(ada, "shop")[1]).toMatch(/^\d+ things are for sale: Resources \d+, .*Other \d+, Creatures \d+\.$/);
   expect(h.say(ada, "shop pistol")).toContain("  pistol  pistol  999 Points");
 });
 
@@ -50,6 +50,12 @@ test("the rest gives way to an offer of the same thing, and sells nothing at a p
   expect(gives.filter((g) => ["core:wood", "core:stone", "core:feces_small"].includes(g) || g === undefined)).toEqual([]);
   expect(new Set(made.map((o) => o.id)).size + book.offers.length).toBe(new Set([...made, ...book.offers].map((o) => o.id)).size);
   expect(restOffers(sampleShop(), catalog)).toEqual([]);
+  // What is for sale keeps a heading's offers together: the book's own headings first, and its offers first under the rest's.
+  book.offers.push({ ...book.offers[0]!, id: "bundle", category: "Bundles" });
+  const shown = forSale(book, catalog);
+  const headings = shown.map((o) => o.category).filter((c, i, all) => c !== all[i - 1]);
+  expect(headings.slice(0, 6)).toEqual(["Experience", "Engrams", "Ranks", "Kits", "Bundles", "Resources"]);
+  expect([new Set(headings).size, shown.find((o) => o.category === "Resources")?.id, headings.at(-1)]).toEqual([headings.length, "wood", "Creatures"]);
 });
 
 test("a catalogue's faults are named where they are", () => {
@@ -188,6 +194,8 @@ test("the screen is sent to who watches it, and a buy from it is answered", () =
   const feed = shopFeedOf(ada);
   expect(feed.head?.wallet).toBe(500);
   expect(feed.rows.find((r) => r.section === ROW_OFFER && r.id === "polymer")?.lock).toBe("It needs level 20.");
+  // An item's picture is its own; a creature's, where it has none, is the soul ball it comes in.
+  expect(["wood", "raptor"].map((id) => feed.rows.find((r) => r.section === ROW_OFFER && r.id === id)?.picture)).toEqual(["core:wood", "core:raptor|core:soul_ball_full"]);
   // A second ask within the second is not sent everything again.
   const first = feed.rows;
   send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }));

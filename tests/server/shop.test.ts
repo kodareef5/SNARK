@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { idOf } from "../../shared/ids.ts";
-import { deathLoss, fee, parseAmounts, rewardFor, splitSpend } from "../../shared/shop/rules.ts";
+import { deathLoss, fee, parseAmounts, pointsText, rewardFor, splitSpend } from "../../shared/shop/rules.ts";
 import { ShopStore } from "../../server/shop/store.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
@@ -62,6 +62,10 @@ test("two maps on one file cannot spend the same points", () => {
   } finally {
     file.done();
   }
+});
+
+test("points are written with a comma at each thousand", () => {
+  expect([0, 999, 1000, 12345.9, 1234567, 1_000_000_000, -2500].map(pointsText)).toEqual(["0", "999", "1,000", "12,345", "1,234,567", "1,000,000,000", "-2,500"]);
 });
 
 test("a round counts each survivor's minutes and pays what it is owed", () => {

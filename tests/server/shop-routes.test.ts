@@ -63,7 +63,7 @@ test("a save is in force and logged; a stale one is 409 and a faulty one 422", a
   broken.kits[1]!.price = -5;
   broken.offers.push({ ...broken.offers[0]!, kind: "kit", kit: "nothing" });
   const refused = await post<{ faults: LoadoutFault[] }>("book", { book: broken, expected: 1, note: "" });
-  expect([refused.status, refused.answer.faults.map((f) => f.path).sort(), h.host.shop.book().revision]).toEqual([422, ["kits[1].price", "offers[2].id", "offers[2].kit"], 1]);
+  expect([refused.status, refused.answer.faults.map((f) => f.path).sort(), h.host.shop.book().revision]).toEqual([422, ["kits[1].price", "offers[1].id", "offers[1].kit"], 1]);
   // Another site's page cannot change the catalogue, nor a body that is not the page's.
   expect([(await post("book", { book: draft, expected: 1 }, { origin: "https://elsewhere.example" })).status, (await post("book", { book: draft })).status, (await post("nothing", {})).status]).toEqual([403, 400, 404]);
   h.host.shutdown();

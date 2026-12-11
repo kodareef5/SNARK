@@ -1,5 +1,6 @@
 // The offers a catalogue's rest makes: one for each item the game hands out and each creature that no offer of the book
 // gives already. A host prices a thing its own way by listing it, and takes one off sale by naming it in `except`. Pure.
+// `forSale` is all a catalogue sells, in the order the shop shows it.
 
 import { isTame } from "../loadout/book.ts";
 import type { LoadoutCatalog } from "../loadout/catalog.ts";
@@ -53,4 +54,17 @@ export function restOffers(book: ShopBook, catalog: LoadoutCatalog): Offer[] {
   }
   const order = (o: Offer): number => REST_HEADINGS.indexOf(o.category);
   return out.sort((a, b) => order(a.offer) - order(b.offer) || a.name.localeCompare(b.name, "en")).map((x) => x.offer);
+}
+
+/**
+ * Everything `book` sells, each heading's offers together. A heading the book made up comes first, in the book's order.
+ * The rest's headings follow in theirs, each with the book's offers under it before the rest's.
+ */
+export function forSale(book: ShopBook, catalog: LoadoutCatalog): Offer[] {
+  const rest = restOffers(book, catalog);
+  const heading = (o: Offer): string => o.category || "Other";
+  const own: string[] = [];
+  for (const o of book.offers) if ((rest.length === 0 || !REST_HEADINGS.includes(heading(o))) && !own.includes(heading(o))) own.push(heading(o));
+  const place = (o: Offer): number => (own.includes(heading(o)) ? own.indexOf(heading(o)) : own.length + REST_HEADINGS.indexOf(heading(o)));
+  return [...book.offers, ...rest].sort((a, b) => place(a) - place(b));
 }
