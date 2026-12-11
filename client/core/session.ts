@@ -113,7 +113,7 @@ import {
   S_CHUNK_SEEN,
   S_CHUNK_DROP,
   S_EVENT,
-  S_NODES,
+  S_NODES, NODES_CHANGES, TOLD_CRUSHED, TOLD_CUT, TOLD_STANDS,
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
@@ -1041,6 +1041,8 @@ export class ClientSession {
   private nodeSeen = -1;
   private readonly nodeGone = new Map<number, number[]>();
   private readonly nodeCrushed = new Map<number, number[]>();
+  /** Per chunk told of that holds a cut tree, each one's word by its slot (cutWord). */
+  private readonly nodeCut = new Map<number, Map<number, number>>();
   /** Chunks whose used-up nodes were told, for the far nodes. */
   private nodeChanges: NodeChanges | null = null;
   /** Bodies the server said died, by id, and the ids one snapshot said so of. */
@@ -1056,8 +1058,11 @@ export class ClientSession {
    * none), where, its health before and after, and for a removal its GONE_ cause (else -1). For sound only.
    */
   onStructure: ((was: number, kind: number, x: number, y: number, z: number, hpWas: number, hp: number, cause: number) => void) | null = null;
-  /** A witnessed depletion/regrowth in a known chunk. Crushed trees leave no stump; initial join state emits no effects. */
-  onNode: ((chunk: number, index: number, used: boolean, crushed: boolean, form?: number) => void) | null = null;
+  /**
+   * A witnessed depletion/regrowth in a known chunk. Crushed trees leave no stump; initial join state emits no effects.
+   * `word` is the slot's cut now (cutWord), 0 for none, and `wordBefore` its cut before.
+   */
+  onNode: ((chunk: number, index: number, used: boolean, crushed: boolean, form?: number, word?: number, wordBefore?: number) => void) | null = null;
   /** Predicted local body after the latest simulated tick; while its ground is not held, the body the server last told. */
   readonly own = new Body();
   /** The fields once their code has come (fields-load.ts), else null: nothing to meet. */
@@ -2245,29 +2250,51 @@ export class ClientSession {
     return messages;
   }
 
-  /** The used-up nodes of a chunk. Applied now if the chunk is filled, and remembered for when it is. */
+  /**
+   * The used-up nodes of a chunk: every one, or only the slots changed since the list held here. Applied now if the
+   * chunk is filled, and remembered for when it is.
+   */
   private nodes(r: BitReader): void {
     const chunk = r.u16();
     r.u32();
-    const count = r.u16();
-    const gone: number[] = [];
-    const crushed: number[] = [];
-    for (let k = 0; k < count; k++) { const slot = r.u8(); gone.push(slot); if (r.bool()) crushed.push(slot); }
-    const field = this.nodeField;
-    if (r.overflow || !field) return;
+    const head = r.u16(), count = head & (NODES_CHANGES - 1), changes = (head & NODES_CHANGES) !== 0;
     const known = this.nodeGone.has(chunk);
     const before = this.nodeGone.get(chunk) ?? [];
     const oldCrushed = this.nodeCrushed.get(chunk) ?? [];
+    const oldCut = this.nodeCut.get(chunk);
+    // The lists held are left as they are for whoever reads them, and new ones made.
+    const gone = changes ? before.slice() : [];
+    const crushed = changes ? oldCrushed.slice() : [];
+    const cut = new Map<number, number>(changes ? oldCut : undefined);
+    for (let k = 0; k < count; k++) {
+      const slot = r.u8(), state = r.bits(2), word = state === TOLD_CUT ? r.bits(24) : 0;
+      if (changes) {
+        for (const list of [gone, crushed]) if (list.includes(slot)) list.splice(list.indexOf(slot), 1);
+        cut.delete(slot);
+      }
+      if (state === TOLD_STANDS) continue;
+      gone.push(slot);
+      if (state === TOLD_CRUSHED) crushed.push(slot);
+      if (word !== 0) cut.set(slot, word);
+    }
+    const field = this.nodeField;
+    if (r.overflow || !field) return;
+    // By slot, as a whole list comes.
+    if (changes) [gone, crushed].forEach((list) => list.sort((a, b) => a - b));
     this.nodeGone.set(chunk, gone);
     this.nodeCrushed.set(chunk, crushed);
+    if (cut.size > 0) this.nodeCut.set(chunk, cut);
+    else this.nodeCut.delete(chunk);
     for (const i of before) if (!gone.includes(i)) {
       field.set(chunk, i, true);
-      if (known) this.onNode?.(chunk, i, false, false);
+      if (known) this.onNode?.(chunk, i, false, false, undefined, 0, oldCut?.get(i) ?? 0);
     }
-    for (const i of gone) if (!before.includes(i) || oldCrushed.includes(i) !== crushed.includes(i)) {
+    for (const i of gone) {
+      const word = cut.get(i) ?? 0, wordBefore = oldCut?.get(i) ?? 0;
+      if (before.includes(i) && oldCrushed.includes(i) === crushed.includes(i) && word === wordBefore) continue;
       const form = field.store.chunks[chunk]?.kind[i];
-      field.set(chunk, i, false, crushed.includes(i));
-      if (known) this.onNode?.(chunk, i, true, crushed.includes(i), form);
+      field.set(chunk, i, false, crushed.includes(i), word);
+      if (known) this.onNode?.(chunk, i, true, crushed.includes(i), form, word, wordBefore);
     }
     this.vehicleTrees?.confirm(chunk, gone, crushed);
     this.nodeChanges?.touch(chunk);
@@ -2313,7 +2340,7 @@ export class ClientSession {
         for (let x = Math.max(0, cx - r); x <= Math.min(dims.chunksX - 1, cx + r); x++) {
           const c = z * dims.chunksX + x;
           if (hf.exact[c] === 0 || held.includes(c)) continue;
-          if (!this.nodeHeld.includes(c)) field.retain(c, 0, 1, gone, undefined, (chunk, index) => this.nodeCrushed.get(chunk)?.includes(index) ?? false);
+          if (!this.nodeHeld.includes(c)) field.retain(c, 0, 1, gone, undefined, (chunk, index) => this.nodeCrushed.get(chunk)?.includes(index) ?? false, undefined, (chunk, index) => this.nodeCut.get(chunk)?.get(index) ?? 0);
           held.push(c);
         }
       }
@@ -3004,7 +3031,7 @@ export class ClientSession {
     this.motdSeconds = motdSeconds;
     const source = this.opts.nodes?.(hf, reg) ?? null;
     this.nodeField = source ? new NodeField(dims, reg, source) : null;
-    this.nodeGone.clear(); this.nodeCrushed.clear();
+    this.nodeGone.clear(); this.nodeCrushed.clear(); this.nodeCut.clear();
     [this.nodeChunk, this.nodeSeen, this.nodeHeld] = [-1, -1, []];
     this.whole = new Uint8Array(dims.chunksX * dims.chunksZ);
     this.parked.clear();

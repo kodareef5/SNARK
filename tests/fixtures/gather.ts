@@ -88,3 +88,34 @@ export function harvestRange(): Uint8Array<ArrayBuffer> {
     z: new Uint16Array(3).fill(8192), yaw: new Uint16Array(3),
   }] }));
 }
+
+/** The chunk the grove stands in, and its rows of six by kind, north to south. The last row is one of each kind. */
+export const GROVE_CHUNK = 5;
+const GROVE_ROWS = [Array(6).fill("core:palm"), Array(6).fill("core:tree"), Array(6).fill("core:palm"), ["core:fig", "core:oak", "core:mangrove", "core:tree", "core:rock", "core:bush"]] as string[][];
+
+/**
+ * Flat ground of 4 by 4 chunks with a grove in one chunk: 24 nodes 8 m apart, slot `row * 6 + column`. The spawn point
+ * is 20 m south of the last row, too far to keep a tree from growing back.
+ */
+export function grove(): Uint8Array<ArrayBuffer> {
+  const kinds = [...new Set(GROVE_ROWS.flat())], rows = GROVE_ROWS.flat();
+  return writeMap(flatMap(4, {
+    nodes: [{
+      kinds,
+      first: Uint32Array.from({ length: 17 }, (_, c) => (c > GROVE_CHUNK ? rows.length : 0)),
+      kind: Uint8Array.from(rows, (id) => kinds.indexOf(id)),
+      x: Uint16Array.from(rows, (_, k) => (8 + (k % 6) * 8) * 1024),
+      z: Uint16Array.from(rows, (_, k) => (8 + Math.floor(k / 6) * 8) * 1024),
+      // Turned by its slot, so the palms are of several variants and sizes.
+      yaw: Uint16Array.from(rows, (_, k) => k * 2749),
+    }],
+    spawns: [{ name: "Grove", x: 64 + 28, z: 64 + 52, yaw: 0 }],
+  }));
+}
+
+/** The grove's node in a slot. */
+export function groveNode(h: Harness, index: number): Found {
+  const spot: NodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+  h.world.nodeField!.source.at(GROVE_CHUNK, index, spot);
+  return { ...spot, chunk: GROVE_CHUNK, index };
+}

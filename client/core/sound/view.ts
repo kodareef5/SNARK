@@ -77,8 +77,8 @@ export function hearSession(session: ClientSession, sounds: Sounds): void {
     if (!sounds.build.merged(was, kind, cause)) sounds.build.structure(was, kind, x, y, z, hpWas, hp, cause);
   };
   const beforeNode = session.onNode;
-  session.onNode = (chunk, index, used, crushed, form) => {
-    beforeNode?.(chunk, index, used, crushed, form);
+  session.onNode = (chunk, index, used, crushed, form, word, wordBefore) => {
+    beforeNode?.(chunk, index, used, crushed, form, word, wordBefore);
     const field = session.nodeField;
     if (!field || crushed && session.predictedTrees?.hidden(chunk * 65536 + index)) return;
     field.source.at(chunk, index, spot);

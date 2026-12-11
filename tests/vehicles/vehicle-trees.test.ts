@@ -16,7 +16,7 @@ import { BitWriter } from "../../shared/net/codec.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { frameKey } from "../../shared/coords.ts";
-import { formOf, mix, nodeForms } from "../../shared/world/nodes.ts";
+import { cutFormOf, cutWord, formOf, mix, nodeForms } from "../../shared/world/nodes.ts";
 import { vehicleStep } from "../../shared/sim/vehicle-body.ts";
 import { parseMap, writeMap } from "../../shared/world/mapfile.ts";
 import { nodesOf } from "../fixtures/gather.ts";
@@ -160,6 +160,53 @@ test("crushed trees replicate to a delayed observer, a late join and a reloaded 
   } finally { h.host.shutdown(); }
 });
 
+test("a cut reaches a slow observer, a late joiner and a reloaded field, then regrows", () => {
+  const s = camp("core:tree", 6, false, { config: fast }), { h, tree, harvest } = s;
+  try {
+    const observer = h.join("tree-witness", { latencyMs: 80, jitterMs: 10 }); h.run(1000);
+    const seen: number[][] = []; observer.onNode = (chunk, index, used, crushed, _form, word, before) => { if (chunk === tree.chunk && index === tree.index) seen.push([+used, +crushed, word ?? -1, before ?? -1]); };
+    const word = harvest.fell(tree.chunk, tree.index, cutWord(2, .5, -.25)), cut = cutFormOf(harvest.field.forms, tree.form, word); h.run(600);
+    expect(word).not.toBe(0); expect(cut).not.toBe(0); expect(seen).toEqual([[1, 0, word, 0]]);
+    expect([observer.nodeField!.store.chunks[tree.chunk]!.kind[tree.index], observer.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([cut, word]);
+    const late = h.join("tree-late", { latencyMs: 40 }); const lateEvents: boolean[] = []; late.onNode = (_chunk, _index, used) => lateEvents.push(used); h.run(700);
+    expect([late.nodeField!.store.chunks[tree.chunk]!.kind[tree.index], late.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([cut, word]); expect(lateEvents).toEqual([]);
+    // A second, lower cut tells the observer the word before it.
+    const lower = harvest.fell(tree.chunk, tree.index, cutWord(1, 0, 0)); h.run(600);
+    expect(seen[1]).toEqual([1, 0, lower, word]); expect(late.nodeField!.cutAt(tree.chunk, tree.index)).toBe(lower);
+    // Every survivor goes well away: the server's and the clients' node stores let the chunk go before the tree grows back.
+    for (const client of [s.c, h.client(observer)!, h.client(late)!]) {
+      if (client.drive >= 0) { h.host.urban.dismount(client); h.run(900); }
+      h.world.ents.setPosition(client.ent, 12 + client.ent, 0, 12); h.world.history.discontinuity(client.ent);
+    }
+    observer.holdNodes(0); late.holdNodes(0); h.run(500);
+    expect([observer.nodeField!.isLoaded(tree.chunk), observer.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([false, 0]);
+    // Filled again from what the session remembers, the field holds the same cut.
+    observer.own.x = tree.x + 4; observer.own.z = tree.z; observer.holdNodes(1);
+    expect(observer.nodeField!.isLoaded(tree.chunk)).toBe(true);
+    expect([observer.nodeField!.store.chunks[tree.chunk]?.kind[tree.index], observer.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([cutFormOf(harvest.field.forms, tree.form, lower), lower]);
+    observer.own.x = 12; observer.own.z = 12; observer.holdNodes(0);
+    const deadline = harvest.regrowsAt(tree.chunk, tree.index); expect(deadline).toBeGreaterThan(0);
+    while (h.world.tick <= deadline + 2) h.server.tick(); h.run(400);
+    expect([harvest.cut(tree.chunk, tree.index), harvest.regrowsAt(tree.chunk, tree.index)]).toEqual([0, 0]);
+    const client = h.client(observer)!; h.world.ents.setPosition(client.ent, tree.x + 4, 0, tree.z); h.world.history.discontinuity(client.ent); h.run(800);
+    expect([observer.nodeField!.standing(tree.chunk, tree.index), observer.nodeField!.store.chunks[tree.chunk]!.kind[tree.index], observer.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([tree.kind, tree.form, 0]);
+  } finally { h.host.shutdown(); }
+});
+
+test("a fast car crushes a cut stump, and its word goes for the driver's client too", () => {
+  const s = camp(), { h, a, car, tree, harvest } = s;
+  try {
+    const word = harvest.fell(tree.chunk, tree.index, cutWord(1.5, 0, .5)); h.run(300);
+    expect(word).not.toBe(0); expect(s.s.nodeField!.cutAt(tree.chunk, tree.index)).toBe(word);
+    const version = harvest.version[tree.chunk]!, due = harvest.regrowsAt(tree.chunk, tree.index);
+    a.vz[car] = 20; for (let i = 0; i < 45; i++) s.tick();
+    expect([harvest.crushed(tree.chunk, tree.index), harvest.cut(tree.chunk, tree.index), harvest.version[tree.chunk], harvest.regrowsAt(tree.chunk, tree.index)]).toEqual([true, 0, version + 1, due]);
+    expect(harvest.field.store.chunks[tree.chunk]!.kind[tree.index]).toBe(0); expect(a.z[car]!).toBeGreaterThan(tree.z + 3);
+    h.run(600);
+    expect([s.s.nodeField!.store.chunks[tree.chunk]!.kind[tree.index], s.s.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([0, 0]);
+  } finally { h.host.shutdown(); }
+});
+
 test("current SQLite node state keeps collision-crushed trees clear while ordinary harvested trees keep their stump", () => {
   const dir = mkdtempSync(join(tmpdir(), "snark-crushed-tree-")), path = join(dir, "world.db"), map = mapOf();
   let h: Harness | null = null;
@@ -173,7 +220,7 @@ test("current SQLite node state keeps collision-crushed trees clear while ordina
     expect(placeFree(h.world, tree.x, 0, tree.z, .4, 1.8)).toBe(true);
     const joined = h.join("after-restart", { latencyMs: 60 }); h.run(800);
     expect(joined.nodeField!.store.chunks[tree.chunk]!.kind[tree.index]).toBe(0);
-    const malformed = new BitWriter(32); malformed.varint(1); malformed.u8(tree.index); malformed.varint(2); malformed.uint53(due);
+    const malformed = new BitWriter(32); malformed.varint(1); malformed.u8(tree.index); malformed.varint(3); malformed.uint53(due);
     expect(() => h!.host.harvest!.decode(tree.chunk, malformed.bytes())).toThrow("invalid saved node depletion mode");
     const crushed = new BitWriter(32); crushed.varint(1); crushed.u8(tree.index); crushed.varint(1); crushed.uint53(due);
     expect(h.host.harvest!.encode(tree.chunk)).toEqual(crushed.bytes());

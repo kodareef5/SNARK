@@ -12,6 +12,7 @@ import { fieldCommands } from "./fields.ts";
 import { eventCommands } from "./event.ts";
 import { castCommands } from "./cast.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
+import { cutHeight, cutWord } from "../../shared/world/nodes.ts";
 import { placeFree } from "../place.ts";
 import { named, type Console, type ConsoleCommand } from "../console.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -258,6 +259,36 @@ export function addAdminCommands(con: Console): void {
         }
         if (e < 0) return "no room for it there";
         return count === 1 ? `spawned ${id} level ${world.ents.level[e]}` : `spawned ${made} of ${count} ${id} level ${level}`;
+      },
+    },
+    {
+      name: "fell",
+      usage: "[height] [tiltDegrees] [turnDegrees]",
+      examples: ["fell", "fell 3 30 90"],
+      help: "Cut the tree you are looking at, up to 40 metres away, as a blade does: it keeps a stump with a slanted face until it grows back, and gives nothing. The height is metres above its base, 2 unless given, and is held to its clean trunk. The face tilts tiltDegrees from level, 0 to 60, and slopes down toward turnDegrees, 0 for +z and 90 for +x, or toward you without it.",
+      admin: true,
+      run(ctx, args) {
+        const c = ctx.client;
+        const harvest = ctx.host.harvest;
+        if (!c || c.ent < 0) return needsBody;
+        if (!harvest) return "this map has no trees";
+        const height = args[0] === undefined ? 2 : parseNumber(args[0]);
+        if (!(height > 0 && height <= 16)) return "height must be a number of metres above 0, at most 16";
+        const tilt = args[1] === undefined ? 0 : parseNumber(args[1]);
+        if (!(tilt >= 0 && tilt <= 60)) return "tiltDegrees must be a number from 0 to 60";
+        const turn = args[2] === undefined ? 0 : parseNumber(args[2]);
+        if (!Number.isFinite(turn)) return "turnDegrees must be a number";
+        const at = harvest.target(c, 40);
+        if (at < 0) return "no tree there";
+        const chunk = at >> 8, index = at & 255;
+        const spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+        harvest.field.source.at(chunk, index, spot);
+        const a = args[2] === undefined ? Math.atan2(c.body.x - spot.x, c.body.z - spot.z) : (turn * Math.PI) / 180;
+        const slope = Math.tan((tilt * Math.PI) / 180);
+        const word = harvest.fell(chunk, index, cutWord(height, -Math.sin(a) * slope, -Math.cos(a) * slope));
+        const id = ctx.host.world.reg.ids[spot.kind];
+        if (word === 0) return `${id} cannot be cut there: it is not a tree a blade cuts, or it is a stump, or it is cut less than half a metre above that already`;
+        return `cut ${id} at ${cutHeight(word).toFixed(2)} m`;
       },
     },
     {

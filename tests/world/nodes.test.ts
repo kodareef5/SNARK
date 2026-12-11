@@ -5,7 +5,7 @@ import { Rng } from "../../shared/rng.ts";
 import { Body, STANCE_STAND, stanceEye, stepBody } from "../../shared/sim/character.ts";
 import { ROUTE_MARGIN } from "../../server/behavior.ts";
 import { SKIN, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
-import { NodeField, SEA_UNDER, SIZE_STEPS, SIZE_UNITS, mix, nodeForms, scatterNodes, type NodeSpot } from "../../shared/world/nodes.ts";
+import { CUT_HEIGHT_UNITS, CUT_LOW, CUT_STEP, NodeField, SEA_UNDER, SIZE_STEPS, SIZE_UNITS, cutFormOf, cutHeight, cutSlopeX, cutSlopeZ, cutWord, mix, nodeForms, scatterNodes, type NodeSpot } from "../../shared/world/nodes.ts";
 import { PROVING_DIMS, PROVING_NODES_PER_CHUNK, PROVING_SEA_LEVEL, PROVING_ZONED_PER_CHUNK, buildProvingHeightfield, provingNodeLayers, provingNodes } from "../../shared/world/proving.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { nodeLayers, type NodeZoned } from "../../shared/world/mapfile.ts";
@@ -14,7 +14,8 @@ import type { Def, NodeDef } from "../../shared/content/defs.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { HIT_NODE, HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
-import { variantRegistry } from "../fixtures/nodes.ts";
+import { MAX_NODE_STEM } from "../../shared/content/kinds/nodes.ts";
+import { boxesOf, clippedAt, variantRegistry } from "../fixtures/nodes.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
@@ -344,6 +345,101 @@ test("what is left of a used-up node stands where it was, at its size and turn, 
     f.source.at(27, i, s);
     if (s.kind !== 0) expect(f.store.chunks[27]!.kind[i]).toBe(vforms.left[s.form]);
   }
+});
+
+/** The first slot of the proving ground that holds a node of `id`, with a field whose chunk is filled. */
+function slotOf(id: string): { f: NodeField; chunk: number; index: number; form: number } {
+  const f = field(), s = spot();
+  for (let chunk = 0; chunk < CHUNKS; chunk++) {
+    for (let index = 0; index < f.source.perChunk; index++) {
+      f.source.at(chunk, index, s);
+      if (s.kind !== kind(id)) continue;
+      f.retain(chunk, 0, 1, () => false);
+      return { f, chunk, index, form: s.form };
+    }
+  }
+  throw new Error(`the proving ground has no ${id}`);
+}
+
+test("a cut's word round-trips through its three readers, and keeps to its range", () => {
+  const word = cutWord(2.5, 0.25, -0.5);
+  expect([cutHeight(word), cutSlopeX(word), cutSlopeZ(word)]).toEqual([2.5, 0.25, -0.5]);
+  expect(word).toBeLessThanOrEqual(0xffffff);
+  // A level cut at the ground is still a word: 0 means no cut.
+  const least = cutWord(0, 0, 0), most = cutWord(100, 9, -9);
+  expect([least !== 0, cutHeight(least), cutSlopeX(least), cutSlopeZ(least)]).toEqual([true, 1 / CUT_HEIGHT_UNITS, 0, 0]);
+  expect([cutHeight(most), cutSlopeX(most), cutSlopeZ(most)]).toEqual([255 / CUT_HEIGHT_UNITS, 127 / 64, -127 / 64]);
+  // A word holds the tallest stem content may give.
+  expect(MAX_NODE_STEM).toBeLessThanOrEqual(255 / CUT_HEIGHT_UNITS);
+});
+
+test("a cut form's boxes are its standing form's boxes clipped level at its height", () => {
+  // A palm of middle size, cut 2 m up: its first box ends there and those above are gone.
+  const stood = forms.first[kind("core:palm")]! + 8, word = cutWord(2, 0.3, 0), cut = cutFormOf(forms, stood, word);
+  expect([forms.cut[cut], forms.whole[cut], cut]).toEqual([3, stood, forms.cuts[stood]! + 2]);
+  const want = clippedAt(forms, stood, 2), got = boxesOf(forms, cut);
+  expect(got.length).toBe(want.length);
+  expect(got.length).toBeLessThan(boxesOf(forms, stood).length);
+  got.forEach((b, k) => b.forEach((v, a) => expect(v).toBeCloseTo(want[k]![a]!, 4)));
+  expect(Math.max(...got.map((b) => b[1]! + b[4]!))).toBeCloseTo(2, 4);
+  // A height between two forms takes the nearer, and one past the stem the highest.
+  expect([cutFormOf(forms, stood, cutWord(2.2, 0, 0)), cutFormOf(forms, stood, cutWord(2.3, 0, 0))]).toEqual([cut, cut + 1]);
+  expect(cutFormOf(forms, stood, cutWord(15.9, 0, 0))).toBe(forms.cuts[stood]! + forms.cutSteps[stood]! - 1);
+  expect(forms.stem[stood]!).toBeGreaterThanOrEqual(CUT_LOW + (forms.cutSteps[stood]! - 1) * CUT_STEP);
+  expect([cutFormOf(forms, stood, 0), cutFormOf(forms, cut, word)]).toEqual([0, 0]);
+});
+
+test("a cut tree is used up, stands as its cut form, keeps its word and grows back", () => {
+  const { f, chunk, index, form } = slotOf("core:palm");
+  const t = f.store.chunks[chunk]!, word = cutWord(3, -0.5, 0.25), cut = cutFormOf(forms, form, word);
+  expect([f.standing(chunk, index), f.cutAt(chunk, index)]).toEqual([kind("core:palm"), 0]);
+  f.set(chunk, index, false, false, word);
+  expect([t.kind[index], f.standing(chunk, index), f.cutAt(chunk, index), t.hp[index]]).toEqual([cut, 0, word, 0]);
+  expect([forms.depleted[cut], forms.mesh[cut], forms.size[cut], forms.variant[cut], forms.kind[cut]]).toEqual([1, forms.mesh[form]!, forms.size[form]!, forms.variant[form]!, kind("core:palm")]);
+  expect(forms.mesh[cut]).not.toBe(forms.mesh[forms.left[form]!]);
+  // A ray down the trunk's line meets the stump's top at the cut's height.
+  const s = spot();
+  f.source.at(chunk, index, s);
+  const world = { hf, structs: new StructureStore(PROVING_DIMS, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts), nodes: f.store };
+  const [bx, , bz] = boxesOf(forms, cut)[0]!, a = (s.yaw / 65536) * TAU;
+  expect(castWorld(world, s.x + Math.cos(a) * bx! + Math.sin(a) * bz!, s.y + 8, s.z + Math.cos(a) * bz! - Math.sin(a) * bx!, 0, -1, 0, 8)).toBe(HIT_NODE);
+  expect([rayHit.ref, rayHit.t]).toEqual([chunk * 65536 + index, expect.closeTo(5, 2)]);
+  // Crushed, nothing is left and the word goes. Grown back, it is the palm it was.
+  f.set(chunk, index, false, true);
+  expect([t.kind[index], f.cutAt(chunk, index)]).toEqual([0, 0]);
+  f.set(chunk, index, false, false, word);
+  f.set(chunk, index, true);
+  expect([t.kind[index], f.standing(chunk, index), f.cutAt(chunk, index)]).toEqual([form, kind("core:palm"), 0]);
+});
+
+test("a field filled later with a cut word holds the cut form and the word", () => {
+  const { f, chunk, index, form } = slotOf("core:tree");
+  const word = cutWord(1.5, 0, 0.75), cut = cutFormOf(forms, form, word);
+  f.retain(chunk, 0, -1, () => false);
+  expect([f.isLoaded(chunk), f.cutAt(chunk, index)]).toEqual([false, 0]);
+  const fill = (): void => f.retain(chunk, 0, 1, (_c, i) => i === index, undefined, undefined, undefined, (_c, i) => (i === index ? word : 0));
+  fill();
+  expect([f.store.chunks[chunk]!.kind[index], f.cutAt(chunk, index), f.standing(chunk, index)]).toEqual([cut, word, 0]);
+  f.retain(chunk, 0, -1, () => false);
+  expect(f.cutAt(chunk, index)).toBe(0);
+  // Without the word the same used-up tree is its short stump.
+  f.retain(chunk, 0, 1, (_c, i) => i === index);
+  expect([f.store.chunks[chunk]!.kind[index], f.cutAt(chunk, index)]).toEqual([forms.left[form]!, 0]);
+});
+
+test("a tree whose stem is 0 has no cut forms, and a word leaves its short stump", () => {
+  const banyan = kind("core:banyan");
+  for (let form = forms.first[banyan]!; form < forms.first[banyan]! + 3 * forms.steps[banyan]!; form++) expect([forms.cutSteps[form], forms.cuts[form], forms.stem[form]]).toEqual([0, 0, 0]);
+  const { f, chunk, index, form } = slotOf("core:banyan");
+  const word = cutWord(2, 0, 0);
+  expect(cutFormOf(forms, form, word)).toBe(0);
+  f.set(chunk, index, false, false, word);
+  expect([f.store.chunks[chunk]!.kind[index], f.cutAt(chunk, index)]).toEqual([forms.left[form]!, 0]);
+  // Only wood is cut: a rock has none either.
+  expect(forms.cutSteps[forms.first[kind("core:rock")]!]).toBe(0);
+  // Content refuses a stem too tall for a word at the kind's largest size.
+  const tall = compileContent(CORE_CONTENT.map((d): Def => (d.id === "core:palm" && d.type === "node" ? { ...d, variants: d.variants!.map((v) => ({ ...v, stem: 14 })) } : d)));
+  expect(tall.errors.some((e) => e.includes("core:palm: a variant's stem"))).toBe(true);
 });
 
 test("trees stop a body, rocks stop it or are climbed, bushes do not, and a ray finds every kind", () => {

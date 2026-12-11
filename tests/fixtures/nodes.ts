@@ -6,6 +6,7 @@ import type { Def, NodeShape } from "../../shared/content/defs.ts";
 import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { VARIANT_NODES } from "../../shared/sim/scenarios.ts";
+import type { NodeForms } from "../../shared/world/nodes.ts";
 import { boxMesh, type SourceMesh } from "../../tools/pack/write.ts";
 
 export function variantRegistry(): Registry {
@@ -41,4 +42,19 @@ export function variantMeshes(): SourceMesh[] {
     if (d.depleted?.boxes) out.push(boxesMesh(d.depleted, 8));
   }
   return out;
+}
+
+/** A form's boxes as its forms hold them: each one's middle, then its half extents. */
+export function boxesOf(forms: NodeForms, form: number): number[][] {
+  const out: number[][] = [];
+  for (let i = forms.parts.start[form]!; i < forms.parts.start[form + 1]!; i++) out.push([...forms.parts.box.subarray(i * 6, i * 6 + 6)]);
+  return out;
+}
+
+/** The boxes of a form clipped level `at` metres above its base: those that begin under it, each ended there. */
+export function clippedAt(forms: NodeForms, form: number, at: number): number[][] {
+  return boxesOf(forms, form).filter((b) => b[1]! - b[4]! < at).map((b) => {
+    const low = b[1]! - b[4]!, high = Math.min(at, b[1]! + b[4]!);
+    return [b[0]!, (low + high) / 2, b[2]!, b[3]!, (high - low) / 2, b[5]!];
+  });
 }

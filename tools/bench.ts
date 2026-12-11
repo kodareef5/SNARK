@@ -30,9 +30,9 @@ import { hashBytes } from "../shared/hash.ts";
 import { SURFACE_BUILT } from "../shared/net/rockets.ts";
 import { LoopbackNet, type LoopbackEnd } from "../shared/net/loopback.ts";
 import { BitReader } from "../shared/net/codec.ts";
-import { EVENT_GAINED, EVENT_STRIKE, KEY_BYTES, S_CHUNK, S_EVENT } from "../shared/net/protocol.ts";
+import { EVENT_GAINED, EVENT_STRIKE, KEY_BYTES, NODES_CHANGES, S_CHUNK, S_EVENT, S_NODES } from "../shared/net/protocol.ts";
 import { defaultLook } from "../shared/anim/look.ts";
-import { nodeForms, scatterNodes, type NodeSpot } from "../shared/world/nodes.ts";
+import { cutWord, nodeForms, scatterNodes, type NodeSpot } from "../shared/world/nodes.ts";
 import { parsePack } from "../shared/pack/pack.ts";
 import { Rng } from "../shared/rng.ts";
 import { rollWild } from "../shared/sim/genome.ts";
@@ -439,22 +439,53 @@ section("Everyone working: 100 players striking nodes and moving items");
   record("nodes used up", harvest.goneCount, "");
   record(`used-up nodes told within ${NODES_TOLD} chunks, per client`, (harvest.told - toldBefore) / seconds / host.game.playerCount, "B/s");
   record("and per node used up, to everyone told", (harvest.told - toldBefore) / (harvest.goneCount - goneBefore), "B");
+  // A blade's cut is told as its one slot. Twenty trees are cut a tick apart, each in another survivor's chunk.
+  const cutIn = new Set<number>();
+  let cutMessages = 0, cutBytes = 0;
+  const uncount = host.game.clients.flatMap((c) => {
+    if (!c) return [];
+    const send = c.conn.send.bind(c.conn);
+    c.conn.send = (ch, data) => {
+      // The chunk is the message's second and third bytes, and the form the top bit of its count.
+      if (data[0] === S_NODES && cutIn.has(data[1]! | (data[2]! << 8)) && ((data[7]! | (data[8]! << 8)) & NODES_CHANGES) !== 0) (cutMessages++, (cutBytes += data.byteLength));
+      send(ch, data);
+    };
+    return [() => { c.conn.send = send; }];
+  });
+  const cutSteps = harvest.field.forms.cutSteps;
+  for (const c of host.game.clients) {
+    const table = c?.active && c.ent >= 0 && cutIn.size < 20 && !cutIn.has(c.chunk) ? harvest.field.store.chunks[c.chunk] : undefined;
+    if (!c || !table) continue;
+    for (let slot = 0; slot < table.high; slot++) {
+      if (cutSteps[table.kind[slot]!] === 0) continue;
+      cutIn.add(c.chunk);
+      if (harvest.fell(c.chunk, slot, cutWord(2, 0.5, 0)) === 0) cutIn.delete(c.chunk);
+      else break;
+    }
+    run(1, null);
+  }
+  run(2, null);
+  for (const undo of uncount) undo();
+  record("trees cut by a blade, each in a chunk of its own", cutIn.size, "");
+  record("a cut tree told, to everyone told", cutBytes / cutIn.size, "B");
+  record("and to each client told", cutBytes / cutMessages, "B", 16);
   // What a player joining at the fight would be told, sent to a client that is not there.
   const at = chunkAt(DIMS, centers[0]![0], centers[0]![1]);
   const joinedAt = harvest.told;
   harvest.sync({ chunk: at, nodesKnown: new Uint32Array(DIMS.chunksX * DIMS.chunksZ), conn: { send: () => {} } } as unknown as Client);
   record("told a player joining at the fight", harvest.told - joinedAt, "B");
-  // Every node round it used up: a message a chunk, of 9 bytes and one a used-up node.
+  // Every node round it used up: a message a chunk, of 9 bytes, 10 bits a used-up node and 34 a tree a blade cut.
   const spot: NodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
   let most = 0;
   for (let dz = -NODES_TOLD; dz <= NODES_TOLD; dz++) {
     for (let dx = -NODES_TOLD; dx <= NODES_TOLD; dx++) {
       const chunk = at + dz * DIMS.chunksX + dx;
-      most += 9;
+      let bits = 0;
       for (let i = 0; i < nodeSource.perChunk; i++) {
         nodeSource.at(chunk, i, spot);
-        if (spot.kind !== 0) most++;
+        if (spot.kind !== 0) bits += cutSteps[spot.form]! > 0 ? 34 : 10;
       }
+      most += 9 + Math.ceil(bits / 8);
     }
   }
   record("and the most it could be, every node round it used up", most / 1024, "KB");

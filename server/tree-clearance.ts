@@ -25,6 +25,7 @@ export class TreeClearance {
     this.actorReach = reach;
   }
 
+  /** Whether a vehicle stands in the tree's boxes or, for a tree crushed or cut (`crushed`), any body or built piece. */
   blocked(spot: NodeSpot, crushed: boolean): boolean {
     const world = this.world, field = world.nodeField!, forms = field.forms, parts = forms.parts, box = parts.box;
     const reach = field.store.spread[spot.form]!, structures = world.structs, placed = structures.parts;
