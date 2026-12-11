@@ -15,6 +15,8 @@ import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
 import { SwordArcs } from "../../client/core/render/sword-arcs.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { CUT_BEAT, CUT_BURNS, CUT_FALLS, CUT_LIMITS, CUT_TIMES, CUT_WAITS, FALL_STEPS, Fall, GUESS_TICKS } from "../../client/core/tree-cut-late.ts";
+import { WIELD } from "../../client/core/wield-hooks.ts";
+import { WIELD_CUES, type WieldMoment } from "../../client/core/sound/wield.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { cutWord } from "../../shared/world/nodes.ts";
@@ -456,4 +458,58 @@ test("live guesses make nothing frame to frame, and a guessed stump glows from t
   expect([cuts.stats.bursts, cuts.hot.count, cuts.hot.refs[0]]).toEqual([1, 1, refs[0]!]);
   expect(cuts.hot.heat[0]!).toBeLessThan(0.5);
   w.scene.swordArcs = null;
+});
+
+test("a cut tree's show gives the sword's sounds its moments: the cut, the slide, the landing and the burn", () => {
+  const { w, refs, at, cuts, step, cut } = wood(), heard: WieldMoment[] = [], word = cutWord(2, 0, 0);
+  // Until the sword's code has come there is nobody to hear: the show runs on.
+  expect(WIELD.moments).toBe(null);
+  step();
+  cut(0);
+  for (let k = 0; k < 400 && cuts.cuts.length > 0; k++) step();
+  expect(cuts.cuts.length).toBe(0);
+  WIELD.moments = heard;
+  try {
+    // A cut with no guess: heard as its seam lights, at the seam, 2 m up the trunk.
+    cut(1);
+    step();
+    const spot = { ...at(1) }, c = cuts.cuts[0]!;
+    expect(heard.map((m) => m.move)).toEqual(["fell"]);
+    expect([Math.abs(heard[0]!.x - spot.x - c.cx) < 0.01, Math.abs(heard[0]!.y - spot.y - 2) < 0.01, Math.abs(heard[0]!.z - spot.z - c.cz) < 0.01]).toEqual([true, true, true]);
+    // Through its show: the slide as the beat ends, its landing once or twice, the burn as the front leaves.
+    const when: Record<string, number> = {};
+    for (let k = 0; k < 400 && cuts.cuts.some((o) => o.ref === refs[1]); k++) {
+      const before = heard.length;
+      step();
+      for (const m of heard.slice(before)) when[m.move] ??= (w.scene.now - c.start) / 1000;
+    }
+    const moves = heard.map((m) => m.move), lands = heard.filter((m) => m.move === "land");
+    expect([moves.filter((m) => m === "fell").length, moves.filter((m) => m === "slide").length, moves.filter((m) => m === "burn").length]).toEqual([1, 1, 1]);
+    expect(lands.length).toBeGreaterThan(0);
+    expect(lands.length).toBeLessThan(3);
+    for (const m of lands) expect([m.level! > 0.1, m.level! <= 1, Math.abs(m.y - w.hf.heightAt(m.x, m.z)) < 1e-6]).toEqual([true, true, true]);
+    expect(when.slide!).toBeWithin(CUT_TIMES.beat, CUT_TIMES.beat + 2 / 60);
+    expect(when.land!).toBeGreaterThan(when.slide!);
+    expect(when.burn!).toBeGreaterThan(when.land!);
+    // Every moment it gives is one the sword's table names.
+    for (const m of heard) expect(WIELD_CUES[m.move]).toBeDefined();
+    // The rider's guess is heard at once, and the server's word of it is not heard again.
+    heard.length = 0;
+    expect(cuts.guess(refs[2]!, at(2), word, 0, w.scene.now)).toBe(true);
+    expect(heard.map((m) => m.move)).toEqual(["fell"]);
+    step();
+    w.cut(Math.floor(refs[2]! / 65536), refs[2]! & 255, word);
+    cuts.told(refs[2]!, at(2), word, 0, { tick: 5000, cutter: CUTTER, push: 0 }, MOUNT, w.scene.now);
+    step();
+    expect(heard.map((m) => m.move)).toEqual(["fell"]);
+    // A stump cut again, lower, is heard as its word comes. One crushed is not the sword's.
+    heard.length = 0;
+    const lower = cutWord(1, 0, 0);
+    w.cut(5, refs[0]! & 255, lower);
+    cuts.told(refs[0]!, at(0), lower, word, null, -1, w.scene.now);
+    cuts.told(refs[0]!, at(0), 0, lower, null, -1, w.scene.now);
+    expect(heard.map((m) => m.move)).toEqual(["fell"]);
+  } finally {
+    WIELD.moments = null;
+  }
 });

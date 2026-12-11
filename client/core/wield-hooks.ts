@@ -5,6 +5,7 @@ import type { Impacts } from "./impacts-late.ts";
 import type { Camera } from "./render/camera.ts";
 import type { FireLights } from "./render/fire-lights.ts";
 import type { SoundProducer } from "./sound/sounds.ts";
+import type { WieldMoment } from "./sound/wield.ts";
 
 export const WIELD: {
   /** The blows on bodies (ClientSession.impacts) that are a blade's: its own code throws their sparks, as the blade is drawn to land. */
@@ -15,4 +16,6 @@ export const WIELD: {
   hearing: SoundProducer | null;
   /** The light the frame's arcs throw, which the blasts hand on with their own (render/blasts.ts). */
   light: ((lights: FireLights, cam: Camera) => void) | null;
-} = { taken: null, impacts: null, hearing: null, light: null };
+  /** The moments the blows' sounds take (sound/wield.ts WIELD_CUES). A cut tree's show adds its own (tree-cut-late.ts). */
+  moments: WieldMoment[] | null;
+} = { taken: null, impacts: null, hearing: null, light: null, moments: null };

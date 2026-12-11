@@ -315,6 +315,7 @@ export class WieldShow implements WieldHeard {
     scene.characters.fade = this.fade;
     WIELD.taken = this.taken;
     WIELD.hearing = this.hearing;
+    WIELD.moments = this.moments;
     WIELD.light = this.arcs.light;
   }
 

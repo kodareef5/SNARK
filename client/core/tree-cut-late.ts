@@ -72,6 +72,8 @@ const LOOKS: Readonly<Record<Tier["name"], { readonly sparks: number; readonly d
 };
 /** The m/s a top's point must come down at to raise dust. */
 const THUD = 0.8;
+/** A top's landing is heard this many times at the most, this many ms apart, and at its loudest from this many m/s. A limb's is this share of a trunk's. */
+const LANDS_MOST = 2, LANDS_APART = 350, LAND_FULL = 7, LAND_LIMB = 0.6;
 const EFFECTS = ["core:details/soul_sparks", "core:details/soul_flash", "core:details/dust_ring"] as const;
 const SPARKS = 0, FLARE = 1, DUST = 2;
 
@@ -395,6 +397,9 @@ export class Cut {
   risen = 0;
   /** A top with no outline to fall by has no show: its stump's heat alone. */
   top = true;
+  /** How many of its landings were heard, and the scene's time of the last. */
+  landed = 0;
+  landedAt = -Infinity;
 }
 
 /** Every cut tree's show in one scene. */
@@ -483,6 +488,7 @@ export class TreeCuts {
     g.whole = far <= CUT_LIMITS.whole;
     this.guesses.push(g);
     this.stats.guessed++;
+    this.hear("fell", g.x, g.y, g.z);
     if (g.whole) this.seam(ref, spot.kind, g.x, g.y, g.z, Math.sin(push), Math.cos(push), g.radius, at, LOOKS[this.scene.assets.tier.name].sparks);
     return true;
   }
@@ -536,7 +542,8 @@ export class TreeCuts {
     c.word = word;
     c.far = far;
     c.whole = far <= CUT_LIMITS.whole;
-    c.heat = c.rise = c.risen = 0;
+    c.heat = c.rise = c.risen = c.landed = 0;
+    c.landedAt = -Infinity;
     c.leaves = 1;
     c.fall = null;
     c.pose.fill(0);
@@ -562,6 +569,7 @@ export class TreeCuts {
     const high = before !== 0 ? cutHeight(before) : 1, look = LOOKS[this.scene.assets.tier.name];
     if (this.effects[SPARKS]! >= 0) this.details.burst(this.effects[SPARKS]!, x, y + high, z, 0, 1, 0, (ref ^ Math.round(now)) >>> 0, 1.6, Math.round(12 * look.sparks), -1, Number.NaN, Infinity, 0.8, 1.6);
     this.stats.bursts++;
+    if (word !== 0 && lit !== lit) this.hear("fell", x, y + cutHeight(word), z);
     if (word !== 0 && this.stumps.length < CUT_LIMITS.hot) this.stumps.push({ ref, start: lit, tick, came: now });
   }
 
@@ -637,6 +645,9 @@ export class TreeCuts {
    */
   private prepare(c: Cut, push: number, cam: Camera | null): boolean {
     const scene = this.scene, mesh = scene["meshOfForm"][c.form]!, table = scene.assets.table, shape = table.error[mesh] ? this.shapeOf(mesh) : null;
+    // With no shape its seam is taken to be on the tree's upright, at the cut's height.
+    c.cx = c.cz = 0;
+    c.cy = cutHeight(c.word);
     if (!shape) return false;
     const size = scene["sizeOfForm"][c.form]! / SIZE_UNITS, turn = (c.yaw / 65536) * Math.PI * 2, tc = Math.cos(turn) * size, ts = Math.sin(turn) * size;
     const sx = cutSlopeX(c.word), sz = cutSlopeZ(c.word), h = cutHeight(c.word), slope = Math.hypot(sx, sz);
@@ -859,6 +870,7 @@ export class TreeCuts {
       }
       if (c.phase === CUT_BEAT && t >= CUT_TIMES.beat) {
         c.phase = CUT_FALLS;
+        this.hear("slide", c.x + c.cx, c.y + c.cy, c.z + c.cz);
         // What of this frame is past the beat is its first step.
         fall.step(Math.min(FRAME_MOST, t - CUT_TIMES.beat));
       } else if (c.phase >= CUT_FALLS) fall.step(Math.min(FRAME_MOST, dt));
@@ -871,6 +883,7 @@ export class TreeCuts {
       if (c.phase === CUT_FALLS && t >= c.lies - BURN_LEAD && (fall.still || fall.calm >= CALM_FOR || t >= c.lies - BURN_LEAD + CUT_TIMES.waits)) {
         c.phase = CUT_BURNS;
         c.lies = t + BURN_LEAD;
+        this.hear("burn", c.x + c.ux * fall.s, c.y + fall.y, c.z + c.uz * fall.s);
       }
       const burnt = t - c.lies;
       if (c.phase === CUT_BURNS) {
@@ -902,9 +915,16 @@ export class TreeCuts {
     this.stumps.length = kept;
   }
 
-  /** A cut's seam lights, where the trunk's line crosses it. */
+  /** A cut's seam lights, where the trunk's line crosses it, and the blade is heard through it. */
   private begin(c: Cut, f: Frame, sparks: number): void {
-    if (c.whole) this.seam(c.ref, c.kind, c.x + c.cx, c.y + c.cy, c.z + c.cz, c.ux, c.uz, c.radius, f.now, sparks);
+    const x = c.x + c.cx, y = c.y + c.cy, z = c.z + c.cz;
+    this.hear("fell", x, y, z);
+    if (c.whole) this.seam(c.ref, c.kind, x, y, z, c.ux, c.uz, c.radius, f.now, sparks);
+  }
+
+  /** A moment of the show for the sword's sounds (sound/wield.ts WIELD_CUES), where it happens. None is heard until the sword's code has come. */
+  private hear(move: string, x: number, y: number, z: number, level = 1): void {
+    WIELD.moments?.push({ move, x, y, z, level });
   }
 
   /** The seam lights at (x, y, z) on a trunk of radius `radius`: sparks from it the level way (ux, uz), and the wood's own splinters. */
@@ -917,11 +937,17 @@ export class TreeCuts {
     this.stats.lit++;
   }
 
-  /** The top came down on the ground: dust where it struck, more for a harder blow, and a limb's less. */
+  /** The top came down on the ground: it is heard, and dust rises where it struck, more for a harder blow, and a limb's less. */
   private thud(c: Cut, fall: Fall, f: Frame, dust: number): void {
+    const x = c.x + c.ux * fall.struckAt, z = c.z + c.uz * fall.struckAt, y = this.hf.heightAt(x, z), hard = fall.struckHard ? 1 : 0.5;
+    // Its landing is heard: louder for a harder blow, softer for a limb's, and not for every bounce.
+    if (c.landed < LANDS_MOST && f.now - c.landedAt >= LANDS_APART) {
+      c.landed++;
+      c.landedAt = f.now;
+      this.hear("land", x, y, z, Math.min(1, Math.max(0.2, fall.struck / LAND_FULL)) * (fall.struckHard ? 1 : LAND_LIMB));
+    }
     if (!c.whole || dust === 0 || this.effects[DUST]! < 0) return;
-    const x = c.x + c.ux * fall.struckAt, z = c.z + c.uz * fall.struckAt, hard = fall.struckHard ? 1 : 0.5;
-    const made = this.details.burst(this.effects[DUST]!, x, this.hf.heightAt(x, z) + 0.05, z, 0, 1, 0, (c.ref ^ Math.round(f.now)) >>> 0, Math.min(5, 1.5 + fall.struck * 0.45) * hard, Math.round(Math.min(1, fall.struck / 6) * dust * hard));
+    const made = this.details.burst(this.effects[DUST]!, x, y + 0.05, z, 0, 1, 0, (c.ref ^ Math.round(f.now)) >>> 0, Math.min(5, 1.5 + fall.struck * 0.45) * hard, Math.round(Math.min(1, fall.struck / 6) * dust * hard));
     if (made > 0) this.stats.thuds++;
   }
 
