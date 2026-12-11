@@ -57,6 +57,9 @@ async function drive(chrome: string, host: Host): Promise<string[]> {
     await browse(chrome, at, scratch!, async (page) => {
       const said = (words: string): Promise<boolean> => page.wait(`${q("#msg")}.textContent.startsWith(${JSON.stringify(words)})`);
       check("the page shows the built-in kits", await page.wait(`${q('[data-pick="kits"][data-id="starter"]')}`), true);
+      // The built-in kit with the widest rows: each row's tools are on the page at the browser's 1500 px.
+      await page.press('[data-pick="kits"][data-id="hunter"]');
+      check("a kit's rows need no sideways scroll", await page.run(`(() => { const s = ${q('[data-entries="kit"] .scroll')}; return s.scrollWidth <= s.clientWidth; })()`), true);
       // The shop's name, a discount, and a kit's price and entry.
       await page.type('[data-key="name"]', "Trading post");
       await page.tab();
