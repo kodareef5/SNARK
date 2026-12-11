@@ -234,6 +234,7 @@ export class GlRenderer {
   private printsBegun = false;
   private fieldsBegun = false;
   private screensBegun = false;
+  private fellBegun = false;
   /** Whether far buildings take their own program (programs.ts flatFar); a bench's `?probe=nofarflat` draws them with flat's. */
   private readonly farFlat = !GlRenderer.probes.has("nofarflat");
   /** Whether the far city's draws there take theirs (programs.ts cityFar); `?probe=nocityfar` draws them with flatFar's. */
@@ -454,7 +455,7 @@ export class GlRenderer {
     this.screen = { texture: null, w: 0, h: 0 };
     this.faces = { texture: null, layers: 0, from: null, to: null, frames: [] };
     this.prints = new PictureArray(gl, UNIT.prints);
-    this.printsBegun = this.fieldsBegun = this.screensBegun = false;
+    this.printsBegun = this.fieldsBegun = this.screensBegun = this.fellBegun = false;
     this.programs.clear();
     this.linked.clear();
     this.neutral = [];
@@ -686,6 +687,11 @@ export class GlRenderer {
     // So does the screens' program, with the effects.
     if (LATE.screens !== null && !this.screensBegun) {
       this.screensBegun = true;
+      this.late();
+    }
+    // And a cut tree's lit program, whose text core asks for when it first lays one out (fell-late.ts).
+    if (LATE.fell !== null && !this.fellBegun) {
+      this.fellBegun = true;
       this.late();
     }
     this.prints.size(p.printSide, p.printLayers);

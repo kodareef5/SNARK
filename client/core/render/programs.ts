@@ -10,6 +10,7 @@ import { tekPhaseFragment, tekPhaseVertex } from "./tek-phase.ts";
 import { digitFragment } from "./digitize.ts";
 import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VERTEX, smokeBillows } from "./detailtext.ts";
 import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex, farColourVertex } from "./facade.ts";
+import { FELL, FELL_FLOATS } from "./fell-cut.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
 import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
@@ -140,6 +141,9 @@ function phaseMesh(tier: Tier, text: ProgramText): ProgramText {
   return { ...made, vertex: tekPhaseVertex(made.vertex), fragment: tekPhaseFragment(made.fragment), defines: made.defines + "#define TRANSFER_CUT\n" + (tier.lit ? "#define TEK_CELLS\n" : "") };
 }
 
+/** A program that may draw a cut tree clips it (fell-cut.ts). */
+const felled = (text: ProgramText): ProgramText => ({ ...text, defines: text.defines + "#define FELL_CUT\n" });
+
 /** The flat program's text before a body's Tek phase and digitizing are put in (`phaseMesh`, `digitMesh`). */
 function flatText(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, look: Look): ProgramText {
   return flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_BODY_FRAGMENT, LIT_MESH_FRAGMENT, MESH, undefined, true, look);
@@ -161,14 +165,14 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
 /**
  * Texts that come after the first frame, each set by the late file that holds it: the orb's (orb-late.ts), those of
  * water thrown up as meshes and of a baked splash's card (splash-late.ts), 80 KB of source no first frame draws with,
- * a field's shell's two (field-sight.ts), and the screens on props' (effects-late.ts). Until one has come its program is
- * not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
+ * a field's shell's two (field-sight.ts), the screens on props' (effects-late.ts), and what makes a cut tree's lit text of
+ * an undyed surface's (fell-late.ts). Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
  * world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null } = { orb: null, prints: false, splash: null, field: null, screens: null };
+export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
 
 const MAKE = {
-  flat: (tier, format, hard = false, light = false) => digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier)))),
+  flat: (tier, format, hard = false, light = false) => felled(digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier))))),
   // Where the tier reads the finishes in full, asphalt, sand and walks wear (world-surfaces.ts `roadWorn`, `walkWorn`).
   terrain: (tier, format, hard = false, light = false) => {
     const t = flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX, false, fadeOf(tier));
@@ -185,7 +189,7 @@ const MAKE = {
   seeThrough: (tier, format, hard = false, light = false) => phaseMesh(tier, flatOr(tier, format, hard, light, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, LIT_SPLIT_FRAGMENT, MESH, undefined, true)),
   // Far blocks (far.ts), which fade out over the last of their reach, and nodes in the hand-over between the near store
   // and the far one (hand.ts). A program of their own keeps the discard out of the rest.
-  far: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, FAR_MESH_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, MESH, undefined, false, fadeOf(tier))),
+  far: (tier, format, hard = false, light = false) => felled(mesh(tier, flatOr(tier, format, hard, light, FAR_MESH_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, MESH, undefined, false, fadeOf(tier)))),
   // Far nodes of every mesh in one draw (packet.ts DRAW_PULLED), their vertices read from the atlas.
   pulled: (tier, format, hard = false, light = false) => mesh(tier, flatOr(tier, format, hard, light, PULLED_VERTEX, FLAT_FAR_FRAGMENT, LIT_FAR_FRAGMENT, { uPalette: UNIT.palette, uAtlas: UNIT.atlas }, undefined, false, fadeOf(tier))),
   // A textured draw (surface.ts), dyed and able to drop fragments; and the same undyed, never dropping, or both, which
@@ -209,8 +213,8 @@ const MAKE = {
       ? { vertex: DETAIL_LIT_VERTEX, fragment: DETAIL_LIT_FRAGMENT, defines: "#define STREET\n" + shadowDefines(tier.shadows, hard) + lights(tier, light) + smokeNoise(tier), samplers: { uDetails: UNIT.details, uStreetEnv: UNIT.street, uSkyTable: UNIT.sky, uShadow: UNIT.shadow } }
       : { vertex: DETAIL_VERTEX, fragment: DETAIL_FLAT_FRAGMENT, defines: "", samplers: {} },
   // A caster, a cut-out caster, and the ground, each drawn from the sun into a cascade's layer.
-  depth: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uPieces: UNIT.pieces } }),
-  depthCutout: () => ({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_CUTOUT_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uBase: UNIT.maps, uPieces: UNIT.pieces } }),
+  depth: () => felled({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uPieces: UNIT.pieces } }),
+  depthCutout: () => felled({ vertex: tekPhaseVertex(DEPTH_VERTEX), fragment: tekPhaseFragment(DEPTH_CUTOUT_FRAGMENT, true), defines: "#define TRANSFER_CUT\n", samplers: { uBones: UNIT.bones, uBase: UNIT.maps, uPieces: UNIT.pieces } }),
   depthTerrain: () => ({ vertex: clampDepth(FLAT_TERRAIN_VERTEX), fragment: DEPTH_FRAGMENT, defines: "", samplers: GROUND }),
   skyline: () => ({ vertex: FLAT_MESH_VERTEX, fragment: FLAT_FRAGMENT.replace("fog * fog", `min(fog * fog, ${SKYLINE_MAX_FOG})`), defines: "", samplers: MESH }),
   // An instrument's own lights (packet.ts DRAW_EMISSIVE) where they are drawn flat: energy in a channel by the site's
@@ -267,7 +271,7 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   // extents past it, cars' beams light within 160 m of the eye and 90 m past the car, the street lamp's light and pools
   // within 180 m. Fires and orbs light farther, and stay (frame-review-13).
   // In the far look where the tier draws it (looksFar).
-  flatFar: (tier, format, hard = false, light = false): ProgramText => (looksFar(tier) ? digitMesh(phaseMesh(tier, flatText(nearOnly(tier), format, hard, light, "farTek"))) : MAKE.flat(nearOnly(tier), format, hard, light)),
+  flatFar: (tier, format, hard = false, light = false): ProgramText => (looksFar(tier) ? felled(digitMesh(phaseMesh(tier, flatText(nearOnly(tier), format, hard, light, "farTek")))) : MAKE.flat(nearOnly(tier), format, hard, light)),
   // flatFar for the far city's draws (far.ts CITY_BUFFER), which never phase, digitize or carry a body across: without
   // that text and its discards, nor a piece's tek.
   cityFar: (tier, format, hard = false, light = false): ProgramText => mesh(tier, flatText(nearOnly(tier), format, hard, light, looksFar(tier) ? "far" : "none")),
@@ -279,6 +283,11 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   },
   // The far range drawn at half a side, put under the near (post.ts FAR_UP, scene.ts farHalf).
   farUp: (): ProgramText => ({ vertex: FAR_UP_VERTEX, fragment: FAR_UP, defines: "", samplers: { uSource: UNIT.details } }),
+  // A cut tree with its materials (packet.ts drawFell): an undyed surface that may drop, clipped, its wood's back the cut's face. The plain text stands in until the late one has come.
+  surfaceFell: (tier, format, hard = false, light = false): ProgramText => {
+    const text = surface(tier, format, hard, light, { ...SURFACE_ANY, dyed: false });
+    return LATE.fell === null ? text : LATE.fell(text);
+  },
 } satisfies Record<string, Make>;
 
 /** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
@@ -365,6 +374,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   terrainFar: warm(TILE_FORM, WARM_STATE.opaque),
   terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
   farUp: warm(WARM_FORM.none, WARM_STATE.opaque),
+  surfaceFell: warm(TEXTURED, WARM_STATE.covered),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -423,6 +433,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   terrainFar: GROUND_TILES,
   terrainWindowFar: WINDOW_TILES,
   farUp: [],
+  surfaceFell: SURFACE_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -432,6 +443,8 @@ export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).ma
  * By their own numbers, which come last, a printed body went after what it covers, and the GPU shaded that in full.
  */
 export function orderedAs(program: number): number {
+  // A cut tree goes with the undyed surfaces: its own number is past what a draw's key holds (draws.ts KEY_PROGRAMS).
+  if (program === PROGRAM.surfaceFell) return PROGRAM.surfaceUndyed;
   return program === PROGRAM.surfacePrinted ? PROGRAM.surfaceWhole : program === PROGRAM.surfacePrintedCut || program === PROGRAM.surfaceHair ? PROGRAM.surface : program === PROGRAM.surfacePrintedLayer ? PROGRAM.surfaceLayer : program;
 }
 
@@ -442,7 +455,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**
@@ -502,6 +515,8 @@ const PICKS = Int32Array.from(CHOICE.flatMap((c) => [c.all, c.any, c.none, c.pro
 /** The program draw `d` of a frame is drawn with (CHOICE), `material` its material where it has one. */
 export function drawProgram(p: FramePacket, d: number, material: PackMaterial | undefined): number {
   const flags = p.drawFlags[d]!;
+  // No bit is left for a cut tree: its draw says so itself.
+  if ((flags & DRAW_TEXTURED) !== 0 && p.drawFell[d * FELL_FLOATS + FELL.code] !== 0) return PROGRAM.surfaceFell;
   const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;
   const is = flags | (transfer ? DRAW_CUTOUT : 0)
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)

@@ -114,8 +114,10 @@ test("the lit tiers look the sun's shadow up as their tier says, with the same t
     for (const name of ["flat", "terrain", "seeThrough", "far", "surface"]) {
       const p = PROGRAMS[name]!(tier, "rgba");
       const pad = name === "flat" || name === "seeThrough" ? "#define TRANSFER_CUT\n" : "";
+      // The programs that may draw a node clip a cut tree (fell-cut.ts), defined last.
+      const cut = name === "flat" || name === "far" ? "#define FELL_CUT\n" : "";
       if (!tier.lit) {
-        if (name !== "surface") expect([p.defines, "uShadow" in p.samplers]).toEqual([`#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${pad}`, false]);
+        if (name !== "surface") expect([p.defines, "uShadow" in p.samplers]).toEqual([`#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${pad}${cut}`, false]);
         continue;
       }
       const { taps, size } = tier.shadows;
@@ -138,7 +140,7 @@ test("the lit tiers look the sun's shadow up as their tier says, with the same t
       const cells = pad ? pad + "#define TEK_CELLS\n" : "";
       // The near ground, statics and far meshes fade into the far look where the tier draws one (programs.ts fadeOf).
       const fade = ["flat", "terrain", "far"].includes(name) && looksFar(tier) ? "#define LOOK_FADE\n" : "";
-      expect(p.defines).toBe(`${name === "surface" ? "#define TRANSFER_CUT\n" : ""}${road}${street}${relief}${slant}${weather}${facades}${fade}#define SHADOW_CASCADES ${MAX_CASCADES}\n#define SHADOW_TAPS ${Math.sqrt(taps)}\n#define SHADOW_SIZE ${size}.0\n${tier.shadows.lamp ? "#define LAMP\n" : ""}#define ORB_SHADE\n${(name === "terrain" ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : ""}${tier.fields.line > (name === "terrain" ? 0 : 1) ? "#define FIELD_LINE\n" : ""}${tier.fires.lights > 0 ? "#define FIRE_LIGHT\n" : ""}#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${tier.contact ? "#define CONTACT\n" : ""}${tier.roofs ? "#define ROOF\n" : ""}${cells}`);
+      expect(p.defines).toBe(`${name === "surface" ? "#define TRANSFER_CUT\n" : ""}${road}${street}${relief}${slant}${weather}${facades}${fade}#define SHADOW_CASCADES ${MAX_CASCADES}\n#define SHADOW_TAPS ${Math.sqrt(taps)}\n#define SHADOW_SIZE ${size}.0\n${tier.shadows.lamp ? "#define LAMP\n" : ""}#define ORB_SHADE\n${(name === "terrain" ? tier.orb.ground : tier.orb.light) ? "#define ORB_LIGHT\n" : ""}${tier.fields.line > (name === "terrain" ? 0 : 1) ? "#define FIELD_LINE\n" : ""}${tier.fires.lights > 0 ? "#define FIRE_LIGHT\n" : ""}#define ROAD_LIGHT_CARS ${tier.roadLightCars}\n${tier.contact ? "#define CONTACT\n" : ""}${tier.roofs ? "#define ROOF\n" : ""}${cells}${cut}`);
       expect(p.samplers.uShadow).toBe(UNIT.shadow);
       expect(PROGRAMS[name]!(tier, "rgba", true).defines).toContain(`${size}.0\n#define SHADOW_HARD\n`);
       // One cascade fewer, none, or shadows turned off: the lookup stops at the frame's cascades, and nothing is compiled again.

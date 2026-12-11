@@ -6,6 +6,7 @@ import { DRAW_BLEND, DRAW_CUTOUT, DRAW_HEAT_SHIFT, DRAW_PLAIN, DRAW_PULLED, DRAW
 import { PROGRAM, PROGRAMS, UNIFORMS } from "../../client/core/render/programs.ts";
 // The splash meshes' and cards' texts come late in the game (splash-late.ts); here they are held to their rows.
 import "../../client/core/render/splash-late.ts";
+import "../../client/core/render/fell-late.ts";
 import { WATER_ALPHA } from "../../client/core/render/shading.ts";
 import { LAYER_LEVELS } from "../../client/core/render/surface.ts";
 import { AT_DRAW, AT_FRAME, AT_LINK, AT_TILES, Drawn, SEND_1F, SEND_1UI, SEND_3FV, SEND_4FV, SEND_FLOATS, SHELL_UNIFORMS, type UniformRow } from "../../client/core/render/uniforms.ts";

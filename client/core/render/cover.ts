@@ -23,6 +23,8 @@ const NO_MESH = 0xffff;
 /** What the grid needs of the scene: each form's mesh, size and whether it is a standing tree's, each mesh's extent. */
 export interface CoverLooks {
   readonly meshOfForm: Uint16Array;
+  /** Above 0 for a cut tree's form, whose mesh is a standing tree's and whose crown is gone. */
+  readonly cutOfForm: Uint8Array;
   readonly sizeOfForm: Uint8Array;
   /** 1 for the mesh of a standing tree. */
   readonly treeOf: Uint8Array;
@@ -117,7 +119,7 @@ export class CrownCover {
         const form: number = t.kind[s]!;
         if (form === 0) continue;
         const mesh = looks.meshOfForm[form]!;
-        if (mesh === NO_MESH || looks.treeOf[mesh] !== 1 || looks.hidden(chunk * 65536 + s)) continue;
+        if (mesh === NO_MESH || looks.treeOf[mesh] !== 1 || looks.cutOfForm[form]! > 0 || looks.hidden(chunk * 65536 + s)) continue;
         const k = looks.sizeOfForm[form]! / SIZE_UNITS, r = (looks.side[mesh]! / Math.SQRT2) * k;
         if (!(r > 0)) continue;
         const top = looks.high[mesh]! * k, from = ((looks.high[mesh]! - Math.max(0, looks.low[mesh]!)) * k) / 3;

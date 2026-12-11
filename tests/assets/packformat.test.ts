@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { TRANSFER_CLIP, TRANSFER_FRAGMENT, TRANSFER_HEIGHT, TRANSFER_RIM, TRANSFER_VERTEX } from "../../client/core/render/transfer-cut.ts";
+import { FELL_CLIP, FELL_FACE, FELL_FLAT, FELL_FRAGMENT, FELL_HEIGHT, FELL_VERTEX } from "../../client/core/render/fell-cut.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { NODE_SWAY } from "../../client/core/render/node-sway.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
@@ -166,9 +167,15 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   for (const part of [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM]) expect(FLAT_FRAGMENT).toContain(part);
   for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT]) expect(FLAT_MESH_VERTEX).toContain(part);
   for (const part of [TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM]) expect(part.startsWith("#ifdef TRANSFER_CUT\n") && part.endsWith("#endif\n")).toBe(true);
-  const fragment = FLAT_FRAGMENT.replace(TRANSFER_FRAGMENT, "").replace(TRANSFER_CLIP, "").replace(TRANSFER_RIM, "");
+  // A cut tree is its standing mesh clipped (client/core/render/fell-cut.ts): two varyings, the lines that set them,
+  // the lines that drop what the cut does not keep and those that draw the cut's face plain, each inside FELL_CUT,
+  // which only the programs that may draw a node define. Without those six the texts are as they were.
+  for (const part of [FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT]) expect(FLAT_FRAGMENT).toContain(part);
+  for (const part of [FELL_VERTEX, FELL_HEIGHT]) expect(FLAT_MESH_VERTEX).toContain(part);
+  for (const part of [FELL_VERTEX, FELL_HEIGHT, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT]) expect(part.startsWith("#ifdef FELL_CUT\n") && part.endsWith("#endif\n")).toBe(true);
+  const fragment = [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT].reduce((text, part) => text.replace(part, ""), FLAT_FRAGMENT);
   expect(FLAT_MESH_VERTEX).toContain(NODE_SWAY);
-  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "")
+  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "").replace(FELL_VERTEX, "").replace(FELL_HEIGHT, "")
     .replace(NODE_SWAY, "").replace(`  if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;\n`, "");
   expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
   expect(hashString(fragment + uncut(unbent) + originalTerrain)).toBe(1010688119);

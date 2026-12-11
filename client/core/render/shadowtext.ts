@@ -14,6 +14,7 @@ import { NODE_SWAY } from "./node-sway.ts";
 // the cascades', one looked up with one tap while the next goes up in the other.
 
 import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP } from "./transfer-cut.ts";
+import { FELL_CLIP, FELL_FRAGMENT, FELL_HEIGHT, FELL_VERTEX } from "./fell-cut.ts";
 import { SIZE_UNITS } from "../../../shared/world/nodes.ts";
 import type { Tier } from "../assets/tiers.ts";
 import { FAR_LEAD, FAR_OUT, FAR_RISE, FAR_SPAN, FLAT_LEAST, farLayer } from "./shadow-map.ts";
@@ -377,7 +378,7 @@ uniform vec3 uOffset, uCenter, uHalf;
 uniform vec4 uUv;
 uniform float uSkin;
 uniform highp sampler2D uBones;
-${TRANSFER_VERTEX}out vec2 vUv;
+${TRANSFER_VERTEX}${FELL_VERTEX}out vec2 vUv;
 mat3x4 bone(int i) {
   int n = i * 3;
   ivec2 at = ivec2(n % ${BONES_PER_ROW * 3}, n / ${BONES_PER_ROW * 3});
@@ -401,22 +402,22 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${g(SIZE_UNITS)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
 ${NODE_SWAY}  }
-${TRANSFER_HEIGHT}  vUv = uUv.xy + aUv * uUv.zw;
+${TRANSFER_HEIGHT}${FELL_HEIGHT}  vUv = uUv.xy + aUv * uUv.zw;
   gl_Position = uViewProj * vec4(p, 1.0);
 ${PIECE_END}}`);
 
 /** What a depth pass writes beside depth: nothing. */
 export const DEPTH_FRAGMENT = `#version 300 es
 precision mediump float;
-${TRANSFER_FRAGMENT}void main() {
-${TRANSFER_CLIP}}`;
+${TRANSFER_FRAGMENT}${FELL_FRAGMENT}void main() {
+${TRANSFER_CLIP}${FELL_CLIP}}`;
 
 /** A cut-out caster leaves out where its base colour's alpha is under the material's cutoff, tested at the pixel's middle. */
 export const DEPTH_CUTOUT_FRAGMENT = `#version 300 es
 precision highp float;
-${TRANSFER_FRAGMENT}in vec2 vUv;
+${TRANSFER_FRAGMENT}${FELL_FRAGMENT}in vec2 vUv;
 uniform sampler2D uBase;
 uniform float uCutoff;
 void main() {
-${TRANSFER_CLIP}  if (texture(uBase, vUv).a < uCutoff) discard;
+${TRANSFER_CLIP}${FELL_CLIP}  if (texture(uBase, vUv).a < uCutoff) discard;
 }`;

@@ -9,7 +9,7 @@ import { CHUNK_SIZE, chunkCx, chunkCz } from "../../../../shared/coords.ts";
 import { INSTANCE_BYTES } from "../../../../shared/pack/pack.ts";
 import { KERB_BACK } from "../../../../shared/world/bends.ts";
 import { bendOf } from "../../../../shared/world/mapfile.ts";
-import { SIZE_UNITS } from "../../../../shared/world/nodes.ts";
+import { CUT_LOW, CUT_STEP, SIZE_UNITS, cutWord } from "../../../../shared/world/nodes.ts";
 import type { ChunkTable, StructureStore } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
 import { BASES_CODE, DOOR_FRONTIER, DOOR_OPEN, PLATE_NONE, askBases, type BasesCode } from "../base-load.ts";
@@ -23,6 +23,7 @@ import type { Draws } from "../draws.ts";
 import type { FarBlocks } from "../far.ts";
 import type { FarCity } from "../farcity.ts";
 import type { FarLandmarks } from "../farlandmarks.ts";
+import { COLUMN_FLOATS, FELL, FELL_STUMPS, askFell, fellCode } from "../fell-cut.ts";
 import { formPaint } from "../form-paint.ts";
 import { HAND_NEAR } from "../hand.ts";
 import type { Hiding } from "../hide.ts";
@@ -123,6 +124,8 @@ export interface ChunkBatch {
   kinds: Uint16Array;
   /** Triples: mesh, first instance, instance count. */
   ranges: number[];
+  /** Per range, 1 where its nodes are cut trees, drawn clipped by the plane each holds (fell-cut.ts); null where none is. */
+  fell: Uint8Array | null;
   /** The level each range was last drawn at whole, or -1. */
   level: Int8Array;
   /**
@@ -235,6 +238,9 @@ export interface NearLooks {
   readonly colorOfForm: Uint8Array;
   readonly sizeOfForm: Uint8Array;
   readonly mostOfForm: Uint8Array;
+  /** Per node form, above 0 for a cut tree's (nodes.ts NodeForms.cut); per mesh, its column (fell-cut.ts fellColumn). */
+  readonly cutOfForm: Uint8Array;
+  readonly fellOfMesh: Float32Array;
   readonly reachOfMesh: Float32Array;
   readonly reachOfStatic: Float32Array;
   readonly groundFlags: Uint16Array;
@@ -349,6 +355,8 @@ export class NearStore implements Pass {
   private readonly colorOfForm: Uint8Array;
   private readonly sizeOfForm: Uint8Array;
   private readonly mostOfForm: Uint8Array;
+  private readonly cutOfForm: Uint8Array;
+  private readonly fellOfMesh: Float32Array;
   private readonly reachOfMesh: Float32Array;
   private readonly reachOfStatic: Float32Array;
   private readonly groundFlags: Uint16Array;
@@ -410,6 +418,8 @@ export class NearStore implements Pass {
     this.colorOfForm = looks.colorOfForm;
     this.sizeOfForm = looks.sizeOfForm;
     this.mostOfForm = looks.mostOfForm;
+    this.cutOfForm = looks.cutOfForm;
+    this.fellOfMesh = looks.fellOfMesh;
     this.reachOfMesh = looks.reachOfMesh;
     this.reachOfStatic = looks.reachOfStatic;
     this.groundFlags = looks.groundFlags;
@@ -425,7 +435,8 @@ export class NearStore implements Pass {
     this.breakForm = reg.breakForm;
     const table = assets.table;
     this.meshCount = table.count;
-    this.cursor = new Uint32Array(table.count);
+    // A mesh's cut trees are laid out as a mesh of their own, past the pack's.
+    this.cursor = new Uint32Array(table.count * 2);
     this.reg = reg;
     this.bounds = meshes;
     this.missing = looks.missing;
@@ -435,14 +446,14 @@ export class NearStore implements Pass {
       if (other !== 0 && this.meshOfKind[k] !== this.meshOfKind[other]) this.twinOf[this.meshOfKind[k]!] = this.meshOfKind[other]!;
     }
     for (let m = 0; m < table.count; m++) if (this.twinOf[m]! >= 0) (this.twinsOf.get(this.twinOf[m]!) ?? this.twinsOf.set(this.twinOf[m]!, []).get(this.twinOf[m]!)!).push(m);
-    this.usedMark = new Uint8Array(table.count);
+    this.usedMark = new Uint8Array(table.count * 2);
     this.pieces = new PieceLooks(reg, this.meshOfKind, this.regionsOfKind, table.count, looks.missing);
     this.tekWalls = new TekWallView(world.structs, reg.index, id => table.find(id));
     this.tekWalls.markMeshes(this.pieces.flag, DRAW_PIECE);
     this.platable = (kind) => this.meshOfKind[kind] !== looks.missing && this.meshOfKind[kind] !== HIDDEN && this.assets.known(this.meshOfKind[kind]!);
     this.trims = new Trims(reg, (id) => table.find(id), this.pieces);
     this.cover = new CrownCover(world.dims);
-    this.coverLooks = { meshOfForm: this.meshOfForm, sizeOfForm: this.sizeOfForm, treeOf: this.treeOf, side: table.side, low: table.low, high: table.high, hidden: (ref) => this.hiddenNodes.has(ref) };
+    this.coverLooks = { meshOfForm: this.meshOfForm, cutOfForm: this.cutOfForm, sizeOfForm: this.sizeOfForm, treeOf: this.treeOf, side: table.side, low: table.low, high: table.high, hidden: (ref) => this.hiddenNodes.has(ref) };
     const flat = (k: number): boolean => this.meshOfKind[k] !== looks.missing && this.meshOfKind[k] !== HIDDEN && table.sections[this.meshOfKind[k]!]!.every((runs) => runs.length === 0);
     this.startMeshes = (Mesh) => {
       if (farMesh < 0 || this.near) return;
@@ -1104,12 +1115,14 @@ export class NearStore implements Pass {
       const at0 = q * (b.blocks + 1);
       const errors = this.assets.table.error[mesh]!;
       const reach = b.reach[q]!;
-      const tree = sized && this.treeOf[mesh] === 1;
+      // Cut trees are stumps: no crown to thin, swap or count. What is not bark is drawn at the coarsest level with materials.
+      const cut = b.fell !== null && b.fell[q] === 1, coarse = cut ? this.texturedTop(mesh) : 0;
+      const tree = sized && this.treeOf[mesh] === 1 && !cut;
       this.thinN = tree && this.inTheWay ? this.inTheWay(b, b.ranges[r + 1]!, b.ranges[r + 2]!, mesh, reach, ox, oy, oz, this.thinned, this.thinShare) : 0;
       // Trees whose cells change level by a swap (swapOf).
       const swaps = tree && swapMs > 0;
       const near = this.assets.choose(errors, (dist * cover) / reach, b.level[q]!);
-      const crown = tree ? this.assets.choose(errors, (dist * scale) / reach, b.crown[q]!) : near;
+      const crown = cut ? Math.max(near, coarse) : tree ? this.assets.choose(errors, (dist * scale) / reach, b.crown[q]!) : near;
       // A mesh whose instances here weigh less than a draw at the level the nearest asks for is drawn whole at it.
       const light = far <= from && !tree && b.ranges[r + 2]! * this.trisOfMesh[mesh]![near]! <= RUN_TRIANGLES;
       const alike = far <= from && near === this.assets.choose(errors, (far * cover) / reach, b.level[q]!) && (!tree || crown === this.assets.choose(errors, (far * scale) / reach, b.crown[q]!));
@@ -1136,7 +1149,9 @@ export class NearStore implements Pass {
           this.assets.wantTextured(mesh, near, dist / reach);
           if (crown !== near) this.assets.wantTextured(mesh, crown, dist / reach);
           const d0 = this.packet.drawCount;
+          if (cut) this.fellOf(mesh, this.put.fell);
           for (let s = 0, n = this.spansOf(b, at0, 0, cells, all); s < n; s++) this.span(cam, mesh, near, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, 0, crown, leavesAt(b.thin[q]!));
+          if (cut) this.put.fell.fill(0);
           this.boxRun(d0, b, q, mesh, 0, cells, cam);
         }
         if (whole || light) continue;
@@ -1188,7 +1203,7 @@ export class NearStore implements Pass {
             crown = wholeCrown;
           } else {
             level = this.assets.choose(errors, seen * cover * m, levels[qc]!);
-            crown = tree ? this.assets.choose(errors, seen * scale * m, crowns[qc]!) : level;
+            crown = cut ? Math.max(level, coarse) : tree ? this.assets.choose(errors, seen * scale * m, crowns[qc]!) : level;
             if (m > 1) {
               // Cover takes a cell to no coarser a level than its coarsest drawn with materials, past which only
               // distance does; and never finer than the range drawn whole would be.
@@ -1242,7 +1257,9 @@ export class NearStore implements Pass {
         const qc = runs[k + 12]!;
         const swap = runs[k + 11] !== 0 && this.put.texturedAt(mesh, runs[k + 6]!, flags) && this.put.texturedAt(mesh, b.cellWas[qc]!, flags) ? runs[k + 11]! : 0;
         this.put.swap = swap;
+        if (cut) this.fellOf(mesh, this.put.fell);
         for (let s = 0, n = this.spansOf(b, at0, runs[k + 9]!, runs[k + 10]!, all); s < n; s++) this.span(cam, mesh, runs[k + 2]!, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, runs[k + 5]!, runs[k + 6]!, leavesAt(runs[k + 8]!));
+        if (cut) this.put.fell.fill(0);
         if (swap !== 0) {
           this.put.swap = -swap;
           for (let s = 0, n = this.spansOf(b, at0, runs[k + 9]!, runs[k + 10]!, all); s < n; s++) this.span(cam, mesh, b.cellWasTrunk[qc]!, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, runs[k + 5]!, b.cellWas[qc]!, leavesAt(runs[k + 8]!));
@@ -1251,6 +1268,13 @@ export class NearStore implements Pass {
         this.boxRun(d0, b, q, mesh, runs[k + 9]!, runs[k + 10]!, cam);
       }
     }
+  }
+
+  /** Gives `to`, the cut a draw or a caster takes, a range of cut trees of `mesh`: stumps, each instance holding its plane. */
+  private fellOf(mesh: number, to: Float32Array): void {
+    const column = this.fellOfMesh, at = mesh * COLUMN_FLOATS;
+    for (let k = 0; k < 7; k++) to[FELL.line + k] = column[at + k]!;
+    to[FELL.code] = fellCode(FELL_STUMPS, column[at + 7]!);
   }
 
   /** Marks in `b.inView` the cells of a chunk's mesh with faces in view (`zones`), its corner (ox, oy, oz) from the camera; how many. */
@@ -1440,6 +1464,9 @@ export class NearStore implements Pass {
       if (mask === 0) continue;
       const tris = this.trisOfMesh[mesh]!;
       const n = c.entries(mask, this.assets.table.error[mesh]!, this.assets.held(mesh), out, scale, this.casting.leafy(mesh));
+      // A cut tree casts its stump's shadow.
+      const cut = b.fell !== null && b.fell[q] === 1;
+      if (cut) this.fellOf(mesh, this.casting.fell);
       for (let e = 0; e < n; e++) {
         const level = out[e * 2]!, bits = out[e * 2 + 1]!;
         if ((every & bits) === bits || b.ranges[r + 2]! * tris[level]! <= RUN_TRIANGLES) {
@@ -1480,6 +1507,7 @@ export class NearStore implements Pass {
           for (let s = 0, m = this.spansOf(b, at0, runs[k + 3]!, runs[k + 4]!, all); s < m; s++) this.castSpan(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, runs[k + 2]!);
         }
       }
+      if (cut) this.casting.fell.fill(0);
     }
   }
 
@@ -1730,9 +1758,9 @@ export class NearStore implements Pass {
     const z0 = chunkCz(world.dims, chunk) * CHUNK_SIZE;
     const side = this.chunkCells;
     const cells = side * side;
-    if (this.cellCounts.length < this.meshCount * cells * 2) {
-      this.cellCounts = new Uint32Array(this.meshCount * cells * 2);
-      this.cellCursor = new Uint32Array(this.meshCount * cells * 2);
+    if (this.cellCounts.length < this.meshCount * cells * 4) {
+      this.cellCounts = new Uint32Array(this.meshCount * cells * 4);
+      this.cellCursor = new Uint32Array(this.meshCount * cells * 4);
     }
     if (this.cellSeen.length < cells) {
       this.cellSeen = new Uint8Array(cells);
@@ -1745,6 +1773,7 @@ export class NearStore implements Pass {
     const blocks = inside ? cells * 2 : cells;
     const shell = rooms?.shell, blockAt = this.blockAt;
     const counts = this.cellCounts, used = this.used, usedMark = this.usedMark;
+    const cutOf = this.cutOfForm, meshCount = this.meshCount;
     const skip = mesh ? drawn! : null;
     let bent = 0, basePieces = false, owned = false;
     // The yaws its built pieces stand at, less their quarter turns, and how many at each: the most used get the table's slots.
@@ -1770,8 +1799,10 @@ export class NearStore implements Pass {
       const j = Math.min(side - 1, Math.max(0, Math.floor(((t.z[s]! - z0) * side) / CHUNK_SIZE)));
       const block = (inside && shell![s] === 0 ? cells : 0) + j * side + (j & 1 ? side - 1 - i : i);
       blockAt[s] = block;
-      this.use(choice);
-      counts[choice * blocks + block]!++;
+      // A cut tree goes in a range of its own, apart from the standing trees of its mesh.
+      const key = sizeOf && cutOf[kind]! > 0 ? choice + meshCount : choice;
+      this.use(key);
+      counts[key * blocks + block]!++;
       if (sizeOf || flag[choice] === 0) continue;
       const turn = t.yaw[s]! & TURN;
       if (turnAt < 0 || turns[turnAt] !== turn) {
@@ -1810,7 +1841,7 @@ export class NearStore implements Pass {
     // Only the meshes it has instances of, and those whose twin it has, can have a range: the rest are passed over in mesh order.
     for (let k = 0, n = used.length; !sizeOf && k < n; k++) for (const m of this.twinsOf.get(used[k]!) ?? []) this.use(m);
     used.sort((x, y) => x - y);
-    const ranges: number[] = [];
+    const ranges: number[] = [], keys: number[] = [];
     let total = 0;
     for (const m of used) {
       const from = total;
@@ -1821,7 +1852,10 @@ export class NearStore implements Pass {
       const twin = sizeOf ? -1 : this.twinOf[m]!;
       let paired = false;
       for (let c = 0; twin >= 0 && !paired && c < blocks; c++) paired = counts[twin * blocks + c]! > 0;
-      if (total > from || paired) ranges.push(m, from, total - from);
+      if (total > from || paired) {
+        ranges.push(m % meshCount, from, total - from);
+        keys.push(m);
+      }
     }
     for (const m of used) {
       counts.fill(0, m * blocks, (m + 1) * blocks);
@@ -1861,6 +1895,7 @@ export class NearStore implements Pass {
       slots,
       kinds,
       ranges,
+      fell: keys.some((m) => m >= meshCount) ? Uint8Array.from(keys, (m) => (m >= meshCount ? 1 : 0)) : null,
       level: new Int8Array(n).fill(-1),
       cells,
       blocks,
@@ -1912,10 +1947,10 @@ export class NearStore implements Pass {
     emptyBoxes(b.cellBox);
     emptyBoxes(b.zone);
     for (let q = 0; q < n; q++) {
-      const m = ranges[q * 3]!;
-      for (let c = 0; c < blocks; c++) b.cellFirst[q * (blocks + 1) + c] = this.cellCursor[m * blocks + c]!;
+      const m = ranges[q * 3]!, key = keys[q]!;
+      for (let c = 0; c < blocks; c++) b.cellFirst[q * (blocks + 1) + c] = this.cellCursor[key * blocks + c]!;
       b.cellFirst[q * (blocks + 1) + blocks] = ranges[q * 3 + 1]! + ranges[q * 3 + 2]!;
-      this.cursor[m] = q;
+      this.cursor[key] = q;
       if (!sizeOf && this.reachOfStatic[m] !== 1) { b.reach[q] = this.reachOfStatic[m]!; b.cellReach.fill(this.reachOfStatic[m]!, q * cells, (q + 1) * cells); }
     }
     const box = b.cellBox, zone = b.zone;
@@ -1929,9 +1964,18 @@ export class NearStore implements Pass {
       const z = t.z[s]!;
       const block = blockAt[s]!;
       const cell = block % cells;
-      const i = this.cellCursor[mesh * blocks + block]!++;
+      const key = sizeOf && cutOf[kind]! > 0 ? mesh + meshCount : mesh;
+      const i = this.cellCursor[key * blocks + block]!++;
       const dye = sizeOf ? kind : this.dye(chunk, s, kind, t.owner[s]!);
       w.set(i, x - x0, y, z - z0, t.yaw[s]!, colorOf[dye]!);
+      // A cut tree's spare regions hold its word. One whose word is not to hand is cut level where its boxes are.
+      const word = key === mesh ? 0 : world.cutAt?.(chunk, s) || cutWord(CUT_LOW + (cutOf[kind]! - 1) * CUT_STEP, 0, 0);
+      if (word !== 0) {
+        askFell();
+        data[i * INSTANCE_BYTES + 15] = word & 255;
+        data[i * INSTANCE_BYTES + 16] = (word >> 8) & 255;
+        data[i * INSTANCE_BYTES + 17] = (word >> 16) & 255;
+      }
       if (sizeOf) w.size(i, sizeOf[kind]!);
       else if (frames && flag[mesh] !== 0) this.setPiece(data, frames, i, t, s, kind, dye, trims ? trims.yields[s]! : 0);
       else w.bytes.set(this.regionsOfKind.subarray(dye * 5, dye * 5 + 5), i * INSTANCE_BYTES + 15);
@@ -1966,7 +2010,7 @@ export class NearStore implements Pass {
       zone[c + 5] = Math.max(zone[c + 5]!, z + r);
       // A cell's level is chosen by how far its nodes stand, at their trunks. Measured to their crowns, a live oak's 15 m
       // of limbs drew every oak of the cell as finely as one by the camera.
-      const at = (this.cursor[mesh]! * cells + cell) * 6;
+      const at = (this.cursor[key]! * cells + cell) * 6;
       const spread = sizeOf ? 0 : r;
       box[at] = Math.min(box[at]!, x - spread);
       box[at + 1] = Math.min(box[at + 1]!, lo);
@@ -1976,8 +2020,8 @@ export class NearStore implements Pass {
       box[at + 5] = Math.max(box[at + 5]!, z + spread);
       if (!sizeOf) continue;
       const most = this.mostOfForm[kind]! / SIZE_UNITS;
-      b.reach[this.cursor[mesh]!] = Math.max(b.reach[this.cursor[mesh]!]!, most);
-      b.cellReach[this.cursor[mesh]! * cells + cell] = Math.max(b.cellReach[this.cursor[mesh]! * cells + cell]!, most);
+      b.reach[this.cursor[key]!] = Math.max(b.reach[this.cursor[key]!]!, most);
+      b.cellReach[this.cursor[key]! * cells + cell] = Math.max(b.cellReach[this.cursor[key]! * cells + cell]!, most);
     }
     if (b.trimAt) this.layTrims(b, trims!, t, chunk, colorOf, x0, z0, blocks);
     if (frames && this.plates) b.plates = this.plates.of(t, store.frames, b.at, data, inside ? shell! : null, this.platable);

@@ -178,6 +178,8 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/render/soul-stream.ts",
     "client/core/render/soul-pop.ts",
     "client/core/render/splash-late.ts",
+    "client/core/render/fell-late.ts",
+    "client/core/render/fell-face.ts",
     "client/core/render/planted-late.ts",
     "client/core/texgen/late.ts",
     "client/core/shot-strikes-late.ts",

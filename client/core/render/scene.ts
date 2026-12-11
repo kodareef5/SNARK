@@ -37,6 +37,7 @@ import { sortU32 } from "../../../shared/sort.ts";
 import { Details } from "../details/details.ts";
 import { DEFAULT_FINISH_GLOSS, DEFAULT_ROAD_FINISH } from "../settings.ts";
 import { StreetDraws } from "./street-draws.ts";
+import { COLUMN_FLOATS, FELL_CORES, PALM, askFell, fellColumn } from "./fell-cut.ts";
 import { streetTextureBytes } from "./street-finish.ts";
 import { StreetReflections } from "./street-reflections.ts";
 import { RoadLighting } from "./passes/road-lighting.ts";
@@ -144,6 +145,8 @@ export interface RenderWorld {
   readonly nodes?: StructureStore;
   /** Other bases past the near rows, drawn as blocks (far.ts). */
   readonly far?: FarSource;
+  /** The word of the cut tree in a slot of `nodes` (shared/world/nodes.ts NodeField.cutAt), or 0. */
+  readonly cutAt?: (chunk: number, slot: number) => number;
   /** Trees, rocks and bushes past the near node field (farnodes.ts). */
   readonly farNodes?: FarNodeSource;
   /** The map's own buildings past the near rows (farcity.ts). It may come after the first frame, and is drawn from then on. */
@@ -155,6 +158,9 @@ export interface RenderWorld {
   /** The map's landmarks, drawn far from their far meshes with the far city (farlandmarks.ts). */
   readonly landmarks?: readonly MapLandmark[];
 }
+
+/** Scene.showFelled, which says what each is. */
+export type ShowFelled = (cam: Camera, form: number, x: number, y: number, z: number, yaw: number, word: number, pose: ArrayLike<number>, side: number, heat: number, level: number, rise?: number) => void;
 
 /**
  * The fields' pass as a scene holds it (passes/fields.ts): what it draws, the light the nearest orb casts (orb.ts
@@ -401,6 +407,8 @@ export class Scene {
   private readonly sizeOfForm: Uint8Array;
   /** Per node form, the largest size of its kind, in SIZE_UNITS. */
   private readonly mostOfForm: Uint8Array;
+  /** Per mesh a blade may cut, its column (fell-cut.ts fellColumn), COLUMN_FLOATS each: all 0 for any other. */
+  private readonly fellOfMesh: Float32Array;
   /**
    * Per mesh, the largest size a node draws it at, as a multiple of its modelled size, or 1. Its shadows' levels and its far
    * textures are chosen for its distance divided by this, as if every node of it were that size.
@@ -461,6 +469,8 @@ export class Scene {
    * Until then a hit is drawn by its particles alone, whole.
    */
   static splash: { SplashMeshes: typeof SplashMeshes } | null = null;
+  /** What draws one side of a cut tree on a bone of its own, once its code has come (fell-late.ts). */
+  static felled: ((scene: Scene, ...side: Parameters<ShowFelled>) => void) | null = null;
   /** The water each hit throws up as meshes, on the tiers that draw them, once its code has come. */
   splashMeshes: SplashMeshes | null = null;
   /** Whether hits throw water up, which a page turns off for a before and after (passes.ts "splash"). */
@@ -814,17 +824,20 @@ export class Scene {
     this.mostOfForm = forms.most;
     this.reachOfMesh = new Float32Array(table.count).fill(1);
     this.treeOf = new Uint8Array(table.count);
+    this.fellOfMesh = new Float32Array(table.count * COLUMN_FLOATS);
     for (let f = 1; f < forms.count; f++) {
       const kind = forms.kind[f]!;
       // A variant whose mesh no pack has yet stands as its kind's own mesh. What is left of a used-up node is not drawn.
+      // A cut tree is drawn as the mesh it stood as, clipped; its cut forms come after the form it stood as.
       const own = forms.mesh[f] === "" ? -1 : table.find(forms.mesh[f]!);
-      const mesh = own >= 0 ? own : forms.depleted[f] === 1 ? HIDDEN : this.meshOfKind[kind]!;
+      const mesh = forms.cut[f]! > 0 ? this.meshOfForm[forms.whole[f]!]! : own >= 0 ? own : forms.depleted[f] === 1 ? HIDDEN : this.meshOfKind[kind]!;
       this.meshOfForm[f] = mesh;
       this.colorOfForm[f] = this.colorOfKind[kind]!;
       if (mesh === HIDDEN) continue;
       this.reachOfMesh[mesh] = Math.max(this.reachOfMesh[mesh]!, forms.most[f]! / SIZE_UNITS);
       const def = reg.defs[kind];
       if (def?.type === "node" && familyOf(def) === 0 && forms.depleted[f] === 0) this.treeOf[mesh] = 1;
+      if (forms.cutSteps[f]! > 0 && this.fellOfMesh[mesh * COLUMN_FLOATS + 4] === 0) fellColumn(forms.parts.box, forms.parts.start[f]! * 6, forms.parts.start[f + 1]! * 6, forms.size[f]! / SIZE_UNITS, forms.stem[f]!, this.fellOfMesh, mesh * COLUMN_FLOATS, FELL_CORES[forms.mesh[f]!]);
     }
     this.streetDraws = new StreetDraws(stream?.manifest ?? pack.header, pack.header.rigs);
     this.street = new StreetReflections(reg, pack.palette, forms, { meshes: (stream?.manifest ?? pack.header).meshes, kinds: this.meshOfKind, forms: this.meshOfForm });
@@ -888,7 +901,7 @@ export class Scene {
 
     this.layers = new FarLayers(world, reg, pack, this.assets, this.packet, this.put, this.casting, { meshOfKind: this.meshOfKind, meshOfForm: this.meshOfForm, sizeOfForm: this.sizeOfForm, colorOfForm: this.colorOfForm, flatFlags: this.flatFlags, landmarkKinds: this.landmarkKinds, missing, farPalms: opts.farPalms ?? false, hidden: (ref) => this.nearStore.hiddenNodes.has(ref) });
     const far = this.layers.farMesh;
-    this.nearStore = new NearStore(world, reg, this.assets, this.packet, this.put, this.casting, this.budget, this.hiding, this.street, (stream?.manifest ?? pack.header).meshes, far, { meshOfKind: this.meshOfKind, colorOfKind: this.colorOfKind, meshOfForm: this.meshOfForm, colorOfForm: this.colorOfForm, sizeOfForm: this.sizeOfForm, mostOfForm: this.mostOfForm, reachOfMesh: this.reachOfMesh, reachOfStatic: this.reachOfStatic, groundFlags: this.groundFlags, bentKind: this.bentKind, regionsOfKind: this.regionsOfKind, treeOf: this.treeOf, trisOfMesh: this.trisOfMesh, radiusOfMesh: this.radiusOfMesh, trunkTris: this.trunkTris, leafTris: this.leafTris, landmarkKinds: this.landmarkKinds, missing });
+    this.nearStore = new NearStore(world, reg, this.assets, this.packet, this.put, this.casting, this.budget, this.hiding, this.street, (stream?.manifest ?? pack.header).meshes, far, { meshOfKind: this.meshOfKind, colorOfKind: this.colorOfKind, meshOfForm: this.meshOfForm, colorOfForm: this.colorOfForm, sizeOfForm: this.sizeOfForm, mostOfForm: this.mostOfForm, cutOfForm: forms.cut, fellOfMesh: this.fellOfMesh, reachOfMesh: this.reachOfMesh, reachOfStatic: this.reachOfStatic, groundFlags: this.groundFlags, bentKind: this.bentKind, regionsOfKind: this.regionsOfKind, treeOf: this.treeOf, trisOfMesh: this.trisOfMesh, radiusOfMesh: this.radiusOfMesh, trunkTris: this.trunkTris, leafTris: this.leafTris, landmarkKinds: this.landmarkKinds, missing });
     if (Scene.late) this.nearStore.startMeshes(Scene.late.NearCity);
     this.placing.looks = this.nearStore.pieces;
     this.looseEntities.pieces = this.nearStore.pieces;
@@ -951,6 +964,9 @@ export class Scene {
       const leaves = (this.leafTris[mesh] = part(mesh, (m) => (this.materialFlags[m]! & DRAW_CUTOUT) !== 0));
       // A standing tree's levels that cut out its leaves, a bit each.
       if (this.treeOf[mesh] === 1) this.foliageOf[mesh] = leaves.reduce((bits, n, l) => (n > 0 ? bits | (1 << l) : bits), 0);
+      // A palm is a mesh with a palm's parts: its column says so, for its end grain.
+      const core = mesh * COLUMN_FLOATS + 7;
+      if (table.sections[mesh]!.some((runs) => runs.some((m, k) => k % 3 === 0 && table.materials[m]!.id.endsWith("palm_parts")))) this.fellOfMesh[core] = (this.fellOfMesh[core]! % PALM) + PALM;
     }
     // A mesh learnt has its extents now, which the crowns' grid is made from. Learnt first before the grid is made.
     if (meshes.length > 0 && this.nearStore) this.nearStore.cover.stale = true;
@@ -1789,7 +1805,7 @@ export class Scene {
 
   private showTreeFall(cam: Camera, event: TreePresentationEvent, pose: Float64Array): void {
     const p = this.packet, mesh = this.meshOfForm[event.form]!;
-    if (mesh === HIDDEN || p.boneCount >= Math.min(p.tier.bones, MAX_BONES) || p.transientCount >= p.transientIds.length) return;
+    if (mesh === HIDDEN || p.boneCount + 2 > Math.min(p.tier.bones, MAX_BONES) || p.transientCount >= p.transientIds.length) return;
     const x = event.x - cam.x, y = event.y - cam.y, z = event.z - cam.z, size = this.sizeOfForm[event.form]! / SIZE_UNITS;
     const radius = this.radiusOfMesh[mesh]! * size, distance = Math.hypot(x, y, z);
     if (distance > 72 || !cam.boxVisible(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius)) return;
@@ -1798,7 +1814,26 @@ export class Scene {
     const first = p.transientCount++; this.transient.setSkinned(first, bone, this.colorOfForm[event.form]!); p.transientIds[first] = 0;
     const level = this.assets.choose(this.assets.table.error[mesh]!, Math.max(0, distance - radius), -1);
     this.assets.wantTextured(mesh, level, distance);
-    this.put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_SKINNED | DRAW_ONE_BONE, cam.passes(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius));
+    this.put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, this.stillBone(), 0, 0, DRAW_SKINNED | DRAW_ONE_BONE, cam.passes(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius));
+  }
+
+  /** A bone that leaves a vertex where its mesh has it: the pose a tree on one bone stands in, which the frame's first bone is not. */
+  private stillBone(): number {
+    const p = this.packet, bone = p.boneCount++, b = bone * BONE_FLOATS;
+    for (let i = 0; i < BONE_FLOATS; i++) p.bones[b + i] = i % 5 === 0 ? 1 : 0;
+    return bone;
+  }
+
+  /**
+   * Draws one side of a cut tree as a thing of its own, and casts its shadow (fell-late.ts showFelled, once that code
+   * has come). `form` is the form it stood as, at (x, y, z) turned `yaw`, a sixteen-bit turn, and `word` its cut
+   * (nodes.ts cutWord). `pose` is how it has moved from there, three rows of four in the world: all of it at rest is
+   * the standing tree. `side` is FELL_STUMP, FELL_TOP or FELL_EATEN (fell-cut.ts), `heat` the cut's light, 0 to 1,
+   * `level` the level it holds, and `rise` the metres the plane has gone up the tree since the cut.
+   */
+  showFelled(...side: Parameters<ShowFelled>): void {
+    askFell();
+    Scene.felled?.(this, ...side);
   }
 
   /**

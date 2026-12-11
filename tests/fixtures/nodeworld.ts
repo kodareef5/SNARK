@@ -115,7 +115,7 @@ export function nodeWorld(o: NodeWorldOptions) {
   const farNodes: FarNodeSource = { nodes: source, held: (c) => field.isLoaded(c), gone: (c) => gone.get(c), changes, city: () => city, ground: hf };
   const structs = new StructureStore(dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts);
   const thePack = o.pack ?? nodePack();
-  const scene = new Scene({ dims, hf, structs, nodes: field.store, far, farNodes }, reg, thePack);
+  const scene = new Scene({ dims, hf, structs, nodes: field.store, cutAt: (c, i) => field.cutAt(c, i), far, farNodes }, reg, thePack);
   scene.assets.tier = { ...tierOf("medium"), ...o.tier };
   const [W, H] = [o.width ?? 160, o.height ?? 90];
   scene.viewHeight = H;
@@ -152,6 +152,12 @@ export function nodeWorld(o: NodeWorldOptions) {
       gone.set(chunk, slots);
       for (const i of before) if (!slots.includes(i)) field.set(chunk, i, true);
       for (const i of slots) if (!before.includes(i)) field.set(chunk, i, false);
+      changes.touch(chunk);
+    },
+    /** The server says a blade cut the tree in `slot` of `chunk` on `word` (nodes.ts cutWord): it is used up, and stands as its cut form. */
+    cut(chunk: number, slot: number, word: number): void {
+      gone.set(chunk, [...(gone.get(chunk) ?? []).filter((i) => i !== slot), slot]);
+      field.set(chunk, slot, false, false, word);
       changes.touch(chunk);
     },
     /** The map's statics come, as the session's far city has them: the far feed tells nothing of a chunk still as the map placed it. */

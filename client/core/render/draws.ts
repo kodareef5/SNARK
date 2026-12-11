@@ -7,8 +7,9 @@ import { sortF64 } from "../../../shared/sort.ts";
 import type { Assets } from "../assets/assets.ts";
 import type { FrameBudget } from "./budget.ts";
 import { FAR_FROM } from "./camera.ts";
-import { DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_NEAR, DRAW_ORB, DRAW_RANGED, DRAW_SCREENS, DRAW_SKYLINE, DRAW_TEXTURED, MAX_DRAWS, PASS_FAR, PASS_NEAR, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, type FramePacket } from "./packet.ts";
-import { PROGRAM, drawProgram, orderedAs } from "./programs.ts";
+import { FELL, FELL_FLOATS } from "./fell-cut.ts";
+import { DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_NEAR, DRAW_ORB, DRAW_RANGED, DRAW_SCREENS, DRAW_SKYLINE, DRAW_TEXTURED, DRAW_TWO_SIDED, MAX_DRAWS, PASS_FAR, PASS_NEAR, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, type FramePacket } from "./packet.ts";
+import { LATE, PROGRAM, drawProgram, orderedAs } from "./programs.ts";
 import { WEAR_KEY } from "./wear.ts";
 import { len3 } from "../../../shared/math/scalar.ts";
 
@@ -176,8 +177,8 @@ export class Draws {
    * begins, the draw and range each place in the order takes, and the keys an opaque place is sorted by (`stateKey`).
    */
   readonly columns: Bits[];
-  // Room for every row of the widest column, four numbers a draw.
-  readonly copy = new Float64Array(MAX_DRAWS * 4);
+  // Room for every row of the widest column, a cut's twelve numbers a draw.
+  readonly copy = new Float64Array(MAX_DRAWS * FELL_FLOATS);
   readonly steps = new Int8Array(MAX_DRAWS * 2);
   readonly starts = new Int32Array(STEP_BODY + 4);
   readonly source = new Uint16Array(MAX_DRAWS);
@@ -196,6 +197,8 @@ export class Draws {
   readonly effect = new Float32Array(4);
   /** The shimmer `draw` gives its draws (packet.ts drawGlow): all 0 but while a body that shimmers is drawn. */
   readonly glow = new Float32Array(4);
+  /** The cut `draw` gives its draws (packet.ts drawFell): all 0 but while a cut tree is drawn. `draw` makes the code negative on wood. */
+  readonly fell = new Float32Array(FELL_FLOATS);
   /** The digitizing `draw` gives its draws (packet.ts drawDigit, drawDigitBall): all 0 but while a body going into a soul ball or out of it is drawn. */
   readonly digit = new Float32Array(4);
   readonly digitBall = new Float32Array(4);
@@ -286,6 +289,12 @@ export class Draws {
       p.skipped++;
       return;
     }
+    // A cut tree is drawn flat until its lit program's text has come (fell-late.ts): never whole.
+    const cut = this.fell[FELL.code]!;
+    if (cut !== 0 && this.ready && LATE.fell === null) {
+      lod = this.assets.level(mesh, wanted);
+      this.ready = false;
+    }
     // A flat draw's program has no swap: a cell changing level while its materials are not on the card changes at once.
     if (this.swap < 0 && !this.ready) return;
     const sections = this.assets.table.sections[mesh]!;
@@ -305,7 +314,9 @@ export class Draws {
     }
     const zones = hide === 0 ? null : this.assets.table.zones[mesh]![top]!;
     const ranged = zones !== null && zones.length > 0;
-    const parts = ranged ? this.unhidden(this.parts(over, runs, top !== lod, leaves), zones, hide) : this.parts(over, runs, top !== lod, leaves);
+    // Drawn flat, a cut tree is a run for each section, so its wood is told from its leaves.
+    const flatCut = cut !== 0 && !this.ready && sections[lod]!.length > 0;
+    const parts = flatCut ? this.flatParts(sections[lod]!) : ranged ? this.unhidden(this.parts(over, runs, top !== lod, leaves), zones, hide) : this.parts(over, runs, top !== lod, leaves);
     const draws = parts.length / 4;
     // A mesh the frame has no room for all of is left out whole.
     if (n + this.doubled + draws * copies > this.limit) {
@@ -318,7 +329,9 @@ export class Draws {
     let tris = 0, crowns = 0;
     for (let k = 0; k < draws; k++) {
       const d = n + k;
-      const material = parts[k * 4]!, trunk = parts[k * 4 + 1] === 1, from = parts[k * 4 + 2]!, indices = parts[k * 4 + 3]!;
+      // A flat run of a cut tree names its section's material as -2 less it.
+      const of = parts[k * 4]!, material = of < -1 ? -1 : of, run = ranged || of < -1;
+      const trunk = parts[k * 4 + 1] === 1, from = parts[k * 4 + 2]!, indices = parts[k * 4 + 3]!;
       this.passOf[d] = passes;
       this.nearOf[d] = this.nearAt;
       p.drawMesh[d] = mesh;
@@ -330,7 +343,14 @@ export class Draws {
       p.drawOffset[d * 3] = ox;
       p.drawOffset[d * 3 + 1] = oy;
       p.drawOffset[d * 3 + 2] = oz;
-      p.drawFlags[d] = flags | this.groundFlags[mesh]! | this.bentFlags[mesh]! | (material < 0 ? this.flatFlags[mesh]! | (ranged ? DRAW_RANGED : 0) : this.materialFlags[material]!);
+      p.drawFlags[d] = flags | this.groundFlags[mesh]! | this.bentFlags[mesh]! | (material < 0 ? this.flatFlags[mesh]! | (run ? DRAW_RANGED : 0) : this.materialFlags[material]!);
+      if (cut !== 0) {
+        // Bark shows both faces, its back the cut's face. With a material, the cut's edge is smoothed as a cut-out's is.
+        const wood = of === -1 || this.barkOf[of < -1 ? -2 - of : of] === 1;
+        p.drawFlags[d]! |= (wood ? DRAW_TWO_SIDED : 0) | (material < 0 ? 0 : DRAW_CUTOUT);
+        p.drawFell.set(this.fell, d * FELL_FLOATS);
+        if (wood) p.drawFell[d * FELL_FLOATS + FELL.code] = -cut;
+      }
       p.drawHand[d] = hand;
       p.drawSwap[d] = material < 0 ? 0 : this.swap;
       p.drawEffect[d * 4] = this.effect[0]!;
@@ -347,10 +367,10 @@ export class Draws {
       p.drawTint[d * 2 + 1] = this.fade;
       p.drawLayer[d] = layer > 0 && material >= 0 && this.assets.layered(material) ? layer % WEAR_KEY : 0;
       p.drawWear[d] = p.drawLayer[d]! > 0 ? Math.floor(layer / WEAR_KEY) : 0;
-      const made = material < 0 && !ranged ? this.trisOfMesh[mesh]![top]! : indices / 3;
+      const made = material < 0 && !run ? this.trisOfMesh[mesh]![top]! : indices / 3;
       tris += made;
       if (material < 0 || this.barkOf[material] === 0) crowns += made;
-      if (material < 0 && !ranged) continue;
+      if (material < 0 && !run) continue;
       if (material >= 0) p.drawMaterial[d] = material;
       p.drawFirstIndex[d] = from;
       p.drawIndexCount[d] = indices;
@@ -382,6 +402,14 @@ export class Draws {
       if (leaves < 1 && material >= 0 && (this.materialFlags[material]! & DRAW_CUTOUT) !== 0) indices = Math.floor((indices / 3) * leaves) * 3;
       if (material < 0 || indices > 0) out.push(material, trunk, from, indices);
     }
+    return out;
+  }
+
+  /** The draws of a level's runs drawn flat, each naming its material as -2 less it. */
+  private flatParts(runs: readonly number[]): readonly number[] {
+    const out = this.drawParts;
+    out.length = 0;
+    for (let k = 0; k < runs.length; k += 3) out.push(-2 - runs[k]!, 0, runs[k + 1]!, runs[k + 2]!);
     return out;
   }
 

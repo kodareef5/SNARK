@@ -64,6 +64,9 @@ import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts"
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
 import { domeLight, theSky, trueSun } from "../../client/core/render/sky.ts";
 import { wearLate } from "../../client/core/render/wear.ts";
+import { FELL_PALE } from "../../client/core/render/fell-cut.ts";
+import { FACE_MRO, FELL_IN, FELL_LOW, FELL_STEEP, fellGrain, fellHeat } from "../../client/core/render/fell-face.ts";
+import { Felling } from "./felling.ts";
 import { printPicture, printedOver, type PrintPicture } from "../../client/core/render/print-term.ts";
 import { PRINT_REGION } from "../../client/core/render/prints.ts";
 import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct, dyed, glowAt, glowShare, glowCap, capGlow, GLASS_CLEAR, GLASS_EDGE, GLASS_GLOW, GLASS_ROUGH, MACHINED_SATIN, hairBand, hairShine, lampsOn, materialEmission, lit, moonCasts, normalUnder, regionDyes, scattered, skinNear, DIELECTRIC, EYE_COAT, EYE_RIM, EYE_UNDER, SKIN_F0, shown, skinMode, skyFrom, skyLight, skyOn, srgbToLinear, through, wounded } from "../../client/core/render/surface.ts";
@@ -88,6 +91,8 @@ export const PICK_STRUCTURE = 2;
 export const PICK_ENTITY = 3;
 /** A draw that fades out with distance (far.ts). Its pick id is its slot. */
 export const PICK_FAR = 4;
+/** The face of a cut tree (fell-cut.ts): its pick id is its tree's, as its bark's is. */
+export const PICK_CUT = 5;
 
 interface DecodedLod {
   positions: Float32Array;
@@ -794,6 +799,9 @@ export class Rasterizer {
   private made = 0;
   private drawing = -1;
   private transfer = -Infinity;
+  /** The cut of the draw being drawn (packet.ts drawFell), and the palette's colour nearest cut wood's, once found. */
+  private readonly fell = new Felling();
+  private paleIndex = -1;
   /** For a draw that fades out (`drawFade`): where it is gone, and the share of that it fades over. 0 for any other. */
   private fade = 0;
   private fadeShare = 0;
@@ -1453,6 +1461,7 @@ export class Rasterizer {
     this.finishRow = 0;
     this.drawing = -1;
     this.transfer = -Infinity;
+    this.fell.mode = 0;
     const row = TILE_QUADS + 1;
     const pos = new Float32Array(row * row * 3);
     const tint = new Uint8Array(row * row);
@@ -1496,6 +1505,7 @@ export class Rasterizer {
   private draw(p: FramePacket, d: number): void {
     this.drawing = d;
     this.transfer = (p.drawFlags[d]! & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1 ? p.drawOffset[d * 3 + 2]! : -Infinity;
+    this.fell.mode = 0;
     this.onStatic = false;
     this.farProgram = p.drawFade[d] !== 0 || p.drawHand[d] !== 0;
     [this.hand, this.handFrom, this.handTo] = [p.drawHand[d]!, p.frame[FRAME.handFrom]!, p.frame[FRAME.handTo]!];
@@ -1515,6 +1525,7 @@ export class Rasterizer {
     if ((p.drawFlags[d]! & DRAW_TEXTURED) !== 0) return this.textured(p, d);
     const meshIndex = p.drawMesh[d]!;
     const lod = this.decode(meshIndex, p.drawLod[d]!, p.drawSlot[d]!);
+    this.fell.begin(p.drawFell, d, lod.positions);
     const transient = p.drawBuffer[d] === TRANSIENT_BUFFER;
     const buffer = transient ? null : this.buffers.get(p.drawBuffer[d]!);
     if (!transient && !buffer) throw new Error(`draw ${d} uses buffer ${p.drawBuffer[d]} which was never uploaded`);
@@ -1547,6 +1558,7 @@ export class Rasterizer {
       const marked = piece && (data[at + 17]! & TEK_WALL_INSTANCE) !== 0;
       this.tekMask = marked ? data[at + 15]! : 0;
       this.tekAmount = marked ? data[at + 16]! / 255 : 0;
+      this.fell.place(data, at, ox, oy, oz, bones);
       if (skinned) {
         // Each vertex follows one bone of this instance's body, or with DRAW_ONE_BONE its bone of the pose it stands in and then its first.
         const first = view.getUint16(at + 12, true);
@@ -2140,6 +2152,7 @@ export class Rasterizer {
     const data = transient ? p.transient : buffer!.data;
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const skinned = (flags & DRAW_SKINNED) !== 0, printed = (flags & DRAW_PRINTED) !== 0 && s.masked;
+    this.fell.begin(p.drawFell, d, lod.positions);
     for (let k = 0; k < p.drawInstances[d]!; k++) {
       const inst = p.drawFirst[d]! + k;
       const at = inst * INSTANCE_BYTES;
@@ -2150,6 +2163,7 @@ export class Rasterizer {
       s.firstBone = view.getUint16(at+12,true);
       s.bend = this.bendOf(p.drawFlags[d]!, p.drawBuffer[d]!, inst);
       this.pose(p, d, lod, surface, view, at, s);
+      this.fell.place(data, at, p.drawOffset[d * 3]!, p.drawOffset[d * 3 + 1]!, p.drawOffset[d * 3 + 2]!, p.bones);
       if (s.bend) {
         // As SURFACE_VERTEX has it: the faces along the piece take the strip by the station, its wear the seed and wear.
         const uvs = (s.uvs = surface.uvs.slice());
@@ -2277,8 +2291,11 @@ export class Rasterizer {
     let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
     let ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
     let nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    if (nx * ax + ny * ay + nz * az >= 0) {
-      if (!blend) return; // faces away from the camera at the origin
+    // As FELL_CLIP and FELL_FACE: a cut tree's wood shows its back, which is the cut's face.
+    const fell = this.fell, cut = fell.mode > 0, back = nx * ax + ny * ay + nz * az >= 0;
+    if (cut) fell.corners(pos, ia, ib, ic);
+    if (back) {
+      if (!blend && !(cut && fell.wood)) return; // faces away from the camera at the origin
       // A see-through surface is drawn from behind too, lit as the face seen.
       nx = -nx;
       ny = -ny;
@@ -2368,6 +2385,8 @@ export class Rasterizer {
           const ry = (q0 * poly[v0 + 1]! + q1 * poly[v1 + 1]! + q2 * poly[v2 + 1]!) * qs;
           const rz = (q0 * poly[v0 + 2]! + q1 * poly[v1 + 2]! + q2 * poly[v2 + 2]!) * qs;
           if (ry < this.transfer) continue;
+          if (cut && (fell.keeps(rx, ry, rz) < 0 || (back && fell.above * fell.eye > 0))) continue;
+          const face = cut && back && fell.wood;
           // A dry shell's hole in the sea and the lakes, as the WATER program cuts it (dry-path.ts).
           if (blend && this.drawing >= 0 && (p.drawFlags[this.drawing]! & DRAW_WATER) !== 0 && dryHeld(p.frame) && dryHolds(p.frame, rx, ry, rz)) continue;
           const rim = this.tekAmount ? tekPhaseRim(rx + p.camX, ry + p.camY, rz + p.camZ, this.tekAmount) : 0;
@@ -2381,7 +2400,7 @@ export class Rasterizer {
           if (!blend) {
             this.fragments++;
             this.depth[at] = z;
-            this.pickKind[at] = pickKind;
+            this.pickKind[at] = face ? PICK_CUT : pickKind;
             this.pickId[at] = pickId;
             this.pickBone[at] = this.bone;
             this.pickDraw[at] = this.drawing;
@@ -2455,7 +2474,7 @@ export class Rasterizer {
             // Only what ends in front is shaded, once the opaque draws are done (`resolve`). The ground's cover is chosen here.
             const s = this.deferredAt;
             const g6 = at * 6;
-            const tint = ground ? groundPair(this.hf, this.picture, rx + p.camX, rz + p.camZ, reach, p.surfaceCity[7] !== 0, meet, lookShare(p, Math.hypot(rx, ry, rz))) : colorIndex;
+            const tint = ground ? groundPair(this.hf, this.picture, rx + p.camX, rz + p.camZ, reach, p.surfaceCity[7] !== 0, meet, lookShare(p, Math.hypot(rx, ry, rz))) : face ? this.pale() : colorIndex;
             this.deferredOther[at] = ground ? meet[0]! : -1;
             this.deferredShare[at] = ground ? meet[1]! : 0;
             this.owned(rx, ry, rz, nx, ny, nz, ownNow);
@@ -2497,12 +2516,18 @@ export class Rasterizer {
           let cr = r * shade * (1 - fog) + p.sky[0]! * 255 * fog;
           let cg = g * shade * (1 - fog) + p.sky[1]! * 255 * fog;
           let cb = b * shade * (1 - fog) + p.sky[2]! * 255 * fog;
+          // As FELL_FLAT: the face is plain cut wood.
+          if (face) {
+            cr = FELL_PALE[0] * 255 * light * (1 - fog) + p.sky[0]! * 255 * fog;
+            cg = FELL_PALE[1] * 255 * light * (1 - fog) + p.sky[1]! * 255 * fog;
+            cb = FELL_PALE[2] * 255 * light * (1 - fog) + p.sky[2]! * 255 * fog;
+          }
           if (p.lit) {
             this.owned(rx, ry, rz, nx, ny, nz, ownNow);
             const over = ownNow[3]! >= 0 ? overGround(this.hf, COARSE, p.frame, p.camY, rx, ry, rz) : 0;
             this.facadeAt(rx, ry, rz, nx, ny, nz, colorIndex, footprint, facadeNow);
             this.pieced(rx, ry, rz, pieceNow);
-            litFlat(p, pal, colorIndex, shade, rx, ry, rz, nx, ny, nz, !this.plain && (this.worldMaps || this.finishesMeant) ? this.worldSample : null, !solid, footprint, this.look, null, this.finish, this.finishRow, this.opened(rx, ry, rz, nx, ny, nz, false, this.bone === 0), -1, 0, ownNow, over, edgeNow, facadeNow, this.facadeSample, this.roomOpen, fixture, this.made, pieceNow, this.tekMask);
+            litFlat(p, pal, face ? this.pale() : colorIndex, shade, rx, ry, rz, nx, ny, nz, !this.plain && (this.worldMaps || this.finishesMeant) ? this.worldSample : null, !solid, footprint, this.look, null, this.finish, this.finishRow, this.opened(rx, ry, rz, nx, ny, nz, false, this.bone === 0), -1, 0, ownNow, over, edgeNow, facadeNow, this.facadeSample, this.roomOpen, fixture, this.made, pieceNow, this.tekMask);
             bounce.fill(1);
             cr = rgb[0]! * 255;
             cg = rgb[1]! * 255;
@@ -2548,6 +2573,18 @@ export class Rasterizer {
     }
   }
 
+  /** The palette's colour nearest cut wood's, which a lit frame's flat draw shows the cut's face in. */
+  private pale(): number {
+    if (this.paleIndex >= 0) return this.paleIndex;
+    const pal = this.pack.palette;
+    let least = Infinity;
+    for (let i = 0; i < REGION_BASE; i++) {
+      const far = Math.hypot(pal[i * 4]! - FELL_PALE[0] * 255, pal[i * 4 + 1]! - FELL_PALE[1] * 255, pal[i * 4 + 2]! - FELL_PALE[2] * 255);
+      if (far < least) [least, this.paleIndex] = [far, i];
+    }
+    return this.paleIndex;
+  }
+
   /**
    * One triangle of a textured draw. Its texture coordinate, normal and tangent are carried to each pixel with
    * correct perspective, as its position is, and client/core/render/surface.ts shades the pixel.
@@ -2565,6 +2602,9 @@ export class Rasterizer {
     const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     const back = nx * ax + ny * ay + nz * az >= 0;
     if (back && !s.twoSided) return;
+    // As fell-late.ts HEAD: a cut tree's wood seen from behind is the cut's face.
+    const fell = this.fell, cut = fell.mode > 0, faced = cut && back && fell.wood;
+    if (cut) fell.corners(pos, ia, ib, ic);
 
     const src = this.corners;
     [ia, ib, ic].forEach((v, k) => {
@@ -2627,15 +2667,35 @@ export class Rasterizer {
           const e1 = ((x2 - fx) * (y0 - fy) - (x0 - fx) * (y2 - fy)) * inv;
           const e2 = 1 - e0 - e1;
           if (e0 < 0 || e1 < 0 || e2 < 0) continue;
-          const z = this.stored(e0 * poly[v0 + CARRIED + 3]! + e1 * poly[v1 + CARRIED + 3]! + e2 * poly[v2 + CARRIED + 3]!);
+          let z = this.stored(e0 * poly[v0 + CARRIED + 3]! + e1 * poly[v1 + CARRIED + 3]! + e2 * poly[v2 + CARRIED + 3]!);
           const at = py * W + px;
-          if (z >= this.depth[at]!) continue;
+          // The face may be nearer than the wood's back that draws it: it is tested once its depth is known.
+          if (z >= this.depth[at]! && !faced) continue;
           if (this.hand !== 0 && nearKeeps(this.handAt, this.handFrom, this.handTo, px, H - 1 - py) !== this.hand > 0) continue;
           if (this.swap !== 0 && !swapKeeps(this.swap, px, H - 1 - py)) continue;
           const q0 = e0 * i0, q1 = e1 * i1, q2 = e2 * i2;
           const qs = 1 / (q0 + q1 + q2);
           for (let i = 0; i < CARRIED; i++) carried[i] = (q0 * poly[v0 + i]! + q1 * poly[v1 + i]! + q2 * poly[v2 + i]!) * qs;
           if (carried[1]! < this.transfer) continue;
+          if (cut && fell.keeps(carried[0]!, carried[1]!, carried[2]!) < 0) continue;
+          const above = fell.above, within = fell.inside;
+          if (faced) {
+            if (above * fell.eye > 0) continue;
+            // Where the eye's ray meets the plane, lit by the plane's normal; inside the trunk's core and the wood's own reach, as deep as the plane.
+            const t = Math.max(0, Math.min(1, fell.eye / (fell.eye - above)));
+            for (let i = 0; i < 3; i++) {
+              carried[i]! *= t;
+              carriedNormal[i] = fell.eye > 0 ? -fell.up[i]! : fell.up[i]!;
+            }
+            const turn = Math.abs(carried[0]! * fell.up[0]! + carried[1]! * fell.up[1]! + carried[2]! * fell.up[2]!) / Math.hypot(carried[0]!, carried[1]!, carried[2]!);
+            const steep = smoothStep(FELL_LOW, FELL_STEEP, turn), core = fell.at[3]!, far = Math.hypot(carried[0]! - fell.at[0]!, carried[1]! - fell.at[1]!, carried[2]! - fell.at[2]!);
+            // Outside the column it is no face: the back of a root seen through a gap between roots.
+            if (far > fell.reach) continue;
+            if (far < Math.min(core, FELL_IN * fell.off + (core - FELL_IN * fell.off) * steep)) {
+              z = this.stored((m[2]! * carried[0]! + m[6]! * carried[1]! + m[10]! * carried[2]! + m[14]!) / (m[3]! * carried[0]! + m[7]! * carried[1]! + m[11]! * carried[2]!));
+            }
+            if (z >= this.depth[at]!) continue;
+          }
           if (this.digitOn && this.digitHere(poly, CARRIED + 2, v0, v1, v2, e0, e1, e2, e0x, e1x, e0y, e1y, carried[0]!, carried[1]!, carried[2]!) < 0) continue;
           const u = carried[3]!, v = carried[4]!;
           if (s.label === EXHAUST) {
@@ -2723,7 +2783,7 @@ export class Rasterizer {
           if (s.label !== LENS) {
             this.depth[at] = z;
             this.deferred[at] = 0;
-            this.pickKind[at] = pickKind;
+            this.pickKind[at] = faced ? PICK_CUT : pickKind;
             this.pickId[at] = pickId;
             this.pickBone[at] = bone;
             this.pickDraw[at] = this.drawing;
@@ -2737,6 +2797,14 @@ export class Rasterizer {
           for (let i = 0; i < 3; i++) eye[i] = -carried[i]! / dist;
           if (s.masked) dyed(albedo, base, s.tint, this.dyes, mask, mask2);
           else for (let c = 0; c < 3; c++) albedo[c] = base[c]! * s.tint[c]!;
+          if (faced) {
+            // End grain across the plane from the trunk's line, flat and rough.
+            const qx = carried[0]! - fell.at[0]!, qy = carried[1]! - fell.at[1]!, qz = carried[2]! - fell.at[2]!, up = fell.up, along = fell.along;
+            const side = (up[1]! * along[2]! - up[2]! * along[1]!) * qx + (up[2]! * along[0]! - up[0]! * along[2]!) * qy + (up[0]! * along[1]! - up[1]! * along[0]!) * qz;
+            fellGrain(albedo, qx * along[0]! + qy * along[1]! + qz * along[2]!, side, fell.heart, fell.palm, (2 * dist) / (H * Math.hypot(m[1]!, m[5]!, m[9]!)));
+            mro.set(FACE_MRO);
+            bump[0] = bump[1] = 128 / 255;
+          }
           if (s.rock) rockGrain(s.rock, albedo, bump, mask, mask2, u, v, spread, dist);
           if (s.print >= 0) printedOver(albedo, base, s.grey, p.printTable, s.print, this.prints[s.print] ?? null, p.printSwatches, u, v, ux, vx, uy, vy);
           if (s.pieceWear > 0) for (let i = 0; i < 3; i++) albedo[i]! *= wearShade(s.pieceWear);
@@ -2955,6 +3023,11 @@ export class Rasterizer {
             capGlow(glowLight, strength, s.glowCap);
             for (let c = 0; c < 3; c++) light[c]! += glowLight[c]!;
           }
+          if (cut && fell.heat > 0) {
+            // As FELL_HEAT: the cut's light, the same whatever the exposure.
+            fellHeat(glowLight, fell.heat, above, within, faced);
+            for (let c = 0; c < 3; c++) light[c]! += glowLight[c]! / Math.max(p.frame[FRAME.exposure]!, 1e-6);
+          }
           shown(rgb, light, dist, p, carried[0]!, carried[1]!, carried[2]!);
           for (let c = 0; c < 3; c++) {
             const channel = at * 4 + c, lit = transferColor(rgb[c]!, c, carried[1]! - this.transfer), value = (this.digitOn ? digitShown(this.digitLook, lit, c) : lit) * 255;
@@ -2974,6 +3047,7 @@ export class Rasterizer {
    */
   cascade(p: FramePacket, k: number, size: number): Float32Array {
     const out = new Float32Array(size * size).fill(1);
+    this.fell.mode = 0;
     const m = p.cascades.subarray(k * 16, k * 16 + 16);
     const hf = this.hf;
     const row = TILE_QUADS + 1;
@@ -3007,9 +3081,11 @@ export class Rasterizer {
       const [from, to] = run ? [p.casterFirstIndex[e]!, p.casterFirstIndex[e]! + p.casterIndexCount[e]!] : [0, lod.indices.length];
       const n = lod.positions.length / 3;
       const place = new Float32Array(n * 3);
+      this.fell.begin(p.casterFell, e, lod.positions);
       for (let c = 0; c < p.casterInstances[e]!; c++) {
         const at = (p.casterFirst[e]! + c) * INSTANCE_BYTES;
         const px = view.getFloat32(at, true), py = view.getFloat32(at + 4, true), pz = view.getFloat32(at + 8, true);
+        this.fell.place(data, at, p.casterOffset[e * 3]!, p.casterOffset[e * 3 + 1]!, p.casterOffset[e * 3 + 2]!, p.bones);
         if ((flags & DRAW_SKINNED) !== 0) {
           const first = view.getUint16(at + 12, true);
           for (let v = 0; v < n; v++) {
@@ -3063,6 +3139,9 @@ export class Rasterizer {
     // Seen from the sun, counter-clockwise faces it.
     const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
     if (area === 0 || (area > 0 && !twoSided)) return;
+    // As FELL_CLIP in the depth texts: a cut tree casts what its side of the cut keeps.
+    const fell = this.fell, cut = fell.mode > 0;
+    const over = cut ? [ia, ib, ic].map((i) => fell.over(pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!)) : null, inside = cut ? [ia, ib, ic].map((i) => fell.column(i)) : null;
     const [az, bz, cz] = [ia, ib, ic].map((i) => Math.max(-1, corner(i, 2))) as [number, number, number];
     const t = (v: number): number => ((v + 1) / 2) * size;
     const [u0, v0, u1, v1, u2, v2] = [t(ax), t(ay), t(bx), t(by), t(cx), t(cy)];
@@ -3075,6 +3154,7 @@ export class Rasterizer {
         const e2 = 1 - e0 - e1;
         if (e0 < 0 || e1 < 0 || e2 < 0) continue;
         if (transfer > -Infinity && e0 * pos[ia * 3 + 1]! + e1 * pos[ib * 3 + 1]! + e2 * pos[ic * 3 + 1]! < transfer) continue;
+        if (cut && fell.kept(e0 * over![0]! + e1 * over![1]! + e2 * over![2]!, e0 * inside![0]! + e1 * inside![1]! + e2 * inside![2]!) < 0) continue;
         const d = ((e0 * az + e1 * bz + e2 * cz) + 1) / 2;
         if (d <= 1 && d < out[j * size + i]!) out[j * size + i] = d;
       }

@@ -4,6 +4,7 @@ import { NODE_SWAY } from "./node-sway.ts";
 // The lit tiers draw the same vertices with LIT, which lights them as surface.ts does.
 
 import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
+import { FELL_CLIP, FELL_FACE, FELL_FLAT, FELL_FRAGMENT, FELL_HEIGHT, FELL_LIT, FELL_VERTEX } from "./fell-cut.ts";
 import { TEK_SPAN_GLSL } from "./tek-phase.ts";
 import { TEK_INLAY_GLSL } from "./tek-inlay.ts";
 import { TEK_FRAME_GLSL } from "./tek-frame.ts";
@@ -39,14 +40,14 @@ const BONE = `mat3x4 bone(int i) {
 
 export const FLAT_FRAGMENT = `#version 300 es
 precision highp float;
-${TRANSFER_FRAGMENT}in vec3 vRel;
+${TRANSFER_FRAGMENT}${FELL_FRAGMENT}in vec3 vRel;
 flat in vec3 vColor;
 uniform vec3 uSun, uSky, uCamMod;
 uniform vec2 uFog;
 uniform float uSolid, uAlpha, uLight;
 out vec4 o;
 void main() {
-${TRANSFER_CLIP}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
+${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
   float light = (${f(AMBIENT)} + ${f(DIFFUSE)} * max(dot(n, uSun), 0.0)) * uLight;
   vec3 w = vRel + uCamMod - n * ${f(CHECK_INSET)};
   if (uSolid < 0.5) w.y = 0.0;
@@ -60,7 +61,7 @@ ${TRANSFER_CLIP}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
   }
   float fog = clamp((d - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
   o = vec4(mix(vColor * light * shade, uSky, fog * fog), uAlpha);
-${TRANSFER_RIM}}`;
+${FELL_FLAT}${TRANSFER_RIM}}`;
 
 /** The flat program's fragment for meshes, where a body may shimmer (shimmer-glsl.ts); the ground's and the skyline's are the plain one. */
 export const FLAT_BODY_FRAGMENT = FLAT_FRAGMENT.replace("out vec4 o;\nvoid main() {\n", `${SHIMMER_GLSL}out vec4 o;\nvoid main() {\n`).replace("vColor * light * shade,", "shimmer(vColor * light * shade, n, -normalize(vRel), vRel, 1.0),");
@@ -74,7 +75,7 @@ export const FLAT_BODY_FRAGMENT = FLAT_FRAGMENT.replace("out vec4 o;\nvoid main(
 export const LIT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
-${TRANSFER_FRAGMENT}in vec3 vRel;
+${TRANSFER_FRAGMENT}${FELL_FRAGMENT}in vec3 vRel;
 flat in vec3 vColor;
 flat in int vSurface;
 #ifdef STREET_FINISH
@@ -105,7 +106,7 @@ ${TEK_FRAME_GLSL}
 ${TEK_INLAY_GLSL}
 #endif
 void main() {
-${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
 #ifdef LOOK_FADE
   float look = lookShare(vRel);
   farLook = look >= 1.0;
@@ -115,7 +116,7 @@ ${TRANSFER_CLIP}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   vec3 geometric = normalize(cross(dx, dy));
   vec3 n = geometric;
   vec3 albedo = vColor;
-#if defined(FACADE) && defined(LOOK_FADE)
+${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
   if (farLook) albedo = vFarColour;
 #endif
   vec3 orm = vec3(1.0, 1.0, 0.0);
@@ -369,7 +370,7 @@ uniform float uSkin;
 uniform float uOneColor;
 uniform sampler2D uPalette;
 uniform highp sampler2D uBones;
-${TRANSFER_VERTEX}out vec3 vRel;
+${TRANSFER_VERTEX}${FELL_VERTEX}out vec3 vRel;
 flat out vec3 vColor;
 ${BONE}${BEND_GLSL}${PIECE_GLSL}${PIECE_FIT_GLSL}void main() {
   vec3 l = uCenter + aPos * uHalf;
@@ -393,7 +394,7 @@ ${NODE_SWAY}  }
   if (uOneColor > 0.5) i = uint(uOneColor) - 1u;
   vColor = texelFetch(uPalette, ivec2(int(i), 0), 0).rgb;
 ${PIECE_SHADE}${PIECE_FIT_SHADE}  vRel = p;
-${TRANSFER_HEIGHT}  gl_Position = uViewProj * vec4(p, 1.0);
+${TRANSFER_HEIGHT}${FELL_HEIGHT}  gl_Position = uViewProj * vec4(p, 1.0);
 ${PIECE_END}}`;
 
 export const FLAT_TERRAIN_VERTEX = `#version 300 es

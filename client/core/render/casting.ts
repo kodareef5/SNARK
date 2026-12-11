@@ -4,6 +4,7 @@
 
 import type { Assets } from "../assets/assets.ts";
 import type { Camera } from "./camera.ts";
+import { FELL_FLOATS } from "./fell-cut.ts";
 import type { BodyShadows, CastFn, Characters } from "./characters.ts";
 import type { Hiding } from "./hide.ts";
 import { LAMP_ACROSS, LAMP_BIT, LAMP_RANGE, LampView, lampFrame } from "./lamp.ts";
@@ -104,6 +105,8 @@ export class Casting {
     }
     if (left !== 0) this.cast(mesh, view, TRANSIENT_BUFFER, first, count, standIn, sweep === undefined ? 0 : 1, sweep ?? 0, flags, left);
   };
+  /** The cut `caster` gives its casters (packet.ts casterFell): all 0 but while a cut tree is cast. */
+  readonly fell = new Float32Array(FELL_FLOATS);
   private castFrame = 0;
   private readonly leafyOf: Uint16Array;
   private readonly leafyFrame: Int32Array;
@@ -332,6 +335,7 @@ export class Casting {
     p.casterFirstIndex[n] = firstIndex;
     p.casterIndexCount[n] = indexCount;
     p.casterCascades[n] = cascades;
+    p.casterFell.set(this.fell, n * FELL_FLOATS);
     p.casterCount = n + 1;
     const maps = this.maps(cascades);
     p.castDraws += maps;
@@ -359,6 +363,7 @@ export class Casting {
     p.casterFirstIndex[to] = p.casterFirstIndex[from]!;
     p.casterIndexCount[to] = p.casterIndexCount[from]!;
     p.casterCascades[to] = p.casterCascades[from]!;
+    p.casterFell.copyWithin(to * FELL_FLOATS, from * FELL_FLOATS, (from + 1) * FELL_FLOATS);
   }
 
   /** Counts what the ground casts: its tiles into each cascade, a draw for each pair of tiles it reads from a cascade casts from. */

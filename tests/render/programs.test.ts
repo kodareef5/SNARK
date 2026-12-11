@@ -15,6 +15,7 @@ import "../../client/core/render/orb-late.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
+import "../../client/core/render/fell-late.ts";
 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
@@ -23,7 +24,8 @@ test("low-poly meshes support phase and transfer cuts without material samplers"
   const low = TIERS[0]!;
   expect(["flat", "terrain"].map((name) => PROGRAMS[name]!(low, "rgba")).map((p) => [p.vertex, p.fragment, p.defines])).toEqual([
     // A mesh's flat fragment is the ground's with the shimmer of a body worth walking to (shimmer-glsl.ts) and a body digitizing (digitize.ts).
-    [tekPhaseVertex(FLAT_MESH_VERTEX), digitFragment(tekPhaseFragment(flatRoadBeams(FLAT_BODY_FRAGMENT))), "#define ROAD_LIGHT_CARS 1\n#define TRANSFER_CUT\n"],
+    // It clips a cut tree too (fell-cut.ts), which the ground's does not.
+    [tekPhaseVertex(FLAT_MESH_VERTEX), digitFragment(tekPhaseFragment(flatRoadBeams(FLAT_BODY_FRAGMENT))), "#define ROAD_LIGHT_CARS 1\n#define TRANSFER_CUT\n#define FELL_CUT\n"],
     [FLAT_TERRAIN_VERTEX, flatRoadBeams(FLAT_FRAGMENT), "#define ROAD_LIGHT_CARS 1\n"],
   ]);
   const field = PROGRAMS.flat!(low, "rgba");
@@ -203,8 +205,9 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       if (!tier.lit) expect(names).toEqual(["flat", "terrain", "terrainWindow", "far", "pulled", "sky", "details", "skyline", "signal", "fire", "orb", "screens", ...(LATE.field ? ["field"] : [])]);
       // The programs that draw prints are a tier's once a print's array has been made (LATE.prints), the hot air's where its
       // finish reads it, water thrown up as meshes where the tier draws them, on lit desktop tiers, and a field's
-      // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene.
-      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null)));
+      // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene;
+      // and a cut tree's lit program once its late text has come (fell-late.ts).
+      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null) && (n !== "surfaceFell" || LATE.fell !== null)));
       const texts = new Set(names.map((n) => JSON.stringify(PROGRAMS[n]!(tier, "astc"))));
       expect(texts.size).toBe(names.length);
     }

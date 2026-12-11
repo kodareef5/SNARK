@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { PROGRAMS } from "../../client/core/render/programs.ts";
 import "../../client/core/render/splash-late.ts";
+import "../../client/core/render/fell-late.ts";
 
 // Chrome on a Mac turns our GLSL into Metal. Into any loop it cannot prove will end, it adds a write to a `volatile`
 // variable, so Metal's compiler cannot treat the loop as endless. A loop is proven only if its condition is one compare

@@ -7,6 +7,7 @@ import { MAX_VIEW } from "../../../shared/net/view.ts";
 import { INSTANCE_BYTES, MATERIAL_CUTOUT, MATERIAL_BLEND, MATERIAL_EXHAUST, MATERIAL_LENS, MATERIAL_TWO_SIDED } from "../../../shared/pack/pack.ts";
 import type { TextureFormat, TextureRole } from "../../../shared/pack/texture.ts";
 import type { AssetUpload } from "../assets/residency.ts";
+import { FELL_FLOATS } from "./fell-cut.ts";
 import type { FrameTable } from "./piece-fit.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "./pieces.ts";
 import { DEFAULT_TIER, tierOf, type Tier } from "../assets/tiers.ts";
@@ -350,15 +351,20 @@ export function stepOf(p: FramePacket, d: number): number {
  */
 export function markJoins(p: FramePacket): void {
   const same = (o: Float32Array, a: number, b: number): boolean => o[a * 3] === o[b * 3] && o[a * 3 + 1] === o[b * 3 + 1] && o[a * 3 + 2] === o[b * 3 + 2];
+  // Two rows are cut alike where all twelve numbers are: none has a cut where all are 0.
+  const cut = (o: Float32Array, a: number, b: number): boolean => {
+    for (let k = 0; k < FELL_FLOATS; k++) if (o[a * FELL_FLOATS + k] !== o[b * FELL_FLOATS + k]) return false;
+    return true;
+  };
   for (let d = 0; d < p.drawCount; d++) {
     const e = d - 1, flags = p.drawFlags[d]!;
-    const joined = d > 0 && (flags & (DRAW_TEXTURED | DRAW_RANGED)) !== 0 && flags === p.drawFlags[e] && p.drawSlot[d] === p.drawSlot[e] && p.drawMesh[d] === p.drawMesh[e] && p.drawBuffer[d] === p.drawBuffer[e] && p.drawFirst[d] === p.drawFirst[e] && p.drawInstances[d] === p.drawInstances[e] && p.drawPass[d] === p.drawPass[e] && p.drawFade[d] === p.drawFade[e] && p.drawHand[d] === p.drawHand[e] && same(p.drawOffset, d, e) && p.drawSwap[d] === p.drawSwap[e];
+    const joined = d > 0 && (flags & (DRAW_TEXTURED | DRAW_RANGED)) !== 0 && flags === p.drawFlags[e] && p.drawSlot[d] === p.drawSlot[e] && p.drawMesh[d] === p.drawMesh[e] && p.drawBuffer[d] === p.drawBuffer[e] && p.drawFirst[d] === p.drawFirst[e] && p.drawInstances[d] === p.drawInstances[e] && p.drawPass[d] === p.drawPass[e] && p.drawFade[d] === p.drawFade[e] && p.drawHand[d] === p.drawHand[e] && same(p.drawOffset, d, e) && p.drawSwap[d] === p.drawSwap[e] && cut(p.drawFell, d, e);
     p.drawJoined[d] = joined && ((flags & DRAW_TEXTURED) === 0 || (p.drawMaterial[d] === p.drawMaterial[e] && p.drawLayer[d] === p.drawLayer[e] && p.drawWear[d] === p.drawWear[e])) ? 1 : 0;
   }
   // A caster's material is read only to cut it out.
   for (let c = 0; c < p.casterCount; c++) {
     const e = c - 1, flags = p.casterFlags[c]!;
-    const joined = c > 0 && (flags & (DRAW_TEXTURED | DRAW_RANGED)) !== 0 && flags === p.casterFlags[e] && p.casterSlot[c] === p.casterSlot[e] && p.casterMesh[c] === p.casterMesh[e] && p.casterBuffer[c] === p.casterBuffer[e] && p.casterFirst[c] === p.casterFirst[e] && p.casterInstances[c] === p.casterInstances[e] && same(p.casterOffset, c, e);
+    const joined = c > 0 && (flags & (DRAW_TEXTURED | DRAW_RANGED)) !== 0 && flags === p.casterFlags[e] && p.casterSlot[c] === p.casterSlot[e] && p.casterMesh[c] === p.casterMesh[e] && p.casterBuffer[c] === p.casterBuffer[e] && p.casterFirst[c] === p.casterFirst[e] && p.casterInstances[c] === p.casterInstances[e] && same(p.casterOffset, c, e) && cut(p.casterFell, c, e);
     p.casterJoined[c] = joined && ((flags & DRAW_CUTOUT) === 0 || p.casterMaterial[c] === p.casterMaterial[e]) ? 1 : 0;
   }
 }
@@ -1023,6 +1029,8 @@ export class FramePacket {
    * it is, in metres, for where the band is. All 0 for any other draw, which adds nothing.
    */
   readonly drawGlow = new Float32Array(MAX_DRAWS * 4);
+  /** Twelve numbers a draw of a cut tree, as fell-cut.ts FELL lays them out: its plane, its column and its mode. All 0 for any other draw, which is drawn whole. */
+  readonly drawFell = new Float32Array(MAX_DRAWS * FELL_FLOATS);
   /**
    * Four numbers a draw of a body drawn into a soul ball or out of it (digitize.ts): its middle from the eye, and how far
    * it has gone, 0 to 1; and four more, the ball's place from that middle and how far the front through the body lies
@@ -1116,6 +1124,8 @@ export class FramePacket {
   readonly casterCascades = new Uint8Array(MAX_CASTERS);
   /** 1 where a caster is the one before it but for its run of indices and its cascades (markJoins), else 0. */
   readonly casterJoined = new Uint8Array(MAX_CASTERS);
+  /** As `drawFell`, for a caster of a cut tree. Every caster's is written as it is listed. */
+  readonly casterFell = new Float32Array(MAX_CASTERS * FELL_FLOATS);
   /** What the sun's maps take this frame, the ground's tiles among it, and which `triangles` leaves out: a caster's triangles once for each cascade it is drawn into, and its draws. */
   castTriangles = 0;
   castDraws = 0;
@@ -1195,6 +1205,7 @@ export class FramePacket {
     this.drawSwap.fill(0);
     this.drawEffect.fill(0);
     this.drawGlow.fill(0);
+    this.drawFell.fill(0);
     this.drawDigit.fill(0);
     this.drawDigitBall.fill(0);
     this.drawTint.fill(0);

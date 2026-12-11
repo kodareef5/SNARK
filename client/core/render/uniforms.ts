@@ -9,6 +9,7 @@ import type { ManifestMesh } from "../../../shared/pack/manifest.ts";
 import type { Pack, PackMaterial } from "../../../shared/pack/pack.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { ROAD_STEP, roadSamples } from "../../../shared/world/roadframe.ts";
+import { FELL, FELL_FLOATS } from "./fell-cut.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_HEAT_SHIFT, DRAW_PIECE, DRAW_PLAIN, DRAW_PULLED, DRAW_SIZED, DRAW_TEXTURED, SOURCE_MAP, SOURCE_WINDOW, type FramePacket } from "./packet.ts";
 import { PIECE_ROWS } from "./pieces.ts";
 import { PRINT_FLOATS } from "./print-term.ts";
@@ -171,6 +172,21 @@ function frames(of: (c: Drawn) => number): UniformRow {
   return array("uFrames", SEND_4FV, AT_DRAW, (c) => ((c.flags & DRAW_PIECE) !== 0 ? (c.p.frameTables.get(of(c))?.axes ?? null) : null), (c) => ((c.flags & DRAW_PIECE) !== 0 ? (c.p.frameTables.get(of(c))?.stamp ?? -1) : -1));
 }
 
+/**
+ * A cut tree's twelve numbers (packet.ts drawFell, casterFell) as three rows, from `of`. They are sent for a row that has
+ * a cut, and once more for the first row after it that has none.
+ */
+function fellRows(of: (c: Drawn) => Float32Array): UniformRow[] {
+  const key: Read = (c) => (of(c)[c.d * FELL_FLOATS + FELL.code] === 0 ? 0 : c.serial * 8192 + c.d + 1);
+  return ["uFellPlane", "uFellLine", "uFellMore"].map((name, k) => floats(name, SEND_4F, AT_DRAW, (c, out) => {
+    const f = of(c), e = c.d * FELL_FLOATS + k * 4;
+    out[0] = f[e]!;
+    out[1] = f[e + 1]!;
+    out[2] = f[e + 2]!;
+    out[3] = f[e + 3]!;
+  }, key));
+}
+
 /** What a draw of a mesh gives its program, flat or with a material: its columns of the packet. */
 export const MESH_ROWS: readonly UniformRow[] = [
   // A level's skin entries are read only by a draw with a material.
@@ -214,6 +230,7 @@ export const MESH_ROWS: readonly UniformRow[] = [
   pieceRows((c) => c.p.drawBuffer[c.d]!),
   piece,
   frames((c) => c.p.drawBuffer[c.d]!),
+  ...fellRows((c) => c.p.drawFell),
 ];
 
 const cutoff = one("uCutoff", AT_DRAW, (c) => ((c.flags & DRAW_CUTOUT) !== 0 ? c.material!.cutoff : 0));
@@ -279,7 +296,7 @@ export const FLAT_ROWS: readonly UniformRow[] = [
 ];
 
 /** What a caster gives the depth programs: how its vertices are placed, and cut out, what cuts it. */
-export const CASTER_ROWS: readonly UniformRow[] = [one("uSkin", AT_DRAW, (c) => skinMode(c.flags, c.skinned)), pieceRows((c) => c.p.casterBuffer[c.d]!), piece, frames((c) => c.p.casterBuffer[c.d]!)];
+export const CASTER_ROWS: readonly UniformRow[] = [one("uSkin", AT_DRAW, (c) => skinMode(c.flags, c.skinned)), pieceRows((c) => c.p.casterBuffer[c.d]!), piece, frames((c) => c.p.casterBuffer[c.d]!), ...fellRows((c) => c.p.casterFell)];
 export const CUTOUT_CASTER_ROWS: readonly UniformRow[] = [...CASTER_ROWS, cutoff, uv];
 
 /** What a draw of small details gives theirs: whether it is see-through, and the cells its atlas has a side. */
