@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "7dd6b462b9c2afaf",
+    "id": "77c1caee4f0c2c38",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -57,7 +57,7 @@
       {"name": "core-creatures-trike", "file": "core-creatures-trike.44bc81bc2a3c.tar.zst", "bytes": 47452361, "sha256": "44bc81bc2a3c758a04431496701df012e67d4cffa5233d92f56192e5c9a2965e"},
       {"name": "core-creatures-trilobite", "file": "core-creatures-trilobite.d10377bf45de.tar.zst", "bytes": 3370008, "sha256": "d10377bf45de81b6e98c855cb0c7f4585de9f38779d9d227475e0858b85c4ca8"},
       {"name": "core-creatures-troodon", "file": "core-creatures-troodon.c8ab45c4983e.tar.zst", "bytes": 2124872, "sha256": "c8ab45c4983e48d0f806086465fca140b27e961a5915bf17665daf6d29ecae14"},
-      {"name": "core-details", "file": "core-details.1ccd81b72415.tar.zst", "bytes": 191343, "sha256": "1ccd81b72415a6a9bb8f8e305d35d574f6f61cd402edc5827d785a4bd4f37c43"},
+      {"name": "core-details", "file": "core-details.9c5f41e5ef24.tar.zst", "bytes": 191412, "sha256": "9c5f41e5ef24e786b8ed9586fd275b91bb976642e5e1cd2d568d152d41b5df98"},
       {"name": "core-details-pictures", "file": "core-details-pictures.3bb0eca47ca7.tar.zst", "bytes": 11954206, "sha256": "3bb0eca47ca771e6edaa5eb61015b19ea6ad2c8c77788b446f5757f15e6128aa"},
       {"name": "core-events-ufo", "file": "core-events-ufo.3fbc62b70442.tar.zst", "bytes": 3104684, "sha256": "3fbc62b7044237976c72b3721a61f0acdfd91e764d79d8e72d1b40f6eafe5d0c"},
       {"name": "core-facades-elements", "file": "core-facades-elements.30d14a75d440.tar.zst", "bytes": 62650318, "sha256": "30d14a75d4407066f86c307495a8319f94b6d8955945e7c1995cef4ce28b7bc0"},
