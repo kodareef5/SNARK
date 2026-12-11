@@ -117,9 +117,10 @@ all.
 | --- | --- | --- |
 | 40-player fight; quiet base; upstream | 19.3; 13.0; 0.53 KB/s | 34; 16; 2 |
 | Added by working nodes and items | 0.26 KB/s | 0.3 |
-| Used-up nodes told within 6 chunks, everyone working; per node used up | 104.9 B/s; 583 B | |
+| Used-up nodes told within 6 chunks, everyone working; per node used up (2026-12-11: only changed slots are sent; 124.6 B/s and 649 B the same day before) | 34.3 B/s; 179 B | |
+| A tree cut by a blade, told: to everyone told; to each client | 256 B; 14.0 B | ; 16 |
 | A hundred dodos dying in view: added to that second | 7,407 B | |
-| Used-up nodes told on joining at the fight; at most | 330 B; 27.9 KB | |
+| Used-up nodes told on joining at the fight; at most, every tree round it cut by a blade (2026-12-11; 1,807 B and 27.9 KB before a cut was state) | 1,872 B; 74.0 KB | |
 | Brawl: 100 survivors and 400 creatures in an 18 m square | 32.0 KB/s | 36 |
 | Crowd: every survivor and 2,000 creatures | 31.9 KB/s | 36 |
 | Crowd: bodies shown to a client that asked for 2,048; that never asked | 871 of 1,024; 468 of 512 | |
