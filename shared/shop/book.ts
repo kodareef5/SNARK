@@ -86,12 +86,20 @@ export interface ShopBook {
   sell: SellOffer[];
 }
 
-/** A price after the best discount of the survivor's groups. */
-export function priceFor(price: number, groups: readonly string[], discounts: Readonly<Record<string, number>>): number {
+/** The best share off a price that a survivor's groups give, 0 to 1. */
+export function discountFor(groups: readonly string[], discounts: Readonly<Record<string, number>>): number {
   let off = 0;
   const lower = new Map(Object.entries(discounts).map(([g, d]) => [g.toLowerCase(), d]));
   for (const g of groups) off = Math.max(off, lower.get(g.toLowerCase()) ?? 0);
-  return Math.max(0, Math.round(price * (1 - Math.min(1, Math.max(0, off)))));
+  return Math.min(1, Math.max(0, off));
+}
+
+/** A price after a share is taken off. */
+export const priceAt = (price: number, off: number): number => Math.max(0, Math.round(price * (1 - off)));
+
+/** A price after the best discount of the survivor's groups. */
+export function priceFor(price: number, groups: readonly string[], discounts: Readonly<Record<string, number>>): number {
+  return priceAt(price, discountFor(groups, discounts));
 }
 
 /** Why a survivor may not take a thing on its terms, or "". */

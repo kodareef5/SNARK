@@ -101,6 +101,8 @@ const player: ConsoleCommand[] = [
       if (!(n > 0)) return "Give a whole number of points above 0.";
       const to = who(ctx.host, args.slice(0, -1).join(" "));
       if (typeof to === "string") return to;
+      const held = ctx.client ? ctx.host.shop.held(ctx.client) : "";
+      if (held) return held;
       return points.trade(id, to.id, n).replace("You gave ", `You gave ${to.name} `);
     },
   },
@@ -117,6 +119,8 @@ const player: ConsoleCommand[] = [
       if (!id) return "this needs a survivor";
       const n = args[0]?.toLowerCase() === "all" ? points.account(id).wallet : pointsOf(args[0]);
       if (!(n > 0)) return "Usage: deposit <amount|all>";
+      const held = ctx.client ? ctx.host.shop.held(ctx.client) : "";
+      if (held) return held;
       return points.bank(id, n);
     },
   },

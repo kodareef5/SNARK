@@ -8,6 +8,7 @@ import { ROW_KIT, ROW_OFFER, ROW_SELL, SHOP_BANK, SHOP_BUY, SHOP_BUY_KIT, SHOP_H
 import { pointsText } from "../../../shared/shop/rules.ts";
 import { ownKinds } from "../readers.ts";
 import type { ClientSession } from "../session.ts";
+import { badge } from "./field-tray.ts";
 import { K_INPUT, fitText, textWidth, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { RAIL_BAND } from "./rail-band.ts";
@@ -73,6 +74,11 @@ ownKinds.add({
 });
 
 const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** Whether two lines say the same thing: "50 metal ingots" and "50 metal ingot" do. */
+const sameWords = (a: string, b: string): boolean => {
+  const plain = (s: string): string => s.toLowerCase().replace(/s\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  return plain(a) === plain(b);
+};
 
 export class ShopScreen extends ShopBase {
   override build(f: UiFrame, c: ScreenCtx): void {
@@ -152,8 +158,10 @@ export class ShopScreen extends ShopBase {
     const tabs = head?.bankOn ? 4 : 3;
     const tabW = narrow ? (inner - (tabs - 1) * gap) / tabs : Math.min(96 * u, (inner * 0.5 - (tabs - 1) * gap) / tabs);
     for (let t = 0; t < tabs; t++) {
-      const b = panelButton(f, KEY_SHOP_TAB + t, left + t * (tabW + gap), tabsY, tabW, 44 * u, TAB_NAMES[t]!, true, t === this.tab);
+      const tx = left + t * (tabW + gap);
+      const b = panelButton(f, KEY_SHOP_TAB + t, tx, tabsY, tabW, 44 * u, TAB_NAMES[t]!, true, t === this.tab);
       b.label = touch ? TAB_NAMES[t]! : `${TAB_NAMES[t]}: or press ${t + 1}`;
+      if (c.inputDevice === 0) badge(f, KEY_SHOP_TAB + t, tx + tabW - 3 * u, tabsY + 3 * u, String(t + 1));
     }
     if (this.tab !== SHOP_BANK_TAB) {
       const sx = narrow ? left : left + tabs * (tabW + gap) + gap, sy = narrow ? tabsY + 50 * u : tabsY;
@@ -254,11 +262,14 @@ export class ShopScreen extends ShopBase {
     panelWords(f, KEY_SHOP_SHOW + 1, tx, y, words, fitText(upper(r.label), words, S_LABEL));
     panelWords(f, KEY_SHOP_SHOW + 2, tx, y + 22 * u, words, fitText([this.priceWords(r, head), r.note].filter(Boolean).join(" · "), words, S_LABEL), "muted");
     if (!short) {
-      const line = r.lock || r.contents;
-      const n = panelWords(f, r.lock ? KEY_SHOP_SHOW + 5 : KEY_SHOP_SHOW + 3, tx, y + 44 * u, words, fitText(line, words, S_LABEL), "muted");
-      if (r.lock) n.panelClass = "station-short panel-label";
-      n.label = line;
-      if (r.about) panelWords(f, KEY_SHOP_SHOW + 4, tx, y + 66 * u, words, fitText(r.about, words, S_LABEL), "muted").label = r.about;
+      // Why not, or what it gives where its name does not say so already; then the catalogue's words.
+      const gives = sameWords(r.contents, r.label) ? "" : r.contents;
+      [r.lock || gives, r.about].filter(Boolean).forEach((line, i) => {
+        const locked = i === 0 && r.lock !== "";
+        const n = panelWords(f, locked ? KEY_SHOP_SHOW + 5 : KEY_SHOP_SHOW + 3 + i, tx, y + (44 + 22 * i) * u, words, fitText(line, words, S_LABEL), "muted");
+        if (locked) n.panelClass = "station-short panel-label";
+        n.label = line;
+      });
     }
     // The buttons: beside the words on a wide screen, under them on a narrow one.
     const bx = narrow ? left : left + inner - bw, by = narrow ? y + (short ? 56 : 96) * u : y;
@@ -268,7 +279,8 @@ export class ShopScreen extends ShopBase {
     if (many) {
       const sw = 36 * u;
       panelButton(f, KEY_SHOP_LESS, bx, by, sw, 44 * u, "−", this.amount > 1).label = touch ? "One fewer" : "One fewer: or press -";
-      panelWords(f, KEY_SHOP_SHOW + 7, bx + sw, by + 11 * u, 40 * u, `×${this.amount}`).label = `${this.amount} at once`;
+      const times = `×${this.amount}`;
+      panelWords(f, KEY_SHOP_SHOW + 7, bx + sw + Math.max(0, (40 * u - textWidth(times, S_LABEL)) / 2), by + 11 * u, 40 * u, times).label = `${this.amount} at once`;
       panelButton(f, KEY_SHOP_MORE, bx + sw + 40 * u, by, sw, 44 * u, "+", this.amount < r.most).label = touch ? "One more" : "One more: or press =";
       ax = bx + 2 * sw + 46 * u;
       aw = bw - (ax - bx);
@@ -345,7 +357,9 @@ export class ShopScreen extends ShopBase {
     this.open = false;
   }
 
-  reset(_why: string, _c: ScreenCtx): void {
+  reset(_why: string, c: ScreenCtx): void {
+    // A session that lives on, as after a death, is told to stop the feed.
+    if (this.watchedBy && this.watchedBy === c.session) this.send(c.session, { op: SHOP_UNWATCH });
     this.watchedBy = null;
     this.open = false;
   }
@@ -394,8 +408,17 @@ export class ShopScreen extends ShopBase {
       return true;
     }
     if (!enter && code !== "KeyE") return false;
-    if (down && !repeat) this.act(session, this.chosen);
+    // E needs the mouse or the focus on a card or on the button; else it is the body's, to act with the screen open.
+    const what = enter ? this.chosen : this.focused(c.focus);
+    if (what === "") return false;
+    if (down && !repeat) this.act(session, what);
     return true;
+  }
+
+  /** The row whose card has the focus, the chosen one where its button has, else "". */
+  private focused(key: number): string {
+    if (key === KEY_SHOP_ACT) return this.chosen;
+    return this.shown.find((s) => key >= s.key && key < s.key + 4)?.id ?? "";
   }
 
   override pointer(kind: number, key: number, _x: number, _y: number, button: number, c: ScreenCtx): boolean {
@@ -458,6 +481,8 @@ export class ShopScreen extends ShopBase {
 
   private choose(tab: number): void {
     if (tab === this.tab) return;
+    // The last answer was to a press on the tab left behind.
+    if (this.watchedBy) shopFeedOf(this.watchedBy as ClientSession).said = "";
     this.tab = tab;
     this.chosen = "";
     this.amount = 1;

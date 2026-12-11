@@ -17,6 +17,8 @@ interface Watch {
   head: string;
   rows: string;
   serial: number;
+  /** The tick it last asked to watch. */
+  asked: number;
 }
 
 export class ShopFeed {
@@ -25,6 +27,7 @@ export class ShopFeed {
   private readonly points: Points;
   private readonly game: GameServer;
   private readonly records: Records;
+  private failing = false;
 
   constructor(shop: Shop, points: Points, game: GameServer, records: Records) {
     [this.shop, this.points, this.game, this.records] = [shop, points, game, records];
@@ -41,16 +44,32 @@ export class ShopFeed {
     if (tick % TICK_RATE !== 0 || this.watching.size === 0) return;
     for (const c of [...this.watching.keys()]) {
       if (!c.active || c.closed) this.watching.delete(c);
-      else this.send(c);
+      else this.sendSafely(c);
+    }
+  }
+
+  /** Sends, unless shop.sqlite cannot be read just now: the next second tries again. */
+  private sendSafely(c: Client): void {
+    try {
+      this.send(c);
+      this.failing = false;
+    } catch (err) {
+      // Said once, not each second, until it reads again.
+      if (!this.failing) this.shop.say(`the shop's screen could not be fed: ${err instanceof Error ? err.message : String(err)}`);
+      this.failing = true;
     }
   }
 
   private command(c: Client, r: BitReader, seq: number): number {
     const ask = readAsk(r);
     if (!ask) return RESULT_INVALID;
+    const tick = this.game.world.tick;
     if (ask.op === SHOP_WATCH) {
-      this.watching.set(c, { head: "", rows: "", serial: (this.watching.get(c)?.serial ?? 0) + 1 });
-      this.send(c);
+      const old = this.watching.get(c);
+      // Everything is sent again for a second ask only after a second, so asking over and over buys nothing.
+      if (old && tick - old.asked < TICK_RATE) return RESULT_OK;
+      this.watching.set(c, { head: "", rows: "", serial: (old?.serial ?? 0) + 1, asked: tick });
+      this.sendSafely(c);
       return RESULT_OK;
     }
     if (ask.op === SHOP_UNWATCH) {
@@ -58,16 +77,22 @@ export class ShopFeed {
       return RESULT_OK;
     }
     let a: Answer;
-    if (ask.op === SHOP_BUY) a = this.shop.buy(c, ask.id, ask.n);
-    else if (ask.op === SHOP_KIT) a = this.shop.kit(c, ask.id);
-    else if (ask.op === SHOP_BUY_KIT) a = this.shop.buyKit(c, ask.id, ask.n);
-    else if (ask.op === SHOP_SELL) a = this.shop.sell(c, ask.id, ask.n);
-    else if (ask.op === SHOP_BANK) a = this.bank(c, ask.n);
-    else return RESULT_INVALID;
+    try {
+      if (ask.op === SHOP_BUY) a = this.shop.buy(c, ask.id, ask.n);
+      else if (ask.op === SHOP_KIT) a = this.shop.kit(c, ask.id);
+      else if (ask.op === SHOP_BUY_KIT) a = this.shop.buyKit(c, ask.id, ask.n);
+      else if (ask.op === SHOP_SELL) a = this.shop.sell(c, ask.id, ask.n);
+      else if (ask.op === SHOP_BANK) a = this.bank(c, ask.n);
+      else return RESULT_INVALID;
+    } catch (err) {
+      // A file another map holds locked is no fault of the player's.
+      this.shop.say(`the shop could not carry out a press: ${err instanceof Error ? err.message : String(err)}`);
+      a = { ok: false, text: "The shop is busy. Try again in a moment." };
+    }
     const w = this.game.beginOwn(OWN_SHOP);
     writeSaid(w, seq, a.ok, a.text);
     this.game.endOwn(c);
-    if (this.watching.has(c)) this.send(c);
+    if (this.watching.has(c)) this.sendSafely(c);
     return a.ok ? RESULT_OK : RESULT_DENIED;
   }
 
@@ -76,6 +101,8 @@ export class ShopFeed {
     const rec = this.records.byPid.get(c.pid);
     const id = rec ? idText(rec) : "";
     if (!this.points.enabled() || id === "" || n === 0) return { ok: false, text: "The bank is shut." };
+    const held = n > 0 ? this.shop.held(c) : "";
+    if (held) return { ok: false, text: held };
     const was = this.points.account(id);
     const text = this.points.bank(id, n);
     return { ok: this.points.account(id).wallet !== was.wallet, text };

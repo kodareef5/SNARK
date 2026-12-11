@@ -67,8 +67,12 @@ test("a kit for the spawn is not taken long after", () => {
   expect(h.say(ada, "kit starter")).toEqual(["You cannot take the Starter kit. It is taken within 10 minutes of being made or rising."]);
 });
 
-test("a survivor sells what the shop buys, by the lot", () => {
+test("a survivor sells what the shop buys, by the lot, and keeps its goods where the wallet is full", () => {
   const { h, ada } = camp({ rules: OPEN, items: { wood: 250 } });
+  h.say(ada, "SetPoints ada 1000000000");
+  expect(h.say(ada, "sell wood")).toEqual(["Your wallet is full."]);
+  expect(count(h, ada, "wood")).toBe(250);
+  h.say(ada, "SetPoints ada 0");
   expect(h.say(ada, "sell wood 5")).toEqual(["You sold 200 wood for 20 Points. You have 20 Points."]);
   expect(count(h, ada, "wood")).toBe(50);
   expect(h.say(ada, "sell wood")).toEqual(["You need 100 wood to sell one lot; you carry 50."]);
@@ -78,6 +82,7 @@ test("a survivor sells what the shop buys, by the lot", () => {
 test("an engram bought is learned at no cost, and is not sold twice", () => {
   const { h, ada, me } = camp({ rules: OPEN, level: 20 });
   h.say(ada, "AddPoints ada 2000");
+  expect(h.say(ada, "buy soul-ball 2")).toEqual(["You cannot buy Soul ball engram. An engram is bought once."]);
   expect(h.say(ada, "buy soul-ball")[0]).toStartWith("You bought Soul ball engram for 800 Points.");
   expect(me.engrams).toContain(id("engram-soul_ball"));
   expect(h.say(ada, "buy soul-ball")).toEqual(["You cannot buy Soul ball engram. You know it already."]);
@@ -95,22 +100,29 @@ test("a rank bought is a timed open group, and opens its kit", () => {
   expect(h.say(ada, "buy vip-week")[0]).toEndWith("Vip holds cheats.");
 });
 
-test("a saved catalogue's commands run for the buyer, with a group's discount", () => {
-  const { h, ada, me } = camp({ rules: OPEN });
+test("a saved catalogue's commands run for the buyer, with a group's discount, and what fails is paid back", () => {
+  const { h, ada, me } = camp({ rules: { ...OPEN, ShopBank: true } });
   const book = builtinShop();
   book.discounts = { Default: 0.25 };
   book.offers.push({ id: "lesson", label: "A lesson", about: "", category: "Experience", kind: "command", price: 100, groups: [], minLevel: 0, maxLevel: 0, dayLimit: 0, commands: ["addxp 50"] });
+  book.offers.push({ ...book.offers.at(-1)!, id: "dud", label: "A dud", price: 60, commands: ["nosuchcommand"] });
   expect(h.host.shop.saveBook(book, 0)).toBe("");
   expect(h.host.shop.saveBook(book, 0)).toBe("another admin saved the catalogue meanwhile");
   h.say(ada, "AddPoints ada 100");
   const xp = me.xp;
-  expect(h.say(ada, "buy lesson")).toEqual(["You bought A lesson for 75 Points. You have 25 Points."]);
+  expect(h.say(ada, "buy lesson")).toEqual(["You bought A lesson for 75 Points. You have 25 Points, and 0 in the bank."]);
   expect(me.xp).toBe(xp + 50);
+  // The dud costs 45: 25 of the wallet and 20 of the bank, and each gets its own back.
+  h.say(ada, "AddPoints ada 100");
+  h.say(ada, "deposit 100");
+  expect(h.say(ada, "buy dud")).toEqual(["A dud could not be given, so you were paid back."]);
+  expect(h.say(ada, "points")[0]).toStartWith("You have 25 Points, and 100 in the bank.");
 });
 
 test("hours played earn a rank, and a fight holds the shop shut a while", () => {
-  const rules = { ...OPEN, ShopPlayRanks: "0=Regular", ShopCombatSeconds: 30 };
+  const rules = { ...OPEN, ShopPlayRanks: "0=Regular", ShopCombatSeconds: 30, ShopBank: true };
   const { h, ada, me, at } = camp({ rules });
+  h.say(ada, "AddPoints ada 500");
   h.host.exec("Permissions.AddGroup Regular");
   h.run(61_000);
   expect(h.host.exec(`Permissions.PlayerGroups ${record(h, ada).name}`)).toContain("Regular");
@@ -122,6 +134,14 @@ test("hours played earn a rank, and a fight holds the shop shut a while", () => 
   press(h, bob, BTN_PRIMARY);
   expect(h.host.fought.ago(me.pid)).toBeLessThan(30 * 30);
   expect(h.say(ada, "buy wood")).toEqual(["Not within 30 seconds of a fight."]);
+  // Points do not leave a death's reach either, and the screen still lists the catalogue, each row locked.
+  expect(h.say(ada, "deposit 100")).toEqual(["Not within 30 seconds of a fight."]);
+  expect(h.say(ada, "trade bob 100")).toEqual(["Not within 30 seconds of a fight."]);
+  send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }));
+  h.run(100);
+  const feed = shopFeedOf(ada);
+  expect([feed.head?.open, feed.head?.wallet]).toEqual([true, 500]);
+  expect(feed.rows.find((r) => r.section === ROW_OFFER && r.id === "wood")).toMatchObject({ most: 0, lock: "Not within 30 seconds of a fight." });
 });
 
 test("the screen is sent to who watches it, and a buy from it is answered", () => {
@@ -132,6 +152,11 @@ test("the screen is sent to who watches it, and a buy from it is answered", () =
   const feed = shopFeedOf(ada);
   expect(feed.head?.wallet).toBe(500);
   expect(feed.rows.find((r) => r.section === ROW_OFFER && r.id === "polymer")?.lock).toBe("It needs level 20.");
+  // A second ask within the second is not sent everything again.
+  const first = feed.rows;
+  send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }));
+  h.run(100);
+  expect(feed.rows).toBe(first);
   expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_BUY, id: "wood", n: 2 }))).toBe(RESULT_OK);
   h.run(100);
   expect([feed.said, feed.head?.wallet]).toEqual(["You bought 2 x 100 wood for 100 Points. You have 400 Points.", 400]);

@@ -403,7 +403,7 @@ new Sheet(SERVER_ROWS, "snark", "Shop")
   .i("ShopDeathLossFloor", 0, "Points a death never takes.", live({ live: true, public: true, min: 0, max: 1000000000, note: "Ours." }))
   .i("ShopDeathLossLevel", 0, "A survivor below this level loses nothing by dying.", live({ live: true, public: true, min: 0, max: 1000, note: "Ours." }))
   .f("ShopDeathLossWaitMinutes", 10, "Minutes after a death took points before another can, so a survivor killed again and again is not emptied.", live({ live: true, public: true, min: 0, max: 10080, note: "Ours." }))
-  .f("ShopCombatSeconds", 30, "Seconds after a fight with another tribe in which a survivor may not buy, sell or take a kit. 0 lets it at any time.", live({ live: true, public: true, min: 0, max: 3600, note: "Ours. ArkShop refuses only the unconscious, the carried and the handcuffed." }))
+  .f("ShopCombatSeconds", 30, "Seconds after a fight with another tribe in which a survivor may not buy, sell, take a kit, deposit or trade points. 0 lets it at any time.", live({ live: true, public: true, min: 0, max: 3600, note: "Ours. ArkShop refuses only the unconscious, the carried and the handcuffed." }))
   .t("ShopPlayRanks", "", "Ranks earned by hours played, as Hours=Group separated by commas: 10=Regular, 100=Veteran. A survivor who has played that many hours, not idle, on any map joins the group for good. Only an open group that holds no cheat is given.", live({ live: true, note: "Ours. Private servers give such ranks by hand or by other plugins." }));
 
 new Sheet(SERVER_ROWS, "snark", "Vehicles")

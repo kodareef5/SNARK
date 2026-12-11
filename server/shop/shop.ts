@@ -8,7 +8,7 @@ import type { Applied } from "../loadout/apply.ts";
 import { isTame, type Entry, type Loadout } from "../../shared/loadout/book.ts";
 import { RANK_OPEN } from "../../shared/ranks.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
-import { barred, dayOf, priceFor, shopErrors, SHOP_MOST, type Kit, type Offer, type ShopBook } from "../../shared/shop/book.ts";
+import { barred, dayOf, discountFor, priceAt, priceFor, shopErrors, SHOP_MOST, type Kit, type Offer, type ShopBook } from "../../shared/shop/book.ts";
 import { ROW_KIT, ROW_OFFER, ROW_SELL, type ShopRow } from "../../shared/net/shop.ts";
 import { parseAmounts, pointsText } from "../../shared/shop/rules.ts";
 import type { Fought } from "../fought.ts";
@@ -78,6 +78,8 @@ export class Shop {
   private readonly ctx: ShopContext;
   private cached: ShopBook | null = null;
   private cachedAt = -1;
+  /** The tick the file was last asked for the catalogue's revision. */
+  private askedAt = -1;
   /** The tick each survivor was last made or rose, by pid. */
   private readonly rose = new Map<number, number>();
   /** Ranks by play that cannot be given, said once each. */
@@ -89,7 +91,10 @@ export class Shop {
 
   /** The catalogue in force: the one saved, or the built-in one. A saved one that no longer checks out is left for the built-in. */
   book(): ShopBook {
+    const tick = this.ctx.world.tick;
+    if (this.cached && tick === this.askedAt) return this.cached;
     const revision = this.ctx.store.bookRevision();
+    this.askedAt = tick;
     if (this.cached && revision === this.cachedAt) return this.cached;
     let book = builtinShop();
     const saved = revision > 0 ? this.ctx.store.bookText() : null;
@@ -114,7 +119,13 @@ export class Shop {
     if (errors.length > 0) return errors.map((e) => `${e.path}: ${e.message}`).join("; ");
     const body = JSON.stringify({ ...book, revision: expected + 1 });
     if (body.length > SHOP_MOST.bytes) return `the catalogue is over ${SHOP_MOST.bytes / 1024} KB`;
+    this.askedAt = -1;
     return this.ctx.store.saveBook(body, expected, expected + 1) ? "" : "another admin saved the catalogue meanwhile";
+  }
+
+  /** A line for the server's log. */
+  say(line: string): void {
+    this.ctx.say(line);
   }
 
   /** A survivor was made or rose: a kit for the spawn may be taken for SPAWN_MINUTES. */
@@ -136,20 +147,22 @@ export class Shop {
     if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return no(`Buy from 1 to ${SHOP_MOST.amount} at once.`);
     const why = barred(o, b.groups, b.level) || this.cannot(b, o, n);
     if (why) return no(`You cannot buy ${o.label}. ${why}`);
-    const day = dayOf(Date.now());
+    const day = dayOf(this.ctx.store.now());
     if (o.dayLimit > 0 && this.ctx.store.boughtOn(b.id, o.id, day) + n > o.dayLimit) return no(`You may buy ${o.label} ${o.dayLimit} ${o.dayLimit === 1 ? "time" : "times"} a day.`);
     const price = this.priceOf(c, o.price) * n;
     const store = this.ctx.store;
     const paid = store.transaction(() => {
+      const was = store.account(b.id);
       const a = this.ctx.points.spend(b.id, price, `bought ${o.id}${n > 1 ? ` x${n}` : ""}`);
       if (a && o.dayLimit > 0) store.addBought(b.id, o.id, day, n);
       if (a && o.kind === "kit") store.addKitUses(b.id, o.kit!, n);
-      return a;
+      return a ? { wallet: was.wallet - a.wallet, bank: was.bank - a.bank } : null;
     });
     if (!paid) return no(`${o.label} costs ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`);
     const given = o.kind === "kit" ? "" : this.hand(b, o, n);
     if (given === null) {
-      this.ctx.points.give(b.id, price, `refund ${o.id}`, "");
+      // Back to the wallet and the bank as each paid.
+      this.ctx.points.back(b.id, paid.wallet, paid.bank, `refund ${o.id}`);
       if (o.dayLimit > 0) store.addBought(b.id, o.id, day, -n);
       return no(`${o.label} could not be given, so you were paid back.`);
     }
@@ -165,11 +178,12 @@ export class Shop {
     if (!k) return no(`There is no kit called "${kitId}". Type kit to see yours.`);
     const why = barred(k, b.groups, b.level) || this.spawnOnly(b, k) || this.roomFor(b, k.entries, 1);
     if (why) return no(`You cannot take the ${k.label} kit. ${why}`);
+    const last = this.ctx.store.kitUse(b.id, k.id).last;
     const refused = this.ctx.store.takeKit(b.id, k.id, k.uses, k.cooldownMinutes * 60_000);
     if (refused) return no(`You cannot take the ${k.label} kit. ${refused}`);
     const given = this.handEntries(b, k.entries, k.commands, 1);
     if (given === null) {
-      this.ctx.store.untakeKit(b.id, k.id);
+      this.ctx.store.untakeKit(b.id, k.id, last);
       return no(`The ${k.label} kit could not be given, so its use is kept.`);
     }
     return yes(`You took the ${k.label} kit. ${this.usesLeft(b.id, k)} left.${given ? ` ${given}` : ""}`);
@@ -207,9 +221,13 @@ export class Shop {
     const have = this.ctx.items.inv(b.rec).total(item);
     const lots = Math.min(n, Math.floor(have / s.count));
     if (lots < 1) return no(`You need ${s.count} ${this.label(s.item)} to sell one lot; you carry ${have}.`);
-    if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) return no("Those could not be taken from you.");
-    const got = this.ctx.points.give(b.id, s.price * lots, `sold ${s.id}${lots > 1 ? ` x${lots}` : ""}`, "");
+    const reason = `sold ${s.id}${lots > 1 ? ` x${lots}` : ""}`;
+    const got = this.ctx.points.give(b.id, s.price * lots, reason, "");
     if (!got) return no("Your wallet is full.");
+    if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) {
+      this.ctx.points.give(b.id, -s.price * lots, `undone: ${reason}`, "");
+      return no("Those could not be taken from you.");
+    }
     return yes(`You sold ${s.count * lots} ${this.label(s.item)} for ${this.ctx.points.amount(s.price * lots)}. ${this.ctx.points.words(got)}`);
   }
 
@@ -260,22 +278,25 @@ export class Shop {
 
   /**
    * Every row of the catalogue as this survivor sees it: its price after discount, how many it may have at once, and why
-   * not. Null where the survivor may not deal with the shop, with the reason.
+   * not. No rows where there is no shop or no living survivor, with the reason. A fight or a knock-out locks each row
+   * and leaves the catalogue to be read.
    */
   view(c: Client): { rows: ShopRow[]; why: string } {
-    const b = this.buyer(c);
+    const b = this.buyer(c, false);
     if (typeof b === "string") return { rows: [], why: b };
     const book = this.book(), store = this.ctx.store, reg = this.ctx.world.reg;
     const rows: ShopRow[] = [];
-    const day = dayOf(Date.now());
+    const held = this.held(c);
+    const off = discountFor(b.groups, book.discounts);
+    const day = dayOf(store.now());
     for (const o of book.offers) {
       const bought = o.dayLimit > 0 ? store.boughtOn(b.id, o.id, day) : 0;
       const left = o.dayLimit > 0 ? Math.max(0, o.dayLimit - bought) : SHOP_MOST.amount;
-      const lock = barred(o, b.groups, b.level) || this.cannot(b, o, 1) || (left === 0 ? `You bought ${o.dayLimit} today.` : "");
-      const once = o.kind === "group" && o.hours === 0;
+      const lock = held || barred(o, b.groups, b.level) || this.cannot(b, o, 1) || (left === 0 ? `You bought ${o.dayLimit} today.` : "");
+      const once = o.kind === "engram" || (o.kind === "group" && o.hours === 0);
       rows.push({
         section: ROW_OFFER, id: o.id, label: o.label, category: o.category || "Other", about: o.about, picture: this.pictureOf(o),
-        contents: this.contentsOf(o), price: this.priceOf(c, o.price), most: lock ? 0 : once ? 1 : left,
+        contents: this.contentsOf(o), price: priceAt(o.price, off), most: lock ? 0 : once ? 1 : left,
         lock, note: o.dayLimit > 0 ? `${left} of ${o.dayLimit} left today` : "",
       });
     }
@@ -284,22 +305,22 @@ export class Shop {
       const u = uses.get(k.id) ?? { bought: 0, used: 0, last: 0 };
       const left = Math.max(0, k.uses + u.bought - u.used);
       const wait = k.cooldownMinutes > 0 && u.last > 0 ? Math.ceil((k.cooldownMinutes * 60_000 - (now - u.last)) / 60_000) : 0;
-      const lock = barred(k, b.groups, b.level) || this.spawnOnly(b, k) || (left === 0 ? "No uses left." : "") || (wait > 0 ? `Again in ${minutesText(wait)}.` : "") || this.roomFor(b, k.entries, 1);
+      const lock = held || barred(k, b.groups, b.level) || this.spawnOnly(b, k) || (left === 0 ? "No uses left." : "") || (wait > 0 ? `Again in ${minutesText(wait)}.` : "") || this.roomFor(b, k.entries, 1);
       const every = k.cooldownMinutes > 0 ? ` · once every ${minutesText(k.cooldownMinutes)}` : "";
       rows.push({
         section: ROW_KIT, id: k.id, label: k.label, category: "Kits", about: k.about, picture: this.pictureOf(k), contents: this.entriesText(k.entries),
-        price: k.price > 0 ? this.priceOf(c, k.price) : 0, most: lock ? 0 : 1, lock, note: `${left} ${left === 1 ? "use" : "uses"} left${every}`,
+        price: k.price > 0 ? priceAt(k.price, off) : 0, most: lock ? 0 : 1, lock, note: `${left} ${left === 1 ? "use" : "uses"} left${every}`,
       });
     }
     const inv = this.ctx.items.inv(b.rec);
     for (const s of book.sell) {
       const item = reg.index.get(s.item);
       const have = item === undefined ? 0 : inv.total(item);
-      const lots = Math.min(SHOP_MOST.amount, Math.floor(have / s.count));
+      const lots = held ? 0 : Math.min(SHOP_MOST.amount, Math.floor(have / s.count));
       const label = `${s.count} ${this.label(s.item)}`;
       rows.push({
         section: ROW_SELL, id: s.id, label, category: "Sell", about: "", picture: s.item, contents: label, price: s.price, most: lots,
-        lock: lots < 1 ? `You carry ${have} of ${s.count}.` : "", note: `You carry ${have}`,
+        lock: held || (lots < 1 ? `You carry ${have} of ${s.count}.` : ""), note: `You carry ${have}`,
       });
     }
     return { rows, why: "" };
@@ -308,6 +329,15 @@ export class Shop {
   /** Each minute, survivors who reached the hours of a rank by play join its group. */
   step(tick: number): void {
     if (tick % MINUTE !== 30 * TICK_RATE || !this.ctx.points.enabled()) return;
+    try {
+      this.rank();
+    } catch (err) {
+      // shop.sqlite or permissions.sqlite held by another map: the ranks are looked at again next minute.
+      this.ctx.say(`the shop could not look at ranks by play: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private rank(): void {
     const ranks = this.ranks();
     if (ranks.length === 0) return;
     for (const c of this.ctx.game.clients) {
@@ -344,14 +374,26 @@ export class Shop {
     return "";
   }
 
-  private buyer(c: Client): Buyer | string {
+  /**
+   * Why a session's survivor may not move its points out of a death's reach just now, or "": unconscious, or a fight was
+   * moments ago. Buying, selling, kits, a trade and a deposit all wait for it.
+   */
+  held(c: Client): string {
+    const rec = this.ctx.records.byPid.get(c.pid);
+    if (!rec) return "";
+    if (rec.out) return "Not while you are unconscious.";
+    const wait = this.ctx.rules.num("ShopCombatSeconds") * TICK_RATE;
+    return wait > 0 && this.ctx.fought.ago(rec.pid) < wait ? `Not within ${this.ctx.rules.num("ShopCombatSeconds")} seconds of a fight.` : "";
+  }
+
+  /** The session's survivor as a buyer, or why it is none. `free` asks that nothing holds it, as a purchase needs. */
+  private buyer(c: Client, free = true): Buyer | string {
     if (!this.ctx.points.enabled()) return "The shop is closed on this server.";
     const rec = this.ctx.records.byPid.get(c.pid);
     const id = rec ? idText(rec) : "";
     if (!rec || id === "" || c.ent < 0 || rec.dead) return "You need to be alive in the world.";
-    if (rec.out) return "Not while you are unconscious.";
-    const wait = this.ctx.rules.num("ShopCombatSeconds") * TICK_RATE;
-    if (wait > 0 && this.ctx.fought.ago(rec.pid) < wait) return `Not within ${this.ctx.rules.num("ShopCombatSeconds")} seconds of a fight.`;
+    const held = free ? this.held(c) : "";
+    if (held) return held;
     return { c, rec, id, groups: this.ctx.groupsOf(c), level: this.ctx.levelOf(rec) };
   }
 
@@ -364,7 +406,8 @@ export class Shop {
       case "engram": {
         const all = (o.engrams ?? []).map((e) => reg.index.get(e)).filter((e): e is number => e !== undefined);
         if (all.length === 0) return "The game has none of its engrams.";
-        return all.every((e) => this.ctx.progression.knows(b.rec, e)) ? "You know it already." : "";
+        if (all.every((e) => this.ctx.progression.knows(b.rec, e))) return "You know it already.";
+        return n > 1 ? "An engram is bought once." : "";
       }
       case "group": {
         const why = this.sellable(o.group ?? "");

@@ -240,7 +240,7 @@ the admin's settings page may change a setting without a restart.
 | `ShopDeathLossFloor` | 0 | Points a death never takes. *Ours.* | yes |
 | `ShopDeathLossLevel` | 0 | A survivor below this level loses nothing by dying. *Ours.* | yes |
 | `ShopDeathLossWaitMinutes` | 10 | Minutes after a death took points before another can, so a survivor killed again and again is not emptied. *Ours.* | yes |
-| `ShopCombatSeconds` | 30 | Seconds after a fight with another tribe in which a survivor may not buy, sell or take a kit. 0 lets it at any time. *Ours. ArkShop refuses only the unconscious, the carried and the handcuffed.* | yes |
+| `ShopCombatSeconds` | 30 | Seconds after a fight with another tribe in which a survivor may not buy, sell, take a kit, deposit or trade points. 0 lets it at any time. *Ours. ArkShop refuses only the unconscious, the carried and the handcuffed.* | yes |
 | `ShopPlayRanks` | none | Ranks earned by hours played, as Hours=Group separated by commas: 10=Regular, 100=Veteran. A survivor who has played that many hours, not idle, on any map joins the group for good. Only an open group that holds no cheat is given. *Ours. Private servers give such ranks by hand or by other plugins.* | yes |
 | `CarjackSeconds` | 1 | Seconds it takes to pull a driver from the wheel. *Ours.* | yes |
 | `CarjackSlipMetres` | 0.5 | Metres a car may roll before the attempt to pull its driver out fails. *Ours.* | yes |

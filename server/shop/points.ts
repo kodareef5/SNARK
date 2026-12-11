@@ -108,6 +108,11 @@ export class Points {
     return this.after(id, this.ctx.store.spend(id, price, this.bankOn(), reason, ""), reason, -price);
   }
 
+  /** Gives back what a purchase took, to the wallet and the bank as each paid. */
+  back(id: string, wallet: number, bank: number, reason: string): Account | null {
+    return this.after(id, this.ctx.store.change(id, wallet, bank, reason, ""), reason, wallet + bank);
+  }
+
   /** Every account to nothing. */
   reset(by: string): number {
     const n = this.ctx.store.reset(by);
@@ -121,7 +126,12 @@ export class Points {
     if (!(Number.isSafeInteger(n) && n > 0)) return "Give a whole number of points above 0.";
     if (from === to) return "You cannot trade with yourself.";
     const tax = fee(n, this.ctx.rules.num("ShopTradeTax"));
-    const done = this.ctx.store.move(from, to, n, tax, "trade");
+    let done;
+    try {
+      done = this.ctx.store.move(from, to, n, tax, "trade");
+    } catch {
+      return "Their wallet is full, so nothing was given.";
+    }
     if (!done) return `You have only ${this.amount(this.account(from).wallet)} to trade.`;
     this.after(from, done.from, "trade", -n);
     this.after(to, done.to, "trade", n - tax);
@@ -198,6 +208,7 @@ export class Points {
   /** Whole minutes counted to the store, and what time paid told, in one write. */
   private pay(): void {
     const rows = [];
+    const counted: [number, number][] = [];
     for (const c of this.ctx.game.clients) {
       if (!c?.active || c.closed) continue;
       const s = this.seconds.get(c.pid) ?? 0;
@@ -205,12 +216,15 @@ export class Points {
       const id = rec ? idText(rec) : "";
       if (s < 60 || !rec || id === "") continue;
       const minutes = Math.floor(s / 60);
-      this.seconds.set(c.pid, s - minutes * 60);
+      counted.push([c.pid, s - minutes * 60]);
       rows.push({ id, name: rec.name, minutes, pays: this.rewardOf(c) });
     }
     if (rows.length === 0) return;
     try {
-      for (const p of this.ctx.store.play(rows, this.interval())) {
+      const paid = this.ctx.store.play(rows, this.interval());
+      // Only now: a file another map holds locked leaves the minutes to be counted next time.
+      for (const [pid, left] of counted) this.seconds.set(pid, left);
+      for (const p of paid) {
         this.after(p.id, p.account, "time played", p.paid);
         this.tell(p.id, `+${this.amount(p.paid)} for time played. ${this.words(p.account)}`);
       }

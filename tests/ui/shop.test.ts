@@ -178,6 +178,10 @@ test("1 to 4 switch tabs: a kit is taken, a lot sold, and the bank moves points"
   p.serve();
   p.sent.length = 0;
   p.key("Digit2");
+  // E is the body's until the focus is on a card.
+  p.key("KeyE");
+  expect(p.sent).toEqual([]);
+  p.key("ArrowRight");
   p.key("KeyE");
   p.key("Digit3");
   p.key("Equal");

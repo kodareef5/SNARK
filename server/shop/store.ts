@@ -312,9 +312,9 @@ export class ShopStore {
     });
   }
 
-  /** Gives back a use taken, as when nothing of the kit could be handed over. */
-  untakeKit(id: string, kit: string): void {
-    this.transaction(() => void this.open().query("UPDATE kit_use SET used = MAX(0, used - 1), last = 0 WHERE id = ? AND kit = ?").run(id, kit));
+  /** Gives back a use taken, as when nothing of the kit could be handed over: `last` is when it was last taken before. */
+  untakeKit(id: string, kit: string, last: number): void {
+    this.transaction(() => void this.open().query("UPDATE kit_use SET used = MAX(0, used - 1), last = ? WHERE id = ? AND kit = ?").run(last, id, kit));
   }
 
   /** Adds uses of a kit, or takes them where `n` is negative; never below none bought. */
