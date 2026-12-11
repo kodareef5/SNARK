@@ -8,9 +8,11 @@ export const FELL_FLOATS = 12;
 export const FELL = { plane: 0, heat: 3, line: 4, radii: 8, code: 11 } as const;
 /**
  * A draw's mode: none; stumps whose plane each instance's regions 1 to 3 hold (nodes.ts cutWord); a stump and a top on a
- * bone, their plane the draw's; a top that keeps what is over the plane with no column.
+ * bone, their plane the draw's; a top being eaten, which keeps what the top keeps and is over the draw's plane.
  */
 export const FELL_NONE = 0, FELL_STUMPS = 1, FELL_STUMP = 2, FELL_TOP = 3, FELL_EATEN = 4;
+/** A top being eaten holds two numbers in its heat's place (fell-face.ts fellEaten): whole, the metres its plane is over the cut's in the mesh's own space, from EATEN_LOW in EATEN_UNITS; the rest, its heat. */
+export const EATEN_UNITS = 64, EATEN_LOW = -64;
 /** Floats of a mesh's column (fellColumn): the line's place at the base and its lean a metre, the radius max(a, b + c * y), and the core's radius, PALM more for a palm. */
 export const COLUMN_FLOATS = 8;
 /** A column is this many times its box's half width and this much more, in metres. It narrows to the top box over RAMP metres. */
@@ -88,54 +90,62 @@ export const FELL_PALE = [0.86, 0.77, 0.56] as const;
 
 export const FELL_VERTEX = `#ifdef FELL_CUT
 uniform vec4 uFellPlane, uFellLine, uFellMore;
-out highp vec3 vFell;
+out highp vec4 vFell;
 flat out highp float vFellCode;
 #endif
 `;
 
 /**
- * Sets vFell: metres over the plane, metres inside the column, and the eye's metres over the plane; and vFellCode, the
- * draw's code. The plane is `fu` . p = `fd` from the eye: a stump's from its instance's regions, any other's the draw's,
- * carried by its bone. `more` is text that goes on from there.
+ * Sets vFell: metres over the plane, metres inside the column, the eye's metres over the plane, and for a top being
+ * eaten the metres its plane is over the cut's; and vFellCode, the draw's code. The plane is `fu` . p = `fd` from the
+ * eye: a stump's from its instance's regions, any other's the draw's, carried by its bone. `more` is text that goes on
+ * from there.
  */
 export const fellHeight = (more = ""): string => `#ifdef FELL_CUT
-  vFell = vec3(0.0);
+  vFell = vec4(0.0);
   vFellCode = uFellMore.w;
   if (uFellMore.w != 0.0) {
     vec3 fm = uCenter + aPos * uHalf, fu;
-    float fd;
-    if (mod(floor(abs(uFellMore.w)), 8.0) < 1.5) {
+    float fd, fg = 0.0, fe = mod(floor(abs(uFellMore.w)), 8.0);
+    if (fe < 1.5) {
       fu = vec3(128.0 - vec2(iRegA.zw), ${CUT_SLOPE_UNITS}.0).xzy / ${CUT_SLOPE_UNITS}.0;
       fd = dot(fu, iPos + uOffset) + float(iRegA.y) / ${CUT_HEIGHT_UNITS}.0;
     } else {
       mat3x4 fb = bone(int(iYaw * 65535.0 + 0.5));
       fu = vec4(-uFellPlane.x, 1.0, -uFellPlane.y, 0.0) * fb;
       fd = dot(fu, vec4(0.0, uFellPlane.z, 0.0, 1.0) * fb);
+      if (fe > 3.5) fg = dot(fu, vec4(0.0, floor(uFellPlane.w) / ${EATEN_UNITS}.0 - ${-EATEN_LOW}.0, 0.0, 0.0) * fb);
     }
-    vFell = vec3(dot(fu, p) - fd, max(uFellMore.x, uFellMore.y + uFellMore.z * fm.y) - length(fm.xz - uFellLine.xy - uFellLine.zw * fm.y), -fd) / vec3(length(fu), 1.0, length(fu));
+    vFell = vec4(dot(fu, p) - fd, max(uFellMore.x, uFellMore.y + uFellMore.z * fm.y) - length(fm.xz - uFellLine.xy - uFellLine.zw * fm.y), -fd, fg) / vec2(length(fu), 1.0).xyxx;
 ${more}  }
 #endif
 `;
 export const FELL_HEIGHT = fellHeight();
 
 export const FELL_FRAGMENT = `#ifdef FELL_CUT
-in highp vec3 vFell;
+in highp vec4 vFell;
 flat in highp float vFellCode;
 #endif
 `;
 
-/** Drops what the draw's side of the cut does not keep. `fellKeep` is how far inside a fragment is. */
+/** How far inside what its draw keeps a fragment is. A top being eaten is under the cut's plane by vFell.w more than under its own. */
+export const FELL_KEEP = "fellMode > 3.5 ? min(vFell.x, max(vFell.x + vFell.w, -vFell.y)) : fellMode > 2.5 ? max(vFell.x, -vFell.y) : fellMode > 0.5 ? min(-vFell.x, vFell.y) : 1.0";
+
+/** Drops what the draw's side of the cut does not keep. */
 export const FELL_CLIP = `#ifdef FELL_CUT
   float fellMode = mod(floor(abs(vFellCode)), 8.0);
-  float fellKeep = fellMode > 3.5 ? vFell.x : fellMode > 2.5 ? max(vFell.x, -vFell.y) : fellMode > 0.5 ? min(-vFell.x, vFell.y) : 1.0;
+  float fellKeep = ${FELL_KEEP};
   if (fellKeep < 0.0) discard;
 #endif
 `;
 
+/** A fragment's metres over the plane its face lies in, and the eye's: a top being eaten shows the cut's face until its own plane has come up to it. */
+export const FELL_FACED = "float fellOver = vFell.x + min(vFell.w, 0.0), fellEye = vFell.z + min(vFell.w, 0.0);\n";
+
 /** After FELL_CLIP in a text that shades: wood's back face is the cut's face seen from the side cut away, and nothing from the other. */
 export const FELL_FACE = `#ifdef FELL_CUT
   bool fellFace = fellMode > 0.5 && vFellCode < 0.0 && !gl_FrontFacing;
-  if (fellFace && vFell.x * vFell.z > 0.0) discard;
+  ${FELL_FACED}  if (fellFace && fellOver * fellEye > 0.0) discard;
 #endif
 `;
 

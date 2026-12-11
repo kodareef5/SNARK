@@ -398,6 +398,14 @@ export class GameApp {
       const ref = chunk * 65536 + index;
       if (session.predictedTrees?.hidden(ref)) return;
       field.source.at(chunk, index, nodeSpot);
+      // A blade's cut is its show's, which keeps its own limits (tree-cut-late.ts). A tree grown back ends its show.
+      if ((word | wordBefore) !== 0) {
+        const cuts = this.scene.fx?.treeCuts;
+        if (!cuts) wantEffects();
+        if (used) cuts?.told(ref, nodeSpot, word, wordBefore, session.fellOf(ref), session.driving, this.scene.now);
+        else cuts?.drop(ref);
+        if (word !== 0) return;
+      }
       if (Math.hypot(nodeSpot.x - session.own.x, nodeSpot.y - session.own.y, nodeSpot.z - session.own.z) > 64) return;
       const def = this.reg.defs[nodeSpot.kind];
       if (def?.type !== "node") return;
@@ -406,13 +414,12 @@ export class GameApp {
           this.scene.now, false, used ? "deplete" : "regrow");
         return;
       }
-      // A blade's cut drops the top over its word, the way the blade pushed it. A stump cut again or crushed drops nothing.
-      const fell = word !== 0 ? session.fellOf(ref) : null, turn = fell ? (fell.push / 256) * Math.PI * 2 : 0;
-      const direction = fell ? { dx: Math.sin(turn), dz: Math.cos(turn) } : this.harvest?.fallDirection(ref, session.serverTick);
-      const form = word !== 0 ? nodeSpot.form : priorForm || nodeSpot.form;
+      const direction = this.harvest?.fallDirection(ref, session.serverTick);
+      const form = priorForm || nodeSpot.form;
       const trees = this.scene.fx?.treeFalls;
       if (!trees) wantEffects();
-      if (wordBefore === 0) trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: direction?.dx ?? nodeSpot.x - session.own.x, dz: direction?.dz ?? nodeSpot.z - session.own.z, tick: session.serverTick, word }, this.scene.now);
+      // A cut stump that goes drops nothing.
+      if (wordBefore === 0) trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: direction?.dx ?? nodeSpot.x - session.own.x, dz: direction?.dz ?? nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };

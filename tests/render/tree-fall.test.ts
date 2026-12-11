@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { TreeFalls } from "../../client/core/tree-fall.ts";
 import type { TreePresentationEvent } from "../../client/core/vehicle-trees.ts";
-import { COLUMN_FLOATS, FELL, FELL_FLOATS, FELL_STUMP, FELL_STUMPS, FELL_TOP, fellMode } from "../../client/core/render/fell-cut.ts";
+import "../../client/core/effects-late.ts";
+import { tierOf } from "../../client/core/assets/tiers.ts";
+import { COLUMN_FLOATS, FELL, FELL_EATEN, FELL_FLOATS, FELL_STUMP, FELL_STUMPS, FELL_TOP, fellMode } from "../../client/core/render/fell-cut.ts";
 import "../../client/core/render/fell-late.ts";
 import { BONE_FLOATS, DRAW_ONE_BONE, DRAW_SKINNED, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
@@ -75,8 +77,8 @@ test("tree impact feedback layers existing wood and hull sounds once per queued 
  * A wood of boxes, eight to a chunk, the body in chunk 5; two trees of its first mesh there, by slot, and that mesh.
  * The camera looks at the first from the side; `over` looks down on the chunk, both trees in view.
  */
-function wood(): { w: NodeWorld; a: number; b: number; mesh: number; over: () => void } {
-  const w = nodeWorld({ chunksX: 4, chunksZ: 4, kinds: [WOOD], perChunk: 8 });
+function wood(tier = "medium"): { w: NodeWorld; a: number; b: number; mesh: number; over: () => void } {
+  const w = nodeWorld({ chunksX: 4, chunksZ: 4, kinds: [WOOD], perChunk: 8, tier: tierOf(tier) });
   w.stand(100, 100);
   const spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 }, slots: number[] = [];
   for (let i = 0; i < 8; i++) {
@@ -178,4 +180,80 @@ test("a cut tree's two sides on bones of their own stand where the tree stood, a
   w.frame(true);
   const lifted = Array.from(w.raster.pickKind, (k) => k === PICK_ENTITY || k === PICK_CUT), rowOf = (mask: boolean[]): number => Math.floor(mask.indexOf(true) / w.W);
   expect(rowOf(lifted)).toBeLessThan(rowOf(shown));
+});
+
+test("a hot stump is a draw of its own with its heat, and joins its range again when cold", () => {
+  const { w, a, b, mesh, over } = wood(), buffer = NODE_BUFFERS + 5, word = cutWord(1.5, 0.25, -0.125), spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+  w.frame();
+  // Two stumps of one mesh: one cut long ago, one by a blade now.
+  w.cut(5, b, word);
+  w.frame();
+  w.source.at(5, a, spot);
+  w.cut(5, a, word);
+  w.scene.fx!.treeCuts.cut(5 * 65536 + a, spot.kind, spot.form, spot.x, spot.y, spot.z, spot.yaw, word, 0, Number.NaN, w.scene.now);
+  over();
+  /** A frame's draws of the chunk's cut trees: how many, and for the draws that hold slot `s`, their instances and heat. */
+  const stumps = (p: ReturnType<typeof w.frame>): { count: number; of: (s: number) => [number, number][] } => {
+    const card = w.card.get(buffer)!, cut = [...Array(p.drawCount).keys()].filter((d) => p.drawBuffer[d] === buffer && p.drawMesh[d] === mesh && fellMode(p.drawFell[d * FELL_FLOATS + FELL.code]!) === FELL_STUMPS);
+    return { count: cut.length, of: (s) => cut.filter((d) => p.drawFirst[d]! <= card.slots.indexOf(s) && card.slots.indexOf(s) < p.drawFirst[d]! + p.drawInstances[d]!).map((d) => [p.drawInstances[d]!, p.drawFell[d * FELL_FLOATS + FELL.heat]!]) };
+  };
+  const hot = stumps(w.frame());
+  expect(hot.of(a).length).toBeGreaterThan(0);
+  for (const [instances, heat] of hot.of(a)) expect([instances, heat > 0.8]).toEqual([1, true]);
+  for (const [, heat] of hot.of(b)) expect(heat).toBe(0);
+  // Its heat falls as it cools, and no instance's bytes are written again for it.
+  let sent = 0;
+  for (let k = 0; k < 30; k++) sent += w.frame().uploads.filter((u) => u.buffer === buffer).length;
+  const warm = stumps(w.frame()).of(a)[0]![1];
+  expect(warm).toBeGreaterThan(0.1);
+  expect(warm).toBeLessThan(0.5);
+  expect(sent).toBe(0);
+  // Cold, it is drawn with its range: both stumps in the same draws, with no heat, and fewer draws.
+  for (let k = 0; k < 240; k++) w.frame();
+  const cold = stumps(w.frame());
+  expect(cold.of(a)).toEqual(cold.of(b));
+  for (const [instances, heat] of cold.of(a)) expect([instances, heat]).toEqual([2, 0]);
+  expect(cold.count).toBeLessThan(hot.count);
+});
+
+test("low poly splits no hot stump from its range: its program shows no glow", () => {
+  const { w, a, mesh } = wood("lowpoly"), buffer = NODE_BUFFERS + 5, word = cutWord(1.5, 0, 0), spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+  w.frame();
+  w.source.at(5, a, spot);
+  w.cut(5, a, word);
+  w.scene.fx!.treeCuts.cut(5 * 65536 + a, spot.kind, spot.form, spot.x, spot.y, spot.z, spot.yaw, word, 0, Number.NaN, w.scene.now);
+  const p = w.frame();
+  expect(w.scene.fx!.treeCuts.hot.count).toBe(0);
+  for (let d = 0; d < p.drawCount; d++) if (p.drawBuffer[d] === buffer && p.drawMesh[d] === mesh) expect(p.drawFell[d * FELL_FLOATS + FELL.heat]).toBe(0);
+  // The top is still drawn, clipped.
+  expect([...Array(p.drawCount).keys()].filter((d) => p.drawBuffer[d] === TRANSIENT_BUFFER).map((d) => fellMode(p.drawFell[d * FELL_FLOATS + FELL.code]!))).toEqual([FELL_TOP]);
+});
+
+test("a top is handed to its burn with no jump in what is drawn: what hangs under the cut stays until the front reaches it", () => {
+  const { w, a } = wood(), spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 }, still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  w.source.at(5, a, spot);
+  w.frame(true);
+  w.scene.hideNode(5 * 65536 + a, true);
+  // Cut just under the trunk's top: the crown's box hangs half a metre under the plane, outside the column.
+  const size = w.field.forms.size[spot.form]! / SIZE_UNITS, word = cutWord(5.5 * size, 0, 0), falls = w.scene.treeFalls as unknown as { frame: () => void };
+  Object.defineProperty(falls, "count", { get: () => 1 });
+  /** The picture of the top drawn as `side`, its plane `rise` over the cut's: each pixel's PICK_, and its casters. */
+  const shot = (side: number, rise: number): { seen: Uint8Array; casters: number } => {
+    falls.frame = () => w.scene.showFelled(w.cam, spot.form, spot.x, spot.y, spot.z, spot.yaw, word, still, side, 0, 0, rise);
+    const p = w.frame(true);
+    return { seen: w.raster.pickKind.slice(), casters: [...Array(p.casterCount).keys()].filter((e) => p.casterBuffer[e] === TRANSIENT_BUFFER).length };
+  };
+  const top = shot(FELL_TOP, 0), under = shot(FELL_EATEN, -2 * size), drawn = (s: { seen: Uint8Array }): number => s.seen.filter((k) => k === PICK_ENTITY || k === PICK_CUT).length;
+  expect(drawn(top)).toBeGreaterThan(40);
+  // Begun under all the top holds, the eaten top is the top, pixel for pixel, its face too, and casts as it does.
+  expect([...under.seen]).toEqual([...top.seen]);
+  expect(under.casters).toBe(top.casters);
+  // Begun at the cut's own plane it would lose what hangs under it at once.
+  const at = shot(FELL_EATEN, 0);
+  expect(drawn(at)).toBeLessThan(drawn(top) * 0.95);
+  // As the plane rises the top goes from its butt up, and past its crown nothing is left.
+  const half = shot(FELL_EATEN, 2 * size), gone = shot(FELL_EATEN, 4 * size);
+  expect(drawn(half)).toBeLessThan(drawn(at));
+  expect(drawn(half)).toBeGreaterThan(0);
+  expect(drawn(gone)).toBe(0);
 });

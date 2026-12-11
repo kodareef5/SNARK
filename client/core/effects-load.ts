@@ -1,6 +1,6 @@
 // The effects' code (effects-late.ts) comes after the first frame: the shots' pictures and their tracers, blasts, the
 // water a hit throws up and what finds it, damage numbers, dust over collapses, the supply drops, the tide eyes, the
-// screens on props, and what breaking throws up: dust and chips, pieces falling and trees felled. It is asked for on
+// screens on props, and what breaking throws up: dust and chips, pieces falling, trees felled and trees cut. It is asked for on
 // the scene's second frame, or at once when a shot, a blast, a hit, a break or a felled tree is told. The first world
 // frame never waits for it. Until it comes none of them is drawn: a piece taken away is gone and one changed takes its
 // new form at once. The shots, blasts and damage numbers told meanwhile are kept here and played once it lands if they
@@ -25,8 +25,10 @@ import type { BreakEffects } from "./break-effects.ts";
 import type { Rubble } from "./render/passes/rubble.ts";
 import type { LooseEntities } from "./render/passes/loose-entities.ts";
 import type { Falling } from "./rubble.ts";
+import type { Scene } from "./render/scene.ts";
 import type { ClientSession, CombatEvent, LocalShot } from "./session.ts";
 import type { Shots } from "./shots.ts";
+import type { TreeCuts } from "./tree-cut-late.ts";
 import type { TreeFalls } from "./tree-fall.ts";
 import type { WaterHits } from "./water-bodies.ts";
 
@@ -41,10 +43,12 @@ export interface SceneEffects {
   readonly screens: Screens;
   readonly rubble: Rubble;
   readonly treeFalls: TreeFalls;
+  readonly treeCuts: TreeCuts;
 }
 
 /** What a scene hands the effects it makes. */
 export interface SceneParts {
+  readonly scene: Scene;
   readonly reg: Registry;
   readonly assets: Assets;
   readonly put: Draws;

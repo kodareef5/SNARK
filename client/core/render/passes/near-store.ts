@@ -107,6 +107,8 @@ interface Unlaid {
 
 /** Trees in the view's way drawn thinned in one range at most. */
 export const THINNED = 32;
+/** Hot stumps of one chunk drawn apart at the most (NearStore.hot). */
+export const LIT = 32;
 export type InTheWay = (b: ChunkBatch, first: number, count: number, mesh: number, size: number, ox: number, oy: number, oz: number, out: Int32Array, share: Float32Array) => number;
 
 export interface ChunkBatch {
@@ -573,8 +575,10 @@ export class NearStore implements Pass {
    * 1. Each is drawn as a draw of its own out of its chunk's buffer, carrying the shimmer as a body's draw does.
    */
   shine: { readonly count: number; readonly refs: Float64Array; readonly phase: Float32Array } | null = null;
-  /** The pieces of the chunk being drawn that shimmer: each one's instance and its row of `shine`, by instance. */
-  private readonly lit = new Int32Array(8);
+  /** Cut trees whose stumps are hot (tree-cut-late.ts): each by its node's ref, with its heat. Each is a draw of its own out of its chunk's range, carrying its heat. */
+  hot: { readonly count: number; readonly refs: Float64Array; readonly heat: Float32Array } | null = null;
+  /** The pieces of the chunk being drawn that shimmer, or its stumps that are hot: each one's instance and its row of `shine` or `hot`, by instance. */
+  private readonly lit = new Int32Array(2 * LIT);
   private litN = 0;
   /** The store whose chunks are being drawn, where its pieces may shimmer: not the node field's. */
   private litStore: StructureStore | null = null;
@@ -587,14 +591,15 @@ export class NearStore implements Pass {
   private readonly thinShare = new Float32Array(THINNED);
   private thinN = 0;
 
-  /** Finds the pieces of chunk `chunk` that shimmer, in the order their instances lie in `b`. */
+  /** Finds the pieces of chunk `chunk` that shimmer, or the hot stumps of a chunk of nodes, in the order their instances lie in `b`. */
   private light(b: ChunkBatch, chunk: number): void {
     this.litN = 0;
-    const shine = this.shine;
-    if (!shine || shine.count === 0 || !this.litStore) return;
-    for (let k = 0; k < shine.count && this.litN < 4; k++) {
+    const shine = b.sized ? this.hot : this.litStore ? this.shine : null;
+    if (!shine || shine.count === 0) return;
+    const of = b.sized ? chunk - NODE_BUFFERS : chunk;
+    for (let k = 0; k < shine.count && this.litN < (b.sized ? LIT : 4); k++) {
       const ref = shine.refs[k]!;
-      if (Math.floor(ref / 65536) !== chunk) continue;
+      if (Math.floor(ref / 65536) !== of) continue;
       const i = b.at[ref & 0xffff] ?? -1;
       if (i < 0) continue;
       let n = this.litN++;
@@ -634,7 +639,16 @@ export class NearStore implements Pass {
       const i = this.lit[n * 2]!;
       if (i < from || i >= end) continue;
       if (i > from) this.put.draw(mesh, level, id, from, i - from, ox, oy, oz, flags, passes, hand, 0, crown, leaves);
-      const store = this.litStore!, shine = this.shine!, k = this.lit[n * 2 + 1]!;
+      from = i + 1;
+      const store = this.litStore, k = this.lit[n * 2 + 1]!, fell = this.put.fell;
+      if (!store) {
+        // A hot stump, where its range is a cut one.
+        if (fell[FELL.code] !== 0) fell[FELL.heat] = this.hot!.heat[k]!;
+        this.put.draw(mesh, level, id, i, 1, ox, oy, oz, flags, passes, hand, 0, crown, leaves);
+        fell[FELL.heat] = 0;
+        continue;
+      }
+      const shine = this.shine!;
       const ref = shine.refs[k]!, t = store.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff, kind = t.kind[slot]!;
       const glow = this.put.glow;
       // Its strength, how far its sweep has come, and its foot and height for the band that climbs it (shimmer-glsl.ts).
@@ -644,7 +658,6 @@ export class NearStore implements Pass {
       glow[3] = Math.max(0.5, store.top[kind]! - store.low[kind]!);
       this.put.draw(mesh, level, id, i, 1, ox, oy, oz, flags, passes, hand, 0, crown, leaves);
       glow.fill(0);
-      from = i + 1;
     }
     if (end > from) this.put.draw(mesh, level, id, from, end - from, ox, oy, oz, flags, passes, hand, 0, crown, leaves);
   }

@@ -1,7 +1,8 @@
 // Cut trees on a stage (stage.ts): a tree's standing level drawn whole, as its stump or as its top, its draws carrying
 // the cut as Draws.draw, the near store and Scene.showFelled write it. Its materials get plain pictures unless told others.
 
-import { COLUMN_FLOATS, FELL, FELL_CORES, FELL_FLOATS, FELL_STUMPS, PALM, fellCode, fellColumn } from "../../client/core/render/fell-cut.ts";
+import { COLUMN_FLOATS, FELL, FELL_CORES, FELL_EATEN, FELL_FLOATS, FELL_STUMPS, PALM, fellCode, fellColumn } from "../../client/core/render/fell-cut.ts";
+import { fellEaten } from "../../client/core/render/fell-face.ts";
 import { BONE_FLOATS, DRAW_BLEND, DRAW_CUTOUT, DRAW_ONE_BONE, DRAW_RANGED, DRAW_SIZED, DRAW_TEXTURED, DRAW_TWO_SIDED } from "../../client/core/render/packet.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
@@ -29,6 +30,8 @@ export interface CutLook {
   pose?: ArrayLike<number>;
   /** The height it is one clean trunk to, in place of its variant's own: a palm's to its crown, as it will be measured. */
   stem?: number;
+  /** For a top being eaten: the metres its plane is over the cut's, up the tree. */
+  rise?: number;
 }
 
 const WOOD = /bark$|palm_parts$/;
@@ -127,9 +130,9 @@ export class FelledStage extends Stage {
       if (side !== FELL_STUMPS) {
         p.drawFell[o + FELL.plane] = sx * c - sz * s;
         p.drawFell[o + FELL.plane + 1] = sx * s + sz * c;
-        p.drawFell[o + FELL.plane + 2] = cutHeight(word);
+        p.drawFell[o + FELL.plane + 2] = cutHeight(word) + (look.rise ?? 0);
       }
-      p.drawFell[o + FELL.heat] = look.heat ?? 0;
+      p.drawFell[o + FELL.heat] = side === FELL_EATEN ? fellEaten(look.heat ?? 0, look.rise ?? 0) : (look.heat ?? 0);
       p.drawFell.set(column.subarray(0, 7), o + FELL.line);
       p.drawFell[o + FELL.code] = fellCode(side, column[7]! + (palm ? PALM : 0)) * (wood ? -1 : 1);
     }
