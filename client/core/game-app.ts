@@ -392,7 +392,7 @@ export class GameApp {
       else wantEffects();
     });
     const nodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
-    session.onNode = (chunk, index, used, crushed, priorForm) => {
+    session.onNode = (chunk, index, used, crushed, priorForm, word = 0, wordBefore = 0) => {
       const field = session.nodeField;
       if (!field || !this.scene) return;
       const ref = chunk * 65536 + index;
@@ -406,11 +406,13 @@ export class GameApp {
           this.scene.now, false, used ? "deplete" : "regrow");
         return;
       }
-      const direction = this.harvest?.fallDirection(ref, session.serverTick);
-      const form = priorForm || nodeSpot.form;
+      // A blade's cut drops the top over its word, the way the blade pushed it. A stump cut again or crushed drops nothing.
+      const fell = word !== 0 ? session.fellOf(ref) : null, turn = fell ? (fell.push / 256) * Math.PI * 2 : 0;
+      const direction = fell ? { dx: Math.sin(turn), dz: Math.cos(turn) } : this.harvest?.fallDirection(ref, session.serverTick);
+      const form = word !== 0 ? nodeSpot.form : priorForm || nodeSpot.form;
       const trees = this.scene.fx?.treeFalls;
       if (!trees) wantEffects();
-      trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: direction?.dx ?? nodeSpot.x - session.own.x, dz: direction?.dz ?? nodeSpot.z - session.own.z, tick: session.serverTick }, this.scene.now);
+      if (wordBefore === 0) trees?.add({ action: "break", ref, kind: nodeSpot.kind, form, x: nodeSpot.x, y: nodeSpot.y, z: nodeSpot.z, yaw: nodeSpot.yaw, dx: direction?.dx ?? nodeSpot.x - session.own.x, dz: direction?.dz ?? nodeSpot.z - session.own.z, tick: session.serverTick, word }, this.scene.now);
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };

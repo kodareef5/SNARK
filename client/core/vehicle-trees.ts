@@ -11,6 +11,8 @@ import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
 
 export interface TreePresentationEvent {
   action: "break" | "revoke" | "confirm"; ref: number; kind: number; form: number; x: number; y: number; z: number; yaw: number; dx: number; dz: number; tick: number;
+  /** The word of a blade's cut (shared/world/nodes.ts cutWord): only the top over it falls. */
+  word?: number;
 }
 const MOST_PREDICTED = 32, WAIT_TICKS = 15;
 export class PredictedTrees extends StaticVehicleWorld {

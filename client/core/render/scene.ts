@@ -37,7 +37,7 @@ import { sortU32 } from "../../../shared/sort.ts";
 import { Details } from "../details/details.ts";
 import { DEFAULT_FINISH_GLOSS, DEFAULT_ROAD_FINISH } from "../settings.ts";
 import { StreetDraws } from "./street-draws.ts";
-import { COLUMN_FLOATS, FELL_CORES, PALM, askFell, fellColumn } from "./fell-cut.ts";
+import { COLUMN_FLOATS, FELL_CORES, FELL_TOP, PALM, askFell, fellColumn } from "./fell-cut.ts";
 import { streetTextureBytes } from "./street-finish.ts";
 import { StreetReflections } from "./street-reflections.ts";
 import { RoadLighting } from "./passes/road-lighting.ts";
@@ -405,6 +405,8 @@ export class Scene {
   private readonly meshOfForm: Uint16Array;
   private readonly colorOfForm: Uint8Array;
   private readonly sizeOfForm: Uint8Array;
+  /** Per form, its place among its tree's cut heights, 0 for a form that is no cut tree's (shared/world/nodes.ts). */
+  private readonly cutOfForm: Uint8Array;
   /** Per node form, the largest size of its kind, in SIZE_UNITS. */
   private readonly mostOfForm: Uint8Array;
   /** Per mesh a blade may cut, its column (fell-cut.ts fellColumn), COLUMN_FLOATS each: all 0 for any other. */
@@ -821,6 +823,7 @@ export class Scene {
     this.meshOfForm = new Uint16Array(forms.count).fill(HIDDEN);
     this.colorOfForm = new Uint8Array(forms.count);
     this.sizeOfForm = forms.size;
+    this.cutOfForm = forms.cut;
     this.mostOfForm = forms.most;
     this.reachOfMesh = new Float32Array(table.count).fill(1);
     this.treeOf = new Uint8Array(table.count);
@@ -1801,10 +1804,21 @@ export class Scene {
   }
 
   /** A falling tree's draw, made once for `treeFalls.frame`. */
-  private readonly fallTree = (event: TreePresentationEvent, pose: Float64Array): void => this.showTreeFall(this.frame.cam, event, pose);
+  private readonly fallTree = (event: TreePresentationEvent, pose: Float64Array, age: number): void => this.showTreeFall(this.frame.cam, event, pose, age);
 
-  private showTreeFall(cam: Camera, event: TreePresentationEvent, pose: Float64Array): void {
+  private showTreeFall(cam: Camera, event: TreePresentationEvent, pose: Float64Array, age = 0): void {
     const p = this.packet, mesh = this.meshOfForm[event.form]!;
+    // A cut stump that goes has no top to fall.
+    if (this.cutOfForm[event.form] !== 0) return;
+    if (event.word) {
+      // A cut tree's top alone, its face cooling as it goes.
+      const size = this.sizeOfForm[event.form]! / SIZE_UNITS, reach = mesh === HIDDEN ? 0 : this.radiusOfMesh[mesh]! * size;
+      const far = Math.hypot(event.x - cam.x, event.y - cam.y, event.z - cam.z);
+      if (mesh === HIDDEN || far > 72) return;
+      const held = this.assets.choose(this.assets.table.error[mesh]!, Math.max(0, far - reach), -1);
+      this.showFelled(cam, event.form, event.x, event.y, event.z, event.yaw, event.word, pose, FELL_TOP, Math.max(0, 1 - age * 2), held);
+      return;
+    }
     if (mesh === HIDDEN || p.boneCount + 2 > Math.min(p.tier.bones, MAX_BONES) || p.transientCount >= p.transientIds.length) return;
     const x = event.x - cam.x, y = event.y - cam.y, z = event.z - cam.z, size = this.sizeOfForm[event.form]! / SIZE_UNITS;
     const radius = this.radiusOfMesh[mesh]! * size, distance = Math.hypot(x, y, z);
