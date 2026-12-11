@@ -14,6 +14,7 @@ import { addHeliCommands } from "./flight-heli.ts";
 import { addLookCommands } from "./looks.ts";
 import { addPermissionsCommands } from "./permissions.ts";
 import { addSettingsCommands } from "./settings.ts";
+import { addShopCommands } from "./shop.ts";
 import { addSocialCommands } from "./social.ts";
 
 export const COMMAND_FAMILIES: readonly (readonly [family: string, add: (con: Console) => void])[] = [
@@ -29,6 +30,7 @@ export const COMMAND_FAMILIES: readonly (readonly [family: string, add: (con: Co
   ["Settings", addSettingsCommands],
   ["Cluster", addClusterCommands],
   ["Permissions", addPermissionsCommands],
+  ["Shop", addShopCommands],
   ["Gliders", addGliderCommands],
   ["Flown creatures", addCreatureFlightCommands],
 ];

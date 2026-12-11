@@ -102,6 +102,8 @@ import { Voice } from "./voice.ts";
 import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
+import { Points } from "./shop/points.ts";
+import { ShopStore } from "./shop/store.ts";
 import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
 import { changeWords } from "../shared/permissions/commands.ts";
@@ -480,6 +482,9 @@ export interface Host {
   /** Smoke and gas where grenades went off (W5). */
   readonly clouds: Clouds;
   readonly progression: Progression;
+  /** Each survivor's points, kept by ID in shop.sqlite (server/shop/points.ts). */
+  readonly points: Points;
+  readonly shopStore: ShopStore;
   /** Null for a world whose map has no resource nodes. */
   readonly harvest: Harvest | null;
   readonly deadlines: DeadlineHeap;
@@ -895,6 +900,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const signin = new SignIn(rules, [discord]);
   const permissionStore = new PermissionStore(cluster ? join(cluster.folder.root, "permissions.sqlite") : opts.dbPath ? `${opts.dbPath}.permissions.sqlite` : ":memory:");
   opened.push(permissionStore);
+  // Points are the cluster's, as its permissions are: by survivor ID, in no save.
+  const shopStore = new ShopStore(cluster ? join(cluster.folder.root, "shop.sqlite") : opts.dbPath ? `${opts.dbPath}.shop.sqlite` : ":memory:", records.worldId, opts.survivorLog?.wall ?? Date.now);
+  shopStore.patience(250);
+  opened.push(shopStore);
   // The cluster's people, shared by its worlds as its permission groups are; prints and manifests go with its screens' media.
   const root = cluster?.folder.root;
   const people = new PeopleStore(root ? { db: join(root, "people.sqlite"), media: join(root, "media"), tmp: join(root, "tmp") } : opts.dbPath ? { db: `${opts.dbPath}.people.sqlite`, media: `${opts.dbPath}.media` } : { db: ":memory:" });
@@ -1693,6 +1702,16 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       dying.delete(rec.pid);
     }
   };
+  /** What a survivor's death takes of its points, judged by who struck last; a store that cannot be written takes nothing. */
+  const shopDied = (rec: EntityRecord, by: number): void => {
+    const killer = by !== 0 ? records.byPid.get(by) : undefined;
+    const credit = !killer ? null : killer.kind === survivor ? killer : (combat.riderOf?.(killer) ?? null);
+    try {
+      points.died(rec, { team: killer?.team ?? 0, credit });
+    } catch (err) {
+      say(`the shop could not settle a death: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   const died = (rec: EntityRecord, cause: number, by: number, impact?: CorpseImpact): void => {
     if (bus.n[DEATH] !== 0) {
       // The killer is whoever struck last, or gave the buff that did it. A kill by a ridden creature is credited to its rider.
@@ -1719,6 +1738,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     castHost.fell(rec, by);
     corpses.fell(rec, cause, by, impact);
     if (rec.kind === survivor) beds.died(rec, by !== 0 ? (records.byPid.get(by)?.team ?? 0) : 0);
+    if (rec.kind === survivor) shopDied(rec, by);
     death.die(rec, cause);
   };
   // Unconsciousness, an injury and any buff change how a body moves.
@@ -2362,6 +2382,14 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const id = rec ? idText(rec) : "";
     return rec && id ? { id, team: tribes.byId.has(rec.team) ? rec.team : 0, signed: c.signed, world: permissions.world } : null;
   };
+  const points = new Points({
+    store: shopStore, rules, game, records, world, bus, say,
+    groupsOf: (c) => {
+      const subject = subjectOf(c);
+      return subject ? permissions.groupsOf(subject).map((g) => g.name) : [];
+    },
+    levelOf: (rec) => progression.levelOf(rec.xp),
+  });
   const creative = new Creative(world, game, rules, bus, acts, records, buffs);
   creative.groups = (c) => {
     const subject = subjectOf(c);
@@ -3340,6 +3368,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         settleStanding();
       },
     },
+    { step: (tick) => points.step(tick) },
     gaze,
     { step: followFocus },
     mark(PART.focus),
@@ -3484,6 +3513,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     discordFeeds,
     tribeBook,
     fought,
+    points,
+    shopStore,
     chat,
     voice,
     build,

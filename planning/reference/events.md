@@ -10,8 +10,8 @@ marked "may change". An **after** event says what has happened, in values, and
 is delivered once a tick, before the commit. The module contract is in
 `server/api/module.ts`.
 
-There are 107 events: 92 raised today, 2 with a place in the code and not
-raised yet, and 13 that wait for a feature.
+There are 107 events: 93 raised today, 2 with a place in the code and not
+raised yet, and 12 that wait for a feature.
 
 The ARK column says what a plugin for ARK's unofficial server API hooks for the
 same purpose. ARK has no event API, so plugins hook the game's own functions.
@@ -312,13 +312,13 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 | --- | --- | --- | --- | --- | --- | --- |
 | `perm.changed` | after | `account`, `group` |  | the permissions plugin's callbacks | `server/host.ts` | wired |
 | `ban.changed` | after | `account`, `banned` |  | ban and unban | `server/host.ts` | planned: ops |
-| `points.changed` | after | `account`, `delta`, `reason`, `balance` |  | the shop's add-points call | `server/host.ts` | planned: points |
+| `points.changed` | after | `account`, `delta`, `reason`, `balance` |  | the shop's add-points call | `server/shop/points.ts` | wired |
 | `limit.hit` | after | `pid`, `team`, `what` |  | structure and tame limit plugins | `server/host.ts` | planned: limits |
 | `protect.changed` | after | `team`, `on` |  | offline raid protection | `server/host.ts` | planned: offline |
 
 - **`perm.changed`.** What an account may do changed: `account` is a survivor's ID or a tribe's team number, empty for a change to a group alone.
 - **`ban.changed`.** An account was banned or let back.
-- **`points.changed`.** An account's points changed.
+- **`points.changed`.** A survivor's points changed: `account` is its ID, `delta` what the wallet and bank gained together (less than 0 for a loss), `reason` why, such as "time played", "trade" or "death", and `balance` the wallet and bank after.
 - **`limit.hit`.** Something was refused because a limit was reached.
 - **`protect.changed`.** A tribe's protection came on or went off.
 
@@ -341,4 +341,3 @@ same purpose. ARK has no event API, so plugins hook the game's own functions.
 - **Flyers.** `carry.allow`.
 - **Transfers between servers.** `cluster.message`.
 - **Operations: RCON, ban and admin lists, exclusive join, logs, filters, the live file by URL.** `server.broadcast`, `ban.changed`.
-- **A points ledger: a shop, kits and rewards.** `points.changed`.
