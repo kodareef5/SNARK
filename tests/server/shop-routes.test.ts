@@ -43,11 +43,13 @@ test("the page reads the catalogue in force, and a catalogue with engrams", asyn
 });
 
 test("a save is in force and logged; a stale one is 409 and a faulty one 422", async () => {
-  const { h, post, acts } = world();
+  const { h, get, post, acts } = world();
+  // The page reads the catalogue, then saves in the same tick: the save is in force at once, not a tick later.
+  const read = await get<ShopBookWire>("book.json");
   const draft = builtinShop();
   draft.name = "Trading post";
   draft.offers[0]!.price = 75;
-  const saved = await post("book", { book: draft, expected: 0, note: "cheaper\nwood" });
+  const saved = await post("book", { book: draft, expected: read.revision, note: "cheaper\nwood" });
   expect([saved.status, saved.answer.revision, h.host.shop.book().name, h.host.shop.book().offers[0]!.price]).toEqual([200, 1, "Trading post", 75]);
   expect(acts()).toContain("shop catalogue saved (cheaper wood): revision 1");
   // A second editor read revision 0 too: its save changes nothing and is told the revision in force.
