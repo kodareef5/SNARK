@@ -1,0 +1,122 @@
+import { expect, test } from "bun:test";
+import { builtinShop } from "../../content/shop.ts";
+import { shopFaults, type ShopBook } from "../../shared/shop/book.ts";
+import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { takeInHand } from "../fixtures/gather.ts";
+import { coreRegistry } from "../fixtures/world.ts";
+import { camp, count, id, look, press, record, survivor, until } from "../kit/kit.ts";
+
+const reg = coreRegistry();
+const OPEN = { ShopEnabled: true };
+
+test("the built-in catalogue checks out against the game", () => {
+  expect(shopFaults(builtinShop(), reg)).toEqual([]);
+});
+
+test("a catalogue's faults are named where they are", () => {
+  const book: ShopBook = builtinShop();
+  book.offers.push({ ...book.offers[0]!, kind: "kit", kit: "nope" });
+  book.sell.push({ id: "egg", item: "core:nothing", count: 0, price: 0 });
+  book.kits[0]!.entries.push({ item: "core:wood", count: 0, place: "bag" });
+  expect(shopFaults(book, reg).map((f) => `${f.path}: ${f.message}`)).toEqual([
+    "kits[0].entries[5].count: a whole number from 1 to 10000",
+    "offers[12].id: another has the id wood",
+    "offers[12].kit: one of the book's kits",
+    "sell[5].count: a whole number from 1 to 10000",
+    "sell[5].item: the game has no core:nothing",
+    "sell[5].price: a whole number of points above 0",
+  ]);
+});
+
+test("a survivor buys items and a tame, within the day's limit, and cannot buy past its points", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  h.say(ada, "AddPoints ada 4000");
+  expect(h.say(ada, "buy wood 2")).toEqual(["You bought 2 x 100 wood for 100 Points. You have 3,900 Points."]);
+  expect(count(h, ada, "wood")).toBe(200);
+  expect(h.say(ada, "buy raptor 2")[0]).toStartWith("You bought 2 x Raptor, level 50 for 3,000 Points.");
+  expect(count(h, ada, "soul_ball_full")).toBe(2);
+  expect(h.say(ada, "buy raptor")).toEqual(["You may buy Raptor, level 50 2 times a day."]);
+  expect(h.say(ada, "buy ingot 4")).toEqual(["50 metal ingots costs 1,000 Points. You have 900 Points."]);
+  expect(count(h, ada, "ingot")).toBe(0);
+  expect(h.say(ada, "shop raptor")[0]).toStartWith("Survivor Shop. You have 900 Points.");
+});
+
+test("kits: one for the spawn, one bought, and ones barred by level and group", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  expect(h.say(ada, "kit starter")[0]).toStartWith("You took the Starter kit. 0 left.");
+  expect(count(h, ada, "berry")).toBe(20);
+  expect(h.say(ada, "kit starter")).toEqual(["You cannot take the Starter kit. You have no uses of it left."]);
+  expect(h.say(ada, "kit gatherer")).toEqual(["You cannot take the Gatherer kit. You have no uses of it left."]);
+  h.say(ada, "AddPoints ada 200");
+  expect(h.say(ada, "buykit gatherer")).toEqual(["You bought 1 use of the Gatherer kit: 1 left. Type kit gatherer to take one."]);
+  expect(h.say(ada, "kit gatherer")[0]).toStartWith("You took the Gatherer kit. 0 left.");
+  expect(h.say(ada, "kit hunter")).toEqual(["You cannot take the Hunter kit. It needs level 10."]);
+  expect(h.say(ada, "kit vip")).toEqual(["You cannot take the VIP mount kit. It is for Vip."]);
+  expect(h.say(ada, "ChangeKitAmount ada vip 1")).toEqual(["ada has 2 VIP mount kits left."]);
+  expect(h.say(ada, "kit bow")[0]).toStartWith("gave 1 bow");
+  const bob = survivor(h, "bob", { cheats: false });
+  expect(h.say(bob, "kit bow")).toEqual(["denied: cheats are not enabled for you"]);
+});
+
+test("a kit for the spawn is not taken long after", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  h.run(11 * 60_000);
+  expect(h.say(ada, "kit starter")).toEqual(["You cannot take the Starter kit. It is taken within 10 minutes of being made or rising."]);
+});
+
+test("a survivor sells what the shop buys, by the lot", () => {
+  const { h, ada } = camp({ rules: OPEN, items: { wood: 250 } });
+  expect(h.say(ada, "sell wood 5")).toEqual(["You sold 200 wood for 20 Points. You have 20 Points."]);
+  expect(count(h, ada, "wood")).toBe(50);
+  expect(h.say(ada, "sell wood")).toEqual(["You need 100 wood to sell one lot; you carry 50."]);
+  expect(h.say(ada, "sell rex")[0]).toStartWith('The shop does not buy "rex".');
+});
+
+test("an engram bought is learned at no cost, and is not sold twice", () => {
+  const { h, ada, me } = camp({ rules: OPEN, level: 20 });
+  h.say(ada, "AddPoints ada 2000");
+  expect(h.say(ada, "buy soul-ball")[0]).toStartWith("You bought Soul ball engram for 800 Points.");
+  expect(me.engrams).toContain(id("engram-soul_ball"));
+  expect(h.say(ada, "buy soul-ball")).toEqual(["You cannot buy Soul ball engram. You know it already."]);
+});
+
+test("a rank bought is a timed open group, and opens its kit", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  h.say(ada, "AddPoints ada 6000");
+  expect(h.say(ada, "buy vip-week")).toEqual(["You cannot buy Vip for a week. The server cannot give that rank: there is no group Vip."]);
+  h.host.exec("Permissions.AddGroup Vip");
+  expect(h.say(ada, "buy vip-week")[0]).toStartWith("You bought Vip for a week for 5,000 Points. You are in Vip for 168 hours more.");
+  h.run(500);
+  expect(h.say(ada, "kit vip")[0]).toStartWith("You took the VIP mount kit.");
+  h.host.exec("Permissions.Grant Vip Cheat.give");
+  expect(h.say(ada, "buy vip-week")[0]).toEndWith("Vip holds cheats.");
+});
+
+test("a saved catalogue's commands run for the buyer, with a group's discount", () => {
+  const { h, ada, me } = camp({ rules: OPEN });
+  const book = builtinShop();
+  book.discounts = { Default: 0.25 };
+  book.offers.push({ id: "lesson", label: "A lesson", about: "", category: "Experience", kind: "command", price: 100, groups: [], minLevel: 0, maxLevel: 0, dayLimit: 0, commands: ["addxp 50"] });
+  expect(h.host.shop.saveBook(book, 0)).toBe("");
+  expect(h.host.shop.saveBook(book, 0)).toBe("another admin saved the catalogue meanwhile");
+  h.say(ada, "AddPoints ada 100");
+  const xp = me.xp;
+  expect(h.say(ada, "buy lesson")).toEqual(["You bought A lesson for 75 Points. You have 25 Points."]);
+  expect(me.xp).toBe(xp + 50);
+});
+
+test("hours played earn a rank, and a fight holds the shop shut a while", () => {
+  const rules = { ...OPEN, ShopPlayRanks: "0=Regular", ShopCombatSeconds: 30 };
+  const { h, ada, me, at } = camp({ rules });
+  h.host.exec("Permissions.AddGroup Regular");
+  h.run(61_000);
+  expect(h.host.exec(`Permissions.PlayerGroups ${record(h, ada).name}`)).toContain("Regular");
+  const bob = survivor(h, "bob", { at: { x: at.x + 4, z: at.z }, gear: ["pistol"] });
+  takeInHand(h, bob, id("pistol"));
+  expect(until(h, () => bob.own.rounds > 0, 10)).toBe(true);
+  h.say(ada, "god");
+  look(h, bob, h.ent(ada));
+  press(h, bob, BTN_PRIMARY);
+  expect(h.host.fought.ago(me.pid)).toBeLessThan(30 * 30);
+  expect(h.say(ada, "buy wood")).toEqual(["Not within 30 seconds of a fight."]);
+});

@@ -1,9 +1,11 @@
-// ArkShop's points commands: points, trade, deposit and withdraw for every survivor; AddPoints, SetPoints, ChangePoints,
-// GetPlayerPoints and ResetPoints for admins, who name a survivor by ID or by name on any map of the cluster.
+// ArkShop's commands: points, trade, deposit, withdraw, shop, buy, buykit, sell, shopsell, shopfind and shophelp for every
+// survivor (kit is in combat.ts, beside the admins' dev kits); AddPoints, SetPoints, ChangePoints, GetPlayerPoints,
+// ResetPoints, ChangeKitAmount and ResetKits for admins, who name a survivor by ID or by name on any map of the cluster.
 
 import { isSurvivorId } from "../../shared/permissions/model.ts";
 import { POINTS_MOST, pointsText } from "../../shared/shop/rules.ts";
 import { actorOf, type CommandContext, type Console, type ConsoleCommand } from "../console.ts";
+import type { Client } from "../game.ts";
 import type { Host } from "../host.ts";
 import { idText } from "../survivor-ids.ts";
 
@@ -47,6 +49,24 @@ function pointsOf(word: string | undefined, signed = false): number {
 function by(ctx: CommandContext): string {
   return actorOf(ctx).name;
 }
+
+/** The session, or why a command needs one. */
+function session(ctx: CommandContext): Client | string {
+  return ctx.client && ctx.host.records.byPid.has(ctx.client.pid) ? ctx.client : "this needs a survivor";
+}
+
+/** An amount after an id: 1 where none is given, NaN where it is not a whole number. */
+function amountOf(word: string | undefined): number {
+  return word === undefined ? 1 : pointsOf(word);
+}
+
+const HELP = [
+  "points: what you have, and when time played next pays.",
+  "shop [words]: what is for sale, or what matches the words. buy <id> [amount] buys it.",
+  "kit: your kits and their uses. kit <id> takes one; buykit <id> [amount] buys more uses.",
+  "shopsell: what the shop buys. sell <id> [lots] sells it.",
+  "trade <survivor> <amount> gives points; deposit and withdraw move them to and from the bank.",
+].join("\n");
 
 const player: ConsoleCommand[] = [
   {
@@ -116,6 +136,88 @@ const player: ConsoleCommand[] = [
       return points.bank(id, -n);
     },
   },
+  {
+    name: "shop",
+    usage: "[words]",
+    examples: ["shop", "shop raptor"],
+    help: "List what the shop sells, with your price for each; with words, only what matches them.",
+    admin: false,
+    run(ctx, args) {
+      const c = session(ctx);
+      return typeof c === "string" ? c : ctx.host.shop.listing(c, args.join(" "));
+    },
+  },
+  {
+    name: "shopfind",
+    usage: "<words>",
+    examples: ["shopfind ingot"],
+    help: "List what the shop sells that matches the words.",
+    admin: false,
+    run(ctx, args) {
+      const c = session(ctx);
+      if (typeof c === "string") return c;
+      return args.length === 0 ? "Usage: shopfind <words>" : ctx.host.shop.listing(c, args.join(" "));
+    },
+  },
+  {
+    name: "buy",
+    usage: "<id> [amount]",
+    examples: ["buy wood", "buy xp 3"],
+    help: "Buy something from the shop with your points.",
+    admin: false,
+    run(ctx, args) {
+      const c = session(ctx);
+      if (typeof c === "string") return c;
+      if (!args[0]) return "Usage: buy <id> [amount]. Type shop to see what is for sale.";
+      return ctx.host.shop.buy(c, args[0], amountOf(args[1]));
+    },
+  },
+  {
+    name: "buykit",
+    usage: "<kit> [amount]",
+    examples: ["buykit gatherer", "buykit hunter 2"],
+    help: "Buy more uses of a kit, to take with kit.",
+    admin: false,
+    run(ctx, args) {
+      const c = session(ctx);
+      if (typeof c === "string") return c;
+      if (!args[0]) return "Usage: buykit <kit> [amount]. Type kit to see your kits.";
+      return ctx.host.shop.buyKit(c, args[0], amountOf(args[1]));
+    },
+  },
+  {
+    name: "sell",
+    usage: "<id> [lots]",
+    examples: ["sell wood", "sell crystal 5"],
+    help: "Sell to the shop for points: each lot is the count shopsell names.",
+    admin: false,
+    run(ctx, args) {
+      const c = session(ctx);
+      if (typeof c === "string") return c;
+      if (!args[0]) return "Usage: sell <id> [lots]. Type shopsell to see what the shop buys.";
+      return ctx.host.shop.sell(c, args[0], amountOf(args[1]));
+    },
+  },
+  {
+    name: "shopsell",
+    usage: "",
+    examples: ["shopsell"],
+    help: "List what the shop buys, and for how much.",
+    admin: false,
+    run(ctx) {
+      return ctx.host.points.enabled() ? ctx.host.shop.buys() : CLOSED;
+    },
+  },
+  {
+    name: "shophelp",
+    usage: "",
+    examples: ["shophelp"],
+    help: "Say how the shop's commands go.",
+    admin: false,
+    run(ctx) {
+      return ctx.host.points.enabled() ? HELP : CLOSED;
+    },
+  },
 ];
 
 /** An admin's change to one survivor's wallet: AddPoints, SetPoints and ChangePoints. */
@@ -176,6 +278,39 @@ const admin: ConsoleCommand[] = [
     },
   },
 ];
+
+admin.push(
+  {
+    name: "ChangeKitAmount",
+    usage: "<survivor> <kit> <amount>",
+    examples: ["ChangeKitAmount Bob starter 1", "ChangeKitAmount Bob vip -1"],
+    help: "Give a survivor more uses of a kit, or take them with a minus.",
+    admin: true,
+    run(ctx, args) {
+      if (args.length < 3) return "Usage: ChangeKitAmount <survivor> <kit> <amount>";
+      const n = pointsOf(args[args.length - 1], true);
+      if (Number.isNaN(n)) return "The amount is a whole number.";
+      const kit = ctx.host.shop.book().kits.find((k) => k.id === args[args.length - 2]!.toLowerCase());
+      if (!kit) return `There is no kit called "${args[args.length - 2]}".`;
+      const to = who(ctx.host, args.slice(0, -2).join(" "));
+      if (typeof to === "string") return to;
+      ctx.host.shopStore.addKitUses(to.id, kit.id, n);
+      return `${to.name} has ${ctx.host.shop.usesLeft(to.id, kit)} ${kit.label} kits left.`;
+    },
+  },
+  {
+    name: "ResetKits",
+    usage: "confirm",
+    examples: ["ResetKits confirm"],
+    help: "Give every survivor its kits' first uses again, and take those bought, on every map of the cluster.",
+    admin: true,
+    run(ctx, args) {
+      if (args[0]?.toLowerCase() !== "confirm") return "This resets every survivor's kits on every map. Type ResetKits confirm to do it.";
+      ctx.host.shopStore.resetKits();
+      return "Every survivor's kits were reset.";
+    },
+  },
+);
 
 export function addShopCommands(con: Console): void {
   con.add(...player, ...admin);

@@ -103,6 +103,7 @@ import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
 import { Points } from "./shop/points.ts";
+import { Shop } from "./shop/shop.ts";
 import { ShopStore } from "./shop/store.ts";
 import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
@@ -117,7 +118,7 @@ import { WebhookSender } from "./discord/webhook.ts";
 import { TribeBook } from "./tribe-book.ts";
 import { savedAlliances } from "./trust.ts";
 import { IdRegister, catchUp, tellLost } from "./permissions/register.ts";
-import { RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
+import { RANK_ADMIN, RANK_CLUSTER, RANK_MAP, RANK_NAMES, RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
 import { CHEAT_GUESSES } from "../shared/console.ts";
 import { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { Buffs } from "./buffs.ts";
@@ -484,6 +485,8 @@ export interface Host {
   readonly progression: Progression;
   /** Each survivor's points, kept by ID in shop.sqlite (server/shop/points.ts). */
   readonly points: Points;
+  /** Kits, offers and the things the shop buys, over each survivor's points (server/shop/shop.ts). */
+  readonly shop: Shop;
   readonly shopStore: ShopStore;
   /** Null for a world whose map has no resource nodes. */
   readonly harvest: Harvest | null;
@@ -1414,6 +1417,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const code = rise(c, p, why);
       const rec = code === RESULT_OK ? records.byPid.get(c.pid) : undefined;
       if (rec) loadouts.risen(c, rec, why);
+      if (rec && why === CHOOSE_DIED) shop.spawned(rec.pid);
       return code;
     },
     mayLeave: (c, rec) => (rec.out ? "you are unconscious" : riding.riding(c) ? "get off your mount first" : urban.riding(c) ? "get out of the vehicle first" : carry.holding(c) >= 0 ? "put down what is in your arms first" : ""),
@@ -2337,6 +2341,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       world.ents.pid[c.ent] = rec.pid;
     }
     if (first) loadouts.first(c, rec);
+    if (first) shop.spawned(rec.pid);
     refreshBody(rec);
     survival.suspend(rec, false);
     // A save from a server that stopped without standing its drivers down has them inside their cars.
@@ -2540,6 +2545,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return rec;
   };
   const loadouts = new Loadouts({ world, records, items, creative, store: loadoutBook, refresh: (rec) => refreshBody(rec), keptVehicle }, (opts.seed ?? 1) + 113);
+  // What the shop does in a survivor's name is the shop's act; the round brackets keep it from being any survivor's name.
+  const shopActor: Actor = Object.freeze({ name: "(shop)", id: "", pid: 0, rank: RANK_ADMIN, via: "module", from: "", baseRank: RANK_ADMIN, open: false });
+  const shop = new Shop({
+    store: shopStore, points, rules, world, records, items, game, progression, fought, say,
+    groupsOf: (c) => {
+      const subject = subjectOf(c);
+      return subject ? permissions.groupsOf(subject).map((g) => g.name) : [];
+    },
+    levelOf: (rec) => progression.levelOf(rec.xp),
+    give: (rec, loadout) => loadouts.give(rec, loadout, { tames: true }),
+    run: (c, line) => con.exec({ host, client: c, actor: shopActor, asAdmin: true }, line),
+    group: (name) => permissions.group(name),
+    join: (id, group, hours) => changePermissions(shopActor, { op: "addMember", kind: "survivor", key: id, group, world: permissions.world, ...(hours > 0 ? { hours } : {}) }),
+  });
   game.sessions.onEnter.on((c) => {
     // A survivor that joins dead gets no onBody call, so its pid is set here.
     if (c.pid === 0) c.pid = recordOf(c.name)?.pid ?? 0;
@@ -3369,6 +3388,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       },
     },
     { step: (tick) => points.step(tick) },
+    { step: (tick) => shop.step(tick) },
     gaze,
     { step: followFocus },
     mark(PART.focus),
@@ -3514,6 +3534,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tribeBook,
     fought,
     points,
+    shop,
     shopStore,
     chat,
     voice,

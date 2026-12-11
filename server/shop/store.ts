@@ -17,6 +17,12 @@ const SCHEMA = `
     reason TEXT NOT NULL, by TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS ledger_id ON ledger (id, seq);
+  CREATE TABLE IF NOT EXISTS kit_use (
+    id TEXT NOT NULL, kit TEXT NOT NULL, bought INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (id, kit)
+  );
+  CREATE TABLE IF NOT EXISTS bought (id TEXT NOT NULL, offer TEXT NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (id, offer, day));
+  CREATE TABLE IF NOT EXISTS book (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), revision INTEGER NOT NULL, body TEXT NOT NULL);
 `;
 
 /** The newest ledger rows a store keeps. */
@@ -47,6 +53,13 @@ export interface LedgerRow {
   readonly bankAfter: number;
   readonly reason: string;
   readonly by: string;
+}
+
+/** One survivor's uses of one kit: those it bought, those it took, and when it last took one. */
+export interface KitUse {
+  readonly bought: number;
+  readonly used: number;
+  readonly last: number;
 }
 
 /** A survivor who played whole minutes since the last count. */
@@ -256,6 +269,79 @@ export class ShopStore {
       seq: r.seq, at: r.at, world: r.world, id: r.id, wallet: r.wallet, bank: r.bank,
       walletAfter: r.wallet_after, bankAfter: r.bank_after, reason: r.reason, by: r.by,
     }));
+  }
+
+  /** The catalogue's revision, or 0 where none was saved and the built-in one stands. */
+  bookRevision(): number {
+    return this.open().query<{ revision: number }, []>("SELECT revision FROM book WHERE singleton = 1").get()?.revision ?? 0;
+  }
+
+  /** The catalogue's text as saved, or null. */
+  bookText(): { revision: number; body: string } | null {
+    return this.open().query<{ revision: number; body: string }, []>("SELECT revision, body FROM book WHERE singleton = 1").get();
+  }
+
+  /** Saves the catalogue over the revision `expected`. False, with nothing written, where another saved since. */
+  saveBook(body: string, expected: number, revision: number): boolean {
+    return this.transaction(() => {
+      if (this.bookRevision() !== expected) return false;
+      this.open().query("INSERT OR REPLACE INTO book (singleton, revision, body) VALUES (1, ?, ?)").run(revision, body);
+      return true;
+    });
+  }
+
+  kitUse(id: string, kit: string): KitUse {
+    return this.open().query<KitUse, [string, string]>("SELECT bought, used, last FROM kit_use WHERE id = ? AND kit = ?").get(id, kit) ?? { bought: 0, used: 0, last: 0 };
+  }
+
+  /** Every kit a survivor has used or bought. */
+  kitUses(id: string): Map<string, KitUse> {
+    const rows = this.open().query<KitUse & { kit: string }, [string]>("SELECT kit, bought, used, last FROM kit_use WHERE id = ?").all(id);
+    return new Map(rows.map((r) => [r.kit, { bought: r.bought, used: r.used, last: r.last }]));
+  }
+
+  /** Takes one use of a kit with `free` uses to start, unless none is left or its cooldown runs. The reason, or "". */
+  takeKit(id: string, kit: string, free: number, cooldownMs: number): string {
+    return this.transaction(() => {
+      const u = this.kitUse(id, kit);
+      if (free + u.bought - u.used <= 0) return "You have no uses of it left.";
+      const now = this.now();
+      if (cooldownMs > 0 && u.last > 0 && now - u.last < cooldownMs) return `You may take it again in ${Math.ceil((cooldownMs - (now - u.last)) / 60_000)} min.`;
+      this.open().query("INSERT INTO kit_use (id, kit, used, last) VALUES (?1, ?2, 1, ?3) ON CONFLICT (id, kit) DO UPDATE SET used = used + 1, last = ?3").run(id, kit, now);
+      return "";
+    });
+  }
+
+  /** Gives back a use taken, as when nothing of the kit could be handed over. */
+  untakeKit(id: string, kit: string): void {
+    this.transaction(() => void this.open().query("UPDATE kit_use SET used = MAX(0, used - 1), last = 0 WHERE id = ? AND kit = ?").run(id, kit));
+  }
+
+  /** Adds uses of a kit, or takes them where `n` is negative; never below none bought. */
+  addKitUses(id: string, kit: string, n: number): KitUse {
+    return this.transaction(() => {
+      this.open().query("INSERT INTO kit_use (id, kit, bought) VALUES (?1, ?2, MAX(0, ?3)) ON CONFLICT (id, kit) DO UPDATE SET bought = MAX(0, bought + ?3)").run(id, kit, n);
+      return this.kitUse(id, kit);
+    });
+  }
+
+  /** Every use of every kit, as at the start. */
+  resetKits(): number {
+    return this.transaction(() => this.open().query("DELETE FROM kit_use").run().changes);
+  }
+
+  /** How many of an offer a survivor bought on a day. */
+  boughtOn(id: string, offer: string, day: number): number {
+    return this.open().query<{ n: number }, [string, string, number]>("SELECT n FROM bought WHERE id = ? AND offer = ? AND day = ?").get(id, offer, day)?.n ?? 0;
+  }
+
+  /** Counts `n` more of an offer bought on a day, and lets go of days before it. */
+  addBought(id: string, offer: string, day: number, n: number): void {
+    this.transaction(() => {
+      const db = this.open();
+      db.query("INSERT INTO bought (id, offer, day, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id, offer, day) DO UPDATE SET n = n + ?4").run(id, offer, day, n);
+      db.query("DELETE FROM bought WHERE id = ? AND day < ?").run(id, day);
+    });
   }
 
   private make(id: string, name = ""): void {
