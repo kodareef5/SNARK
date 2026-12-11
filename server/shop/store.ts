@@ -95,7 +95,7 @@ export class ShopStore {
   private db: Database | null = null;
   readonly path: string;
   private readonly world: number;
-  private readonly now: () => number;
+  readonly now: () => number;
   private writes = 0;
 
   /** `path` is shop.sqlite, or ":memory:". The file opens at the first use. */

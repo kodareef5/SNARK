@@ -5,10 +5,11 @@ import { EmoteMenu } from "./emotes.ts";
 import { NamePanel } from "./naming.ts";
 import { MapScreen } from "./screens.ts";
 import { playScreens } from "./screens-load.ts";
+import { ShopScreen } from "./shop.ts";
 import { StructMenu } from "./structure.ts";
 import { TravelScreen } from "./travel.ts";
 import { TribePanel } from "./tribe-panel.ts";
 
-export const PLAY_SCREENS = { EmoteMenu, MapScreen, NamePanel, StructMenu, TravelScreen, TribePanel };
+export const PLAY_SCREENS = { EmoteMenu, MapScreen, NamePanel, ShopScreen, StructMenu, TravelScreen, TribePanel };
 
 playScreens.code = PLAY_SCREENS;

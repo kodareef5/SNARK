@@ -103,6 +103,7 @@ import { Console, OP_ADMIN } from "./console.ts";
 import { Acts, OP_OPEN, OP_STAFF, PAGE_ACTOR, sessionActor, type Actor } from "./acts.ts";
 import { PermissionStore } from "./permissions/store.ts";
 import { Points } from "./shop/points.ts";
+import { ShopFeed } from "./shop/feed.ts";
 import { Shop } from "./shop/shop.ts";
 import { ShopStore } from "./shop/store.ts";
 import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
@@ -487,6 +488,8 @@ export interface Host {
   readonly points: Points;
   /** Kits, offers and the things the shop buys, over each survivor's points (server/shop/shop.ts). */
   readonly shop: Shop;
+  /** The shop's screen, sent to the sessions that have it open. */
+  readonly shopFeed: ShopFeed;
   readonly shopStore: ShopStore;
   /** Null for a world whose map has no resource nodes. */
   readonly harvest: Harvest | null;
@@ -2559,6 +2562,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     group: (name) => permissions.group(name),
     join: (id, group, hours) => changePermissions(shopActor, { op: "addMember", kind: "survivor", key: id, group, world: permissions.world, ...(hours > 0 ? { hours } : {}) }),
   });
+  const shopFeed = new ShopFeed(shop, points, game, records);
   game.sessions.onEnter.on((c) => {
     // A survivor that joins dead gets no onBody call, so its pid is set here.
     if (c.pid === 0) c.pid = recordOf(c.name)?.pid ?? 0;
@@ -3389,6 +3393,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     { step: (tick) => points.step(tick) },
     { step: (tick) => shop.step(tick) },
+    { step: (tick) => shopFeed.step(tick) },
     gaze,
     { step: followFocus },
     mark(PART.focus),
@@ -3535,6 +3540,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     fought,
     points,
     shop,
+    shopFeed,
     shopStore,
     chat,
     voice,

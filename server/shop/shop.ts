@@ -9,7 +9,8 @@ import { isTame, type Entry, type Loadout } from "../../shared/loadout/book.ts";
 import { RANK_OPEN } from "../../shared/ranks.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { barred, dayOf, priceFor, shopErrors, SHOP_MOST, type Kit, type Offer, type ShopBook } from "../../shared/shop/book.ts";
-import { parseAmounts } from "../../shared/shop/rules.ts";
+import { ROW_KIT, ROW_OFFER, ROW_SELL, type ShopRow } from "../../shared/net/shop.ts";
+import { parseAmounts, pointsText } from "../../shared/shop/rules.ts";
 import type { Fought } from "../fought.ts";
 import type { Client, GameServer } from "../game.ts";
 import type { Items } from "../items.ts";
@@ -25,6 +26,13 @@ import type { ShopStore } from "./store.ts";
 /** Minutes after a survivor is made or rises in which a kit for the spawn may be taken. */
 export const SPAWN_MINUTES = 10;
 const MINUTE = 60 * TICK_RATE;
+
+/** Minutes in words: "45 min", "3 h", "2 days". */
+export function minutesText(m: number): string {
+  if (m < 120) return `${m} min`;
+  if (m < 2880) return `${Math.round(m / 60)} h`;
+  return `${Math.round(m / 1440)} days`;
+}
 
 export interface ShopContext {
   readonly store: ShopStore;
@@ -48,6 +56,14 @@ export interface ShopContext {
   join(id: string, group: string, hours: number): string;
   say(line: string): void;
 }
+
+/** What the shop said to an action, and whether it was done. */
+export interface Answer {
+  readonly ok: boolean;
+  readonly text: string;
+}
+const no = (text: string): Answer => ({ ok: false, text });
+const yes = (text: string): Answer => ({ ok: true, text });
 
 /** A survivor about to deal with the shop. */
 interface Buyer {
@@ -112,16 +128,16 @@ export class Shop {
   }
 
   /** Buys `n` of an offer. The words to answer with. */
-  buy(c: Client, offerId: string, n: number): string {
+  buy(c: Client, offerId: string, n: number): Answer {
     const b = this.buyer(c);
-    if (typeof b === "string") return b;
+    if (typeof b === "string") return no(b);
     const o = this.book().offers.find((x) => x.id === offerId.toLowerCase());
-    if (!o) return `There is nothing called "${offerId}" in the shop. Type shop to see what is.`;
-    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return `Buy from 1 to ${SHOP_MOST.amount} at once.`;
+    if (!o) return no(`There is nothing called "${offerId}" in the shop. Type shop to see what is.`);
+    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return no(`Buy from 1 to ${SHOP_MOST.amount} at once.`);
     const why = barred(o, b.groups, b.level) || this.cannot(b, o, n);
-    if (why) return `You cannot buy ${o.label}. ${why}`;
+    if (why) return no(`You cannot buy ${o.label}. ${why}`);
     const day = dayOf(Date.now());
-    if (o.dayLimit > 0 && this.ctx.store.boughtOn(b.id, o.id, day) + n > o.dayLimit) return `You may buy ${o.label} ${o.dayLimit} ${o.dayLimit === 1 ? "time" : "times"} a day.`;
+    if (o.dayLimit > 0 && this.ctx.store.boughtOn(b.id, o.id, day) + n > o.dayLimit) return no(`You may buy ${o.label} ${o.dayLimit} ${o.dayLimit === 1 ? "time" : "times"} a day.`);
     const price = this.priceOf(c, o.price) * n;
     const store = this.ctx.store;
     const paid = store.transaction(() => {
@@ -130,71 +146,71 @@ export class Shop {
       if (a && o.kind === "kit") store.addKitUses(b.id, o.kit!, n);
       return a;
     });
-    if (!paid) return `${o.label} costs ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`;
+    if (!paid) return no(`${o.label} costs ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`);
     const given = o.kind === "kit" ? "" : this.hand(b, o, n);
     if (given === null) {
       this.ctx.points.give(b.id, price, `refund ${o.id}`, "");
       if (o.dayLimit > 0) store.addBought(b.id, o.id, day, -n);
-      return `${o.label} could not be given, so you were paid back.`;
+      return no(`${o.label} could not be given, so you were paid back.`);
     }
     const left = this.ctx.points.account(b.id);
-    return `You bought ${n > 1 ? `${n} x ` : ""}${o.label} for ${this.ctx.points.amount(price)}.${given ? ` ${given}` : ""} ${this.ctx.points.words(left)}`;
+    return yes(`You bought ${n > 1 ? `${n} x ` : ""}${o.label} for ${this.ctx.points.amount(price)}.${given ? ` ${given}` : ""} ${this.ctx.points.words(left)}`);
   }
 
   /** Takes a use of a kit. The words to answer with. */
-  kit(c: Client, kitId: string): string {
+  kit(c: Client, kitId: string): Answer {
     const b = this.buyer(c);
-    if (typeof b === "string") return b;
+    if (typeof b === "string") return no(b);
     const k = this.book().kits.find((x) => x.id === kitId.toLowerCase());
-    if (!k) return `There is no kit called "${kitId}". Type kit to see yours.`;
+    if (!k) return no(`There is no kit called "${kitId}". Type kit to see yours.`);
     const why = barred(k, b.groups, b.level) || this.spawnOnly(b, k) || this.roomFor(b, k.entries, 1);
-    if (why) return `You cannot take the ${k.label} kit. ${why}`;
+    if (why) return no(`You cannot take the ${k.label} kit. ${why}`);
     const refused = this.ctx.store.takeKit(b.id, k.id, k.uses, k.cooldownMinutes * 60_000);
-    if (refused) return `You cannot take the ${k.label} kit. ${refused}`;
+    if (refused) return no(`You cannot take the ${k.label} kit. ${refused}`);
     const given = this.handEntries(b, k.entries, k.commands, 1);
     if (given === null) {
       this.ctx.store.untakeKit(b.id, k.id);
-      return `The ${k.label} kit could not be given, so its use is kept.`;
+      return no(`The ${k.label} kit could not be given, so its use is kept.`);
     }
-    return `You took the ${k.label} kit. ${this.usesLeft(b.id, k)} left.${given ? ` ${given}` : ""}`;
+    return yes(`You took the ${k.label} kit. ${this.usesLeft(b.id, k)} left.${given ? ` ${given}` : ""}`);
   }
 
   /** Buys `n` more uses of a kit. The words to answer with. */
-  buyKit(c: Client, kitId: string, n: number): string {
+  buyKit(c: Client, kitId: string, n: number): Answer {
     const b = this.buyer(c);
-    if (typeof b === "string") return b;
+    if (typeof b === "string") return no(b);
     const k = this.book().kits.find((x) => x.id === kitId.toLowerCase());
-    if (!k) return `There is no kit called "${kitId}". Type kit to see yours.`;
-    if (k.price <= 0) return `The ${k.label} kit is not for sale.`;
-    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return `Buy from 1 to ${SHOP_MOST.amount} at once.`;
+    if (!k) return no(`There is no kit called "${kitId}". Type kit to see yours.`);
+    if (k.price <= 0) return no(`The ${k.label} kit is not for sale.`);
+    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return no(`Buy from 1 to ${SHOP_MOST.amount} at once.`);
     const why = barred(k, b.groups, b.level);
-    if (why) return `You cannot buy the ${k.label} kit. ${why}`;
+    if (why) return no(`You cannot buy the ${k.label} kit. ${why}`);
     const price = this.priceOf(c, k.price) * n;
     const paid = this.ctx.store.transaction(() => {
       const a = this.ctx.points.spend(b.id, price, `bought kit ${k.id}${n > 1 ? ` x${n}` : ""}`);
       if (a) this.ctx.store.addKitUses(b.id, k.id, n);
       return a;
     });
-    if (!paid) return `${n} of the ${k.label} kit ${n === 1 ? "costs" : "cost"} ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`;
-    return `You bought ${n} ${n === 1 ? "use" : "uses"} of the ${k.label} kit: ${this.usesLeft(b.id, k)} left. Type kit ${k.id} to take one.`;
+    if (!paid) return no(`${n} of the ${k.label} kit ${n === 1 ? "costs" : "cost"} ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`);
+    return yes(`You bought ${n} ${n === 1 ? "use" : "uses"} of the ${k.label} kit: ${this.usesLeft(b.id, k)} left. Type kit ${k.id} to take one.`);
   }
 
   /** Sells `n` lots of something to the shop. The words to answer with. */
-  sell(c: Client, sellId: string, n: number): string {
+  sell(c: Client, sellId: string, n: number): Answer {
     const b = this.buyer(c);
-    if (typeof b === "string") return b;
+    if (typeof b === "string") return no(b);
     const s = this.book().sell.find((x) => x.id === sellId.toLowerCase());
-    if (!s) return `The shop does not buy "${sellId}". Type shopsell to see what it buys.`;
-    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return `Sell from 1 to ${SHOP_MOST.amount} lots at once.`;
+    if (!s) return no(`The shop does not buy "${sellId}". Type shopsell to see what it buys.`);
+    if (!(Number.isInteger(n) && n >= 1 && n <= SHOP_MOST.amount)) return no(`Sell from 1 to ${SHOP_MOST.amount} lots at once.`);
     const item = this.ctx.world.reg.index.get(s.item);
-    if (item === undefined) return "The shop cannot buy that here.";
+    if (item === undefined) return no("The shop cannot buy that here.");
     const have = this.ctx.items.inv(b.rec).total(item);
     const lots = Math.min(n, Math.floor(have / s.count));
-    if (lots < 1) return `You need ${s.count} ${this.label(s.item)} to sell one lot; you carry ${have}.`;
-    if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) return "Those could not be taken from you.";
+    if (lots < 1) return no(`You need ${s.count} ${this.label(s.item)} to sell one lot; you carry ${have}.`);
+    if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) return no("Those could not be taken from you.");
     const got = this.ctx.points.give(b.id, s.price * lots, `sold ${s.id}${lots > 1 ? ` x${lots}` : ""}`, "");
-    if (!got) return "Your wallet is full.";
-    return `You sold ${s.count * lots} ${this.label(s.item)} for ${this.ctx.points.amount(s.price * lots)}. ${this.ctx.points.words(got)}`;
+    if (!got) return no("Your wallet is full.");
+    return yes(`You sold ${s.count * lots} ${this.label(s.item)} for ${this.ctx.points.amount(s.price * lots)}. ${this.ctx.points.words(got)}`);
   }
 
   /** Uses a survivor has left of a kit. */
@@ -240,6 +256,53 @@ export class Shop {
     const sell = this.book().sell;
     if (sell.length === 0) return "The shop buys nothing.";
     return ["The shop buys. Type sell <id> [lots]."].concat(sell.map((s) => `  ${s.id}  ${s.count} ${this.label(s.item)}: ${this.ctx.points.amount(s.price)}`)).join("\n");
+  }
+
+  /**
+   * Every row of the catalogue as this survivor sees it: its price after discount, how many it may have at once, and why
+   * not. Null where the survivor may not deal with the shop, with the reason.
+   */
+  view(c: Client): { rows: ShopRow[]; why: string } {
+    const b = this.buyer(c);
+    if (typeof b === "string") return { rows: [], why: b };
+    const book = this.book(), store = this.ctx.store, reg = this.ctx.world.reg;
+    const rows: ShopRow[] = [];
+    const day = dayOf(Date.now());
+    for (const o of book.offers) {
+      const bought = o.dayLimit > 0 ? store.boughtOn(b.id, o.id, day) : 0;
+      const left = o.dayLimit > 0 ? Math.max(0, o.dayLimit - bought) : SHOP_MOST.amount;
+      const lock = barred(o, b.groups, b.level) || this.cannot(b, o, 1) || (left === 0 ? `You bought ${o.dayLimit} today.` : "");
+      const once = o.kind === "group" && o.hours === 0;
+      rows.push({
+        section: ROW_OFFER, id: o.id, label: o.label, category: o.category || "Other", about: o.about, picture: this.pictureOf(o),
+        contents: this.contentsOf(o), price: this.priceOf(c, o.price), most: lock ? 0 : once ? 1 : left,
+        lock, note: o.dayLimit > 0 ? `${left} of ${o.dayLimit} left today` : "",
+      });
+    }
+    const uses = store.kitUses(b.id), now = store.now();
+    for (const k of book.kits) {
+      const u = uses.get(k.id) ?? { bought: 0, used: 0, last: 0 };
+      const left = Math.max(0, k.uses + u.bought - u.used);
+      const wait = k.cooldownMinutes > 0 && u.last > 0 ? Math.ceil((k.cooldownMinutes * 60_000 - (now - u.last)) / 60_000) : 0;
+      const lock = barred(k, b.groups, b.level) || this.spawnOnly(b, k) || (left === 0 ? "No uses left." : "") || (wait > 0 ? `Again in ${minutesText(wait)}.` : "") || this.roomFor(b, k.entries, 1);
+      const every = k.cooldownMinutes > 0 ? ` · once every ${minutesText(k.cooldownMinutes)}` : "";
+      rows.push({
+        section: ROW_KIT, id: k.id, label: k.label, category: "Kits", about: k.about, picture: this.pictureOf(k), contents: this.entriesText(k.entries),
+        price: k.price > 0 ? this.priceOf(c, k.price) : 0, most: lock ? 0 : 1, lock, note: `${left} ${left === 1 ? "use" : "uses"} left${every}`,
+      });
+    }
+    const inv = this.ctx.items.inv(b.rec);
+    for (const s of book.sell) {
+      const item = reg.index.get(s.item);
+      const have = item === undefined ? 0 : inv.total(item);
+      const lots = Math.min(SHOP_MOST.amount, Math.floor(have / s.count));
+      const label = `${s.count} ${this.label(s.item)}`;
+      rows.push({
+        section: ROW_SELL, id: s.id, label, category: "Sell", about: "", picture: s.item, contents: label, price: s.price, most: lots,
+        lock: lots < 1 ? `You carry ${have} of ${s.count}.` : "", note: `You carry ${have}`,
+      });
+    }
+    return { rows, why: "" };
   }
 
   /** Each minute, survivors who reached the hours of a rank by play join its group. */
@@ -392,6 +455,39 @@ export class Shop {
     }
     if (given.length === 0 && missed.length > 0) return null;
     return missed.length > 0 ? `Not given: ${missed.join(", ")}.` : "";
+  }
+
+  /** The content id whose picture stands for an offer or a kit: its first item or creature, or its engram. */
+  private pictureOf(o: Offer | Kit): string {
+    if ("kind" in o && o.kind === "engram") return o.engrams?.[0] ?? "";
+    if ("kind" in o && o.kind === "kit") {
+      const k = this.book().kits.find((x) => x.id === o.kit);
+      return k ? this.pictureOf(k) : "";
+    }
+    const first = o.entries?.[0];
+    return !first ? "" : isTame(first) ? first.tame : first.item;
+  }
+
+  /** What an offer gives, in words. */
+  private contentsOf(o: Offer): string {
+    switch (o.kind) {
+      case "items":
+        return this.entriesText(o.entries ?? []);
+      case "xp":
+        return `${pointsText(o.xp ?? 0)} experience`;
+      case "engram":
+        return (o.engrams ?? []).map((e) => this.label(e)).join(", ");
+      case "group":
+        return o.hours ? `${o.group} for ${o.hours} hours` : `${o.group} for good`;
+      case "kit":
+        return `One more use of the ${this.book().kits.find((k) => k.id === o.kit)?.label ?? o.kit} kit`;
+      default:
+        return "";
+    }
+  }
+
+  private entriesText(entries: readonly Entry[]): string {
+    return entries.map((e) => (isTame(e) ? `${this.label(e.tame)}, level ${e.level}${e.saddled ? ", saddled" : ""}` : `${e.count} ${this.label(e.item)}`)).join(", ");
   }
 
   private label(id: string): string {

@@ -61,7 +61,7 @@ const kitCommand: ConsoleCommand = {
     const name = (args[0] ?? "").toLowerCase();
     const open = ctx.host.points.enabled();
     if (open && name === "") return ctx.host.shop.kits(c);
-    if (open && ctx.host.shop.book().kits.some((k) => k.id === name)) return ctx.host.shop.kit(c, name);
+    if (open && ctx.host.shop.book().kits.some((k) => k.id === name)) return ctx.host.shop.kit(c, name).text;
     const kit = KITS[name] ?? (TIERS.includes(name) ? PIECES.map((p) => [`${name}_${p}`, 1] as const) : null);
     if (!kit) return open ? `There is no kit called "${name}". Type kit to see yours.` : `no kit "${name}"; one of ${DEV_KITS.join(", ")}`;
     if (!ctx.host.console.isAdmin(ctx) && !ctx.host.console.granted(ctx, kitCommand)) return "denied: cheats are not enabled for you";

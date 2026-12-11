@@ -4,7 +4,10 @@ import { shopFaults, type ShopBook } from "../../shared/shop/book.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { coreRegistry } from "../fixtures/world.ts";
-import { camp, count, id, look, press, record, survivor, until } from "../kit/kit.ts";
+import { camp, count, id, look, press, record, send, survivor, until } from "../kit/kit.ts";
+import { shopFeedOf } from "../../client/core/ui/shop.ts";
+import { CMD_SHOP, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { ROW_OFFER, ROW_SELL, SHOP_BUY, SHOP_UNWATCH, SHOP_WATCH, writeAsk } from "../../shared/net/shop.ts";
 
 const reg = coreRegistry();
 const OPEN = { ShopEnabled: true };
@@ -119,4 +122,22 @@ test("hours played earn a rank, and a fight holds the shop shut a while", () => 
   press(h, bob, BTN_PRIMARY);
   expect(h.host.fought.ago(me.pid)).toBeLessThan(30 * 30);
   expect(h.say(ada, "buy wood")).toEqual(["Not within 30 seconds of a fight."]);
+});
+
+test("the screen is sent to who watches it, and a buy from it is answered", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  h.say(ada, "AddPoints ada 500");
+  expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }))).toBe(RESULT_OK);
+  h.run(100);
+  const feed = shopFeedOf(ada);
+  expect(feed.head?.wallet).toBe(500);
+  expect(feed.rows.find((r) => r.section === ROW_OFFER && r.id === "polymer")?.lock).toBe("It needs level 20.");
+  expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_BUY, id: "wood", n: 2 }))).toBe(RESULT_OK);
+  h.run(100);
+  expect([feed.said, feed.head?.wallet]).toEqual(["You bought 2 x 100 wood for 100 Points. You have 400 Points.", 400]);
+  expect(feed.rows.find((r) => r.section === ROW_SELL && r.id === "wood")?.most).toBe(2);
+  expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_BUY, id: "polymer", n: 1 }))).toBe(RESULT_DENIED);
+  expect(h.host.shopFeed.watchers).toBe(1);
+  send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_UNWATCH }));
+  expect(h.host.shopFeed.watchers).toBe(0);
 });

@@ -67,6 +67,7 @@ import {
   SPLASH_UNITS,
   RULE_CREATIVE,
   RULE_PVE,
+  RULE_SHOP,
   RULE_SEARCH_STREET,
   RULE_SEARCH_WRECKS,
   RULE_SURVIVORS_PASS,
@@ -1148,6 +1149,8 @@ export class ClientSession {
   /** Whether street things, and dead wrecks and hulls, are searched for loot on this server (OWN_RULES). */
   searchStreet = false;
   searchWrecks = false;
+  /** The shop is open on this server (OWN_RULES). */
+  shop = false;
   /** What the server holds an orb's screen to: a scene's number or -1 for its programme, and its brightness. */
   orbOnly = -1;
   orbGain = 1;
@@ -2623,6 +2626,7 @@ export class ClientSession {
         s.survivorsPass = (flags & RULE_SURVIVORS_PASS) !== 0;
         s.searchStreet = (flags & RULE_SEARCH_STREET) !== 0;
         s.searchWrecks = (flags & RULE_SEARCH_WRECKS) !== 0;
+        s.shop = (flags & RULE_SHOP) !== 0;
         s.orbOnly = only;
         s.orbGain = gain;
         s.splashSensitivity = sensitivity;

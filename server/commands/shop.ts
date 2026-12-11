@@ -169,7 +169,7 @@ const player: ConsoleCommand[] = [
       const c = session(ctx);
       if (typeof c === "string") return c;
       if (!args[0]) return "Usage: buy <id> [amount]. Type shop to see what is for sale.";
-      return ctx.host.shop.buy(c, args[0], amountOf(args[1]));
+      return ctx.host.shop.buy(c, args[0], amountOf(args[1])).text;
     },
   },
   {
@@ -182,7 +182,7 @@ const player: ConsoleCommand[] = [
       const c = session(ctx);
       if (typeof c === "string") return c;
       if (!args[0]) return "Usage: buykit <kit> [amount]. Type kit to see your kits.";
-      return ctx.host.shop.buyKit(c, args[0], amountOf(args[1]));
+      return ctx.host.shop.buyKit(c, args[0], amountOf(args[1])).text;
     },
   },
   {
@@ -195,7 +195,7 @@ const player: ConsoleCommand[] = [
       const c = session(ctx);
       if (typeof c === "string") return c;
       if (!args[0]) return "Usage: sell <id> [lots]. Type shopsell to see what the shop buys.";
-      return ctx.host.shop.sell(c, args[0], amountOf(args[1]));
+      return ctx.host.shop.sell(c, args[0], amountOf(args[1])).text;
     },
   },
   {
