@@ -44,7 +44,7 @@ export function wieldMovesFaults(d: SpeciesDef, w: CreatureWieldDef, attack: (a:
     const full = s.wind?.timing?.frames;
     const c = s.crescent;
     if (!(s.min >= 1 && s.min <= full && s.wound?.timing?.glints?.[0]! > 0 && s.glint >= 1 && s.most > full && s.most <= 250
-      && s.quick >= 0 && s.perfect >= 0 && s.look?.low <= s.look?.high && (!c || (c.at >= 1 && c.at < s.cut?.timing?.frames && c.damage >= 0)))) bad("sweep");
+      && s.quick >= 0 && s.perfect >= 0 && s.look?.low <= s.look?.high && (!c || (c.at >= 1 && c.at < s.cut?.timing?.frames && c.damage >= 0 && (c.fells === undefined || typeof c.fells === "boolean"))))) bad("sweep");
   }
   if (m.toss) {
     move(m.toss, 1);

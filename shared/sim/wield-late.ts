@@ -165,16 +165,18 @@ export const crescentEnd = { kind: HIT_NONE, ref: 0 };
 /**
  * Metres a crescent flies from (x, y, z), level, along `yaw` (65536 to a turn): its reach, or as far as the nearest
  * ground, rock, tree or built piece that stands in the way of one of its points. It is found once, as the crescent
- * leaves, so a server and a client with the same world fly the same crescent.
+ * leaves, so a server and a client with the same world fly the same crescent. One that fells flies through trees:
+ * `wood` marks their forms (shared/world/fell.ts woodForms), and both must give it.
  */
-export function crescentReach(w: CollisionWorld, c: Crescent, x: number, y: number, z: number, yaw: number): number {
+export function crescentReach(w: CollisionWorld, c: Crescent, x: number, y: number, z: number, yaw: number, wood?: Uint8Array): number {
   const turn = (yaw / 65536) * TAU, dx = detSin(turn), dz = detCos(turn), n = crescentPoints(c);
+  const over = c.fells ? wood : undefined;
   let reach = c.reach;
   crescentEnd.kind = HIT_NONE;
   for (let k = 0; k < n; k++) {
     // The left of a body that faces (dx, dz) is (dz, -dx).
     const across = crescentAcross(c, k, n);
-    const kind = castWorld(w, x + dz * across, y, z - dx * across, dx, 0, dz, reach, true);
+    const kind = castWorld(w, x + dz * across, y, z - dx * across, dx, 0, dz, reach, true, -1, undefined, over);
     if (kind === HIT_NONE || rayHit.t >= reach) continue;
     reach = rayHit.t;
     crescentEnd.kind = kind;

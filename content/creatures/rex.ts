@@ -25,8 +25,9 @@ export const REX_RIDER_SEATS = [{
 
 /** A sword move's clip for each side, and its timing. */
 const move = (name: RexSwordClip): WieldMoveDef => ({ clip: `${name}_l`, alternateClip: `${name}_r`, timing: REX_SWORD[name] });
+/** A cut of the sword. Every one fells the trees in its way. */
 const cut = (name: string, clip: RexSwordClip, damage: number, stamina: number, knockback: number, more: Partial<WieldCutDef> = {}): WieldCutDef =>
-  ({ ...move(clip), name, radius: 1, reach: 14, damage, type: "melee", stamina, knockback, ...more });
+  ({ ...move(clip), name, radius: 1, reach: 14, damage, type: "melee", stamina, knockback, fells: true, ...more });
 
 /**
  * The Rex's sword play (planning/workstreams/greatsword.md). Primary is three cuts, each carrying the blade to its
@@ -45,7 +46,7 @@ export const REX_MOVES: WieldMovesDef = {
     wind: move("sword_wind"), wound: move("sword_wound"), min: 12, glint: GLINT_TICKS, most: 150,
     cut: cut("Sweep", "sword_sweep", 150, 60, 10, { cooldown: 150 }),
     look: { high: 4, low: -14 }, lean: { high: REX_SWEEP.high.lean, low: REX_SWEEP.low.lean }, quick: 0.7, perfect: 1.25,
-    crescent: { at: CRESCENT_TICK, width: 6, radius: 0.8, speed: 30, reach: 15, damage: 60, type: "energy", knockback: 4 },
+    crescent: { at: CRESCENT_TICK, width: 6, radius: 0.8, speed: 30, reach: 15, damage: 60, type: "energy", knockback: 4, fells: true },
   },
   toss: { ...move("sword_toss"), stamina: 5 },
   guard: { ...move("sword_guard"), min: 6, most: 200, staminaPerSecond: 8, staminaPerDamage: 0.25, arc: 70, through: 0.2, parry: { ...move("sword_parry"), ticks: 8, cooldown: 45 } },

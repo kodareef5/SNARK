@@ -33,6 +33,11 @@ export interface NodeVariant extends NodeShape {
    * 0 for one that is never cut. Without it, the top of its first box.
    */
   readonly stem?: number;
+  /**
+   * Metres up its model its mesh reaches: a blade meets a tree up to there, over its boxes (shared/world/fell.ts).
+   * Without it, the height of its kind's graybox.
+   */
+  readonly tall?: number;
 }
 
 /** A resource node: a tree, a rock, a bush. Node positions come from the map and are the same on every client. Only touched nodes are saved. */
@@ -143,6 +148,7 @@ export const nodes: Kind<NodeDef, ReturnType<typeof columns>> = {
       if (v.weight !== undefined && !(Number.isInteger(v.weight) && v.weight >= 1 && v.weight <= 255)) errors.push(`${d.id}: a variant's weight is a whole number from 1 to 255`);
       if (v.depleted) shaped("a variant's depleted form", v.depleted);
       if (v.stem !== undefined && !(v.stem >= 0 && v.stem * largest <= MAX_NODE_STEM)) errors.push(`${d.id}: a variant's stem is 0 or more, and at most ${MAX_NODE_STEM} m at the kind's largest size`);
+      if (v.tall !== undefined && !(v.tall > 0 && v.tall * largest <= MAX_NODE_HEIGHT)) errors.push(`${d.id}: a variant's tall is more than 0, and at most ${MAX_NODE_HEIGHT} m at the kind's largest size`);
     }
     if (d.depleted) shaped("its depleted form", d.depleted);
     if (d.footing !== undefined && !(d.footing.reach > 0 && d.footing.reach <= MAX_STRUCTURE_HALF && d.footing.fall >= 0 && d.footing.fall <= MAX_NODE_HEIGHT)) errors.push(`${d.id}: footing reaches more than 0 and at most ${MAX_STRUCTURE_HALF} m, and allows a fall of 0 to ${MAX_NODE_HEIGHT} m`);

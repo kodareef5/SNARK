@@ -15,7 +15,7 @@ import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
 import { CreatureImpale } from "./creature-impale.ts";
 import { CreatureContacts, landCut, tellClash } from "./creature-combat.ts";
-import { Guards, tellCrescent } from "./wield.ts";
+import { Guards, tellCrescent, tellFell } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
@@ -1327,6 +1327,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
     clash: (_a, _b, point) => tellClash(game, point),
     crescent: (e, centre, yaw, reach) => tellCrescent(game, world, e, centre, yaw, reach),
+    fell: (e, trees, n) => tellFell(game, world, e, trees, n),
   });
   combat.onHarm.on((victim, points) => urban.harmed(victim.pid, points));
   combat.onHarm.on((victim, points) => taming.harmed(victim, points));

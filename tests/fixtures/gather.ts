@@ -2,10 +2,12 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SELECT } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
-import type { NodeSpot } from "../../shared/world/nodes.ts";
+import { frameKey } from "../../shared/coords.ts";
+import { formOf, mix, nodeForms, type NodeSpot } from "../../shared/world/nodes.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "./map.ts";
 import type { Harness, Pilot } from "./net.ts";
+import { coreRegistry } from "./world.ts";
 
 export interface Found extends NodeSpot {
   chunk: number;
@@ -111,6 +113,61 @@ export function grove(): Uint8Array<ArrayBuffer> {
     }],
     spawns: [{ name: "Grove", x: 64 + 28, z: 64 + 52, yaw: 0 }],
   }));
+}
+
+/** The chunk a wood stands in, the metres of its corner, and where a survivor spawns in it, looking north. */
+export const WOOD_CHUNK = 10;
+export const WOOD_CORNER = 128;
+export const WOOD_SPAWN = { x: 160, z: 157 };
+
+/** A node of a wood: its kind, and where it stands in metres on the map. */
+export interface WoodNode {
+  kind: string;
+  x: number;
+  z: number;
+  yaw?: number;
+  /** The variant it grows as, by its place in its kind's list: its turn is then found for it, and `yaw` is not read. */
+  variant?: number;
+  /** With a variant, the step of its kind's sizes it grows at. The largest where not given. */
+  step?: number;
+}
+
+const WOOD_DIMS = { chunksX: 4, chunksZ: 4 };
+
+/** The turn that makes the node in slot `index` grow as its variant and size, as a listed node's form is drawn (mapfile.ts). */
+function turnFor(n: WoodNode, index: number): number {
+  const reg = coreRegistry(), forms = nodeForms(reg), kind = reg.index.get(n.kind)!, steps = forms.steps[kind]!;
+  const want = forms.first[kind]! + n.variant! * steps + (n.step ?? steps - 1);
+  const place = Math.round((n.x - WOOD_CORNER) * 1024) | (Math.round((n.z - WOOD_CORNER) * 1024) << 16);
+  for (let yaw = 0; yaw < 65536; yaw++) if (formOf(forms, kind, mix(frameKey(WOOD_DIMS, WOOD_CHUNK) * 256 + index, place, yaw)) === want) return yaw;
+  throw new Error(`no turn makes a ${n.kind} at ${n.x}, ${n.z} variant ${n.variant}`);
+}
+
+/**
+ * Flat ground of 4 by 4 chunks with the listed nodes, 256 at most, all in the one chunk WOOD_CHUNK: its corner is at
+ * (128, 128) and it is 64 m wide. A node's slot is its place in the list. The spawn point is WOOD_SPAWN.
+ */
+export function wood(nodes: readonly WoodNode[]): Uint8Array<ArrayBuffer> {
+  const kinds = [...new Set(nodes.map((n) => n.kind))];
+  for (const n of nodes) if (n.x < WOOD_CORNER || n.x >= WOOD_CORNER + 64 || n.z < WOOD_CORNER || n.z >= WOOD_CORNER + 64) throw new Error(`a wood's node at ${n.x}, ${n.z} is outside its chunk`);
+  return writeMap(flatMap(4, {
+    nodes: [{
+      kinds,
+      first: Uint32Array.from({ length: 17 }, (_, c) => (c > WOOD_CHUNK ? nodes.length : 0)),
+      kind: Uint8Array.from(nodes, (n) => kinds.indexOf(n.kind)),
+      x: Uint16Array.from(nodes, (n) => Math.round((n.x - WOOD_CORNER) * 1024)),
+      z: Uint16Array.from(nodes, (n) => Math.round((n.z - WOOD_CORNER) * 1024)),
+      yaw: Uint16Array.from(nodes, (n, k) => (n.variant === undefined ? (n.yaw ?? k * 2749) : turnFor(n, k))),
+    }],
+    spawns: [{ name: "Wood", ...WOOD_SPAWN, yaw: 0 }],
+  }));
+}
+
+/** The wood's node in a slot. */
+export function woodNode(h: Harness, index: number): Found {
+  const spot: NodeSpot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
+  h.world.nodeField!.source.at(WOOD_CHUNK, index, spot);
+  return { ...spot, chunk: WOOD_CHUNK, index };
 }
 
 /** The grove's node in a slot. */

@@ -1,5 +1,6 @@
-// Measures how high each tree is one clean trunk: the `stem` of its variant in content/core.ts.
-// `bun tools/trees/stems.ts` prints one line a variant, with what the content holds. A banyan's is kept at 0 there.
+// Measures how high each tree is one clean trunk, and how high its model reaches: the `stem` and the `tall` of its
+// variant in content/core.ts. `bun tools/trees/stems.ts` prints one line a variant, with what the content holds. A
+// banyan's stem is kept at 0 there.
 
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { ShapeBox } from "../../shared/content/defs.ts";
@@ -50,6 +51,14 @@ export function stemOf(mesh: string, boxes: readonly ShapeBox[]): Stem {
   }
 }
 
+/** How high a tree's model reaches, by its finest level at its modelled size. */
+export function tallOf(mesh: string): number {
+  const positions = levelOf(meshOf(mesh), 0).positions;
+  let top = 0;
+  for (let i = 1; i < positions.length; i += 3) top = Math.max(top, positions[i]!);
+  return top;
+}
+
 if (import.meta.main) {
   for (const d of CORE_CONTENT) {
     if (d.type !== "node" || d.material !== "wood") continue;
@@ -57,7 +66,7 @@ if (import.meta.main) {
       const s = stemOf(v.mesh, v.boxes ?? [{ at: [0, d.half[1], 0], half: d.half }]);
       const said = s.stem < LEAST_STEM ? `0 (measured ${s.stem.toFixed(2)}, under ${LEAST_STEM})` : s.stem.toFixed(2);
       const held = v.stem === undefined ? "content has none" : `content has ${v.stem}`;
-      console.log(`${v.mesh.padEnd(16)} stem ${said}, boxes to ${s.top.toFixed(2)}${s.stopped === "" ? "" : `, ${s.stopped} above`}; ${held}`);
+      console.log(`${v.mesh.padEnd(16)} stem ${said}, boxes to ${s.top.toFixed(2)}${s.stopped === "" ? "" : `, ${s.stopped} above`}; ${held}; tall ${tallOf(v.mesh).toFixed(1)}, content has ${v.tall ?? "none"}`);
     }
   }
 }
