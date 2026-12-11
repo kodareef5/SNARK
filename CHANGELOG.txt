@@ -1,3 +1,35 @@
+v0.1.3 — 2026-12-11
+
+Greatsword
+- The Rex's greatsword cuts trees. A trunk is cut along the blade's plane and keeps a slanted stump.
+- The top slides off, falls and burns away in cold light. A cut tree gives no wood.
+- Every cut of the sword fells: the slices, the finisher, the sweep and the crescent.
+- Everyone sees the same stump until the tree grows back. Banyans are too broad to cut.
+
+Radio
+- Six stations play in cars and boats and from a carried radio: songs, DJs, callers and ads.
+- R tunes to the next station, and after the last, off. The Audio settings have a slider for it.
+
+Music
+- A score of twelve tracks follows where you are and what you do: the wilds, the city by day and night, a drive, a flight, a camp, a fight.
+- Short stingers mark a tame, a kill, a supply drop and a discovery.
+- The title plays the theme.
+
+Sounds
+- Vehicles have engines by family: sports cars, small cars, vans, electric cars, police cars, the jet, the heavy lifter and the drone. H sounds the horn.
+- Each gun has its own shot and reload. The bow and the slingshot have their own.
+- The city sounds like the place you stand in, by day and by night.
+- People are heard: efforts, pain, a crowd's murmur, and a line for each of 25 emotes.
+- New calls for the pit bull, spino, parasaur, brachio, dodo, grazer, great white and trilobite.
+- Own sounds for the interface, crafting, turrets, shields, teleporters, the orb, the soul ball, the UFO and supply drops.
+- A whistle is heard by players near.
+
+Shop
+- For servers that turn it on: survivors earn points for time played, by permission group.
+- Points are traded between survivors and kept in a bank that a death cannot take.
+- Kits by rank, and a shop that sells and buys back. Shift+O opens the Shop screen, with tabs and search.
+- Admins set prices, kits and rewards on the shop's admin page.
+
 v0.1.2 — 2026-12-10
 
 Griffin
