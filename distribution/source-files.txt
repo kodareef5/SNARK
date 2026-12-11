@@ -5508,6 +5508,17 @@ assets/source/core/sfx/greatsword/sound/takes/crescent/fly/layer-rush-00015.wav
 assets/source/core/sfx/greatsword/sound/takes/crescent/hit/stable-41801-00000.wav
 assets/source/core/sfx/greatsword/sound/takes/energy/moss-41280-02493.wav
 assets/source/core/sfx/greatsword/sound/takes/energy/moss-41281-18718.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/burn/layer-a-00000.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/burn/layer-b-00000.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/cut/layer-a-00035.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/cut/layer-b-00040.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/cut/layer-c-00040.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/land/layer-a-00020.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/land/layer-b-00020.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/land/layer-c-00020.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/slide/layer-a-00000.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/slide/layer-b-00000.wav
+assets/source/core/sfx/greatsword/sound/takes/fell/slide/layer-c-00000.wav
 assets/source/core/sfx/greatsword/sound/takes/glint/foley-ting-00046.wav
 assets/source/core/sfx/greatsword/sound/takes/ground/stable-44301-00133.wav
 assets/source/core/sfx/greatsword/sound/takes/ground/stable-44307-00143.wav

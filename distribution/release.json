@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "9c7c3f854ee74227",
+    "id": "40f07ced23918dda",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -170,7 +170,7 @@
       {"name": "core-sfx-critter", "file": "core-sfx-critter.8fb70fe16588.tar.zst", "bytes": 4229270, "sha256": "8fb70fe1658842693cd50ab647a54742e41a96a9f43a9400b482fd7384976184"},
       {"name": "core-sfx-crowd", "file": "core-sfx-crowd.49b44be20ab5.tar.zst", "bytes": 11605540, "sha256": "49b44be20ab5d7ae6a2b14a5aae52af5db0d005e7aff4975342cfd41e73b3a48"},
       {"name": "core-sfx-explosion", "file": "core-sfx-explosion.179357c1b7f5.tar.zst", "bytes": 8982732, "sha256": "179357c1b7f54f45e7d4c02e7915250467d86f7ee2988cde1192252533de5527"},
-      {"name": "core-sfx-greatsword", "file": "core-sfx-greatsword.470c0e84402c.tar.zst", "bytes": 1284894, "sha256": "470c0e84402cd7d2381a4f8730a45b10b38d98692783e762e6c75002353e8bd5"},
+      {"name": "core-sfx-greatsword", "file": "core-sfx-greatsword.05b319a2ede6.tar.zst", "bytes": 2189588, "sha256": "05b319a2ede6f092a24e970b947d7494e9aa8deb4623ef74d701cbadc3c8528c", "repository": "kodareef5/snark_private"},
       {"name": "core-sfx-hatchling", "file": "core-sfx-hatchling.21a022a1c17e.tar.zst", "bytes": 2453327, "sha256": "21a022a1c17e9d40809633f80296560456d6c81e11c21f1620b07e4e166d2646"},
       {"name": "core-sfx-helicopter", "file": "core-sfx-helicopter.d45575744c84.tar.zst", "bytes": 16838110, "sha256": "d45575744c84b66e600cd70e8a4446a33cf667a18e9359994e8fbe820d141640"},
       {"name": "core-sfx-item", "file": "core-sfx-item.6d4efec1ab6a.tar.zst", "bytes": 5499052, "sha256": "6d4efec1ab6abe190203a0b85d92bdb25d68f9473290f29dbb4b4fb30a75ecca"},
