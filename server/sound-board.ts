@@ -61,7 +61,7 @@ export function boardOwners(reg: Registry, families: readonly string[], root = S
     const cls = ownerClass(def, families.includes(id), place);
     const sheet = dir ? (json(join(dir, "sounds.json")).sounds as Record<string, { takes?: { file: string }[] }> | undefined) ?? {} : {};
     const slots = dir ? (json(join(dir, "brief.json")).slots as Record<string, { want?: string }> | undefined) ?? {} : {};
-    const recipes = dir ? (json(join(dir, "recipes.json")).takes as Record<string, { model?: string; seed?: number; prompt?: string }> | undefined) ?? {} : {};
+    const recipes = dir ? (json(join(dir, "recipes.json")).takes as Record<string, { model?: string; seed?: number; prompt?: string } | null> | undefined) ?? {} : {};
     const files = dir ? [...readdirSync(dir).filter((f) => SHOWN.has(f)).sort().map((f) => join(relative(root, dir), f)), ...(existsSync(join(dirname(dir), "cues.json")) ? [join(relative(root, dirname(dir)), "cues.json")] : [])] : [];
     return {
       id,
@@ -70,7 +70,8 @@ export function boardOwners(reg: Registry, families: readonly string[], root = S
       files,
       takes: Object.fromEntries(Object.entries(sheet).map(([name, s]) => [name, (s.takes ?? []).map((t) => t.file)])),
       wants: Object.fromEntries(Object.entries(slots).flatMap(([name, s]) => (s.want ? [[name, s.want]] : []))),
-      made: Object.fromEntries(Object.entries(recipes).map(([file, r]) => [file, [r.model, r.seed !== undefined ? `seed ${r.seed}` : "", r.prompt].filter(Boolean).join(" · ")])),
+      // A take kept with no recipe (the pit bull's barks) has nothing to say of what made it.
+      made: Object.fromEntries(Object.entries(recipes).map(([file, r]) => [file, r ? [r.model, r.seed !== undefined ? `seed ${r.seed}` : "", r.prompt].filter(Boolean).join(" · ") : ""])),
     };
   });
 }
