@@ -3,21 +3,26 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
-import { BitReader } from "../../shared/net/codec.ts";
-import { EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_STRIKE, GATHER_BROKE, GATHER_EMPTY, GATHER_FULL, S_EVENT } from "../../shared/net/protocol.ts";
+import { NO_CLIPS } from "../../shared/anim/clip.ts";
+import { compileContent } from "../../shared/content/registry.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_STRIKE, GATHER_BROKE, GATHER_EMPTY, GATHER_FULL, NODES_CHANGES, S_EVENT, S_NODES } from "../../shared/net/protocol.ts";
 import { SWING_TICKS } from "../../shared/sim/weapon.ts";
 import { WorldStore } from "../../server/persist/store.ts";
 import { CMD_CRAFT, CMD_LEARN, CMD_REPAIR, CMD_SPEND, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { BTN_USE } from "../../shared/sim/character.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
-import { nodesOf, standFacing, swing as holdSwing, takeInHand } from "../fixtures/gather.ts";
+import { GROVE_CHUNK, grove, groveNode, nodesOf, standFacing, swing as holdSwing, takeInHand } from "../fixtures/gather.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
-import type { NodeDef } from "../../shared/content/defs.ts";
+import type { Def, NodeDef } from "../../shared/content/defs.ts";
+import { CUT_HEIGHT_UNITS, CUT_LOW, cutFormOf, cutHeight, cutSlopeX, cutSlopeZ, cutWord } from "../../shared/world/nodes.ts";
+import { CORE_CONTENT } from "../../content/core.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { NODES_TOLD } from "../../server/harvest.ts";
+import { placeFree } from "../../server/place.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { chunkCx } from "../../shared/coords.ts";
 import * as kit from "../kit/kit.ts";
@@ -396,6 +401,264 @@ test("touched nodes are saved and nothing else about nodes is", () => {
   while (h2.world.tick < felledAt + REGROW + 30) h2.server.tick();
   expect(h2.host.harvest!.goneCount).toBe(0);
   h2.host.shutdown();
+});
+
+let groveMap: Uint8Array<ArrayBuffer> | null = null;
+/** A survivor in the grove, 20 m from its trees. Felling needs no clips. */
+const felling = (host = {}) => setup({ map: (groveMap ??= grove()), wild: false, clips: NO_CLIPS, rigs: [], ...host });
+
+/** The S_NODES messages a session is sent from now on: the chunk, the form, the slots and the bytes of each. */
+function nodesTold(h: Harness, s: ClientSession): { chunk: number; changes: boolean; count: number; bytes: number }[] {
+  const server = h.ends[h.sessions.indexOf(s)]!.peer, send = server.send.bind(server);
+  const told: { chunk: number; changes: boolean; count: number; bytes: number }[] = [];
+  server.send = (channel, data) => {
+    const r = new BitReader(data);
+    if (r.u8() === S_NODES) {
+      const chunk = r.u16(), head = (r.u32(), r.u16());
+      told.push({ chunk, changes: (head & NODES_CHANGES) !== 0, count: head & (NODES_CHANGES - 1), bytes: data.length });
+    }
+    send(channel, data);
+  };
+  return told;
+}
+
+test("a blade's cut leaves a tree's stump at the cut and gives no items and no XP", () => {
+  const { h, s, rec, harvest, items } = felling();
+  const forms = harvest.field.forms, inv = items.inv(rec);
+  const [tree, tall, low] = [6, 7, 8].map((i) => groveNode(h, i)) as [ReturnType<typeof groveNode>, ReturnType<typeof groveNode>, ReturnType<typeof groveNode>];
+  const carried = (): unknown[] => [rec.xp, harvest.hits, [...inv.item], [...inv.count], [...items.minted]];
+  const before = carried();
+  const word = cutWord(2, 0.5, -0.25);
+  expect(harvest.fell(tree.chunk, tree.index, word)).toBe(word);
+  expect([harvest.cut(tree.chunk, tree.index), harvest.crushed(tree.chunk, tree.index), harvest.regrowsAt(tree.chunk, tree.index), harvest.goneCount]).toEqual([word, false, h.world.tick + REGROW, 1]);
+  // A cut above the stem is made at the stem, and one under the lowest a blade cuts is made there. Its slopes are kept.
+  const high = harvest.fell(tall.chunk, tall.index, cutWord(15, 0.5, -1));
+  expect([cutHeight(high), cutSlopeX(high), cutSlopeZ(high)]).toEqual([Math.floor(forms.stem[tall.form]! * CUT_HEIGHT_UNITS) / CUT_HEIGHT_UNITS, 0.5, -1]);
+  expect(cutHeight(harvest.fell(low.chunk, low.index, cutWord(0.25, 0, 0)))).toBe(CUT_LOW);
+  // A rock, a bush, a slot the chunk does not have, no word and no such chunk are refused.
+  expect([22, 23, 24, -1].map((i) => harvest.fell(GROVE_CHUNK, i, word))).toEqual([0, 0, 0, 0]);
+  expect([harvest.fell(GROVE_CHUNK, 0, 0), harvest.fell(999, 0, word), harvest.goneCount]).toEqual([0, 0, 3]);
+  h.run(300);
+  // The server and the client hold the cut form and the word.
+  const cut = cutFormOf(forms, tree.form, word), told = s.nodeField!;
+  expect([harvest.field.store.chunks[tree.chunk]!.kind[tree.index], told.store.chunks[tree.chunk]!.kind[tree.index], told.cutAt(tree.chunk, tree.index), told.standing(tree.chunk, tree.index)]).toEqual([cut, cut, word, 0]);
+  expect(told.cutAt(tall.chunk, tall.index)).toBe(high);
+  expect(carried()).toEqual(before);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a hatchet on a cut stump gets nothing", () => {
+  const { h, s, have, pilot, harvest, rec, items, id } = setup({ map: (groveMap ??= grove()), wild: false });
+  h.say(s, "give hatchet");
+  const slot = takeInHand(h, s, id("core:hatchet"));
+  const tree = groveNode(h, 21);
+  expect(standFacing(h, s, pilot, tree)).toBe(true);
+  const word = harvest.fell(tree.chunk, tree.index, cutWord(1.5, 0, 0.5));
+  // The look is on the stump, under its cut.
+  pilot.pitch = Math.atan2(0.8 - 1.62, 1.5);
+  h.run(300);
+  expect(harvest.target(h.client(s)!)).toBe(tree.chunk * 256 + tree.index);
+  const sharp = items.inv(rec).dur[slot];
+  holdSwing(h, pilot, 3, SWING_TICKS);
+  expect([harvest.hits, have("core:wood"), have("core:thatch"), rec.xp, items.inv(rec).dur[slot], harvest.cut(tree.chunk, tree.index)]).toEqual([0, 0, 0, 0, sharp, word]);
+  expect(harvest.strike(h.client(s)!, tree.chunk, tree.index)).toBe(false);
+  h.host.shutdown();
+});
+
+test("a cut tree is cut again only half a metre lower, and a blow crushes its stump", () => {
+  const { h, s, harvest } = felling();
+  const chunk = GROVE_CHUNK, palm = 16;
+  const first = harvest.fell(chunk, palm, cutWord(5, 0, 0));
+  const due = harvest.regrowsAt(chunk, palm), version = harvest.version[chunk]!;
+  h.run(1000);
+  expect([5, 6, 4.75].map((height) => harvest.fell(chunk, palm, cutWord(height, 0.5, 0)))).toEqual([0, 0, 0]);
+  expect([harvest.cut(chunk, palm), harvest.version[chunk]]).toEqual([first, version]);
+  // The lower cut keeps the first one's time to grow back.
+  const second = cutWord(4.5, 0.5, 0);
+  expect(harvest.fell(chunk, palm, second)).toBe(second);
+  expect([harvest.cut(chunk, palm), harvest.regrowsAt(chunk, palm), harvest.version[chunk], harvest.goneCount]).toEqual([second, due, version + 1, 1]);
+  h.run(300);
+  expect(s.nodeField!.cutAt(chunk, palm)).toBe(second);
+  // Crushed, nothing of it is left, and no blade cuts it.
+  expect(harvest.breakTree(chunk, palm)).toBe(true);
+  expect([harvest.cut(chunk, palm), harvest.crushed(chunk, palm), harvest.regrowsAt(chunk, palm), harvest.version[chunk]]).toEqual([0, true, due, version + 2]);
+  expect([harvest.fell(chunk, palm, cutWord(1, 0, 0)), harvest.breakTree(chunk, palm)]).toEqual([0, false]);
+  h.run(300);
+  expect([harvest.field.store.chunks[chunk]!.kind[palm], s.nodeField!.store.chunks[chunk]!.kind[palm], s.nodeField!.cutAt(chunk, palm)]).toEqual([0, 0, 0]);
+  // A harvested tree's short stump is not cut.
+  const tree = groveNode(h, 21);
+  while (harvest.field.standing(chunk, tree.index)) harvest.strike(h.client(s)!, chunk, tree.index);
+  expect([harvest.fell(chunk, tree.index, cutWord(1, 0, 0)), harvest.field.store.chunks[chunk]!.kind[tree.index]]).toEqual([0, harvest.field.forms.left[tree.form]!]);
+  h.host.shutdown();
+});
+
+test("the cut stump of a kind that leaves no short stump is crushed too", () => {
+  const made = compileContent(CORE_CONTENT.map((d): Def => (d.id === "core:palm" && d.type === "node" ? { ...d, variants: d.variants!.map(({ mesh, weight, boxes, stem }) => ({ mesh, weight, boxes, stem })) } : d)));
+  const h = new Harness({}, 1, 30, { dev: true, wild: false, clips: NO_CLIPS, rigs: [], map: (groveMap ??= grove()) }, made.registry!);
+  const harvest = h.host.harvest!, chunk = GROVE_CHUNK;
+  // Harvested, such a palm leaves nothing to crush.
+  expect(harvest.field.forms.left[groveNode(h, 0).form]).toBe(0);
+  expect([harvest.fell(chunk, 0, cutWord(3, 0, 0)) !== 0, harvest.breakTree(chunk, 0), harvest.cut(chunk, 0), harvest.crushed(chunk, 0)]).toEqual([true, true, 0, true]);
+  h.host.shutdown();
+});
+
+test("a cut tree's word is saved, and it stands cut in a chunk nobody holds", () => {
+  const db = join(dir, "cut.db");
+  const was = felling({ dbPath: db });
+  const tree = groveNode(was.h, 18);
+  const word = was.harvest.fell(tree.chunk, tree.index, cutWord(2, -0.5, 0.25)), due = was.harvest.regrowsAt(tree.chunk, tree.index);
+  expect(word).not.toBe(0);
+  was.h.host.shutdown();
+
+  const h = new Harness({}, 1, 30, { dbPath: db, dev: true, config: FAST, map: groveMap!, wild: false, clips: NO_CLIPS, rigs: [] });
+  const harvest = h.host.harvest!;
+  expect([harvest.cut(tree.chunk, tree.index), harvest.regrowsAt(tree.chunk, tree.index), harvest.crushed(tree.chunk, tree.index)]).toEqual([word, due, false]);
+  // A body 1 m up is in the stump, higher than a short stump reaches. A body 2.3 m up is over the cut, where the trunk was.
+  expect(harvest.field.isLoaded(tree.chunk)).toBe(false);
+  expect([1, 2.3].map((y) => placeFree(h.world, tree.x, y, tree.z, 0.4, 1.8))).toEqual([false, true]);
+  const s = h.join("ada");
+  h.run(500);
+  const cut = cutFormOf(harvest.field.forms, tree.form, word);
+  expect([harvest.field.store.chunks[tree.chunk]!.kind[tree.index], harvest.field.cutAt(tree.chunk, tree.index)]).toEqual([cut, word]);
+  expect([s.nodeField!.store.chunks[tree.chunk]!.kind[tree.index], s.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([cut, word]);
+  // The chunk's changes are kept from the load on: the next cut is sent alone.
+  const told = nodesTold(h, s), next = harvest.fell(tree.chunk, 19, cutWord(1, 0, 0));
+  h.run(300);
+  expect(told).toEqual([{ chunk: tree.chunk, changes: true, count: 1, bytes: 14 }]);
+  expect([s.nodeField!.cutAt(tree.chunk, 19), s.nodeField!.cutAt(tree.chunk, tree.index)]).toEqual([next, word]);
+  h.host.shutdown();
+});
+
+test("a save from before trees were cut loads as written; a cut row adds its word", () => {
+  const { h, harvest } = felling();
+  const chunk = GROVE_CHUNK, due = h.world.tick + 5000;
+  // The layout as it was: a slot, its hits left or how it was used up, and the tick it grows back.
+  const rows = (w: BitWriter): void => {
+    for (const [slot, value, at] of [[6, 7, 0], [7, 0, due], [8, 1, due + 1]] as const) (w.u8(slot), w.varint(value), w.uint53(at));
+  };
+  const old = new BitWriter(64);
+  old.varint(3);
+  rows(old);
+  harvest.decode(chunk, old.bytes());
+  expect([6, 7, 8].map((i) => [harvest.regrowsAt(chunk, i), harvest.crushed(chunk, i), harvest.cut(chunk, i)])).toEqual([[0, false, 0], [due, false, 0], [due + 1, true, 0]]);
+  expect(harvest.encode(chunk)).toEqual(old.bytes());
+  // A cut tree's row has the third mode, and its word after the tick.
+  const word = harvest.fell(chunk, 9, cutWord(2, 0.5, 0));
+  const now = new BitWriter(64);
+  now.varint(4);
+  rows(now);
+  (now.u8(9), now.varint(2), now.uint53(harvest.regrowsAt(chunk, 9)), now.bits(word, 24));
+  expect(harvest.encode(chunk)).toEqual(now.bytes());
+  // Read back into another chunk, the rows say the same.
+  harvest.decode(chunk + 1, now.bytes());
+  expect([6, 7, 8, 9].map((i) => [harvest.regrowsAt(chunk + 1, i), harvest.crushed(chunk + 1, i), harvest.cut(chunk + 1, i)])).toEqual([6, 7, 8, 9].map((i) => [harvest.regrowsAt(chunk, i), harvest.crushed(chunk, i), harvest.cut(chunk, i)]));
+  h.host.shutdown();
+});
+
+test("a client one change behind is sent it, and one far behind or new the whole list", () => {
+  const { h, s, harvest } = felling();
+  const bo = h.join("bo", { latencyMs: 80 });
+  h.run(600);
+  const chunk = GROVE_CHUNK, told = nodesTold(h, bo);
+  const sent = () => told.splice(0).filter((m) => m.chunk === chunk);
+  // One cut is one slot of the changes form.
+  const first = harvest.fell(chunk, 6, cutWord(1.5, 0.25, 0)), due = harvest.regrowsAt(chunk, 6);
+  h.run(4000);
+  expect(sent()).toEqual([{ chunk, changes: true, count: 1, bytes: 14 }]);
+  expect(bo.nodeField!.cutAt(chunk, 6)).toBe(first);
+  // Three cuts of one palm in a tick, each lower, are one slot as it is now.
+  for (const height of [8, 7, 6]) harvest.fell(chunk, 16, cutWord(height, 0, -0.5));
+  h.run(300);
+  expect(sent()).toEqual([{ chunk, changes: true, count: 1, bytes: 14 }]);
+  expect(cutHeight(bo.nodeField!.cutAt(chunk, 16))).toBe(6);
+  // Seventeen changes in a tick are more than a chunk keeps: the whole list is sent.
+  for (const slot of [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 21]) expect(harvest.fell(chunk, slot, cutWord(2, 0.5, 0.5))).not.toBe(0);
+  h.run(300);
+  expect(sent()).toEqual([{ chunk, changes: false, count: 19, bytes: 9 + Math.ceil((19 * 34) / 8) }]);
+  // A tree grown back is one slot that stands again.
+  while (h.world.tick <= due) h.server.tick();
+  h.run(300);
+  expect(sent()).toEqual([{ chunk, changes: true, count: 1, bytes: 11 }]);
+  expect([harvest.regrowsAt(chunk, 6), bo.nodeField!.standing(chunk, 6), bo.nodeField!.cutAt(chunk, 6)]).toEqual([0, h.reg.index.get("core:tree")!, 0]);
+  // A stump crushed and a tree cut twice in one tick are two slots.
+  harvest.breakTree(chunk, 16);
+  for (const height of [3, 2]) harvest.fell(chunk, 18, cutWord(height, 0, 1));
+  h.run(300);
+  expect(sent()).toEqual([{ chunk, changes: true, count: 2, bytes: 9 + Math.ceil((10 + 34) / 8) }]);
+  // Someone new is sent the whole list. Its field is the one the others reached change by change.
+  const cy = h.join("cy"), whole = nodesTold(h, cy);
+  h.run(600);
+  expect(whole.filter((m) => m.chunk === chunk)).toEqual([{ chunk, changes: false, count: 19, bytes: 9 + Math.ceil((18 * 34 + 10) / 8) }]);
+  const slots = [...Array(24).keys()];
+  const held = slots.map((i) => [harvest.field.store.chunks[chunk]!.kind[i], harvest.cut(chunk, i)]);
+  expect(held.filter(([, word]) => word !== 0)).toHaveLength(18);
+  for (const who of [s, bo, cy]) expect(slots.map((i) => [who.nodeField!.store.chunks[chunk]!.kind[i], who.nodeField!.cutAt(chunk, i)])).toEqual(held);
+  h.host.shutdown();
+});
+
+test("one more cut in a chunk with many used-up slots is told in a few bytes", () => {
+  const { h, s, harvest } = felling();
+  const chunk = GROVE_CHUNK;
+  for (let slot = 0; slot < 20; slot++) expect(harvest.breakTree(chunk, slot)).toBe(true);
+  h.run(300);
+  const told = nodesTold(h, s), before = harvest.told;
+  expect(harvest.fell(chunk, 21, cutWord(2, 0, 0.5))).not.toBe(0);
+  h.run(300);
+  expect(told).toEqual([{ chunk, changes: true, count: 1, bytes: 14 }]);
+  expect(harvest.told - before).toBe(14);
+  // Someone who joins is sent the whole list, as everyone was at each change before.
+  const bo = h.join("bo"), whole = nodesTold(h, bo);
+  h.run(600);
+  expect(whole.filter((m) => m.chunk === chunk)).toEqual([{ chunk, changes: false, count: 21, bytes: 9 + Math.ceil((20 * 10 + 34) / 8) }]);
+  h.host.shutdown();
+});
+
+test("a cut tree grows back at its hour, but not under a body where its top was", () => {
+  const { h, s, harvest } = felling();
+  const tree = groveNode(h, 18), chunk = tree.chunk, ents = h.world.ents;
+  const word = harvest.fell(chunk, tree.index, cutWord(1.5, 0, 0)), due = harvest.regrowsAt(chunk, tree.index);
+  // A dodo is on the stump as the hour ends. No survivor is near enough to hold the tree back.
+  const dodo = h.host.spawnCreature("core:dodo", tree.x + 6, tree.z, 1, "admin");
+  expect(dodo).toBeGreaterThanOrEqual(0);
+  while (h.world.tick < due - 1) h.server.tick();
+  ents.setPosition(dodo, tree.x, tree.y + 1.5, tree.z);
+  h.world.history.discontinuity(dodo);
+  for (let i = 0; i < 3; i++) h.server.tick();
+  const later = harvest.regrowsAt(chunk, tree.index);
+  expect([later > due, harvest.cut(chunk, tree.index)]).toEqual([true, word]);
+  // With the dodo gone the tree grows back at the next try, for the client too.
+  h.host.discardCreature(h.host.records.byPid.get(ents.pid[dodo]!)!);
+  while (h.world.tick <= later) h.server.tick();
+  h.run(300);
+  const fig = h.reg.index.get("core:fig")!;
+  expect([harvest.regrowsAt(chunk, tree.index), harvest.cut(chunk, tree.index), harvest.field.standing(chunk, tree.index), s.nodeField!.standing(chunk, tree.index), s.nodeField!.cutAt(chunk, tree.index)]).toEqual([0, 0, fig, fig, 0]);
+  h.host.shutdown();
+});
+
+test("the fell command cuts the tree looked at, at the height and tilt given", () => {
+  const { h, s, pilot, harvest } = felling();
+  const tree = groveNode(h, 21), chunk = tree.chunk;
+  // The spawn point looks away from the grove.
+  expect(h.say(s, "fell")).toEqual(["no tree there"]);
+  expect(standFacing(h, s, pilot, tree, 5)).toBe(true);
+  expect([h.say(s, "fell 0"), h.say(s, "fell 2 61"), h.say(s, "fell 2 10 east")]).toEqual([["height must be a number of metres above 0, at most 16"], ["tiltDegrees must be a number from 0 to 60"], ["turnDegrees must be a number"]]);
+  expect(harvest.goneCount).toBe(0);
+  // A face tilted 30 degrees that slopes down toward +x.
+  expect(h.say(s, "fell 1.5 30 90")).toEqual(["cut core:tree at 1.50 m"]);
+  let word = harvest.cut(chunk, tree.index);
+  expect([cutHeight(word), cutSlopeX(word), cutSlopeZ(word)]).toEqual([1.5, -37 / 64, 0]);
+  expect(s.nodeField!.cutAt(chunk, tree.index)).toBe(word);
+  // The look goes down to the stump. Without a height the cut is 2 m up, which is not lower.
+  pilot.pitch = Math.atan2(0.5 - 1.62, 5);
+  h.run(200);
+  expect(h.say(s, "fell")[0]).toStartWith("core:tree cannot be cut there");
+  // Without a turn the face slopes down toward whoever cut it.
+  expect(h.say(s, "fell 1 20")).toEqual(["cut core:tree at 1.00 m"]);
+  word = harvest.cut(chunk, tree.index);
+  const e = h.ent(s), toward = cutSlopeX(word) * (h.world.ents.x[e]! - tree.x) + cutSlopeZ(word) * (h.world.ents.z[e]! - tree.z);
+  expect([cutHeight(word), toward < -1.5]).toEqual([1, true]);
+  h.host.shutdown();
 });
 
 test("experience earns levels, levels earn points, points buy stats and engrams, and engrams allow crafting", () => {

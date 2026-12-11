@@ -9,7 +9,7 @@ import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { MODE_GHOST, stanceHeight } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PROP } from "../shared/sim/entities.ts";
 import { PAD, SKIN, capsuleBox, capsuleFree, capsuleKind, groundStands, groundUnder, push } from "../shared/world/collide.ts";
-import type { NodeField, NodeSpot } from "../shared/world/nodes.ts";
+import { cutFormOf, type NodeField, type NodeSpot } from "../shared/world/nodes.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -22,6 +22,8 @@ export class UnloadedNodes {
   usedUp: ((chunk: number, index: number) => boolean) | null = null;
   /** A collision crushed the remaining stump too; the slot has no placement solid until regrowth. */
   crushed: ((chunk: number, index: number) => boolean) | null = null;
+  /** The word of a used-up tree a blade cut, or 0: it stands as its cut form. */
+  cut: ((chunk: number, index: number) => number) | null = null;
   private readonly field: NodeField;
   private readonly dims: MapDims;
   /**
@@ -65,7 +67,7 @@ export class UnloadedNodes {
           const dz = z - at[k + 2]!;
           if (dx * dx + dz * dz >= reach * reach) continue;
           let form = at[k + 3]!;
-          if (this.usedUp?.(chunk, at[k + 5]!)) form = forms.left[form]!;
+          if (this.usedUp?.(chunk, at[k + 5]!)) form = cutFormOf(forms, form, this.cut?.(chunk, at[k + 5]!) ?? 0) || forms.left[form]!;
           if (form === 0 || forms.soft[form] === 1) continue;
           // Most nodes reach far less than the widest banyan.
           const near = r + spread[form]! + PAD;

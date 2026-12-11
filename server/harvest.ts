@@ -1,18 +1,19 @@
 // The server keeps only the nodes that were touched: the hits each has left and, once it is used up, the tick it grows back.
 // That is saved per chunk, and clients are sent the used-up slots. Everything else about nodes comes from the map on both sides.
+// A tree a blade cut is used up too. Its slot keeps the word of its cut, which is saved and sent with it.
 
 import { keptClear } from "./keep-clear.ts";
 import type { CreatureHarvestFacet, ItemDef, NodeDef } from "../shared/content/defs.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { EVENT_HAND_PICK, EVENT_STRIKE, HARVEST_SEEN, S_EVENT, S_NODES } from "../shared/net/protocol.ts";
+import { EVENT_HAND_PICK, EVENT_STRIKE, HARVEST_SEEN, NODES_CHANGES, S_EVENT, S_NODES, TOLD_CRUSHED, TOLD_CUT, TOLD_STANDS, TOLD_STUMP } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { GAME_HOUR_TICKS } from "../shared/sim/lazy.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { CHUNK_SIZE, chunkCount, chunkCx, chunkCz, TICK_RATE } from "../shared/coords.ts";
-import { handPickable, type NodeField, type NodeSpot, type NodeSource } from "../shared/world/nodes.ts";
+import { CUT_HEIGHT_UNITS, CUT_LOW, CUT_STEP, cutHeight, cutSlopeX, cutSlopeZ, cutWord, handPickable, type NodeField, type NodeSpot, type NodeSource } from "../shared/world/nodes.ts";
 import { HIT_NODE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR } from "../shared/world/snap.ts";
 import { Found } from "../shared/world/structures.ts";
@@ -45,7 +46,9 @@ const RETRY_TICKS = 30 * TICK_RATE;
  */
 export const NODES_TOLD = 6;
 
-const NODE_HARVESTED = 0, NODE_CRUSHED = 1;
+const NODE_HARVESTED = 0, NODE_CRUSHED = 1, NODE_CUT = 2;
+/** The changes of a chunk kept for the clients a few versions behind (S_NODES, the changes form). */
+const CHANGES_KEPT = 16;
 
 interface Touched {
   hits: number;
@@ -53,6 +56,15 @@ interface Touched {
   crushed: boolean;
   /** Tick it grows back, or 0 while it still stands. */
   respawnAt: number;
+  /** The word of a tree a blade cut (cutWord), 0 otherwise. */
+  cut: number;
+}
+
+/** A chunk's last changes, newest at `(n - 1) % CHANGES_KEPT`: the slot of each and the version it gave its chunk. */
+interface Changes {
+  slot: Uint8Array;
+  version: Uint32Array;
+  n: number;
 }
 
 const HARVEST = event("harvest");
@@ -63,8 +75,11 @@ const GIVES: Record<Gathered, number> = { wood: 1, stone: 2, fiber: 4, metal: 8 
 
 export class Harvest {
   readonly field: NodeField;
-  /** Per chunk. Changes whenever a node there is used up or grows back. */
+  /** Per chunk. Goes up by one for each slot there that is used up, cut, crushed or grows back. */
   readonly version: Uint32Array;
+  /** Per chunk changed since this process began, its last changes. A save's load changes versions and adds none. */
+  private readonly changes = new Map<number, Changes>();
+  private readonly changedSlots = new Uint8Array(CHANGES_KEPT);
   /** Chunks to save. */
   readonly dirty = new Set<number>();
   readonly tag = TAG_NODES;
@@ -108,6 +123,7 @@ export class Harvest {
     this.rng = new Rng(seed);
     world.unloaded!.usedUp = (chunk, index) => this.regrowsAt(chunk, index) > 0;
     world.unloaded!.crushed = (chunk, index) => this.crushed(chunk, index);
+    world.unloaded!.cut = (chunk, index) => this.cut(chunk, index);
   }
 
   private key(chunk: number, index: number): number {
@@ -124,6 +140,7 @@ export class Harvest {
       (chunk, index) => this.touched.get(this.key(chunk, index))?.hits ?? -1,
       (chunk, index) => this.crushed(chunk, index),
       source,
+      (chunk, index) => this.cut(chunk, index),
     );
   }
 
@@ -133,14 +150,14 @@ export class Harvest {
     return n;
   }
 
-  /** The node the body looks at within REACH, as chunk * 256 + slot, or -1. */
-  target(c: Client): number {
+  /** The node the body looks at within `reach` metres, as chunk * 256 + slot, or -1. */
+  target(c: Client, reach = REACH): number {
     const ents = this.world.ents;
     const e = c.ent;
     const d = this.dir;
     lookDirection(c.heldYaw, c.heldPitch, d);
     const eye = stanceEye(this.world.reg.move[ents.kind[e]!]!, ents.stance[e]!);
-    if (castWorld(this.world, ents.x[e]!, ents.y[e]! + eye, ents.z[e]!, d[0]!, d[1]!, d[2]!, REACH) !== HIT_NODE) return -1;
+    if (castWorld(this.world, ents.x[e]!, ents.y[e]! + eye, ents.z[e]!, d[0]!, d[1]!, d[2]!, reach) !== HIT_NODE) return -1;
     return Math.floor(rayHit.ref / 65536) * 256 + (rayHit.ref & 0xffff);
   }
 
@@ -209,11 +226,40 @@ export class Harvest {
     const prior = this.touched.get(this.key(chunk, index));
     if (prior?.respawnAt) {
       this.field.source.at(chunk, index, this.spot);
-      if (prior.crushed || !this.field.forms.left[this.spot.form]) return false;
-      prior.crushed = true; this.field.set(chunk, index, false, true); this.dirty.add(chunk);
-      this.version[chunk] = this.version[chunk]! + 1; return true;
+      // A cut stump is crushed whether or not its kind leaves a short one.
+      if (prior.crushed || (prior.cut === 0 && !this.field.forms.left[this.spot.form])) return false;
+      prior.crushed = true; prior.cut = 0; this.field.set(chunk, index, false, true); this.dirty.add(chunk);
+      this.changed(chunk, index); return true;
     }
     this.deplete(chunk, index, def, true); return true;
+  }
+
+  /**
+   * A blade cut the tree in a slot on `word`'s plane (cutWord). It gives nothing. Returns the word kept, its height held
+   * between CUT_LOW and the stem, or 0 if refused: no tree a blade cuts, a short stump, a crushed slot, a cut not CUT_STEP lower.
+   */
+  fell(chunk: number, index: number, word: number): number {
+    if (!Number.isInteger(chunk) || chunk < 0 || chunk >= this.version.length || !Number.isInteger(index) || index < 0 || index >= this.per) return 0;
+    if (!Number.isInteger(word) || word <= 0 || word > 0xffffff) return 0;
+    const forms = this.field.forms, spot = this.spot;
+    this.field.source.at(chunk, index, spot);
+    const def = spot.kind === 0 ? undefined : this.world.reg.defs[spot.kind];
+    if (def?.type !== "node" || def.material !== "wood" || forms.cutSteps[spot.form] === 0) return 0;
+    // The stem in the word's own units, rounded down, so the height kept is never above it.
+    const stem = Math.floor(forms.stem[spot.form]! * CUT_HEIGHT_UNITS) / CUT_HEIGHT_UNITS;
+    const height = Math.min(stem, Math.max(CUT_LOW, cutHeight(word)));
+    const kept = cutWord(height, cutSlopeX(word), cutSlopeZ(word));
+    const prior = this.touched.get(this.key(chunk, index));
+    if (prior?.respawnAt) {
+      if (prior.crushed || prior.cut === 0 || cutHeight(kept) > cutHeight(prior.cut) - CUT_STEP) return 0;
+      prior.cut = kept;
+      this.dirty.add(chunk);
+      this.field.set(chunk, index, false, false, kept);
+      this.changed(chunk, index);
+      return kept;
+    }
+    this.deplete(chunk, index, def, false, kept);
+    return kept;
   }
 
   /**
@@ -339,21 +385,31 @@ export class Harvest {
     this.dirty.add(chunk);
     if (left > 0) {
       table.hp[index] = left;
-      this.touched.set(k, { hits: left, respawnAt: 0, crushed: false });
+      this.touched.set(k, { hits: left, respawnAt: 0, crushed: false, cut: 0 });
       return true;
     }
     this.deplete(chunk, index, def);
     return true;
   }
 
-  private deplete(chunk: number, index: number, def: NodeDef, crushed = false): void {
+  private deplete(chunk: number, index: number, def: NodeDef, crushed = false, cut = 0): void {
     const k = this.key(chunk, index);
     const respawnAt = this.world.tick + Math.max(1, Math.round(def.respawnHours * GAME_HOUR_TICKS * (this.rules ? this.rules.num("ResourcesRespawnPeriodMultiplier") : 1)));
-    this.touched.set(k, { hits: 0, respawnAt, crushed });
+    this.touched.set(k, { hits: 0, respawnAt, crushed, cut });
     this.dirty.add(chunk);
-    this.field.set(chunk, index, false, crushed);
-    this.version[chunk] = this.version[chunk]! + 1;
+    this.field.set(chunk, index, false, crushed, cut);
+    this.changed(chunk, index);
     this.deadlines.push(respawnAt, this.deadline, k, respawnAt);
+  }
+
+  /** A slot of a chunk changed: the chunk's version goes up by one, and the change is kept for the clients a few behind. */
+  private changed(chunk: number, index: number): void {
+    const version = (this.version[chunk] = this.version[chunk]! + 1);
+    let kept = this.changes.get(chunk);
+    if (!kept) this.changes.set(chunk, (kept = { slot: new Uint8Array(CHANGES_KEPT), version: new Uint32Array(CHANGES_KEPT), n: 0 }));
+    const at = kept.n++ % CHANGES_KEPT;
+    kept.slot[at] = index;
+    kept.version[at] = version;
   }
 
   /** A deadline of its kind came due. */
@@ -364,7 +420,8 @@ export class Harvest {
     const index = key & 255;
     this.field.source.at(chunk, index, this.spot);
     const reach = this.field.store.spread[this.spot.form]!;
-    if ((!t.crushed && this.held(this.spot.x, this.spot.z, reach)) || keptClear(this.world, this.spot.x, this.spot.z, reach) || this.clearance.blocked(this.spot, t.crushed)) {
+    // A cut tree waits as a harvested one does, and as a crushed one for whatever stands where its top was.
+    if ((!t.crushed && this.held(this.spot.x, this.spot.z, reach)) || keptClear(this.world, this.spot.x, this.spot.z, reach) || this.clearance.blocked(this.spot, t.crushed || t.cut !== 0)) {
       t.respawnAt = this.world.tick + RETRY_TICKS;
       this.deadlines.push(t.respawnAt, this.deadline, key, t.respawnAt);
       this.dirty.add(chunk);
@@ -372,7 +429,7 @@ export class Harvest {
     }
     this.touched.delete(key);
     this.field.set(chunk, index, true);
-    this.version[chunk] = this.version[chunk]! + 1;
+    this.changed(chunk, index);
     this.dirty.add(chunk);
     if (this.field.isLoaded(chunk)) this.onGrown?.(this.spot.x, this.spot.z, this.field.store.spread[this.spot.form]!);
   }
@@ -411,19 +468,24 @@ export class Harvest {
     for (const key of this.touched.keys()) this.dirty.add(Math.floor(key / 256));
   }
 
-  /** A chunk's touched nodes for saving, or null if it has none. Layout: count, then slot, remaining hits (or depletion mode) and respawnAt. */
+  /**
+   * A chunk's touched nodes for saving, or null if it has none. Layout: count, then slot, remaining hits (or depletion mode)
+   * and respawnAt, and after a cut tree's its word in 24 bits.
+   */
   encode(chunk: number): Uint8Array | null {
     const slots: number[] = [];
     for (let i = 0; i < this.per; i++) if (this.touched.has(this.key(chunk, i))) slots.push(i);
     if (slots.length === 0) return null;
-    const w = new BitWriter(8 + slots.length * 12);
+    const w = new BitWriter(8 + slots.length * 15);
     w.varint(slots.length);
     for (const i of slots) {
       const t = this.touched.get(this.key(chunk, i))!;
+      const cut = t.respawnAt > 0 && !t.crushed && t.cut !== 0;
       w.u8(i);
       // While depleted this field stores the depletion mode; living rows keep remaining hits.
-      w.varint(t.respawnAt > 0 ? (t.crushed ? NODE_CRUSHED : NODE_HARVESTED) : t.hits);
+      w.varint(t.respawnAt > 0 ? (cut ? NODE_CUT : t.crushed ? NODE_CRUSHED : NODE_HARVESTED) : t.hits);
       w.uint53(t.respawnAt);
+      if (cut) w.bits(t.cut, 24);
     }
     return w.bytes().slice();
   }
@@ -435,6 +497,11 @@ export class Harvest {
 
   crushed(chunk: number, index: number): boolean {
     return this.touched.get(this.key(chunk, index))?.crushed ?? false;
+  }
+
+  /** The word of the cut tree in a slot (cutWord), or 0. */
+  cut(chunk: number, index: number): number {
+    return this.touched.get(this.key(chunk, index))?.cut ?? 0;
   }
 
   /** The respawn multiplier was `was` when these nodes were used up. Rescales the time each has left to the current rule. */
@@ -456,10 +523,11 @@ export class Harvest {
       const index = r.u8();
       const value = r.varint();
       const respawnAt = r.uint53();
-      if (respawnAt > 0 && value !== NODE_HARVESTED && value !== NODE_CRUSHED) throw new Error("invalid saved node depletion mode");
+      if (respawnAt > 0 && value !== NODE_HARVESTED && value !== NODE_CRUSHED && value !== NODE_CUT) throw new Error("invalid saved node depletion mode");
       const crushed = respawnAt > 0 && value === NODE_CRUSHED, hits = respawnAt > 0 ? 0 : value;
+      const cut = respawnAt > 0 && value === NODE_CUT ? r.bits(24) : 0;
       if (r.overflow) return;
-      this.touched.set(this.key(chunk, index), { hits, respawnAt, crushed });
+      this.touched.set(this.key(chunk, index), { hits, respawnAt, crushed, cut });
       if (respawnAt > 0) {
         this.version[chunk] = this.version[chunk]! + 1;
         this.deadlines.push(respawnAt, this.deadline, this.key(chunk, index), respawnAt);
@@ -467,7 +535,10 @@ export class Harvest {
     }
   }
 
-  /** Sends the used-up slots of each chunk within NODES_TOLD whose version the client does not have. */
+  /**
+   * Sends each chunk within NODES_TOLD whose version the client does not have: the slots changed since the version it
+   * has, where the changes kept reach back that far, else every used-up slot.
+   */
   sync(c: Client): void {
     const radius = NODES_TOLD;
     const dims = this.world.dims;
@@ -477,28 +548,64 @@ export class Harvest {
     for (let z = Math.max(0, cz - radius); z <= Math.min(dims.chunksZ - 1, cz + radius); z++) {
       for (let x = Math.max(0, cx - radius); x <= Math.min(dims.chunksX - 1, cx + radius); x++) {
         const chunk = z * dims.chunksX + x;
-        if (this.version[chunk] === c.nodesKnown[chunk]) continue;
+        const version = this.version[chunk]!, known = c.nodesKnown[chunk]!;
+        if (version === known) continue;
         const w = this.game.begin(S_NODES);
         w.u16(chunk);
-        w.u32(this.version[chunk]!);
-        // A chunk holds up to 256 nodes, and all of them may be used up, so the count takes more than a byte.
-        const at = w.pos;
-        w.u16(0);
-        let n = 0;
-        for (let i = 0; i < this.per; i++) {
-          if ((this.touched.get(this.key(chunk, i))?.respawnAt ?? 0) === 0) continue;
-          w.u8(i);
-          w.bool(this.crushed(chunk, i));
-          n++;
+        w.u32(version);
+        // A client told nothing of the chunk holds no list to change.
+        const changed = known === 0 ? 0 : this.changedSince(chunk, known);
+        if (changed > 0) {
+          w.u16(NODES_CHANGES | changed);
+          for (let k = 0; k < changed; k++) this.tell(w, chunk, this.changedSlots[k]!);
+        } else {
+          // A chunk holds up to 256 nodes, and all of them may be used up, so the count takes more than a byte.
+          const at = w.pos;
+          w.u16(0);
+          let n = 0;
+          for (let i = 0; i < this.per; i++) {
+            if ((this.touched.get(this.key(chunk, i))?.respawnAt ?? 0) === 0) continue;
+            this.tell(w, chunk, i);
+            n++;
+          }
+          const end = w.pos;
+          w.pos = at;
+          w.u16(n);
+          w.pos = end;
         }
-        const end = w.pos;
-        w.pos = at;
-        w.u16(n);
-        w.pos = end;
         this.told += w.byteLength;
         this.game.endOwn(c);
-        c.nodesKnown[chunk] = this.version[chunk]!;
+        c.nodesKnown[chunk] = version;
       }
     }
+  }
+
+  /** Writes a slot as S_NODES carries it: the slot, its state now and a cut tree's word. */
+  private tell(w: BitWriter, chunk: number, index: number): void {
+    const t = this.touched.get(this.key(chunk, index));
+    const state = !t || t.respawnAt === 0 ? TOLD_STANDS : t.crushed ? TOLD_CRUSHED : t.cut !== 0 ? TOLD_CUT : TOLD_STUMP;
+    w.u8(index);
+    w.bits(state, 2);
+    if (state === TOLD_CUT) w.bits(t!.cut, 24);
+  }
+
+  /**
+   * Fills `changedSlots` with the slots of a chunk changed since its version `known`, each once and the oldest change
+   * first, and returns how many. 0 where the changes kept do not reach back to it: the client needs the whole list.
+   */
+  private changedSince(chunk: number, known: number): number {
+    const version = this.version[chunk]!, behind = version - known, kept = this.changes.get(chunk);
+    if (!kept || behind < 1 || behind > CHANGES_KEPT || behind > kept.n) return 0;
+    const slots = this.changedSlots;
+    let n = 0;
+    for (let back = behind - 1; back >= 0; back--) {
+      const at = (kept.n - 1 - back) % CHANGES_KEPT, slot = kept.slot[at]!;
+      // A version no change kept gave is one a save's load gave.
+      if (kept.version[at] !== version - back) return 0;
+      let seen = 0;
+      while (seen < n && slots[seen] !== slot) seen++;
+      if (seen === n) slots[n++] = slot;
+    }
+    return n;
   }
 }

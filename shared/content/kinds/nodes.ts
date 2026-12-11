@@ -10,6 +10,8 @@ export const MAX_NODE_VARIANTS = 64;
 /** Metres a node's boxes may reach up from its origin at its largest size, as a tall palm's trunk does. Sideways, a structure's half. */
 export const MAX_NODE_HEIGHT = 32;
 export const MAX_NODE_HITS = 10000;
+/** Metres a variant's stem may reach at its kind's largest size: the most a cut's word holds (shared/world/nodes.ts cutWord). */
+export const MAX_NODE_STEM = 15.9;
 
 /**
  * A mesh a node is drawn as, and the boxes bodies and rays meet, in metres from its origin at its modelled size. Its origin
@@ -140,6 +142,7 @@ export const nodes: Kind<NodeDef, ReturnType<typeof columns>> = {
       shaped("a variant", v);
       if (v.weight !== undefined && !(Number.isInteger(v.weight) && v.weight >= 1 && v.weight <= 255)) errors.push(`${d.id}: a variant's weight is a whole number from 1 to 255`);
       if (v.depleted) shaped("a variant's depleted form", v.depleted);
+      if (v.stem !== undefined && !(v.stem >= 0 && v.stem * largest <= MAX_NODE_STEM)) errors.push(`${d.id}: a variant's stem is 0 or more, and at most ${MAX_NODE_STEM} m at the kind's largest size`);
     }
     if (d.depleted) shaped("its depleted form", d.depleted);
     if (d.footing !== undefined && !(d.footing.reach > 0 && d.footing.reach <= MAX_STRUCTURE_HALF && d.footing.fall >= 0 && d.footing.fall <= MAX_NODE_HEIGHT)) errors.push(`${d.id}: footing reaches more than 0 and at most ${MAX_STRUCTURE_HALF} m, and allows a fall of 0 to ${MAX_NODE_HEIGHT} m`);

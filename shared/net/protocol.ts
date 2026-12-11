@@ -47,7 +47,10 @@
 //     RESULT    reliable     command sequence u16 (0 when no command asked), code u8
 //     TEXT      reliable     channel u8, text string
 //     OWN       reliable     component u8, then that component's fields
-//     NODES     reliable     chunk u16, version u32, count u16, used-up slots (slot u8, crushed bool each)
+//     NODES     reliable     chunk u16, version u32, count u16, then per slot: slot u8, state 2 bits (TOLD_), and
+//                            after TOLD_CUT the cut's word, 24 bits. With bit 15 of the count clear, every used-up
+//                            slot of the chunk. With it set (NODES_CHANGES), only the slots changed since the version
+//                            the client was last sent, each as it is now.
 //     EVENT     reliable     kind u8, then that kind's fields (see EVENT_*)
 //     TRAVEL    reliable     travel ticket (32 bytes), destination's world id u16; the connection then closes
 //
@@ -209,6 +212,10 @@ export const S_RESULT = serverKind();
 export const S_TEXT = serverKind();
 export const S_OWN = serverKind();
 export const S_NODES = serverKind();
+/** A slot's state in NODES: it stands again, its short stump is left, nothing is left, or it is a tree cut on a word. */
+export const TOLD_STANDS = 0, TOLD_STUMP = 1, TOLD_CRUSHED = 2, TOLD_CUT = 3;
+/** Set in NODES' count where the message holds only the slots that changed. */
+export const NODES_CHANGES = 0x8000;
 export const S_EVENT = serverKind();
 /**
  * One chunk's structures as the map shows them (shared/world/tactical.ts). Reliable. chunk u16, level 2 bits (cells of 4, 8, 16
