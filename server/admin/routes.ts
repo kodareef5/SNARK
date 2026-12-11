@@ -22,6 +22,8 @@
 //   POST /admin/stop        the server stops for an update after a countdown, or a stop is taken back (stop.ts)
 //   /admin/loadouts.html    the loadouts' page (client/admin/loadouts.ts), and /admin/loadouts/... what it reads and
 //                           changes (loadout-routes.ts)
+//   /admin/shop.html        the shop's page (client/admin/shop.ts), and /admin/shop/... its catalogue, balances, ledger
+//                           and ArkShop import (shop-routes.ts)
 //   /admin/first-frame.html what the client's first frame downloads (client/admin/first-frame.ts), and
 //                           /admin/first-frame.json the build's weighing of it, beside the client (tools/first-frame.ts)
 //   /admin/me.json          who the viewer is: the gate's name, ID and rank, and the cluster's world id or 0
@@ -49,6 +51,7 @@ import { originAllowed } from "../origin.ts";
 import { actorOf, adminAsked, adminPath, onlyRead, refused, stillHolds, type AdminGate } from "./gate.ts";
 import { SupplyRoutes } from "./supply-routes.ts";
 import { LoadoutRoutes } from "./loadout-routes.ts";
+import { ShopRoutes } from "./shop-routes.ts";
 import { EventRoutes } from "./event-routes.ts";
 import { LogRoutes } from "./log-routes.ts";
 import { permissionsAdmin } from "../permissions/routes.ts";
@@ -102,6 +105,10 @@ const FILES: Readonly<Record<string, [string, string]>> = {
   "/admin/loadouts.html": ["loadouts.html", "text/html; charset=utf-8"],
   "/admin/loadouts.js": ["loadouts.js", "text/javascript"],
   "/admin/loadouts.js.map": ["loadouts.js.map", "application/json"],
+  // The shop's page: its requests are shop-routes.ts's.
+  "/admin/shop.html": ["shop.html", "text/html; charset=utf-8"],
+  "/admin/shop.js": ["shop.js", "text/javascript"],
+  "/admin/shop.js.map": ["shop.js.map", "application/json"],
   // The map events' page: its requests are event-routes.ts's.
   "/admin/events.html": ["events.html", "text/html; charset=utf-8"],
   "/admin/events.js": ["events.js", "text/javascript"],
@@ -183,6 +190,7 @@ export class AdminPages {
   /** The drop book's page: the one part of these pages that may change the world (supply-routes.ts). */
   readonly supply: SupplyRoutes;
   private readonly loadouts: LoadoutRoutes;
+  private readonly shop: ShopRoutes;
   /** The map events' page, which also calls and ends events (event-routes.ts). */
   readonly events: EventRoutes;
   /** The Decider page (decide.ts). */
@@ -210,6 +218,7 @@ export class AdminPages {
     this.log = new LogRoutes(o.host, this.now);
     this.supply = new SupplyRoutes(o.host, this.now);
     this.loadouts = new LoadoutRoutes(o.host);
+    this.shop = new ShopRoutes(o.host);
     this.events = new EventRoutes(o.host, this.now);
     this.decide = new DecideAdmin(o.host, { now: this.now });
   }
@@ -278,7 +287,7 @@ export class AdminPages {
       if (!(level >= 0 && level <= 3 && Number.isInteger(level))) return new Response("level is 0 to 3", { status: 400 });
       return new Response(this.basesAt(level, now), { headers: { ...FRESH, "content-type": "application/octet-stream" } });
     }
-    return this.log.answer(at, url) ?? settingsAnswer(this.o.host, req, at) ?? stopAnswer(this.o.host, req, at) ?? this.supply.answer(req, at, url) ?? this.loadouts.answer(req, at, url) ??
+    return this.log.answer(at, url) ?? settingsAnswer(this.o.host, req, at) ?? stopAnswer(this.o.host, req, at) ?? this.supply.answer(req, at, url) ?? this.loadouts.answer(req, at, url) ?? this.shop.answer(req, at, url) ??
       this.events.answer(req, at, url) ?? this.decide.answer(req, at, url) ?? permissionsAdmin(req, at, this.o.host) ?? new Response("not found", { status: 404 });
   }
 
