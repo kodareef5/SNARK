@@ -92,8 +92,13 @@ export function setAssign(book: LoadoutBook, role: Role, id: string): boolean {
 /** Adds an entry with nothing chosen yet to the end of loadout `id`. False where it is full. */
 export function addEntry(book: LoadoutBook, id: string, kind: "item" | "tame"): boolean {
   const l = find(book, id);
-  if (!l || l.entries.length >= MOST.entries) return false;
-  l.entries.push(kind === "item" ? { item: "", count: 1, place: "bag" } : { tame: "", level: 1, saddled: false, place: "bag" });
+  return !!l && addTo(l.entries, kind, MOST.entries);
+}
+
+/** Adds an entry with nothing chosen yet to the end of `entries`. False where it holds `most` already. */
+export function addTo(entries: Entry[], kind: "item" | "tame", most: number): boolean {
+  if (entries.length >= most) return false;
+  entries.push(kind === "item" ? { item: "", count: 1, place: "bag" } : { tame: "", level: 1, saddled: false, place: "bag" });
   return true;
 }
 
@@ -131,7 +136,13 @@ function take(e: Entry, change: EntryChange, keys: readonly (keyof EntryChange)[
  * not worn, a worn piece is one, a blueprint lies in the bag unloaded, and what the item does not take is taken off.
  */
 export function changeEntry(book: LoadoutBook, id: string, index: number, change: EntryChange, known: Known): boolean {
-  const e = find(book, id)?.entries[index];
+  const l = find(book, id);
+  return !!l && changeIn(l.entries, index, change, known);
+}
+
+/** Changes entry `index` of `entries`, as changeEntry does a loadout's. */
+export function changeIn(entries: Entry[], index: number, change: EntryChange, known: Known): boolean {
+  const e = entries[index];
   if (!e) return false;
   if (isTame(e)) {
     take(e, change, ["tame", "level", "saddled"]);
@@ -166,16 +177,25 @@ export function changeEntry(book: LoadoutBook, id: string, index: number, change
 /** Moves entry `index` one up (`by` -1) or down (1). False at the end of the list. */
 export function moveEntry(book: LoadoutBook, id: string, index: number, by: -1 | 1): boolean {
   const entries = find(book, id)?.entries;
+  return !!entries && moveIn(entries, index, by);
+}
+
+/** Moves item `index` of a list one up (`by` -1) or down (1). False at the end of the list. */
+export function moveIn(list: unknown[], index: number, by: -1 | 1): boolean {
   const to = index + by;
-  if (!entries || index < 0 || index >= entries.length || to < 0 || to >= entries.length) return false;
-  [entries[index], entries[to]] = [entries[to]!, entries[index]!];
+  if (index < 0 || index >= list.length || to < 0 || to >= list.length) return false;
+  [list[index], list[to]] = [list[to], list[index]];
   return true;
 }
 
 export function removeEntry(book: LoadoutBook, id: string, index: number): boolean {
   const entries = find(book, id)?.entries;
-  if (!entries || index < 0 || index >= entries.length) return false;
-  entries.splice(index, 1);
+  return !!entries && removeIn(entries, index);
+}
+
+export function removeIn(list: unknown[], index: number): boolean {
+  if (index < 0 || index >= list.length) return false;
+  list.splice(index, 1);
   return true;
 }
 
@@ -257,24 +277,29 @@ export function faultAt(faults: readonly LoadoutFault[], path: string): LoadoutF
  */
 export function draftFaults(draft: LoadoutBook, known: Known): LoadoutFault[] {
   const out = loadoutFaults(draft);
-  const warn = (path: string, message: string): void => void out.push({ path, message, warn: true });
-  draft.loadouts.forEach((l, i) => {
-    l.entries.forEach((e, j) => {
-      const at = `loadouts[${i}].entries[${j}]`;
-      if (isTame(e)) {
-        const species = known.species.get(e.tame);
-        if (!species && e.tame !== "") warn(`${at}.tame`, `the game has no creature ${e.tame}`);
-        else if (species && e.saddled === true && !species.saddle) warn(`${at}.saddled`, `no saddle fits ${e.tame}`);
-        return;
-      }
-      const item = known.item.get(e.item);
-      if (!item) {
-        if (e.item !== "") warn(`${at}.item`, `${e.item} is not among the items the game hands out`);
-        return;
-      }
-      if (e.ammo !== undefined && !item.ammo.includes(e.ammo)) warn(`${at}.ammo`, `${e.item} does not take ${e.ammo}`);
-      if (e.attach !== undefined && !item.fits.includes(e.attach)) warn(`${at}.attach`, `${e.attach} does not fit ${e.item}`);
-    });
+  draft.loadouts.forEach((l, i) => out.push(...entryWarnings(l.entries, `loadouts[${i}].entries`, known)));
+  return out;
+}
+
+/** What the catalogue does not have of `entries`, or what they cannot do as written, as warnings at `path`. */
+export function entryWarnings(entries: readonly Entry[], path: string, known: Known): LoadoutFault[] {
+  const out: LoadoutFault[] = [];
+  const warn = (at: string, message: string): void => void out.push({ path: at, message, warn: true });
+  entries.forEach((e, j) => {
+    const at = `${path}[${j}]`;
+    if (isTame(e)) {
+      const species = known.species.get(e.tame);
+      if (!species && e.tame !== "") warn(`${at}.tame`, `the game has no creature ${e.tame}`);
+      else if (species && e.saddled === true && !species.saddle) warn(`${at}.saddled`, `no saddle fits ${e.tame}`);
+      return;
+    }
+    const item = known.item.get(e.item);
+    if (!item) {
+      if (e.item !== "") warn(`${at}.item`, `${e.item} is not among the items the game hands out`);
+      return;
+    }
+    if (e.ammo !== undefined && !item.ammo.includes(e.ammo)) warn(`${at}.ammo`, `${e.item} does not take ${e.ammo}`);
+    if (e.attach !== undefined && !item.fits.includes(e.attach)) warn(`${at}.attach`, `${e.attach} does not fit ${e.item}`);
   });
   return out;
 }
@@ -309,12 +334,12 @@ export function markHtml(faults: readonly LoadoutFault[]): string {
 }
 
 /** What marks a field with faults: its colour, and the faults as its hint. */
-function wrong(faults: readonly LoadoutFault[], path: string): string {
+export function wrong(faults: readonly LoadoutFault[], path: string): string {
   const at = faultAt(faults, path);
   return at.length === 0 ? "" : ` class="${savable(at) ? "odd" : "wrong"}" title="${esc(at.map((f) => f.message).join("; "))}"`;
 }
 
-const option = (value: string, words: string, chosen: boolean): string => `<option value="${esc(value)}"${chosen ? " selected" : ""}>${esc(words)}</option>`;
+export const option = (value: string, words: string, chosen: boolean): string => `<option value="${esc(value)}"${chosen ? " selected" : ""}>${esc(words)}</option>`;
 
 /** The book's loadouts as the options of a role's picker. One the book lacks is shown, so it is seen to be wrong. */
 export function assignOptions(book: LoadoutBook, role: Role): string {
@@ -377,22 +402,30 @@ export function loadoutHtml(book: LoadoutBook, index: number, known: Known, faul
   if (!l) return '<p class="dim">Choose a loadout, or make a new one.</p>';
   const path = `loadouts[${index}]`;
   const own = faults.filter((f) => f.path === path || f.path === `${path}.entries` || [`${path}.id`, `${path}.label`, `${path}.note`, `${path}.respawn`].includes(f.path));
-  const rows = l.entries.map((e, j) => {
-    const at = `${path}.entries[${j}]`;
-    const said = faultAt(faults, at);
-    const tools = `<td class="tools"><button data-do="up" data-entry="${j}" title="Up"${j === 0 ? " disabled" : ""}>↑</button><button data-do="down" data-entry="${j}" title="Down"${j === l.entries.length - 1 ? " disabled" : ""}>↓</button><button data-do="del" data-entry="${j}" class="risk" title="Take this entry out">×</button></td>`;
-    const cells = isTame(e) ? tameRow(e, at, known, faults) : itemRow(e, at, known, faults);
-    return `<tr data-entry="${j}"><td class="n faint">${j + 1}</td>${cells}${tools}</tr>${said.length === 0 ? "" : `<tr class="said"><td></td><td colspan="8">${markHtml(said)}</td></tr>`}`;
-  });
   return (
     `<div class="fields">` +
     `<label>Id <input data-head="id" value="${esc(l.id)}" maxlength="32" spellcheck="false" style="width: 14em"${wrong(faults, `${path}.id`)}></label>` +
     `<label>Label <input data-head="label" value="${esc(l.label)}" maxlength="${MOST.label}" style="width: 18em"${wrong(faults, `${path}.label`)}></label>` +
     `<label class="grow">Note <input data-head="note" value="${esc(l.note)}" maxlength="${MOST.note}"${wrong(faults, `${path}.note`)}></label>` +
     `<label><input type="checkbox" data-head="respawn"${l.respawn ? " checked" : ""}> Hand out again after each death</label></div>${markHtml(own)}` +
-    `<div class="scroll"><table><thead><tr><th></th><th>Item or tame</th><th>Count</th><th>Quality</th><th>Blueprint</th><th>Place</th><th>Loaded with</th><th>Fitted with</th><th></th></tr></thead>` +
-    `<tbody>${rows.join("")}</tbody></table></div>${l.entries.length === 0 ? '<p class="dim">Nothing worn and nothing carried.</p>' : ""}` +
-    `<div class="bar"><button data-do="item"${l.entries.length >= MOST.entries ? " disabled" : ""}>Add an item</button><button data-do="tame"${l.entries.length >= MOST.entries ? " disabled" : ""}>Add a tame</button><span class="faint">${l.entries.length} of ${MOST.entries} entries</span></div>`
+    entriesHtml(l.entries, `${path}.entries`, known, faults, { most: MOST.entries, empty: "Nothing worn and nothing carried." })
+  );
+}
+
+/** A list of entries as rows to edit, each with its faults under it, and the buttons that add to it. */
+export function entriesHtml(entries: readonly Entry[], path: string, known: Known, faults: readonly LoadoutFault[], opts: { most: number; empty: string; tames?: boolean }): string {
+  const rows = entries.map((e, j) => {
+    const at = `${path}[${j}]`;
+    const said = faultAt(faults, at);
+    const tools = `<td class="tools"><button data-do="up" data-entry="${j}" title="Up"${j === 0 ? " disabled" : ""}>↑</button><button data-do="down" data-entry="${j}" title="Down"${j === entries.length - 1 ? " disabled" : ""}>↓</button><button data-do="del" data-entry="${j}" class="risk" title="Take this entry out">×</button></td>`;
+    const cells = isTame(e) ? tameRow(e, at, known, faults) : itemRow(e, at, known, faults);
+    return `<tr data-entry="${j}"><td class="n faint">${j + 1}</td>${cells}${tools}</tr>${said.length === 0 ? "" : `<tr class="said"><td></td><td colspan="8">${markHtml(said)}</td></tr>`}`;
+  });
+  const full = entries.length >= opts.most ? " disabled" : "";
+  return (
+    `<div class="scroll"><table><thead><tr><th></th><th>Item${opts.tames === false ? "" : " or tame"}</th><th>Count</th><th>Quality</th><th>Blueprint</th><th>Place</th><th>Loaded with</th><th>Fitted with</th><th></th></tr></thead>` +
+    `<tbody>${rows.join("")}</tbody></table></div>${entries.length === 0 ? `<p class="dim">${esc(opts.empty)}</p>` : ""}` +
+    `<div class="bar"><button data-do="item"${full}>Add an item</button>${opts.tames === false ? "" : `<button data-do="tame"${full}>Add a tame</button>`}<span class="faint">${entries.length} of ${opts.most} entries</span></div>`
   );
 }
 

@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
 import { builtinShop } from "../../content/shop.ts";
+import { loadoutCatalog } from "../../shared/loadout/catalog.ts";
 import { shopFaults, type ShopBook } from "../../shared/shop/book.ts";
+import { forSale, restOffers } from "../../shared/shop/rest.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { takeInHand } from "../fixtures/gather.ts";
+import { sampleShop } from "../fixtures/shop.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { camp, count, id, look, press, record, send, survivor, until } from "../kit/kit.ts";
 import { shopFeedOf } from "../../client/core/ui/shop.ts";
@@ -12,12 +15,51 @@ import { ROW_OFFER, ROW_SELL, SHOP_BUY, SHOP_UNWATCH, SHOP_WATCH, writeAsk } fro
 const reg = coreRegistry();
 const OPEN = { ShopEnabled: true };
 
+/** A camp whose shop sells the sample catalogue, saved as revision 1. */
+function shop(o: Parameters<typeof camp>[0] = {}): ReturnType<typeof camp> {
+  const made = camp({ ...o, rules: { ...OPEN, ...o.rules } });
+  expect(made.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+  return made;
+}
+
 test("the built-in catalogue checks out against the game", () => {
   expect(shopFaults(builtinShop(), reg)).toEqual([]);
 });
 
+test("by default every item and every creature is for sale at 999, but what the catalogue leaves out", () => {
+  const { h, ada } = camp({ rules: OPEN });
+  h.say(ada, "AddPoints ada 3000");
+  expect(h.say(ada, "buy pistol")[0]).toStartWith("You bought pistol for 999 Points.");
+  expect(h.say(ada, "buy wood")[0]).toStartWith("You bought 100 wood for 999 Points.");
+  expect(h.say(ada, "buy raptor")[0]).toStartWith("You bought raptor, level 50 for 999 Points.");
+  expect([count(h, ada, "pistol"), count(h, ada, "wood"), count(h, ada, "soul_ball_full")]).toEqual([1, 100, 1]);
+  expect(h.say(ada, "buy greatsword")[0]).toStartWith('There is nothing called "greatsword"');
+  // The chat is given the headings, and the offers once a word narrows them.
+  expect(h.say(ada, "shop")[1]).toMatch(/^\d+ things are for sale: Resources \d+, .*Other \d+, Creatures \d+\.$/);
+  expect(h.say(ada, "shop pistol")).toContain("  pistol  pistol  999 Points");
+});
+
+test("the rest gives way to an offer of the same thing, and sells nothing at a price of 0", () => {
+  const catalog = loadoutCatalog(reg);
+  const book = sampleShop();
+  book.rest = { item: 999, tame: 0, level: 50, except: ["core:stone"] };
+  const made = restOffers(book, catalog);
+  const gives = made.map((o) => (o.entries![0] as { item: string }).item);
+  expect(gives).toContain("core:pistol");
+  // Wood has an offer of its own, stone is left out by name, waste is never sold, and no creature at 0.
+  expect(gives.filter((g) => ["core:wood", "core:stone", "core:feces_small"].includes(g) || g === undefined)).toEqual([]);
+  expect(new Set(made.map((o) => o.id)).size + book.offers.length).toBe(new Set([...made, ...book.offers].map((o) => o.id)).size);
+  expect(restOffers(sampleShop(), catalog)).toEqual([]);
+  // What is for sale keeps a heading's offers together: the book's own headings first, and its offers first under the rest's.
+  book.offers.push({ ...book.offers[0]!, id: "bundle", category: "Bundles" });
+  const shown = forSale(book, catalog);
+  const headings = shown.map((o) => o.category).filter((c, i, all) => c !== all[i - 1]);
+  expect(headings.slice(0, 6)).toEqual(["Experience", "Engrams", "Ranks", "Kits", "Bundles", "Resources"]);
+  expect([new Set(headings).size, shown.find((o) => o.category === "Resources")?.id, headings.at(-1)]).toEqual([headings.length, "wood", "Creatures"]);
+});
+
 test("a catalogue's faults are named where they are", () => {
-  const book: ShopBook = builtinShop();
+  const book: ShopBook = sampleShop();
   book.offers.push({ ...book.offers[0]!, kind: "kit", kit: "nope" });
   book.sell.push({ id: "egg", item: "core:nothing", count: 0, price: 0 });
   book.kits[0]!.entries.push({ item: "core:wood", count: 0, place: "bag" });
@@ -32,7 +74,7 @@ test("a catalogue's faults are named where they are", () => {
 });
 
 test("a survivor buys items and a tame, within the day's limit, and cannot buy past its points", () => {
-  const { h, ada } = camp({ rules: OPEN });
+  const { h, ada } = shop();
   h.say(ada, "AddPoints ada 4000");
   expect(h.say(ada, "buy wood 2")).toEqual(["You bought 2 x 100 wood for 100 Points. You have 3,900 Points."]);
   expect(count(h, ada, "wood")).toBe(200);
@@ -45,7 +87,7 @@ test("a survivor buys items and a tame, within the day's limit, and cannot buy p
 });
 
 test("kits: one for the spawn, one bought, and ones barred by level and group", () => {
-  const { h, ada } = camp({ rules: OPEN });
+  const { h, ada } = shop();
   expect(h.say(ada, "kit starter")[0]).toStartWith("You took the Starter kit. 0 left.");
   expect(count(h, ada, "berry")).toBe(20);
   expect(h.say(ada, "kit starter")).toEqual(["You cannot take the Starter kit. You have no uses of it left."]);
@@ -62,13 +104,13 @@ test("kits: one for the spawn, one bought, and ones barred by level and group", 
 });
 
 test("a kit for the spawn is not taken long after", () => {
-  const { h, ada } = camp({ rules: OPEN });
+  const { h, ada } = shop();
   h.run(11 * 60_000);
   expect(h.say(ada, "kit starter")).toEqual(["You cannot take the Starter kit. It is taken within 10 minutes of being made or rising."]);
 });
 
 test("a survivor sells what the shop buys, by the lot, and keeps its goods where the wallet is full", () => {
-  const { h, ada } = camp({ rules: OPEN, items: { wood: 250 } });
+  const { h, ada } = shop({ items: { wood: 250 } });
   h.say(ada, "SetPoints ada 1000000000");
   expect(h.say(ada, "sell wood")).toEqual(["Your wallet is full."]);
   expect(count(h, ada, "wood")).toBe(250);
@@ -80,7 +122,7 @@ test("a survivor sells what the shop buys, by the lot, and keeps its goods where
 });
 
 test("an engram bought is learned at no cost, and is not sold twice", () => {
-  const { h, ada, me } = camp({ rules: OPEN, level: 20 });
+  const { h, ada, me } = shop({ level: 20 });
   h.say(ada, "AddPoints ada 2000");
   expect(h.say(ada, "buy soul-ball 2")).toEqual(["You cannot buy Soul ball engram. An engram is bought once."]);
   expect(h.say(ada, "buy soul-ball")[0]).toStartWith("You bought Soul ball engram for 800 Points.");
@@ -89,7 +131,7 @@ test("an engram bought is learned at no cost, and is not sold twice", () => {
 });
 
 test("a rank bought is a timed open group, and opens its kit", () => {
-  const { h, ada } = camp({ rules: OPEN });
+  const { h, ada } = shop();
   h.say(ada, "AddPoints ada 6000");
   expect(h.say(ada, "buy vip-week")).toEqual(["You cannot buy Vip for a week. The server cannot give that rank: there is no group Vip."]);
   h.host.exec("Permissions.AddGroup Vip");
@@ -101,13 +143,13 @@ test("a rank bought is a timed open group, and opens its kit", () => {
 });
 
 test("a saved catalogue's commands run for the buyer, with a group's discount, and what fails is paid back", () => {
-  const { h, ada, me } = camp({ rules: { ...OPEN, ShopBank: true } });
-  const book = builtinShop();
+  const { h, ada, me } = shop({ rules: { ShopBank: true } });
+  const book = sampleShop();
   book.discounts = { Default: 0.25 };
   book.offers.push({ id: "lesson", label: "A lesson", about: "", category: "Experience", kind: "command", price: 100, groups: [], minLevel: 0, maxLevel: 0, dayLimit: 0, commands: ["addxp 50"] });
   book.offers.push({ ...book.offers.at(-1)!, id: "dud", label: "A dud", price: 60, commands: ["nosuchcommand"] });
-  expect(h.host.shop.saveBook(book, 0)).toBe("");
-  expect(h.host.shop.saveBook(book, 0)).toBe("another admin saved the catalogue meanwhile");
+  expect(h.host.shop.saveBook(book, 1)).toBe("");
+  expect(h.host.shop.saveBook(book, 1)).toBe("another admin saved the catalogue meanwhile");
   h.say(ada, "AddPoints ada 100");
   const xp = me.xp;
   expect(h.say(ada, "buy lesson")).toEqual(["You bought A lesson for 75 Points. You have 25 Points, and 0 in the bank."]);
@@ -121,7 +163,7 @@ test("a saved catalogue's commands run for the buyer, with a group's discount, a
 
 test("hours played earn a rank, and a fight holds the shop shut a while", () => {
   const rules = { ...OPEN, ShopPlayRanks: "0=Regular", ShopCombatSeconds: 30, ShopBank: true };
-  const { h, ada, me, at } = camp({ rules });
+  const { h, ada, me, at } = shop({ rules });
   h.say(ada, "AddPoints ada 500");
   h.host.exec("Permissions.AddGroup Regular");
   h.run(61_000);
@@ -145,13 +187,15 @@ test("hours played earn a rank, and a fight holds the shop shut a while", () => 
 });
 
 test("the screen is sent to who watches it, and a buy from it is answered", () => {
-  const { h, ada } = camp({ rules: OPEN });
+  const { h, ada } = shop();
   h.say(ada, "AddPoints ada 500");
   expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }))).toBe(RESULT_OK);
   h.run(100);
   const feed = shopFeedOf(ada);
   expect(feed.head?.wallet).toBe(500);
   expect(feed.rows.find((r) => r.section === ROW_OFFER && r.id === "polymer")?.lock).toBe("It needs level 20.");
+  // An item's picture is its own; a creature's, where it has none, is the soul ball it comes in.
+  expect(["wood", "raptor"].map((id) => feed.rows.find((r) => r.section === ROW_OFFER && r.id === id)?.picture)).toEqual(["core:wood", "core:raptor|core:soul_ball_full"]);
   // A second ask within the second is not sent everything again.
   const first = feed.rows;
   send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_WATCH }));
@@ -160,7 +204,9 @@ test("the screen is sent to who watches it, and a buy from it is answered", () =
   expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_BUY, id: "wood", n: 2 }))).toBe(RESULT_OK);
   h.run(100);
   expect([feed.said, feed.head?.wallet]).toEqual(["You bought 2 x 100 wood for 100 Points. You have 400 Points.", 400]);
+  // Only the row that changed came: it took its place in the set already held.
   expect(feed.rows.find((r) => r.section === ROW_SELL && r.id === "wood")?.most).toBe(2);
+  expect(feed.rows).toBe(first);
   expect(send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_BUY, id: "polymer", n: 1 }))).toBe(RESULT_DENIED);
   expect(h.host.shopFeed.watchers).toBe(1);
   send(h, ada, CMD_SHOP, (w) => writeAsk(w, { op: SHOP_UNWATCH }));

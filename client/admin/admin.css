@@ -113,6 +113,21 @@ th { color: var(--dim); font-weight: 650; font-size: .78rem }
 .loadouts-page .bar,.loadouts-page .fields { margin-block: 7px }
 .loadouts-page .scroll td { white-space: nowrap }
 .loadouts-page td input[type=number] { width: 5em }
+.shop-page .picks { display: grid; gap: 8px; margin-bottom: 8px }
+.shop-page label.grow { display: flex; align-items: center; gap: 8px }
+.shop-page label.grow input { flex: 1; min-width: 8em }
+.shop-page label.block { display: grid; gap: 4px; margin-block: 7px; font-size: .85rem; color: var(--dim) }
+.shop-page textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace }
+.shop-page table.narrow { width: auto }
+.shop-page tr.on td { background: var(--edge) }
+.shop-page td.num,.shop-page th.num { text-align: right }
+/* A row too wide for the page wraps the entry's name under its field, and no other column gives way. */
+.shop-page [data-entries] :is(th,td) { padding-inline: .4rem }
+.shop-page [data-entries] .tools button { padding-inline: .5em }
+.shop-page [data-entries] td:nth-child(2) { white-space: normal }
+.shop-page [data-entries] th:nth-child(n+7) { width: 1px }
+/* Wider still, the row scrolls sideways under its own buttons. */
+.shop-page [data-entries] td.tools { position: sticky; right: 0; background: #fff }
 .cast-page { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start }
 .cast-page .wide,.cast-page .tool-intro,.cast-page #state { grid-column: 1/-1 }
 .cast-page .tiles,.drops-page .figures { display: grid; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 10px }

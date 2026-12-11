@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { idOf } from "../../shared/ids.ts";
-import { deathLoss, fee, parseAmounts, rewardFor, splitSpend } from "../../shared/shop/rules.ts";
+import { deathLoss, fee, parseAmounts, pointsText, rewardFor, splitSpend } from "../../shared/shop/rules.ts";
 import { ShopStore } from "../../server/shop/store.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
@@ -13,6 +14,12 @@ import { camp, id, look, press, record, survivor, until } from "../kit/kit.ts";
 
 const A = idOf(1, 1);
 const B = idOf(1, 2);
+
+/** Runs the world to a second past its next round of `minutes`. */
+function pastRound(h: ReturnType<typeof camp>["h"], minutes: number): void {
+  const round = minutes * 60 * TICK_RATE;
+  h.run(((round - (h.host.world.tick % round)) / TICK_RATE + 1) * 1000);
+}
 
 function tempFile(): { path: string; done(): void } {
   const dir = mkdtempSync(join(tmpdir(), "snark-shop-"));
@@ -57,13 +64,16 @@ test("two maps on one file cannot spend the same points", () => {
   }
 });
 
-test("time played pays for each whole interval and keeps the rest", () => {
+test("points are written with a comma at each thousand", () => {
+  expect([0, 999, 1000, 12345.9, 1234567, 1_000_000_000, -2500].map(pointsText)).toEqual(["0", "999", "1,000", "12,345", "1,234,567", "1,000,000,000", "-2,500"]);
+});
+
+test("a round counts each survivor's minutes and pays what it is owed", () => {
   const store = new ShopStore(":memory:", 1, () => 0);
-  expect(store.play([{ id: A, name: "ada", minutes: 14, pays: 10 }], 15)).toEqual([]);
-  const paid = store.play([{ id: A, name: "ada", minutes: 17, pays: 10 }, { id: B, name: "bob", minutes: 3, pays: 10 }], 15);
-  expect(paid.map((p) => [p.id, p.paid])).toEqual([[A, 20]]);
-  expect(store.account(A)).toMatchObject({ wallet: 20, played: 31, toward: 1 });
-  expect(store.account(B)).toMatchObject({ wallet: 0, toward: 3 });
+  const paid = store.play([{ id: A, name: "ada", minutes: 5, pays: 10 }, { id: B, name: "bob", minutes: 5, pays: 0 }]);
+  expect(paid.map((p) => [p.id, p.paid])).toEqual([[A, 10]]);
+  expect(store.account(A)).toMatchObject({ wallet: 10, played: 5 });
+  expect(store.account(B)).toMatchObject({ wallet: 0, played: 5 });
 });
 
 test("a death takes no more points until its wait has passed", () => {
@@ -79,13 +89,20 @@ test("a death takes no more points until its wait has passed", () => {
   expect(store.account(B).wallet).toBe(500);
 });
 
-test("a survivor who plays is paid by its group, and asks what it has", () => {
+test("the world's clock pays everyone logged in at once, each from its second round", () => {
   const { h, ada } = camp({ rules: { ShopEnabled: true, ShopRewardMinutes: 1, ShopRewardGroups: "Default=10" } });
-  expect(h.say(ada, "points")[0]).toMatch(/^You have 0 Points\. Time played pays 10 Points in 1 min\.$/);
-  expect(until(h, () => h.say(ada, "points")[0]!.startsWith("You have 20 Points"), 150)).toBe(true);
+  expect(h.say(ada, "points")).toEqual(["You have 0 Points. Time played pays 10 Points in 2 min."]);
+  // Ada's first round checks her in. Bob joins after it, so the next round pays her and checks him in.
+  pastRound(h, 1);
+  expect(h.say(ada, "points")).toEqual(["You have 0 Points. Time played pays 10 Points in 1 min."]);
+  const bob = survivor(h, "bob");
+  pastRound(h, 1);
+  expect([h.say(ada, "points")[0], h.say(bob, "points")[0]]).toEqual(["You have 10 Points. Time played pays 10 Points in 1 min.", "You have 0 Points. Time played pays 10 Points in 1 min."]);
+  pastRound(h, 1);
+  expect([h.say(ada, "points")[0], h.say(bob, "points")[0]].map((l) => l!.slice(0, 18))).toEqual(["You have 20 Points", "You have 10 Points"]);
 });
 
-test("idle time pays nothing", () => {
+test("an idle survivor is not paid where the host sets idle minutes", () => {
   const { h, ada } = camp({ rules: { ShopEnabled: true, ShopRewardMinutes: 1, ShopIdleMinutes: 0.5, ShopRewardGroups: "Default=10" } });
   h.run(150_000);
   expect(h.say(ada, "points")[0]).toStartWith("You have 0 Points");
@@ -149,7 +166,7 @@ test("a survivor below the level loses nothing, and stacked groups pay their sum
   const { h, ada } = camp({ rules });
   h.host.exec("Permissions.AddGroup Vip");
   expect(h.host.exec("Permissions.Add ada Vip")).not.toStartWith("denied");
-  expect(h.say(ada, "points")[0]).toEndWith("Time played pays 35 Points in 1 min.");
+  expect(h.say(ada, "points")[0]).toEndWith("Time played pays 35 Points in 2 min.");
   h.say(ada, "AddPoints ada 100");
   h.say(ada, "suicide");
   h.run(500);

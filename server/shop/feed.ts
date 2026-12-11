@@ -1,11 +1,11 @@
 // The shop's screen fed: a session that opens it watches (CMD_SHOP), and is sent the head and its rows (OWN_SHOP), then
-// again what changed, at most each second. Its presses come as CMD_SHOP ops and are answered in words. Nobody who has
+// the rows that changed and no others, at most each second. Its presses come as CMD_SHOP ops and are answered in words. Nobody who has
 // not opened the screen is sent anything.
 
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitReader } from "../../shared/net/codec.ts";
 import { CMD_SHOP, OWN_SHOP, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
-import { SHOP_BANK, SHOP_BUY, SHOP_BUY_KIT, SHOP_KIT, SHOP_SELL, SHOP_UNWATCH, SHOP_WATCH, fitRow, pagesOf, readAsk, writeHead, writeRows, writeSaid, type ShopHead, type ShopRow } from "../../shared/net/shop.ts";
+import { SHOP_BANK, SHOP_BUY, SHOP_BUY_KIT, SHOP_KIT, SHOP_PAGE_BYTES, SHOP_SELL, SHOP_UNWATCH, SHOP_WATCH, fitRow, pagesOf, readAsk, rowBytes, writeHead, writeRows, writeSaid, writeSome, type Placed, type ShopHead, type ShopRow } from "../../shared/net/shop.ts";
 import type { Client, GameServer } from "../game.ts";
 import type { Records } from "../records.ts";
 import { idText } from "../survivor-ids.ts";
@@ -15,11 +15,16 @@ import type { Answer, Shop } from "./shop.ts";
 /** What a watcher was last sent, to send only what changed. */
 interface Watch {
   head: string;
-  rows: string;
+  /** The rows as the shop last gave them, or null where none were sent yet. */
+  rows: ShopRow[] | null;
   serial: number;
   /** The tick it last asked to watch. */
   asked: number;
 }
+
+const sameRow = (a: ShopRow, b: ShopRow): boolean =>
+  a.price === b.price && a.most === b.most && a.lock === b.lock && a.note === b.note && a.label === b.label && a.category === b.category &&
+  a.about === b.about && a.picture === b.picture && a.contents === b.contents;
 
 export class ShopFeed {
   private readonly watching = new Map<Client, Watch>();
@@ -68,7 +73,7 @@ export class ShopFeed {
       const old = this.watching.get(c);
       // Everything is sent again for a second ask only after a second, so asking over and over buys nothing.
       if (old && tick - old.asked < TICK_RATE) return RESULT_OK;
-      this.watching.set(c, { head: "", rows: "", serial: (old?.serial ?? 0) + 1, asked: tick });
+      this.watching.set(c, { head: "", rows: null, serial: old?.serial ?? 0, asked: tick });
       this.sendSafely(c);
       return RESULT_OK;
     }
@@ -113,13 +118,17 @@ export class ShopFeed {
     const watch = this.watching.get(c);
     if (!watch) return;
     const { rows, why } = this.shop.view(c);
-    const fitted: ShopRow[] = rows.map(fitRow);
-    const rowsKey = JSON.stringify(fitted) + why;
-    const fresh = rowsKey !== watch.rows;
-    if (fresh) {
-      watch.rows = rowsKey;
-      watch.serial++;
+    const was = watch.rows;
+    // The same things in the same places: only the rows that changed go. Else, or where half did, the whole set.
+    const changed: number[] = [];
+    let whole = !was || was.length !== rows.length;
+    for (let i = 0; !whole && i < rows.length; i++) {
+      if (rows[i]!.id !== was![i]!.id || rows[i]!.section !== was![i]!.section) whole = true;
+      else if (!sameRow(rows[i]!, was![i]!)) changed.push(i);
     }
+    const fresh = whole || changed.length * 2 > rows.length;
+    watch.rows = rows;
+    if (fresh) watch.serial++;
     const head = this.head(c, watch.serial, why);
     const headKey = JSON.stringify(head);
     if (headKey !== watch.head) {
@@ -128,19 +137,34 @@ export class ShopFeed {
       this.game.endOwn(c);
     }
     if (fresh) {
-      const pages = pagesOf(fitted);
+      const pages = pagesOf(rows.map(fitRow));
       pages.forEach((page, i) => {
         writeRows(this.game.beginOwn(OWN_SHOP), watch.serial, i, i === pages.length - 1, page);
         this.game.endOwn(c);
       });
+      return;
     }
+    let page: Placed[] = [], bytes = 0;
+    const flush = (): void => {
+      if (page.length === 0) return;
+      writeSome(this.game.beginOwn(OWN_SHOP), watch.serial, page);
+      this.game.endOwn(c);
+      [page, bytes] = [[], 0];
+    };
+    for (const at of changed) {
+      const row = fitRow(rows[at]!), n = rowBytes(row);
+      if (bytes + n > SHOP_PAGE_BYTES || page.length === 255) flush();
+      page.push({ at, row });
+      bytes += n;
+    }
+    flush();
   }
 
   private head(c: Client, serial: number, why: string): ShopHead {
     const rec = this.records.byPid.get(c.pid);
     const id = rec ? idText(rec) : "";
     const a = id ? this.points.account(id) : { wallet: 0, bank: 0 };
-    const next = id ? this.points.nextIn(c, id) : -1;
+    const next = id ? this.points.nextIn(c) : -1;
     return {
       open: this.points.enabled() && why === "",
       name: why || this.shop.book().name,
