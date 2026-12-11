@@ -5,7 +5,6 @@
 import { expect } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
-import { FELL_CRESCENT, FELL_ROWS, FELL_SWING } from "../../server/creature-combat.ts";
 import type { CreatureAttackDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader } from "../../shared/net/codec.ts";
@@ -15,7 +14,7 @@ import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_FULL, POWER_PERFECT, POWER_STEP } from "../../shared/sim/wield.ts";
 import { crescentReach } from "../../shared/sim/wield-late.ts";
-import { woodForms } from "../../shared/world/fell.ts";
+import { FELL_CRESCENT, FELL_ROWS, FELL_SWING, woodForms } from "../../shared/world/fell.ts";
 import { CUT_HEIGHT_UNITS, CUT_LOW, CUT_STEP, cutHeight, cutSlopeX, cutSlopeZ, cutWord } from "../../shared/world/nodes.ts";
 import { HIT_NODE, HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { WOOD_CHUNK, WOOD_SPAWN, wood, woodNode, type WoodNode } from "../fixtures/gather.ts";

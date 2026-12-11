@@ -1,5 +1,6 @@
 // A tree cut by a blade, as it is shown (client/core/tree-cut-late.ts): when its show starts, its phases, the fall of
-// its top, the limits, and what a stump cut again shows. In a wood of boxes, where a tree is a trunk and a crown.
+// its top, the limits, what a stump cut again shows, and a cut the rider's own client guessed before the server's word.
+// In a wood of boxes, where a tree is a trunk and a crown.
 // The mask's own tests are fell.test.ts; a hot stump's draw and the eaten top's hand-over are in tree-fall.test.ts.
 
 import { expect, test } from "bun:test";
@@ -8,10 +9,12 @@ import "../../client/core/effects-late.ts";
 import "../../client/core/render/fell-late.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { FELL, FELL_EATEN, FELL_FLOATS, FELL_TOP, fellMode } from "../../client/core/render/fell-cut.ts";
+import type { FireLights } from "../../client/core/render/fire-lights.ts";
 import { TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
+import { SwordArcs } from "../../client/core/render/sword-arcs.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import { CUT_BEAT, CUT_BURNS, CUT_FALLS, CUT_LIMITS, CUT_TIMES, CUT_WAITS, FALL_STEPS, Fall } from "../../client/core/tree-cut-late.ts";
+import { CUT_BEAT, CUT_BURNS, CUT_FALLS, CUT_LIMITS, CUT_TIMES, CUT_WAITS, FALL_STEPS, Fall, GUESS_TICKS } from "../../client/core/tree-cut-late.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { cutWord } from "../../shared/world/nodes.ts";
@@ -319,4 +322,138 @@ test("a running cut makes nothing frame to frame", () => {
   Bun.gc(true);
   expect(heapStats().objectCount - before).toBeLessThan(40);
   expect(cuts.cuts.map((c) => c.phase)).toEqual([CUT_BURNS, CUT_BURNS, CUT_BURNS, CUT_BURNS]);
+});
+
+/** The rider's mount, and its handle as the blade's event names it. */
+const MOUNT = 7, CUTTER = makeHandle(MOUNT, 1);
+
+test("a guessed cut lights at once, and its beat is counted from the guess", () => {
+  const { w, refs, at, cuts, step, tops } = wood(), word = cutWord(2, 0, 0);
+  step();
+  // The guess: the seam's sparks fly and its light is on. The tree is not touched: no top, no hot stump.
+  const guessed = w.scene.now, lights: number[] = [];
+  const lit = (): number => (lights.length = 0, cuts.light({ add: (_x: number, _y: number, _z: number, strength: number) => lights.push(strength) } as unknown as FireLights, w.cam), lights.length);
+  expect(cuts.guess(refs[0]!, at(0), word, Math.PI / 2, guessed)).toBe(true);
+  const p = step();
+  expect([cuts.guesses.length, cuts.stats.lit, cuts.cuts.length, tops(p), cuts.hot.count, lit()]).toEqual([1, 1, 0, [], 0, 1]);
+  expect(w.field.standing(5, refs[0]! & 255)).not.toBe(0);
+  // A swing does not light a tree twice.
+  expect([cuts.guess(refs[0]!, at(0), word, 0, w.scene.now), cuts.guesses.length, cuts.stats.lit]).toEqual([false, 1, 1]);
+  // The server's word comes 100 ms on, with another word and push: the show is the word's, from the guess's time.
+  for (let k = 0; k < 5; k++) step();
+  const told = cutWord(2.5, 0.2, 0);
+  w.cut(5, refs[0]! & 255, told);
+  cuts.told(refs[0]!, at(0), told, 0, { tick: 5000, cutter: CUTTER, push: 0 }, MOUNT, w.scene.now);
+  const c = cuts.cuts[0]!;
+  expect([c.phase, c.start, c.lit, c.word, cuts.guessOf(refs[0]!)]).toEqual([CUT_BEAT, guessed, guessed, told, 0]);
+  expect([Math.round(c.ux * 1000), Math.round(c.uz * 1000)]).not.toEqual([1000, 0]);
+  step();
+  // The seam on the mesh is as hot as one lit at the guess: fading already. Its light goes on by the same clock, once.
+  expect([c.heat > 0.55, c.heat < 0.75, cuts.hot.count, lit()]).toEqual([true, true, 1, 1]);
+  // The top slides 0.3 s after the guess, not after the word. The sparks flew once.
+  let frames = 0;
+  for (; c.phase === CUT_BEAT && frames < 60; frames++) step();
+  expect(c.phase).toBe(CUT_FALLS);
+  expect(w.scene.now - guessed).toBeWithin(CUT_TIMES.beat * 1000, CUT_TIMES.beat * 1000 + FRAME + 1e-6);
+  expect([cuts.stats.lit, cuts.stats.begun, cuts.stats.guessed, cuts.stats.faded]).toEqual([1, 1, 1, 0]);
+  // The guess gave way to the seam within a few frames of the word.
+  expect(cuts.guesses.length).toBe(0);
+  // A word with no guess starts as it comes, and throws its own sparks.
+  w.cut(5, refs[1]! & 255, word);
+  cuts.told(refs[1]!, at(1), word, 0, { tick: 5000, cutter: CUTTER, push: 0 }, MOUNT, w.scene.now);
+  step();
+  expect([cuts.cuts[1]!.phase, cuts.cuts[1]!.start, cuts.cuts[1]!.lit, cuts.stats.lit]).toEqual([CUT_BEAT, w.scene.now, w.scene.now, 2]);
+});
+
+test("a word that comes after a guess's beat starts the fall as it comes", () => {
+  const { w, refs, at, cuts, step, tops } = wood(), word = cutWord(2, 0, 0);
+  step();
+  const guessed = w.scene.now;
+  cuts.guess(refs[0]!, at(0), word, Math.PI / 2, guessed);
+  // Half a second on: the beat is long over.
+  for (let k = 0; k < 30; k++) step();
+  w.cut(5, refs[0]! & 255, word);
+  const came = w.scene.now;
+  cuts.told(refs[0]!, at(0), word, 0, { tick: 5000, cutter: CUTTER, push: 64 }, MOUNT, came);
+  const c = cuts.cuts[0]!;
+  expect([c.phase, c.lit, c.start, [...c.pose]]).toEqual([CUT_BEAT, guessed, came - CUT_TIMES.beat * 1000, STILL]);
+  // On the next frame it falls, from the start of its fall: the one frame since the word, not the 200 ms since the beat.
+  const p = step(), fall = c.fall!, moved = Math.abs(fall.s - fall.s0);
+  expect([c.phase, tops(p)]).toEqual([CUT_FALLS, [FELL_TOP]]);
+  // A top with no guess, the same frame into its fall and 200 ms into it.
+  const fresh = wood();
+  fresh.step();
+  fresh.cut(0);
+  const other = fresh.cuts.cuts[0]!;
+  for (let k = 0; other.phase !== CUT_FALLS && k < 30; k++) fresh.step();
+  fresh.step();
+  expect(moved).toBeLessThan(Math.abs(other.fall!.s - other.fall!.s0) + 1e-6);
+  for (let k = 0; k < 11; k++) fresh.step();
+  expect(moved).toBeLessThan(Math.abs(other.fall!.s - other.fall!.s0) / 5);
+  // Its seam cooled from the guess's time, and no sparks flew at the word.
+  expect([c.heat < 0.4, cuts.stats.lit]).toEqual([true, 1]);
+});
+
+test("a guess with no word in 20 ticks is dropped and shows no top", () => {
+  const { w, refs, at, cuts, step, tops } = wood(), word = cutWord(2, 0, 0), wait = (GUESS_TICKS * 1000) / TICK_RATE;
+  step();
+  const guessed = w.scene.now;
+  cuts.guess(refs[0]!, at(0), word, 0, guessed);
+  let p = step();
+  while (w.scene.now + FRAME - guessed < wait) {
+    p = step();
+    expect([cuts.guesses.length, tops(p), cuts.cuts.length]).toEqual([1, [], 0]);
+  }
+  p = step();
+  expect([cuts.guesses.length, cuts.stats.faded, tops(p), cuts.cuts.length, cuts.hot.count, cuts.guessOf(refs[0]!)]).toEqual([0, 1, [], 0, 0, 0]);
+  expect(w.field.standing(5, refs[0]! & 255)).not.toBe(0);
+  // The word after that is a word with no guess: it starts as it comes.
+  w.cut(5, refs[0]! & 255, word);
+  cuts.told(refs[0]!, at(0), word, 0, { tick: 5000, cutter: CUTTER, push: 0 }, MOUNT, w.scene.now);
+  step();
+  expect([cuts.cuts[0]!.phase, cuts.cuts[0]!.start, cuts.stats.lit]).toEqual([CUT_BEAT, w.scene.now, 2]);
+  // Another's blade cut a tree this client guessed: the guess is over, and the show waits for that blade's tick.
+  cuts.guess(refs[1]!, at(1), word, 0, w.scene.now);
+  w.cut(5, refs[1]! & 255, word);
+  cuts.told(refs[1]!, at(1), word, 0, { tick: 5000, cutter: makeHandle(9, 1), push: 0 }, MOUNT, w.scene.now);
+  expect([cuts.guessOf(refs[1]!), cuts.cuts[1]!.phase]).toEqual([0, CUT_WAITS]);
+});
+
+test("live guesses make nothing frame to frame, and a guessed stump glows from then", () => {
+  const { w, refs, at, cuts, step } = wood("ultra"), first = cutWord(3, 0, 0), lower = cutWord(2, 0, 0);
+  step();
+  w.cut(5, refs[0]! & 255, first);
+  cuts.cut(refs[0]!, at(0).kind, at(0).form, at(0).x, at(0).y, at(0).z, at(0).yaw, first, 0, Number.NaN, w.scene.now);
+  for (let k = 0; k < 330; k++) step();
+  expect([cuts.cuts.length, cuts.hot.count]).toEqual([0, 0]);
+  // The stump is guessed cut again, lower, with three standing trees. Each has a ring, drawn after the frame's arcs.
+  const arcs = (w.scene.swordArcs = new SwordArcs()), guessed = w.scene.now;
+  for (let k = 0; k < 4; k++) cuts.guess(refs[k]!, at(k), lower, 0, guessed);
+  const frame = (w.scene as unknown as { frame: Parameters<typeof cuts.update>[0] }).frame, p = w.scene.packet;
+  const lights = { add: () => {} } as unknown as FireLights;
+  const run = (frames: number): void => {
+    for (let k = 0; k < frames; k++) {
+      frame.now = w.scene.now += FRAME;
+      arcs.start(frame);
+      cuts.update(frame);
+      p.drawCount = p.casterCount = p.boneCount = p.transientCount = 0;
+      cuts.draw(frame);
+      cuts.light(lights, w.cam);
+    }
+  };
+  run(5);
+  expect([cuts.guesses.length, arcs.seams, arcs.count > 4 * 10]).toEqual([4, 4, true]);
+  Bun.gc(true);
+  const before = heapStats().objectCount;
+  run(25);
+  Bun.gc(true);
+  expect(heapStats().objectCount - before).toBeLessThan(40);
+  expect(cuts.guesses.length).toBe(4);
+  // The word of the stump's second cut: its slab bursts, and its new face is as hot as one lit at the guess.
+  w.cut(5, refs[0]! & 255, lower);
+  cuts.told(refs[0]!, at(0), lower, first, { tick: 5000, cutter: CUTTER, push: 0 }, MOUNT, w.scene.now);
+  run(1);
+  expect([cuts.stats.bursts, cuts.hot.count, cuts.hot.refs[0]]).toEqual([1, 1, refs[0]!]);
+  expect(cuts.hot.heat[0]!).toBeLessThan(0.5);
+  w.scene.swordArcs = null;
 });

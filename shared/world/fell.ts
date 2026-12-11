@@ -1,11 +1,13 @@
 // The plane a blade cuts a tree on (planning/workstreams/tree-cut.md, "The blade"). From where a blade was a tick ago and
 // where it is now, and a tree's row, it gives the cut's word (nodes.ts cutWord). The server's blows call it, and a
-// rider's client will on its predicted blade: the same blade gives the same word on both.
+// rider's client does on its predicted blade (client/core/wield-late.ts): the same blade gives the same word on both.
+// Both walk a field's trees with fellSweep, so both try the same trees in the same order.
 
 import type { Registry } from "../content/registry.ts";
 import { TAU, detAtan2 } from "../math/scalar.ts";
 import { frame, frameOf } from "./frame.ts";
-import { CUT_HEIGHT_UNITS, CUT_LOW, cutWord, type NodeForms } from "./nodes.ts";
+import { CUT_HEIGHT_UNITS, CUT_LOW, cutWord, type NodeField, type NodeForms } from "./nodes.ts";
+import type { Found } from "./structures.ts";
 
 /** A point as three numbers: x, y, z. */
 export type FellPoint = ArrayLike<number>;
@@ -30,6 +32,8 @@ let qt = 0.5, qs = 0.5, qx = 0, qy = 0, qz = 0;
 let qnx = 0, qny = 0, qnz = 0;
 // The travel in plan of the blade's point at the last cut, or the way its face slopes down where that point only fell.
 let pushX = 0, pushZ = 1;
+// The share of the tick at which the blade made the last cut.
+let cutShare = 0;
 
 /** Moves the swept point nearer (tx, ty, tz): along the blade as it was at its share of the tick, then along that blade point's travel. */
 function nearer(tx: number, ty: number, tz: number): void {
@@ -144,12 +148,73 @@ export function fellCut(a0: FellPoint, b0: FellPoint, a1: FellPoint, b1: FellPoi
   const moved = vx * vx + vz * vz >= NONE;
   pushX = moved ? vx : nx;
   pushZ = moved ? vz : nz;
+  cutShare = ms;
   return cutWord(height, sx, sz);
 }
 
 /** The way the top of the tree fellCut last cut is pushed, in 256ths of a turn from +z toward +x: its blade's travel in plan. */
 export function fellPush(): number {
   return Math.round((detAtan2(pushX, pushZ) / TAU) * 256) & 255;
+}
+
+/** The share of its tick, 0 to 1, at which the blade of fellCut's last cut was nearest the tree. */
+export function fellShare(): number {
+  return cutShare;
+}
+
+/** The most trees a felling blade tries a tick, and the most a swing and a crescent fell. They bound the pass, not the clock (server/lane.ts). */
+export const FELL_ROWS = 16;
+export const FELL_SWING = 20;
+export const FELL_CRESCENT = 8;
+
+/**
+ * Whether a blade's end went from `was` to `now` as no blade goes in a tick: further than `reach`, or to further than
+ * that from its wielder at (x, y, z). Such a tick is a jump, and fells nothing.
+ */
+export function fellJumped(was: FellPoint, now: FellPoint, x: number, y: number, z: number, reach: number): boolean {
+  const ox = now[0]! - x, oy = now[1]! - y, oz = now[2]! - z, vx = now[0]! - was[0]!, vy = now[1]! - was[1]!, vz = now[2]! - was[2]!;
+  return ox * ox + oy * oy + oz * oz > (reach + 0.05) * (reach + 0.05) || vx * vx + vy * vy + vz * vz > reach * reach;
+}
+
+/** Whether the tree of node `ref` at (x, y, z) falls to the cut `word`, its top pushed along `push` (fellPush). Asked of each tree a blade met. */
+export type FellTake = (ref: number, word: number, push: number, x: number, y: number, z: number) => boolean;
+
+/**
+ * The trees of `field` a blade met in a tick: its root and tip a tick ago (`a0`, `b0`) and now (`a1`, `b1`). One node
+ * query into `found`. FELL_ROWS trees are tried at most, the lowest ref first. A tree met goes into `met`, taken or not,
+ * and none in `met` is tried: a swing meets a tree once. A cut stump is tried as the tree it stood as. `take` is asked
+ * of each tree met until it has taken `room`. Returns how many it took.
+ */
+export function fellSweep(field: NodeField, found: Found, a0: FellPoint, b0: FellPoint, a1: FellPoint, b1: FellPoint, radius: number, met: Set<number>, room: number, take: FellTake): number {
+  if (room <= 0) return 0;
+  const forms = field.forms, store = field.store;
+  // No band below: a blade over a tree's boxes still meets the column above them.
+  const n = store.query(Math.min(a0[0]!, b0[0]!, a1[0]!, b1[0]!) - radius, Math.min(a0[2]!, b0[2]!, a1[2]!, b1[2]!) - radius, Math.max(a0[0]!, b0[0]!, a1[0]!, b1[0]!) + radius, Math.max(a0[2]!, b0[2]!, a1[2]!, b1[2]!) + radius, found, -Infinity, Math.max(a0[1]!, b0[1]!, a1[1]!, b1[1]!) + radius);
+  // Sorted where they lie: no list is made.
+  const refs = found.refs;
+  for (let i = 1; i < n; i++) {
+    const ref = refs[i]!;
+    let j = i - 1;
+    for (; j >= 0 && refs[j]! > ref; j--) refs[j + 1] = refs[j]!;
+    refs[j + 1] = ref;
+  }
+  let tried = 0, taken = 0;
+  for (let i = 0; i < n && tried < FELL_ROWS && taken < room; i++) {
+    const ref = refs[i]!;
+    if (met.has(ref)) continue;
+    const chunk = Math.floor(ref / 65536), slot = ref & 65535, table = store.chunks[chunk]!;
+    // A cut stump is tried as the tree it stood as: a second cut is taken only lower.
+    const held = table.kind[slot]!, form = forms.cut[held] !== 0 ? forms.whole[held]! : forms.depleted[held] === 1 ? 0 : held;
+    if (form === 0 || forms.cutSteps[form] === 0) continue;
+    tried++;
+    const x = table.x[slot]!, y = table.y[slot]!, z = table.z[slot]!;
+    const word = fellCut(a0, b0, a1, b1, radius, forms, form, x, y, z, table.yaw[slot]!);
+    if (word === 0) continue;
+    // Met, it is this swing's once: a tree out of sight or a stump not cut lower is not tried again.
+    met.add(ref);
+    if (take(ref, word, fellPush(), x, y, z)) taken++;
+  }
+  return taken;
 }
 
 const wood = new WeakMap<NodeForms, Uint8Array>();

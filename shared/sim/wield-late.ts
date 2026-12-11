@@ -159,6 +159,19 @@ export function crescentAcross(c: Crescent, k: number, n: number): number {
   return (c.width / 2 - c.radius) * (1 - (2 * k) / (n - 1));
 }
 
+/**
+ * A crescent's line as a blade that fells (shared/world/fell.ts fellSweep): its left end and its right, `from` metres
+ * flown into `a0` and `b0`, and `to` metres flown into `a1` and `b1`. It left (x, y, z) along the level unit way (dx, dz).
+ */
+export function crescentLine(c: Crescent, x: number, y: number, z: number, dx: number, dz: number, from: number, to: number, a0: Float64Array, b0: Float64Array, a1: Float64Array, b1: Float64Array): void {
+  // The left of a body that faces (dx, dz) is (dz, -dx).
+  const half = crescentAcross(c, 0, crescentPoints(c)), lx = x + dz * half, lz = z - dx * half, rx = x - dz * half, rz = z + dx * half;
+  a0[0] = lx + dx * from; a0[1] = y; a0[2] = lz + dz * from;
+  b0[0] = rx + dx * from; b0[1] = y; b0[2] = rz + dz * from;
+  a1[0] = lx + dx * to; a1[1] = y; a1[2] = lz + dz * to;
+  b1[0] = rx + dx * to; b1[1] = y; b1[2] = rz + dz * to;
+}
+
 /** What cut the reach crescentReach last found short: a HIT_ of shared/world/ray.ts, and the piece or node. */
 export const crescentEnd = { kind: HIT_NONE, ref: 0 };
 

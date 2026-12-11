@@ -1,7 +1,8 @@
 // The Rex's string of cuts in play (planning/workstreams/greatsword.md, "Second pass: slices in play"): the sword a
 // client draws turning over in the jaws, the rider's prediction against the server over a poor link, a sword taken
-// again from the right, and what a cut chained in time shows. The whole string on a screen, the fades and a watcher's
-// view are in sword-play.slow.test.ts.
+// again from the right, and what a cut chained in time shows. And the trees the rider's client guesses its blade fells
+// (planning/workstreams/tree-cut.md, "The rider's prediction"). The whole string on a screen, the fades, a watcher's
+// view and every cut's guess are in sword-play.slow.test.ts.
 
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { TIMED_JOINED, TIMED_NOT, TIMED_PERFECT, cutOf, glintTicks, pathOf, swor
 import { Pose } from "../../shared/anim/clip.ts";
 import { SWORD as POSES } from "../../shared/anim/creature.ts";
 import { Solved } from "../../shared/anim/skeleton.ts";
+import { GUESS_TICKS } from "../../client/core/tree-cut-late.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_USE } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
@@ -23,11 +25,11 @@ import { heldWorld } from "../../shared/sim/heavy.ts";
 import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { EVENT_CRESCENT } from "../../shared/net/protocol.ts";
 import { CUT_JOINED, GIVE_GUARD, GIVE_WIND, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
-import { WOOD_CHUNK, WOOD_SPAWN, wood, woodNode } from "../fixtures/gather.ts";
+import { GROVE_CHUNK, WOOD_CHUNK, WOOD_SPAWN, grove, wood, woodNode, type WoodNode } from "../fixtures/gather.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { swordPlay } from "../fixtures/rex-sword.ts";
-import { inJaws, showOf, start, windUp } from "../fixtures/sword-effects.ts";
-import { camp, pilot, press, screen, until } from "../kit/kit.ts";
+import { fellWatch, inJaws, showOf, start, windUp } from "../fixtures/sword-effects.ts";
+import { camp, creature, pilot, pos, press, put, ride, screen, until } from "../kit/kit.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
 const LEFT = 0, RIGHT = 1;
@@ -222,4 +224,133 @@ test("the client's crescent and the server's fly the same reach through trees", 
   expect(Math.abs(own!.z + own!.reach - told!.z - told!.far)).toBeLessThan(0.5);
   // The server's felled the palms on its way, and her field has them cut.
   expect([0, 1, 2].map((slot) => harvest.cut(WOOD_CHUNK, slot) !== 0 && s.nodeField!.cutAt(WOOD_CHUNK, slot) === harvest.cut(WOOD_CHUNK, slot))).toEqual([true, true, true]);
+});
+
+/** A node of a wood `dx` metres to the right and `dz` ahead of where the Rex stands with the sword taken, facing north: 3 m north of the spawn point. */
+const beside = (kind: string, dx: number, dz: number): WoodNode => ({ kind, variant: 0, x: WOOD_SPAWN.x + dx, z: WOOD_SPAWN.z + 3 + dz });
+const refOf = (slot: number): number => WOOD_CHUNK * 65536 + slot;
+const cutsOf = (trees: readonly { ref: number; word: number }[]): string[] => trees.map((t) => `${t.ref & 255}:${t.word}`).sort();
+
+// One Rex in a wood over a poor link. A slice from the left; a slice from the right whose rider the server puts off as
+// it starts; the tame's own blows with nobody on it; then a slice ridden again.
+const [PALM, WALLED, AHEAD, MIRROR] = [0, 1, 2, 3];
+let guessing: Promise<Awaited<ReturnType<typeof playGuesses>>> | null = null;
+async function playGuesses() {
+  const trees = [
+    // A palm the slice passes on the Rex's right, a tree it passes low ahead on its left, one ahead on its right, and the palm's mirror.
+    beside("core:palm", 7, 1), beside("core:tree", -3, 11), beside("core:tree", 3, 11), beside("core:palm", -7, 1),
+    // To the south, where the tame will turn to its prey: trees beside its way.
+    ...[-4, -7, -10, -13, -16, -19].flatMap((dz) => [beside("core:tree", -5, dz), beside("core:tree", 5, dz)]),
+  ];
+  const { h, ada } = camp({ screen: true, link: POOR, place: { map: wood(trees), at: () => WOOD_SPAWN } });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada), ents = h.world.ents, store = h.world.structs, e = rex.e, cuts = view.app.scene!.fx!.treeCuts, show = showOf(view);
+  // A thatch wall across the line from the Rex's middle to the tree ahead on its left.
+  store.add(h.reg.index.get("core:wall_thatch")!, WOOD_SPAWN.x - 2.2, 1.5, WOOD_SPAWN.z + 11, 0, 9, 1600);
+  expect(until(h, () => ada.world!.structs.count === store.count && ada.mountHold === HOLD_WIELD, 3)).toBe(true);
+  h.run(300);
+  const { felled, guessed, shown, each } = fellWatch(h, view);
+  /** What was noted since the last call, and the show's counts then. */
+  const part = () => ({ felled: felled.splice(0), guessed: guessed.splice(0), shown: shown.splice(0), stats: { ...cuts.stats }, live: cuts.guesses.length, tops: cuts.cuts.length });
+  /** Starts a slice and runs until the Rex rests and the words have come, noting every frame. */
+  const slices = (): void => {
+    start(h, ada, e, BTN_PRIMARY, ACT_SWING);
+    for (let k = 0; k < 3 * TICK_RATE && ents.act[e] !== ACT_NONE; k++) h.run(TICK_MS, each);
+    expect(ents.act[e]).toBe(ACT_NONE);
+    h.run(600, each);
+  };
+  // The slice, from the left.
+  slices();
+  const slice = part();
+  // The next slice, from the right. The server puts her off as it starts: her client plays it on until it is told.
+  start(h, ada, e, BTN_PRIMARY, ACT_SWING);
+  h.host.riding.dismount(h.client(ada)!);
+  h.run(300, each);
+  const live = cuts.guesses.length;
+  h.run(((GUESS_TICKS + 4) * 1000) / TICK_RATE, each);
+  const refused = part();
+  expect([ada.driving, ents.act[e], ents.hold[e]]).toEqual([-1, ACT_NONE, HOLD_WIELD]);
+  // The tame, with nobody on it, set on a brachiosaur to its south: it cuts with the sword in front of her.
+  const combat = h.host.combat, land = combat.creatureContact.bind(combat), at = pos(h, e);
+  let blows = 0;
+  combat.creatureContact = (by, ...more) => {
+    land(by, ...more);
+    if (by.pid === rex.rec.pid) blows++;
+  };
+  const prey = creature(h, "brachio", { x: at.x, z: at.z - 14 }, 150);
+  h.host.creatures.mind.attack(e, prey.e);
+  for (let k = 0; k < 30 * TICK_RATE && blows < 2; k++) h.run(TICK_MS, each);
+  h.run(700, each);
+  const tame = { ...part(), blows, guesses: show.stats.guessed };
+  // Ridden again where it stands, its next slice is among those trees.
+  h.host.creatures.mind.stay(e, h.world.tick + 30 * TICK_RATE);
+  put(h, ada, { x: pos(h, e).x + 2.6, z: pos(h, e).z + 1 });
+  ride(h, ada, e);
+  expect(until(h, () => ents.act[e] === ACT_NONE && ada.mountHold === HOLD_WIELD, 5)).toBe(true);
+  // It turns to her look, and stands.
+  h.run(900, each);
+  part();
+  slices();
+  const again = part();
+  return { h, ada, slice, refused, live, tame, again, guesses: show.stats.guessed };
+}
+const theGuesses = (): NonNullable<typeof guessing> => (guessing ??= playGuesses());
+
+test("the rider's guess of a slice is the server's cut, lit as the blade passes", async () => {
+  const { h, ada, slice } = await theGuesses(), harvest = h.host.harvest!;
+  // Her client guessed the trees the server felled, on the same planes: the palm among them.
+  expect(cutsOf(slice.guessed)).toEqual(cutsOf(slice.felled));
+  expect(slice.felled.map((f) => f.ref)).toContain(refOf(PALM));
+  // The tree behind the wall was in the blade's way and out of sight: not guessed, not felled.
+  expect([slice.guessed.some((g) => g.ref === refOf(WALLED)), harvest.field.standing(WOOD_CHUNK, WALLED) !== 0, ada.nodeField!.standing(WOOD_CHUNK, WALLED) !== 0]).toEqual([false, true, true]);
+  expect(slice.felled.map((f) => f.ref)).toContain(refOf(AHEAD));
+  for (const g of slice.guessed) {
+    const told = slice.felled.find((f) => f.ref === g.ref)!, seen = slice.shown.find((c) => c.ref === g.ref)!;
+    // The server sweeps a tick's blade on that tick, and the mount is drawn through it over the tick before: lit then, by the next frame.
+    expect(g.clock - (told.tick - 1)).toBeWithin(0, 1.51);
+    // The word came later over this line, after the beat: the seam is lit from the guess, and the fall starts with the word.
+    expect([seen.lit, seen.came > g.at + 150, seen.start === Math.max(g.at, seen.came - 300)]).toEqual([g.at, true, true]);
+  }
+  // Each seam's sparks flew once, and no guess was left without its word.
+  expect([slice.stats.lit, slice.stats.faded, slice.live, slice.shown.length]).toEqual([slice.guessed.length, 0, 0, slice.guessed.length]);
+});
+
+test("a guess the server does not confirm fades, and a riderless tame is not guessed", async () => {
+  const { h, slice, refused, live, tame, again } = await theGuesses(), harvest = h.host.harvest!;
+  // Her client played the slice on, and guessed the palm's mirror. The server had stopped the slice: no word came.
+  expect(refused.guessed.map((g) => g.ref)).toContain(refOf(MIRROR));
+  expect([refused.felled, refused.shown, live > 0]).toEqual([[], [], true]);
+  // Twenty ticks on the guesses are gone. No top was shown, and the trees stand.
+  expect([refused.live, refused.stats.faded - slice.stats.faded, refused.tops]).toEqual([0, refused.guessed.length, slice.tops]);
+  expect(harvest.field.standing(WOOD_CHUNK, MIRROR)).not.toBe(0);
+  // The tame cut with the sword among the southern trees. It felled none, and her client guessed none.
+  expect([tame.blows >= 2, tame.felled, tame.guessed]).toEqual([true, [], []]);
+  // They were in a blade's way: ridden again, its slice fells some, and those are the ones she guesses.
+  expect(again.felled.length).toBeGreaterThan(0);
+  expect(cutsOf(again.guessed)).toEqual(cutsOf(again.felled));
+});
+
+test("in a grove the trees a standing Rex's sweep fells are those its rider guesses", async () => {
+  // Between two young trees to its north and two palms to its south, each 5.7 m off, over a good link.
+  const { h, ada } = camp({ screen: true, place: { map: grove(), at: () => ({ x: 92, z: 81 }) } });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada), ents = h.world.ents;
+  expect(until(h, () => ada.mountHold === HOLD_WIELD, 2)).toBe(true);
+  pilot(h, ada).pitch = 0;
+  h.run(300);
+  const { felled, guessed, shown, each } = fellWatch(h, view);
+  // A tap of secondary: the least wind-up, then a quick sweep all round at the middle height.
+  start(h, ada, rex.e, BTN_SECONDARY, ACT_DRAW);
+  for (let k = 0; k < 5 * TICK_RATE && ents.act[rex.e] !== ACT_NONE; k++) h.run(TICK_MS, each);
+  h.run(600, each);
+  expect(felled.length).toBeGreaterThanOrEqual(4);
+  expect(felled.every((f) => Math.floor(f.ref / 65536) === GROVE_CHUNK)).toBe(true);
+  expect(cutsOf(guessed)).toEqual(cutsOf(felled));
+  // Each word came inside the beat: the top slides 0.3 s after the blade was drawn through the trunk.
+  for (const g of guessed) {
+    const seen = shown.find((c) => c.ref === g.ref)!;
+    expect([seen.lit, seen.start, seen.came - g.at < 300]).toEqual([g.at, g.at, true]);
+  }
 });

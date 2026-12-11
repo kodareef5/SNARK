@@ -15,21 +15,30 @@
 // A crescent is flown by the rules' own functions (shared/sim/wield-late.ts) from the tick it left, so a client sees it
 // where the server has it. The thrower's own client does not wait for the server: it throws its own as its predicted
 // sweep reaches the tick, from where the rider's body stands, and takes the server's word of it as told already.
+//
+// The rider's client guesses the trees its own blade and its own crescent fell (planning/workstreams/tree-cut.md, "The
+// rider's prediction"). It poses its mount tick by tick as the server will and walks the trees with the server's own
+// function, a tick ahead of its prediction, so a tree's seam lights as the blade is drawn in its trunk
+// (tree-cut-late.ts `guess`). Only the show is guessed: the tree changes on the server's word.
 
-import type { CreatureAnim } from "../../shared/anim/creature.ts";
-import { AnimState } from "../../shared/anim/pose.ts";
-import type { Solved } from "../../shared/anim/skeleton.ts";
+import { poseCreatureOn, type CreatureAnim } from "../../shared/anim/creature.ts";
+import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
+import { Solved } from "../../shared/anim/skeleton.ts";
+import { wieldNow } from "../../shared/anim/wielded.ts";
 import type { WieldFacet } from "../../shared/content/creature-combat.ts";
-
+import { TICK_RATE } from "../../shared/coords.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, EVENT_HIT } from "../../shared/net/protocol.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
-import { heldOf, type HeldLocal } from "../../shared/sim/heavy.ts";
-import { ACT_COOL } from "../../shared/sim/weapon.ts";
-import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordStep } from "../../shared/sim/wield.ts";
-import { crescentFlown, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
-import { woodForms } from "../../shared/world/fell.ts";
+import { heldOf, heldWorld, type HeldLocal } from "../../shared/sim/heavy.ts";
+import { ACT_COOL, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, POWER_STEP, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordStep } from "../../shared/sim/wield.ts";
+import { crescentFlown, crescentLine, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
+import { FELL_CRESCENT, FELL_SWING, fellJumped, fellShare, fellSweep, woodForms, type FellTake } from "../../shared/world/fell.ts";
+import { CUT_STEP, cutHeight } from "../../shared/world/nodes.ts";
+import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
+import { Found } from "../../shared/world/structures.ts";
 import type { AppFrame } from "./frame.ts";
 import type { Shake } from "./view/shake.ts";
 import { FOLLOW, wieldRest } from "./view/wield-view.ts";
@@ -75,6 +84,10 @@ const SHED = 2.5, CRESCENT_MEETS = 2;
 const STALE = 90;
 /** Moments kept for the sounds at most. */
 const MOMENTS = 64;
+/** Guesses of felled trees kept until the blade is drawn at them, at the most, and the numbers one is kept as: its node, its word, its push, the clock it is due on, and whether that clock is the mount's as drawn. */
+const DUE_MOST = 48, DUE = 5;
+/** Ticks of a long frame's sweeps that are still tried, and the ticks a guess's time is put back by at the most. */
+const SWEEPS_MOST = 3, DUE_LATE = 2;
 const BLADE_EFFECTS = ["core:details/soul_sparks", "core:details/soul_flash", "core:details/soul_ring", "core:details/dust_ring", "core:details/blast_sparks"] as const;
 const SPARKS = 0, FLASH = 1, RING = 2, DUST = 3, METAL = 4;
 /** A colour word, red lowest: the pale cold blue shards are thrown in. */
@@ -159,6 +172,10 @@ interface Flight {
   shed: number;
   heard: boolean;
   broke: boolean;
+  /** The rider's own that fells: the trees it has met, how many of them were guessed felled, and the ticks of its flight tried. Else null. */
+  met: Set<number> | null;
+  felled: number;
+  swept: number;
   /** This frame: metres flown, its middle, and how much of it shows. */
   flown: number;
   px: number;
@@ -169,6 +186,7 @@ interface Flight {
 
 const st = new AnimState();
 const both = new Float64Array(12);
+const spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 };
 const near = { far: 0, tick: 0, wx: 0, wy: 0, wz: 0 };
 
 /** The nearest point (px, py, pz) comes to the line from `a` to `b` of `p`, three numbers each. */
@@ -227,10 +245,10 @@ export class WieldShow implements WieldHeard {
   readonly moments: WieldMoment[] = [];
   /**
    * For a test, counted since it was made: hit stops begun, blades that met the ground, blows told that were a blade's,
-   * crescents flown and how many of those the rider's own client threw, crescents broken at their end, and blows on a
-   * guard shown, of them parries.
+   * crescents flown and how many of those the rider's own client threw, crescents broken at their end, blows on a
+   * guard shown, of them parries, and felled trees guessed.
    */
-  readonly stats = { stops: 0, slams: 0, blows: 0, crescents: 0, owned: 0, broke: 0, guards: 0, parries: 0 };
+  readonly stats = { stops: 0, slams: 0, blows: 0, crescents: 0, owned: 0, broke: 0, guards: 0, parries: 0, guessed: 0 };
   /** The crescents in flight. */
   readonly flights: Flight[] = [];
   /** Blows a crescent struck that the server told of, kept until it is drawn reaching them: where, and how far along its way. */
@@ -263,6 +281,31 @@ export class WieldShow implements WieldHeard {
   /** The tick the rider's own client last threw a crescent on, and the start of the sweep that threw it. */
   private ownTick = -Infinity;
   private ownThrew = -1;
+  /** The rider's own blade against trees: the last tick whose sweep was tried, the trees this swing has met, and how many of them it guessed felled. */
+  private fellTo = -Infinity;
+  private readonly met = new Set<number>();
+  private felled = 0;
+  private readonly trees = new Found();
+  /** The mount as the server poses it on a tick: its state, and its pose, kept for one rig. */
+  private readonly posed = new AnimState();
+  private solved: Solved | null = null;
+  private solvedOf: CreatureAnim | null = null;
+  private readonly grip = new Float64Array(12);
+  /** A felling blade's root and tip, a tick ago and now, and where its wielder stands now. */
+  private readonly rootWas = new Float64Array(3);
+  private readonly tipWas = new Float64Array(3);
+  private readonly rootNow = new Float64Array(3);
+  private readonly tipNow = new Float64Array(3);
+  private readonly stands = new Float64Array(3);
+  /** The sweep being tried: the frame, where a tree must be in sight of, the clock its tick begins on, whether that is the mount's as drawn, and the forms sight passes over. */
+  private trying: AppFrame | null = null;
+  private readonly sight = new Float64Array(3);
+  private sweepClock = 0;
+  private sweepDrawn = 0;
+  private wood: Uint8Array | undefined;
+  /** The guesses not yet shown, DUE numbers each. */
+  private readonly due = new Float64Array(DUE_MOST * DUE);
+  private dues = 0;
 
   /** Gives `scene` the arcs and the holds, and the other late files what they read of them (wield-hooks.ts). */
   attach(scene: Scene): void {
@@ -284,6 +327,7 @@ export class WieldShow implements WieldHeard {
     this.rider(f);
     this.landed(f);
     this.fly(f);
+    if (this.dues > 0) this.guessed(f);
     // The view: a kick up and aside as the blade lands, and wider for a moment as a blow all round is let go.
     const kicked = (f.nowMs - this.kickAt) / KICK_MS;
     if (f.settings.viewKick && kicked >= 0 && kicked < 1) {
@@ -316,7 +360,11 @@ export class WieldShow implements WieldHeard {
     if (start !== this.ownStart) {
       this.ownStart = start;
       this.opened = this.grounded = this.struck = false;
+      this.fellTo = -Infinity;
+      this.felled = 0;
+      this.met.clear();
     }
+    this.fells(f, anim, wield, held, blade, start);
     if (cut.move === "wind") this.narrow = NARROW * smooth(tick / cut.timing.frames);
     // A toss: the view settles as the jaws take the sword again.
     if (feel.settle > 0 && !this.grounded && tick >= (cut.timing.regrip?.to ?? Infinity)) {
@@ -382,15 +430,154 @@ export class WieldShow implements WieldHeard {
     this.ownTick = launch;
     // Through trees, as the server flies it.
     const field = s.nodeField, wood = field ? woodForms(field.forms, s.registry) : undefined;
-    this.launch(c, x, y, z, yaw, crescentReach(f.world, c, x, y, z, yaw, wood), launch, true);
+    this.launch(c, x, y, z, yaw, crescentReach(f.world, c, x, y, z, yaw, wood), launch, true, c.fells === true);
     this.stats.owned++;
   }
 
-  /** A crescent leaves from (x, y, z) along `yaw` (65536 to a turn), to fly `reach` metres from tick `launch`. */
-  private launch(c: Crescent, x: number, y: number, z: number, yaw: number, reach: number, launch: number, own: boolean): void {
+  /**
+   * A crescent leaves from (x, y, z) along `yaw` (65536 to a turn), to fly `reach` metres from tick `launch`. With
+   * `guesses` it is the rider's own client's, and the trees it fells are guessed as it flies.
+   */
+  private launch(c: Crescent, x: number, y: number, z: number, yaw: number, reach: number, launch: number, own: boolean, guesses = false): void {
     const turn = (yaw / 65536) * TAU;
-    this.flights.push({ c, x, y, z, dx: detSin(turn), dz: detCos(turn), reach, launch, own, shed: 0, heard: false, broke: false, flown: 0, px: x, py: y, pz: z, shows: 0 });
+    this.flights.push({ c, x, y, z, dx: detSin(turn), dz: detCos(turn), reach, launch, own, shed: 0, heard: false, broke: false, met: guesses ? new Set() : null, felled: 0, swept: 0, flown: 0, px: x, py: y, pz: z, shows: 0 });
     this.stats.crescents++;
+  }
+
+  /**
+   * The rider's mount's blade as the server will pose it on tick `tick`: its root into `root` and its tip into `tip`,
+   * and where the mount stands then into `stands`. The mount is taken to go on as it went in its last tick.
+   */
+  private bladeOn(f: AppFrame, anim: CreatureAnim, held: HeldLocal, blade: Blade, size: number, tick: number, root: Float64Array, tip: Float64Array): void {
+    const s = f.session, o = s.own, p = s.ownPrev, k = tick - s.simTick, g = this.grip, at = this.stands;
+    const x = (at[0] = o.x + (o.x - p.x) * k), y = (at[1] = o.y + (o.y - p.y) * k), z = (at[2] = o.z + (o.z - p.z) * k);
+    const turned = ((o.yaw - p.yaw + 32768) & 65535) - 32768;
+    let turn = turned * k;
+    if (k > 0) {
+      // It turns to its rider's look and no further.
+      const left = ((Math.round((s.ownYaw / TAU) * 65536) - o.yaw + 32768) & 65535) - 32768;
+      if (turned > 0 ? left >= 0 && left < turn : turned < 0 && left <= 0 && left > turn) turn = left;
+    }
+    const yaw = ((o.yaw + turn) / 65536) * TAU;
+    if (this.solvedOf !== anim) {
+      this.solvedOf = anim;
+      this.solved = new Solved(anim.rig.bones);
+    }
+    const solved = this.solved!;
+    poseCreatureOn(anim, this.posed, tick, f.world, x, y, z, yaw, size, null, solved);
+    wieldNow(anim, this.posed, tick, solved, held, g);
+    heldWorld(g, size, x, y, z, yaw, g);
+    for (let j = 0; j < 3; j++) {
+      root[j] = g[j]! + g[9 + j]! * blade.from;
+      tip[j] = g[j]! + g[9 + j]! * blade.to;
+    }
+  }
+
+  /**
+   * The trees the rider's own blade fells, guessed as the server finds them (shared/world/fell.ts fellSweep). The
+   * server's sweep of a tick is from its blade a tick before to its blade then, and the mount is drawn through that
+   * sweep over the tick before. So each sweep is tried as the clock comes to it, a tick ahead of the prediction, and a
+   * tree it fells is due at the share of the tick the blade met it at. Nothing is done outside a felling blow's ticks.
+   */
+  private fells(f: AppFrame, anim: CreatureAnim, wield: WieldFacet, held: HeldLocal, blade: Blade, start: number): void {
+    const s = f.session, o = s.own, c = wield.actions, field = s.nodeField;
+    const attack = o.act === ACT_SWING ? c.wield?.string[(o.creaturePower & POWER_STEP) - 1] : o.act === ACT_RELOAD ? c.secondary : undefined;
+    if (!attack?.fells || !field) return;
+    const to = Math.min(s.simTick + 1, start + attack.through);
+    let tick = Math.max(this.fellTo + 1, start + attack.lands, to - SWEEPS_MOST + 1);
+    if (tick > to || this.felled >= FELL_SWING || !f.scene.fx) return;
+    const mount = s.driving, kind = s.bodyKind, size = this.bodies.get(mount)?.place[4] ?? 1, st = this.posed, body = f.riding ? f.body : undefined;
+    // The state the server poses it from: what its own body was last drawn from, with the act as it is now.
+    if (body) st.unpack(body.state.pack(), body.state.packCue());
+    st.seed = bodySeed(mount);
+    st.ridden = true;
+    st.setAction(o.act, HOLD_WIELD, start);
+    st.pitch = wieldBits(o.creatureSide, o.creaturePower);
+    this.trying = f;
+    this.wood = woodForms(field.forms, s.registry);
+    this.sweepDrawn = 1;
+    const reach = attack.reach * size, at = this.stands, sight = this.sight;
+    for (; tick <= to && this.felled < FELL_SWING; tick++) {
+      this.fellTo = tick;
+      this.bladeOn(f, anim, held, blade, size, tick - 1, this.rootWas, this.tipWas);
+      this.bladeOn(f, anim, held, blade, size, tick, this.rootNow, this.tipNow);
+      if (fellJumped(this.rootWas, this.rootNow, at[0]!, at[1]!, at[2]!, reach) || fellJumped(this.tipWas, this.tipNow, at[0]!, at[1]!, at[2]!, reach)) continue;
+      sight[0] = at[0]!;
+      sight[1] = at[1]! + f.reg.bodyHeight[kind]! * 0.5 * size;
+      sight[2] = at[2]!;
+      this.sweepClock = tick - 1;
+      this.felled += fellSweep(field, this.trees, this.rootWas, this.tipWas, this.rootNow, this.tipNow, attack.radius * size, this.met, FELL_SWING - this.felled, this.takes);
+    }
+    this.trying = null;
+  }
+
+  /** The trees the rider's own crescent `fl` fells, guessed as the server flies it: a tick's flight at a time, a tick ahead, as the blade's. */
+  private flies(f: AppFrame, fl: Flight): void {
+    const s = f.session, field = s.nodeField, c = fl.c, step = c.speed / TICK_RATE, met = fl.met;
+    if (!met || !field || !f.scene.fx) return;
+    this.trying = f;
+    this.wood = woodForms(field.forms, s.registry);
+    this.sweepDrawn = 0;
+    for (let k = Math.max(fl.swept + 1, s.simTick + 2 - fl.launch - SWEEPS_MOST); k <= s.simTick + 1 - fl.launch && fl.felled < FELL_CRESCENT; k++) {
+      const from = Math.min(fl.reach, (k - 1) * step), to = Math.min(fl.reach, k * step);
+      fl.swept = k;
+      if (to <= from) break;
+      crescentLine(c, fl.x, fl.y, fl.z, fl.dx, fl.dz, from, to, this.rootWas, this.tipWas, this.rootNow, this.tipNow);
+      // What it fells is in sight of its own middle a tick ago.
+      this.sight[0] = fl.x + fl.dx * from;
+      this.sight[1] = fl.y;
+      this.sight[2] = fl.z + fl.dz * from;
+      this.sweepClock = fl.launch + k - 1;
+      fl.felled += fellSweep(field, this.trees, this.rootWas, this.tipWas, this.rootNow, this.tipNow, c.radius, met, FELL_CRESCENT - fl.felled, this.takes);
+    }
+    this.trying = null;
+  }
+
+  /**
+   * A tree the sweep being tried met: guessed felled if it is in sight and the server would take the cut. It is kept
+   * until the blade is drawn at it.
+   */
+  private readonly takes: FellTake = (ref, word, push, x, y, z) => {
+    const f = this.trying!, field = f.session.nodeField!, from = this.sight, due = this.due;
+    const dx = x - from[0]!, dy = y + cutHeight(word) - from[1]!, dz = z - from[2]!, length = Math.hypot(dx, dy, dz);
+    // Past ground, rock and built pieces, as the server's blade sees.
+    if (length >= 0.001 && castWorld(f.world, from[0]!, from[1]!, from[2]!, dx / length, dy / length, dz / length, length, true, -1, undefined, this.wood) !== HIT_NONE) return false;
+    // A stump is cut again only lower, as Harvest.fell takes it.
+    const prior = field.cutAt(Math.floor(ref / 65536), ref & 65535);
+    if (prior !== 0 && cutHeight(word) > cutHeight(prior) - CUT_STEP) return false;
+    // One guessed already, its word not yet come, is not guessed again.
+    if (f.scene.fx!.treeCuts.guessOf(ref) !== 0) return false;
+    for (let k = 0; k < this.dues; k++) if (due[k * DUE] === ref) return false;
+    if (this.dues < DUE_MOST) {
+      const o = this.dues++ * DUE;
+      due[o] = ref;
+      due[o + 1] = word;
+      due[o + 2] = push;
+      due[o + 3] = this.sweepClock + fellShare();
+      due[o + 4] = this.sweepDrawn;
+    }
+    return true;
+  };
+
+  /** Shows each guess whose tree the blade, or the crescent, is drawn at by now: counted from the moment it was. */
+  private guessed(f: AppFrame): void {
+    const s = f.session, field = s.nodeField, cuts = f.scene.fx?.treeCuts, due = this.due;
+    // The mount's blade is drawn held back through a blow's hold.
+    const drawn = s.tickClock - (s.driving >= 0 ? this.stops.lag(s.driving, s.tickClock) : 0);
+    let kept = 0;
+    for (let k = 0; k < this.dues; k++) {
+      const o = k * DUE, late = (due[o + 4] ? drawn : s.tickClock) - due[o + 3]!;
+      if (late < 0 && field && cuts) {
+        if (kept !== k) due.copyWithin(kept * DUE, o, o + DUE);
+        kept++;
+        continue;
+      }
+      if (!field || !cuts) continue;
+      const ref = due[o]!;
+      field.source.at(Math.floor(ref / 65536), ref & 65535, spot);
+      if (cuts.guess(ref, spot, due[o + 1]!, (due[o + 2]! / 256) * TAU, f.sceneMs - (Math.min(DUE_LATE, late) * 1000) / TICK_RATE)) this.stats.guessed++;
+    }
+    this.dues = kept;
   }
 
   /** Each crescent a frame on, by the clock its thrower is drawn by: its place, the sparks it sheds, and where it ends, its break. */
@@ -407,6 +594,7 @@ export class WieldShow implements WieldHeard {
         fl.heard = true;
         this.moments.push({ move: "fly", x: fl.x, y: fl.y, z: fl.z });
       }
+      if (fl.met) this.flies(f, fl);
       fl.flown = crescentFlown(fl.c, fl.reach, ticks);
       fl.px = fl.x + fl.dx * fl.flown;
       fl.py = fl.y;

@@ -1,22 +1,24 @@
 // The longer looks at the Rex's string of cuts on a client (sword-play.test.ts has one case of each): the whole string
-// chained in time and with the button held, from each side, the fades a client draws where the pose jumps, and what a
-// second player sees of another's re-grip.
+// chained in time and with the button held, from each side, the fades a client draws where the pose jumps, what a
+// second player sees of another's re-grip, and every cut's felled trees against the rider's guess of them.
 
 import { expect, test } from "bun:test";
 import type { HeavyPass } from "../../client/core/render/passes/heavy.ts";
 import { arcLook } from "../../client/core/render/sword-arcs.ts";
 import { FADE_TICKS } from "../../client/core/render/wield-fade.ts";
-import { TIMED_JOINED, TIMED_NOT, TIMED_PERFECT } from "../../client/core/wield-cuts.ts";
+import { TIMED_JOINED, TIMED_NOT, TIMED_PERFECT, glintTicks } from "../../client/core/wield-cuts.ts";
 import { GLINT_JOINED, GLINT_RUN } from "../../client/core/wield-late.ts";
 import { recover } from "../../server/creature-combat.ts";
 import { FADE_IN, wieldIn } from "../../shared/anim/wielded.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_CROUCH, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_USE, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { heldOf } from "../../shared/sim/heavy.ts";
-import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
+import { ACT_COOL, ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { POWER_STEP, RECOVER_RECOIL, wieldBits } from "../../shared/sim/wield.ts";
+import { GROVE_CHUNK, grove } from "../fixtures/gather.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
-import { blowPath, chaining, inJaws, offPath, showOf, start, tipDrawn } from "../fixtures/sword-effects.ts";
+import { blowPath, chaining, fellWatch, inJaws, offPath, showOf, start, tipDrawn } from "../fixtures/sword-effects.ts";
 import { camp, look, pilot, pos, press, screen, seen, survivor, until } from "../kit/kit.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -253,4 +255,94 @@ test("a watcher sees another's sword turn over in its jaws, near and as a stand-
     expect(until(h, () => ents.act[rex.e] === ACT_NONE, 3)).toBe(true);
     press(h, bo, 0);
   }
+});
+
+test("at six stands in a grove, and turning, a cut fells the trees its rider guesses", async () => {
+  // Trees grow back with a survivor near, so each cut meets the grove whole.
+  const { h, ada } = camp({ screen: true, link: { latencyMs: 80, jitterMs: 10 }, rules: { ResourceNoReplenishRadiusPlayers: 0 }, place: { map: grove(), at: () => ({ x: 92, z: 81 }) } });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada), ents = h.world.ents, e = rex.e, harvest = h.host.harvest!, p = pilot(h, ada), show = showOf(view);
+  expect(until(h, () => ada.mountHold === HOLD_WIELD, 2)).toBe(true);
+  const sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!, { felled, guessed, each } = fellWatch(h, view);
+  const count = { felled: 0, guessed: 0, words: 0 };
+  /** Waits for the words, checks the trees guessed against the trees felled, and their planes too if `planes`, and grows the grove back. */
+  const tally = (what: string, planes: boolean): void => {
+    h.run(900, each);
+    const of = (trees: readonly { ref: number; word: number }[]): string[] => trees.map((t) => (planes ? `${t.ref & 255}:${t.word}` : `${t.ref & 255}`)).sort();
+    expect([what, of(guessed)]).toEqual([what, of(felled)]);
+    count.felled += felled.length;
+    count.guessed += guessed.length;
+    count.words += guessed.filter((g) => felled.some((f) => f.ref === g.ref && f.word === g.word)).length;
+    for (let slot = 0; slot < 24; slot++) if (harvest.regrowsAt(GROVE_CHUNK, slot) > 0) harvest.due(GROVE_CHUNK * 256 + slot, harvest.regrowsAt(GROVE_CHUNK, slot));
+    h.run(500, each);
+    felled.length = guessed.length = 0;
+  };
+  /** Stands the Rex at (x, z) facing `yaw`, rested. */
+  const stand = (x: number, z: number, yaw: number): void => {
+    ents.setPosition(e, x, h.world.hf.heightAt(x, z), z);
+    ents.vx[e] = ents.vz[e] = 0;
+    h.world.history.discontinuity(e);
+    p.yaw = yaw;
+    p.pitch = 0;
+    h.run(400);
+    expect(until(h, () => Math.abs((((ents.yaw[e]! / 65536) * Math.PI * 2 - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.02 && Math.hypot(ada.own.x - x, ada.own.z - z) < 0.3, 8)).toBe(true);
+    h.run(600);
+    ents.creatureCooldown[e] = 0;
+    ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+  };
+  /** The string with the button held, to its end. With `turn` the rider's look is kept that many radians ahead of the Rex. */
+  const string = (turn = 0): void => {
+    let began = false;
+    p.buttons = BTN_PRIMARY;
+    for (let k = 0; k < 8 * TICK_RATE && !(began && ents.act[e] === ACT_NONE); k++) {
+      h.run(TICK_MS, each);
+      if (turn !== 0) p.yaw = (ada.own.yaw / 65536) * Math.PI * 2 + turn;
+      began ||= ents.act[e] === ACT_SWING;
+      if (ents.act[e] === ACT_SWING && (ents.creaturePower[e]! & POWER_STEP) === 3) p.buttons = 0;
+    }
+    p.buttons = 0;
+  };
+  /** A sweep wound up for `ticks` ticks of her own screen with the look at `pitch`, and let go. */
+  const sweeps = (pitch: number, ticks: number): void => {
+    ents.creatureCooldown[e] = 0;
+    ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+    p.pitch = pitch;
+    h.run(300, each);
+    p.buttons = BTN_SECONDARY;
+    for (let k = 0; k < 10 * TICK_RATE && !(ada.own.act === ACT_DRAW && ada.own.actTicks >= ticks); k++) h.run(TICK_MS, each);
+    p.buttons = 0;
+    for (let k = 0; k < 3 * TICK_RATE && ents.act[e] !== ACT_RELOAD; k++) h.run(TICK_MS, each);
+    for (let k = 0; k < 4 * TICK_RATE && ents.act[e] !== ACT_NONE; k++) h.run(TICK_MS, each);
+    p.pitch = 0;
+  };
+  const stands = [[92, 84], [84, 76], [100, 92], [84, 92], [90, 83], [97, 85.5]] as const, glint = glintTicks(sweep)[0]! + 2;
+  // Standing: the string, a quick sweep, a wound one low, and one let go on a glint looking up, whose crescent flies on.
+  for (const [x, z] of stands) {
+    for (const yaw of [0, 2.2, 4.1]) {
+      const at = `at ${x}, ${z} facing ${yaw}`;
+      stand(x, z, yaw);
+      string();
+      tally(`the string ${at}`, true);
+      sweeps(0, 2);
+      tally(`a quick sweep ${at}`, true);
+      sweeps(-0.5, sweep.wind.timing.frames + 4);
+      tally(`a low sweep ${at}`, true);
+      sweeps(0.3, glint);
+      tally(`a perfect sweep ${at}`, true);
+    }
+  }
+  // Standing, every tree was guessed on the plane the server cut it on.
+  expect(count.felled).toBeGreaterThan(250);
+  expect([count.guessed, count.words]).toEqual([count.felled, count.felled]);
+  expect(show.stats.owned).toBe(stands.length * 3);
+  // Turning as it cuts, the trees are the same. A plane may differ: the Rex's next turn is its rider's next look.
+  const before = { ...count };
+  for (const [x, z, yaw, turn] of [[92, 84, 0, 1], [84, 76, 2.2, 1], [97, 85.5, 4.1, 1], [92, 84, 0, -1], [84, 76, 2.2, -1], [97, 85.5, 4.1, -1]] as const) {
+    stand(x, z, yaw);
+    string(turn);
+    tally(`a string turning ${turn} from ${x}, ${z}`, false);
+  }
+  expect(count.felled - before.felled).toBeGreaterThan(10);
+  expect(count.words - before.words).toBeGreaterThan((count.felled - before.felled) / 2);
 });

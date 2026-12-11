@@ -22,7 +22,7 @@
 //
 // Besides the arcs (planning/workstreams/greatsword.md, "sweep, toss and guard in play"): the light a blade gathers
 // through a wind-up, a crescent of energy in flight, and a flash with a ring where a perfect sweep is let go or a blow
-// is parried.
+// is parried. And the ring round a trunk the rider's client guesses its blade has cut (tree-cut-late.ts).
 
 import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import { Pose } from "../../../shared/anim/clip.ts";
@@ -154,6 +154,8 @@ export const FLASH_SECONDS = 0.3;
 export const FLASH_PERFECT = 0, FLASH_PARRY = 1, FLASH_BROKEN = 2, FLASH_BREAK = 3, FLASH_GLINT = 4;
 /** By FLASH_: the metres its star reaches, its ring's last radius, and its light. */
 const FLASH_STAR = [2.2, 3, 1.4, 2.6, 1.2], FLASH_RING = [3.2, 4.5, 2.2, 4, 1.8], FLASH_LIGHT = [50, 80, 25, BREAK_LIGHT, 5];
+/** A seam's ring round a trunk: the lengths it is drawn in, and on a tier with one band; the metres it stands off the bark; its white line's and its blue's width each way. */
+const SEAM_PARTS = 10, SEAM_FEW = 6, SEAM_OFF = 0.06, SEAM_LINE = 0.04, SEAM_BLUE = 0.13;
 
 const word = (r: number, g: number, b: number): number => (r | (g << 8) | (b << 16) | (255 << 24)) >>> 0;
 /** Colours as bytes, red lowest: the rim, the pale and the full blue of the bands, the deep blue of the tail, and the dark line. */
@@ -187,6 +189,8 @@ export class SwordArcs extends VehicleCards {
   readonly crescentAt = new Float64Array(3);
   flashes = 0;
   gathered = 0;
+  /** For a test: seams' rings drawn this frame. */
+  seams = 0;
   private shown = 0;
 
   private look: ArcLook = ARC_LOOKS.high;
@@ -241,7 +245,7 @@ export class SwordArcs extends VehicleCards {
   /** A new frame's cards, as `f`'s tier draws them, with the marks still showing. */
   start(f: Frame): void {
     super.begin();
-    this.arcs = this.rimPoints = this.lights = this.shine = this.glints = this.shown = this.crescents = this.flashes = this.gathered = 0;
+    this.arcs = this.rimPoints = this.lights = this.shine = this.glints = this.shown = this.crescents = this.flashes = this.gathered = this.seams = 0;
     this.rimOf = null;
     this.look = arcLook(f.tier);
     this.pool = f.tier.details.pool;
@@ -529,6 +533,40 @@ export class SwordArcs extends VehicleCards {
       }
     }
     this.light1(x - this.eye[0]!, y - this.eye[1]!, z - this.eye[2]!, CRESCENT_LIGHT * shows);
+  }
+
+  /**
+   * A seam's ring: cold light round a trunk of radius `radius` where its line crosses a cut's plane at (x, y, z) of the
+   * world, the plane's unit normal (nx, ny, nz), which points up. `shows` of it is drawn. It is asked for after the
+   * frame's arcs, and takes of the cards they left.
+   */
+  seam(x: number, y: number, z: number, nx: number, ny: number, nz: number, radius: number, shows: number): void {
+    if (!this.on || shows <= 0.01) return;
+    const parts = this.look.bands < 2 ? SEAM_FEW : SEAM_PARTS, room = this.room();
+    // With cards for the white line alone it is that alone, and with fewer there is no ring: never a part of one.
+    if (room < parts) return;
+    const whole = this.look.bands > 1 && room > 2 * parts;
+    this.left = whole ? 2 * parts + 1 : parts;
+    this.seams++;
+    const cx = x - this.eye[0]!, cy = y - this.eye[1]!, cz = z - this.eye[2]!, r = radius * 1.1 + SEAM_OFF;
+    // Two unit ways in the plane: the normal crossed with +z, which it is never along, and the normal crossed with that.
+    const el = Math.hypot(ny, nx) || 1, ex = ny / el, ey = -nx / el, fx = -nz * ey, fy = nz * ex, fz = nx * ey - ny * ex;
+    // Its light first, under its lines: a soft round that faces the eye.
+    if (whole && this.look.glow > 0) {
+      const d = Math.hypot(cx, cy, cz) || 1, rl = Math.hypot(cx, cz) || 1, rx = -cz / rl, rz = cx / rl, round = r + 0.7;
+      this.card(cx, cy, cz, rx * round, 0, rz * round, ((-rz * cy) / d) * round, ((rz * cx - rx * cz) / d) * round, ((rx * cy) / d) * round, ICE, DETAIL_GLOW, Math.round(2 * GLOW_STEPS), 0.55 * shows);
+    }
+    // The blue round the trunk, then the white line over it.
+    for (let layer = whole ? 0 : 1; layer < 2; layer++) {
+      for (let p = 0; p < parts; p++) {
+        const a0 = (p / parts) * Math.PI * 2, a1 = ((p + 1) / parts) * Math.PI * 2, c0 = Math.cos(a0) * r, s0 = Math.sin(a0) * r, c1 = Math.cos(a1) * r, s1 = Math.sin(a1) * r;
+        const x0 = c0 * ex + s0 * fx, y0 = c0 * ey + s0 * fy, z0 = s0 * fz, x1 = c1 * ex + s1 * fx, y1 = c1 * ey + s1 * fy, z1 = s1 * fz;
+        // A hair long, so no slit shows between two lengths.
+        const hx = ((x1 - x0) / 2) * 1.06, hy = ((y1 - y0) / 2) * 1.06, hz = ((z1 - z0) / 2) * 1.06;
+        if (layer === 0) this.ribbon(cx + (x0 + x1) / 2, cy + (y0 + y1) / 2, cz + (z0 + z1) / 2, hx, hy, hz, SEAM_BLUE, CYAN, DETAIL_WIRE, 255, 0.7 * shows);
+        else this.ribbon(cx + (x0 + x1) / 2, cy + (y0 + y1) / 2, cz + (z0 + z1) / 2, hx, hy, hz, SEAM_LINE, WHITE, DETAIL_WIRE, 150, shows);
+      }
+    }
   }
 
   /** A flash of kind `kind` (FLASH_) at (x, y, z) of the world, `size` times its own, from `now` (ms): a white star and a ring that runs out from it. */

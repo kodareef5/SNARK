@@ -4,6 +4,10 @@
 // A seam of cold light rings the trunk. For a beat nothing moves. Then the top slides off the face, tips, falls and
 // lies: one rigid body in the upright plane of its fall (Fall), stepped as the frames come. Later a glowing front eats
 // it from its butt to its tip. The stump's face glows and cools. It comes with the effects' code (effects-late.ts).
+//
+// The rider's own client does not wait for the server to see its blade cut (wield-late.ts). It guesses the cut: a ring
+// of light, the sparks and the light on the ground show at once, and the tree is left as it is. When the server's word
+// comes the show counts from the guess. A guess with no word fades.
 
 import { handleIndex } from "../../shared/ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -32,6 +36,10 @@ export const CUT_TIMES = { beat: 0.3, lies: 3.3, broadLies: 3.6, burns: 1.3, wai
 export const CUT_LIMITS = { tops: { lowpoly: 3, medium: 6, high: 10, ultra: 16 }, whole: 72, far: 120, hot: 32 } as const;
 /** Ticks a late cut's show is moved on by at the most, and seconds a cut waits for its cutter's clock before it starts anyway. */
 const LATE_MOST = 3, WAITS_MOST = 1;
+/** Ticks a guess waits for the server's word. */
+export const GUESS_TICKS = 20;
+/** The same in ms, and the ms a guess's ring takes to give way to the seam on the mesh once the word has come. */
+const GUESS_MS = (GUESS_TICKS * 1000) / TICK_RATE, HANDS_MS = 80;
 /** A stump's heat: a flash and a glow, their shares and the seconds each fades over. Under COLD it is drawn in its range again. */
 const FLASH = 0.45, FLASH_FADES = 0.12, GLOW_FADES = 0.9, COLD = 0.02;
 /** A tree is broad when its mesh reaches this share of its height sideways: it is knocked off its stump whole and lands on its limbs. */
@@ -320,12 +328,33 @@ type Shape = { positions: Float32Array; indices: Uint32Array };
 /** A cut's phases, in order. */
 export const CUT_WAITS = 0, CUT_BEAT = 1, CUT_FALLS = 2, CUT_BURNS = 3;
 
+/** A cut the rider's own client guessed, until the server's word of it comes or it has waited too long. */
+export class Guess {
+  ref = 0;
+  word = 0;
+  /** The scene's time the blade was drawn in the trunk, in ms, and when the server's word came: NaN until it does. */
+  at = 0;
+  told = Number.NaN;
+  /** Where the trunk's line crosses the guessed plane, in the world, the plane's unit normal, and the trunk's radius there. */
+  x = 0;
+  y = 0;
+  z = 0;
+  nx = 0;
+  ny = 1;
+  nz = 0;
+  radius = 0.3;
+  /** Whether it is near enough to show (CUT_LIMITS.whole). */
+  whole = true;
+}
+
 /** One cut tree's show. */
 export class Cut {
   phase = CUT_WAITS;
-  /** The scene's time it started at, in ms: NaN while it waits. And when its word came. */
+  /** The scene's time its beat is counted from, in ms: NaN while it waits. And when its word came. */
   start = Number.NaN;
   came = 0;
+  /** The scene's time its seam lit at: its start, or for a cut the rider's client guessed, the guess's time. */
+  lit = Number.NaN;
   /** The tick on the clock others are drawn by that it starts on, or NaN for at once. */
   tick = Number.NaN;
   ref = 0;
@@ -374,8 +403,13 @@ export class TreeCuts {
   readonly cuts: Cut[] = [];
   /** The stumps that are hot, for the near store: each tree's ref and its heat. */
   readonly hot = { count: 0, refs: new Float64Array(CUT_LIMITS.hot), heat: new Float32Array(CUT_LIMITS.hot) };
-  /** For a test, counted since it was made: cuts begun, tops burnt out past the limit, bursts where a stump was cut again or crushed, and landings that raised dust. */
-  readonly stats = { begun: 0, forced: 0, bursts: 0, thuds: 0 };
+  /** The rider's own client's guesses, oldest first. */
+  readonly guesses: Guess[] = [];
+  /**
+   * For a test, counted since it was made: cuts begun, tops burnt out past the limit, bursts where a stump was cut again
+   * or crushed, landings that raised dust, seams lit with their sparks, guesses made, and guesses dropped with no word.
+   */
+  readonly stats = { begun: 0, forced: 0, bursts: 0, thuds: 0, lit: 0, guessed: 0, faded: 0 };
   private readonly scene: Scene;
   private readonly forms: NodeForms;
   private readonly details: Details;
@@ -385,6 +419,7 @@ export class TreeCuts {
   private readonly effects = new Int32Array(EFFECTS.length).fill(-1);
   private found: Details | null = null;
   private readonly spare: Cut[] = [];
+  private readonly spareGuesses: Guess[] = [];
   private last = Number.NaN;
   /** One crown as the view's finder takes a chunk's (near-store.ts InTheWay). */
   private readonly crown = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, places: new Float32Array(5) };
@@ -416,19 +451,69 @@ export class TreeCuts {
    * viewer rides, or -1.
    */
   told(ref: number, spot: { kind: number; form: number; x: number; y: number; z: number; yaw: number }, word: number, before: number, fell: { tick: number; cutter: number; push: number } | null, driving: number, now: number): void {
-    // The rider's own cut starts as it comes: a later stage counts its beat from the rider's predicted contact.
+    // The rider's own cut starts as it comes, or counts from its client's guess of it.
     const own = fell !== null && driving >= 0 && handleIndex(fell.cutter) === driving;
-    const tick = fell && !own ? fell.tick : Number.NaN;
-    if (before !== 0 || word === 0) this.again(ref, spot.x, spot.y, spot.z, word, before, tick, now);
-    else this.cut(ref, spot.kind, spot.form, spot.x, spot.y, spot.z, spot.yaw, word, fell ? (fell.push / 256) * Math.PI * 2 : Number.NaN, tick, now);
+    const tick = fell && !own ? fell.tick : Number.NaN, lit = this.answered(ref, own, now);
+    if (before !== 0 || word === 0) this.again(ref, spot.x, spot.y, spot.z, word, before, tick, now, lit);
+    else this.cut(ref, spot.kind, spot.form, spot.x, spot.y, spot.z, spot.yaw, word, fell ? (fell.push / 256) * Math.PI * 2 : Number.NaN, tick, now, lit);
+  }
+
+  /**
+   * The rider's own client guesses that its blade cuts the tree of `ref` at `spot` on `word`, the blade going the way
+   * `push`, radians from +z toward +x. The blade was drawn in the trunk at `at`, in the scene's time. The ring, the
+   * sparks, the splinters and the light show from then. The tree is not touched: that is the server's word's (told).
+   * False for a tree guessed already and one too far to show.
+   */
+  guess(ref: number, spot: { kind: number; form: number; x: number; y: number; z: number; yaw: number }, word: number, push: number, at: number): boolean {
+    if (this.guessOf(ref) !== 0) return false;
+    const cam = this.eye(), far = cam ? Math.hypot(spot.x - cam.x, spot.y - cam.y, spot.z - cam.z) : 0;
+    if (far > CUT_LIMITS.far) return false;
+    const g = this.spareGuesses.pop() ?? new Guess(), sx = cutSlopeX(word), sz = cutSlopeZ(word), l = Math.hypot(sx, 1, sz);
+    g.ref = ref;
+    g.word = word;
+    g.at = at;
+    g.told = Number.NaN;
+    g.radius = this.crossing(spot.form, spot.yaw, word);
+    g.x = spot.x + this.at[0]!;
+    g.y = spot.y + this.at[1]!;
+    g.z = spot.z + this.at[2]!;
+    g.nx = -sx / l;
+    g.ny = 1 / l;
+    g.nz = -sz / l;
+    g.whole = far <= CUT_LIMITS.whole;
+    this.guesses.push(g);
+    this.stats.guessed++;
+    if (g.whole) this.seam(ref, spot.kind, g.x, g.y, g.z, Math.sin(push), Math.cos(push), g.radius, at, LOOKS[this.scene.assets.tier.name].sparks);
+    return true;
+  }
+
+  /** The word of the cut guessed for the tree of `ref` that the server has not yet answered, or 0. */
+  guessOf(ref: number): number {
+    for (let k = 0; k < this.guesses.length; k++) {
+      const g = this.guesses[k]!;
+      if (g.ref === ref && g.told !== g.told) return g.word;
+    }
+    return 0;
+  }
+
+  /** The server's word of the tree of `ref` has come at `now`: its guess is answered. The guess's time if the cut is the rider's `own`, else NaN. */
+  private answered(ref: number, own: boolean, now: number): number {
+    for (let k = 0; k < this.guesses.length; k++) {
+      const g = this.guesses[k]!;
+      if (g.ref !== ref || g.told === g.told) continue;
+      g.told = now;
+      return own ? g.at : Number.NaN;
+    }
+    return Number.NaN;
   }
 
   /**
    * A standing tree of form `form` at (x, y, z), turned `yaw`, is cut on `word`. Its top is pushed along `push`,
    * radians from +z toward +x, or NaN for none known. The show starts when the clock others are drawn by reaches
-   * `tick`, or at once for NaN. Until then the top stands at rest on its stump.
+   * `tick`, or at once for NaN. Until then the top stands at rest on its stump. `lit` is the time the rider's client
+   * guessed it at: its seam lit and its sparks flew then, and its beat is counted from then.
    */
-  cut(ref: number, kind: number, form: number, x: number, y: number, z: number, yaw: number, word: number, push: number, tick: number, now: number): void {
+  cut(ref: number, kind: number, form: number, x: number, y: number, z: number, yaw: number, word: number, push: number, tick: number, now: number, lit = Number.NaN): void {
     const scene = this.scene, cam = this.eye();
     this.drop(ref);
     const far = cam ? Math.hypot(x - cam.x, y - cam.y, z - cam.z) : 0;
@@ -438,7 +523,7 @@ export class TreeCuts {
     while (this.cuts.length >= this.most(tier)) this.force(this.cuts[0]!, now);
     const c = this.spare.pop() ?? new Cut();
     c.phase = CUT_WAITS;
-    c.start = Number.NaN;
+    c.start = c.lit = Number.NaN;
     c.came = now;
     c.tick = tick;
     c.ref = ref;
@@ -458,12 +543,18 @@ export class TreeCuts {
     c.pose[0] = c.pose[5] = c.pose[10] = 1;
     c.level = this.levelOf(c, far);
     c.top = this.prepare(c, push, cam);
+    if (lit === lit) {
+      // The beat is over 0.3 s after the guess, and no sooner than the word: the top never starts part way through its fall.
+      c.phase = CUT_BEAT;
+      c.lit = lit;
+      c.start = Math.max(lit, now - CUT_TIMES.beat * 1000);
+    }
     this.cuts.push(c);
     this.stats.begun++;
   }
 
-  /** A cut stump is cut again, lower, or crushed: no top falls. Its slab goes in a burst of embers, and a new face glows. */
-  again(ref: number, x: number, y: number, z: number, word: number, before: number, tick: number, now: number): void {
+  /** A cut stump is cut again, lower, or crushed: no top falls. Its slab goes in a burst of embers, and a new face glows, from `lit` if the cut was guessed then. */
+  again(ref: number, x: number, y: number, z: number, word: number, before: number, tick: number, now: number, lit = Number.NaN): void {
     this.drop(ref);
     const cam = this.eye(), far = cam ? Math.hypot(x - cam.x, y - cam.y, z - cam.z) : 0;
     if (far > CUT_LIMITS.whole) return;
@@ -471,7 +562,7 @@ export class TreeCuts {
     const high = before !== 0 ? cutHeight(before) : 1, look = LOOKS[this.scene.assets.tier.name];
     if (this.effects[SPARKS]! >= 0) this.details.burst(this.effects[SPARKS]!, x, y + high, z, 0, 1, 0, (ref ^ Math.round(now)) >>> 0, 1.6, Math.round(12 * look.sparks), -1, Number.NaN, Infinity, 0.8, 1.6);
     this.stats.bursts++;
-    if (word !== 0 && this.stumps.length < CUT_LIMITS.hot) this.stumps.push({ ref, start: Number.NaN, tick, came: now });
+    if (word !== 0 && this.stumps.length < CUT_LIMITS.hot) this.stumps.push({ ref, start: lit, tick, came: now });
   }
 
   /** The tree of `ref` stands again, or its row changed: its show is over. */
@@ -487,7 +578,7 @@ export class TreeCuts {
     this.cuts.shift();
     this.spare.push(c);
     this.stats.forced++;
-    if (this.stumps.length < CUT_LIMITS.hot) this.stumps.push({ ref: c.ref, start: c.start, tick: c.tick, came: c.came });
+    if (this.stumps.length < CUT_LIMITS.hot) this.stumps.push({ ref: c.ref, start: c.lit, tick: c.tick, came: c.came });
     // One whose blade is not yet drawn reaching it goes with no sign.
     if (!c.whole || !c.top || c.phase === CUT_WAITS) return;
     this.thrown();
@@ -568,16 +659,10 @@ export class TreeCuts {
     pz = (pz / pl) * (1 - share) + (slope > 0 ? -sz / slope : 0) * share;
     const ul = Math.hypot(px, pz) || 1, ux = (c.ux = px / ul), uz = (c.uz = pz / ul);
     // Where the trunk's line crosses the plane, and the trunk's radius there.
-    const my = (h + sx * (lineX * tc + lineZ * ts) + sz * (lineZ * tc - lineX * ts)) / (size - sx * (leanX * tc + leanZ * ts) - sz * (leanZ * tc - leanX * ts));
-    placed(lineX + leanX * my, my, lineZ + leanZ * my);
+    const radius = (c.radius = this.crossing(c.form, c.yaw, c.word));
     c.cx = at[0]!;
     c.cy = at[1]!;
     c.cz = at[2]!;
-    // The trunk's radius there is its narrowest box's at the cut's height.
-    const boxes = this.forms.parts, box = boxes.box;
-    let radius = Infinity;
-    for (let b = boxes.start[c.form]! * 6; b < boxes.start[c.form + 1]! * 6; b += 6) if (Math.abs(h - box[b + 1]!) <= box[b + 4]! + 0.05) radius = Math.min(radius, Math.max(box[b + 3]!, box[b + 5]!));
-    c.radius = radius = radius < Infinity ? Math.max(0.08, radius) : 0.3;
     // A palm is a mesh whose column says so (fell-cut.ts PALM).
     const broad = table.side[mesh]! > BROAD * table.high[mesh]!, palm = col[o + 7]! >= PALM, from = broad ? LIMBS_FROM : Math.max(0.6, 2 * radius);
     // Every vertex the top keeps, as a point of the fall's plane: stiff near the trunk's line, a limb past it. A limb is
@@ -691,6 +776,26 @@ export class TreeCuts {
     return true;
   }
 
+  /**
+   * Where the trunk's line of a tree of form `form`, turned `yaw`, crosses the plane of the cut `word`: from the tree's
+   * foot, into `at`. Returns the trunk's radius there.
+   */
+  private crossing(form: number, yaw: number, word: number): number {
+    const scene = this.scene, mesh = scene["meshOfForm"][form]!, size = scene["sizeOfForm"][form]! / SIZE_UNITS, turn = (yaw / 65536) * Math.PI * 2, tc = Math.cos(turn) * size, ts = Math.sin(turn) * size;
+    const sx = cutSlopeX(word), sz = cutSlopeZ(word), h = cutHeight(word), at = this.at;
+    const col = scene["fellOfMesh"], o = mesh * COLUMN_FLOATS, lineX = col[o]!, lineZ = col[o + 1]!, leanX = col[o + 2]!, leanZ = col[o + 3]!;
+    const my = (h + sx * (lineX * tc + lineZ * ts) + sz * (lineZ * tc - lineX * ts)) / (size - sx * (leanX * tc + leanZ * ts) - sz * (leanZ * tc - leanX * ts));
+    const x = lineX + leanX * my, z = lineZ + leanZ * my;
+    at[0] = x * tc + z * ts;
+    at[1] = my * size;
+    at[2] = z * tc - x * ts;
+    // The trunk's radius there is its narrowest box's at the cut's height.
+    const boxes = this.forms.parts, box = boxes.box;
+    let radius = Infinity;
+    for (let b = boxes.start[form]! * 6; b < boxes.start[form + 1]! * 6; b += 6) if (Math.abs(h - box[b + 1]!) <= box[b + 4]! + 0.05) radius = Math.min(radius, Math.max(box[b + 3]!, box[b + 5]!));
+    return radius < Infinity ? Math.max(0.08, radius) : 0.3;
+  }
+
   /** The cut's light `seconds` after it. */
   private heatAt(seconds: number): number {
     return seconds < 0 ? 0 : FLASH * Math.exp(-seconds / FLASH_FADES) + (1 - FLASH) * Math.exp(-seconds / GLOW_FADES);
@@ -711,9 +816,21 @@ export class TreeCuts {
     // A tier with no light draws no glow: its stumps stay in their ranges.
     const hot = this.hot, most = f.tier.lit ? CUT_LIMITS.hot : 0;
     hot.count = 0;
-    if (this.cuts.length + this.stumps.length === 0) return;
+    if (this.cuts.length + this.stumps.length + this.guesses.length === 0) return;
     this.thrown();
     let kept = 0;
+    // A guess goes once the seam on the mesh has taken its place, or with no word in its time: its light has gone by then.
+    for (let k = 0; k < this.guesses.length; k++) {
+      const g = this.guesses[k]!, answered = g.told === g.told;
+      if (answered ? now - g.told < HANDS_MS : now - g.at < GUESS_MS) {
+        this.guesses[kept++] = g;
+        continue;
+      }
+      if (!answered) this.stats.faded++;
+      this.spareGuesses.push(g);
+    }
+    this.guesses.length = kept;
+    kept = 0;
     for (let k = 0; k < this.cuts.length; k++) {
       const c = this.cuts[k]!;
       c.far = Math.hypot(c.x - cam.x, c.y - cam.y, c.z - cam.z);
@@ -722,12 +839,13 @@ export class TreeCuts {
         c.start = this.startOf(c.tick, c.came, now, drawn);
         if (c.start === c.start) {
           c.phase = CUT_BEAT;
+          c.lit = c.start;
           this.begin(c, f, look.sparks);
         }
       }
       const t = (now - c.start) / 1000, fall = c.fall;
       if (c.phase !== CUT_WAITS) {
-        c.heat = this.heatAt(t);
+        c.heat = this.heatAt((now - c.lit) / 1000);
         if (c.heat >= COLD && hot.count < most) {
           hot.refs[hot.count] = c.ref;
           hot.heat[hot.count++] = c.heat;
@@ -784,13 +902,19 @@ export class TreeCuts {
     this.stumps.length = kept;
   }
 
-  /** The seam lights: sparks from it the way the top is pushed, and the wood's own splinters. */
+  /** A cut's seam lights, where the trunk's line crosses it. */
   private begin(c: Cut, f: Frame, sparks: number): void {
-    if (!c.whole) return;
-    const x = c.x + c.cx, y = c.y + c.cy, z = c.z + c.cz, seed = (c.ref ^ Math.round(f.now)) >>> 0, effects = this.effects;
-    if (effects[SPARKS]! >= 0) this.details.burst(effects[SPARKS]!, x, y, z, c.ux, 0.25, c.uz, seed, 2.2, Math.round(12 * sparks), -1, Number.NaN, Infinity, 1.4, 1.2);
-    if (effects[FLARE]! >= 0) this.details.burst(effects[FLARE]!, x, y, z, c.ux, 0, c.uz, seed, 1 + 2 * c.radius, 1);
-    WIELD.impacts?.melee(c.kind, x, y, z, c.ux, 0.2, c.uz, f.now, true, 2);
+    if (c.whole) this.seam(c.ref, c.kind, c.x + c.cx, c.y + c.cy, c.z + c.cz, c.ux, c.uz, c.radius, f.now, sparks);
+  }
+
+  /** The seam lights at (x, y, z) on a trunk of radius `radius`: sparks from it the level way (ux, uz), and the wood's own splinters. */
+  private seam(ref: number, kind: number, x: number, y: number, z: number, ux: number, uz: number, radius: number, now: number, sparks: number): void {
+    const seed = (ref ^ Math.round(now)) >>> 0, effects = this.effects;
+    this.thrown();
+    if (effects[SPARKS]! >= 0) this.details.burst(effects[SPARKS]!, x, y, z, ux, 0.25, uz, seed, 2.2, Math.round(12 * sparks), -1, Number.NaN, Infinity, 1.4, 1.2);
+    if (effects[FLARE]! >= 0) this.details.burst(effects[FLARE]!, x, y, z, ux, 0, uz, seed, 1 + 2 * radius, 1);
+    WIELD.impacts?.melee(kind, x, y, z, ux, 0.2, uz, now, true, 2);
+    this.stats.lit++;
   }
 
   /** The top came down on the ground: dust where it struck, more for a harder blow, and a limb's less. */
@@ -828,9 +952,16 @@ export class TreeCuts {
     return find(crown as unknown as ChunkBatch, 0, 1, mesh, size, wx - cam.x, wy - high * 0.775 - cam.y, wz - cam.z, this.thinned, this.share) > 0 ? this.share[0]! : 1;
   }
 
-  /** Draws each top: at rest on its stump while it waits and through the beat, then as it falls and lies, then eaten. */
+  /** Draws each top: at rest on its stump while it waits and through the beat, then as it falls and lies, then eaten. And each guess's ring. */
   draw(f: Frame): void {
-    const scene = this.scene;
+    const scene = this.scene, arcs = scene.swordArcs;
+    for (let k = 0; arcs && k < this.guesses.length; k++) {
+      const g = this.guesses[k]!, t = f.now - g.at;
+      if (!g.whole) continue;
+      // It fades through its wait, and gives way to the seam on the mesh once the word has come.
+      const shows = this.heatAt(t / 1000) * (1 - smooth(t / GUESS_MS)) * (g.told === g.told ? Math.max(0, 1 - (f.now - g.told) / HANDS_MS) : 1);
+      arcs.seam(g.x, g.y, g.z, g.nx, g.ny, g.nz, g.radius, shows);
+    }
     for (let k = 0; k < this.cuts.length; k++) {
       const c = this.cuts[k]!;
       if (!c.top || c.far > CUT_LIMITS.far) continue;
@@ -842,10 +973,15 @@ export class TreeCuts {
   /** Hands `lights` the seam's light as it is cut and the light of each burn's front, from the eye at `cam`. */
   readonly light = (lights: FireLights, cam: Camera): void => {
     const now = this.last, at = this.at;
+    // A guess's seam lights the ground until its word comes: then its cut's does, by the same clock.
+    for (let k = 0; k < this.guesses.length; k++) {
+      const g = this.guesses[k]!, t = (now - g.at) / 1000;
+      if (g.whole && g.told !== g.told && t < 3 * SEAM_FADES) lights.add(g.x - cam.x, g.y - cam.y, g.z - cam.z, SEAM_LIGHT * Math.exp(-Math.max(0, t) / SEAM_FADES), LIGHT[0], LIGHT[1], LIGHT[2], BLAST_BY_DAY, 0, 0, true);
+    }
     for (let k = 0; k < this.cuts.length; k++) {
       const c = this.cuts[k]!;
       if (c.phase === CUT_WAITS || !c.whole) continue;
-      const t = (now - c.start) / 1000;
+      const t = (now - c.lit) / 1000;
       if (t < 3 * SEAM_FADES) lights.add(c.x + c.cx - cam.x, c.y + c.cy - cam.y, c.z + c.cz - cam.z, SEAM_LIGHT * Math.exp(-t / SEAM_FADES), LIGHT[0], LIGHT[1], LIGHT[2], BLAST_BY_DAY, 0, 0, true);
       if (c.phase !== CUT_BURNS) continue;
       // The front's middle: the trunk's line carried up the tree, where the top lies.

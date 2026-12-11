@@ -36,6 +36,56 @@ export function windUp(h: Harness, s: ClientSession, rex: number, release: numbe
   expect(until(h, () => (each?.(), h.world.ents.act[rex] === ACT_RELOAD), 2)).toBe(true);
 }
 
+/** A tree the server felled: on which tick, its node and the word kept. */
+export interface Felled {
+  tick: number;
+  ref: number;
+  word: number;
+}
+
+/** A felled tree the rider's client guessed: its node and word, the scene's time it counts from, and the client's clock as it was first shown. */
+export interface Guessed {
+  ref: number;
+  word: number;
+  at: number;
+  clock: number;
+}
+
+/** A cut tree's show as `view` began it: its node, when its word came, when its seam lit and what its beat is counted from. */
+export interface Shown {
+  ref: number;
+  came: number;
+  lit: number;
+  start: number;
+}
+
+/**
+ * Notes from here on each tree the server fells and, on every frame `each` is called, each guess `view` shows of a tree
+ * its rider's blade felled and each cut tree's show it begins (client/core/tree-cut-late.ts).
+ */
+export function fellWatch(h: Harness, view: Screen): { felled: Felled[]; guessed: Guessed[]; shown: Shown[]; each: () => void } {
+  const harvest = h.host.harvest!, fell = harvest.fell.bind(harvest), cuts = view.app.scene!.fx!.treeCuts, s = view.app.session;
+  const felled: Felled[] = [], guessed: Guessed[] = [], shown: Shown[] = [], known = new Set<string>();
+  harvest.fell = (chunk, slot, word) => {
+    const kept = fell(chunk, slot, word);
+    if (kept !== 0) felled.push({ tick: h.world.tick, ref: chunk * 65536 + slot, word: kept });
+    return kept;
+  };
+  const each = (): void => {
+    for (const g of cuts.guesses) {
+      if (known.has(`g${g.ref}:${g.at}`)) continue;
+      known.add(`g${g.ref}:${g.at}`);
+      guessed.push({ ref: g.ref, word: g.word, at: g.at, clock: s.tickClock });
+    }
+    for (const c of cuts.cuts) {
+      if (known.has(`c${c.ref}:${c.came}`)) continue;
+      known.add(`c${c.ref}:${c.came}`);
+      shown.push({ ref: c.ref, came: c.came, lit: c.lit, start: c.start });
+    }
+  };
+  return { felled, guessed, shown, each };
+}
+
 /** What shows the blows on `view`, once the sword's code has come. */
 export function showOf(view: Screen): WieldShow {
   return (view.app.scene!.heavyPass as HeavyPass).show!;
