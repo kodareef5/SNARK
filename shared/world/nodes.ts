@@ -101,6 +101,8 @@ export interface NodeForms {
   readonly cutSteps: Uint8Array;
   /** Per form that grows, the height in metres above its base to which it is one clean trunk, at its size. 0 where it is never cut. */
   readonly stem: Float32Array;
+  /** Per tree's form that grows, the height in metres a blade meets it to, at its size: its variant's `tall`, or its kind's graybox, and no less than its boxes' top. */
+  readonly tall: Float32Array;
   /** Per form, its mesh id, or "" for its kind's own. */
   readonly mesh: readonly string[];
   /** Per form, as a StructureStore of forms takes them. */
@@ -167,7 +169,7 @@ function buildForms(reg: Registry): NodeForms {
   const soft = [0];
   const boxes: ShapeBox[][] = [[]];
   // What a blade's cuts add: [form, its place among its tree's cut heights, the form it stood as], and per form that
-  // grows [form, its first cut form, how many, its stem in metres].
+  // grows [form, its first cut form, how many, its stem in metres, its height in metres].
   const cutOf: number[][] = [];
   const cutsOf: number[][] = [];
   const add = (k: number, v: number, s: number, largest: number, gone: boolean, id: string, of: readonly ShapeBox[], isSoft: boolean): number => {
@@ -215,10 +217,11 @@ function buildForms(reg: Registry): NodeForms {
     for (let v = 0; v < variants.length; v++) {
       const of = variants[v]!.boxes ?? own;
       const stem = variants[v]!.stem ?? of[0]!.at[1] + of[0]!.half[1];
+      const tallest = Math.max(variants[v]!.tall ?? 2 * (d.half[1] + (d.top?.half[1] ?? 0)), ...of.map((b) => b.at[1] + b.half[1]));
       for (let step = 0; step < s; step++) {
         const size = sizeAt(lo, hi, step, s), scale = size / SIZE_UNITS, stood = first[k]! + v * s + step;
         const heights = stem * scale < CUT_LOW ? 0 : Math.min(255, Math.floor((stem * scale - CUT_LOW) / CUT_STEP) + 1);
-        cutsOf.push([stood, heights === 0 ? 0 : kind.length, heights, heights === 0 ? 0 : stem * scale]);
+        cutsOf.push([stood, heights === 0 ? 0 : kind.length, heights, heights === 0 ? 0 : stem * scale, tallest * scale]);
         for (let h = 0; h < heights; h++) {
           // The boxes are the model's, sized after: the height is brought to the model's own.
           const at = (CUT_LOW + h * CUT_STEP) / scale;
@@ -244,15 +247,16 @@ function buildForms(reg: Registry): NodeForms {
     boxes[f]!.forEach((b, i) => box.set([...b.at, ...b.half], (start[f]! + i) * 6));
     [halfX[f], halfY[f], halfZ[f]] = shapeHalf(boxes[f]!);
   }
-  const cut = new Uint8Array(count), whole = new Uint16Array(count), cuts = new Uint16Array(count), cutSteps = new Uint8Array(count), stem = new Float32Array(count);
+  const cut = new Uint8Array(count), whole = new Uint16Array(count), cuts = new Uint16Array(count), cutSteps = new Uint8Array(count), stem = new Float32Array(count), tall = new Float32Array(count);
   for (const [form, place, stood] of cutOf) {
     cut[form!] = place!;
     whole[form!] = stood!;
   }
-  for (const [form, from, heights, high] of cutsOf) {
+  for (const [form, from, heights, high, top] of cutsOf) {
     cuts[form!] = from!;
     cutSteps[form!] = heights!;
     stem[form!] = high!;
+    tall[form!] = top!;
   }
   return {
     count,
@@ -267,6 +271,7 @@ function buildForms(reg: Registry): NodeForms {
     cuts,
     cutSteps,
     stem,
+    tall,
     mesh,
     halfX,
     halfY,

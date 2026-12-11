@@ -277,6 +277,8 @@ export interface CreatureAttackDef {
   readonly slow?: { readonly multiplier: number; readonly seconds: number };
   readonly pierce?: number;
   readonly harvest?: CreatureHarvestFacet;
+  /** A ridden wielder's blade cuts the trees in its way along its plane (shared/world/fell.ts). It gives nothing. */
+  readonly fells?: boolean;
   readonly impale?: {
     readonly socket: string;
     readonly maxDrag: number;
@@ -466,6 +468,8 @@ export interface WieldSweepOf<Cut> {
     readonly damage: number;
     readonly type: DamageType;
     readonly knockback?: number;
+    /** It cuts the trees in its way, level, and flies on through them. */
+    readonly fells?: boolean;
   };
 }
 

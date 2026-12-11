@@ -29,6 +29,7 @@ import { heldOf, type HeldLocal } from "../../shared/sim/heavy.ts";
 import { ACT_COOL } from "../../shared/sim/weapon.ts";
 import { GUARD_BLOCKED, GUARD_BROKEN, GUARD_PARRIED, RECOVER_REEL, RECOVER_THROWN, wieldBits, wieldWord, wordStep } from "../../shared/sim/wield.ts";
 import { crescentFlown, crescentReach, type Crescent } from "../../shared/sim/wield-late.ts";
+import { woodForms } from "../../shared/world/fell.ts";
 import type { AppFrame } from "./frame.ts";
 import type { Shake } from "./view/shake.ts";
 import { FOLLOW, wieldRest } from "./view/wield-view.ts";
@@ -375,7 +376,9 @@ export class WieldShow implements WieldHeard {
     const x = s.own.x + cs * mx + sn * mz, y = s.own.y + my, z = s.own.z + cs * mz - sn * mx;
     const launch = start + c.at;
     this.ownTick = launch;
-    this.launch(c, x, y, z, yaw, crescentReach(f.world, c, x, y, z, yaw), launch, true);
+    // Through trees, as the server flies it.
+    const field = s.nodeField, wood = field ? woodForms(field.forms, s.registry) : undefined;
+    this.launch(c, x, y, z, yaw, crescentReach(f.world, c, x, y, z, yaw, wood), launch, true);
     this.stats.owned++;
   }
 

@@ -4,7 +4,7 @@
 import { CUE_STARTLE } from "../shared/anim/pose.ts";
 import type { CreatureAttackDef, CreatureModeDef } from "../shared/content/defs.ts";
 import { TAU } from "../shared/math/scalar.ts";
-import { EVENT_CRESCENT, EVENT_GUARD, S_EVENT } from "../shared/net/protocol.ts";
+import { EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, S_EVENT } from "../shared/net/protocol.ts";
 import { STAMINA_UNITS } from "../shared/sim/character.ts";
 import { actionsOf } from "../shared/sim/creature-actions.ts";
 import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
@@ -19,7 +19,7 @@ import type { ServerWorld } from "./world.ts";
 
 type Point = readonly [number, number, number];
 
-/** Metres from a block, a parry or a crescent's start within which clients are told of it. */
+/** Metres from a block, a parry, a crescent's start or a tree's cutter within which clients are told of it. */
 const TOLD = 120;
 /** The most ticks a blow on a ridden guard is kept for its rider's lag. */
 export const KEPT_MOST = 6;
@@ -234,4 +234,24 @@ function tellNear(game: GameServer, kind: number, x: number, y: number, z: numbe
  */
 export function tellCrescent(game: GameServer, world: ServerWorld, e: number, centre: Point, yaw: number, reach: number): void {
   tellNear(game, EVENT_CRESCENT, centre[0], centre[1], centre[2], world.tick, world.ents.handleOf(e), reach, yaw, world.ents.kind[e]!);
+}
+
+/** Tells each session within TOLD metres of creature `e` that it felled `n` trees this tick (EVENT_FELL). `trees` holds a ref and a push for each. */
+export function tellFell(game: GameServer, world: ServerWorld, e: number, trees: ArrayLike<number>, n: number): void {
+  const ents = world.ents, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, cutter = ents.handleOf(e);
+  for (const s of game.clients) {
+    if (!s?.active || s.closed || s.ent < 0 || Math.hypot(s.body.x - x, s.body.y - y, s.body.z - z) > TOLD) continue;
+    const w = game.begin(S_EVENT);
+    w.u8(EVENT_FELL);
+    w.u32(world.tick);
+    w.u32(cutter);
+    w.u8(n);
+    for (let k = 0; k < n; k++) {
+      const ref = trees[k * 2]!;
+      w.u16(Math.floor(ref / 65536));
+      w.u8(ref & 255);
+      w.u8(trees[k * 2 + 1]!);
+    }
+    game.endOwn(s);
+  }
 }

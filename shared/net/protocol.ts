@@ -1028,6 +1028,12 @@ export const EVENT_CLASH = eventKind();
  */
 export const EVENT_CRESCENT = eventKind();
 export const EVENT_GUARD = eventKind();
+/**
+ * FELL, to clients within 120 m of the cutter (server/wield.ts): a blade or a crescent cut trees this tick
+ * (server/creature-combat.ts). The tick u32, the cutter's handle u32, a count u8, then for each tree its chunk u16, its
+ * slot u8 and the way its top is pushed u8, in 256ths of a turn from +z toward +x. It is sent before the tick's S_NODES.
+ */
+export const EVENT_FELL = eventKind();
 export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */

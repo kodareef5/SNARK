@@ -10,7 +10,8 @@ import { askHeavy, HEAVY_CODE } from "../../client/core/heavy-load.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 import type { HeavyPass } from "../../client/core/render/passes/heavy.ts";
 import { SwordArcs } from "../../client/core/render/sword-arcs.ts";
-import { TIMED_JOINED, TIMED_NOT, TIMED_PERFECT, cutOf, pathOf, swordAt, timedOf } from "../../client/core/wield-cuts.ts";
+import type { CombatEvent } from "../../client/core/session.ts";
+import { TIMED_JOINED, TIMED_NOT, TIMED_PERFECT, cutOf, glintTicks, pathOf, swordAt, timedOf } from "../../client/core/wield-cuts.ts";
 import { Pose } from "../../shared/anim/clip.ts";
 import { SWORD as POSES } from "../../shared/anim/creature.ts";
 import { Solved } from "../../shared/anim/skeleton.ts";
@@ -20,10 +21,12 @@ import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { F_HELD } from "../../shared/sim/entities.ts";
 import { heldWorld } from "../../shared/sim/heavy.ts";
 import { ACT_DRAW, ACT_NONE, ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
+import { EVENT_CRESCENT } from "../../shared/net/protocol.ts";
 import { CUT_JOINED, GIVE_GUARD, GIVE_WIND, POWER_HEIGHT_SHIFT, POWER_PERFECT, WIELD, wieldBits } from "../../shared/sim/wield.ts";
+import { WOOD_CHUNK, WOOD_SPAWN, wood, woodNode } from "../fixtures/gather.ts";
 import { lifted, swordPass } from "../fixtures/greatsword.ts";
 import { swordPlay } from "../fixtures/rex-sword.ts";
-import { inJaws, showOf, start } from "../fixtures/sword-effects.ts";
+import { inJaws, showOf, start, windUp } from "../fixtures/sword-effects.ts";
 import { camp, pilot, press, screen, until } from "../kit/kit.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -181,4 +184,42 @@ test("the arc of a cut chained in time is brighter and larger than an untimed on
     });
     expect([step, phone[1]! > phone[0]!]).toEqual([step, true]);
   }
+});
+
+test("the client's crescent and the server's fly the same reach through trees", async () => {
+  // North of where the Rex stands, past its blade's reach: three upright palms in the crescent's way, then a tall rock.
+  const rex0 = { x: WOOD_SPAWN.x, z: WOOD_SPAWN.z + 3 };
+  const palms = [[-1.2, 13.5], [-1.2, 16], [0.8, 18]].map(([dx, dz]) => ({ kind: "core:palm", variant: 0, x: rex0.x + dx!, z: rex0.z + dz! }));
+  const { h, ada } = camp({ screen: true, place: { map: wood([...palms, { kind: "core:rock", variant: 5, x: rex0.x - 1.2, z: rex0.z + 20.5 }]), at: () => WOOD_SPAWN } });
+  const view = screen(h, ada);
+  await swordPass(h, view);
+  const { rex } = lifted(h, ada);
+  // A low sweep: its crescent flies a metre and a half up.
+  pilot(h, ada).pitch = -0.5;
+  h.run(200);
+  const show = showOf(view), s = view.app.session, ents = h.world.ents, harvest = h.host.harvest!;
+  const sweep = h.reg.wield[rex.rec.kind]!.actions.wield!.sweep!, crescent = sweep.crescent!;
+  windUp(h, ada, rex.e, glintTicks(sweep)[0]! + 2);
+  expect(ents.creaturePower[rex.e]! & POWER_PERFECT).toBe(POWER_PERFECT);
+  // Her own crescent as it leaves, and the server's word of it as her session reads it.
+  let own: { z: number; reach: number } | null = null, told: CombatEvent | null = null;
+  const read = s.events.push.bind(s.events);
+  s.events.push = (...events: CombatEvent[]): number => {
+    told ??= events.find((e) => e.kind === EVENT_CRESCENT) ?? null;
+    return read(...events);
+  };
+  h.run(1500, () => {
+    const fl = show.flights[0];
+    if (fl && !own) own = { z: fl.z, reach: fl.reach };
+  });
+  expect([show.stats.owned, show.stats.crescents, own !== null, told !== null]).toEqual([1, 1, true, true]);
+  // Both flew past every palm and ended at the rock, within a stride of each other.
+  const last = woodNode(h, 2).z, stone = woodNode(h, 3).z;
+  for (const [from, reach] of [[own!.z, own!.reach], [told!.z, told!.far]] as const) {
+    expect(from + reach).toBeWithin(last + 0.5, stone);
+    expect(reach).toBeLessThan(crescent.reach - 2);
+  }
+  expect(Math.abs(own!.z + own!.reach - told!.z - told!.far)).toBeLessThan(0.5);
+  // The server's felled the palms on its way, and her field has them cut.
+  expect([0, 1, 2].map((slot) => harvest.cut(WOOD_CHUNK, slot) !== 0 && s.nodeField!.cutAt(WOOD_CHUNK, slot) === harvest.cut(WOOD_CHUNK, slot))).toEqual([true, true, true]);
 });

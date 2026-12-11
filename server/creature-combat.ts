@@ -18,6 +18,8 @@ import { MODE_FLYER } from "../shared/sim/character.ts";
 import { ZONE_TORSO } from "../shared/anim/human.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
 import { heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
+import { fellCut, fellPush, woodForms } from "../shared/world/fell.ts";
+import { cutHeight } from "../shared/world/nodes.ts";
 import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayBox, rayHit } from "../shared/world/ray.ts";
 import { capsuleHull, hullPush, rayHull } from "../shared/world/convex.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
@@ -36,6 +38,8 @@ interface Swing {
   hit: Set<number>; nodes: Set<number>; built: Set<number>;
   /** A perfect sweep has thrown its crescent. */
   thrown?: boolean;
+  /** The trees it has felled. */
+  felled?: number;
 }
 /** A crescent in flight: an arc of energy a perfect sweep threw, level, along its thrower's facing. */
 interface Flight {
@@ -44,6 +48,8 @@ interface Flight {
   x: number; y: number; z: number; dx: number; dz: number; reach: number; flown: number; piece: number;
   /** The bodies it has struck: each once. */
   swing: Swing;
+  /** It cuts the trees in its way: its crescent fells, and its thrower was a team's and ridden as it left. */
+  fells: boolean;
 }
 /** A held blade's blow this tick, swept after every blade's way is known so that two that cross both stop. */
 interface Blow {
@@ -67,6 +73,8 @@ export interface CreatureContactContext {
   clash?(a: number, b: number, point: Point): void;
   /** Creature `e` threw a crescent this tick from `centre`, along `yaw` (65536 to a turn), to fly `reach` metres. */
   crescent?(e: number, centre: Point, yaw: number, reach: number): void;
+  /** Creature `e`'s blade or crescent felled `n` trees this tick: `trees` holds each one's ref, then the way its top is pushed (fellPush). */
+  fell?(e: number, trees: ArrayLike<number>, n: number): void;
 }
 export class CreatureContacts {
   private readonly swings = new Map<number, Swing>();
@@ -86,10 +94,20 @@ export class CreatureContacts {
   private readonly grip = new Float64Array(12);
   private readonly blows: Blow[] = [];
   private readonly flights: Flight[] = [];
+  /** A felling blade's root and tip, a tick ago and now. */
+  private readonly rootWas = new Float64Array(3);
+  private readonly tipWas = new Float64Array(3);
+  private readonly rootNow = new Float64Array(3);
+  private readonly tipNow = new Float64Array(3);
+  /** The trees one blade felled this tick: a ref and a push each. */
+  private readonly felled = new Float64Array(FELL_ROWS * 2);
+  /** The forms a felling blade's sight and a felling crescent pass over: the trees'. */
+  private readonly wood: Uint8Array | undefined;
   private readonly maxTargetReach: number;
   readonly ctx: CreatureContactContext;
   constructor(ctx: CreatureContactContext) {
     this.ctx = ctx;
+    this.wood = ctx.harvest ? woodForms(ctx.harvest.field.forms, ctx.world.reg) : undefined;
     this.maxTargetReach = Math.max(4, ...ctx.world.anims.map(a => a?.rig.reach ?? 0), ...ctx.world.reg.bodyRadius);
   }
 
@@ -224,17 +242,18 @@ export class CreatureContacts {
     const world = this.ctx.world, ents = world.ents, at = this.at, last = n * 3 - 3;
     const x = (at[0]! + at[last]!) / 2, y = (at[1]! + at[last + 1]!) / 2, z = (at[2]! + at[last + 2]!) / 2;
     const yaw = ents.yaw[e]!, turn = (yaw / 65536) * TAU;
-    const reach = crescentReach(world, crescent, x, y, z, yaw);
+    const reach = crescentReach(world, crescent, x, y, z, yaw, this.wood);
     this.flights.push({ rec, crescent, attack: crescentBlow(crescent), x, y, z, dx: detSin(turn), dz: detCos(turn), reach, flown: 0,
-      piece: crescentEnd.kind === HIT_STRUCTURE ? crescentEnd.ref : -1,
+      piece: crescentEnd.kind === HIT_STRUCTURE ? crescentEnd.ref : -1, fells: crescent.fells === true && rec.team !== 0 && ents.driven[e] !== 0,
       swing: { gen: ents.gen[e]!, pid: rec.pid, start: world.tick, act: ACT_RELOAD, mode: 0, was: this.at.slice(0, 0), hit: new Set(), nodes: new Set(), built: new Set() } });
     this.ctx.crescent?.(e, [x, y, z], yaw, reach);
   }
 
   /**
    * Flies each crescent a tick further: every point of its line from where it was to where it is, striking each body
-   * once and passing through it. At the end of its reach it is over, and strikes the built piece that cut its reach.
-   * A crescent whose thrower has gone harms nobody and is dropped.
+   * once and passing through it. One that fells cuts the trees its line met, level, before that. At the end of its
+   * reach it is over, and strikes the built piece that cut its reach. A crescent whose thrower has gone harms nobody
+   * and is dropped.
    */
   private fly(): void {
     const { world, records } = this.ctx, ents = world.ents, flights = this.flights;
@@ -246,6 +265,15 @@ export class CreatureContacts {
       f.flown = to;
       // What it strikes is in sight of its own middle a tick ago, not of its thrower.
       const origin: Point = [f.x + f.dx * from, f.y, f.z + f.dz * from];
+      if (f.fells && to > from) {
+        // Its line is its blade: from its left point to its right, a tick ago and now.
+        const half = crescentAcross(c, 0, n), lx = f.x + f.dz * half, lz = f.z - f.dx * half, rx = f.x - f.dz * half, rz = f.z + f.dx * half;
+        this.rootWas[0] = lx + f.dx * from; this.rootWas[1] = f.y; this.rootWas[2] = lz + f.dz * from;
+        this.tipWas[0] = rx + f.dx * from; this.tipWas[1] = f.y; this.tipWas[2] = rz + f.dz * from;
+        this.rootNow[0] = lx + f.dx * to; this.rootNow[1] = f.y; this.rootNow[2] = lz + f.dz * to;
+        this.tipNow[0] = rx + f.dx * to; this.tipNow[1] = f.y; this.tipNow[2] = rz + f.dz * to;
+        this.fellTrees(e, f.swing, c.radius, origin, FELL_CRESCENT);
+      }
       for (let k = 0; k < n && to > from; k++) {
         const across = crescentAcross(c, k, n), x = f.x + f.dz * across, z = f.z - f.dx * across;
         this.sweep(e, f.rec, f.attack, undefined, f.swing, [x + f.dx * from, f.y, z + f.dz * from], [x + f.dx * to, f.y, z + f.dz * to], c.radius, 1, origin, 1, true);
@@ -311,6 +339,48 @@ export class CreatureContacts {
   }
 
   /**
+   * Fells the trees a blade met this tick (shared/world/fell.ts), for creature `e`: its root and tip, a tick ago and now,
+   * are in `rootWas`, `tipWas`, `rootNow` and `tipNow`. FELL_ROWS trees are tried at most, each once a swing, and `most`
+   * felled a swing: those in sight of `origin` past ground, rock and built pieces. Clients near are told of them.
+   */
+  private fellTrees(e: number, swing: Swing, radius: number, origin: Point, most: number): void {
+    const harvest = this.ctx.harvest;
+    if (!harvest || (swing.felled ?? 0) >= most) return;
+    const field = harvest.field, forms = field.forms, store = field.store, a0 = this.rootWas, b0 = this.tipWas, a1 = this.rootNow, b1 = this.tipNow;
+    // No band below: a blade over a tree's boxes still meets the column above them.
+    const n = store.query(Math.min(a0[0]!, b0[0]!, a1[0]!, b1[0]!) - radius, Math.min(a0[2]!, b0[2]!, a1[2]!, b1[2]!) - radius, Math.max(a0[0]!, b0[0]!, a1[0]!, b1[0]!) + radius, Math.max(a0[2]!, b0[2]!, a1[2]!, b1[2]!) + radius, this.found, -Infinity, Math.max(a0[1]!, b0[1]!, a1[1]!, b1[1]!) + radius);
+    const refs = this.found.refs.subarray(0, n).sort();
+    let tried = 0, count = 0;
+    for (let i = 0; i < n && tried < FELL_ROWS && (swing.felled ?? 0) < most; i++) {
+      const ref = refs[i]!;
+      if (swing.nodes.has(ref)) continue;
+      const chunk = Math.floor(ref / 65536), slot = ref & 65535, table = store.chunks[chunk]!;
+      // A cut stump is tried as the tree it stood as: Harvest.fell takes a second cut only lower.
+      const held = table.kind[slot]!, form = forms.cut[held] !== 0 ? forms.whole[held]! : forms.depleted[held] === 1 ? 0 : held;
+      if (form === 0 || forms.cutSteps[form] === 0) continue;
+      tried++;
+      const x = table.x[slot]!, y = table.y[slot]!, z = table.z[slot]!;
+      const word = fellCut(a0, b0, a1, b1, radius, forms, form, x, y, z, table.yaw[slot]!);
+      if (word === 0) continue;
+      const push = fellPush();
+      // Met, it is this swing's once: a tree out of sight or a stump not cut lower is not tried again.
+      swing.nodes.add(ref);
+      if (!this.sees(origin, x, y + cutHeight(word), z) || harvest.fell(chunk, slot, word) === 0) continue;
+      swing.felled = (swing.felled ?? 0) + 1;
+      this.felled[count * 2] = ref;
+      this.felled[count * 2 + 1] = push;
+      count++;
+    }
+    if (count > 0) this.ctx.fell?.(e, this.felled, count);
+  }
+
+  /** Whether (x, y, z) is in sight of `from` past ground, rock and built pieces. Trees and bushes do not hide it. */
+  private sees(from: Point, x: number, y: number, z: number): boolean {
+    const dx = x - from[0], dy = y - from[1], dz = z - from[2], length = Math.hypot(dx, dy, dz);
+    return length < .001 || castWorld(this.ctx.world, from[0], from[1], from[2], dx / length, dy / length, dz / length, length, true, -1, undefined, this.wood) === HIT_NONE;
+  }
+
+  /**
    * The points along a held blade where its blows land, into `at`, for creature `e` facing `yaw` (radians): from the
    * blade's root to its tip, no further apart than `radius`. Their count. The blade is where the pose just made of `e`
    * has it (`state` and `anim.rig.solved`): out the side its wield word says, or in the air as it changes sides.
@@ -332,7 +402,8 @@ export class CreatureContacts {
   /**
    * The held blades' blows of this tick. Two whose ways come within both radii of each other clash: neither lands, both
    * acts stop, and each body is pushed back from the other. A wielder with moves recoils (shared/sim/wield.ts), which
-   * reaches its rider as a correction. The rest sweep point by point.
+   * reaches its rider as a correction. The rest sweep point by point. Before that, a blade whose attack fells cuts the
+   * trees it met, if a player rides its wielder and the wielder is a team's.
    */
   private swingBlades(): void {
     const blows = this.blows, ents = this.ctx.world.ents, tick = this.ctx.world.tick;
@@ -360,10 +431,26 @@ export class CreatureContacts {
     for (const w of blows) {
       if (w.swing.act === ACT_NONE) continue;
       const ways = w.ways;
+      if (w.attack.fells && w.rec.team !== 0 && ents.driven[w.e] !== 0) this.fellBlade(w);
       // A blow that throws its own wielder, as a parried one does, lands no more.
       for (let k = 0; k < ways.length && ents.act[w.e] === w.swing.act; k += 6) this.sweep(w.e, w.rec, w.attack, w.mode, w.swing, [ways[k]!, ways[k + 1]!, ways[k + 2]!], [ways[k + 3]!, ways[k + 4]!, ways[k + 5]!], w.radius, w.size, w.origin, w.power);
     }
     blows.length = 0;
+  }
+
+  /** Fells the trees blow `w`'s blade met this tick, from its root's way and its tip's. A way too long for a blade to go is a jump, and fells nothing. */
+  private fellBlade(w: Blow): void {
+    const ways = w.ways, tip = ways.length - 6, ents = this.ctx.world.ents, reach = w.attack.reach * w.size;
+    for (let k = 0; k < 3; k++) {
+      this.rootWas[k] = ways[k]!;
+      this.rootNow[k] = ways[k + 3]!;
+      this.tipWas[k] = ways[tip + k]!;
+      this.tipNow[k] = ways[tip + k + 3]!;
+    }
+    const jumped = (was: Float64Array, now: Float64Array): boolean =>
+      Math.hypot(now[0]! - ents.x[w.e]!, now[1]! - ents.y[w.e]!, now[2]! - ents.z[w.e]!) > reach + 0.05 || Math.hypot(now[0]! - was[0]!, now[1]! - was[1]!, now[2]! - was[2]!) > reach;
+    if (jumped(this.rootWas, this.rootNow) || jumped(this.tipWas, this.tipNow)) return;
+    this.fellTrees(w.e, w.swing, w.radius, w.origin, FELL_SWING);
   }
 
   /** Whether two blades' ways this tick come within both radii of each other: where, into `centre`. */
@@ -533,6 +620,10 @@ export function landCut(world: ServerWorld, target: number, attack: CreatureAtta
 
 /** Metres a second each body of a clash is pushed back from the other. */
 const CLASH_PUSH = 5;
+/** The most trees a felling blade tries a tick, and the most a swing and a crescent fell. They bound the pass, not the clock (server/lane.ts). */
+export const FELL_ROWS = 16;
+export const FELL_SWING = 20;
+export const FELL_CRESCENT = 8;
 /** Metres from a clash within which it is heard and seen. */
 const CLASH_HEARD = 120;
 

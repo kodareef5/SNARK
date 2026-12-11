@@ -9,7 +9,7 @@ The fixtures most tests use:
 | `map.ts` | Maps to write as files: flat ground of any size, and small maps holding one of everything a file can hold |
 | `arena.ts` | Level, empty ground of a given size near the spawn point |
 | `coast.ts` | A beach, quay wall, and headland for Cast boat and helicopter tests |
-| `gather.ts` | Finding a resource node and standing a survivor in reach of it; a grove of trees in one chunk |
+| `gather.ts` | Finding a resource node and standing a survivor in reach of it; a grove of trees in one chunk; a wood of listed nodes, each of a chosen variant and size |
 | `build.ts`, `slots.ts` | Survivors set up to build, and bases laid out piece by piece |
 | `city.ts`, `cityworld.ts` | Small maps of city pieces, with a server on them |
 | `cluster.ts` | Servers that share a cluster folder |

@@ -117,7 +117,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_GUARD, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -597,6 +597,9 @@ const DIED_KEPT = 2 * TICK_RATE;
 const MAX_EVENTS = 64;
 /** A delayed frame can receive both launches and blasts from a hundred players. */
 const MAX_ROCKET_EVENTS = 256;
+/** The felled trees kept (EVENT_FELL), and the ticks one is news for. */
+const FELLS_KEPT = 64;
+const FELL_NEWS = 60;
 
 /** One S_EVENT as received. Fields its kind does not carry are zero. See EVENT_* in shared/net/protocol.ts. */
 export interface CombatEvent {
@@ -926,6 +929,12 @@ export class ClientSession {
   readonly collapses: { x: number; z: number; foot: number; across: number; tall: number }[] = [];
   /** Buildings heard to give since they were last taken (EVENT_GROAN): where each gave. The oldest goes when a ninth comes. */
   readonly groans: { x: number; y: number; z: number }[] = [];
+  /** The last trees told felled (EVENT_FELL), a ring: each one's ref, the tick, the cutter's handle and the way its top is pushed. */
+  private readonly fellRef = new Uint32Array(FELLS_KEPT);
+  private readonly fellTick = new Uint32Array(FELLS_KEPT);
+  private readonly fellCutter = new Uint32Array(FELLS_KEPT);
+  private readonly fellPush = new Uint8Array(FELLS_KEPT);
+  private fells = 0;
   /** Creatures just tamed, waiting for the naming prompt. te is in percent. */
   readonly tamed: { handle: number; kind: number; level: number; te: number }[] = [];
   /**
@@ -2779,6 +2788,17 @@ export class ClientSession {
     return Math.floor(this.renderClock);
   }
 
+  /** The newest word of a blade felling the tree of node ref `ref` (EVENT_FELL), if it is no more than FELL_NEWS ticks old: its tick, cutter and push. */
+  fellOf(ref: number): { tick: number; cutter: number; push: number } | null {
+    for (let back = 1; back <= FELLS_KEPT && back <= this.fells; back++) {
+      const at = (this.fells - back) % FELLS_KEPT;
+      if (this.fellRef[at] !== ref) continue;
+      const tick = this.fellTick[at]!;
+      return this.serverTick - tick > FELL_NEWS ? null : { tick, cutter: this.fellCutter[at]!, push: this.fellPush[at]! };
+    }
+    return null;
+  }
+
   private event(r: BitReader): void {
     const kind = r.u8();
     const ev: CombatEvent = { kind, x: 0, y: 0, z: 0, zone: 0, damage: 0, kill: false, blocked: false, bearing: 0, side: false, silenced: false, name: "", item: 0, far: 0, level: 0, xp: 0, flies: false, vx: 0, vy: 0, vz: 0, back: 0, rays: 1, seed: 0, id: 0, own: false, surface: 0, made: 0 };
@@ -2931,6 +2951,19 @@ export class ClientSession {
       ev.id = r.u16();
       ev.item = r.u16();
       if (!Number.isFinite(ev.x + ev.y + ev.z + ev.far)) return;
+    } else if (kind === EVENT_FELL) {
+      // Not a combat event: the trees a blade felled, kept for the draw of their fall (fellOf).
+      const tick = r.u32(), cutter = r.u32();
+      for (let n = r.u8(); n > 0; n--) {
+        const ref = r.u16() * 65536 + r.u8(), push = r.u8(), at = this.fells % FELLS_KEPT;
+        if (r.overflow) return;
+        this.fellRef[at] = ref;
+        this.fellTick[at] = tick;
+        this.fellCutter[at] = cutter;
+        this.fellPush[at] = push;
+        this.fells++;
+      }
+      return;
     } else if (kind === EVENT_GAINED) {
       ev.item = r.varint(); ev.amount = r.varint();
     } else if (kind === EVENT_GATHER_NOTICE) {

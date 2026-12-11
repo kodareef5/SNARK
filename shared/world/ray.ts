@@ -224,7 +224,8 @@ function metAt(i: number, j: number, upper: boolean, t: number): number {
 
 /** The direction must be a unit vector, and `maxT` is in metres. Fills `rayHit` and returns the HIT_ kind. */
 /** solidOnly excludes nonblocking vegetation from support queries; normal targeting rays retain their existing hits. */
-export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false, skipStructure = -1, forms?: VehicleForms): number {
+/** `over` is per node form: the ray passes over a node whose form it marks 1, as a blade's sight does over trees (fell.ts woodForms). */
+export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number, solidOnly = false, skipStructure = -1, forms?: VehicleForms, over?: Uint8Array): number {
   const hf = w.hf;
   let best = maxT;
   let kind = HIT_NONE;
@@ -249,6 +250,7 @@ export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number,
   for (let pass = 0; pass < 2; pass++) {
     const structs = pass === 0 ? w.structs : w.nodes;
     if (!structs) continue;
+    const passed = pass === 1 ? over : undefined;
     for (let from = 0; from < best; from += SEGMENT) {
       const to = from + SEGMENT < best ? from + SEGMENT : best;
       const ax = ox + dx * from;
@@ -267,6 +269,7 @@ export function castWorld(w: CollisionWorld, ox: number, oy: number, oz: number,
         const slot = r & 0xffff;
         const k = replacements?.kind(r, t.kind[slot]!) ?? t.kind[slot]!;
         if (solidOnly && structs.isSoft(k)) continue;
+        if (passed !== undefined && passed[t.kind[slot]!] === 1) continue;
         frameOf(t.yaw[slot]!, t.twAt(slot));
         const s = frame.sin;
         const c = frame.cos;
