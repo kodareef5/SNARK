@@ -240,7 +240,10 @@ export class TribePanel extends TribeBase {
     const tabW = (inner - 12 * u) / 3;
     TABS.forEach((label, tab) => {
       panelButton(f, TAB + tab, x + pad + tab * (tabW + 6 * u), y + 54 * u, tabW, 44 * u, label, true, v.tab === tab);
-      v.presses.set(TAB + tab, () => this.select(tab, c));
+      v.presses.set(TAB + tab, () => {
+        if (v.tab !== tab) c.hear("tab");
+        this.select(tab, c);
+      });
     });
     const body = panelField(f, BASE + 6, x, y + 113 * u, w, 0);
     const r = new Rows(f, c, v, x + pad, body.y + pad, inner);

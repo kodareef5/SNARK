@@ -1,0 +1,40 @@
+{
+  "sounds": {
+    "teleport/hum": {
+      "range": 40, "level": -16, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/teleport/hum/moss-pt-62422-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "teleport/lock": {
+      "range": 40, "level": -14, "vary": 0.2,
+      "takes": [
+        {"file": "takes/teleport/lock/stable-pt-62505-00000.wav", "from": "stable", "start": 0.0, "end": 0.564},
+        {"file": "takes/teleport/lock/stable-pt-62529-00958.wav", "from": "stable", "start": 0.05, "end": 0.414},
+        {"file": "takes/teleport/lock/stable-pt-62503-00000.wav", "from": "stable", "start": 0.0, "end": 0.469},
+        {"file": "takes/teleport/lock/moss-pt-62521-03195.wav", "from": "moss", "start": 0.05, "end": 0.4},
+        {"file": "takes/teleport/lock/stable-pt-62500-00214.wav", "from": "stable", "start": 0.05, "end": 1.178}
+      ]
+    },
+    "teleport/out": {
+      "range": 60, "level": -10, "vary": 0.2,
+      "takes": [
+        {"file": "takes/teleport/out/moss-pt-62621-05975.wav", "from": "moss", "start": 0.05, "end": 2.7},
+        {"file": "takes/teleport/out/moss-pt-62602-04500.wav", "from": "moss", "start": 0.05, "end": 1.8},
+        {"file": "takes/teleport/out/moss-pt-62603-04815.wav", "from": "moss", "start": 0.05, "end": 2.095},
+        {"file": "takes/teleport/out/moss-pt-62624-05965.wav", "from": "moss", "start": 0.05, "end": 2.37},
+        {"file": "takes/teleport/out/moss-pt-62622-07955.wav", "from": "moss", "start": 0.05, "end": 0.895}
+      ]
+    },
+    "teleport/in": {
+      "range": 60, "level": -10, "vary": 0.2,
+      "takes": [
+        {"file": "takes/teleport/in/stable-pt-62726-00125.wav", "from": "stable", "start": 0.05, "end": 1.083},
+        {"file": "takes/teleport/in/stable-pt-62729-00120.wav", "from": "stable", "start": 0.05, "end": 1.093},
+        {"file": "takes/teleport/in/moss-pt-62702-00085.wav", "from": "moss", "start": 0.05, "end": 2.59},
+        {"file": "takes/teleport/in/stable-pt-62722-00120.wav", "from": "stable", "start": 0.05, "end": 1.093},
+        {"file": "takes/teleport/in/stable-pt-62723-00125.wav", "from": "stable", "start": 0.05, "end": 1.083}
+      ]
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "asset": "core/sfx/zephyr",
+  "about": "The Zephyr, the flying roadster: the cold gas of its thrusters, a boost from two tail nozzles and a burst from four under the car that hops and turns it.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). The cues vehicle/thruster/boost and vehicle/thruster/burst play the supply capsule's jet and ignition now, which are flame; these are compressed air, no combustion. The folder is the Zephyr's own (core:zephyr, by its id), since it has no vehicle family: its thrusters are found as {owner}/thruster/boost and {owner}/thruster/burst with no code. Engine, tyres and doors stay the shared car's.",
+  "slots": {
+    "thruster/boost": {
+      "kind": "impact",
+      "range": 150,
+      "level": -10,
+      "vary": 0.0,
+      "want": "compressed air roaring from two tail nozzles at full pressure: a broad white hiss with a low rumble, no combustion",
+      "prompts": [
+        {
+          "id": "w1-61800",
+          "models": [
+            "moss"
+          ],
+          "seed": 61800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Compressed air blasting continuously from two large nozzles at full pressure: a loud broad white hiss over a low rumble, steady and unchanging, no flame, no crackle, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61820",
+          "models": [
+            "moss"
+          ],
+          "seed": 61820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A high-pressure air tank venting at full flow through a wide valve: a powerful steady roaring hiss with a deep rushing body, constant, no engine, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61840",
+          "models": [
+            "moss"
+          ],
+          "seed": 61840,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A steady jet of cold gas from two nozzles at the back of a car: a dense roaring whoosh with a hard hissing edge, even pressure, unchanging, no flame, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "thruster/burst": {
+      "kind": "impact",
+      "range": 160,
+      "level": -8,
+      "vary": 0.3,
+      "want": "a sharp blast of compressed air from four nozzles under the car: a hard pssh-thump, the hiss trailing off",
+      "prompts": [
+        {
+          "id": "w1-61900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61900,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate blasts with a second of silence between them: compressed air bursts from four nozzles under a car at once, a hard thump and a sharp loud hiss that trails off quickly, no flame, no ignition. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, compressed air bursts from nozzles under a car, a hard thump and a sharp loud hiss trailing off, no flame, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61920,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a heavy pneumatic valve fires a single blast of high-pressure air, a punchy pssh with a deep thud, then a short fading hiss. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy pneumatic valve fires one blast of high-pressure air, a punchy pssh with a deep thud and a short fading hiss, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61940",
+          "models": [
+            "moss"
+          ],
+          "seed": 61940,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate air cannon shots with pauses between them: a sudden violent burst of compressed air, a booming thump and a tearing hiss under a second long, no flame. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    }
+  }
+}

@@ -680,6 +680,8 @@ export const VEHICLE_DOOR = 8;
 export const VEHICLE_PACK = 9;
 /** Set the board kit in a slot down at the session's feet and ride it, followed by the slot (u8) and the yaw (u16). */
 export const VEHICLE_RIDE = 10;
+/** Sound the horn of the car or boat the session drives, followed by its handle: others near are told by EVENT_HORN. */
+export const VEHICLE_HORN = 11;
 
 /** The only boxes a slot command can address. No ids travel. */
 export const BOX_SELF = 0;
@@ -785,7 +787,7 @@ export const OWN_PROGRESSION = ownKind();
 /** LOOK_BYTES, then the hair clock: has one 1 bit, its start tick over HAIR_TICK svarint. Sent whenever either changes. */
 export const OWN_LOOK = ownKind();
 
-/** Hotbar slot u8, 255 for none. */
+/** Hotbar slot u8, 255 for none, then the station of the radio in hand u8, 0 for none (shared/sound/radio.ts). */
 export const OWN_HELD = ownKind();
 /** count u8, then per buff: content index u16, end tick u32 (0 for no end). */
 export const OWN_BUFFS = ownKind();
@@ -1040,6 +1042,12 @@ export const EVENT_GUARD = eventKind();
  * slot u8 and the way its top is pushed u8, in 256ths of a turn from +z toward +x. It is sent before the tick's S_NODES.
  */
 export const EVENT_FELL = eventKind();
+/** HORN, to sessions within HORN_HEARD of a vehicle but its driver's (VEHICLE_HORN): the vehicle's handle u32. */
+export const EVENT_HORN = eventKind();
+/** Metres from a vehicle within which its horn is told. */
+export const HORN_HEARD = 400;
+/** WHISTLE, to sessions within WHISTLE_RANGE of a survivor whose whistle went to every creature that hears: its handle u32, the order u8. */
+export const EVENT_WHISTLE = eventKind();
 export const HARVEST_SEEN = 40;
 
 /** A removal older than this many ticks is sent as taken, without its cause. */
@@ -1391,3 +1399,11 @@ export function readInputs(r: BitReader, inputs: InputBuffer, serverTick: number
   }
   return r.overflow ? 0 : newest;
 }
+
+/**
+ * OUT, to clients within IMPACT_HEARD of a survivor or a civilian that goes out cold or comes round, but its own: its
+ * handle u32 and out 1 bit. Others hear it go down (client/core/sound/people.ts); it changes nothing the server judges.
+ */
+export const EVENT_OUT = eventKind();
+/** RADIO: station u8, 0 for off; tunes the car or boat the session drives, else the radio in its hand (server/radio.ts). */
+export const CMD_RADIO = command();

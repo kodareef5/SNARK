@@ -1,0 +1,576 @@
+{
+  "takes": {
+    "takes/siren/moss-pt-66043-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "siren",
+      "prompt_id": "v66040",
+      "prompt": "A loud emergency vehicle siren sweeping slowly up and down over and over, a steady wail with no change. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66043,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66043.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A loud emergency vehicle siren sweeping slowly up and down over and over, a steady wail with no change. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ac6e7fa49e819131419f3ba7e3f0063f0b5a791849fefab1302236f6066f5d7f",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1024.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "2344fd03f0f78fa4817b222d69701b46b73764a9c0915bc6e8f0acad5572d2ea",
+      "cut": {
+        "source_file": "moss-pt-66043.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/siren/moss-pt-66041-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "siren",
+      "prompt_id": "v66040",
+      "prompt": "A loud emergency vehicle siren sweeping slowly up and down over and over, a steady wail with no change. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66041,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66041.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A loud emergency vehicle siren sweeping slowly up and down over and over, a steady wail with no change. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ba1196659a4a8562792eb08b5626ec06d52cdd958ed79181da7bfb7b0745096e",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1024.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a1e1ba840b7bd90d6933a77ae91bb722fa698c2ab88f13ef783fc7f54b138235",
+      "cut": {
+        "source_file": "moss-pt-66041.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/siren/yelp/moss-pt-66121-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "siren/yelp",
+      "prompt_id": "v66120",
+      "prompt": "A patrol car's siren switched to yelp, a rapid sweeping warble at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66121,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66121.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A patrol car's siren switched to yelp, a rapid sweeping warble at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "603f54e489e24be917b281650383ab4bc5e872671e74d632a12cb9890db3816b",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1024.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "83e0410fd94b24a0ba4069615ff501139b1a70b608f9c40e1e34e6b7407ec8c4",
+      "cut": {
+        "source_file": "moss-pt-66121.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/siren/yelp/moss-pt-66120-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "siren/yelp",
+      "prompt_id": "v66120",
+      "prompt": "A patrol car's siren switched to yelp, a rapid sweeping warble at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66120,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66120.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A patrol car's siren switched to yelp, a rapid sweeping warble at an even pace, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "de3264addca7cd654609174bb29cda0eaa34438acb528636d2fb93cef59c5791",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1024.5,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.2,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "7c28efeb22a054265f7beb063a094044ce17af52b5d0b6bc41ef0a7dc774c7bb",
+      "cut": {
+        "source_file": "moss-pt-66120.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/horn/stable-pt-66222-00100.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v66220",
+      "prompt": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "negative_prompt": "",
+      "seed": 66222,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-66222.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "41e7f79e8b6e234a8c3987c1bcb385bf023b2ad9f078de9a80ddc4a6e05f4c5b",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.0,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 4.2,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "8bdfad606d424628bb235e1853caedb594c9ed79e94b13fc20bc320017332e61",
+      "cut": {
+        "source_file": "stable-pt-66222.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          2205,
+          92875
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-66226-00933.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v66220",
+      "prompt": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "negative_prompt": "",
+      "seed": 66226,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-66226.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.17,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "b8ebbf0dc5eb00ee2bb861f32ff04753280c818f770ed3470a59cafce1c55675",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.0,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 4.2,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "bac632c21abe3bcc1355829c16bef4a1f015857f9421bd8ff9e1a1bab1f253bc",
+      "cut": {
+        "source_file": "stable-pt-66226.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          38940,
+          96359
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-66224-00284.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v66220",
+      "prompt": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "negative_prompt": "",
+      "seed": 66224,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-66224.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "a7c3a6d08137b8d5b66cbae3c833e634b15e7164d6e7caf9652fefd4084435b4",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.0,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 4.2,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "bb02a5b9759e02db7ac136d2f3079ca2f8180dee0d97a605c925ebd984914a20",
+      "cut": {
+        "source_file": "stable-pt-66224.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          10319,
+          43792
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/horn/stable-pt-66231-00414.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "horn",
+      "prompt_id": "v66220",
+      "prompt": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "negative_prompt": "",
+      "seed": 66231,
+      "seconds": 3,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-66231.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, an emergency vehicle air horn, one short blast",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "7fc94f5f7f720bb478fd849f4f9b617549b535618d3d50e272008f0d62431f22",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.0,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 4.2,
+            "gpu_peak_gb": 1.79
+          }
+        }
+      },
+      "source_sha256": "140fb02d14087b0e7e258dcb952b70ccafce4b9adbb90ceb8b6ace4c54ea6f27",
+      "cut": {
+        "source_file": "stable-pt-66231.wav",
+        "source_frames": 132300,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          16052,
+          75147
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

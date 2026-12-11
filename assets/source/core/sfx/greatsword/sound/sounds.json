@@ -5,14 +5,19 @@
       "takes": [
         {"file": "takes/whoosh/light/stable-41061-00005.wav", "from": "stable", "start": 0.005, "end": 0.399},
         {"file": "takes/whoosh/light/stable-41066-00020.wav", "from": "stable", "start": 0.02, "end": 0.414},
-        {"file": "takes/whoosh/light/stable-41064-00020.wav", "from": "stable", "start": 0.02, "end": 0.349}
+        {"file": "takes/whoosh/light/stable-41064-00020.wav", "from": "stable", "start": 0.02, "end": 0.349},
+        {"file": "takes/whoosh/light/moss-pt-83020-04845.wav", "from": "moss", "start": 0.05, "end": 0.42},
+        {"file": "takes/whoosh/light/moss-pt-83023-00405.wav", "from": "moss", "start": 0.05, "end": 0.815},
+        {"file": "takes/whoosh/light/moss-pt-83021-04160.wav", "from": "moss", "start": 0.05, "end": 0.845}
       ]
     },
     "whoosh/heavy": {
       "range": 70, "level": -22, "vary": 0.8,
       "takes": [
         {"file": "takes/whoosh/heavy/stable-41183-00130.wav", "from": "stable", "start": 0.05, "end": 1.01},
-        {"file": "takes/whoosh/heavy/stable-41182-00130.wav", "from": "stable", "start": 0.05, "end": 0.97}
+        {"file": "takes/whoosh/heavy/stable-41182-00130.wav", "from": "stable", "start": 0.05, "end": 0.97},
+        {"file": "takes/whoosh/heavy/stable-pt-83045-00145.wav", "from": "stable", "start": 0.05, "end": 1.142},
+        {"file": "takes/whoosh/heavy/stable-pt-83041-00095.wav", "from": "stable", "start": 0.05, "end": 1.133}
       ]
     },
     "energy": {
@@ -96,7 +101,9 @@
       "range": 50, "level": -22, "vary": 1.0,
       "takes": [
         {"file": "takes/hit/flesh/stable-42421-00090.wav", "from": "stable", "start": 0.05, "end": 0.404},
-        {"file": "takes/hit/flesh/stable-42424-00095.wav", "from": "stable", "start": 0.05, "end": 0.384}
+        {"file": "takes/hit/flesh/stable-42424-00095.wav", "from": "stable", "start": 0.05, "end": 0.384},
+        {"file": "takes/hit/flesh/moss-pt-83083-07505.wav", "from": "moss", "start": 0.05, "end": 0.505},
+        {"file": "takes/hit/flesh/moss-pt-83080-05985.wav", "from": "moss", "start": 0.05, "end": 0.47}
       ]
     },
     "grunt": {

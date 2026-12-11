@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_dodo_rodeo",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, western swing, hot fiddle, steel guitar, walking bass, swing drums, male vocal with a cheerful Texas drawl, crowd yips. A hot western swing romp about a county fair dodo race and a bird named Biscuit who always comes last.",
+  "lyrics": "[verse]\nCome on down to the county fair\nDodos running everywhere\nLittle saddles, little reins\nGrown men holding on in vain\n\n[chorus]\nDodo rodeo, yip-yip-yahoo\nRound and round and they don't know who's who\nDodo rodeo, yip-yip-yee\nLast place is a place, and it's good enough for me\n\n[verse]\nMy bird is named Biscuit and she's slower than a tree\nShe stopped to eat a pebble and she stopped to look at me\nMain character energy, she's running her own race\nAnd every single Sunday, Biscuit takes last place\n\n[instrumental]\n\n[chorus]\nDodo rodeo, yip-yip-yahoo\nRound and round and they don't know who's who\nDodo rodeo, yip-yip-yee\nLast place is a place, and it's good enough for me",
+  "seconds": 90,
+  "bpm": 132,
+  "key": "C major",
+  "seed": 78001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 14.6,
+  "gpu_peak_gb": 6.68,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "e6216ad5731c111eb027dbae7a2d13ce7f092157365b507cd7f96b6199d54c94",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:90.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=88.500:d=1.500; the master is made again from this recipe"
+}

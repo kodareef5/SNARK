@@ -1,0 +1,379 @@
+{
+  "takes": {
+    "takes/hum/moss-pt-65200-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "hum",
+      "prompt_id": "w1-65200",
+      "prompt": "A vast column of charged air hums before a strike from the sky: a deep crackling electrical drone with sizzling static and a low airy roar, steady, no change, no pauses. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 65200,
+      "seconds": 24,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-65200.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A vast column of charged air hums before a strike from the sky: a deep crackling electrical drone with sizzling static and a low airy roar, steady, no change, no pauses. Close-miked, dry, no music, no voices, quiet background. duration: 24.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 39.6,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "cfec2e97ccf899e7239c478d1992b3bd7726e09bdfb534e784c3358c501dce52",
+      "worker": {
+        "takes": 22,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 706.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 13.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "22d3cef85eb8feb2685bea07d029cfc07a971149ea2d257bfbee1e7451da4111",
+      "cut": {
+        "source_file": "moss-pt-65200.wav",
+        "source_frames": 1152000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/crack/moss-pt-65300-07805.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crack",
+      "prompt_id": "w1-65300",
+      "prompt": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 65300,
+      "seconds": 15,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-65300.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background. duration: 15.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "26b27f45b1c59b03124ac6d9533bb4ceb2f85d04e3855a3e7998cd65feb6fd8c",
+      "worker": {
+        "takes": 22,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 706.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 13.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "983239b541468d5ba5eb8f8873bf29e371577f70a867837f9eb1f026bd840895",
+      "cut": {
+        "source_file": "moss-pt-65300.wav",
+        "source_frames": 720000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          372240,
+          614784
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crack/moss-pt-65302-06110.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crack",
+      "prompt_id": "w1-65300",
+      "prompt": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 65302,
+      "seconds": 15,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-65302.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background. duration: 15.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "3d5d29d8556fb844439607bfd6c7c78b563f08dddf694b277df1b75a6757ea3f",
+      "worker": {
+        "takes": 22,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 706.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 13.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "effa240d487d8d37c4a649114a1cea9fe83ce50a3c44d51389163650a98e1bf5",
+      "cut": {
+        "source_file": "moss-pt-65302.wav",
+        "source_frames": 720000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          290880,
+          427441
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crack/moss-pt-65321-00250.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crack",
+      "prompt_id": "w1-65320",
+      "prompt": "Three separate times with long pauses between them: a giant lightning bolt strikes very close, an instant ripping crack and a heavy explosive boom with a sizzling tail. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 65321,
+      "seconds": 15,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-65321.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate times with long pauses between them: a giant lightning bolt strikes very close, an instant ripping crack and a heavy explosive boom with a sizzling tail. Close-miked, dry, no music, no voices, quiet background. duration: 15.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c5ebdfd312bdf47b24f96480717206a6d6ed9cc971572497ae05a2b0af06af17",
+      "worker": {
+        "takes": 22,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 706.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 13.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "710bec7edf209be25cdff2705cb8cb248fe72fef672f340dd112bf97a4428141",
+      "cut": {
+        "source_file": "moss-pt-65321.wav",
+        "source_frames": 720000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          9600,
+          117840
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crack/moss-pt-65304-08520.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crack",
+      "prompt_id": "w1-65300",
+      "prompt": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 65304,
+      "seconds": 15,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-65304.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate strikes with long pauses between them: a colossal beam of energy hits the ground from the sky, a searing electric crack, a thunderous boom and a crackling rumble that rolls away, about three seconds each. Close-miked, dry, no music, no voices, quiet background. duration: 15.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "2fa19774cc69012ffa02918456e8abab800c93f315a4fefeea6d8fa22112f51b",
+      "worker": {
+        "takes": 22,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 706.3,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 13.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8d154f3b38b44c794fa527c4e79f88b13815068087184c142ef3fefb5f9435c7",
+      "cut": {
+        "source_file": "moss-pt-65304.wav",
+        "source_frames": 720000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          406559,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_cumbia_del_puente",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, cumbia, accordion, guacharaca scraper, bouncy bass, female vocal with a Colombian Spanish accent, cheerful and sunny. A cheerful cumbia about dancing in a car stuck on a bridge behind a three-horned gentleman asleep in the lane.",
+  "lyrics": "[verse]\nEn el puente no se mueve ni un carro\nHay un se\u00f1or de tres cuernos echado\nNadie pita, nadie dice nada\nPues que suene la cumbia en la parada\n\n[chorus]\nCumbia del puente, ay, qu\u00e9 calor\nBaila en el carro, baila, mi amor\nCumbia del puente, nadie se va\nChiqui-chiqui-cha, chiqui-chiqui-cha\n\n[verse]\nLa se\u00f1ora de al lado me pas\u00f3 un pastelito\nEl de los tres cuernos se comi\u00f3 un poquito\nLleg\u00f3 la gr\u00faa: tres cuernos, sin gato\nY bailamos todos un ratito\n\n[bridge]\nChiqui-chiqui-cha (\u00a1eso!)\nChiqui-chiqui-cha\n\n[chorus]\nCumbia del puente, ay, qu\u00e9 calor\nBaila en el carro, baila, mi amor\nCumbia del puente, nadie se va\nChiqui-chiqui-cha, chiqui-chiqui-cha",
+  "seconds": 105,
+  "bpm": 96,
+  "key": "G major",
+  "seed": 55001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.7,
+  "gpu_peak_gb": 6.74,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "a8ab95b7b45ce6bfd13e5702c1480767246d0d968e837e40f9f3beccef264eeb",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:105.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=103.500:d=1.500; the master is made again from this recipe"
+}

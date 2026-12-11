@@ -46,21 +46,21 @@ test("a volume up from silence takes a second and a half, down to it 0.3 s, a sl
   expect([UNMUTE_SECONDS, MUTE_SECONDS, SLIDER_SECONDS, SESSION_END_SECONDS]).toEqual([1.5, 0.3, 0.1, 1]);
   const p = new SoundPacket();
   // A packet starts silent, as the device does, so its first volumes rise.
-  p.mix(1, [1, 0.8, 0.5, 1]);
-  expect([p.mixed, p.volume, p.volumeSeconds, ...p.busSeconds]).toEqual([true, 1, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS]);
+  p.mix(1, [1, 0.8, 0.5, 1, 1]);
+  expect([p.mixed, p.volume, p.volumeSeconds, ...p.busSeconds]).toEqual([true, 1, UNMUTE_SECONDS, ...p.busSeconds.map(() => UNMUTE_SECONDS)]);
   // Nothing changed: nothing to do, and the seconds stay those of the last change, for a device that comes later.
-  p.mix(1, [1, 0.8, 0.5, 1]);
+  p.mix(1, [1, 0.8, 0.5, 1, 1]);
   expect([p.mixed, p.volumeSeconds]).toEqual([false, UNMUTE_SECONDS]);
-  p.mix(0, [1, 0.8, 0.5, 1]);
+  p.mix(0, [1, 0.8, 0.5, 1, 1]);
   expect([p.mixed, p.volumeSeconds]).toEqual([true, MUTE_SECONDS]);
-  p.mix(0.6, [1, 0.8, 0, 1]);
+  p.mix(0.6, [1, 0.8, 0, 1, 1]);
   expect([p.volumeSeconds, p.busSeconds[2]]).toEqual([UNMUTE_SECONDS, MUTE_SECONDS]);
-  p.mix(0.4, [1, 0.8, 0.5, 1]);
+  p.mix(0.4, [1, 0.8, 0.5, 1, 1]);
   expect([p.volumeSeconds, p.busSeconds[2], p.busSeconds[0]]).toEqual([SLIDER_SECONDS, UNMUTE_SECONDS, UNMUTE_SECONDS]);
   // The world gone, the volume falls silent over a session's end's time, and rises from silence when it comes back.
   p.fallSilent();
   expect([p.mixed, p.volume, p.volumeSeconds]).toEqual([true, 0, SESSION_END_SECONDS]);
-  p.mix(0.4, [1, 0.8, 0.5, 1]);
+  p.mix(0.4, [1, 0.8, 0.5, 1, 1]);
   expect([p.mixed, p.volumeSeconds]).toEqual([true, UNMUTE_SECONDS]);
 });
 

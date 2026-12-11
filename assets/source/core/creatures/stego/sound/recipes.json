@@ -3374,6 +3374,606 @@
         "stored_as": "mono PCM_24",
         "margin_seconds": 0.05
       }
+    },
+    "takes/torpor_in/moss-pt-9802-00035.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-9800",
+      "prompt": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9802,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9802.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e81baf2d410c36ba96f6bca60a1c971c693019300fb1e32a75802ae3d86bb884",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d4e2f3fc15555d94eaabdbe52824cb7a7ae9aed87f26cb05ac02862f87b53436",
+      "cut": {
+        "source_file": "moss-pt-9802.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          126720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-9803-03240.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-9800",
+      "prompt": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9803,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9803.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "8a6349752bc3efa564cb0a718fecb0c90705401c15f6b179d9ed142da83b067e",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "aa5595290bdbdd9eb6bdf8e038ecc0a26211af8dce0bae1b7e962f3b7b4a951c",
+      "cut": {
+        "source_file": "moss-pt-9803.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          153120,
+          232080
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-9801-00230.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-9800",
+      "prompt": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9801,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9801.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9fafaf7f62a31b8d11d8c560824a856e68507fa8c99964316455786d36b2bd7f",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "2d2722c6d7720a3ef347451ac931db85c6fb005c7761931b95e4d19161755ce5",
+      "cut": {
+        "source_file": "moss-pt-9801.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          8640,
+          72240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_in/moss-pt-9800-02225.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_in",
+      "prompt_id": "w1-9800",
+      "prompt": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9800,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9800.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur grows drowsy and slumps down: a slurred, slowing hooting moan that sinks lower and fades into a sigh, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 41.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "478fadb99a9f1f7b48f7c37f6da64b4355ddf928f0295d362d45a46685b01593",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8c3077ee35830e22b0164003d73c9488a88b3f67b13ecd8ed6991bd390e623bd",
+      "cut": {
+        "source_file": "moss-pt-9800.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          104400,
+          183360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-9821-00255.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-9820",
+      "prompt": "A large plated plant-eating dinosaur wakes up groggy: a confused snort and a soft low hoot, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9821,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9821.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur wakes up groggy: a confused snort and a soft low hoot, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "e3d90afa39d68ba51a28e77db6bc9bce7766b80dfa803928ca12cdc4168d1528",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a7f0f676eb52ce21d21cf51083ff58c5b74a4280b0d2c9e608de8b37143b6b5b",
+      "cut": {
+        "source_file": "moss-pt-9821.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          9840,
+          148800
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-9833-03980.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-9830",
+      "prompt": "A large plated dinosaur comes round dazed: a heavy snort, then a short questioning moan, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9833,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9833.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated dinosaur comes round dazed: a heavy snort, then a short questioning moan, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "dc0b0bd02fa7a72f5777585ff2c4d08e584809dd8407ac54e30625f505ca1b97",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4abadefb6afd02ad7d1399e2cab13fa3f81efcdfdb8a072c6fec789380a358e6",
+      "cut": {
+        "source_file": "moss-pt-9833.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          188640,
+          262560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-9830-04940.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-9830",
+      "prompt": "A large plated dinosaur comes round dazed: a heavy snort, then a short questioning moan, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9830,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9830.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated dinosaur comes round dazed: a heavy snort, then a short questioning moan, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0098cba1574ddb963c679accf42aec44a35b7cf985c50ab2ecb426a37984c399",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "065181b76e01a471342f782d500e09e7daf49666dbbe9cd4cef35ca3e0512812",
+      "cut": {
+        "source_file": "moss-pt-9830.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          234720,
+          297120
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/torpor_out/moss-pt-9823-02700.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "torpor_out",
+      "prompt_id": "w1-9820",
+      "prompt": "A large plated plant-eating dinosaur wakes up groggy: a confused snort and a soft low hoot, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind.",
+      "negative_prompt": "",
+      "seed": 9823,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-9823.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A large plated plant-eating dinosaur wakes up groggy: a confused snort and a soft low hoot, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "5f394ba4ee14fd7804e3443bf0c80e24791818093985a46ff1a11e07d7ab3e79",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.4,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.1,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "5f8f6dd80ce4aa647aeca412e4131db910e40de0a0abf66b813eb423b29cb474",
+      "cut": {
+        "source_file": "moss-pt-9823.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          127200,
+          175440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
     }
   }
 }

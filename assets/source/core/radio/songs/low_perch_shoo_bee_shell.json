@@ -1,0 +1,40 @@
+{
+  "track": "low_perch_shoo_bee_shell",
+  "layer": "song",
+  "candidate": 3,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, jazzy lo-fi, upright bass, brushed drums, soft scat female vocal, vintage jazz sample feel. A jazzy lo-fi tune with a soft scat vocal about a little crack in a shell.",
+  "lyrics": "[verse]\nShoo-bee, shoo-bee, shell\nShoo-bee, doo-bee, well\nLittle crack, little crack\nShoo-bee, all is well\n\n[chorus]\nDoo-bee-doo, doo-bee-day\nSomething hatched today\nDoo-bee-doo, doo-bee-day\nLet it find its way\n\n[instrumental]\n\n[verse]\nShoo-bee, shoo-bee, shell\nShoo-bee, doo-bee, well\nLittle feet, little feet\nShoo-bee, all is well\n\n[chorus]\nDoo-bee-doo, doo-bee-day\nSomething hatched today\nDoo-bee-doo, doo-bee-day\nLet it find its way\n\n[outro]\nShoo-bee, doo-bee, well",
+  "seconds": 110,
+  "bpm": 82,
+  "key": "Bb major",
+  "seed": 45003,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.9,
+  "gpu_peak_gb": 6.67,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "ca62d3996a0a808ed59a0743b31edfb177073fec27aed1728a4cab2b8eec2727",
+  "chosen": "song@3",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:105.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=104.000:d=1.500; the master is made again from this recipe"
+}

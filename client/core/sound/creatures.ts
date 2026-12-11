@@ -9,7 +9,7 @@
 import { corpseDownAt, type Corpse } from "../ragdoll-load.ts";
 import { CreatureAnim, advanceCreature, idleOf, mouthFullOf } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
-import { AnimState, CUE_DEAD, CUE_HELD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
+import { AnimState, CUE_DEAD, CUE_HELD, CUE_LAND, CUE_NONE, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, MATING_STEPS, SPEED_STEP, bodySeed } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { PITBULL_BODY } from "../../../shared/pitbull.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -18,7 +18,7 @@ import { MODE_FLYER, MODE_SWIM } from "../../../shared/sim/character.ts";
 import { ACT_SWING, ACT_RELOAD, ACT_HOLD, ACT_NONE } from "../../../shared/sim/weapon.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import type { RemoteSample } from "../session.ts";
-import { GROUND_NAMES, groundAt } from "./ground.ts";
+import { GROUND_NAMES, groundAt, type Floor } from "./ground.ts";
 import type { DetailSheet, DetailSound, Occasion } from "../../../shared/pack/details.ts";
 import { KEYS, cueKey } from "../../../shared/sound/cues.ts";
 import { Rng } from "../../../shared/rng.ts";
@@ -44,6 +44,11 @@ export const O_GROWL = 10;
 /** A flyer's wingbeat, and its take-off. */
 export const O_FLAP = 11;
 export const O_ROAR = 12;
+/** Its pain below half health, its call as it is tamed, as a mating begins and ends, and as it is picked up. */
+export const O_HURT_BADLY = 13;
+export const O_TAMED = 14;
+export const O_MATE = 15;
+export const O_CARRIED = 16;
 /** The occasions of a creature's sheet (shared/pack/details.ts) and the sound occasion each names. */
 const SHEET: readonly (readonly [Occasion, number])[] = [["struck", O_HURT], ["peck", O_ATTACK], ["land", O_LAND], ["death", O_DEATH], ["down", O_TORPOR_IN], ["up", O_TORPOR_OUT]];
 /** Seconds between a running body's calls, and a stalking hunter's growls, at random within these. */
@@ -54,13 +59,15 @@ const GROWL_NEAR = 15;
 /** The registry's temper of a hunter (shared/content/registry.ts: 0 flees, 1 defends, 2 hunts). */
 const TEMPER_HUNTS = 2;
 /** The cue of each occasion; what stands in for a species without it is the catalogue's to say. */
-const OCCASIONS: readonly string[] = ["startled", "hurt", "attack", "land", "death", "torpor_in", "torpor_out", "eat", "thump", "chase", "growl", "flap", "roar"];
+const OCCASIONS: readonly string[] = ["startled", "hurt", "attack", "land", "death", "torpor_in", "torpor_out", "eat", "thump", "chase", "growl", "flap", "roar", "hurt/badly", "tamed", "mate", "carried"];
 /**
  * How each occasion is heard: from its mouth, its feet or its body, and how much it weighs when voices are short. A
  * startle outweighs the pain of the blow that startled it, which comes in the same snapshot, so the alarm is heard.
  */
-const KIND: readonly number[] = [KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_STEP, KIND_VOCAL];
-const WEIGHT: readonly number[] = [0.95, 0.9, 0.5, 0.6, 1, 0.8, 0.5, 0.3, 0.6, 0.7, 0.55, 0.35, 1];
+const KIND: readonly number[] = [KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_STEP, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL];
+const WEIGHT: readonly number[] = [0.95, 0.9, 0.5, 0.6, 1, 0.8, 0.5, 0.3, 0.6, 0.7, 0.55, 0.35, 1, 0.92, 0.9, 0.6, 0.85];
+/** A hurt stage this high or higher (below half health, shared/anim/pose.ts hurtStage) is hurt badly. */
+const BADLY = 2;
 /** Flying at least this fast it strokes twice a beat, as its fly_fast does (shared/anim/creature.ts). */
 const FAST_STROKES = 12;
 /** Looking this many steps of the pose's pitch below level or further, it glides or dives on still wings. */
@@ -155,6 +162,9 @@ class Heard {
   seen = 0;
   cue = 0;
   layer = 0;
+  hurt = 0;
+  mating = 0;
+  held = false;
   act = ACT_NONE;
   actStart = 0;
   /** The turn of its idle it was last standing in, or -1 while it was not standing. */
@@ -186,6 +196,9 @@ export class CreatureSounds {
   hunters = 0;
   chasers = 0;
   apex = false;
+  /** The player's tribe (0 for none) and the body it rides (-1 for none): neither its tames nor its mount is a threat. */
+  team = 0;
+  riding = -1;
   /** By content index, or null for a kind with no sounds. */
   readonly books: (Book | null)[];
   readonly bodies = new Map<number, Heard>();
@@ -204,6 +217,10 @@ export class CreatureSounds {
   private readonly landed = new WeakSet<Corpse>();
   /** This frame's bodies that hold a heavy thing: a creature of them has its mouth full, and neither calls nor roars. */
   private readonly full = new Set<number>();
+  /** Bodies just tamed by the player, by id, and the frame each was told on: each calls once it is drawn. */
+  private readonly tames = new Map<number, number>();
+  /** The built floor under a foot, as a ground kind (ground.ts Floor); null for none. */
+  floor: Floor | null = null;
 
   constructor(reg: Registry, lib: SoundLibrary, res: Resolver, animOf: (kind: number) => CreatureAnim | null, sheets: readonly DetailSheet[] = []) {
     this.reg = reg;
@@ -221,6 +238,16 @@ export class CreatureSounds {
     const owner = d.family?.base ?? d.id;
     const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY);
     return book.reach > 0 ? book : null;
+  }
+
+  /** Whether body `id` of `kind` stands as tall as an apex, grown as it was last heard: the music marks a kill of one. */
+  big(kind: number, id: number): boolean {
+    return (this.reg.bodyHeight[kind] ?? 0) * (this.bodies.get(id)?.size ?? 1) >= APEX_HEIGHT;
+  }
+
+  /** The player tamed the body `id` (EVENT_TAMED): it calls as it is next drawn. */
+  tamed(id: number): void {
+    this.tames.set(id, this.frame);
   }
 
   /**
@@ -257,7 +284,8 @@ export class CreatureSounds {
       st.unpack(remote.anim[i]!, remote.cue[i]!);
       st.seed = bodySeed(id);
       // A body held in a survivor's arms moves at its carrier's speed, and its feet are off the ground.
-      const ground = st.grounded && st.mode !== MODE_SWIM && !st.out && !st.held ? groundAt(hf, x, y, z) : -1;
+      // The floor under it is looked for only where its steps may be heard: one ray each, a frame.
+      const ground = st.grounded && st.mode !== MODE_SWIM && !st.out && !st.held ? groundAt(hf, x, y, z, d < STEP_REACH && st.speed > 0 ? this.floor : null) : -1;
       if (ground >= 0 && d < STEP_REACH && book.step[ground]! >= 0) want(book.step[ground]!, d);
       let b = this.bodies.get(id);
       const first = !b;
@@ -294,8 +322,14 @@ export class CreatureSounds {
             if (st.grounded || st.mode === MODE_SWIM) play(O_THUMP, book.down, 0.8);
           } else if (st.cue === CUE_TORPOR) play(O_TORPOR_OUT);
         }
-        if (layer !== b.layer && st.layer === LAYER_FLINCH) play(O_HURT);
+        // A blow that takes it below half health is cried harder, in place of its pain.
+        const badly = st.hurt > b.hurt && st.hurt >= BADLY && book.sound[O_HURT_BADLY]! >= 0;
+        if (badly) play(O_HURT_BADLY);
+        else if (layer !== b.layer && st.layer === LAYER_FLINCH) play(O_HURT);
         else if (layer !== b.layer && st.layer === LAYER_EAT) play(O_EAT);
+        if (st.held && !b.held) play(O_CARRIED);
+        // A mating is voiced as it begins and as its last step comes.
+        if (st.mating !== b.mating && (b.mating === 0 ? st.mating > 0 : st.mating === MATING_STEPS)) play(O_MATE);
         const combat = this.reg.combat[kind];
         const attacking = soars ? act === ACT_SWING && st.mode !== MODE_FLYER : combat ? act === ACT_SWING || act === ACT_RELOAD || (act === ACT_HOLD && !!combat.charge) : act !== ACT_NONE;
         // With its mouth full it has no bite to voice: a wielder's blows are heard by their own cues (wield.ts).
@@ -303,11 +337,19 @@ export class CreatureSounds {
       }
       b.cue = cue;
       b.layer = layer;
+      b.hurt = st.hurt;
+      b.mating = st.mating;
+      b.held = st.held;
+      if (this.tames.has(id)) {
+        this.tames.delete(id);
+        if (!mouthFull) play(O_TAMED);
+      }
       b.act = act;
       b.actStart = st.actionStart;
       b.out = st.out;
       b.kind = kind;
-      if (this.reg.temper[kind] === TEMPER_HUNTS && st.speed > 0 && !st.out && d < THREAT_NEAR) {
+      const ours = id === this.riding || (this.team !== 0 && remote.team[i] === this.team);
+      if (this.reg.temper[kind] === TEMPER_HUNTS && st.speed > 0 && !st.out && d < THREAT_NEAR && !ours) {
         this.hunters++;
         // Running and nearer than last frame: it runs at the ear.
         if (st.speed * SPEED_STEP >= (book.anim?.runAt ?? 6) * 0.8 && d < CHASE_NEAR && d < b.lastD) this.chasers++;
@@ -336,6 +378,8 @@ export class CreatureSounds {
       this.bodies.delete(id);
     }
     for (const id of this.mourned) if (!remote.died.has(id)) this.mourned.delete(id);
+    // A tame not drawn within 60 frames of its taming is not called for.
+    for (const [id, at] of this.tames) if (frame - at > 60) this.tames.delete(id);
     if (corpses) for (const c of corpses) {
       if (!c.watched || c.lying || this.landed.has(c)) continue;
       const book = this.books[c.kind];

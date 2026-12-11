@@ -1,0 +1,829 @@
+{
+  "takes": {
+    "takes/engine/idle/moss-pt-72020-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/idle",
+      "prompt_id": "v72020",
+      "prompt": "A steady deep heavy whump of two slow big rotors with no change, from a heavy tandem-rotor lifter idling on the ground. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72020,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72020.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady deep heavy whump of two slow big rotors with no change, from a heavy tandem-rotor lifter idling on the ground. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f7cc59f91dacd59c41189f882678bfcd1288301cc642fb4515cb9afced343fa5",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "8c3dcb80ec7f37b88b67261ea1e34437afcb0bcf76b9bb98a142705313be7903",
+      "cut": {
+        "source_file": "moss-pt-72020.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/idle/moss-pt-72021-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/idle",
+      "prompt_id": "v72020",
+      "prompt": "A steady deep heavy whump of two slow big rotors with no change, from a heavy tandem-rotor lifter idling on the ground. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72021,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72021.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady deep heavy whump of two slow big rotors with no change, from a heavy tandem-rotor lifter idling on the ground. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "50475d8862bce26de4ad4dee689454f0337b892fe609056a4ba6d763f2f98be0",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "2ca98e1560c0deb73c17c4c0fdf156dc3ad67dbc9a58f777d71629c8358c78b3",
+      "cut": {
+        "source_file": "moss-pt-72021.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/low/moss-pt-72121-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/low",
+      "prompt_id": "v72120",
+      "prompt": "A steady deep doubled thudding rotor chop with no change, from a heavy tandem-rotor lifter hovering low. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72121,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72121.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady deep doubled thudding rotor chop with no change, from a heavy tandem-rotor lifter hovering low. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "a0e3312d8abe897959d5779c3af1ca7665f6ffd104abac4d8fdb67303c09e859",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "44d90abdef655fc31725ca1a47bf37a85878ccfb3a2cb228357c8cb434f5fde3",
+      "cut": {
+        "source_file": "moss-pt-72121.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/low/moss-pt-72120-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/low",
+      "prompt_id": "v72120",
+      "prompt": "A steady deep doubled thudding rotor chop with no change, from a heavy tandem-rotor lifter hovering low. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72120,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72120.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady deep doubled thudding rotor chop with no change, from a heavy tandem-rotor lifter hovering low. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9f4fe8b0dd53a5b1650e86eead773f2e376c4e6d03e1ba7f8ff3e0529cb21ef0",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "74cc010b05830812cff419d75e29281ff5c32df1398f10bf76ac1ed90ee6556d",
+      "cut": {
+        "source_file": "moss-pt-72120.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/mid/moss-pt-72220-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/mid",
+      "prompt_id": "v72220",
+      "prompt": "A steady hard heavy doubled rotor beat with no change, from a heavy tandem-rotor lifter climbing loaded. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72220,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72220.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady hard heavy doubled rotor beat with no change, from a heavy tandem-rotor lifter climbing loaded. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f13346a46bbe17c5d89e0b6faa9885f924c631687b0cadcbefb79719c27f6214",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "656fd863becb1b9c835f94459caf8e1a457b2b93f1d51435cf46ec878be1eab4",
+      "cut": {
+        "source_file": "moss-pt-72220.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/mid/moss-pt-72203-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/mid",
+      "prompt_id": "v72200",
+      "prompt": "A heavy tandem-rotor lifter climbs with a load, a hard heavy doubled rotor beat and a straining turbine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72203,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72203.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy tandem-rotor lifter climbs with a load, a hard heavy doubled rotor beat and a straining turbine, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "93aa2c875581ac00475180d05a11c112f74acb8a081f6a734a83f9d67abfda02",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4da8faf840c0d84f2e10a228e0d485887fc9538e8b3ba8df7958a07ffd4acaf9",
+      "cut": {
+        "source_file": "moss-pt-72203.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/high/moss-pt-72322-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/high",
+      "prompt_id": "v72320",
+      "prompt": "A steady thunderous rotor beat and turbine roar with no change, from a heavy tandem-rotor lifter at full power. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72322,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72322.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady thunderous rotor beat and turbine roar with no change, from a heavy tandem-rotor lifter at full power. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "8a43aa8eee43a32e0c1a614a2bf1a343be158e60436c1fefa0a38dd2bb69e1c3",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c8c47a7a7cdabdd3d7d3bfe9b581b42c6f700b97896437e49fc866d0d5ef19e2",
+      "cut": {
+        "source_file": "moss-pt-72322.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/high/moss-pt-72320-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/high",
+      "prompt_id": "v72320",
+      "prompt": "A steady thunderous rotor beat and turbine roar with no change, from a heavy tandem-rotor lifter at full power. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72320,
+      "seconds": 28,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72320.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steady thunderous rotor beat and turbine roar with no change, from a heavy tandem-rotor lifter at full power. Close-miked, dry, no music, no voices, quiet background. duration: 28.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9597d71ff3a23c0d2556e8f5f8fdbfaa5785b04512dfa73e18e07f078357c7ab",
+      "worker": {
+        "takes": 32,
+        "process": {
+          "max_rss_gb": 7.27
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 1023.7,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 18.3,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "f1acdc5db9e4a1f19be574556ce8b00fc06f92d14e44e76c9969aaf1ba244936",
+      "cut": {
+        "source_file": "moss-pt-72320.wav",
+        "source_frames": 1344000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/engine/start/moss-pt-72422-00200.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/start",
+      "prompt_id": "v72420",
+      "prompt": "Two big rotors start turning slowly and speed up, a turbine whine rising under them, one start up. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72422,
+      "seconds": 12,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72422.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Two big rotors start turning slowly and speed up, a turbine whine rising under them, one start up. Close-miked, dry, no music, no voices, quiet background. duration: 12.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b52a5f30a7bfd00d75856fd2117f90ce0dd5081ec76c83e82a0aa4d9a234c2b4",
+      "worker": {
+        "takes": 18,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 583.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a1fd900e28b4963d260275a4c8f9f34265edb2711fecab8ca6a7023ce18b8b99",
+      "cut": {
+        "source_file": "moss-pt-72422.wav",
+        "source_frames": 576000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          7200,
+          429601
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/engine/stop/moss-pt-72502-00200.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "engine/stop",
+      "prompt_id": "v72500",
+      "prompt": "A heavy tandem-rotor aircraft shuts down: the turbine whine falls away and two huge rotors slow, their whumps getting slower until they stop, one shutdown. Recorded from just outside, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72502,
+      "seconds": 12,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72502.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy tandem-rotor aircraft shuts down: the turbine whine falls away and two huge rotors slow, their whumps getting slower until they stop, one shutdown. Recorded from just outside, dry, no music, no voices, quiet background. duration: 12.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "92f75674c627361d2da1fc0537d4f24dcc947c775cf3a4b1b6c9bfa07fec37f0",
+      "worker": {
+        "takes": 18,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 583.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0af8d960faac7cba36a3efc442b8e1ce3ce6a1b5213bde289a1810ec0db807e8",
+      "cut": {
+        "source_file": "moss-pt-72502.wav",
+        "source_frames": 576000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          7200,
+          429601
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/flyby/moss-pt-72602-00200.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "flyby",
+      "prompt_id": "v72600",
+      "prompt": "A heavy tandem-rotor aircraft flies low overhead and away: a deep doubled rotor beat grows loud, passes over with a Doppler sweep and fades, one pass. Recorded outdoors from the ground, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 72602,
+      "seconds": 12,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-72602.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A heavy tandem-rotor aircraft flies low overhead and away: a deep doubled rotor beat grows loud, passes over with a Doppler sweep and fades, one pass. Recorded outdoors from the ground, dry, no music, no voices, quiet background. duration: 12.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "3635cc724491c20ea3ae22e185ea76c287e13982ade70b89d304f28fa5bb15dc",
+      "worker": {
+        "takes": 18,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.7,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 583.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 11.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "96d134fb43bb2f7134389700e3c5f2e3d25c5fa57a5a6df664aa6ff7a4236a85",
+      "cut": {
+        "source_file": "moss-pt-72602.wav",
+        "source_frames": 576000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          7200,
+          429601
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

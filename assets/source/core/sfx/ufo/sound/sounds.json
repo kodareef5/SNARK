@@ -1,0 +1,50 @@
+{
+  "sounds": {
+    "event/notice": {
+      "range": 1, "level": -12, "vary": 0.0,
+      "takes": [
+        {"file": "takes/event/notice/moss-pt-63901-00200.wav", "from": "moss", "start": 0.05, "end": 6.75}
+      ]
+    },
+    "event/gone": {
+      "range": 1, "level": -16, "vary": 0.0,
+      "takes": [
+        {"file": "takes/event/gone/moss-pt-64002-00200.wav", "from": "moss", "start": 0.05, "end": 6.75}
+      ]
+    },
+    "craft/hum": {
+      "range": 100, "level": -14, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/craft/hum/moss-pt-64101-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "craft/beam": {
+      "range": 300, "level": -14, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/craft/beam/moss-pt-64220-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "craft/shield": {
+      "range": 600, "level": -8, "vary": 0.3,
+      "takes": [
+        {"file": "takes/craft/shield/moss-pt-64302-05595.wav", "from": "moss", "start": 0.05, "end": 2.315},
+        {"file": "takes/craft/shield/moss-pt-64303-02955.wav", "from": "moss", "start": 0.05, "end": 1.845},
+        {"file": "takes/craft/shield/moss-pt-64321-05605.wav", "from": "moss", "start": 0.05, "end": 2.095},
+        {"file": "takes/craft/shield/moss-pt-64304-00000.wav", "from": "moss", "start": 0.0, "end": 2.485},
+        {"file": "takes/craft/shield/moss-pt-64323-06955.wav", "from": "moss", "start": 0.05, "end": 1.535}
+      ]
+    },
+    "craft/fall": {
+      "range": 100, "level": -10, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/craft/fall/moss-pt-64402-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "craft/impact": {
+      "range": 1, "level": -6, "vary": 0.0,
+      "takes": [
+        {"file": "takes/craft/impact/moss-pt-64500-00200.wav", "from": "moss", "start": 0.05, "end": 8.75}
+      ]
+    }
+  }
+}

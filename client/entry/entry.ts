@@ -13,6 +13,7 @@ import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSce
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
 import { featuredFirst } from "../core/lobby.ts";
+import { TitleMusic } from "./title-music.ts";
 
 type Screen =
   "title" | "servers" | "roster" | "create" | "spawn" | "link" | "approve" | "backup" | "recover" | "direct" | "password" | "signin";
@@ -60,6 +61,7 @@ const drop = (k: string) => {
   } catch {}
 };
 const store = { getItem: read, setItem: write, removeItem: drop };
+const music = new TitleMusic(read, write);
 const identity = loadIdentity(
   store,
   (b) => {
@@ -238,7 +240,9 @@ function warmTitleAfterPaint(): void {
     if (screen !== "title" || document.hidden) return;
     const here = direct ? home : null, recent = lastPlayed()?.world ?? null;
     const address = titlePreloadWorld(worlds, here, recent, location.origin);
-    titleWorld(titleSceneWorld(worlds, here, recent, location.origin), direct || worldsHeard);
+    const scene = titleSceneWorld(worlds, here, recent, location.origin);
+    titleWorld(scene, direct || worldsHeard);
+    music.from(scene);
     if (titlePrep?.address === address) return;
     titlePrep?.job.abort();
     titlePrep = address ? { address, job: launchWarm(address, false) } : null;
@@ -539,13 +543,14 @@ function render() {
     : "";
   const last = lastPlayed();
   let html = "";
+  music.screen(screen);
   if (screen === "title") {
     html = `<section class="home entry-title" aria-labelledby="entry-title">
       <div class="title-identity"><h1 id="entry-title" tabindex="-1"><img class="title-emblem" src="title/snark-emblem.webp" alt="SNARK · Miami Devolved" width="480" height="480"></h1></div>
       <div class="home-actions">
         ${last ? `<p class="return-world">${esc([...new Set([last.server, last.map].filter(Boolean))].join(" · "))}</p>` : ""}
         <p class="message" role="alert">${esc(notice)}</p>
-        <div class="title-options">${button("servers", "Browse worlds", "quiet")}${button("all", "My survivors", "quiet")}</div>
+        <div class="title-options">${button("servers", "Browse worlds", "quiet")}${button("all", "My survivors", "quiet")}${button("sound", music.on ? "Sound on" : "Sound off", "quiet", `aria-pressed="${music.on}"`)}</div>
         ${button("begin", last ? "Continue as " + last.name : "Play", "primary")}
       </div></section>`;
   } else if (screen === "servers") {
@@ -700,6 +705,11 @@ async function poll(world: string, token: string) {
 }
 async function action(a: string, b: HTMLElement) {
   const gesture = actionVersion;
+  if (a === "sound") {
+    music.toggle();
+    render();
+    return;
+  }
   if (a === "back") {
     if (screen === "create" && customise) {
       customise = false;

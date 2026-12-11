@@ -1,0 +1,212 @@
+{
+  "asset": "core/sfx/turret_tek",
+  "about": "The Tek turret: a crystal lens on a powered mount that gathers a glow and fires an energy bolt.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. bolt plays the plasma rifle's crack at 0.8 of its rate until it has takes; a Tek turret is never in the battery loop. Crack and ring must merge into one event: a voice slot. Round o1 (2026-12-09): client/core/sound/mounts.ts fires power/on and power/off as the turret's power changes after it is first seen, servo as its head takes a new target or goes back to rest, and charge as a loop at the lens's glow, which rises before each bolt, so its takes are asked steady.",
+  "slots": {
+    "bolt": {
+      "kind": "voice",
+      "range": 200,
+      "level": -10,
+      "vary": 0.3,
+      "want": "a Tek turret's energy bolt leaving: a crystalline crack and a bright electric snap",
+      "prompts": [
+        {
+          "id": "w1-63500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a crystal energy cannon fires one bolt of plasma, a sharp crystalline crack with a bright electric snap and a short descending zing. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a crystal energy cannon fires one plasma bolt, a sharp crystalline crack, a bright electric snap and a short descending zing, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a heavy energy weapon discharges one bolt, a deep electric thump with a ringing glassy whine. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy energy weapon discharges one bolt, a deep electric thump with a ringing glassy whine, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63540",
+          "models": [
+            "moss"
+          ],
+          "seed": 63540,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate blasts with pauses between them: a capacitor bank releases through a crystal lens with a sizzling zap and a fast rising whine cut short by a snap. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    },
+    "power/on": {
+      "kind": "voice",
+      "range": 80,
+      "level": -14,
+      "vary": 0.2,
+      "want": "a crystal energy turret powering up: a relay click, a motor spinning up, a rising glassy whine settling",
+      "prompts": [
+        {
+          "id": "o1-90240",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a crystal energy turret on a powered mount switches on, a relay clicks, a small motor spins up and a bright electric hum swells into a rising glassy whine that settles into a soft shimmering tone, then stops. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a crystal energy turret powers up: a relay click, a small motor spinning up, a rising glassy electric whine that settles, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90260",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate power-ups with pauses between them: an energy device switches on with a soft electric thump, then a rising crystalline whine levels off into a quiet steady buzz. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, an energy device switches on with a soft electric thump, a rising crystalline whine levelling off into a quiet steady buzz, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "power/off": {
+      "kind": "voice",
+      "range": 80,
+      "level": -14,
+      "vary": 0.2,
+      "want": "a crystal energy turret losing its power: a glassy whine falling away and a relay dropping",
+      "prompts": [
+        {
+          "id": "o1-90280",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90280,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a crystal energy turret loses its power, a bright electric hum and glassy whine fall away in pitch to nothing and a relay drops with a soft click. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a crystal energy turret powers down: a bright electric hum and glassy whine falling away in pitch and a relay dropping with a soft click, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate shutdowns with pauses between them: an energy device switches off, a glassy whine drops quickly in pitch with a fading electric crackle and a small click. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, an energy device switches off, a glassy whine dropping quickly in pitch with a fading electric crackle and a small click, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "servo": {
+      "kind": "voice",
+      "range": 40,
+      "level": -20,
+      "vary": 0.4,
+      "want": "a crystal energy turret's head snapping round to a new target: a short smooth motor whir and a soft stop",
+      "prompts": [
+        {
+          "id": "o1-90320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate times with a second of silence between them: a sleek energy turret's head turns quickly on its mount, a short smooth high electric motor whir and a soft stop. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sleek energy turret's head turns quickly, a short smooth high electric motor whir and a soft stop, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90340",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate short servo moves with pauses between them: a fast precise electric whine that rises and stops with a light magnetic click. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a fast precise servo move, a clean electric whine that rises and stops with a light magnetic click, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "charge": {
+      "kind": "impact",
+      "range": 60,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a Tek turret's crystal lens charging before a bolt: a crystalline electric whine and hum, steady enough to loop",
+      "prompts": [
+        {
+          "id": "o1-90360",
+          "models": [
+            "moss"
+          ],
+          "seed": 90360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A crystal lens on an energy turret charging steadily: a bright crystalline electric whine over a low steady hum with a faint shimmer, an even continuous tone, a steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "o1-90380",
+          "models": [
+            "moss"
+          ],
+          "seed": 90380,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "An energy capacitor holding its charge: a glassy high electric whine and a soft buzzing hum, constant and unbroken, a steady sound with no change. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    }
+  }
+}

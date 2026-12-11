@@ -1,0 +1,40 @@
+{
+  "track": "clutch_beanbag_tenant",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, chill bedroom pop, mellow guitar, soft trap hi-hats, warm bass, relaxed male vocal with a soft Californian accent, lazy and sweet. A lazy bedroom pop song about a friend who moved in for a weekend and never left.",
+  "lyrics": "[verse]\nYou moved in on a Tuesday with a bag and a plant\nSaid you'd be gone by the weekend, but now you can't\nYou sleep on the beanbag, you eat all my food\nI'd be mad about it, but it's you\n\n[chorus]\nYou're living in my head rent free\nAnd in my house, also rent free\nWah-wah-wah, it's not cheap for me\nBut you're living in my head rent free\n\n[verse]\nYou keep a little dodo in the bathroom sink\nIt's been there a week, it's in charge, I think\nYou never pay a dollar but you always say please\nAnd honestly, no cap, that's enough for me\n\n[bridge]\nWah-wah-wah-wah\nWah-wah (rent free)\n\n[chorus]\nYou're living in my head rent free\nAnd in my house, also rent free\nWah-wah-wah, it's not cheap for me\nBut you're living in my head rent free",
+  "seconds": 110,
+  "bpm": 86,
+  "key": "A major",
+  "seed": 37005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.0,
+  "gpu_peak_gb": 6.7,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "622f140ba43ffdaffe6f05d1d937f23698258428e7e13bdca2e801c8584d2dde",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:110.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=108.500:d=1.500; the master is made again from this recipe"
+}

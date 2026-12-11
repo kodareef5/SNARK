@@ -118,7 +118,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, GATHER_BROKE,
+  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -133,6 +133,7 @@ import {
   EVENT_COLLAPSE,
   EVENT_GROAN,
   EVENT_IMPACT,
+  EVENT_OUT,
   EVENT_SPORT_CONTACT,
   EVENT_BALL,
   OWN_KEPT,
@@ -177,11 +178,11 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
-import { unpackBoatHullCondition, unpackBoatFlooding, interpolateRotorPhase, unpackVehicleQuaternion, unpackRotorRpm, unpackRotorPhase, unpackVehicleFuel, unpackEngineCondition, unpackRotorCondition, vehicleEngineRunning } from "../../shared/sim/vehicle-presentation.ts";
+import { unpackBoatHullCondition, unpackBoatFlooding, unpackVehicleRadio, interpolateRotorPhase, unpackVehicleQuaternion, unpackRotorRpm, unpackRotorPhase, unpackVehicleFuel, unpackEngineCondition, unpackRotorCondition, vehicleEngineRunning } from "../../shared/sim/vehicle-presentation.ts";
 import { blendDoors } from "../../shared/sim/vehicle-panels.ts";
 import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import { jetSpoolOfRpm, unpackJetNozzle } from "../../shared/sim/jet-gauge.ts";
@@ -191,7 +192,7 @@ import { CarCrashes } from "./car-crashes.ts";
 import { readCrash, type RoadImpact } from "../../shared/net/car-crash.ts";
 import { unpackVehiclePitch, unpackVehicleRoll, unpackVehicleSteering, unpackVehicleWheel, unpackVehicleGroundPitch, unpackVehicleGroundRoll, unpackVehicleRideOffset, vehicleRideGrounded, unpackVehicleGear, unpackVehicleRpm, vehicleShifting, unpackVehicleLightMode, unpackVehicleMissingPanels } from "../../shared/sim/vehicle-words.ts";
 import { actionsOf, stepCreature, usesBite } from "../../shared/sim/creature-actions.ts";
-import { ACT_NONE, FISTS, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
+import { ACT_NONE, FISTS, W_GUN, actionOut, biteCost, poseHold, stepAction, suitButtons } from "../../shared/sim/weapon.ts";
 import { aimSeed, aimShot, scopeFitted, shotAim, stepAim, zeroUnits } from "../../shared/sim/aim.ts";
 import { F_PROP, GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../shared/sim/entities.ts";
 import { FootContacts, FootVehicles } from "../../shared/sim/foot-contact.ts";
@@ -516,6 +517,8 @@ export class RemoteSample {
   hairRate = 0;
   /** 1 while the laser in its hand is on (the gear's "on" bit). */
   readonly on = new Uint8Array(MAX_VIEW);
+  /** The station a vehicle's radio or the radio in a body's hand is tuned to, 0 for off or none (shared/sound/radio.ts). */
+  readonly radio = new Uint8Array(MAX_VIEW);
   /** Each 0 for none: the owning team, the entity it sits on plus one, the ticks its growing takes, and the tick it will be grown. */
   readonly team = new Uint32Array(MAX_VIEW);
   readonly seat = new Uint32Array(MAX_VIEW);
@@ -637,6 +640,11 @@ export interface CombatEvent {
   mine?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
+  /**
+   * For a shot of one ray that ended, what the tracers found its line met (Shots.absorb), as a word of the sound
+   * catalogue's materials (shared/sound/cues.ts VARIANTS); absent where they found nothing or have not looked.
+   */
+  material?: string;
   barrel?: number;
   /** A structure whose barrel launched this numbered round. */
   mount?: number;
@@ -855,6 +863,8 @@ export class ClientSession {
   get structuresCap(): number { return this.buildPreview.cap; }
   /** Hotbar slot in hand, 0 to 9, or -1. */
   held = -1;
+  /** The station the radio in the own survivor's hand is tuned to, 0 for none (OWN_HELD). Others' are RemoteSample.radio. */
+  ownRadio = 0;
   /** The last CMD_SELECT not yet answered, and until when its answer's slot may still be on its way. */
   private handSeq = 0;
   private handGrace = -1;
@@ -910,6 +920,9 @@ export class ClientSession {
   shotOrigin: ((out: Float64Array, tick: number, yaw: number, pitch: number) => boolean) | null = null;
   private readonly shotEye = new Float64Array(3);
   private firedTick = 0;
+  /** Presses of its gun's trigger with no rounds and none to load, as predicted: the sound clicks for each new one. */
+  dry = 0;
+  private dryTick = 0;
   /** The last tick its own body was felt bumping a wall, and the last it touched one at all. */
   private bumpTick = 0;
   breachLaunchMount = -1;
@@ -922,6 +935,8 @@ export class ClientSession {
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
+  /** Bodies near that went out cold or came round, oldest first (EVENT_OUT). Sound takes them (sound/people.ts). */
+  readonly outs: { id: number; out: boolean }[] = [];
   readonly strikes = new StrikeRing();
   /**
    * Collapses told since they were last taken (EVENT_COLLAPSE), for the dust drawn over them from afar: the middle of what
@@ -1632,6 +1647,7 @@ export class ClientSession {
       if (gear) out.gear.set(gear, n * GEAR_COUNT);
       else out.gear.fill(0, n * GEAR_COUNT, (n + 1) * GEAR_COUNT);
       out.on[n] = b.on[j]!;
+      out.radio[n] = b.radio[j]!;
       for (let q = 0; q < 6; q++) out.colors[n * 6 + q] = b.colors[j * 6 + q]!;
       out.team[n] = b.team[j]!;
 
@@ -1731,6 +1747,7 @@ export class ClientSession {
     out.vehicleBoat[n] = movement === "boat" ? 1 : 0;
     out.vehicleHullCondition[n] = unpackBoatHullCondition(b.vehicleWater[j]!);
     out.vehicleFlooding[n] = unpackBoatFlooding(b.vehicleWater[j]!);
+    out.radio[n] = unpackVehicleRadio(b.vehicleWater[j]!);
     const rotor = b.vehicleRotor[j]!, systems = b.vehicleSystems[j]!;
     out.vehicleRotorRpm[n] = movement === "rotor" ? unpackRotorRpm(rotor) : 0; out.vehicleRotorPhase[n] = movement === "rotor" ? unpackRotorPhase(rotor) : 0;
     out.skateClock[n] = 0;
@@ -1937,7 +1954,11 @@ export class ClientSession {
     const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
-    // A replay after a correction steps old ticks again, so a shot is noted only on a tick's first step.
+    // A gun's trigger pressed with no rounds, which did nothing, not even a reload: nothing to load with.
+    if (w.kind === W_GUN && (acts & ~before & BTN_PRIMARY) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.dryTick) {
+      this.dryTick = t;
+      this.dry++;
+    }
     if (actionOut.fire && !w.sport && t > this.firedTick) {
       this.firedTick = t;
       const inv = this.inventory;
@@ -2672,9 +2693,10 @@ export class ClientSession {
     ownKinds.add({
       kind: OWN_HELD,
       read(s, r) {
-        const held = r.u8();
+        const held = r.u8(), radio = r.u8();
         if (r.overflow) return;
         s.held = held === 255 ? -1 : held;
+        s.ownRadio = radio;
         if (s.handSeq === 0) s.handGrace = -1;
       },
     });
@@ -2939,6 +2961,13 @@ export class ClientSession {
       return;
     } else if (kind === EVENT_HAND_PICK) {
       ev.id = r.u16() * 65536 + r.u8();
+    } else if (kind === EVENT_HORN) {
+      // A vehicle near sounded its horn: `id` is its handle (client/core/sound/vehicles.ts).
+      ev.id = r.u32();
+    } else if (kind === EVENT_WHISTLE) {
+      // A survivor near whistled to its creatures: `id` its handle, `reason` the order (client/core/sound/actions.ts).
+      ev.id = r.u32();
+      ev.reason = r.u8();
     } else if (kind === EVENT_CLASH) {
       ev.x = r.f32();
       ev.y = r.f32();
@@ -2979,6 +3008,12 @@ export class ClientSession {
       if (r.overflow) return;
       if (this.groans.length >= 8) this.groans.shift();
       this.groans.push(gave);
+      return;
+    } else if (kind === EVENT_OUT) {
+      const handle = r.u32(), out = r.bool();
+      if (r.overflow) return;
+      if (this.outs.length >= 8) this.outs.shift();
+      this.outs.push({ id: handleIndex(handle), out });
       return;
     } else if (kind === EVENT_IMPACT) {
       // Not a combat event: where a blow landed on a body, for its draw to snap back from it (render/impact-springs.ts).

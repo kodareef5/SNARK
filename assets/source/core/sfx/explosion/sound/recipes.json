@@ -2024,6 +2024,449 @@
         "stored_as": "mono PCM_16",
         "margin_seconds": 0.05
       }
+    },
+    "takes/rocket/fly/moss-pt-63600-01500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "rocket/fly",
+      "prompt_id": "w1-63600",
+      "prompt": "A small rocket motor burning steadily in flight: a harsh continuous roaring hiss with a coarse crackle of solid fuel, steady thrust, no change, no pauses. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63600,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-63600.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A small rocket motor burning steadily in flight: a harsh continuous roaring hiss with a coarse crackle of solid fuel, steady thrust, no change, no pauses. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 40.0,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1d3dc993a0207e70750e077acaebbf542fc036206a92b739fb3d2b187a131341",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 865.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "99f9dd416e629f29df386bc78468c9b61dffae951a46f4be18e21b6b77e86ecc",
+      "cut": {
+        "source_file": "moss-pt-63600.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          72000,
+          648000
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "loop_crossfade_frames": 36000
+      }
+    },
+    "takes/energy/moss-pt-63722-06295.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "energy",
+      "prompt_id": "w1-63720",
+      "prompt": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63722,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-63722.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "115dae44135ad16cf0d3221bc521444584a5c27092cf3350747764ce5a4ecb6e",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 865.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "3f7c11d58d1e46eb8ae67d2f93aa56af63c2b9268280f6124fc85d76cc3b3310",
+      "cut": {
+        "source_file": "moss-pt-63722.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          299760,
+          396720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/energy/stable-pt-63730-00035.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "energy",
+      "prompt_id": "w1-63720",
+      "prompt": "TrackType: SFX, a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine, close, dry, no music, no voices",
+      "negative_prompt": "",
+      "seed": 63730,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-63730.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine, close, dry, no music, no voices",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.22,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "06034376e9ff5bc9a0c4392dc63575655775d6c48baaf9a339fe6d00d7538b67",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.3,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 5.2,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "7cb99265b072ce7b25e562b5fd1f9689bd4b20358cf032f994bd5c2f22dbf41f",
+      "cut": {
+        "source_file": "stable-pt-63730.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          57860
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/energy/moss-pt-63700-06130.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "energy",
+      "prompt_id": "w1-63700",
+      "prompt": "Four separate blasts with a second of silence between them: a bolt of plasma bursts against the ground, a deep electric whump, a crackling sizzle of discharge and a short crystalline ring. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63700,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-63700.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate blasts with a second of silence between them: a bolt of plasma bursts against the ground, a deep electric whump, a crackling sizzle of discharge and a short crystalline ring. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0c2c8d9acf07bdaba7f22c83e9b434f404a87550849c5eb3a3e88872f890d9c4",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 865.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "caad744747311f57bc14b9f54db65ef5980408e03f575d7d49e8af5e8d51cead",
+      "cut": {
+        "source_file": "moss-pt-63700.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          291840,
+          368880
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/energy/moss-pt-63720-03455.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "energy",
+      "prompt_id": "w1-63720",
+      "prompt": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63720,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-63720.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "57ca88fdb84273cb3d5082d69489bf98525ac4254a8fb682a0c51dbd90773c05",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 865.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d8cac224945f31f363fc9a8718a04cc211ce9bfbc93b644767f4d262f70dc0e7",
+      "cut": {
+        "source_file": "moss-pt-63720.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          163440,
+          225360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/energy/moss-pt-63723-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "energy",
+      "prompt_id": "w1-63720",
+      "prompt": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 63723,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-63723.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Three separate times with long pauses between them: a ball of energy explodes with a heavy booming zap, a burst of crackling static and a fading high whine. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1564f59b8dbe02200fb98159dd55429764443d332f9d5f9c89cbbb56d6c5075a",
+      "worker": {
+        "takes": 27,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.4,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 865.2,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 15.8,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4cbc3c31599fb13b284c4bf1077cf9179a9753ed072e6eeaf02baaaceea41206",
+      "cut": {
+        "source_file": "moss-pt-63723.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          142560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
     }
   }
 }

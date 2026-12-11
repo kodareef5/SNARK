@@ -88,6 +88,15 @@
         {"file": "takes/error/moss-pt-1860-02975.wav", "from": "moss", "start": 0.05, "end": 0.365}
       ]
     },
+    "notice": {
+      "range": 1, "level": -24, "vary": 0.0,
+      "takes": [
+        {"file": "takes/notice/moss-pt-66802-05955.wav", "from": "moss", "start": 0.05, "end": 0.51},
+        {"file": "takes/notice/moss-pt-66804-01950.wav", "from": "moss", "start": 0.05, "end": 0.345},
+        {"file": "takes/notice/moss-pt-66803-06090.wav", "from": "moss", "start": 0.05, "end": 0.94},
+        {"file": "takes/notice/moss-pt-66822-05435.wav", "from": "moss", "start": 0.05, "end": 0.38}
+      ]
+    },
     "chat": {
       "range": 1, "level": -28, "vary": 0.0,
       "takes": [
@@ -161,6 +170,26 @@
       "range": 1, "level": -16, "vary": 0.0,
       "takes": [
         {"file": "takes/whistle/all/moss-pt-1990-00180.wav", "from": "moss", "start": 0.05, "end": 2.45}
+      ]
+    },
+    "template/copy": {
+      "range": 1, "level": -20, "vary": 0.1,
+      "takes": [
+        {"file": "takes/template/copy/moss-pt-91023-05375.wav", "from": "moss", "start": 0.05, "end": 0.39},
+        {"file": "takes/template/copy/moss-pt-91020-04375.wav", "from": "moss", "start": 0.05, "end": 0.78},
+        {"file": "takes/template/copy/moss-pt-91043-00670.wav", "from": "moss", "start": 0.05, "end": 0.345},
+        {"file": "takes/template/copy/moss-pt-91041-07335.wav", "from": "moss", "start": 0.05, "end": 0.385},
+        {"file": "takes/template/copy/moss-pt-91021-00510.wav", "from": "moss", "start": 0.05, "end": 0.45}
+      ]
+    },
+    "template/plan": {
+      "range": 1, "level": -18, "vary": 0.1,
+      "takes": [
+        {"file": "takes/template/plan/moss-pt-91060-04260.wav", "from": "moss", "start": 0.05, "end": 2.6},
+        {"file": "takes/template/plan/moss-pt-91062-00390.wav", "from": "moss", "start": 0.05, "end": 1.565},
+        {"file": "takes/template/plan/moss-pt-91082-02500.wav", "from": "moss", "start": 0.05, "end": 0.7},
+        {"file": "takes/template/plan/moss-pt-91083-07170.wav", "from": "moss", "start": 0.05, "end": 0.915},
+        {"file": "takes/template/plan/moss-pt-91081-03790.wav", "from": "moss", "start": 0.05, "end": 1.31}
       ]
     }
   }

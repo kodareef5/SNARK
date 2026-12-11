@@ -1,0 +1,40 @@
+{
+  "track": "low_perch_wah_wah_homework",
+  "layer": "song",
+  "candidate": 6,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, muted jazz trumpet, soft mumbled wah-wah male vocal like a muted trombone, sleepy study beat. A sleepy lo-fi study beat whose vocal is a mumbled wah-wah like a muted trombone, with one clear line about homework.",
+  "lyrics": "[instrumental]\n\n[verse]\nWah-wah, wah-wah-wah\nWah-wah-wah, wah-wah\nWah-wah, wah-wah-wah\nMm, page forty-two\n\n[chorus]\nBa-da-dee, ba-da-doo\nNothing much to do\nBa-da-dee, ba-da-doo\nThe dodo ate it too\n\n[instrumental]\n\n[verse]\nWah-wah, wah-wah-wah\nWah-wah-wah, wah-wah\nWah-wah, wah-wah-wah\nMm, chapter two\n\n[chorus]\nBa-da-dee, ba-da-doo\nNothing much to do\nBa-da-dee, ba-da-doo\nThe dodo ate it too\n\n[outro]\nBa-da-dee",
+  "seconds": 120,
+  "bpm": 78,
+  "key": "F major",
+  "seed": 41006,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.9,
+  "gpu_peak_gb": 6.66,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "ab322d4079e9dd8c24e983661e894d1f42f06a49393af7c5719b46c0c2310365",
+  "chosen": "song@6",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:118.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=117.000:d=1.500; the master is made again from this recipe"
+}

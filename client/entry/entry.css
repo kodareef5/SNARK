@@ -132,7 +132,7 @@ p + p { margin-top: 10px; }
 .home-actions { width: min(100%, var(--dock-width)); padding-block: 10px 4px; }
 .home-actions .primary { width: 100%; }
 .return-world { color: var(--ice); margin-bottom: 5px; }
-.title-options { display: flex; align-items: center; gap: 10px 20px; }
+.title-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .title-options button { padding-inline: 0; }
 .opening .skip { align-self: end; }
 body:has(.panel) .entry-shell {

@@ -97,6 +97,7 @@ import type { SoundSink } from "./sound/packet.ts";
 import type { Sounds } from "./sound/sounds.ts";
 import type { SoundDecoder } from "./sound/library.ts";
 import type { MusicTrack } from "./sound/music.ts";
+import type { RadioData } from "./sound/radio.ts";
 import { SkyClock } from "./sky.ts";
 import type { SoundCode } from "./sound-late.ts";
 import { SplitPort } from "./sound/split.ts";
@@ -436,6 +437,7 @@ export class GameApp {
       if (this.prompts.searchResult(seq, code)) {
         if (code !== RESULT_OK) this.ui.screen<StructBase>("structure").answer(0, code, this.nowMs);
       } else if (!this.seatNotice.result(seq, code, this.nowMs)) this.ui.screen<StructBase>("structure").answer(seq, code, this.nowMs, this.session, this.aimed);
+      else if (this.seatNotice.refused) this.ui.hear?.("error");
       this.ui.results(seq, code);
       if (code === RESULT_LOCKED) this.ui.hear?.("door/locked");
     };
@@ -501,6 +503,9 @@ export class GameApp {
     if (this.builder) return;
     const session = this.session, builder = new code.Builder(), hammer = new code.Hammer();
     builder.predict = this.predict;
+    builder.onSnap = () => this.ui.hear?.("ghost/snap");
+    hammer.heard = (cue) => this.ui.hear?.(cue);
+    this.predict.heard = (kind, x, y, z) => this.sounds?.build.refused(kind, x, y, z);
     builder.planSlot = (forms, team, ox, oy, oz, dx, dy, dz, reach) => (session.world ? hammer.slots.find(session, session.world, this.reg, forms, team, ox, oy, oz, dx, dy, dz, reach) : null);
     builder.choice = this.choice;
     hammer.copyText = (text) => this.copyText(text);
@@ -592,6 +597,15 @@ export class GameApp {
   soundDecoder: SoundDecoder | null = null;
   /** The music tracks the build lists (assets/music/music.json), once fetched; null for none. */
   musicTracks: readonly MusicTrack[] | null = null;
+  /** The radio's stations and the songs and jingles the build has (assets/radio/), once fetched; null for no radio. */
+  radioData: RadioData | null = null;
+  radioSongs: readonly { id: string; seconds: number }[] = [];
+  /** The radio's files came: stations.json, and songs.json's tracks (none where it is missing). */
+  radioArrived(data: RadioData | null, songs: readonly { id: string; seconds: number }[]): void {
+    if (!data || !Array.isArray(data.stations)) return;
+    this.radioData = data;
+    this.radioSongs = songs;
+  }
   /** The page's side of the screens' video (client/shell/screen-video.ts), set on a map with an orb, and the player made with it. */
   screenHost: VideoHost | null = null;
   private screenPlayer: ScreenPlayer | null = null;
@@ -600,7 +614,7 @@ export class GameApp {
   /** The page's side of the prints on garments (client/shell/picture-array.ts), set before the first frame. */
   printHost: PrintHost | null = null;
   /** The volumes the sounds play at, as the settings have them this frame. */
-  private readonly volumes = { master: 0, effects: 0, ambience: 0, music: 0, interface: 0 };
+  private readonly volumes = { master: 0, effects: 0, ambience: 0, music: 0, interface: 0, radio: 0 };
   /** Tames already heard of the session's queue, which the naming prompt empties. */
   private tamedHeard = 0;
   talking = false;
@@ -1186,6 +1200,7 @@ export class GameApp {
       const shots = new code.Shots(this.shown), water = new code.WaterHits(this.f.waterHits);
       water.sensitivity = this.splashSensitivity;
       shots.onWater = water.shot;
+      shots.onEnd = (x, y, z, ammo, body) => this.sounds?.actions.ended(x, y, z, ammo, body);
       made = this.effectsMade = { shots, water, breaks: new code.BreakEffects(this.reg, this.pack.palette), Falling: code.Falling };
     }
     const world = this.session.world, session = this.session;
@@ -1211,7 +1226,7 @@ export class GameApp {
   private soulShow(): SoulShow | null {
     if (!this.souls && Scene.soul) {
       this.souls = new Scene.soul.SoulShow(this.shown);
-      this.souls.heard = (keep, x, y, z, gain) => this.sounds?.actions.ball(keep, x, y, z, gain);
+      this.souls.heard = (moment, keep, x, y, z) => this.sounds?.actions.ball(moment, keep, x, y, z);
     }
     if (this.souls && this.scene && this.scene.soulShow !== this.souls) this.scene.soulShow = this.souls;
     return this.souls;
@@ -1302,8 +1317,9 @@ export class GameApp {
       e.blown = true;
       scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));
     }
-    // Sound takes its copy of the shots, hits and tames before the tracers and hit marks use them up.
-    this.sounds?.absorb(session.events, session.fired, Math.max(0, session.tamed.length - this.tamedHeard));
+    // Sound takes the shots, hits, tames and blows on bodies before the tracers, hit marks and scene use them up; the tracers
+    // then write on each shot what it met, which sound reads this frame.
+    this.sounds?.absorb(session.events, session.fired, session.tamed.slice(this.tamedHeard).map((t) => t.handle), session.impacts);
     this.tamedHeard = session.tamed.length;
     const shots = made?.shots;
     if (shots) {
@@ -1347,6 +1363,10 @@ export class GameApp {
     if (dust) for (const fell of session.collapses) dust.add(fell, sceneMs);
     session.collapses.length = 0;
     this.falling?.step(sceneMs, session.renderClock);
+    if (this.falling) {
+      if (this.sounds) this.sounds.build.debris(this.falling.landed);
+      else this.falling.landed.length = 0;
+    }
     const beams = scene.beams;
     beams.length = 0;
     if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);
@@ -1449,11 +1469,14 @@ export class GameApp {
   private hear(f: AppFrame): void {
     const vol = this.ui.settings, scene = f.scene;
     if (this.sounds && this.musicTracks && !this.sounds.music) this.sounds.setMusic(this.musicTracks);
+    if (this.sounds && this.radioData && !this.sounds.radio) this.sounds.setRadio(this.radioData, this.radioSongs);
     if (this.sounds) this.sounds.assetsIdle = scene.assets.residency.flying === 0 && scene.assets.residency.waiting === 0;
     if (!this.sound || !this.sounds) return;
     const set = this.volumes;
-    set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume;
-    this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, GameApp.late!.soundView(this.session, this.sky), scene.characters.fallen);
+    set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume; set.radio = vol.radioVolume;
+    const view = GameApp.late!.soundView(this.session, this.sky);
+    view.drive = f.dash;
+    this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, view, scene.characters.fallen);
   }
 
   /** The first fault each guarded part met, by its name. */

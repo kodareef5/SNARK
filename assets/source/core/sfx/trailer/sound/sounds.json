@@ -1,0 +1,22 @@
+{
+  "sounds": {
+    "suspension": {
+      "range": 40, "level": -20, "vary": 0.03,
+      "takes": [
+        {"file": "takes/suspension/moss-pt-74020-03845.wav", "from": "moss", "start": 0.05, "end": 2.25},
+        {"file": "takes/suspension/moss-pt-74022-15955.wav", "from": "moss", "start": 0.05, "end": 2.525},
+        {"file": "takes/suspension/stable-pt-74000-00125.wav", "from": "stable", "start": 0.05, "end": 1.088},
+        {"file": "takes/suspension/stable-pt-74011-00035.wav", "from": "stable", "start": 0.035, "end": 1.16}
+      ]
+    },
+    "crash/light": {
+      "range": 60, "level": -16, "vary": 0.03,
+      "takes": [
+        {"file": "takes/crash/light/moss-pt-74203-00020.wav", "from": "moss", "start": 0.02, "end": 0.5},
+        {"file": "takes/crash/light/moss-pt-74202-08995.wav", "from": "moss", "start": 0.05, "end": 0.555},
+        {"file": "takes/crash/light/stable-pt-74201-00060.wav", "from": "stable", "start": 0.05, "end": 0.574},
+        {"file": "takes/crash/light/stable-pt-74207-00005.wav", "from": "stable", "start": 0.005, "end": 0.579}
+      ]
+    }
+  }
+}

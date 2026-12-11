@@ -2,7 +2,7 @@
   "asset": "core/sfx/supply",
   "about": "A supply drop (planning/workstreams/supply.md): the hum of its shaft of light, its capsule passing overhead, its three jets lighting, burning and cutting, and its landing on three legs.",
   "bits": 16,
-  "notes": "First round, 2026-11-21. Six sounds; the rest of a drop's occasions fall to the tech, bang and weather families (shared/sound/cues.ts, supply/*). MOSS denoises thirty seconds whatever is asked, so each one-shot's prompt asks for several with pauses, and the events are taken apart. The takes were chosen by measure and not yet by ear (tools/sound/README.md: nothing merges until the owner has listened). Shaft: the steady hum (27901), not the pure 440 Hz tone that pulsed (27900) or the second round's two that wavered. Jet: the roar with body from 100 Hz up (27930); the second round's two were nothing but rumble under 150 Hz. The model leaves a narrow tone at 16 kHz in its jets, which the build's 32 kHz resample takes out. Ignite: the first prompt gave burns of five to ten seconds, so the second asked for short bursts and three of its were kept. Pass, cut and land: whole events only, none cut off by the end of its file; a cut begins at the pop as the roar stops.",
+  "notes": "First round, 2026-11-21. Six sounds; the rest of a drop's occasions fall to the tech, bang and weather families (shared/sound/cues.ts, supply/*). MOSS denoises thirty seconds whatever is asked, so each one-shot's prompt asks for several with pauses, and the events are taken apart. The takes were chosen by measure and not yet by ear (tools/sound/README.md: nothing merges until the owner has listened). Shaft: the steady hum (27901), not the pure 440 Hz tone that pulsed (27900) or the second round's two that wavered. Jet: the roar with body from 100 Hz up (27930); the second round's two were nothing but rumble under 150 Hz. The model leaves a narrow tone at 16 kHz in its jets, which the build's 32 kHz resample takes out. Ignite: the first prompt gave burns of five to ten seconds, so the second asked for short bursts and three of its were kept. Pass, cut and land: whole events only, none cut off by the end of its file; a cut begins at the pop as the roar stops. Round w1 (2026-12-09): the six beats that borrowed, call, count, release, settle, open and gone, which played the tech family's chime and pulse, the weather's far thunder and the banging family's lid and gate. Each cue now falls to core:supply/<beat> first. Their joined parts (a swell and a tone, a whir and clacks, a hiss and a latch) are voice slots, so they stay one event. Release rolls for seconds, so its prompts are long and its events may be. The count is a ping under 0.4 s, since its chimes are 0.45 s apart; if the models' pings ring too long, synthesise it (layer.ts), as the README says of chimes.",
   "slots": {
     "shaft": {
       "kind": "impact",
@@ -158,6 +158,242 @@
           "text": "Three separate landings with pauses of silence between them: each time a heavy metal capsule drops onto three legs on hard ground with a deep thud, a metallic clank and a short hydraulic hiss. Close-miked, dry, no music, no voices, quiet background."
         }
       ]
+    },
+    "call": {
+      "kind": "voice",
+      "range": 300,
+      "level": -12,
+      "vary": 0.1,
+      "want": "a drop is called and its shaft of light comes up: a deep rising swell into a bright tone",
+      "prompts": [
+        {
+          "id": "w1-64600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64600,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with two seconds of silence between them: a tall column of light switches on, a deep rising electric swell that climbs into a bright airy tone and settles, about two seconds. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a tall column of light switches on: a deep rising electric swell climbing into a bright airy tone, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64620,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: a powerful beam powers up from the ground, a soft whoomp and a rising shimmering whoosh into a steady hum, then stops. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a powerful light beam powers up from the ground: a soft whoomp and a rising shimmering whoosh, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "count": {
+      "kind": "voice",
+      "range": 60,
+      "level": -16,
+      "vary": 0.0,
+      "want": "a short clear ping for each step of the tier, under 0.4 s",
+      "prompts": [
+        {
+          "id": "w1-64700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64700,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Six separate short soft electronic pings with a second of silence between them: each a clean bright blip a fifth of a second long with a very short glassy decay. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, one short soft electronic ping, a clean bright blip with a very short glassy decay, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64720,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Six separate taps with pauses between them: a small metal plate struck lightly once, a short clear tink that dies quickly. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small metal plate struck lightly once, a short clear tink that dies quickly, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "release": {
+      "kind": "impact",
+      "range": 3000,
+      "level": -10,
+      "vary": 0.2,
+      "want": "the obelisk casts the capsule: a deep heavy launch boom rolling away",
+      "prompts": [
+        {
+          "id": "w1-64800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64800,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 15,
+          "text": "Three separate launches with long pauses between them: a heavy object is fired into the sky with a deep booming thump and a rushing roar that rolls away into a long low rumble, about three seconds each. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy object fired into the sky: a deep booming thump and a rushing roar rolling away into a low rumble, close, dry, no music, no voices",
+          "seconds_stable": 4,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64820",
+          "models": [
+            "moss"
+          ],
+          "seed": 64820,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 15,
+          "text": "Three separate times with long pauses between them: a huge electromagnetic launcher fires, a massive crack of energy and a heavy whoosh climbing away, then a fading rumble. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 4
+    },
+    "settle": {
+      "kind": "voice",
+      "range": 40,
+      "level": -14,
+      "vary": 0.3,
+      "want": "a landed capsule's louvres start to open: a motor whir and slats clacking open in a row",
+      "prompts": [
+        {
+          "id": "w1-64900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64900,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with two seconds of silence between them: an electric motor whirs and a row of metal louvre slats tilts open one after another with quick clacks, about two seconds. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, an electric motor whirs and a row of metal louvre slats tilt open one after another with quick clacks, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64920,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: metal shutters on a machine rotate open with a servo whine and a ratcheting clatter that stops with a click. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, metal shutters rotate open with a servo whine and a ratcheting clatter ending in a click, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "open": {
+      "kind": "voice",
+      "range": 30,
+      "level": -12,
+      "vary": 0.3,
+      "want": "the capsule's hatch first opened: a seal hissing loose and a heavy latch and hinge",
+      "prompts": [
+        {
+          "id": "w1-65000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65000,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with two seconds of silence between them: a sealed metal hatch is opened, a short hiss of air as the seal breaks, a heavy latch clunks and the door swings open on a stiff hinge. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sealed metal hatch opened: a short hiss of air as the seal breaks, a heavy latch clunk and a stiff hinge, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-65020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65020,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a pressurised container unseals with a sharp pneumatic pssht and a solid metal clack. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a pressurised container unseals with a sharp pneumatic pssht and a solid metal clack, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "gone": {
+      "kind": "voice",
+      "range": 150,
+      "level": -12,
+      "vary": 0.2,
+      "want": "the capsule shuts and goes: its hatch slams, its legs fold and a whine rises",
+      "prompts": [
+        {
+          "id": "w1-65100",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65100,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with two seconds of silence between them: a metal capsule shuts, its hatch slams with a heavy clang, a hydraulic hiss as its legs fold, and a quick rising whine. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a metal capsule shuts: a heavy hatch clang, a hydraulic hiss as legs fold and a quick rising whine, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-65120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65120,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: a heavy door locks shut with a deep thunk and a seal hissing tight, then a machine powers up with a short rising hum. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy door locks shut with a deep thunk and a seal hissing tight, then a short rising power-up hum, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
     }
   }
 }

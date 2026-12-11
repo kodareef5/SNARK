@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_midnight_causeway",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, darkwave synthwave, driving bass arpeggios, punchy gated drums, cool male vocal, tense and stylish, synth solo. A stylish dark synthwave chase across a causeway at midnight with six shadows running beside the car.",
+  "lyrics": "[verse]\nOut on the causeway, water black as ink\nTwo lights in the mirror and they never blink\nFoot down on the pedal and the city in my eyes\nSix of them behind me, running at my side\n\n[chorus]\nMidnight causeway (ooh-ooh)\nLet the pack pass, let them pass\nMidnight causeway (ooh-ooh)\nNothing ever goes this fast\n\n[verse]\nI pulled up at the toll booth and I waited in the dark\nSix shadows crossing over, headed for the park\nOne looked back and nodded, then they disappeared\nI drove home slow with nothing left to fear\n\n[instrumental]\n\n[chorus]\nMidnight causeway (ooh-ooh)\nLet the pack pass, let them pass\nMidnight causeway (ooh-ooh)\nNothing ever goes this fast",
+  "seconds": 100,
+  "bpm": 118,
+  "key": "C minor",
+  "seed": 69005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.6,
+  "gpu_peak_gb": 6.65,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "856e2f678d3d5d21a54ded6a1d721b6034dd449421c00b6b2fbc1be6a26c30ca",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:98.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=96.500:d=1.500; the master is made again from this recipe"
+}

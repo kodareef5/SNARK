@@ -1,0 +1,128 @@
+{
+  "asset": "core/sfx/slingshot",
+  "about": "The slingshot: a forked stick with rubber bands and a leather pouch that throws a small stone.",
+  "bits": 16,
+  "notes": "Round w8 (2026-12-09). The slingshot is held as a bow, so it was heard as a bow: a string's twang, a creaking draw and, after each shot, the rifle's bolt. Its own folder comes first ({owner}/release, {owner}/draw, {owner}/reload), so these need no code. The weapon family's fire/sling waits on a cue that is never fired.",
+  "slots": {
+    "release": {
+      "kind": "impact",
+      "range": 25,
+      "level": -22,
+      "vary": 0.8,
+      "want": "a slingshot let go: a rubbery snap of the bands and a stone whizzing off",
+      "prompts": [
+        {
+          "id": "w8-83700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a slingshot is let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a catapult of stretched rubber tubing fires a pebble, a quick elastic snap and a leather pouch slapping the fork. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a rubber catapult fires a pebble, a quick elastic snap and a leather pouch slapping the fork, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "draw": {
+      "kind": "impact",
+      "range": 15,
+      "level": -26,
+      "vary": 0.8,
+      "want": "a slingshot's bands pulled back: a squeaky stretch of rubber and a creak of leather",
+      "prompts": [
+        {
+          "id": "w8-83740",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83740,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: the rubber bands of a slingshot are pulled back, a squeaky creaking stretch of rubber and a soft creak of the leather pouch. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, the rubber bands of a slingshot pulled back, a squeaky creaking stretch of rubber and a creak of leather, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83760",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83760,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a stone in a leather pouch drawn back on elastic bands, a tight rubbery groan, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload": {
+      "kind": "voice",
+      "range": 12,
+      "level": -28,
+      "vary": 0.8,
+      "want": "a stone fitted into the pouch: a soft knock of stone and a pinch of leather",
+      "prompts": [
+        {
+          "id": "w8-83780",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83780,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a small stone pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a pebble is dropped into a leather sling pouch and pinched tight, a light gritty click and a creak of leather. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pebble dropped into a leather sling pouch and pinched tight, a light gritty click and a creak of leather, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    }
+  }
+}

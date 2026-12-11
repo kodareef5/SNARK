@@ -2,7 +2,7 @@
   "asset": "core/sfx/weapon",
   "review": "../ref/sound",
   "about": "Weapons by how they are held, projectiles in flight, impacts and blasts, for every weapon without its own.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): reload/rocket_launcher, which plays reload/rifle (a bolt action) until it has takes; the launcher is held as a rifle and found by its name first. A reload is a slide, a seat and a latch: a voice slot, so its parts stay one event. Round w8 (2026-12-09): depth for the sounds heard most in a fight. The assault rifle, the sniper rifle, the pump-action shotgun, the fabricated pistol and both plasma guns get their own shot and reload, which the client finds by name before the hold's (fire/<name>, reload/<name>); the plasma shots had takes but no slot, so accept.py would have dropped them. reload/bow is an arrow nocked: bows reload after every shot and played the rifle's bolt. Swings by tool: hatchet, pick, sword, club and pike. The near shots, the far shot, the whiz, the ricochet, the spent case, the pump, the bow's draw, the reloads, the dry click and the swings of hands and spear get more prompts, with Stable Audio beside MOSS. The reload slots are voice slots now, as reload/rocket_launcher is, so a reload's parts stay one event: their old takes are single clicks.",
   "slots": {
     "swing/hands": {
       "kind": "impact",
@@ -32,6 +32,36 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Fast punches cut the air: short sharp whooshes, five separate swings with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-82260",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate punches with a second of silence between them: a fist is thrown fast through the air, a short sharp whoosh with a light rustle of a sleeve, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a fast punch thrown through the air, a short sharp whoosh with a rustle of a sleeve, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82280",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82280,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate punches with a second of silence between them: a quick hook cuts the air, a tight breathy swish of the arm and a flap of cloth, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a quick hook punch cuts the air, a tight breathy swish of the arm and a flap of cloth, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -85,8 +115,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A long wooden spear is thrust and swung: airy swooshing whooshes, five separate thrusts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-82300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate thrusts with a second of silence between them: a long wooden spear is jabbed forward hard, a short sharp whoosh of the shaft cutting the air and a light rattle of its binding, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a long wooden spear jabbed forward hard, a short sharp whoosh of the shaft cutting the air, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate thrusts with a second of silence between them: a spear is thrust out and drawn back fast, a quick airy swish with a low rush, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a spear thrust out and drawn back fast, a quick airy swish with a low rush, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 6
     },
     "swing/heavy": {
       "kind": "impact",
@@ -156,8 +217,39 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "A wooden recurve bow is drawn slowly: a clear creak of bending wood and a stretching bowstring, four separate draws with silence between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81740",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81740,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: a wooden bow is drawn back to full, a slow creak of bending wood and a tightening stretch of the string. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a wooden bow drawn back slowly to full, a creak of bending wood and a stretching string, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81760",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81760,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate draws with two seconds of silence between them: a hunting bow is pulled back, a rubbing hiss of the arrow shaft sliding over the rest and a soft wooden groan. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a hunting bow pulled back, the arrow shaft hissing over the rest and a soft wooden groan, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "release/bow": {
       "kind": "impact",
@@ -208,11 +300,42 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A heavy crossbow is fired: a loud mechanical snap and thwack, four separate shots with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a heavy crossbow is fired, a hard wooden thwack of the stock as the taut string snaps forward with a dull twang. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy crossbow is fired, the taut string snaps forward with a hard wooden thwack and a dull twang, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81140",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a crossbow trigger releases, a sharp mechanical clack and a deep thrum of the short stiff bow limbs. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a crossbow trigger releases, a sharp mechanical clack and a deep thrum of the stiff bow limbs, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "reload/crossbow": {
-      "kind": "impact",
+      "kind": "voice",
       "range": 20,
       "level": -22,
       "vary": 0.5,
@@ -228,8 +351,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A crossbow is cocked and loaded: a cranking ratchet, a click and a bolt sliding in, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a crossbow string is cranked back with a ratcheting click-click-click, it catches with a heavy clack, and a bolt is laid in its groove with a wooden tap. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a crossbow string cranked back with a ratchet, caught with a heavy clack and a bolt laid in with a wooden tap, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a crossbow is cocked by hand, a creaking pull of the thick string and a sharp latch click as it holds. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a crossbow cocked by hand, a creaking pull of the thick string and a sharp latch click, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "fire/rifle": {
       "kind": "impact",
@@ -259,6 +413,36 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "An old long rifle is fired outdoors: a loud sharp gunshot with a rolling echo, three separate shots with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a long single-shot hunting rifle fires one heavy round, a loud sharp crack with a deep punchy body and a short decay. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a long single-shot hunting rifle fires one heavy round, a loud sharp crack with a deep punchy body, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: an old wooden-stocked rifle is fired, a hard snapping bang with a booming low thump behind it. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an old wooden-stocked rifle fires once, a hard snapping bang with a booming low thump, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -291,6 +475,36 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "An old revolver is fired outdoors: a loud sharp crack with a short echo, four separate shots with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81040",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a heavy revolver fires one round, a sharp snappy crack with a short punchy pop. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy revolver fires one round, a sharp snappy crack with a short punchy pop, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81060",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a simple handgun with a short steel barrel is fired, a bright hard bang with a quick slap of the hammer. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a simple handgun fires once, a bright hard bang with a quick slap of the hammer, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -312,11 +526,57 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Distant gunshots heard from far across a valley: dull booming pops with long rolling echoes, three separate shots. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate distant gunshots with two seconds of silence between them, heard from far across open ground: a dull flat pop with the sharp top gone and a short soft rumble rolling after it. No music, no voices, no wind, no birds.",
+          "text_stable": "TrackType: SFX, a distant gunshot far across open ground, a dull flat pop with a short soft rumble after it, no music, no voices, no wind",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate rifle shots far away across a valley, with two seconds of silence between them: a muffled booming thump with a soft crackle on top and a low rolling decay. No music, no voices, no wind, no birds.",
+          "text_stable": "TrackType: SFX, a rifle shot far away across a valley, a muffled booming thump with a low rolling decay, no music, no voices, no wind",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81540",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81540,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate gunshots from several hundred metres away among city buildings, with two seconds of silence between them: a dull hollow crack and one soft slap back from a wall. No music, no voices, no wind, no birds.",
+          "text_stable": "TrackType: SFX, a gunshot several hundred metres away among city buildings, a dull hollow crack with one soft slap back, no music, no voices, no wind",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 6
     },
     "reload/rifle": {
-      "kind": "impact",
+      "kind": "voice",
       "range": 20,
       "level": -22,
       "vary": 0.5,
@@ -332,11 +592,42 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "An old rifle is reloaded: a bolt pulled back, a cartridge pushed in and the bolt closed, three separate reloads with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81780",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81780,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: an old single-shot rifle's bolt is pulled back with a sliding clack, a cartridge is pushed in with a click, and the bolt is slammed forward and locked. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a rifle bolt pulled back with a sliding clack, a cartridge pushed in and the bolt slammed shut and locked, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: the breech of an old rifle is opened with a heavy clack, a round is thumbed in with a brassy click, and it is closed with a solid snap. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, the breech of an old rifle opened with a clack, a round thumbed in and closed with a solid snap, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "reload/pistol": {
-      "kind": "impact",
+      "kind": "voice",
       "range": 20,
       "level": -22,
       "vary": 0.5,
@@ -352,8 +643,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A revolver is reloaded: the cylinder swings out, rounds click in and it snaps shut, three separate reloads with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a revolver's cylinder swings out with a click, spent cases fall with light tinkles, fresh rounds slide in, and the cylinder snaps shut. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a revolver cylinder swings out with a click, cases tinkle out, rounds slide in and it snaps shut, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81840",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81840,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a heavy handgun is reloaded, small metal clicks as rounds are pressed in and a firm snap as it closes. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy handgun reloaded, small metal clicks of rounds pressed in and a firm snap as it closes, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "dry": {
       "kind": "impact",
@@ -372,8 +694,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "An empty gun is dry-fired: small dry metallic trigger clicks, five separate clicks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-82220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate dry fires with a second of silence between them: the trigger of an empty gun is pulled, a small hard metallic click of the hammer falling on nothing. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, the trigger of an empty gun pulled, a small hard metallic click of the hammer falling on nothing, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82240",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate dry fires with a second of silence between them: an empty rifle's trigger is squeezed, a dull flat clack of the firing pin and the trigger spring. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an empty rifle's trigger squeezed, a dull flat clack of the firing pin and the trigger spring, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "equip": {
       "kind": "impact",
@@ -474,6 +827,36 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Bullets whiz close past the head: sharp supersonic cracks and zips, five separate passes with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81560",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81560,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate bullets pass close by the head with a second of silence between them: a sharp supersonic snap and a quick tearing zip from one side to the other. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a bullet passes close by the head, a sharp supersonic snap and a quick tearing zip, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81580",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81580,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate near misses with a second of silence between them: a fast round cracks past the ear, a whip-like crack and a short fading buzz. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a fast round cracks past the ear, a whip-like crack and a short fading buzz, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -495,8 +878,54 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Bullets ricochet off rocks: a sharp hit and a whining ricochet, four separate ricochets with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate ricochets with a second of silence between them: a bullet strikes a rock and glances off, a hard sharp ping and a whining whistle that falls away. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a bullet strikes a rock and glances off, a hard sharp ping and a whining whistle that falls away, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate ricochets with a second of silence between them: a bullet glances off a steel girder, a bright metallic spang and a short buzzing whine. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a bullet glances off a steel girder, a bright metallic spang and a short buzzing whine, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81640",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81640,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate bullet hits with a second of silence between them: a bullet hits a concrete wall, a sharp chipping crack with a puff of grit and a brief zing. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a bullet hits a concrete wall, a sharp chipping crack with a puff of grit and a brief zing, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 6
     },
     "stick": {
       "kind": "impact",
@@ -759,11 +1188,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "A pump-action shotgun is fired outdoors: a huge booming blast with a short echo, three separate shots with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81080",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a double-barrelled shotgun fires one barrel, a huge deep booming blast with a rough spreading roar. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a double-barrelled shotgun fires one barrel, a huge deep booming blast with a rough roar, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81100",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a break-action shotgun fires a heavy shell, a thunderous wide boom with a low chesty punch. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a break-action shotgun fires a heavy shell, a thunderous wide boom with a low chesty punch, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 6
     },
     "reload/shotgun": {
-      "kind": "impact",
+      "kind": "voice",
       "range": 20,
       "level": -22,
       "vary": 0.5,
@@ -779,8 +1239,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Shotgun shells are pushed into a tube magazine one by one, then the pump is racked, three separate reloads with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81860",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81860,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a double-barrelled shotgun is broken open with a heavy clack, two shells slide into the barrels with a hollow scrape, and it is snapped shut with a solid clunk. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a double-barrelled shotgun broken open with a clack, two shells slid in and snapped shut with a solid clunk, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81880",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81880,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a break-action shotgun is opened, spent shells pop out with a hollow thunk, new shells slide in, and the action closes with a hard snap. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a break-action shotgun opened, spent shells pop out, new shells slide in and it closes with a hard snap, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 4
     },
     "flare/burn": {
       "kind": "impact",
@@ -881,8 +1372,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Spent brass shells fall and bounce on a stone floor: small bright tinkles, six separate shells with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81660",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81660,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate spent brass cartridge cases drop onto hard ground, with a second of silence between them: a bright light metallic tink and two or three small bouncing clinks. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a spent brass cartridge case drops onto hard ground, a bright light tink and a few small bouncing clinks, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81680",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81680,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate empty rifle cases fall onto concrete, with a second of silence between them: a hollow ringing ting and a short rolling rattle. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an empty rifle case falls onto concrete, a hollow ringing ting and a short rolling rattle, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 6
     },
     "fire/flare_gun": {
       "kind": "impact",
@@ -921,8 +1443,949 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A pump shotgun is racked hard: a sharp metallic chk-chk, five separate pumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-81700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate pumps with a second of silence between them: a pump-action shotgun's slide is racked back and forward hard, a fast heavy metallic chk-chak. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pump-action shotgun is racked back and forward hard, a fast heavy metallic chk-chak, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate pumps with a second of silence between them: a shotgun's fore-end is pumped, a sharp two-part sliding clack of steel on steel and a spent shell clattering out. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a shotgun fore-end is pumped, a sharp two-part sliding clack of steel on steel, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
-      ]
+      ],
+      "keep": 5
+    },
+    "reload/rocket_launcher": {
+      "kind": "voice",
+      "range": 20,
+      "level": -20,
+      "vary": 0.5,
+      "want": "a rocket slid into a launcher tube and latched",
+      "prompts": [
+        {
+          "id": "w1-63800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63800,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them: a rocket is slid into a long metal launcher tube with a hollow scraping slide, a firm clunk as it seats and a heavy latch snapping shut. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a rocket slid into a long metal launcher tube: a hollow scraping slide, a firm clunk as it seats and a heavy latch snapping shut, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63820,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: a heavy tube weapon is loaded, a metal breech swings open with a clack, a round thuds in and the breech locks with a solid clank. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a heavy tube weapon is loaded: a breech swings open with a clack, a round thuds in and it locks with a solid clank, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "fire/rifle_assault": {
+      "kind": "impact",
+      "range": 220,
+      "level": -11,
+      "vary": 0.5,
+      "want": "an assault rifle's single shot, short enough for ten a second: a tight crack and the snap of its bolt",
+      "prompts": [
+        {
+          "id": "w8-81160",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: an assault rifle fires one round, a tight sharp crack with a quick metallic snap of the bolt and a short punchy pop. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an assault rifle fires one round, a tight sharp crack with a quick metallic snap of the bolt, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81180",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a military rifle fires a single round, a hard cracking bang with a crisp high snap. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a military rifle fires a single round, a hard cracking bang with a crisp high snap, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a short-barrelled carbine fires one round, a punchy dry crack with a quick clack of its action. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a short-barrelled carbine fires one round, a punchy dry crack with a quick clack of its action, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "fire/rifle_sniper": {
+      "kind": "impact",
+      "range": 260,
+      "level": -9,
+      "vary": 0.3,
+      "want": "a sniper rifle's shot: a huge splitting crack with a heavy boom, bigger than the long rifle",
+      "prompts": [
+        {
+          "id": "w8-81220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate single shots with two seconds of silence between them: a heavy long-barrelled sniper rifle fires one large round, a thunderous deep crack with a harsh muzzle blast and a heavy low boom. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy long-barrelled sniper rifle fires one large round, a thunderous deep crack with a harsh muzzle blast, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81240",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate single shots with two seconds of silence between them: a high-powered precision rifle is fired, a huge splitting crack with a chest-thumping boom. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a high-powered precision rifle fires once, a huge splitting crack with a chest-thumping boom, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81260",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate single shots with two seconds of silence between them: a heavy rifle with a long barrel fires, a massive sharp bang with a deep thump and a short metallic clack of its action. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy long rifle fires once, a massive sharp bang with a deep thump and a metallic clack of its action, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "fire/shotgun_pump": {
+      "kind": "impact",
+      "range": 240,
+      "level": -8,
+      "vary": 0.5,
+      "want": "a pump-action shotgun's blast: a punchy boom with a hard crack at its front",
+      "prompts": [
+        {
+          "id": "w8-81280",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81280,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a pump-action shotgun fires one shell, a loud punchy boom with a sharp crack at its front. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pump-action shotgun fires one shell, a loud punchy boom with a sharp crack at its front, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a combat shotgun is fired, a heavy hard-hitting blast with a deep rough roar. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a combat shotgun fires once, a heavy hard-hitting blast with a deep rough roar, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate single shots with two seconds of silence between them: a short-barrelled pump shotgun fires, a big snappy bang with a low thud. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a short-barrelled pump shotgun fires once, a big snappy bang with a low thud, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "fire/pistol_fabricated": {
+      "kind": "impact",
+      "range": 180,
+      "level": -12,
+      "vary": 0.5,
+      "want": "a modern semi-automatic pistol's shot: a crisp crack and the snap of its slide",
+      "prompts": [
+        {
+          "id": "w8-81340",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a modern semi-automatic pistol fires one round, a crisp sharp crack with a quick snap of the slide. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a modern semi-automatic pistol fires one round, a crisp sharp crack with a quick snap of the slide, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81360",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a compact handgun with a polymer frame fires, a hard bright pop with a short metallic click of the slide. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a compact polymer handgun fires once, a hard bright pop with a short metallic click of the slide, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81380",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81380,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a small-calibre automatic pistol is fired, a tight snappy bang with a light ring of steel. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a small-calibre automatic pistol fires once, a tight snappy bang with a light ring of steel, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "fire/rifle_plasma": {
+      "kind": "impact",
+      "range": 200,
+      "level": -12,
+      "vary": 0.6,
+      "want": "a plasma rifle's bolt leaving, four a second: an electric crack with a fizz and a short whine",
+      "prompts": [
+        {
+          "id": "w8-81400",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a futuristic energy rifle fires one bolt, a sharp electric zap with a fizzing crack and a short rising whine. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a futuristic energy rifle fires one bolt, a sharp electric zap with a fizzing crack and a short whine, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81420",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a plasma rifle fires a single burst, a punchy electric thump with a crackling sizzle and a quick falling zing. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a plasma rifle fires a single burst, a punchy electric thump with a crackling sizzle and a falling zing, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81440",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81440,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a high-voltage gun discharges one shot, a snapping electric crack with a buzzing hum that cuts off. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a high-voltage gun discharges one shot, a snapping electric crack with a buzz that cuts off, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "fire/pistol_plasma": {
+      "kind": "impact",
+      "range": 150,
+      "level": -15,
+      "vary": 1.2,
+      "want": "a plasma pistol's bolt leaving: a light quick electric zip, smaller than the rifle's",
+      "prompts": [
+        {
+          "id": "w8-81460",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81460,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a small energy pistol fires one bolt, a quick bright electric zip with a short crackle. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a small energy pistol fires one bolt, a quick bright electric zip with a short crackle, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81480",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81480,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate single shots with a second of silence between them: a compact plasma pistol fires, a light snappy electric pew with a soft fizz. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a compact plasma pistol fires once, a light snappy electric pew with a soft fizz, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "reload/bow": {
+      "kind": "voice",
+      "range": 12,
+      "level": -28,
+      "vary": 0.8,
+      "want": "an arrow taken and nocked after each shot: a short slide from a quiver and a soft click on the string",
+      "prompts": [
+        {
+          "id": "w8-81940",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81940,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: an arrow is pulled from a leather quiver with a short rustling slide and nocked onto a bowstring with a small soft click. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an arrow pulled from a leather quiver with a short slide and nocked onto a bowstring with a soft click, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-81960",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81960,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a wooden arrow is set on a bow, a light tap of the shaft against the bow and a soft click of the nock on the string. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a wooden arrow set on a bow, a light tap of the shaft and a soft click of the nock on the string, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/rifle_assault": {
+      "kind": "voice",
+      "range": 20,
+      "level": -21,
+      "vary": 0.5,
+      "want": "an assault rifle's magazine changed: release, out, a new one seated, the bolt racked",
+      "prompts": [
+        {
+          "id": "w8-81980",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 81980,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: an assault rifle's magazine is released with a click and pulled out with a metallic slide, a fresh magazine is slapped in with a firm clack, and the charging handle is pulled back and let go with a sharp snap. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an assault rifle magazine pulled out, a fresh one slapped in with a firm clack and the charging handle racked with a sharp snap, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a rifle magazine is swapped, a quick drop of the empty one, a hard seating click of the new one and a fast metallic rack of the bolt. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a rifle magazine swapped, a hard seating click of the new one and a fast metallic rack of the bolt, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/rifle_sniper": {
+      "kind": "voice",
+      "range": 20,
+      "level": -21,
+      "vary": 0.5,
+      "want": "a sniper rifle's heavy magazine changed and its bolt worked",
+      "prompts": [
+        {
+          "id": "w8-82020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a heavy sniper rifle's box magazine is pulled out with a metallic scrape, a full one is pushed home with a deep clunk, and the heavy bolt is drawn back and pushed forward with a solid clack. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy rifle box magazine pulled out, a full one pushed home with a deep clunk and the bolt worked with a solid clack, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82040",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a large precision rifle is reloaded, a heavy magazine latch clicks, a magazine slides in and locks with a thick clack, and the bolt slams home. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a large precision rifle reloaded, a magazine latch click, a magazine locked in with a thick clack and the bolt slammed home, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/pistol_fabricated": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a semi-automatic pistol's magazine changed and its slide released",
+      "prompts": [
+        {
+          "id": "w8-82060",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a semi-automatic pistol's magazine drops out with a slide, a new one is pushed in with a firm click, and the slide is pulled back and snaps forward. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pistol magazine dropped out, a new one pushed in with a firm click and the slide pulled back and snapped forward, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82080",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a handgun's magazine is changed, a quick click of the release, a hard slap of a new magazine and a crisp metallic snap of the slide. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a handgun magazine changed, a click of the release, a hard slap of a new magazine and a crisp snap of the slide, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/shotgun_pump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -21,
+      "vary": 0.5,
+      "want": "shells pushed into a pump shotgun's tube and the slide racked",
+      "prompts": [
+        {
+          "id": "w8-82100",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: shells are pushed one by one into a pump shotgun's tube with short springy clicks, then the slide is racked back and forward with a heavy chk-chak. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, shells pushed one by one into a pump shotgun tube with springy clicks, then the slide racked with a heavy chk-chak, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a pump-action shotgun is loaded, three quick clicks of shells pressed into the tube and a hard rack of the fore-end. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pump-action shotgun loaded, three quick clicks of shells pressed in and a hard rack of the fore-end, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/rifle_plasma": {
+      "kind": "voice",
+      "range": 20,
+      "level": -21,
+      "vary": 0.5,
+      "want": "a plasma rifle's power cell swapped: a hiss and slide out, a heavy click in, a short rising charge",
+      "prompts": [
+        {
+          "id": "w8-82140",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: an energy rifle's power cell is pulled out with a hiss of released pressure and a metallic slide, a fresh cell is slotted in with a heavy click, and it powers up with a short rising electric whine. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, an energy rifle power cell pulled out with a hiss, a fresh cell slotted in with a heavy click and a short rising electric whine, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82160",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a futuristic rifle is reloaded, a clunk of a cell ejecting, a solid snap of a new cell seating and a bright rising charge hum. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a futuristic rifle reloaded, a cell ejected with a clunk, a new one snapped in and a bright rising charge hum, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "reload/pistol_plasma": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a plasma pistol's charge pack swapped and a quick electric chirp",
+      "prompts": [
+        {
+          "id": "w8-82180",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a small energy pistol's charge pack slides out with a click, a new one snaps in, and a quick high electric chirp rises. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a small energy pistol charge pack slid out, a new one snapped in and a quick high electric chirp, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Three separate reloads with two seconds of silence between them, each one in quick succession: a compact plasma pistol is reloaded, a light metallic clack and a short sizzling power-up whine. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a compact plasma pistol reloaded, a light metallic clack and a short sizzling power-up whine, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "swing/hatchet": {
+      "kind": "impact",
+      "range": 18,
+      "level": -24,
+      "vary": 1.2,
+      "want": "a hatchet swung: a short chopping whoosh with the weight of its head",
+      "prompts": [
+        {
+          "id": "w8-82340",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a small stone hatchet on a wooden handle is swung hard, a short chopping whoosh with a low thrum of the heavy head, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a hatchet swung hard through the air, a sharp bright airy swish over a deep rush of wind, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82360",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a hand axe is chopped down through the air, a quick sharp swish with a deep rush, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a hand axe chopped down through the air, a quick sharp swish with a deep rush, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82380",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82380,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a metal hatchet whips through the air, a tight whirring swoosh, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a metal hatchet whips through the air, a tight whirring swoosh, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "swing/pick": {
+      "kind": "impact",
+      "range": 18,
+      "level": -24,
+      "vary": 1.0,
+      "want": "a pick swung overhead and down: a weighty whoosh",
+      "prompts": [
+        {
+          "id": "w8-82400",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a heavy pickaxe is swung overhead and down, a slow deep whoosh with a whistling edge, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy pickaxe swung overhead and down, a slow deep whoosh with a whistling edge, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82420",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a pick on a long wooden handle swings in an arc, a heavy chunky swoosh with a low rush, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pick on a long wooden handle swings in an arc, a heavy chunky swoosh with a low rush, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82440",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82440,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a mining pick is swung hard through the air, a weighty swish that ends sharply, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a mining pick swung hard through the air, a sharp bright airy swish over a deep rush of wind, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "swing/sword": {
+      "kind": "impact",
+      "range": 18,
+      "level": -24,
+      "vary": 1.0,
+      "want": "a sword's slash cutting the air: a high whistling swish, no ring",
+      "prompts": [
+        {
+          "id": "w8-82460",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82460,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate slashes with a second of silence between them: a long thin steel blade cuts fast through the air, a sharp high whistling swish, nothing is struck, no ring, no clang. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a sword slashes fast through the air, a sharp bright airy swish over a deep rush of wind, no impact, no ring, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82480",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82480,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate slashes with a second of silence between them: a straight blade is swung in a wide arc, a bright airy swoosh with a thin singing edge, nothing is struck, no clang. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a straight blade swung in a wide arc, a bright airy swoosh with a thin singing edge, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate slashes with a second of silence between them: a light blade flicks through the air, a quick sharp swish, nothing is struck, no ring, no clang. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a light blade flicks through the air, a quick sharp swish, no impact, no ring, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "swing/club": {
+      "kind": "impact",
+      "range": 20,
+      "level": -22,
+      "vary": 0.8,
+      "want": "a heavy wooden club swung: a deep blunt whoomp of air",
+      "prompts": [
+        {
+          "id": "w8-82520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a heavy wooden club is swung hard, a deep blunt whoomp of air with a low rush, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy wooden club swung hard through the air, a deep rush of wind with a sharp airy swish, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82540",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82540,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a thick wooden cudgel is swung in a wide arc, a heavy thudding swoosh, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a thick wooden cudgel swung in a wide arc, a heavy thudding swoosh, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82560",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82560,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a short club is whipped down fast, a quick chunky whoosh, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a short club whipped down fast, a quick chunky whoosh, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 6
+    },
+    "swing/pike": {
+      "kind": "impact",
+      "range": 20,
+      "level": -23,
+      "vary": 1.0,
+      "want": "a long pike thrust or swept: a long deep whoosh with a whistle of its point",
+      "prompts": [
+        {
+          "id": "w8-82580",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82580,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate thrusts with a second of silence between them: a long heavy pike with a steel point is thrust forward, a long deep whoosh of the shaft and a whistle of the tip, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a long heavy pike thrust forward, a long deep whoosh of the shaft and a whistle of the tip, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate swings with a second of silence between them: a long polearm is swept in a wide arc, a heavy rushing swoosh with a low hum, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a long polearm swept in a wide arc, a heavy rushing swoosh with a low hum, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-82620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 82620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate thrusts with a second of silence between them: a pike is jabbed out fast, a sharp hissing swish, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pike jabbed out fast, a sharp hissing swish, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
     }
   }
 }

@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_velvet_elevator",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, sophisti-pop, smooth jazz-pop, fretless bass, soft saxophone, polished drums, male vocal with a refined English accent, elegant and wry. An elegant sophisti-pop song about climbing thirty floors to a date while the manager floats past in a velvet chair.",
+  "lyrics": "[verse]\nWaiting in the lobby with my flowers and my tie\nThirty floors above me there's a light up in the sky\nThe lift is out of order, so I'm climbing every stair\nAnd the manager goes floating past me in a velvet chair\n\n[chorus]\nVelvet elevator, rising up so slow\nVelvet elevator, where did the stairs all go\nOoh, I'll see you at the top\nIf the staircase ever stops\n\n[verse]\nFloor eighteen, I'm breathing, floor nineteen, I'm through\nFloor twenty has a window and the window's facing you\nYou wave from the balcony, I wave from the landing\nLove is just a staircase, and I'm barely standing\n\n[bridge]\nDoo-doo-doo-doo, ooh\nManagement rides for free\n\n[chorus]\nVelvet elevator, rising up so slow\nVelvet elevator, where did the stairs all go\nOoh, I'll see you at the top\nIf the staircase ever stops",
+  "seconds": 110,
+  "bpm": 96,
+  "key": "Bb major",
+  "seed": 70005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.3,
+  "gpu_peak_gb": 6.69,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "0120f88566511eaa6453a9507eb3f4c06b4f75c13493782d4306920fb65c3e7d",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:110.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=108.500:d=1.500; the master is made again from this recipe"
+}

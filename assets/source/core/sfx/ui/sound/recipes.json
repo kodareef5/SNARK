@@ -1725,6 +1725,306 @@
         "margin_seconds": 0.05
       }
     },
+    "takes/notice/moss-pt-66802-05955.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "notice",
+      "prompt_id": "w1-66800",
+      "prompt": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66802,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66802.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d7835987246677b970186c740c799c12dcc50c6b6f1dbdd7af8c22d360aa7163",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 359.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0966b73c367acdad815566cdfd2c69c8555fae3ea0f5446b72059c7682b969f3",
+      "cut": {
+        "source_file": "moss-pt-66802.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          283440,
+          310320
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/notice/moss-pt-66804-01950.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "notice",
+      "prompt_id": "w1-66800",
+      "prompt": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66804,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66804.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "acb2a1a042343ed220d29bec82f8797f52213a85571ee06e96bd7de4a7807854",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 359.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "bea1e6df942414c4d629d2e69430538fc778d4fd8ea19c766bc6f601cc3fed6b",
+      "cut": {
+        "source_file": "moss-pt-66804.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          91200,
+          110160
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/notice/moss-pt-66803-06090.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "notice",
+      "prompt_id": "w1-66800",
+      "prompt": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66803,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66803.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate soft notification blips with a second of silence between them: each two quick soft rounded tones, low then higher, like a muted wooden marimba, a third of a second. Close-miked, dry, no music, no voices, quiet background. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f2568ed6c9b3df8908116c9a8249797ed47c8d3aff8eb5862045a34fdb924636",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 359.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "277dbf4d05cf57df060bf97061d2ffd6cc9d2a1433b484d22cb2cdc2a6218e21",
+      "cut": {
+        "source_file": "moss-pt-66803.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          289920,
+          337440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/notice/moss-pt-66822-05435.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "notice",
+      "prompt_id": "w1-66820",
+      "prompt": "Six separate soft wooden knocks with pauses between them, each a gentle hollow two-tap on a small wooden block, short and warm. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 66822,
+      "seconds": 8,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-66822.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate soft wooden knocks with pauses between them, each a gentle hollow two-tap on a small wooden block, short and warm. Close-miked, dry, no music, no voices, quiet background. duration: 8.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f807ac84cc06af070e4ce241a044ef8726b9f34525218c381133f37e36a855d0",
+      "worker": {
+        "takes": 11,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.5,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 359.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 8.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0205b453eeb3ef36647ba273fb8308cc59ad78f57cfcbb3b18a623e4fb002888",
+      "cut": {
+        "source_file": "moss-pt-66822.wav",
+        "source_frames": 384000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          258480,
+          279120
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
     "takes/chat/moss-pt-1880-04045.wav": {
       "model": "moss",
       "backend": "torch",
@@ -2844,6 +3144,756 @@
         "frames": [
           6240,
           126240
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/copy/moss-pt-91023-05375.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/copy",
+      "prompt_id": "o1-91020",
+      "prompt": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91023,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91023.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "0c2d6aec8500f92bf0d0fadf25afad5927648a6ad0bc4575ec65bfffcee7485b",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "1aba3ab5c42f8a9f68b072c59aecd474dc2077c84a10a769e3060a399088680f",
+      "cut": {
+        "source_file": "moss-pt-91023.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          255600,
+          276720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/copy/moss-pt-91020-04375.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/copy",
+      "prompt_id": "o1-91020",
+      "prompt": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91020,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91020.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 39.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "6e9cc0b6cdd94a9e8c43e8583167513af8375e28b30a90a0382d32bd087533ef",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "661dc8bd9b8e3a10a4c6f914fc393741c39b708da870993842dafd99633ae5ea",
+      "cut": {
+        "source_file": "moss-pt-91020.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          207600,
+          247440
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/copy/moss-pt-91043-00670.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/copy",
+      "prompt_id": "o1-91040",
+      "prompt": "Six separate times with pauses between them: a stamp presses onto paper with a firm soft thud and a short bright click of a latch. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91043,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91043.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with pauses between them: a stamp presses onto paper with a firm soft thud and a short bright click of a latch. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b88759992c1ea19d24b2ec626e04d247c1df43ea7fe69f2a5ed613b9bb6f821c",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c00378846c0caa6d2482a4f442375ee4f3e8de98af9379ac412371610eba7124",
+      "cut": {
+        "source_file": "moss-pt-91043.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          29760,
+          48720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/copy/moss-pt-91041-07335.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/copy",
+      "prompt_id": "o1-91040",
+      "prompt": "Six separate times with pauses between them: a stamp presses onto paper with a firm soft thud and a short bright click of a latch. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91041,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91041.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with pauses between them: a stamp presses onto paper with a firm soft thud and a short bright click of a latch. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "53894d4eef69fdab90e64e4e1c898dc23d3413369b2f3cd872e0eae8f55c25bf",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "2dc48ed72de963d4d91d3addea7cf83343e845aed1c4a8fa523d3f771dc2c2f2",
+      "cut": {
+        "source_file": "moss-pt-91041.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          349680,
+          370560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/copy/moss-pt-91021-00510.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/copy",
+      "prompt_id": "o1-91020",
+      "prompt": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91021,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91021.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Six separate times with a second of silence between them: a mechanical camera shutter clicks once, followed at once by a soft quick paper whisk like a sheet slid into a folder. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "fb90c2356f3a81435d468e1304a471a6e06ab94b3ee31b9168231cf39e8b2818",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e466c03558b92ae883d9bbbb7940233dbd4f4876a0f53313ffe2ce0963c29fde",
+      "cut": {
+        "source_file": "moss-pt-91021.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          22080,
+          46080
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/plan/moss-pt-91060-04260.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/plan",
+      "prompt_id": "o1-91060",
+      "prompt": "Four separate times with a second of silence between them: a soft glassy chime and a short rising electric shimmer, like a projected plan of light switching on. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91060,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91060.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate times with a second of silence between them: a soft glassy chime and a short rising electric shimmer, like a projected plan of light switching on. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "6ea7caa172ac65b035783dc6423a78a09315520e435fbafa9010cb47477c4bfc",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "b49dd74c1b0c45f74b196f632fb08710569387cbc9c4dc811d957bc3259ffde3",
+      "cut": {
+        "source_file": "moss-pt-91060.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          202080,
+          329280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/plan/moss-pt-91062-00390.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/plan",
+      "prompt_id": "o1-91060",
+      "prompt": "Four separate times with a second of silence between them: a soft glassy chime and a short rising electric shimmer, like a projected plan of light switching on. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91062,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91062.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate times with a second of silence between them: a soft glassy chime and a short rising electric shimmer, like a projected plan of light switching on. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9c19d3638b9438dbc6e258dba1f67442a873a90450c186fc13dc9ac537d10dbd",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4f235c66ebd564e6322bec371ccfd5429794cd27278dd12d841dea82683001e6",
+      "cut": {
+        "source_file": "moss-pt-91062.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          16320,
+          93840
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/plan/moss-pt-91082-02500.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/plan",
+      "prompt_id": "o1-91080",
+      "prompt": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91082,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91082.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "573ab9acf144d5e57565cfd4e6f9cc2d060f7715dedfc46e21731ecaa740032b",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "e6b31cc1cf0ea6fb5622fc1df1ec4dc44150a6a6f8c441beec2adc39f795e1a2",
+      "cut": {
+        "source_file": "moss-pt-91082.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          117600,
+          153600
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/plan/moss-pt-91083-07170.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/plan",
+      "prompt_id": "o1-91080",
+      "prompt": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91083,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91083.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "7dc5b6038779cfa96f0a90c9f21a35f64440eb5a6b6cc7e87376d727ffa39eb2",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d25df175962aca415fef470e5f7307467bc56be5aedb89a3530f52b27c5c1d4a",
+      "cut": {
+        "source_file": "moss-pt-91083.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          341760,
+          388081
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/template/plan/moss-pt-91081-03790.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "template/plan",
+      "prompt_id": "o1-91080",
+      "prompt": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 91081,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-09",
+      "file": "moss-pt-91081.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate times with pauses between them: a sheet of drafting paper unrolled flat with a crisp snap, then a small clear bell tone. Close-miked, dry, no music, no voices, quiet background. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9539161539c2adbccb2503b84f783c1965a52bf5fd968c97a97f2dbb1060b4d2",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.3,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 516.0,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.7,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4dd662cd9b77516843fafe784d7fae64b53f41e3a54226db08fe62fd4d2edcef",
+      "cut": {
+        "source_file": "moss-pt-91081.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          179520,
+          244800
         ],
         "rate": 48000,
         "stored_as": "mono PCM_24",

@@ -1,0 +1,20 @@
+{
+  "sounds": {
+    "thruster/boost": {
+      "range": 150, "level": -10, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/thruster/boost/moss-pt-61841-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "thruster/burst": {
+      "range": 160, "level": -8, "vary": 0.3,
+      "takes": [
+        {"file": "takes/thruster/burst/stable-pt-61900-00020.wav", "from": "stable", "start": 0.02, "end": 0.913},
+        {"file": "takes/thruster/burst/stable-pt-61906-00050.wav", "from": "stable", "start": 0.05, "end": 0.943},
+        {"file": "takes/thruster/burst/stable-pt-61910-00025.wav", "from": "stable", "start": 0.025, "end": 0.868},
+        {"file": "takes/thruster/burst/moss-pt-61901-06960.wav", "from": "moss", "start": 0.05, "end": 1.865},
+        {"file": "takes/thruster/burst/stable-pt-61901-00025.wav", "from": "stable", "start": 0.025, "end": 1.063}
+      ]
+    }
+  }
+}

@@ -81,7 +81,7 @@ export class VehicleTelemetry {
     this.engineCondition = body.vehicleEngineCondition; this.engineOn = body.vehicleEngineOn;
     this.hullCondition = body.vehicleHullCondition; this.flooding = body.vehicleFlooding;
     const forward = body.vx * Math.sin(body.vehicleYaw) + body.vz * Math.cos(body.vehicleYaw), pedal = Math.max(-1, Math.min(1, throttle));
-    this.speed = Math.hypot(body.vx, body.vz);
+    this.speed = Math.hypot(body.vx, body.vz); this.vertical = body.vy;
     this.handbrake = handbrake;
     this.brake = handbrake ? 1 : forward * pedal < -.2 ? Math.abs(pedal) : 0;
     this.grounded = body.grounded;

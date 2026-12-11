@@ -2,7 +2,7 @@
   "asset": "core/sfx/greatsword",
   "about": "The Rex's greatsword play (planning/workstreams/greatsword.md): an 8.5 m blade swung in the jaws, its cold blue-white energy arc, its clangs and the Rex's closed-mouth effort. Sharp, bright, short: each fires many times a minute.",
   "bits": 16,
-  "notes": "Made 2026-12-08 on the Mac (MLX), in three rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). The picks are by hand, not pick.py's: its rule takes the loudest clean events, and the loudest whoosh was a thump with no air. Stable Audio made thirteen sounds; MOSS made the energy, the parry and the wind, where a start from silence, a long ring or a held level mattered. Whooshes: 'deep' and 'heavy' alone gave thumps under 500 Hz (v1), 'bright airy hiss' gave hiss with no body (v2-41140), and 'a sharp bright airy swish over a deep rush of wind' gave both (v2-41060, v3-41180); the heavy ones ran 1.1 s and are cut 30 dB under their peak at the start and 25 dB at the end. Stable Audio began every clang and chime on its file's first sample: the glint and the perfect are kept with their onsets cut (the file starts at an eighth of the peak), the parry went to MOSS, and the catch's second prompt, which rings, was dropped for it. MOSS's slashes and clangs ring one to two seconds and are cut at 0.58 and 0.74 s, 25 to 30 dB down. A swing asked of MOSS came as a crack with a ringing blade (v2-41080), and its glint as a pure 4 kHz tone two seconds long (v3-41560). Grunt: MOSS's ran a second each with an open throat (v1-42500) and its short ones were mid-pitched huffs (v3-42580); 'mouth shut' on Stable Audio gave the low muffled ones kept, two of them near twins. Wind: Stable Audio's hums were swells under 120 Hz and its singing bowls died away; MOSS's bowl beat by 6 to 12 dB; the take kept is a plain 100 Hz hum, steady within 2.4 dB, with no glassy shimmer. The guard's third prompt gave the low scrape and thud, cut in 0.1 s after the file's start because the scrape was already sounding there. Levels are set no higher than each sound's takes reach with their peaks at -1 dB, so its takes play alike; ranges and levels are guesses. Second pass, 2026-12-08: Nine sounds were looked at again for a laptop's speakers and eight were made again, with the part that carries each wanted between 300 Hz and 5 kHz. layers.json holds the synthesised voices and the layers; tools/sound/layer.ts sums them into candidates. Still nobody has heard any of it. Glint, perfect and wind are synthesised. Stable Audio's chimes had 94% and more of their energy over 5 kHz on every prompt (a spoon on a glass, a run of tiny bells: v4-44500, v4-44600), and MOSS asked for a rising chime gave one pure tone 2 to 4 s long (v4-41660). The glint is one struck note at 2.6 kHz. The perfect is four struck notes rising from 1.8 to 3.5 kHz, 45 ms apart. The wind is a hum on 98 Hz with its strength at 290 to 590 Hz and beating partials from 2.2 to 7 kHz; every partial turns a whole number of times and a quarter in its 4 s, so cut.py's crossfade holds its level. Ground: 'deep' put 68 to 77% of a take under 120 Hz, and 'a hard heavy crunch of stones and grit with a solid thud and a short metal ring' (v4-44300) put 22 to 24% there with a ring at 2 kHz; its level is -21, the highest both takes reach. Catch: 'is thrown and caught' (v4-44000) left 60 to 125 ms of silence and rang 0.2 s; each kept take is that ring laid on the first pass's dead clack, their peaks within a millisecond. Crescent: 'a great burst of flame' (v4-44740) gave the body, and the first pass's hiss is laid over it. Toss: 'a thin cane whips the air twice' (v4-44920) gave two beats 0.17 s apart, one seed with body and one with air; the two are summed, with the first pass's two whups moved under the beats for the low end. Grunt: MOSS's bear (v4-42630) gave short grunts with bands at 400 to 700 Hz and 1 to 3 kHz, its crocodile (v4-42610) growls 3 s long pitched near 80 Hz, its boar and its lion growls of 2 to 4 s (v4-42600, v4-42620); each kept take is a bear's grunt over 0.4 to 0.6 s of the crocodile's growl, faded in and out with it. The heavy whoosh is unchanged: its line at 280 Hz is a band 60 Hz wide and not a tone, and four new prompts gave body or air, never both (v4-44100 to v4-44160). Not used: MOSS's catch, a bright tink (v4-42080); its ground, a thud with no grit (v4-41340); its arc, a mains hum under hiss (v4-41470); Stable Audio's arc and transformer buzzes, hiss with no hum (v4-44400, v4-44420); its rocket and twirled sword (v4-44720, v4-44900). Tree cut, 2026-12-11 (planning/workstreams/tree-cut.md, 'The sounds'): four sounds under fell/, every take layered (layers.json) and chosen by measure and from spectrograms; nobody has heard them. Stable Audio made every part but the cut's ring and two landings' thuds, which are MOSS's. Cut: 'a huge steel blade slices clean through a tree trunk' gave a hiss over 3 kHz with no wood (f1-45000), and MOSS's a ringing blade with no crack (f1-45080); 'a steel sword slices through a thick bamboo pole' (f2-45140) gave a 45 ms swish, a hollow crack and 0.3 s of ring at 1 to 3 kHz. Each take is that, an axe's chop under it for the wood (f2-45120, over 150 Hz), and 0.55 s of a MOSS ring over 1 kHz, faded out; the pick starts 35 to 40 ms in, so the crack comes 42 ms after the cue. Slide: a door's creak (f2-45280) for half a second, then a log pushed across a deck (f2-45320), which rises and stops dead; MOSS's creak was a steady texture on an 18 dB floor (f1-45260). Land: every prompt of a thing falling and landing put 0.3 to 0.4 s of rustle before its thud and little after, so each take starts 40 ms before a thud (f2-45500, f2-45520), with a thud's body at 300 Hz to 1 kHz on its peak (MOSS f1-45480, or a sack of sand, f1-45460) and 'a big leafy tree branch is shaken hard' (f3-45560) at 0.8 of its rate, faded out over a second, as the rush. The palm fronds shaken (f3-45580) came as bursts a quarter of a second apart and are not used. Burn: every hiss asked of either model sat over 3 kHz (MOSS's 79% over 6 kHz, with a line at 16 kHz, f1-45700); 'frost spreads fast over dry wood' (f1-45600) rises in two steps and at 0.66 of its rate is heard from its start, 'a rising rush of cold wind' (f2-45740) at 0.515 of its rate is the body at 1 to 3 kHz, and glass beads poured on a plate (f2-45760) at 0.6 are the crackle. A burn ends on its loudest, and the build's fade ends it. Levels are the lowest each sound's takes reach, and lower for the slide and the burn, which are steady sounds; ranges are guesses.",
+  "notes": "Made 2026-12-08 on the Mac (MLX), in three rounds. The takes were chosen by measure and from spectrograms; nobody has heard them (tools/sound/README.md: nothing merges until the owner has listened). The picks are by hand, not pick.py's: its rule takes the loudest clean events, and the loudest whoosh was a thump with no air. Stable Audio made thirteen sounds; MOSS made the energy, the parry and the wind, where a start from silence, a long ring or a held level mattered. Whooshes: 'deep' and 'heavy' alone gave thumps under 500 Hz (v1), 'bright airy hiss' gave hiss with no body (v2-41140), and 'a sharp bright airy swish over a deep rush of wind' gave both (v2-41060, v3-41180); the heavy ones ran 1.1 s and are cut 30 dB under their peak at the start and 25 dB at the end. Stable Audio began every clang and chime on its file's first sample: the glint and the perfect are kept with their onsets cut (the file starts at an eighth of the peak), the parry went to MOSS, and the catch's second prompt, which rings, was dropped for it. MOSS's slashes and clangs ring one to two seconds and are cut at 0.58 and 0.74 s, 25 to 30 dB down. A swing asked of MOSS came as a crack with a ringing blade (v2-41080), and its glint as a pure 4 kHz tone two seconds long (v3-41560). Grunt: MOSS's ran a second each with an open throat (v1-42500) and its short ones were mid-pitched huffs (v3-42580); 'mouth shut' on Stable Audio gave the low muffled ones kept, two of them near twins. Wind: Stable Audio's hums were swells under 120 Hz and its singing bowls died away; MOSS's bowl beat by 6 to 12 dB; the take kept is a plain 100 Hz hum, steady within 2.4 dB, with no glassy shimmer. The guard's third prompt gave the low scrape and thud, cut in 0.1 s after the file's start because the scrape was already sounding there. Levels are set no higher than each sound's takes reach with their peaks at -1 dB, so its takes play alike; ranges and levels are guesses. Second pass, 2026-12-08: Nine sounds were looked at again for a laptop's speakers and eight were made again, with the part that carries each wanted between 300 Hz and 5 kHz. layers.json holds the synthesised voices and the layers; tools/sound/layer.ts sums them into candidates. Still nobody has heard any of it. Glint, perfect and wind are synthesised. Stable Audio's chimes had 94% and more of their energy over 5 kHz on every prompt (a spoon on a glass, a run of tiny bells: v4-44500, v4-44600), and MOSS asked for a rising chime gave one pure tone 2 to 4 s long (v4-41660). The glint is one struck note at 2.6 kHz. The perfect is four struck notes rising from 1.8 to 3.5 kHz, 45 ms apart. The wind is a hum on 98 Hz with its strength at 290 to 590 Hz and beating partials from 2.2 to 7 kHz; every partial turns a whole number of times and a quarter in its 4 s, so cut.py's crossfade holds its level. Ground: 'deep' put 68 to 77% of a take under 120 Hz, and 'a hard heavy crunch of stones and grit with a solid thud and a short metal ring' (v4-44300) put 22 to 24% there with a ring at 2 kHz; its level is -21, the highest both takes reach. Catch: 'is thrown and caught' (v4-44000) left 60 to 125 ms of silence and rang 0.2 s; each kept take is that ring laid on the first pass's dead clack, their peaks within a millisecond. Crescent: 'a great burst of flame' (v4-44740) gave the body, and the first pass's hiss is laid over it. Toss: 'a thin cane whips the air twice' (v4-44920) gave two beats 0.17 s apart, one seed with body and one with air; the two are summed, with the first pass's two whups moved under the beats for the low end. Grunt: MOSS's bear (v4-42630) gave short grunts with bands at 400 to 700 Hz and 1 to 3 kHz, its crocodile (v4-42610) growls 3 s long pitched near 80 Hz, its boar and its lion growls of 2 to 4 s (v4-42600, v4-42620); each kept take is a bear's grunt over 0.4 to 0.6 s of the crocodile's growl, faded in and out with it. The heavy whoosh is unchanged: its line at 280 Hz is a band 60 Hz wide and not a tone, and four new prompts gave body or air, never both (v4-44100 to v4-44160). Not used: MOSS's catch, a bright tink (v4-42080); its ground, a thud with no grit (v4-41340); its arc, a mains hum under hiss (v4-41470); Stable Audio's arc and transformer buzzes, hiss with no hum (v4-44400, v4-44420); its rocket and twirled sword (v4-44720, v4-44900). Round w8 (2026-12-09): two more prompts each for the slice, the heavy swing and the cut through flesh, made on CUDA. pick.py's rule once took a thump for the loudest whoosh: look at the air in these picks before keeping them. Tree cut, 2026-12-11 (planning/workstreams/tree-cut.md, 'The sounds'): four sounds under fell/, every take layered (layers.json) and chosen by measure and from spectrograms; nobody has heard them. Stable Audio made every part but the cut's ring and two landings' thuds, which are MOSS's. Cut: 'a huge steel blade slices clean through a tree trunk' gave a hiss over 3 kHz with no wood (f1-45000), and MOSS's a ringing blade with no crack (f1-45080); 'a steel sword slices through a thick bamboo pole' (f2-45140) gave a 45 ms swish, a hollow crack and 0.3 s of ring at 1 to 3 kHz. Each take is that, an axe's chop under it for the wood (f2-45120, over 150 Hz), and 0.55 s of a MOSS ring over 1 kHz, faded out; the pick starts 35 to 40 ms in, so the crack comes 42 ms after the cue. Slide: a door's creak (f2-45280) for half a second, then a log pushed across a deck (f2-45320), which rises and stops dead; MOSS's creak was a steady texture on an 18 dB floor (f1-45260). Land: every prompt of a thing falling and landing put 0.3 to 0.4 s of rustle before its thud and little after, so each take starts 40 ms before a thud (f2-45500, f2-45520), with a thud's body at 300 Hz to 1 kHz on its peak (MOSS f1-45480, or a sack of sand, f1-45460) and 'a big leafy tree branch is shaken hard' (f3-45560) at 0.8 of its rate, faded out over a second, as the rush. The palm fronds shaken (f3-45580) came as bursts a quarter of a second apart and are not used. Burn: every hiss asked of either model sat over 3 kHz (MOSS's 79% over 6 kHz, with a line at 16 kHz, f1-45700); 'frost spreads fast over dry wood' (f1-45600) rises in two steps and at 0.66 of its rate is heard from its start, 'a rising rush of cold wind' (f2-45740) at 0.515 of its rate is the body at 1 to 3 kHz, and glass beads poured on a plate (f2-45760) at 0.6 are the crackle. A burn ends on its loudest, and the build's fade ends it. Levels are the lowest each sound's takes reach, and lower for the slide and the burn, which are steady sounds; ranges are guesses.",
   "slots": {
     "whoosh/light": {
       "kind": "impact",
@@ -71,6 +71,36 @@
           "takes": 1,
           "seconds": 30,
           "text": "Six separate sword swings with pauses of silence between them: each time a huge heavy blade cuts the air fast, a short deep whoosh with a sharp bright airy edge. No impacts. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-83000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate slices with a second of silence between them: a huge heavy blade is swung fast through the air, a sharp bright airy swish over a deep rush of wind, nothing is struck, no ring, no clang. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, whoosh, a huge sword slices the air fast, a sharp bright airy swish over a deep rush of wind, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate slices with a second of silence between them: a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, whoosh, a long broad blade cuts the air in a fast flat arc, a whooshing roar with a thin whistling edge, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ]
     },
@@ -171,6 +201,36 @@
           "takes": 8,
           "seconds": 1,
           "text": "TrackType: SFX, whoosh, a huge sword slices the air slowly: a long sharp bright airy swish over a deep rush of wind, slow and heavy. No impact. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "w8-83040",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate slow swings with two seconds of silence between them: a huge heavy blade falls in a long slow arc, a deep rushing roar of air with a bright airy hiss on top, nothing is struck, no ring. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, whoosh, a huge heavy blade swung in a slow wide arc, a long deep rush of wind with a bright airy swish on top, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-83060",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 83060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate slow swings with two seconds of silence between them: a great slab of steel is swept round in a full circle, a long heavy whoosh that rises and falls, with a breathy hiss, nothing is struck. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, whoosh, a great slab of steel swept round in a full circle, a long heavy whoosh that rises and falls with a breathy hiss, no impact, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
         }
       ]
     },
@@ -982,6 +1042,28 @@
           "takes": 6,
           "seconds": 1,
           "text": "TrackType: SFX, foley, a big cleaver chops through a thick cut of meat, one quick wet slicing thud. Close-miked, dry, no reverb."
+        },
+        {
+          "id": "w8-83080",
+          "models": [
+            "moss"
+          ],
+          "seed": 83080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate cuts with a second of silence between them: a huge heavy blade chops into a thick side of meat, a deep wet slicing thud with a short meaty tear. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-83090",
+          "models": [
+            "moss"
+          ],
+          "seed": 83090,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate cuts with a second of silence between them: a broad cleaver bites hard into a big slab of wet meat, a heavy chunky slap with a quick squelch. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ]
     },

@@ -101,6 +101,22 @@
       "takes": [
         {"file": "takes/ringing/moss-pt-20140-00200.wav", "from": "moss", "start": 0.05, "end": 8.75}
       ]
+    },
+    "rocket/fly": {
+      "range": 150, "level": -12, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/rocket/fly/moss-pt-63600-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "energy": {
+      "range": 200, "level": -10, "vary": 0.3,
+      "takes": [
+        {"file": "takes/energy/moss-pt-63722-06295.wav", "from": "moss", "start": 0.05, "end": 1.97},
+        {"file": "takes/energy/stable-pt-63730-00035.wav", "from": "stable", "start": 0.035, "end": 1.262},
+        {"file": "takes/energy/moss-pt-63700-06130.wav", "from": "moss", "start": 0.05, "end": 1.555},
+        {"file": "takes/energy/moss-pt-63720-03455.wav", "from": "moss", "start": 0.05, "end": 1.24},
+        {"file": "takes/energy/moss-pt-63723-00000.wav", "from": "moss", "start": 0.0, "end": 2.92}
+      ]
     }
   }
 }

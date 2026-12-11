@@ -1,0 +1,232 @@
+{
+  "asset": "core/creatures/grazer",
+  "review": "../ref/sound",
+  "about": "A grey stand-in grazer with no model yet: a hoofed plant-eater the size of a pony, 1.6 m tall and 220 kg, that flees when struck. A placid bleating, snorting herd animal.",
+  "notes": "W1 (2026-12-09): its first brief. A grey box has no clips, so it is heard only by its cue word: no call, steps or eating. It never attacks and does not hunt, so no attack and no growl. Thump falls to land.",
+  "slots": {
+    "startled": {
+      "kind": "voice",
+      "range": 50,
+      "level": -16,
+      "vary": 0.6,
+      "want": "a loud alarm snort and bleat",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10600",
+          "models": [
+            "moss"
+          ],
+          "seed": 10600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal is startled: one loud sharp alarm snort and a high bleat, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10610",
+          "models": [
+            "moss"
+          ],
+          "seed": 10610,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large deer-like animal takes fright: a harsh barking alarm call, four separate calls with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 40,
+      "level": -18,
+      "vary": 0.6,
+      "want": "a short pained bleat",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10620",
+          "models": [
+            "moss"
+          ],
+          "seed": 10620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal is struck and gives a short pained bleat, four separate cries with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10630",
+          "models": [
+            "moss"
+          ],
+          "seed": 10630,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large goat-like animal is hurt: a strangled bleating grunt cut off quickly, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "death": {
+      "kind": "voice",
+      "range": 40,
+      "level": -18,
+      "vary": 0.4,
+      "want": "a long fading groaning bleat",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10640",
+          "models": [
+            "moss"
+          ],
+          "seed": 10640,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal is dying: a long fading groaning bleat that trails off into a breath, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10650",
+          "models": [
+            "moss"
+          ],
+          "seed": 10650,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large deer-like animal sinks down dying: a weak broken moan that dies away, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "land": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.6,
+      "want": "a pony-sized body landing; also its thump",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10660",
+          "models": [
+            "moss"
+          ],
+          "seed": 10660,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized animal drops onto grassy earth: a heavy body thud with a clatter of hooves, three separate drops with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10670",
+          "models": [
+            "moss"
+          ],
+          "seed": 10670,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A heavy animal falls onto soft ground: a solid muffled thump, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.6,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10680",
+          "models": [
+            "moss"
+          ],
+          "seed": 10680,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal grows drowsy and slumps down: a slurred, slowing bleating groan that sinks lower and fades, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10690",
+          "models": [
+            "moss"
+          ],
+          "seed": 10690,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large deer-like animal is falling unconscious: one long low moan that drags, drops in pitch and dies away into a sigh, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.6,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10700",
+          "models": [
+            "moss"
+          ],
+          "seed": 10700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal wakes up groggy: a confused snort and a shake of its head, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10710",
+          "models": [
+            "moss"
+          ],
+          "seed": 10710,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large deer-like animal comes round dazed: a soft questioning bleat and a blowing snort, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 50,
+      "level": -18,
+      "vary": 0.6,
+      "want": "fleeing: alarm snorts and bleats",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10720",
+          "models": [
+            "moss"
+          ],
+          "seed": 10720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A pony-sized hoofed grazing animal flees at a gallop: short snorting alarm bleats and hard huffing breaths, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10730",
+          "models": [
+            "moss"
+          ],
+          "seed": 10730,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A large deer-like animal bounds away: a quick sharp bark of alarm, five separate calls with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    }
+  }
+}

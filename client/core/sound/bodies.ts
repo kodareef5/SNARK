@@ -1,4 +1,5 @@
-// What survivors are heard doing, the player's own body and every other survivor in view, found from what the client
+// What survivors are heard doing, the player's own body and every other survivor in view, and people (a civilian walks
+// as a survivor does), found from what the client
 // already has: the predicted body for the player, and the pose word of the others' snapshots. A step is heard each
 // stride of ground covered, a jump as the feet leave going up, a landing as they meet the ground again, and water as a
 // body goes in, swims and comes out. The player's own voice and steps play at the ear, close and unplaced, so turning
@@ -10,9 +11,10 @@ import { emoteOf } from "../../../shared/anim/emotes.ts";
 import { MODE_SWIM, MF_OUT, MF_WINDED, STANCE_CROUCH, STANCE_PRONE } from "../../../shared/sim/character.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
+import { EMOTE_LINES } from "../../../shared/sound/voices.ts";
 import type { RemoteSample } from "../session.ts";
 import { strideOf } from "../stride.ts";
-import { GROUND_NAMES, groundAt } from "./ground.ts";
+import { GROUND_NAMES, groundAt, type Floor } from "./ground.ts";
 
 /** Metres of water a stroke covers. */
 const STROKE = 1.6;
@@ -38,7 +40,7 @@ const WINDED = [VOICE("male", "winded"), VOICE("female", "winded")];
 const KNOCKED = [VOICE("male", "knocked_out"), VOICE("female", "knocked_out")];
 const WAKE = [VOICE("male", "wake"), VOICE("female", "wake")];
 /** An emote's line, by its `sound` and the voice's sex. */
-const EMOTE_VOICE = new Map(["greet", "yes", "no", "laugh", "cheer"].map((line) => [line, [VOICE("male", `emote/${line}`), VOICE("female", `emote/${line}`)]] as const));
+const EMOTE_VOICE = new Map<string, readonly number[]>(EMOTE_LINES.map((line) => [line, [VOICE("male", `emote/${line}`), VOICE("female", `emote/${line}`)]] as const));
 
 /** Hands an occasion to be heard: `owner` an owner number of the resolver, `key` a cue key, `entity` -1 for none, `flat` at the ear. */
 export type Hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay?: number, rate?: number) => void;
@@ -88,14 +90,19 @@ export class BodySounds {
   /**
    * One frame. `survivor` is the owner number of the survivor species and `isSurvivor` says which kinds are survivors;
    * `sex` gives 0 (male) or 1 (female) for a body's look. `self` is the player's body, or null while it has none.
+   * `isPerson` says which kinds are people: heard as a survivor is, but their gestures speak in their own voices (people.ts).
    */
-  update(dt: number, remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, ownId: number, self: OwnBody | null, selfFemale: boolean, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear): void {
+  /** The built floor under a foot, as a ground kind (ground.ts Floor); null for none. */
+  floor: Floor | null = null;
+
+  update(dt: number, remote: RemoteSample, hf: Heightfield, ex: number, ey: number, ez: number, ownId: number, self: OwnBody | null, selfFemale: boolean, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, isPerson: (kind: number) => boolean = () => false): void {
     const frame = ++this.frame;
     const st = this.st;
     for (let i = 0; i < remote.count; i++) {
       const id = remote.id[i]!;
       if (id === ownId) continue;
-      if (!isSurvivor(remote.kind[i]!) || (remote.flags[i]! & 8) !== 0) continue;
+      const person = isPerson(remote.kind[i]!);
+      if ((!isSurvivor(remote.kind[i]!) && !person) || (remote.flags[i]! & 8) !== 0) continue;
       const x = remote.x[i]!;
       const y = remote.y[i]!;
       const z = remote.z[i]!;
@@ -120,7 +127,8 @@ export class BodySounds {
       // A glider thrown open over its head, or folded.
       if (st.glide !== w.gliding) hear(survivor, st.glide ? GLIDER_OPEN : GLIDER_FOLD, id, x, y, z, 1.9, st.glide ? 1 : 0.5, false);
       w.gliding = st.glide;
-      if (remote.emote[i] !== w.emote) this.said(remote.emote[i]!, w, survivor, id, x, y, z, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
+      if (person) w.emote = remote.emote[i]!;
+      else if (remote.emote[i] !== w.emote) this.said(remote.emote[i]!, w, survivor, id, x, y, z, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
       const vy = dt > 0 ? (y - w.y) / dt : 0;
       this.move(w, x, y, z, vy, st.grounded, st.mode === MODE_SWIM, st.stance, false, hf, survivor, id, remote.look[i * LOOK_BYTES + LOOK_SEX] === 1 ? 1 : 0, false, hear);
     }
@@ -184,7 +192,7 @@ export class BodySounds {
     } else if (grounded && !w.grounded) {
       // Landing: heard by how fast it fell.
       if (w.fall >= LAND_SPEED) {
-        const g = groundAt(hf, x, y, z);
+        const g = groundAt(hf, x, y, z, this.floor);
         hear(survivor, LAND[g]!, entity, x, y, z, lift, Math.min(1, w.fall / LAND_HURT_SPEED), flat);
         if (w.fall >= LAND_HURT_SPEED) hear(survivor, LAND_VOICE[sex]!, entity, x, y, z, 1.6, 1, flat);
       }
@@ -196,7 +204,7 @@ export class BodySounds {
       const stride = strideOf(stance);
       if (w.stride >= stride) {
         w.stride -= stride;
-        const g = groundAt(hf, x, y, z);
+        const g = groundAt(hf, x, y, z, this.floor);
         // Crouched and prone steps are softer; the player's own are a little quieter than another's would be at the ear.
         hear(survivor, STEP[g]!, entity, x, y, z, lift, (flat ? 0.6 : 0.9) * (stance === STANCE_CROUCH || stance === STANCE_PRONE ? 0.55 : 1), flat);
       }

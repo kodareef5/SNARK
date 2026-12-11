@@ -5,7 +5,8 @@
 // before the player came is heard and one put out while they were away is not. Each piece is heard by its own sounds
 // where it has them, else by its material's (the `{tier}` of shared/sound/cues.ts). Pieces that break are heard a cell
 // of them at a time (`breaking`, fed by break-effects.ts), so a street falling is a few sounds and not a thousand.
-// A street's wreck is heard there too, as metal: a rung taken, and its last.
+// A street's wreck is heard there too, as metal: a rung taken, and its last. A box opening and shutting, a bed risen at, a
+// piece refused, rubble landing and the open station at work are told here by the app and the view.
 
 import type { Registry } from "../../../shared/content/registry.ts";
 import { cueKey } from "../../../shared/sound/cues.ts";
@@ -19,6 +20,7 @@ const by = (f: (t: string) => string): number[] => TIERS.map((t) => cueKey(f(t))
 const PLACE = by((t) => `place/${t}`);
 const DESTROY = by((t) => `destroy/${t}`);
 const HIT = by((t) => `hit/${t}`);
+const DEBRIS = by((t) => `debris/${t}`);
 const K = {
   collapse: cueKey("collapse"),
   demolish: cueKey("demolish"),
@@ -37,6 +39,11 @@ const K = {
   glass: cueKey("impact/glass"),
   bark: cueKey("struck/wood"),
   stone: cueKey("struck/stone"),
+  boxOpen: [cueKey("box/open/wood"), cueKey("box/open/metal")],
+  boxClose: [cueKey("box/close/wood"), cueKey("box/close/metal")],
+  bed: cueKey("bed/use"),
+  refused: cueKey("build/refused"),
+  run: cueKey("station/run"),
 };
 /** How loud a city piece's stage crossing or change of form is heard. Its health is not told within a stage, so a blow's own size is not known. */
 const CITY_GAIN = 0.9;
@@ -47,6 +54,11 @@ const FIRE_FRAMES = 8;
 /** Frames and metres within which a blow heard from the player's own hit and one heard from its row are the same blow. */
 const SAME_BLOW_FRAMES = 20;
 const SAME_BLOW_REACH = 5;
+/** Pieces of rubble heard landing in one frame at most, the nearest the ear; and metres past which none is. */
+const DEBRIS_A_FRAME = 3;
+const DEBRIS_REACH = 90;
+/** The loop number of the open station at work, among this file's loops. */
+const STATION_LOOP = 10;
 
 /** Fills `out` with x, y, z and kind of each structure within about `r` metres of (x, z) that burns. */
 export type Lit = (x: number, z: number, r: number, out: number[]) => void;
@@ -70,6 +82,11 @@ export class BuildSounds implements BreakSounds {
   /** The last blow heard from the player's own hit, and the last heard from a row: frames left to pair each, and where. */
   private readonly ownBlow = [0, 0, 0, 0];
   private readonly rowBlow = [0, 0, 0, 0];
+  /** The structure kind open as a box last frame, 0 for none. */
+  private opened = 0;
+  /** The open station at work: its kind (0 for none) and where it stands. */
+  private readonly running = [0, 0, 0, 0];
+  private readonly ear = [0, 0, 0];
 
   constructor(reg: Registry, ownerOf: (id: string) => number) {
     this.reg = reg;
@@ -145,6 +162,59 @@ export class BuildSounds implements BreakSounds {
     });
   }
 
+  /**
+   * What is open this frame, by its record's kind (0 for none): a box's lid is heard as it opens and as it shuts, at the
+   * ear. A station, a creature or a body opened has no lid.
+   */
+  open(kind: number): void {
+    const was = this.opened;
+    if (kind === was) return;
+    this.opened = kind;
+    const box = (k: number): boolean => k !== 0 && (this.reg.defs[k] as { type?: string; class?: string } | null)?.class === "container" && this.reg.defs[k]?.type === "structure";
+    // Going from one box straight to another is one sound: the new lid.
+    const k = box(kind) ? kind : box(was) ? was : 0;
+    if (k === 0) return;
+    const keys = box(kind) ? K.boxOpen : K.boxClose;
+    this.queue.push(() => this.hear!(this.owner[k]!, keys[this.tier[k] === 3 ? 1 : 0]!, -1, 0, 0, 0, 0, 1, true));
+  }
+
+  /** The player rose at a bed of `kind`. */
+  bed(kind: number): void {
+    if (this.reg.defs[kind]?.type === "structure") this.queue.push(() => this.hear!(this.owner[kind]!, K.bed, -1, 0, 0, 0, 0, 1, true));
+  }
+
+  /** A piece of `kind` set down at (x, y, z) was refused. */
+  refused(kind: number, x: number, y: number, z: number): void {
+    this.queue.push(() => this.hear!(this.owner[kind] ?? -1, K.refused, -1, x, y, z, 0, 0.8, false));
+  }
+
+  /**
+   * Rubble that met the ground since the last frame, four numbers a piece (kind, x, y, z): the nearest few to the ear
+   * are heard by their tier, the rest are under them. The list is emptied.
+   */
+  debris(landed: number[]): void {
+    if (landed.length === 0) return;
+    const [ex, ey, ez] = this.ear as [number, number, number];
+    const d = (i: number): number => Math.hypot(landed[i + 1]! - ex, landed[i + 2]! - ey, landed[i + 3]! - ez);
+    const near: number[] = [];
+    for (let i = 0; i < landed.length; i += 4) if (d(i) < DEBRIS_REACH) near.push(i);
+    near.sort((a, b) => d(a) - d(b));
+    for (const i of near.slice(0, DEBRIS_A_FRAME)) {
+      const kind = landed[i]!, x = landed[i + 1]!, y = landed[i + 2]!, z = landed[i + 3]!;
+      this.queue.push(() => this.hear!(this.owner[kind] ?? -1, DEBRIS[this.tier[kind] ?? 2]!, -1, x, y, z, 0.2, 0.8, false));
+    }
+    landed.length = 0;
+  }
+
+  /** The station open this frame, of `kind` at (x, y, z), and whether it makes a unit now; `kind` 0 for none. */
+  station(kind: number, x: number, y: number, z: number, at: boolean): void {
+    const r = this.running;
+    r[0] = at ? kind : 0;
+    r[1] = x;
+    r[2] = y;
+    r[3] = z;
+  }
+
   /** The blow itself sounds at the surface the tool met. */
   nodeStrike(kind: number, x: number, y: number, z: number): void {
     const node = this.reg.defs[kind];
@@ -167,11 +237,11 @@ export class BuildSounds implements BreakSounds {
   private hear: Hear | null = null;
 
   /** One frame: what changed since the last, heard; and the fires `lit` finds near (ex, ey, ez) held burning through `burn`. */
-  /** Whether a lit fire burns within hearing of the ear: the music hears a camp. */
-  fireNear = false;
-
   update(ex: number, ey: number, ez: number, hear: Hear, burn: (id: number, owner: number, key: number, x: number, y: number, z: number, on: boolean) => void, lit: Lit | null = null): void {
     this.hear = hear;
+    this.ear[0] = ex;
+    this.ear[1] = ey;
+    this.ear[2] = ez;
     for (const f of this.queue) f();
     this.queue.length = 0;
     if (this.ownBlow[0]! > 0) this.ownBlow[0]!--;
@@ -187,11 +257,12 @@ export class BuildSounds implements BreakSounds {
     for (let f = 0; f < fires.length; f += 4) if (Math.hypot(fires[f]! - ex, fires[f + 1]! - ey, fires[f + 2]! - ez) < FIRE_REACH) near.push(f);
     const d = (f: number): number => Math.hypot(fires[f]! - ex, fires[f + 1]! - ey, fires[f + 2]! - ez);
     near.sort((a, b) => d(a) - d(b));
-    this.fireNear = near.length > 0;
     for (let i = 0; i < FIRES; i++) {
       const f = near[i];
       burn(i, f === undefined ? -1 : this.owner[fires[f + 3]!]!, K.burn, f === undefined ? 0 : fires[f]!, f === undefined ? 0 : fires[f + 1]!, f === undefined ? 0 : fires[f + 2]!, f !== undefined);
     }
+    const r = this.running;
+    burn(STATION_LOOP, r[0] !== 0 ? this.owner[r[0]!]! : -1, K.run, r[1]!, r[2]! + 0.5, r[3]!, r[0] !== 0);
   }
 
   private heardStructure(was: number, kind: number, x: number, y: number, z: number, hpWas: number, hp: number, cause: number): void {

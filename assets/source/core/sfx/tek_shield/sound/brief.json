@@ -1,0 +1,142 @@
+{
+  "asset": "core/sfx/tek_shield",
+  "about": "A Tek shield's field: its shell humming at the point nearest the ear, a shot stopped on it, and the shell falling when it goes down.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/fields.ts asks core:tek_shield for orb/hum, impact/glass and blast/far, which play the orb's stand-in (the obelisk's drone), the surface family's glass and the weapon family's far blast until these have takes; each slot is named by the cue it answers, so no code changes. The hum is Tek: a clean field with a faint crystalline shimmer, unlike the orb's plain mains hum. A strike rings, so it is a voice slot: an impact slot drops a take with a steady tone over 300 ms.",
+  "slots": {
+    "orb/hum": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.0,
+      "want": "an energy field's shell humming: a clean steady hum with a faint crystalline shimmer",
+      "prompts": [
+        {
+          "id": "w1-62100",
+          "models": [
+            "moss"
+          ],
+          "seed": 62100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A large spherical force field of pure energy hums: a smooth clean mid-low electrical hum with a faint glassy shimmer on top, perfectly steady, no pulse, no swell, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-62120",
+          "models": [
+            "moss"
+          ],
+          "seed": 62120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A dome of charged energy holds steady: an even electric drone with a soft high crystalline ringing and a fine static fizz, constant and unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-62140",
+          "models": [
+            "moss"
+          ],
+          "seed": 62140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "The steady hum of a wall of charged glass: a pure smooth electrical tone with a quiet airy sparkle over it, unchanging, no beating, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "impact/glass": {
+      "kind": "voice",
+      "range": 60,
+      "level": -14,
+      "vary": 0.4,
+      "want": "a shot stopped on the field's shell: a sharp crackling zap with a glassy ring",
+      "prompts": [
+        {
+          "id": "w1-62200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62200,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate hits with a second of silence between them: a bullet strikes an energy shield and stops, a sharp electric crack with a bright glassy ring and a crackle of static that fades fast. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a bullet strikes an energy shield, a sharp electric crack with a bright glassy ring and a fading crackle of static, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62220,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate impacts with a second of silence between them: a projectile smacks into a force field, a heavy electric thump, a ripple of crystalline shimmer and a short sizzle. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a projectile smacks into a force field, a heavy electric thump with a crystalline shimmer ripple and a short sizzle, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62240",
+          "models": [
+            "moss"
+          ],
+          "seed": 62240,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate strikes with pauses between them: a hard object hits a thick pane of charged glass, a dull crack and a short buzzing electrical ring. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 6
+    },
+    "blast/far": {
+      "kind": "impact",
+      "range": 300,
+      "level": -10,
+      "vary": 0.2,
+      "want": "the shell collapsing as the field goes down: a falling power-down whoom with a crackling shatter of energy",
+      "prompts": [
+        {
+          "id": "w1-62300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62300,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 12,
+          "text": "Three separate times with long pauses between them: a huge energy force field collapses, a deep descending power-down whoom, a burst of crackling static and a glassy shatter of light that fades away, about two seconds each. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a huge energy force field collapses, a deep descending power-down whoom with crackling static and a glassy shatter fading away, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-62320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 62320,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 12,
+          "text": "Two separate shutdowns with long pauses between them: a giant energy generator fails, its hum drops in pitch with a heavy whump and sputtering sparks, then silence. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a giant generator's energy field fails, the hum drops in pitch with a heavy whump and sputtering sparks, close, dry, no music, no voices",
+          "seconds_stable": 3,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    }
+  }
+}

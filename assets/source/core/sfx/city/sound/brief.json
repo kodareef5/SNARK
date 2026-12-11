@@ -1,0 +1,1258 @@
+{
+ "asset": "core/sfx/city",
+ "about": "The living city heard where the listener is: beds by place and hour, and spots that sound around the ear or from fixed places (signals, machines, signs).",
+ "notes": "Round 2 (2026-12-09). Beds are 28 s takes, two kept per bed and cut to loop. Spots that pass by (a siren, a helicopter) keep whole. Picked by judge.py and measure, heard in play. No children's voices, no clear speech.",
+ "bits": 16,
+ "slots": {
+  "bed/downtown/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a busy downtown city street by day, heard from the sidewalk",
+   "prompts": [
+    {
+     "id": "c40000",
+     "models": [
+      "moss"
+     ],
+     "seed": 40000,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A busy downtown city street by day, heard from the sidewalk: steady traffic passing both ways, engines and tyres on asphalt, a bus pulling away, distant car horns now and then, footsteps and a faint crowd murmur, an air conditioner humming above. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40010",
+     "models": [
+      "moss"
+     ],
+     "seed": 40010,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a busy downtown city street by day, heard from the sidewalk: steady traffic passing both ways, engines and tyres on asphalt, a bus pulling away, distant car horns now and then, footsteps and a faint crowd murmur, an air conditioner humming above. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/downtown/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a downtown city street late at night, heard from the sidewalk",
+   "prompts": [
+    {
+     "id": "c40020",
+     "models": [
+      "moss"
+     ],
+     "seed": 40020,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A downtown city street late at night, heard from the sidewalk: a few cars passing far apart, the hum of neon signs and street lamps, a distant siren far away, an air conditioner humming, a quiet empty city. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40030",
+     "models": [
+      "moss"
+     ],
+     "seed": 40030,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a downtown city street late at night, heard from the sidewalk: a few cars passing far apart, the hum of neon signs and street lamps, a distant siren far away, an air conditioner humming, a quiet empty city. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/residential/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a quiet suburban street on a sunny day",
+   "prompts": [
+    {
+     "id": "c40040",
+     "models": [
+      "moss"
+     ],
+     "seed": 40040,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A quiet suburban street on a sunny day: distant traffic far away, songbirds in the trees, leaves in a light breeze, a lawn sprinkler ticking, a dog barking once far off. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40050",
+     "models": [
+      "moss"
+     ],
+     "seed": 40050,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a quiet suburban street on a sunny day: distant traffic far away, songbirds in the trees, leaves in a light breeze, a lawn sprinkler ticking, a dog barking once far off. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/residential/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a quiet suburban street at night",
+   "prompts": [
+    {
+     "id": "c40060",
+     "models": [
+      "moss"
+     ],
+     "seed": 40060,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A quiet suburban street at night: crickets and night insects, a soft breeze, very distant traffic, a transformer hum on a power pole. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40070",
+     "models": [
+      "moss"
+     ],
+     "seed": 40070,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a quiet suburban street at night: crickets and night insects, a soft breeze, very distant traffic, a transformer hum on a power pole. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/waterfront/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a harbour promenade by day",
+   "prompts": [
+    {
+     "id": "c40080",
+     "models": [
+      "moss"
+     ],
+     "seed": 40080,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A harbour promenade by day: water lapping against concrete pilings, seagulls calling, a breeze off the sea, a boat engine idling far away, flags flapping. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40090",
+     "models": [
+      "moss"
+     ],
+     "seed": 40090,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a harbour promenade by day: water lapping against concrete pilings, seagulls calling, a breeze off the sea, a boat engine idling far away, flags flapping. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/waterfront/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a harbour promenade at night",
+   "prompts": [
+    {
+     "id": "c40100",
+     "models": [
+      "moss"
+     ],
+     "seed": 40100,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A harbour promenade at night: water lapping against pilings, a soft sea breeze, a buoy bell far out, a distant ship horn once, rigging creaking. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40110",
+     "models": [
+      "moss"
+     ],
+     "seed": 40110,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a harbour promenade at night: water lapping against pilings, a soft sea breeze, a buoy bell far out, a distant ship horn once, rigging creaking. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/marina/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a marina by day",
+   "prompts": [
+    {
+     "id": "c40120",
+     "models": [
+      "moss"
+     ],
+     "seed": 40120,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A marina by day: sailboats rocking at their moorings, ropes creaking, metal halyards clinking against aluminium masts, small waves slapping hulls, gulls. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40130",
+     "models": [
+      "moss"
+     ],
+     "seed": 40130,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a marina by day: sailboats rocking at their moorings, ropes creaking, metal halyards clinking against aluminium masts, small waves slapping hulls, gulls. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/marina/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a marina at night",
+   "prompts": [
+    {
+     "id": "c40140",
+     "models": [
+      "moss"
+     ],
+     "seed": 40140,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A marina at night: boats creaking gently at their moorings, halyards clinking softly in the wind, water slapping hulls, crickets on the shore. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40150",
+     "models": [
+      "moss"
+     ],
+     "seed": 40150,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a marina at night: boats creaking gently at their moorings, halyards clinking softly in the wind, water slapping hulls, crickets on the shore. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/industrial/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "an industrial district by day",
+   "prompts": [
+    {
+     "id": "c40160",
+     "models": [
+      "moss"
+     ],
+     "seed": 40160,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "An industrial district by day: the steady hum of distant factory machinery, a large ventilation fan, far metal clanks and bangs, a forklift beeping far away, a freight truck passing. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40170",
+     "models": [
+      "moss"
+     ],
+     "seed": 40170,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, an industrial district by day: the steady hum of distant factory machinery, a large ventilation fan, far metal clanks and bangs, a forklift beeping far away, a freight truck passing. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/industrial/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "an industrial district at night",
+   "prompts": [
+    {
+     "id": "c40180",
+     "models": [
+      "moss"
+     ],
+     "seed": 40180,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "An industrial district at night: the low steady hum of machinery and a large exhaust fan, a buzzing floodlight, a far metal clank, very distant traffic. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40190",
+     "models": [
+      "moss"
+     ],
+     "seed": 40190,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, an industrial district at night: the low steady hum of machinery and a large exhaust fan, a buzzing floodlight, a far metal clank, very distant traffic. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/park/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a large city park by day",
+   "prompts": [
+    {
+     "id": "c40200",
+     "models": [
+      "moss"
+     ],
+     "seed": 40200,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A large city park by day: many songbirds, leaves rustling in a breeze, a fountain splashing nearby, distant city traffic beyond the trees. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40210",
+     "models": [
+      "moss"
+     ],
+     "seed": 40210,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a large city park by day: many songbirds, leaves rustling in a breeze, a fountain splashing nearby, distant city traffic beyond the trees. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/park/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a city park at night",
+   "prompts": [
+    {
+     "id": "c40220",
+     "models": [
+      "moss"
+     ],
+     "seed": 40220,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A city park at night: crickets and frogs, leaves in a soft breeze, a fountain trickling, very distant city traffic hum. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40230",
+     "models": [
+      "moss"
+     ],
+     "seed": 40230,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a city park at night: crickets and frogs, leaves in a soft breeze, a fountain trickling, very distant city traffic hum. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/alley/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a narrow back alley between tall buildings by day",
+   "prompts": [
+    {
+     "id": "c40240",
+     "models": [
+      "moss"
+     ],
+     "seed": 40240,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A narrow back alley between tall buildings by day: an extractor fan whirring, water dripping from a gutter, distant traffic echoing between the walls, pigeons cooing. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40250",
+     "models": [
+      "moss"
+     ],
+     "seed": 40250,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a narrow back alley between tall buildings by day: an extractor fan whirring, water dripping from a gutter, distant traffic echoing between the walls, pigeons cooing. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/alley/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "a narrow back alley at night",
+   "prompts": [
+    {
+     "id": "c40260",
+     "models": [
+      "moss"
+     ],
+     "seed": 40260,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A narrow back alley at night: a buzzing flickering light, an extractor fan, water dripping into a puddle, distant traffic echoing between brick walls. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40270",
+     "models": [
+      "moss"
+     ],
+     "seed": 40270,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, a narrow back alley at night: a buzzing flickering light, an extractor fan, water dripping into a puddle, distant traffic echoing between brick walls. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/rooftop/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "the flat roof of a tall city building by day",
+   "prompts": [
+    {
+     "id": "c40280",
+     "models": [
+      "moss"
+     ],
+     "seed": 40280,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "The flat roof of a tall city building by day: steady wind, the broad distant roar of the whole city below, rooftop air conditioning units humming, a helicopter far away. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40290",
+     "models": [
+      "moss"
+     ],
+     "seed": 40290,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, the flat roof of a tall city building by day: steady wind, the broad distant roar of the whole city below, rooftop air conditioning units humming, a helicopter far away. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/rooftop/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "the flat roof of a tall building at night",
+   "prompts": [
+    {
+     "id": "c40300",
+     "models": [
+      "moss"
+     ],
+     "seed": 40300,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "The flat roof of a tall building at night: wind, the soft far roar of the city below, rooftop machinery humming, a distant siren. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40310",
+     "models": [
+      "moss"
+     ],
+     "seed": 40310,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, the flat roof of a tall building at night: wind, the soft far roar of the city below, rooftop machinery humming, a distant siren. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/highway/day": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "beside a busy highway",
+   "prompts": [
+    {
+     "id": "c40320",
+     "models": [
+      "moss"
+     ],
+     "seed": 40320,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "Beside a busy highway: a steady stream of cars and trucks rushing past, tyre roar, engines, the whoosh of each passing vehicle. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40330",
+     "models": [
+      "moss"
+     ],
+     "seed": 40330,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, beside a busy highway: a steady stream of cars and trucks rushing past, tyre roar, engines, the whoosh of each passing vehicle. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "bed/highway/night": {
+   "kind": "impact",
+   "range": 1,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "space": "ear",
+   "want": "beside a highway at night",
+   "prompts": [
+    {
+     "id": "c40340",
+     "models": [
+      "moss"
+     ],
+     "seed": 40340,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "Beside a highway at night: occasional cars and trucks rushing past with long gaps, tyre roar fading away, crickets between. Continuous and even, no music, no clear speech, no sudden loud events."
+    },
+    {
+     "id": "c40350",
+     "models": [
+      "moss"
+     ],
+     "seed": 40350,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 28,
+     "text": "A field recording, beside a highway at night: occasional cars and trucks rushing past with long gaps, tyre roar fading away, crickets between. Continuous and even, no music, no clear speech, no sudden loud events."
+    }
+   ]
+  },
+  "spot/siren/far": {
+   "kind": "impact",
+   "range": 600,
+   "level": -22,
+   "vary": 0.03,
+   "want": "a police siren far away across the city",
+   "keep": 2,
+   "prompts": [
+    {
+     "id": "s41000",
+     "models": [
+      "moss"
+     ],
+     "seed": 41000,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 12,
+     "text": "A police car siren wailing far away across a city, passing behind buildings and fading out, heard from blocks away."
+    },
+    {
+     "id": "s41020",
+     "models": [
+      "moss"
+     ],
+     "seed": 41020,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 12,
+     "text": "A distant police car siren wailing far away across a city, passing behind buildings and fading out, heard from blocks away."
+    }
+   ],
+   "whole": true
+  },
+  "spot/horn/far": {
+   "kind": "impact",
+   "range": 250,
+   "level": -22,
+   "vary": 0.03,
+   "want": "a car horn a street away",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41040",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41040,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Four separate car horn honks from different cars a street away, short and long, with two seconds of silence between them. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a car horn a street away",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41060",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41060,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Four separate car horn honks from different cars a street away, short and long, with two seconds of silence between them. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a car horn a street away",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/alarm/car": {
+   "kind": "impact",
+   "range": 200,
+   "level": -24,
+   "vary": 0.03,
+   "want": "a car alarm going off down the street",
+   "keep": 2,
+   "prompts": [
+    {
+     "id": "s41080",
+     "models": [
+      "moss"
+     ],
+     "seed": 41080,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 14,
+     "text": "A car alarm going off down the street, its siren cycling through warbles and whoops, then stopping."
+    },
+    {
+     "id": "s41100",
+     "models": [
+      "moss"
+     ],
+     "seed": 41100,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 14,
+     "text": "A distant car alarm going off down the street, its siren cycling through warbles and whoops, then stopping."
+    }
+   ],
+   "whole": true
+  },
+  "spot/dog/far": {
+   "kind": "voice",
+   "range": 250,
+   "level": -24,
+   "vary": 0.03,
+   "want": "a dog barking in a yard far off",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41120",
+     "models": [
+      "moss"
+     ],
+     "seed": 41120,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of a large dog barking in a yard far off, with three seconds of silence between them."
+    },
+    {
+     "id": "s41140",
+     "models": [
+      "moss"
+     ],
+     "seed": 41140,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of a large dog barking in a yard far off, with three seconds of silence between them."
+    }
+   ]
+  },
+  "spot/helicopter/far": {
+   "kind": "impact",
+   "range": 800,
+   "level": -22,
+   "vary": 0.03,
+   "want": "a helicopter passing over the city far away",
+   "keep": 2,
+   "prompts": [
+    {
+     "id": "s41160",
+     "models": [
+      "moss"
+     ],
+     "seed": 41160,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 16,
+     "text": "A helicopter passing high over a city far away, its rotor thumping rising and then fading out."
+    },
+    {
+     "id": "s41180",
+     "models": [
+      "moss"
+     ],
+     "seed": 41180,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 16,
+     "text": "A distant helicopter passing high over a city far away, its rotor thumping rising and then fading out."
+    }
+   ],
+   "whole": true
+  },
+  "spot/jackhammer": {
+   "kind": "impact",
+   "range": 200,
+   "level": -20,
+   "vary": 0.03,
+   "want": "a jackhammer at a construction site",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41200",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41200,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of a pneumatic jackhammer breaking concrete at a construction site down the street, with pauses between them.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a jackhammer at a construction site",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41220",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41220,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of a pneumatic jackhammer breaking concrete at a construction site down the street, with pauses between them.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a jackhammer at a construction site",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/bus/brakes": {
+   "kind": "impact",
+   "range": 120,
+   "level": -20,
+   "vary": 0.03,
+   "want": "a city bus stopping with air brakes",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41240",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41240,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 24,
+     "text": "Two separate city buses pulling up to a stop: air brakes hissing loudly, the doors opening with a pneumatic sigh, with silence between them. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a city bus stopping with air brakes",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41260",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41260,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 24,
+     "text": "Two separate city buses pulling up to a stop: air brakes hissing loudly, the doors opening with a pneumatic sigh, with silence between them. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a city bus stopping with air brakes",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/truck/reverse": {
+   "kind": "impact",
+   "range": 150,
+   "level": -24,
+   "vary": 0.03,
+   "want": "a truck reversing with its beeper",
+   "keep": 2,
+   "prompts": [
+    {
+     "id": "s41280",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41280,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 12,
+     "text": "A delivery truck reversing slowly, its reverse beeper beeping steadily, the engine idling, a street away.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a truck reversing with its beeper",
+     "seconds_stable": 10
+    },
+    {
+     "id": "s41300",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41300,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 12,
+     "text": "A distant delivery truck reversing slowly, its reverse beeper beeping steadily, the engine idling, a street away.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a truck reversing with its beeper",
+     "seconds_stable": 10
+    }
+   ],
+   "whole": true
+  },
+  "spot/train/horn": {
+   "kind": "impact",
+   "range": 1200,
+   "level": -20,
+   "vary": 0.03,
+   "want": "a freight train horn far away",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41320",
+     "models": [
+      "moss"
+     ],
+     "seed": 41320,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Two separate long blasts of a freight train horn far away across the city, with silence between them."
+    },
+    {
+     "id": "s41340",
+     "models": [
+      "moss"
+     ],
+     "seed": 41340,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Two separate long blasts of a freight train horn far away across the city, with silence between them."
+    }
+   ]
+  },
+  "spot/gulls": {
+   "kind": "voice",
+   "range": 200,
+   "level": -24,
+   "vary": 0.03,
+   "want": "seagulls calling overhead",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41360",
+     "models": [
+      "moss"
+     ],
+     "seed": 41360,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of seagulls calling and squawking overhead by the sea, with pauses between them."
+    },
+    {
+     "id": "s41380",
+     "models": [
+      "moss"
+     ],
+     "seed": 41380,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate bursts of seagulls calling and squawking overhead by the sea, with pauses between them."
+    }
+   ]
+  },
+  "spot/pigeons": {
+   "kind": "voice",
+   "range": 60,
+   "level": -28,
+   "vary": 0.03,
+   "want": "pigeons cooing and flapping off",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41400",
+     "models": [
+      "moss"
+     ],
+     "seed": 41400,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Pigeons cooing on a ledge, then a few wings flapping as they take off, three separate times with pauses between. Close-miked and dry, no music, no speech."
+    },
+    {
+     "id": "s41420",
+     "models": [
+      "moss"
+     ],
+     "seed": 41420,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Pigeons cooing on a ledge, then a few wings flapping as they take off, three separate times with pauses between. Close-miked and dry, no music, no speech."
+    }
+   ]
+  },
+  "spot/door/shop": {
+   "kind": "impact",
+   "range": 40,
+   "level": -26,
+   "vary": 0.03,
+   "want": "a shop door with a bell opening",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41440",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41440,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate times a glass shop door opening with a small bell jingling and closing again, with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a shop door with a bell opening",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41460",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41460,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Three separate times a glass shop door opening with a small bell jingling and closing again, with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a shop door with a bell opening",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/bottles": {
+   "kind": "impact",
+   "range": 40,
+   "level": -26,
+   "vary": 0.03,
+   "want": "glass bottles clinking into a bin",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41480",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41480,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Glass bottles being dropped into a recycling bin, clinking and smashing, three separate times with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, glass bottles clinking into a bin",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41500",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41500,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "Glass bottles being dropped into a recycling bin, clinking and smashing, three separate times with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, glass bottles clinking into a bin",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/trash/lid": {
+   "kind": "impact",
+   "range": 40,
+   "level": -24,
+   "vary": 0.03,
+   "want": "a metal trash can lid banging",
+   "keep": 4,
+   "prompts": [
+    {
+     "id": "s41520",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41520,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "A metal trash can lid being lifted and banged shut, three separate times with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a metal trash can lid banging",
+     "seconds_stable": 4
+    },
+    {
+     "id": "s41540",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41540,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "seconds": 20,
+     "text": "A distant metal trash can lid being lifted and banged shut, three separate times with pauses between. Close-miked and dry, no music, no speech.",
+     "takes_stable-pt": 12,
+     "text_stable": "TrackType: SFX, a metal trash can lid banging",
+     "seconds_stable": 4
+    }
+   ]
+  },
+  "spot/ac/unit": {
+   "kind": "impact",
+   "range": 25,
+   "level": -26,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "an air conditioning unit humming and rattling on a wall",
+   "prompts": [
+    {
+     "id": "s41560",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41560,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "An outdoor air conditioning unit on a wall, its fan humming steadily with a slight metallic rattle. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, an air conditioning unit humming and rattling on a wall, steady loop"
+    }
+   ]
+  },
+  "spot/neon/buzz": {
+   "kind": "impact",
+   "range": 12,
+   "level": -30,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "a neon sign buzzing",
+   "prompts": [
+    {
+     "id": "s41580",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41580,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "A large neon sign buzzing and humming steadily with a faint electrical crackle. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, a neon sign buzzing, steady loop"
+    }
+   ]
+  },
+  "spot/crossing/beep": {
+   "kind": "impact",
+   "range": 15,
+   "level": -28,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "a pedestrian crossing signal ticking",
+   "prompts": [
+    {
+     "id": "s41600",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41600,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "A pedestrian crossing signal ticking steadily, a fast regular electronic tick. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, a pedestrian crossing signal ticking, steady loop"
+    }
+   ]
+  },
+  "spot/sprinkler": {
+   "kind": "impact",
+   "range": 20,
+   "level": -28,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "a lawn sprinkler ticking round",
+   "prompts": [
+    {
+     "id": "s41620",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41620,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "A lawn sprinkler spraying water and ticking round steadily on a lawn. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, a lawn sprinkler ticking round, steady loop"
+    }
+   ]
+  },
+  "spot/lamp/hum": {
+   "kind": "impact",
+   "range": 12,
+   "level": -32,
+   "vary": 0.0,
+   "loop": true,
+   "keep": 2,
+   "want": "a sodium street lamp humming at night",
+   "prompts": [
+    {
+     "id": "s41650",
+     "models": [
+      "moss",
+      "stable"
+     ],
+     "seed": 41650,
+     "takes": 3,
+     "takes_moss-pt": 3,
+     "takes_stable-pt": 8,
+     "seconds": 24,
+     "seconds_stable": 12,
+     "text": "A sodium street lamp humming softly at night, a low steady electrical hum with a faint buzz. Continuous and unchanging, no music, no voices.",
+     "text_stable": "TrackType: SFX, a street lamp humming, steady loop"
+    }
+   ]
+  }
+ }
+}

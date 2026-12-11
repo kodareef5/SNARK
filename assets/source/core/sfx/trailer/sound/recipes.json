@@ -1,0 +1,576 @@
+{
+  "takes": {
+    "takes/suspension/moss-pt-74020-03845.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "suspension",
+      "prompt_id": "v74020",
+      "prompt": "A towed steel trailer lands hard on its axles, a deep clang and chains rattling, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 74020,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-74020.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A towed steel trailer lands hard on its axles, a deep clang and chains rattling, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c3e8a6468885c4e49d4bb5b950dcdcad7fa23c2c7d5a8bd6bcda58654eadea9c",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.8,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 521.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "93f74939e410869499db55e51eb0099027854d35f278bcffaa0135b0c2ec16e8",
+      "cut": {
+        "source_file": "moss-pt-74020.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          182160,
+          292560
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/moss-pt-74022-15955.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "suspension",
+      "prompt_id": "v74020",
+      "prompt": "A towed steel trailer lands hard on its axles, a deep clang and chains rattling, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 74022,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-74022.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A towed steel trailer lands hard on its axles, a deep clang and chains rattling, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "eef4212795477e377a05138004584b39306f369d2646c42bd7166b8941bcccbc",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.8,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 521.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ea1f60fd465840e6b84b7a01b19e9756dc034801dbbd804451901e9d76129fde",
+      "cut": {
+        "source_file": "moss-pt-74022.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          763440,
+          887040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/stable-pt-74000-00125.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "suspension",
+      "prompt_id": "v74000",
+      "prompt": "TrackType: SFX, a steel container trailer bouncing on its springs, clang",
+      "negative_prompt": "",
+      "seed": 74000,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-74000.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a steel container trailer bouncing on its springs, clang",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.82,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "7be2ecb94252f7496df65e0f686ec4dc056e2e39a56aba7e2be0c86ef9b7e498",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.3,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 10.8,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "e50265423a9274318b7eec9fdb0785570d46eca37e8377c563a472ff6fc70a69",
+      "cut": {
+        "source_file": "stable-pt-74000.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          3307,
+          53494
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/suspension/stable-pt-74011-00035.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "suspension",
+      "prompt_id": "v74000",
+      "prompt": "TrackType: SFX, a steel container trailer bouncing on its springs, clang",
+      "negative_prompt": "",
+      "seed": 74011,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-74011.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a steel container trailer bouncing on its springs, clang",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.31,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "ea79eb5ef952371df639dccea483daf9cc3a1fc3ef80a7f7f0fd896b99496e3c",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.3,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 10.8,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "05dd41d0eed3160597ed912b000e1e2e2ce5c50ac030b2b98eacd76b7b8542c6",
+      "cut": {
+        "source_file": "stable-pt-74011.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          53361
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crash/light/moss-pt-74203-00020.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crash/light",
+      "prompt_id": "v74200",
+      "prompt": "A steel shipping container is struck a glancing blow, a hollow metal bang and a ringing scrape, four separate knocks with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 74203,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-74203.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steel shipping container is struck a glancing blow, a hollow metal bang and a ringing scrape, four separate knocks with pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.8,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "02ba641ad3fed39c05d5b9e3a031a37bd7d83c930344c5e944780db509e7c225",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.8,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 521.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "884e81056b3fed218076d04102ef524a045a135dde7f2aff8002c7da56377d17",
+      "cut": {
+        "source_file": "moss-pt-74203.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          26401
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crash/light/moss-pt-74202-08995.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "crash/light",
+      "prompt_id": "v74200",
+      "prompt": "A steel shipping container is struck a glancing blow, a hollow metal bang and a ringing scrape, four separate knocks with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+      "negative_prompt": "",
+      "seed": 74202,
+      "seconds": 20,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-74202.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "A steel shipping container is struck a glancing blow, a hollow metal bang and a ringing scrape, four separate knocks with pauses between them. Close-miked, dry, no music, no voices, quiet background. duration: 20.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "82a96885bc73037b600ad202bff0d50215d8be8a3dd08f07ab47ac55b16230a2",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.8,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 521.8,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.5,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "a92d0e1107c08104d4d24ae26200a40cb8201c5feba8cf1d5d18aa1d36a54c7d",
+      "cut": {
+        "source_file": "moss-pt-74202.wav",
+        "source_frames": 960000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          429359,
+          458401
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crash/light/stable-pt-74201-00060.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "crash/light",
+      "prompt_id": "v74200",
+      "prompt": "TrackType: SFX, a hollow steel container bang",
+      "negative_prompt": "",
+      "seed": 74201,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-74201.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a hollow steel container bang",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.2,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "9ebf9435250a1141c263ff5cad13b7a9644f0554d5171ea4e52db6f1a1b3f1a1",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.3,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 10.8,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "ea71c169a1947bfa3d8be0c782a0a043a84bf396233d928eec7af1790d155cee",
+      "cut": {
+        "source_file": "stable-pt-74201.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          440,
+          27960
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/crash/light/stable-pt-74207-00005.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "crash/light",
+      "prompt_id": "v74200",
+      "prompt": "TrackType: SFX, a hollow steel container bang",
+      "negative_prompt": "",
+      "seed": 74207,
+      "seconds": 2,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-74207.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a hollow steel container bang",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.18,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "8984aae0622b7491854ea53e7e539746a0a7db02becc7b2b6cb419a10361424b",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 7.3,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 10.8,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "9c82455a8412f260906231a36d247f41e20df919c3b2f414bdc12896ee4abd3c",
+      "cut": {
+        "source_file": "stable-pt-74207.wav",
+        "source_frames": 88200,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          27739
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_24",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

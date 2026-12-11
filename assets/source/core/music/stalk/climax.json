@@ -1,0 +1,49 @@
+{
+  "track": "stalk",
+  "layer": "climax",
+  "candidate": 4,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Symphonic Metal, Genre: Orchestral, Genre: Cinematic. For a survival game among dinosaurs, the main theme turned dark: something is hunting you, the climax: a massive dark choir sings the theme over the full orchestra and metal band, overwhelming. 84 BPM, D minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 84,
+  "key": "D minor",
+  "seed": 71304,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "stalk/calm.wav",
+  "init_noise_level": 0.78,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.47,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "8cc23861b0a3af161e57a29d120419fc35a265b4289990528e0c1692255327d3",
+  "chosen": "climax@4.wav",
+  "measures": {
+    "loudness_db": -16.5,
+    "dropouts": 0.013,
+    "stray_db": 1.67,
+    "clipped": 0,
+    "brightness": 0.016,
+    "beat_with_base": 0.011,
+    "louder_db": -1.2,
+    "brighter": -0.139,
+    "motif": 0.7823,
+    "real": 0.285,
+    "score": 2.225
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

@@ -4,18 +4,19 @@
 
 import { atDoor } from "../../shared/sim/seats.ts";
 import { makeHandle } from "../../shared/ids.ts";
-import { CMD_OPEN, CMD_ORDER, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
-import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
+import { CMD_OPEN, CMD_ORDER, CMD_RADIO, CMD_SELECT, CMD_TAKE, CMD_THROW, CMD_VEHICLE, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_STAY, ORDER_YOURS, VEHICLE_DOOR, VEHICLE_HORN, VEHICLE_PACK, VEHICLE_INSPECT, VEHICLE_LIGHTS } from "../../shared/net/protocol.ts";
+import { hasHorn, isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
+import { tuneNext } from "../../shared/sound/radio.ts";
 import { orderMove } from "./courses.ts";
 import { BUILD_FIRST_KEYS, BUILD_KEYS, HAMMER_KEYS } from "./editor-keys.ts";
 import { GLASS_KEYS } from "./glass.ts";
 import { FEED_KEYS, PLACEMENT_KEYS } from "./dash-load.ts";
-import { ANY_KEY, G_WORLD, type KeyRow } from "./key-row.ts";
+import { ANY_KEY, G_WORLD, type KeyContext, type KeyRow } from "./key-row.ts";
 import { SIGHT_KEYS } from "./optics.ts";
 import { ORBIT_KEYS } from "./orbit.ts";
 import { PLAY_KEYS } from "./play.ts";
 import { CHART_KEYS } from "./tactical.ts";
-import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
+import { T_FOLLOW, T_FOLLOW_ONE, T_MIC, T_RELOAD, T_SIC, T_STAY, T_STAY_ONE, T_USE, T_VIEW } from "./touch.ts";
 import { VISOR_KEYS } from "./visor.ts";
 import type { TravelBase } from "./ui/travel-base.ts";
 
@@ -40,6 +41,22 @@ const INTERFACE: KeyRow = {
     if (!c.ui.key(code, down, repeat, c.session)) return undefined;
     // A screen that captures the keyboard releases the body's keys and a push-to-talk microphone.
     if (c.ui.captureKeyboard) c.blur();
+    return true;
+  },
+};
+
+// At the wheel of a car or a boat in play H is its horn, ahead of the inspect HUD: the driver hears it at once, and
+// everyone near is told (EVENT_HORN).
+const HORN: KeyRow = {
+  name: "horn",
+  keys: ["KeyH"],
+  when: (c) => c.session.driving >= 0 && c.ui.wantsPointerLock && !c.ui.captureKeyboard && hasHorn(c.reg.vehicle[c.session.bodyKind]),
+  press(c, _code, down, repeat) {
+    const r = c.remote, i = r.id.subarray(0, r.count).indexOf(c.session.driving);
+    if (down && !repeat && i >= 0) {
+      c.session.command(CMD_VEHICLE, (w) => { w.u8(VEHICLE_HORN); w.u32(makeHandle(c.session.driving, r.gen[i]!)); });
+      c.sounds?.vehicles.honk(c.session.driving);
+    }
     return true;
   },
 };
@@ -120,6 +137,32 @@ const PATROL_LIGHTS: KeyRow = {
   },
 };
 
+/** The station R tunes from: the car's or boat's driven, else the radio's in hand; null where there is neither. */
+function radioTuned(c: KeyContext): number | null {
+  const s = c.session, r = c.remote;
+  if (s.driving >= 0 && hasHorn(c.reg.vehicle[s.bodyKind])) {
+    const i = r.id.subarray(0, r.count).indexOf(s.driving);
+    return i >= 0 ? r.radio[i]! : null;
+  }
+  const inv = s.inventory, item = inv && inv.hotbar >= 0 && s.held >= 0 ? inv.item[inv.hotbar + s.held]! : 0;
+  return item !== 0 && c.reg.ids[item] === "core:radio" ? s.ownRadio : null;
+}
+
+// R steps the radio to the next station that plays, then off: the car or boat driven, else the radio in hand. Neither
+// reloads, so R is free there. Its guide words are R's own (ui/controls-guide.ts): words here would hide reload's.
+const RADIO: KeyRow = {
+  name: "radio",
+  keys: ["KeyR"],
+  touch: { KeyR: T_RELOAD },
+  pad: { KeyR: 2 },
+  when: (c) => c.ui.wantsPointerLock && radioTuned(c) !== null,
+  press(c, _code, down, repeat) {
+    const now = radioTuned(c);
+    if (down && !repeat && now !== null) c.session.command(CMD_RADIO, (w) => w.u8(tuneNext(now, c.sounds?.radio?.playable ?? [])));
+    return true;
+  },
+};
+
 // Q on foot throws what is in hand along the look (server/loose.ts). Building and placing a car take Q first. The key
 // is not kept: nothing else on foot is bound to it. In a car's seat, Q swings its door open or shut, and a door held
 // open on a car going fast strikes whoever it passes (server/urban.ts).
@@ -171,6 +214,11 @@ const OPEN: KeyRow = {
   },
 };
 
+/** The whistle heard for `order`: to every creature that hears, follow and stay are the one whistle to all (sound/actions.ts hears others' the same). */
+export function whistleCue(order: number, all: boolean): string {
+  return order === ORDER_ATTACK || order === ORDER_YOURS ? "whistle/attack" : all && (order === ORDER_FOLLOW || order === ORDER_STAY) ? "whistle/all" : order === ORDER_STAY ? "whistle/stay" : "whistle/follow";
+}
+
 /** A whistle to the creature looked at (`one`) or to every tribe creature that hears. */
 function whistle(name: string, code: string, touch: number, title: string, one: boolean, order: number): KeyRow {
   return {
@@ -180,7 +228,7 @@ function whistle(name: string, code: string, touch: number, title: string, one: 
     guide: [{ code, group: G_WORLD, title, detail: one ? "Whistle to the creature you are looking at." : "" }],
     press(c, _code, down, repeat) {
       const which = one ? c.lookedAt : ORDER_ALL;
-      if (down && !repeat && which >= 0) c.session.command(CMD_ORDER, (w) => (w.u32(which >>> 0), w.u8(order)));
+      if (down && !repeat && which >= 0 && c.session.command(CMD_ORDER, (w) => (w.u32(which >>> 0), w.u8(order)))) c.ui.hear?.(whistleCue(order, !one));
       return true;
     },
   };
@@ -195,7 +243,7 @@ const ATTACK_THIS: KeyRow = {
   guide: [{ code: "Period", group: G_WORLD, title: "Attack this target", detail: "Orders tribe creatures that can hear you." }],
   press(c, _code, down, repeat) {
     const at = c.target;
-    if (down && !repeat && at >= 0) c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_ATTACK), w.u32(at >>> 0)));
+    if (down && !repeat && at >= 0 && c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_ATTACK), w.u32(at >>> 0)))) c.ui.hear?.("whistle/attack");
     return true;
   },
 };
@@ -204,7 +252,7 @@ const ATTACK_MINE: KeyRow = {
   keys: ["BracketRight"],
   guide: [{ code: "BracketRight", group: G_WORLD, title: "Attack my target" }],
   press(c, _code, down, repeat) {
-    if (down && !repeat) c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_YOURS)));
+    if (down && !repeat && c.session.command(CMD_ORDER, (w) => (w.u32(ORDER_ALL), w.u8(ORDER_YOURS)))) c.ui.hear?.("whistle/attack");
     return true;
   },
 };
@@ -222,7 +270,7 @@ const GO_ONE: KeyRow = {
     else {
       const which = goingFor.get(c) ?? -1;
       goingFor.delete(c);
-      if (which >= 0) orderMove(c.session, which, 0);
+      if (which >= 0 && orderMove(c.session, which, 0)) c.ui.hear?.("whistle/follow");
     }
     return true;
   },
@@ -232,7 +280,7 @@ const GO_ALL: KeyRow = {
   keys: ["Quote"],
   guide: [{ code: "Quote", group: G_WORLD, title: "Go there: all", detail: "Sends tribe creatures that can hear you to where you look, to stay there." }],
   press(c, _code, down, repeat) {
-    if (down && !repeat) orderMove(c.session, ORDER_ALL, 0);
+    if (down && !repeat && orderMove(c.session, ORDER_ALL, 0)) c.ui.hear?.("whistle/follow");
     return true;
   },
 };
@@ -297,6 +345,7 @@ export const KEY_ROWS: readonly KeyRow[] = [
   DEBUG,
   ...PLACEMENT_KEYS,
   ...BUILD_FIRST_KEYS,
+  HORN,
   INTERFACE,
   INSPECT_ZOOM,
   TYPING,
@@ -317,6 +366,7 @@ export const KEY_ROWS: readonly KeyRow[] = [
   TERMINAL,
   USE,
   PATROL_LIGHTS,
+  RADIO,
   DOOR_OR_THROW,
   ...ORBIT_KEYS,
   OPEN,

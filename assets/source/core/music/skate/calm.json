@@ -1,0 +1,46 @@
+{
+  "track": "skate",
+  "layer": "calm",
+  "candidate": 2,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Punk Rock, Genre: Pop Punk, Genre: Orchestral. For a playful survival game, skating through the city streets, the main theme made bouncy, fast bright guitars play the theme over quick punk drums and bass, cheeky and fun. 150 BPM, E minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 150,
+  "key": "E minor",
+  "seed": 78002,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "skate/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "860e64489657e1ffb36f0593c48445412e6dec3f06a4eb8c7304b0266ba89b87",
+  "chosen": "calm@2.wav",
+  "measures": {
+    "loudness_db": -17.4,
+    "dropouts": 0.013,
+    "stray_db": 1.34,
+    "clipped": 0,
+    "brightness": 0.195,
+    "motif": 0.9262,
+    "real": 0.141,
+    "score": 9.155
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

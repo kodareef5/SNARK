@@ -30,7 +30,7 @@ export interface SettingsTab { readonly name: string; readonly rows: readonly nu
 /** The page's tabs in order. A tab from another file is its part and one line here. */
 export const SETTING_GROUPS: readonly SettingsTab[] = [
   { name: "Display", rows: [11, 21, 18, 19, 12, 32, 2, 0, 24] },
-  { name: "Audio", rows: [17, 5, 6, 7, 8, 9, 3, 4] },
+  { name: "Audio", rows: [17, 5, 6, 7, 8, 33, 9, 3] },
   { name: INPUT_SETTINGS.label, rows: INPUT_ROWS, part: INPUT_SETTINGS },
   { name: "Interface", rows: [14, 15, 16, 23, 13, 20, 26] },
   // Its one row, Download all, is the page's own buttons (ui/storage.ts).
@@ -76,7 +76,7 @@ export function buildSettings(f: UiFrame, s: Settings, micLevel = 0, focus = 0, 
     bottom = Math.max(bottom,n.y+n.h);
   }
   if (s.tab === 1) {
-    bottom += 12*u;
+    bottom += 6*u;
     f.text(KEY_SETTINGS_MIC,room.x,bottom,140,S_LABEL,"Microphone input");
     const level = Math.max(0,Math.min(1,1+(micLevel>0?20*Math.log10(micLevel):-60)/60));
     const step = (inner-150)/16;
@@ -103,14 +103,18 @@ export function settingsValue(key: number, value: number, s: Settings): boolean 
   return slideRow(key-KEY_SETTINGS_SLIDER, value, s);
 }
 
-export function settingsClick(key: number, s: Settings): boolean {
-  if(key>=KEY_SETTINGS_TAB && key<KEY_SETTINGS_TAB+Math.min(SETTING_GROUPS.length,MOST_SETTING_TABS)){s.tab=key-KEY_SETTINGS_TAB;s.page=0;return true;}
+/** `hear` hears a tab changed, a switch flipped or a slider stepped. */
+export function settingsClick(key: number, s: Settings, hear?: (cue: string) => void): boolean {
+  if(key>=KEY_SETTINGS_TAB && key<KEY_SETTINGS_TAB+Math.min(SETTING_GROUPS.length,MOST_SETTING_TABS)){
+    if (s.tab !== key-KEY_SETTINGS_TAB) hear?.("tab");
+    s.tab=key-KEY_SETTINGS_TAB;s.page=0;return true;
+  }
   // The build keeps the page within the tab's pages.
   if(key===KEY_SETTINGS_PAGE || key===KEY_SETTINGS_PAGE+1){s.page+=key===KEY_SETTINGS_PAGE?-1:1;return true;}
-  return pressRow(key-KEY_SETTINGS_ROW, s);
+  return pressRow(key-KEY_SETTINGS_ROW, s, hear);
 }
 
 /** Horizontal navigation changes the value in that direction, regardless of which arrow has focus. */
-export function settingsAdjust(key:number,by:number,s:Settings):boolean {
-  return adjustRow(key-KEY_SETTINGS_ROW, by, s);
+export function settingsAdjust(key:number,by:number,s:Settings,hear?:(cue:string)=>void):boolean {
+  return adjustRow(key-KEY_SETTINGS_ROW, by, s, hear);
 }

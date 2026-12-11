@@ -1,0 +1,392 @@
+{
+  "asset": "core/creatures/carbonemys",
+  "review": "../ref/sound",
+  "about": "A giant spiked river turtle, 4.7 m long, 2.2 m tall and 800 kg, that plods along beaches in pairs at a walk, snaps with a hard beak, swims, and pulls into its shell when threatened. It has little voice: low wheezing grunts and hisses, a hard beak, a heavy shell that knocks and scrapes, and slow heavy steps.",
+  "notes": "W1 (2026-12-09): its first brief, for every occasion a creature is heard by. Its call clip's sound is call; its idle_look has none. Thump falls to land. Growl is heard only from a hunter and the turtle defends: its warning hiss waits for a rule that uses it. Impact prompts avoid \"deep\", which put most of a hit under 120 Hz.",
+  "slots": {
+    "call": {
+      "kind": "voice",
+      "range": 40,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a calm low wheezing grunt",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10200",
+          "models": [
+            "moss"
+          ],
+          "seed": 10200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise the size of a small car gives a low wheezing grunt through its nose, slow and calm, three separate grunts with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10210",
+          "models": [
+            "moss"
+          ],
+          "seed": 10210,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge old turtle breathes out a long, low, croaking groan, calm and slow, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "startled": {
+      "kind": "voice",
+      "range": 50,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a sudden hiss as it pulls into its shell",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10220",
+          "models": [
+            "moss"
+          ],
+          "seed": 10220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise is startled and pulls its head into its shell: one sudden loud hiss of breath forced out, three separate hisses with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10230",
+          "models": [
+            "moss"
+          ],
+          "seed": 10230,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle takes fright: a sharp explosive hiss and a hollow knock of its heavy shell on the ground, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 50,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a pained wheezing grunt and hiss",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10240",
+          "models": [
+            "moss"
+          ],
+          "seed": 10240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise is struck and gives a pained wheezing grunt with a hiss, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10250",
+          "models": [
+            "moss"
+          ],
+          "seed": 10250,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle is hurt: a short harsh hissing groan forced out of its chest, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "death": {
+      "kind": "voice",
+      "range": 50,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying: a long deflating hiss into a groan",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10260",
+          "models": [
+            "moss"
+          ],
+          "seed": 10260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise is dying: a long slow deflating hiss that fades into a low groan, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10270",
+          "models": [
+            "moss"
+          ],
+          "seed": 10270,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge old turtle breathes its last: a weak wheezing groan that drags and dies away, then a heavy shell settling on the ground, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "attack": {
+      "kind": "impact",
+      "range": 30,
+      "level": -16,
+      "vary": 0.5,
+      "want": "a hard beak snapping shut",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10280",
+          "models": [
+            "moss"
+          ],
+          "seed": 10280,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant turtle snaps its hard horny beak shut: a sharp bony clack with a short hiss, four separate snaps with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10290",
+          "models": [
+            "moss"
+          ],
+          "seed": 10290,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge snapping turtle bites at a branch: a hard crunching beak strike, five separate bites with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "land": {
+      "kind": "impact",
+      "range": 40,
+      "level": -18,
+      "vary": 0.5,
+      "want": "a heavy shell landing; also its thump going down",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10300",
+          "models": [
+            "moss"
+          ],
+          "seed": 10300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge heavy turtle shell drops onto packed earth: a hard heavy thud with a hollow knock, three separate drops with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10310",
+          "models": [
+            "moss"
+          ],
+          "seed": 10310,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise slides off a ledge and lands on sand: a solid heavy thump and a scrape of shell, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 40,
+      "level": -18,
+      "vary": 0.5,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10320",
+          "models": [
+            "moss"
+          ],
+          "seed": 10320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise slumps down unconscious: a slow, slurred wheezing hiss that sinks and fades, and a heavy shell settling, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10330",
+          "models": [
+            "moss"
+          ],
+          "seed": 10330,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle grows drowsy and sags to the ground: one long low groaning breath that drags, drops in pitch and dies away, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 40,
+      "level": -22,
+      "vary": 0.5,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10340",
+          "models": [
+            "moss"
+          ],
+          "seed": 10340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise wakes up groggy: a confused wheezing snort and a scrape of its heavy shell as it shifts, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10350",
+          "models": [
+            "moss"
+          ],
+          "seed": 10350,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle comes round dazed: a short puff of breath and a low grunt, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "eat": {
+      "kind": "impact",
+      "range": 15,
+      "level": -26,
+      "vary": 0.6,
+      "want": "crunching berries and leaves with a hard beak",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10360",
+          "models": [
+            "moss"
+          ],
+          "seed": 10360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise eats berries and leaves: slow crunching bites of its hard beak and wet munching, three separate mouthfuls with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10370",
+          "models": [
+            "moss"
+          ],
+          "seed": 10370,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle crops a leafy plant: a crisp snap of stems and a slow crunchy chew, four separate bites with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 40,
+      "level": -20,
+      "vary": 0.6,
+      "want": "heavy puffing and hissing as it hurries",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10380",
+          "models": [
+            "moss"
+          ],
+          "seed": 10380,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise hurries as fast as it can: heavy puffing breaths and short hissing grunts, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10390",
+          "models": [
+            "moss"
+          ],
+          "seed": 10390,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge turtle lumbers away in alarm: a hard huff of breath and a scrape of shell with each heave, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 25,
+      "level": -20,
+      "vary": 0.5,
+      "want": "a warning hiss",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-10400",
+          "models": [
+            "moss"
+          ],
+          "seed": 10400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A giant tortoise warns off an intruder: a long low threatening hiss through its open beak, three separate hisses with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10410",
+          "models": [
+            "moss"
+          ],
+          "seed": 10410,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge snapping turtle hisses and grumbles: a rasping hiss and a low wheezy rumble, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "step": {
+      "kind": "step",
+      "range": 30,
+      "level": -24,
+      "vary": 0.5,
+      "want": "slow heavy footfalls with a claw scrape",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-10420",
+          "models": [
+            "moss"
+          ],
+          "seed": 10420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "Slow heavy footsteps of a giant tortoise on earth: a heavy padded thud and a scrape of thick claws, well spaced, each step distinct. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-10430",
+          "models": [
+            "moss"
+          ],
+          "seed": 10430,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A car-sized turtle plods across sand: slow heavy padded thumps with a faint knock of its shell, each step distinct, with pauses. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    }
+  }
+}

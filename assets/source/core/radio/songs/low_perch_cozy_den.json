@@ -1,0 +1,40 @@
+{
+  "track": "low_perch_cozy_den",
+  "layer": "song",
+  "candidate": 2,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "lo-fi hip hop, dusty vinyl crackle, mellow, chill, cozy, relaxed, hummed male and female harmony vocals, warm crackling fireplace texture, soft piano, very cozy. A very cozy lo-fi beat with hummed harmonies about a den where something large is snoring by the door.",
+  "lyrics": "[verse]\nHmm-mm, hmm-mm\nBlanket on the floor\nHmm-mm, hmm-mm\nSomething's snoring by the door\n\n[chorus]\nOoh, ooh, cozy den\nOoh, ooh, count to ten\nOoh, ooh, close your eyes\nOoh, ooh, it's only the tide\n\n[instrumental]\n\n[verse]\nHmm-mm, hmm-mm\nCandle burning low\nHmm-mm, hmm-mm\nBig old breath, in and slow\n\n[chorus]\nOoh, ooh, cozy den\nOoh, ooh, count to ten\nOoh, ooh, close your eyes\nOoh, ooh, it's only the tide",
+  "seconds": 120,
+  "bpm": 70,
+  "key": "C major",
+  "seed": 47002,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 18.1,
+  "gpu_peak_gb": 6.63,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "d5c64e00f013ddba60ba9bf1f6af506b4885e04ec424b43944a5e21c39d0a352",
+  "chosen": "song@2",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:117.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=115.500:d=1.500; the master is made again from this recipe"
+}

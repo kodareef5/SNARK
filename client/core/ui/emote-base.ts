@@ -70,10 +70,12 @@ export class EmoteBase implements Screen {
   }
 
   /** The server answers both the menu and the field dock here. */
-  result(seq: number, code: number): void {
+  result(seq: number, code: number, c?: ScreenCtx): void {
     if (seq !== this.asked || seq === 0) return;
     this.asked = 0;
-    if (code !== RESULT_OK) this.say(REASONS[code] ?? "Not now", this.now);
+    if (code === RESULT_OK) return;
+    this.say(REASONS[code] ?? "Not now", this.now);
+    c?.hear("error");
   }
 
   say(text: string, nowMs: number): void {

@@ -1,0 +1,40 @@
+{
+  "track": "clutch_ninety_percent_of_a_roof",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, soft bedroom pop, lo-fi electric guitar, gentle drum machine, breathy intimate female vocal, warm and sweet. A sweet bedroom pop love song about a home that has most of a roof.",
+  "lyrics": "[verse]\nWe built a little house out of what we could find\nFour walls and a door and a window that's mine\nThe ceiling's a vibe, it's mostly the sky\nYou said it was home and I didn't ask why\n\n[chorus]\nNinety percent of a roof\nNinety percent of the truth\nBut I'm a hundred percent into you\nUnder ninety percent of a roof\n\n[verse]\nThe rain gets in at the end of the bed\nWe put out a pot and we laughed instead\nSomething walked over at quarter to four\nNow it's eighty percent, maybe more\n\n[chorus]\nNinety percent of a roof\nNinety percent of the truth\nBut I'm a hundred percent into you\nUnder ninety percent of a roof\n\n[outro]\nNinety percent (ninety percent)\nMm, into you",
+  "seconds": 110,
+  "bpm": 96,
+  "key": "D major",
+  "seed": 31005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.1,
+  "gpu_peak_gb": 6.65,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "a5e435dfc19d6435a10da55dbf83d94bbe45fdc085626127d9eac47618be33d9",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:109.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=107.500:d=1.500; the master is made again from this recipe"
+}

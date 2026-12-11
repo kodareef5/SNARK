@@ -1,0 +1,11 @@
+{
+  "sounds": {
+    "reverse": {
+      "range": 60, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/reverse/moss-pt-76000-01500.wav", "from": "moss", "start": 0.0, "end": 12.0},
+        {"file": "takes/reverse/moss-pt-76020-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "track": "clutch_every_eight_hours",
+  "layer": "song",
+  "candidate": 2,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, dreamy bedroom pop, soft synth pads, plucked guitar, airy whispery female vocal, tender and floaty. A tender, dreamy love song about someone who came back every eight hours until the singer was all theirs.",
+  "lyrics": "[verse]\nEvery eight hours you came back around\nHeld me a minute and set me down\nFed me a berry and called me your own\nNinety-nine percent, and then I was grown\n\n[chorus]\nI'm imprinted, imprinted on you\nAnything you say, I'm gonna do\nSet me to follow, I'll follow you through\nImprinted, imprinted on you\n\n[verse]\nSomebody else tried to give me a treat\nI turned up my nose and I stayed on my feet\nEveryone else is a stranger to me\nYou are the first face I ever did see\n\n[bridge]\nLa-la-loo, la-la-lee\nYou're the whole world to me\n\n[chorus]\nI'm imprinted, imprinted on you\nAnything you say, I'm gonna do\nSet me to follow, I'll follow you through\nImprinted, imprinted on you\n\n[outro]\nImprinted on you",
+  "seconds": 105,
+  "bpm": 88,
+  "key": "G major",
+  "seed": 33002,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.3,
+  "gpu_peak_gb": 6.67,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "9f6062652661479d4c8150ee7653d4dae403725a492d20db9108671ede269779",
+  "chosen": "song@2",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:103.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=101.500:d=1.500; the master is made again from this recipe"
+}

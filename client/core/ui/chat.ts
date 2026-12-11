@@ -58,6 +58,12 @@ const HELP: readonly string[] = [
 ];
 const HELP_TICKS = 20 * 30;
 const ANSWER_TICKS = 4 * 30;
+/** Ticks a line said here waits to come back from the server as the player's own. */
+const ECHO_TICKS = 10 * 30;
+
+/** What ChatState.absorb took in, as bits: a chat line someone else said, and a notice from the server. */
+export const CHAT_HEARD = 1;
+export const NOTICE_HEARD = 2;
 
 const CHANNELS: readonly number[] = [TEXT_GLOBAL, TEXT_LOCAL, TEXT_TRIBE, TEXT_ALLIANCE];
 const TAG: Record<number, string> = { [TEXT_GLOBAL]: "Global", [TEXT_LOCAL]: "Local", [TEXT_TRIBE]: "Tribe", [TEXT_ALLIANCE]: "Alliance" };
@@ -99,6 +105,8 @@ export class ChatState {
   private version = 0;
   /** The tick until which the console's lines show here: the answer to a slash command. */
   private answers = 0;
+  /** Lines said here that the server has yet to send back, as it sends them to everyone, with their channel and tick. */
+  private readonly echoes: { channel: number; text: string; at: number }[] = [];
 
   private usable(channel: number, session: ClientSession | null): boolean {
     if (!session) return true;
@@ -160,7 +168,18 @@ export class ChatState {
       this.sent.set(this.channel, history);
     }
     if (line.startsWith("/")) return this.command(line.slice(1).trim(), session);
-    if (!session || (session.chat(this.channel, line) === 0 && session.state !== "active")) this.print(TEXT_NOTICE, "Not connected; nothing was said.", session ? session.serverTick : 0);
+    const sent = session ? session.chat(this.channel, line) : 0;
+    // The server cleans a line as server/chat.ts cleanChat does before it sends it back.
+    if (session && sent !== 0) this.echoes.push({ channel: this.channel, text: line.slice(0, MAX_CHAT_CHARS).replace(/\s+/g, " ").trim(), at: session.serverTick });
+    if (!session || (sent === 0 && session.state !== "active")) this.print(TEXT_NOTICE, "Not connected; nothing was said.", session ? session.serverTick : 0);
+  }
+
+  /** Whether `line`, come on `channel` at `now`, is one said here, which is then no longer waited for. */
+  private echoed(channel: number, line: string, now: number): boolean {
+    while (this.echoes.length && now - this.echoes[0]!.at > ECHO_TICKS) this.echoes.shift();
+    const at = this.echoes.findIndex((e) => e.channel === channel && line.includes(e.text));
+    if (at >= 0) this.echoes.splice(at, 1);
+    return at >= 0;
   }
 
   /**
@@ -201,19 +220,27 @@ export class ChatState {
     this.version++;
   }
 
-  /** Takes in the session log since the last call. Console output is not chat and is left out. */
-  absorb(session: ClientSession): void {
+  /**
+   * Takes in the session log since the last call. Console output is not chat and is left out. Returns CHAT_HEARD where a
+   * line someone else said came, and NOTICE_HEARD where a notice of the server's did.
+   */
+  absorb(session: ClientSession): number {
     const fresh = session.logVersion - this.seen;
-    if (fresh <= 0) return;
+    if (fresh <= 0) return 0;
     this.seen = session.logVersion;
     const log = session.log;
+    let heard = 0;
     for (let i = Math.max(0, log.length - fresh); i < log.length; i++) {
       const l = log[i]!;
       // The message of the day stays up for the server's motdSeconds.
       if (l.channel === TEXT_MOTD) this.print(l.channel, l.text, session.serverTick, session.motdSeconds * 30);
-      else if (l.channel === TEXT_NOTICE || CHANNELS.includes(l.channel)) this.print(l.channel, l.text, session.serverTick, SHOW_TICKS, l.runs);
-      else if (l.channel === TEXT_CONSOLE && session.serverTick < this.answers) for (const text of l.text.split("\n")) this.print(TEXT_NOTICE, text, session.serverTick);
+      else if (l.channel === TEXT_NOTICE || CHANNELS.includes(l.channel)) {
+        this.print(l.channel, l.text, session.serverTick, SHOW_TICKS, l.runs);
+        if (l.channel === TEXT_NOTICE) heard |= NOTICE_HEARD;
+        else if (!this.echoed(l.channel, l.text, session.serverTick)) heard |= CHAT_HEARD;
+      } else if (l.channel === TEXT_CONSOLE && session.serverTick < this.answers) for (const text of l.text.split("\n")) this.print(TEXT_NOTICE, text, session.serverTick);
     }
+    return heard;
   }
 
   /**

@@ -50,10 +50,13 @@ interface Heard {
 export class SupplySounds {
   private readonly heard = new Map<number, Heard>();
   private readonly pose = newPose();
+  /** Metres to the nearest drop whose call was heard this frame, or Infinity: the music plays a stinger for one near. */
+  called = Infinity;
 
   /** One frame: the drops of `list` at `tick`, heard from (ex, ey, ez). `owner` is the capsule's number among the sounds' owners. */
   update(list: SupplyList, tick: number, rate: number, ex: number, ey: number, ez: number, owner: number, hear: Hear, loop: Loop): void {
     const pose = this.pose;
+    this.called = Infinity;
     if (this.heard.size > list.rows.length) for (const id of this.heard.keys()) if (!list.rows.some((r) => r.id === id)) this.heard.delete(id);
     for (const row of list.rows) {
       supplyPose(row, tick, rate, pose);
@@ -62,7 +65,10 @@ export class SupplySounds {
         // Just told of it: its call is heard if it was only now called, and nothing it did before is.
         was = { state: pose.state, passed: pose.state > POSE_FLYING || pose.along > PASS_AT, opened: row.opened };
         this.heard.set(row.id, was);
-        if (tick - row.called < CALL_FRESH * rate) hear(owner, K.call, -1, row.x, row.y + 2, row.z, 0, 1, false);
+        if (tick - row.called < CALL_FRESH * rate) {
+          hear(owner, K.call, -1, row.x, row.y + 2, row.z, 0, 1, false);
+          this.called = Math.min(this.called, Math.hypot(row.x - ex, row.z - ez));
+        }
       }
       const count = list.tiers[row.tier]?.count ?? 1;
       if (was.state < POSE_FLYING && pose.state >= POSE_FLYING && pose.state < POSE_LANDED) {

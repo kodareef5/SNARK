@@ -29,6 +29,8 @@ import type { RemoteSample } from "./session.ts";
 
 /** Shows at once, the nearest first. */
 export const SHOWS = SHOWS_MOST;
+/** The moments of a show that are heard (SoulShow.heard): it pops open, its stream begins, it snaps shut, it is caught. */
+export const BALL_POP = 0, BALL_STREAM = 1, BALL_SHUTS = 2, BALL_CAUGHT = 3;
 /** Milliseconds an event waits for its thrower's show to begin, after which it is shown where it is with no flight. */
 export const EVENT_WAIT_MS = 1000;
 /** Ticks past BALL_OPEN with no event after which the click was refused. */
@@ -149,6 +151,9 @@ export class Show {
   pop = -1;
   shut = false;
   refused = false;
+  /** Whether its stream has been heard to begin, and its catch. */
+  streamed = false;
+  caught = false;
   refusedAt = 0;
   /** The kept tame's still copy (Characters.keepGhost), -1 for none, and its body's place in this frame's digits, -1 for none. */
   ghost = -1;
@@ -191,8 +196,8 @@ export class SoulShow implements FramePart {
   readonly stream = new SoulStream();
   /** Tames loosed, which the scene leaves out until their balls open. */
   readonly hidden = new HiddenBodies();
-  /** Told where a ball pops open and snaps shut, kept or loosed, at what loudness (the sounds' ball/keep and ball/loose). */
-  heard: ((keep: boolean, x: number, y: number, z: number, gain: number) => void) | null = null;
+  /** Told each moment a ball is heard at (BALL_POP and the rest), kept or loosed, and where (the sounds' ball/ cues). */
+  heard: ((moment: number, keep: boolean, x: number, y: number, z: number) => void) | null = null;
   reg: Registry;
   private readonly waiting: Told[] = Array.from({ length: WAITING }, () => new Told());
   /** The bodies digitizing this frame (Characters.digits): ghosts by their place, loosed tames by id. */
@@ -398,7 +403,7 @@ export class SoulShow implements FramePart {
     s.thrower = id;
     s.start = start;
     s.flies = id >= 0;
-    s.told = s.shut = s.refused = s.guessed = s.shown = false;
+    s.told = s.shut = s.refused = s.guessed = s.shown = s.streamed = s.caught = false;
     s.pop = -1;
     s.ghost = s.digit = -1;
     s.tame = -1;
@@ -601,12 +606,21 @@ export class SoulShow implements FramePart {
       s.pop = Math.max(BALL_OPEN, Math.min(t, s.toldAt));
       if (!s.keep && s.tame >= 0) hidden.show(s.tame);
       if (details) soulPop(details, px, py, pz, s.seed);
-      this.heard?.(s.keep, s.at[0]!, s.at[1]!, s.at[2]!, 1);
+      this.heard?.(BALL_POP, s.keep, s.at[0]!, s.at[1]!, s.at[2]!);
+    }
+    if (s.told && s.pop >= 0 && !s.streamed && t >= BALL_OPENED && t < BALL_SHUT) {
+      s.streamed = true;
+      this.heard?.(BALL_STREAM, s.keep, s.at[0]!, s.at[1]!, s.at[2]!);
     }
     if (s.told && s.pop >= 0 && !s.shut && t >= BALL_SHUT) {
       s.shut = true;
       if (details) soulPop(details, px, py, pz, s.seed ^ 0x5bd1e995, 1, true, !s.keep);
-      this.heard?.(s.keep, s.at[0]!, s.at[1]!, s.at[2]!, 0.5);
+      this.heard?.(BALL_SHUTS, s.keep, s.at[0]!, s.at[1]!, s.at[2]!);
+    }
+    // Kept, loosed or refused, a thrown ball comes back into the palm.
+    if (s.flies && !s.caught && t >= BALL_CATCH) {
+      s.caught = true;
+      this.heard?.(BALL_CAUGHT, s.keep, s.palm[0]!, s.palm[1]!, s.palm[2]!);
     }
     // Until its ball opens a loosed tame is not drawn.
     if (s.told && !s.keep && s.pop < 0 && s.tame >= 0) hidden.hide(s.tame, now);

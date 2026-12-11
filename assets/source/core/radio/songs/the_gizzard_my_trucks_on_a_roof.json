@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_my_trucks_on_a_roof",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, honky-tonk shuffle, upright bass, male vocal with a Texas drawl, wry and good-humored. A wry honky-tonk shuffle about waking up to find your truck on the bank roof and your baby gone with a big bird.",
+  "lyrics": "[verse]\nI woke up Sunday morning and my truck was gone\nTwo muddy tire tracks went halfway across the lawn\nThen they stopped, just stopped, like it up and flew\nNow it's sitting on the bank roof with a better view\n\n[chorus]\nMy truck's on a roof, and my heart's on the ground\nMy baby caught a big bird clear out of town\nHoo-dee, hoo-dee-hoo, ain't nothing I can do\nBut sing up at the rooftop, sing these rooftop blues\n\n[verse]\nI called the tow man, he came out with his trike\nHe looked up at the bank roof, said that's not what he likes\nThree horns will lift a pickup, but they don't climb no stairs\nSo I'm sitting on the porch now with my boots up on a chair\n\n[chorus]\nMy truck's on a roof, and my heart's on the ground\nMy baby caught a big bird clear out of town\nHoo-dee, hoo-dee-hoo, ain't nothing I can do\nBut sing up at the rooftop, sing these rooftop blues\n\n[outro]\nHoo-dee, hoo-dee-hoo",
+  "seconds": 105,
+  "bpm": 112,
+  "key": "G major",
+  "seed": 74001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.7,
+  "gpu_peak_gb": 6.74,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "d6c07820dcad8ecf4a16bb4b6b92188834efd424a2d76e5acc9d8dc7cfae6495",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:104.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=102.500:d=1.500; the master is made again from this recipe"
+}

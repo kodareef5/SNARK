@@ -2,7 +2,7 @@
   "asset": "core/sfx/body",
   "review": "../ref/sound",
   "about": "Bodies in water and bodies falling, for any body without its own.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): rustle/foliage had no take. A pass through a bush runs 0.4 to 1 s, past a step slot's longest event (0.8 s), so it is an impact slot now, with two prompts more. The cue waits for the client to fire it.",
   "slots": {
     "splash/in/small": {
       "kind": "impact",
@@ -165,7 +165,7 @@
       ]
     },
     "rustle/foliage": {
-      "kind": "step",
+      "kind": "impact",
       "range": 15,
       "level": -28,
       "vary": 1.0,
@@ -181,8 +181,35 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person pushes slowly through dense leafy bushes, leaves and branches brushing and rustling, several separate passes. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-66900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 66900,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a person brushes past a leafy bush, a short swish and rustle of leaves and twigs under a second long. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a person brushes past a leafy bush: a short swish and rustle of leaves and twigs, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-66920",
+          "models": [
+            "moss"
+          ],
+          "seed": 66920,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Six separate times with pauses between them: a body pushes through dense shrubs, a crisp crackle of small branches and a soft rush of leaves. Close-miked, dry, no music, no voices, quiet background."
         }
-      ]
+      ],
+      "keep": 4
     },
     "eat": {
       "kind": "impact",

@@ -1,0 +1,40 @@
+{
+  "track": "clutch_three_little_dots",
+  "layer": "song",
+  "candidate": 3,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Gen Z pop, sparkly, catchy, playful, hyperpop, pitched-up bright female vocal, chopped vocal hook, fast and bouncy, sugary. A bubbly hyperpop song about a crush who never texts back, with a ba-da-ping hook.",
+  "lyrics": "[verse]\nSent you a text at a quarter to two\nThree little dots, then nothing from you\nChecked it again from the top of the stairs\nSomething with feathers is eating my chairs\n\n[chorus]\nLeft on read, left on read\nEvery single word I said\nIt's giving ghost, it's giving dread\nLeft on read, left on read\n\n[verse]\nLowkey I'm fine, highkey I'm not\nPacing around in the parking lot\nBig feet outside and they're making a scene\nEven the dodo can see what I mean\n\n[bridge]\nBa-da-ping, ba-da-pong\nTyping, typing all night long\nBa-da-ping, ba-da-pong\nWas it me or was it wrong\n\n[chorus]\nLeft on read, left on read\nEvery single word I said\nIt's giving ghost, it's giving dread\nLeft on read, left on read\n\n[outro]\nLeft on read (left on read)",
+  "seconds": 85,
+  "bpm": 150,
+  "key": "E major",
+  "seed": 30003,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 13.9,
+  "gpu_peak_gb": 6.67,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "5ed8b91276e56b93cf1948e7532337eaf4c30489ca606629b95ef945424bf4bb",
+  "chosen": "song@3",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:82.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=81.000:d=1.500; the master is made again from this recipe"
+}

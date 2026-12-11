@@ -93,14 +93,14 @@
       ]
     },
     "tire/skid/asphalt": {
-      "range": 80, "level": -16, "vary": 0.0, "loop": true,
+      "range": 80, "level": -16, "vary": 0.0,
       "takes": [
         {"file": "takes/tire/skid/asphalt/moss-pt-7540-05295.wav", "from": "moss", "start": 0.05, "end": 2.225, "crossfade": 0.12},
         {"file": "takes/tire/skid/asphalt/moss-pt-7541-00520.wav", "from": "moss", "start": 0.05, "end": 2.52, "crossfade": 0.12}
       ]
     },
     "tire/skid/gravel": {
-      "range": 50, "level": -20, "vary": 0.0, "loop": true,
+      "range": 50, "level": -20, "vary": 0.0,
       "takes": [
         {"file": "takes/tire/skid/gravel/moss-pt-7550-02235.wav", "from": "moss", "start": 0.05, "end": 1.25, "crossfade": 0.12},
         {"file": "takes/tire/skid/gravel/moss-pt-7550-03820.wav", "from": "moss", "start": 0.05, "end": 1.365, "crossfade": 0.12}
@@ -176,6 +176,30 @@
       "range": 1, "level": -28, "vary": 0.0, "loop": true,
       "takes": [
         {"file": "takes/wind/moss-pt-7660-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "tire/skid/dirt": {
+      "range": 50, "level": -18, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/tire/skid/dirt/moss-pt-66422-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "tire/skid/grass": {
+      "range": 40, "level": -22, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/tire/skid/grass/moss-pt-66500-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "tire/skid/mud": {
+      "range": 40, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/tire/skid/mud/moss-pt-66622-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
+      ]
+    },
+    "tire/skid/sand": {
+      "range": 40, "level": -20, "vary": 0.0, "loop": true,
+      "takes": [
+        {"file": "takes/tire/skid/sand/moss-pt-66701-01500.wav", "from": "moss", "start": 0.0, "end": 12.0}
       ]
     }
   }

@@ -1,21 +1,30 @@
 // What turrets are heard by (mounts-late.ts finds their shots from their rows; nothing is sent for a sound). The three
 // firing nearest the ear play each shot; the rest are one loop where they are, louder the more of them there are. So a
 // line of a hundred costs four of the weapon kind's ten voices: three one-shots at once at most, and the loop. A Tek
-// turret's bolt, told as a rocket, is a shot of its own cue, ranked with the rest and never in the loop.
+// turret's bolt, told as a rocket, is a shot of its own cue, ranked with the rest and never in the loop. A turret's
+// power coming and going and its head taking a new target are heard for the three nearest each frame; the three Tek
+// lenses charging nearest the ear each hum, louder as the glow grows.
 
 import { cueKey } from "../../../shared/sound/cues.ts";
 import type { Hear } from "./bodies.ts";
 import type { Ear } from "./mixer.ts";
 import type { OwnedLoop, SoundProducer } from "./sounds.ts";
 
-const K = { fire: cueKey("mount/fire"), bolt: cueKey("mount/bolt"), battery: cueKey("mount/battery") };
+const K = {
+  fire: cueKey("mount/fire"), bolt: cueKey("mount/bolt"), battery: cueKey("mount/battery"),
+  on: cueKey("mount/power/on"), off: cueKey("mount/power/off"), servo: cueKey("mount/servo"), charge: cueKey("mount/charge"),
+};
 
 /** The loop's number among the owned loops. */
 export const MOUNT_LOOP = 9100000;
+/** The first of the lenses' loops, MOUNTS_HEARD of them. */
+export const CHARGE_LOOP = MOUNT_LOOP + 1;
 /** Mounts whose every shot is heard, nearest the ear first, and the one-shots that may sound at once. */
 export const MOUNTS_HEARD = 3;
 /** Milliseconds a shot is taken to sound for. */
 export const SHOT_SOUNDS_MS = 350;
+/** Milliseconds a lens's hum takes to follow its glow, which grows over 0.6 s. */
+export const CHARGE_FADE_MS = 100;
 /** Mounts firing in the loop at which it is at its loudest. */
 const BATTERY_FULL = 8;
 /** Metres past which a turret is not heard. */
@@ -28,8 +37,30 @@ export interface MountsHeard {
   readonly bolts: number[];
   /** Mounts firing now: per mount its ref, x, y, z. */
   readonly firing: number[];
+  /** Mounts whose power came or went this frame: per mount its ref, x, y, z, and 1 for on or 0 for off. */
+  readonly powered: number[];
+  /** Heads that took a new target or went back to rest this frame: per mount its ref, x, y, z. */
+  readonly servos: number[];
+  /** Lenses gathering their glow: per mount its ref, its muzzle's x, y, z, and the glow from 0 to 1. */
+  readonly charging: number[];
   /** The owner's id each ref is heard as: its structure's kind. */
   ownerOf(ref: number): string;
+  /** Mounts holding on the player this frame, and those of them firing at it (music.ts). */
+  readonly threat?: { readonly aimed: number; readonly firing: number };
+}
+
+/** Puts `key`, `d` metres off, into the short lists `keys` and `far` kept nearest first, if it is among them. */
+function nearer(keys: Float64Array | Int32Array, far: Float64Array, key: number, d: number): void {
+  const n = keys.length;
+  let k = n;
+  while (k > 0 && d < far[k - 1]!) k--;
+  if (k >= n) return;
+  for (let j = n - 1; j > k; j--) {
+    far[j] = far[j - 1]!;
+    keys[j] = keys[j - 1]!;
+  }
+  far[k] = d;
+  keys[k] = key;
 }
 
 export class MountSounds implements SoundProducer {
@@ -39,6 +70,11 @@ export class MountSounds implements SoundProducer {
   /** The refs of the nearest firing mounts this frame. */
   private readonly near = new Float64Array(MOUNTS_HEARD);
   private readonly far = new Float64Array(MOUNTS_HEARD);
+  /** Where in a list its nearest entries start, nearest first, -1 past those found; and their metres. */
+  private readonly at = new Int32Array(MOUNTS_HEARD);
+  private readonly atFar = new Float64Array(MOUNTS_HEARD);
+  /** The ref each lens loop follows, by its place after CHARGE_LOOP, or -1. */
+  private readonly lenses = new Float64Array(MOUNTS_HEARD).fill(-1);
   /** The clock in ms; the app's sounds do not give one, so it is the mounts' code's. */
   now = 0;
   /** One-shots and loops asked for since the start, for the tests. */
@@ -51,8 +87,15 @@ export class MountSounds implements SoundProducer {
     this.from = from;
   }
 
+  get threat(): { readonly aimed: number; readonly firing: number } | undefined {
+    return this.from.threat;
+  }
+
   update(ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear, loop: OwnedLoop): void {
     const { shots, bolts, firing } = this.from, near = this.near, far = this.far;
+    this.events(this.from.powered, 5, K.on, ear, owner, hear);
+    this.events(this.from.servos, 4, K.servo, ear, owner, hear);
+    this.charges(ear, owner, loop);
     near.fill(-1);
     far.fill(Infinity);
     let n = 0, bx = 0, by = 0, bz = 0, first = -1;
@@ -80,18 +123,55 @@ export class MountSounds implements SoundProducer {
 
   /** Mount `i` of `list` among the MOUNTS_HEARD nearest, by an insertion into a short list. */
   private rank(list: readonly number[], i: number, ear: Readonly<Ear>): void {
-    const near = this.near, far = this.far, ref = list[i]!;
+    const ref = list[i]!;
     const d = Math.hypot(list[i + 1]! - ear.x, list[i + 2]! - ear.y, list[i + 3]! - ear.z);
-    if (d > MOUNT_HEARD || near.includes(ref)) return;
-    let k = MOUNTS_HEARD;
-    while (k > 0 && d < far[k - 1]!) k--;
-    if (k >= MOUNTS_HEARD) return;
-    for (let j = MOUNTS_HEARD - 1; j > k; j--) {
-      far[j] = far[j - 1]!;
-      near[j] = near[j - 1]!;
+    if (d > MOUNT_HEARD || this.near.includes(ref)) return;
+    nearer(this.near, this.far, ref, d);
+  }
+
+  /** The MOUNTS_HEARD entries of `list`, `stride` numbers each, nearest the ear within MOUNT_HEARD, into `at`. */
+  private nearest(list: readonly number[], stride: number, ear: Readonly<Ear>): void {
+    this.at.fill(-1);
+    this.atFar.fill(Infinity);
+    for (let i = 0; i < list.length; i += stride) {
+      const d = Math.hypot(list[i + 1]! - ear.x, list[i + 2]! - ear.y, list[i + 3]! - ear.z);
+      if (d <= MOUNT_HEARD) nearer(this.at, this.atFar, i, d);
     }
-    far[k] = d;
-    near[k] = ref;
+  }
+
+  /** The nearest of this frame's events in `list` as `key`; a power event whose fifth number is 0 as power off. */
+  private events(list: readonly number[], stride: number, key: number, ear: Readonly<Ear>, owner: (id: string) => number, hear: Hear): void {
+    this.nearest(list, stride, ear);
+    for (let k = 0; k < MOUNTS_HEARD; k++) {
+      const i = this.at[k]!;
+      if (i < 0) return;
+      const cue = key === K.on && list[i + 4] === 0 ? K.off : key;
+      hear(owner(this.from.ownerOf(list[i]!)), cue, -1, list[i + 1]!, list[i + 2]!, list[i + 3]!, 0, 1, false);
+      this.played++;
+    }
+  }
+
+  /** A hum for each of the nearest lenses charging, each lens keeping its loop while it charges; the rest stop. */
+  private charges(ear: Readonly<Ear>, owner: (id: string) => number, loop: OwnedLoop): void {
+    const list = this.from.charging, at = this.at, lenses = this.lenses;
+    this.nearest(list, 5, ear);
+    for (let s = 0; s < MOUNTS_HEARD; s++) {
+      const ref = lenses[s]!;
+      if (ref < 0) continue;
+      let kept = false;
+      for (let k = 0; k < MOUNTS_HEARD; k++) if (at[k]! >= 0 && list[at[k]!] === ref) kept = true;
+      if (kept) continue;
+      lenses[s] = -1;
+      loop(CHARGE_LOOP + s, -1, K.charge, 0, 0, 0, 0, false, false);
+    }
+    for (let k = 0; k < MOUNTS_HEARD; k++) {
+      const i = at[k]!;
+      if (i < 0) return;
+      const ref = list[i]!;
+      let s = lenses.indexOf(ref);
+      if (s < 0) lenses[(s = lenses.indexOf(-1))] = ref;
+      loop(CHARGE_LOOP + s, owner(this.from.ownerOf(ref)), K.charge, list[i + 1]!, list[i + 2]!, list[i + 3]!, list[i + 4]!, true, false, CHARGE_FADE_MS);
+    }
   }
 
   /** The shots of `list` from the nearest mounts, as `key`, while a one-shot is free. */

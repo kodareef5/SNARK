@@ -13,7 +13,7 @@ import { decodeTake, decodeTakes, takeFits, type ManifestSound } from "../../sha
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { buildProvingHeightfield, PROVING_POOL } from "../../shared/world/proving.ts";
 import { RemoteSample } from "../../client/core/session.ts";
-import { GROUND_GRASS, GROUND_SAND, GROUND_STONE, groundAt } from "../../client/core/sound/ground.ts";
+import { GROUND_GRASS, GROUND_METAL, GROUND_SAND, GROUND_STONE, GROUND_THATCH, GROUND_WOOD, groundAt, groundOfMaterial } from "../../client/core/sound/ground.ts";
 import { SoundLibrary } from "../../client/core/sound/library.ts";
 import { KIND_STEP, KIND_VOCAL, LOOP, Mixer, VOICES } from "../../client/core/sound/mixer.ts";
 import { MOVE_FIELDS, START_FIELDS, SoundPacket, type SoundSink } from "../../client/core/sound/packet.ts";
@@ -474,6 +474,17 @@ test("the ground under a foot: the plaza is stone, the pool's low rim sand, the 
   expect(groundAt(hf, 256, 0, 256)).toBe(GROUND_STONE);
   expect(groundAt(hf, 380, hf.heightAt(380, 380), 380)).toBe(GROUND_GRASS);
   expect(groundAt(hf, PROVING_POOL.x - 22, hf.heightAt(PROVING_POOL.x - 22, PROVING_POOL.z), PROVING_POOL.z)).toBe(GROUND_SAND);
+});
+
+test("a foot on a built floor is heard by its material, and as stone where none is named", () => {
+  const hf = buildProvingHeightfield();
+  const up = hf.heightAt(380, 380) + 2;
+  expect([GROUND_WOOD, GROUND_METAL, GROUND_THATCH, -1].map((g) => groundAt(hf, 380, up, 380, () => g))).toEqual([GROUND_WOOD, GROUND_METAL, GROUND_THATCH, GROUND_STONE]);
+  // On the terrain the floor is never asked.
+  expect(groundAt(hf, 380, up - 2, 380, () => GROUND_WOOD)).toBe(GROUND_GRASS);
+  // A base's tiers and a city's steel and timber by their last word; concrete and the rest are stone.
+  const materials = ["core:mat_wood", "core:zzzzzzmat_timber", "core:mat_metal", "core:zzzzzzmat_steel", "core:mat_thatch", "core:mat_stone", "core:zzzzzzmat_concrete", undefined];
+  expect(materials.map(groundOfMaterial)).toEqual([GROUND_WOOD, GROUND_WOOD, GROUND_METAL, GROUND_METAL, GROUND_THATCH, GROUND_STONE, GROUND_STONE, GROUND_STONE]);
 });
 
 artTest("when a sound belongs in the dodo's clips is read from its motion: the peck lands early, the ground pecks two or three times, the call opens its beak", () => {

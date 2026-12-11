@@ -1,8 +1,8 @@
 {
   "asset": "core/humans/survivor",
   "review": "../ref/sound",
-  "about": "The survivor's own voice and body, male and female. Heard by others where placed; the listener's own play close and unplaced.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "about": "The survivor's own voice and body, male and female. Six more voices, young, deep and old of each sex, wait for the game to use them. Heard by others where placed; the listener's own play close and unplaced.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w1 (2026-12-09): the flight suit's thrust, boost, burst and charge and the frond glider's open and fold, which borrow the supply capsule's jets and the movement family's parachute until these have takes. The loops ask MOSS for long steady sounds; the charge's whine holds one pitch, because a rise would jump at the loop's seam and the code already raises its level as the punch winds. Every sound of the survivor's but its voice is held from the start (client/core/sound/sounds.ts startSet), so these six add to the pinned set.",
   "slots": {
     "voice/male/hurt": {
       "kind": "voice",
@@ -566,6 +566,1823 @@
         }
       ],
       "space": "ear"
+    },
+    "suit/thrust": {
+      "kind": "impact",
+      "range": 90,
+      "level": -16,
+      "vary": 0.0,
+      "want": "the suit's back vent holding a hover: a steady hot jet, a soft roar with a hiss on top",
+      "prompts": [
+        {
+          "id": "w1-61000",
+          "models": [
+            "moss"
+          ],
+          "seed": 61000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A small jet thruster on a person's back holds a steady hover: a soft continuous roar of hot gas with a bright hiss on top, even thrust, no engine note, no change, no gusts, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61020",
+          "models": [
+            "moss"
+          ],
+          "seed": 61020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A compact gas jet nozzle burning steadily at half power: a smooth breathy whoosh of hot exhaust over a low soft rumble, constant and unchanging, no sputter, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61040",
+          "models": [
+            "moss"
+          ],
+          "seed": 61040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A small rocket pack hovering in place: a continuous rushing hiss of burning gas with a gentle low flutter beneath it, one steady pitch, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "suit/boost": {
+      "kind": "impact",
+      "range": 120,
+      "level": -12,
+      "vary": 0.0,
+      "want": "back vent and boot jets at full: a deeper, louder roar than the hover with a little crackle",
+      "prompts": [
+        {
+          "id": "w1-61100",
+          "models": [
+            "moss"
+          ],
+          "seed": 61100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Three small jet thrusters on a flying person fire at full power together: a loud deep continuous roar of hot exhaust with a crackle of flame and a hiss on top, steady thrust, no change, no gusts, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61120",
+          "models": [
+            "moss"
+          ],
+          "seed": 61120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A rocket pack burning at full boost: a powerful steady rumbling roar with a coarse crackling edge, constant and unchanging, no engine note, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61140",
+          "models": [
+            "moss"
+          ],
+          "seed": 61140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "Powerful small gas jets blasting continuously: a heavy rushing roar with a ragged crackle of burning gas and a low throb beneath, held steady at full thrust, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "suit/burst": {
+      "kind": "impact",
+      "range": 120,
+      "level": -10,
+      "vary": 0.4,
+      "want": "an up-burst or a punch's lunge leaving: a short hard ignition thump and a rush",
+      "prompts": [
+        {
+          "id": "w1-61200",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61200,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate thruster bursts with a second of silence between them: each time a small jet pack fires once with a hard ignition thump and a short rush of hot gas that cuts off after half a second. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small jet thruster fires one short burst: a hard ignition thump and a half-second rush of hot gas that cuts off, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61220",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61220,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate bursts with a second of silence between them: each time a person in a rocket suit launches upward, a deep whump of ignition and a fast rushing whoosh of exhaust, under a second long. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a rocket pack kicks a person upward: a deep whump of ignition and a fast whoosh of exhaust, short, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61240",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61240,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Five separate pops of hot gas with a second of silence between them: each a sharp thud from a nozzle and a brief tearing hiss, a quick launch. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a sharp thud from a gas nozzle and a brief tearing hiss, a quick thruster launch, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "suit/charge": {
+      "kind": "impact",
+      "range": 30,
+      "level": -20,
+      "vary": 0.0,
+      "want": "a flying punch winding: an electric whine in the gauntlets, held at one pitch",
+      "prompts": [
+        {
+          "id": "w1-61300",
+          "models": [
+            "moss"
+          ],
+          "seed": 61300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Powered metal gauntlets charging: a steady high electric whine of capacitors with a faint crackle of static and a soft hum beneath, held at one pitch, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-61320",
+          "models": [
+            "moss"
+          ],
+          "seed": 61320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A small electric motor and coil building charge: a continuous bright whirring whine with a fine buzzing edge, steady pitch, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "glider/open": {
+      "kind": "impact",
+      "range": 30,
+      "level": -14,
+      "vary": 0.5,
+      "want": "a frond glider thrown open: dry palm fronds snapping taut on two sticks, a rattle and a soft whump, no cloth",
+      "prompts": [
+        {
+          "id": "w1-61400",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61400,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second of silence between them: a wing of large dry palm fronds lashed to two wooden sticks is flung open above a person's head, the fronds snap taut with a dry papery rattle and a soft whump of air. No cloth. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, dry palm fronds lashed on two wooden sticks flung open overhead, a dry papery rattle and a soft whump of air as they snap taut, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61420",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61420,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate times with a second of silence between them: a large bundle of dry leaves on a wooden frame is snapped open, a crisp crackling rustle and a deep flap of air. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a bundle of dry leaves on a wooden frame snapped open, a crisp crackling rustle and a deep flap of air, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61440",
+          "models": [
+            "moss"
+          ],
+          "seed": 61440,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with pauses between them: a light wooden frame creaks as broad dry palm leaves unfold and catch the wind with a soft papery thump. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 5
+    },
+    "glider/fold": {
+      "kind": "impact",
+      "range": 25,
+      "level": -16,
+      "vary": 0.5,
+      "want": "the glider folded: fronds clattering shut along the sticks",
+      "prompts": [
+        {
+          "id": "w1-61500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Five separate times with a second of silence between them: dry palm fronds lashed to two wooden sticks are folded shut, a quick dry papery clatter and a light knock of wood on wood. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, dry palm fronds folded shut along two wooden sticks, a quick dry papery clatter and a light knock of wood, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-61520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 61520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 8,
+          "text": "Four separate times with pauses between them: a bundle of large dry leaves is crumpled closed against a wooden pole, a short crisp rustle and a hollow tap. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, large dry leaves crumpled closed against a wooden pole, a short crisp rustle and a hollow tap, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 4
+    },
+    "voice/young_man/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, young man's voice",
+      "prompts": [
+        {
+          "id": "p46000",
+          "models": [
+            "moss"
+          ],
+          "seed": 46000,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, young man's voice",
+      "prompts": [
+        {
+          "id": "p46010",
+          "models": [
+            "moss"
+          ],
+          "seed": 46010,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, young man's voice",
+      "prompts": [
+        {
+          "id": "p46020",
+          "models": [
+            "moss"
+          ],
+          "seed": 46020,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, young man's voice",
+      "prompts": [
+        {
+          "id": "p46030",
+          "models": [
+            "moss"
+          ],
+          "seed": 46030,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, young man's voice",
+      "prompts": [
+        {
+          "id": "p46040",
+          "models": [
+            "moss"
+          ],
+          "seed": 46040,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, young man's voice",
+      "prompts": [
+        {
+          "id": "p46050",
+          "models": [
+            "moss"
+          ],
+          "seed": 46050,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, young man's voice",
+      "prompts": [
+        {
+          "id": "p46060",
+          "models": [
+            "moss"
+          ],
+          "seed": 46060,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, young man's voice",
+      "prompts": [
+        {
+          "id": "p46070",
+          "models": [
+            "moss"
+          ],
+          "seed": 46070,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, young man's voice",
+      "prompts": [
+        {
+          "id": "p46080",
+          "models": [
+            "moss"
+          ],
+          "seed": 46080,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, young man's voice",
+      "prompts": [
+        {
+          "id": "p46090",
+          "models": [
+            "moss"
+          ],
+          "seed": 46090,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, young man's voice",
+      "prompts": [
+        {
+          "id": "p46100",
+          "models": [
+            "moss"
+          ],
+          "seed": 46100,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, young man's voice",
+      "prompts": [
+        {
+          "id": "p46110",
+          "models": [
+            "moss"
+          ],
+          "seed": 46110,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_man/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, young man's voice",
+      "prompts": [
+        {
+          "id": "p46120",
+          "models": [
+            "moss"
+          ],
+          "seed": 46120,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young man in his early twenties with a light, clear voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46200",
+          "models": [
+            "moss"
+          ],
+          "seed": 46200,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46210",
+          "models": [
+            "moss"
+          ],
+          "seed": 46210,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46220",
+          "models": [
+            "moss"
+          ],
+          "seed": 46220,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46230",
+          "models": [
+            "moss"
+          ],
+          "seed": 46230,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46240",
+          "models": [
+            "moss"
+          ],
+          "seed": 46240,
+          "takes": 4,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46250",
+          "models": [
+            "moss"
+          ],
+          "seed": 46250,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46260",
+          "models": [
+            "moss"
+          ],
+          "seed": 46260,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46270",
+          "models": [
+            "moss"
+          ],
+          "seed": 46270,
+          "takes": 4,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46280",
+          "models": [
+            "moss"
+          ],
+          "seed": 46280,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46290",
+          "models": [
+            "moss"
+          ],
+          "seed": 46290,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46300",
+          "models": [
+            "moss"
+          ],
+          "seed": 46300,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46310",
+          "models": [
+            "moss"
+          ],
+          "seed": 46310,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_man/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, deep man's voice",
+      "prompts": [
+        {
+          "id": "p46320",
+          "models": [
+            "moss"
+          ],
+          "seed": 46320,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A big man with a very deep, low, gravelly voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, old man's voice",
+      "prompts": [
+        {
+          "id": "p46400",
+          "models": [
+            "moss"
+          ],
+          "seed": 46400,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, old man's voice",
+      "prompts": [
+        {
+          "id": "p46410",
+          "models": [
+            "moss"
+          ],
+          "seed": 46410,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, old man's voice",
+      "prompts": [
+        {
+          "id": "p46420",
+          "models": [
+            "moss"
+          ],
+          "seed": 46420,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, old man's voice",
+      "prompts": [
+        {
+          "id": "p46430",
+          "models": [
+            "moss"
+          ],
+          "seed": 46430,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, old man's voice",
+      "prompts": [
+        {
+          "id": "p46440",
+          "models": [
+            "moss"
+          ],
+          "seed": 46440,
+          "takes": 4,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, old man's voice",
+      "prompts": [
+        {
+          "id": "p46450",
+          "models": [
+            "moss"
+          ],
+          "seed": 46450,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, old man's voice",
+      "prompts": [
+        {
+          "id": "p46460",
+          "models": [
+            "moss"
+          ],
+          "seed": 46460,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, old man's voice",
+      "prompts": [
+        {
+          "id": "p46470",
+          "models": [
+            "moss"
+          ],
+          "seed": 46470,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, old man's voice",
+      "prompts": [
+        {
+          "id": "p46480",
+          "models": [
+            "moss"
+          ],
+          "seed": 46480,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, old man's voice",
+      "prompts": [
+        {
+          "id": "p46490",
+          "models": [
+            "moss"
+          ],
+          "seed": 46490,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, old man's voice",
+      "prompts": [
+        {
+          "id": "p46500",
+          "models": [
+            "moss"
+          ],
+          "seed": 46500,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, old man's voice",
+      "prompts": [
+        {
+          "id": "p46510",
+          "models": [
+            "moss"
+          ],
+          "seed": 46510,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_man/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, old man's voice",
+      "prompts": [
+        {
+          "id": "p46520",
+          "models": [
+            "moss"
+          ],
+          "seed": 46520,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old man in his seventies with a thin, worn, rough voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46600",
+          "models": [
+            "moss"
+          ],
+          "seed": 46600,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46610",
+          "models": [
+            "moss"
+          ],
+          "seed": 46610,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46620",
+          "models": [
+            "moss"
+          ],
+          "seed": 46620,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46630",
+          "models": [
+            "moss"
+          ],
+          "seed": 46630,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46640",
+          "models": [
+            "moss"
+          ],
+          "seed": 46640,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46650",
+          "models": [
+            "moss"
+          ],
+          "seed": 46650,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46660",
+          "models": [
+            "moss"
+          ],
+          "seed": 46660,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46670",
+          "models": [
+            "moss"
+          ],
+          "seed": 46670,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46680",
+          "models": [
+            "moss"
+          ],
+          "seed": 46680,
+          "takes": 4,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46690",
+          "models": [
+            "moss"
+          ],
+          "seed": 46690,
+          "takes": 4,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46700",
+          "models": [
+            "moss"
+          ],
+          "seed": 46700,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46710",
+          "models": [
+            "moss"
+          ],
+          "seed": 46710,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/young_woman/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, young woman's voice",
+      "prompts": [
+        {
+          "id": "p46720",
+          "models": [
+            "moss"
+          ],
+          "seed": 46720,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A young woman in her early twenties with a light, bright voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46800",
+          "models": [
+            "moss"
+          ],
+          "seed": 46800,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46810",
+          "models": [
+            "moss"
+          ],
+          "seed": 46810,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46820",
+          "models": [
+            "moss"
+          ],
+          "seed": 46820,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46830",
+          "models": [
+            "moss"
+          ],
+          "seed": 46830,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46840",
+          "models": [
+            "moss"
+          ],
+          "seed": 46840,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46850",
+          "models": [
+            "moss"
+          ],
+          "seed": 46850,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46860",
+          "models": [
+            "moss"
+          ],
+          "seed": 46860,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46870",
+          "models": [
+            "moss"
+          ],
+          "seed": 46870,
+          "takes": 4,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46880",
+          "models": [
+            "moss"
+          ],
+          "seed": 46880,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46890",
+          "models": [
+            "moss"
+          ],
+          "seed": 46890,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46900",
+          "models": [
+            "moss"
+          ],
+          "seed": 46900,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46910",
+          "models": [
+            "moss"
+          ],
+          "seed": 46910,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/deep_woman/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, deep woman's voice",
+      "prompts": [
+        {
+          "id": "p46920",
+          "models": [
+            "moss"
+          ],
+          "seed": 46920,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "A woman with a low, husky, deep voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/hurt": {
+      "kind": "voice",
+      "range": 30,
+      "level": -20,
+      "vary": 0.3,
+      "want": "pain from a blow, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47000",
+          "models": [
+            "moss"
+          ],
+          "seed": 47000,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice is hit and grunts in pain: short sharp pained grunts, five separate grunts with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/hurt/badly": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "a hard, serious blow, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47010",
+          "models": [
+            "moss"
+          ],
+          "seed": 47010,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice is badly wounded and cries out: strained pained cries, four separate cries with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/death": {
+      "kind": "voice",
+      "range": 30,
+      "level": -18,
+      "vary": 0.3,
+      "want": "dying, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47020",
+          "models": [
+            "moss"
+          ],
+          "seed": 47020,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice collapses with a final dying groan, three separate times with long pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/jump": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "effort of a jump, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47030",
+          "models": [
+            "moss"
+          ],
+          "seed": 47030,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice jumps with a short effort breath, five separate jumps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/land": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "a hard landing, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47040",
+          "models": [
+            "moss"
+          ],
+          "seed": 47040,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice lands hard from a fall with a short winded oof, four separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/winded": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "out of breath, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47050",
+          "models": [
+            "moss"
+          ],
+          "seed": 47050,
+          "takes": 4,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice is out of breath after running: heavy panting breaths. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/gasp": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "surfacing for air, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47060",
+          "models": [
+            "moss"
+          ],
+          "seed": 47060,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice surfaces from underwater and gasps for air, four separate gasps with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/drown": {
+      "kind": "voice",
+      "range": 15,
+      "level": -22,
+      "vary": 0.3,
+      "want": "drowning, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47070",
+          "models": [
+            "moss"
+          ],
+          "seed": 47070,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice struggles underwater holding their breath, muffled strained gurgling, two separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/knocked_out": {
+      "kind": "voice",
+      "range": 20,
+      "level": -22,
+      "vary": 0.3,
+      "want": "knocked out, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47080",
+          "models": [
+            "moss"
+          ],
+          "seed": 47080,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice is knocked out and slumps with a low dazed groan, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/wake": {
+      "kind": "voice",
+      "range": 15,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coming round, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47090",
+          "models": [
+            "moss"
+          ],
+          "seed": 47090,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice wakes up groggy with a slow groaning breath, three separate times with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/eat": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "eating, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47100",
+          "models": [
+            "moss"
+          ],
+          "seed": 47100,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice eats a piece of cooked meat: chewing and swallowing, three separate bites with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/drink": {
+      "kind": "voice",
+      "range": 10,
+      "level": -26,
+      "vary": 0.3,
+      "want": "drinking, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47110",
+          "models": [
+            "moss"
+          ],
+          "seed": 47110,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice drinks water from a leather flask: gulping swallows, three separate drinks with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "voice/old_woman/cough": {
+      "kind": "voice",
+      "range": 20,
+      "level": -24,
+      "vary": 0.3,
+      "want": "coughing, old woman's voice",
+      "prompts": [
+        {
+          "id": "p47120",
+          "models": [
+            "moss"
+          ],
+          "seed": 47120,
+          "takes": 1,
+          "takes_moss-pt": 1,
+          "seconds": 8,
+          "text": "An old woman in her seventies with a thin, worn, shaky voice coughs from smoke, four separate coughing fits with pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
     }
   }
 }

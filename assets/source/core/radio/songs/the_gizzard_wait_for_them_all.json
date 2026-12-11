@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_wait_for_them_all",
+  "layer": "song",
+  "candidate": 2,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, outlaw country, truck driving song, chugging rhythm guitar, deep male baritone with an Oklahoma accent, steady and road-worn. A road-worn truck-driving country song about stopping the rig at night so a herd with big old feet can cross.",
+  "lyrics": "[verse]\nEighteen wheels and a thermos of black\nFour hundred miles and I'm not looking back\nSomething in the headlights, big old feet\nStepping cross the highway, taking up the street\n\n[chorus]\nLong haul, long haul\nBig old feet and a long-necked crawl\nLong haul, long haul\nBrakes on, honey, wait for them all\n\n[verse]\nRadio's playing that old Gizzard song\nCB's crackling and the night is long\nMama's back in Tulsa with a pie on the sill\nI'll be home by Friday if the herd stands still\n\n[chorus]\nLong haul, long haul\nBig old feet and a long-necked crawl\nLong haul, long haul\nBrakes on, honey, wait for them all\n\n[outro]\nWait for them all",
+  "seconds": 100,
+  "bpm": 104,
+  "key": "E major",
+  "seed": 76002,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.8,
+  "gpu_peak_gb": 6.64,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "34dc4b798b3b7c4a4f121c064ea3b83fdecc818965cea0ef2ce2af9a24da6511",
+  "chosen": "song@2",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:98.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=96.500:d=1.500; the master is made again from this recipe"
+}

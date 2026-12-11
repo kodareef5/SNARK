@@ -1,0 +1,672 @@
+{
+  "takes": {
+    "takes/release/moss-pt-83521-02290.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "release",
+      "prompt_id": "w8-83520",
+      "prompt": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83521,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83521.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ae7f9983d579cb23d8d59a4e6789e14b5bbd77a8d7e29f8f0c7872b2b91ffc65",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "65d3b6924cfa665bfa8748ab9dbdb85bd5257a152b74683c46fed71f2ed91bb8",
+      "cut": {
+        "source_file": "moss-pt-83521.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          107520,
+          135360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/moss-pt-83523-02995.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "release",
+      "prompt_id": "w8-83520",
+      "prompt": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83523,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83523.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "f539055d569e1d79a797db26ac266049a134411ad41947d143db61254d4545de",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "9b6ca06375554f562d6012267062d240fb862d8f33d74da5680193a090c7e6c1",
+      "cut": {
+        "source_file": "moss-pt-83523.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          141360,
+          209040
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/moss-pt-83520-00535.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "release",
+      "prompt_id": "w8-83520",
+      "prompt": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83520,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83520.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ff930d094582b68dc44f3e314479f8cb0ae4a384642640a3974bd1d8ecdb94dc",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "0164910c7247e2f7bfe70c84d2551d544168904622216931300e84a11cdc41b3",
+      "cut": {
+        "source_file": "moss-pt-83520.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          23280,
+          41041
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/moss-pt-83522-01985.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "release",
+      "prompt_id": "w8-83520",
+      "prompt": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83522,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83522.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate shots with a second of silence between them: a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "576a5d6ab8bc0f641f685e7959ab048bedab7f7615046b10d110c9b6f27b4c6a",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "c5c186c4384517b271bb250c2b9267713151481f5687715aa71ca657b4bf8d50",
+      "cut": {
+        "source_file": "moss-pt-83522.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          92880,
+          125280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/stable-pt-83522-00170.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83520",
+      "prompt": "TrackType: SFX, a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83522,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83522.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a powerful hunting bow with pulleys fires an arrow, a tight thwack of the string and a fast whistling hiss, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "7c4bcb836e29be22e52e3e231907f2fc4105384c576114c2621312b9b9db7f7d",
+      "worker": {
+        "takes": 48,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 5.1,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 8.0,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "c2eae0f7753194186f8829f3e02285009ac9e5d4e4ced1d97754baeb347c3962",
+      "cut": {
+        "source_file": "stable-pt-83522.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          5292,
+          25314
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83540-00305.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83540",
+      "prompt": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83540,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83540.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "11afc7fd60b29958e9182e7781911d77265543c70e1097cf6227ee81d984eb03",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "4c852a8f9ed2521961fe4f62479fd808657c46a959307a204a3e80907a14182a",
+      "cut": {
+        "source_file": "moss-pt-83540.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          12240,
+          63360
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83541-00765.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83540",
+      "prompt": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83541,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83541.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "8d5b2840da4eb0e94503b943b4ff6498c5383da9ee4b908b649c4ca857ce2f53",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ea380182f18626714d3b6019ff141f42c366813e8ef822db5a66e465ac0f3d3f",
+      "cut": {
+        "source_file": "moss-pt-83541.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          34320,
+          55201
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83543-03445.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83540",
+      "prompt": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83543,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83543.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "767ee84ffb3ae6ea7d9607073af76fd11e7bd2f33754e5bbb7e68441cfdf97ce",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "3adcca11a6b92e0fe648feaacd8d8d7efa42d5a58175ffb828c922029f7b5f86",
+      "cut": {
+        "source_file": "moss-pt-83543.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          162960,
+          197280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83542-00320.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83540",
+      "prompt": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83542,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83542.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a compound bow is drawn back, a smooth pull with a quiet whir of cams rolling over and a soft click as the weight lets off. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "9958630fe84bd9d8dfd22a82fc15b35bf346f0ffe158c4a924578a08e66d8e9c",
+      "worker": {
+        "takes": 16,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.6,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 518.9,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 10.9,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ad1b271a0cc46fee33cb9e4bb71c13307429f5d36159f95826c998f0388404ae",
+      "cut": {
+        "source_file": "moss-pt-83542.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          12960,
+          39600
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_si_cabe_vuela",
+  "layer": "song",
+  "candidate": 1,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, bachata, bright requinto guitar, bongos and g\u00fcira, romantic male vocal with a Dominican Spanish accent, heartfelt and sweet. A heartfelt bachata about a love who flew away one Tuesday afternoon and never called back.",
+  "lyrics": "[verse]\nTe fuiste volando un martes en la tarde\nDijiste que volv\u00edas, pero ya es muy tarde\nEl nido est\u00e1 vac\u00edo, la cama est\u00e1 fr\u00eda\nY el p\u00e1jaro que te llev\u00f3 no contesta todav\u00eda\n\n[chorus]\nAy, ay, ay, te fuiste volando\nAy, ay, ay, y yo aqu\u00ed esperando\nSi cabe, vuela, eso dijiste\nAy, ay, ay, qu\u00e9 triste\n\n[verse]\nDejaste tu chaqueta y tu taza de caf\u00e9\nY unas plumas grandes, de qui\u00e9n son no s\u00e9\nLowkey no te extra\u00f1o, highkey s\u00ed, mi vida\nTe espero en la azotea, con la luz prendida\n\n[chorus]\nAy, ay, ay, te fuiste volando\nAy, ay, ay, y yo aqu\u00ed esperando\nSi cabe, vuela, eso dijiste\nAy, ay, ay, qu\u00e9 triste\n\n[outro]\nAy, qu\u00e9 triste",
+  "seconds": 110,
+  "bpm": 128,
+  "key": "E minor",
+  "seed": 54001,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 17.0,
+  "gpu_peak_gb": 6.69,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "26f8c79544f052e328bed25d80487ac01b28fbd2ed78fb91ece535cbef1cce1b",
+  "chosen": "song@1",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:109.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=107.500:d=1.500; the master is made again from this recipe"
+}

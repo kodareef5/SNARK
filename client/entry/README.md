@@ -9,6 +9,9 @@ live shot follows. Reduced motion and data saver keep the still.
 - A world, survivor or spawn opens from its own card. Back, Escape and tapping the scenery return one step.
   Form actions stay above the fields. Long forms scroll with the page.
   The appearance editor keeps the survivor beside the controls in landscape and above them in portrait.
+- **Music.** The score's `title` theme plays on the title, and its piano layer under the other screens, once the
+  player has turned sound on: the title's Sound button and the game's Sound setting are one saved choice. Its
+  `music.json` is asked for after the title's first paint, from the world the scene loads from.
 - **A world** is a cluster: the maps that share players and travel, on one origin, are one card
   in the world list. A map outside a cluster is a world of one map. Choosing a world opens on the
   map last played there, and a new survivor picks a map before a spawn point.

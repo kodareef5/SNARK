@@ -1,0 +1,49 @@
+{
+  "track": "flight",
+  "layer": "combat",
+  "candidate": 5,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: Adventure. For a survival game, flying high above a ruined city, the main theme soaring, a dogfight: fast strings, brass and drums hammer the theme. 112 BPM, F minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 112,
+  "key": "F minor",
+  "seed": 77205,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "flight/calm.wav",
+  "init_noise_level": 0.72,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "87656306a50e6ffbc83879700ca520d8af88e8e59f5f6fbfd7900fd36e615ef7",
+  "chosen": "combat@5.wav",
+  "measures": {
+    "loudness_db": -16.6,
+    "dropouts": 0.0,
+    "stray_db": 1.91,
+    "clipped": 0,
+    "brightness": 0.15,
+    "beat_with_base": 0.056,
+    "louder_db": -0.6,
+    "brighter": 0.027,
+    "motif": 0.8725,
+    "real": 0.286,
+    "score": 9.249
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

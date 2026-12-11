@@ -2,7 +2,7 @@
   "asset": "core/creatures/brachio",
   "review": "../ref/sound",
   "about": "A colossal long-necked sauropod dinosaur.",
-  "notes": "v2 brief: a creature still to come; its sounds are found by id the day its definition exists.",
+  "notes": "v2 brief: a creature still to come; its sounds are found by id the day its definition exists. W1 (2026-12-09): torpor_in and torpor_out of its own; until now every species played hurt@0.8 and call@0.85 for them. Chase and growl added. Its definition now exists (content/creatures/brachio.ts). Growl is heard only from a hunter (temper hunts) walking near; this one waits for a temper or rule that uses it.",
   "slots": {
     "call": {
       "kind": "voice",
@@ -129,6 +129,134 @@
         }
       ],
       "keep": 6
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 50,
+      "level": -20,
+      "vary": 0.5,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9200",
+          "models": [
+            "moss"
+          ],
+          "seed": 9200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A colossal long-necked sauropod dinosaur grows drowsy and sinks to the ground: a slurred, slowing, booming moan that sags lower and fades into a long heavy breath, two separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9210",
+          "models": [
+            "moss"
+          ],
+          "seed": 9210,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A gigantic long-necked plant-eating dinosaur is falling unconscious: one long whale-like groan that drags, drops in pitch and dies away, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 50,
+      "level": -22,
+      "vary": 0.5,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9220",
+          "models": [
+            "moss"
+          ],
+          "seed": 9220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A colossal long-necked sauropod dinosaur wakes up groggy: a huge confused snort through its nostrils and a low rumbling huff, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9230",
+          "models": [
+            "moss"
+          ],
+          "seed": 9230,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A gigantic long-necked dinosaur comes round dazed: a low questioning moan that rises a little, then a heavy snort, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 60,
+      "level": -20,
+      "vary": 0.6,
+      "want": "calls while running, now and then",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-9240",
+          "models": [
+            "moss"
+          ],
+          "seed": 9240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A colossal long-necked sauropod dinosaur lumbers at a run: booming bellows and heavy huffing breaths, four separate calls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9250",
+          "models": [
+            "moss"
+          ],
+          "seed": 9250,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A gigantic long-necked plant-eating dinosaur hurries away in alarm: short whale-like hoots and snorts while moving, four separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 36,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a warning growl, aggressive and near",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9260",
+          "models": [
+            "moss"
+          ],
+          "seed": 9260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A colossal long-necked sauropod dinosaur rumbles a low warning moan deep in its chest, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9270",
+          "models": [
+            "moss"
+          ],
+          "seed": 9270,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A gigantic long-necked dinosaur snorts and grumbles at an intruder: a heavy blowing snort and a low rumble, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
     }
   }
 }

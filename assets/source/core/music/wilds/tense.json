@@ -1,0 +1,49 @@
+{
+  "track": "wilds",
+  "layer": "tense",
+  "candidate": 4,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: World. For a survival game, deep in wild jungle growth among giants, the main theme full of wonder, the jungle goes quiet: the theme in low strings, tribal drums closer. 90 BPM, E minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 90,
+  "key": "E minor",
+  "seed": 80104,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "wilds/calm.wav",
+  "init_noise_level": 0.6,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "10bc29af5ecedd3ba45b2cd0f8b67204f19f298dc4a928ae7cce93b8491e4de0",
+  "chosen": "tense@4.wav",
+  "measures": {
+    "loudness_db": -12.9,
+    "dropouts": 0.008,
+    "stray_db": 0.82,
+    "clipped": 0,
+    "brightness": 0.081,
+    "beat_with_base": 0.164,
+    "louder_db": -0.5,
+    "brighter": 0.006,
+    "motif": 0.9389,
+    "real": 0.156,
+    "score": 11.192
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

@@ -1,0 +1,40 @@
+{
+  "track": "la_cresta_sabor_en_la_calle_ocho",
+  "layer": "song",
+  "candidate": 2,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "Latin music, Miami, warm summer feeling, salsa, brass section, piano montuno, congas and timbales, male lead vocal with a Cuban Spanish accent, call and response chorus, joyful. A joyful salsa about a street party on Calle Ocho where even the heaviest dancer joins in and an old domino player is carried off by a big bird.",
+  "lyrics": "[verse]\nEn la Calle Ocho suena el tambor\nBailan las abuelas, sube el calor\nHasta los de plumas salen a mirar\nCon el pie derecho empiezan a bailar\n\n[chorus]\n\u00a1Sabor con cresta! (\u00a1Wepa, wepa!)\nQue nadie se quede sentado\n\u00a1Sabor con cresta! (\u00a1Wepa, wepa!)\nQue baile hasta el m\u00e1s pesado\n\n[verse]\nAl viejo del domin\u00f3 se lo llev\u00f3 un pajar\u00f3n\nY desde arriba grita: \u00a1capic\u00faa, campe\u00f3n!\nLa orquesta no se para, la gente no se va\nY el viejo pide otra desde all\u00e1\n\n[bridge]\nWepa, wepa, wepa-pa\nSabor, sabor, pa' la Calle Ocho va\n\n[chorus]\n\u00a1Sabor con cresta! (\u00a1Wepa, wepa!)\nQue nadie se quede sentado\n\u00a1Sabor con cresta! (\u00a1Wepa, wepa!)\nQue baile hasta el m\u00e1s pesado",
+  "seconds": 100,
+  "bpm": 176,
+  "key": "G minor",
+  "seed": 53002,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.9,
+  "gpu_peak_gb": 6.75,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "f1fb4bcd34f8ab6554ef0a8728280ecb15f664c51bb80b57a34c18432cd3d2fe",
+  "chosen": "song@2",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:100.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=98.500:d=1.500; the master is made again from this recipe"
+}

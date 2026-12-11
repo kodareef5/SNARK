@@ -3,7 +3,9 @@
     tools/sound/.venv-stable/bin/python tools/sound/music.py <music brief.json> [--track ID] [--layer NAME] [--force]
 
 A track's base layer is made from its prompt, or from another track's chosen layer (`from`, with `from_noise`), so
-that tracks share a theme. Its further layers are made from its chosen base as their starting audio (`init_audio`,
+that tracks share a theme, or from the motif's guide audio (`guide`: bpm, shift, timbre and noise; motif.py), so that
+the whole score carries one hook. Layers whose `model` (or whose track's) is `ace` are made by ace.py, not here. Its
+further layers are made from its chosen base as their starting audio (`init_audio`,
 with `noise` from 0 to 1 saying how far each may depart), so every layer keeps the base's tempo, bars and key and the
 director can cross between them on a bar. Each layer is made `candidates` times (seeds apart) as <layer>@<k>.wav;
 music_pick.py measures them and copies the one it keeps to <layer>.wav. A layer whose source is not chosen yet waits
@@ -32,6 +34,8 @@ REVISIONS = {
 }
 LICENCE = {"name": "Stability AI Community License", "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"}
 NEGATIVE = "fade out, ending, silence, gaps, dropouts, lo-fi, pop, happy, major key, vocals with lyrics, singing words"
+# The most a take peaks at once scaled whole (-0.2 dBFS): the codec and the mixer then never meet a flattened peak.
+PEAK = 0.98
 
 
 def pin():
@@ -52,12 +56,56 @@ def music_dir(brief):
     return WORK / brief["asset"] / "music"
 
 
+def guide_path(brief, tid):
+    return music_dir(brief) / tid / "guide.wav"
+
+
+def render_guide(brief, tid):
+    """The track's motif guide, rendered once at its tempo, key and colour for as long as the track."""
+    import soundfile as sf
+
+    import motif
+
+    track = brief["tracks"][tid]
+    g = track["guide"]
+    path = guide_path(brief, tid)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        audio = motif.render(g.get("bpm", track["bpm"]), g.get("shift", 0), g.get("timbre", "metal"), float(track["seconds"]), g.get("drums", True))
+        sf.write(str(path), audio, motif.RATE, subtype="FLOAT")
+    return path
+
+
+def unclamped(torch):
+    """Stable Audio clamps its decoded audio to full scale, flattening a loud take's peaks; while this is held, the one
+    clamp on that path (model.generate's last) gives the audio back as decoded, to be scaled under full scale whole."""
+    real = torch.Tensor.clamp
+
+    def clamp(self, *a, **k):
+        return self if a == (-1, 1) and not k and self.dtype == torch.float32 and self.dim() == 3 else real(self, *a, **k)
+
+    class Held:
+        def __enter__(self):
+            torch.Tensor.clamp = clamp
+
+        def __exit__(self, *_):
+            torch.Tensor.clamp = real
+    return Held()
+
+
+def model_of(track, layer):
+    """Which worker makes a layer: `stable` here, `ace` in ace.py."""
+    return layer.get("model", track.get("model", "stable"))
+
+
 def source_of(brief, tid, name):
     """The chosen file a layer is made from, and how far it may depart; (None, None) for a base from its prompt alone."""
     track = brief["tracks"][tid]
     layer = track["layers"][name]
     if name != track["base"]:
         return music_dir(brief) / tid / f"{track['base']}.wav", layer["noise"]
+    if "guide" in track:
+        return guide_path(brief, tid), track["guide"]["noise"]
     if "from" in track:
         other, other_layer = track["from"].split("/")
         return music_dir(brief) / other / f"{other_layer}.wav", track["from_noise"]
@@ -80,11 +128,14 @@ def main():
     from stable_audio_3 import StableAudioModel
 
     jobs = []
+    sys.path.insert(0, str(HERE))
     for tid, track in brief["tracks"].items():
         if a.track and tid not in a.track:
             continue
+        if "guide" in track:
+            render_guide(brief, tid)
         for name, layer in track["layers"].items():
-            if a.layer and name not in a.layer:
+            if a.layer and name not in a.layer or model_of(track, layer) != "stable":
                 continue
             src, noise = source_of(brief, tid, name)
             if src is not None and not src.exists():
@@ -125,10 +176,14 @@ def main():
             kw = {"init_audio": (sr, torch.from_numpy(audio.T.copy())), "init_noise_level": float(noise)}
         torch.cuda.reset_peak_memory_stats()
         t = time.time()
-        result = model.generate(prompt=prompt, negative_prompt=track.get("negative", NEGATIVE), duration=float(track["seconds"]),
-                                steps=int(track.get("steps", 8)), cfg_scale=float(track.get("cfg", 1.0)), seed=seed, **kw)
+        with unclamped(torch):
+            result = model.generate(prompt=prompt, negative_prompt=track.get("negative", NEGATIVE), duration=float(track["seconds"]),
+                                    steps=int(track.get("steps", 8)), cfg_scale=float(track.get("cfg", 1.0)), seed=seed, **kw)
         secs = time.time() - t
         wav = result[0] if result.dim() == 3 else result
+        peak = float(wav.abs().max())
+        if peak > PEAK:
+            wav = wav * (PEAK / peak)
         rate = int(model.model.sample_rate)
         out.parent.mkdir(parents=True, exist_ok=True)
         sf.write(str(out), wav.float().cpu().numpy().T, rate, subtype="FLOAT")

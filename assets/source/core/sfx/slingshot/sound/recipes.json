@@ -1,0 +1,944 @@
+{
+  "takes": {
+    "takes/release/stable-pt-83700-00239.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83700",
+      "prompt": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83700,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83700.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.65,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "baa5978866f78d38e50937b7b62c04dcb8e1fbfa3a122743af89b3c5035b3a88",
+      "worker": {
+        "takes": 72,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 6.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 17.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "d5473dae116b97b2cb803e3ff331e4a59ff605d16bc96c20f81a4ec92ce18a4e",
+      "cut": {
+        "source_file": "stable-pt-83700.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          8334,
+          21124
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/stable-pt-83703-00299.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83700",
+      "prompt": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83703,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83703.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "52dec15abff2edf376eded1bab39a01d0e02cfff3c7f9bb6e25335bd4701f242",
+      "worker": {
+        "takes": 72,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 6.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 17.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "528ab5e20e2949b85bc66924c15c359e028617569610ca5c494df9265d4b6b94",
+      "cut": {
+        "source_file": "stable-pt-83703.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          10980,
+          28180
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/stable-pt-83704-00409.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83700",
+      "prompt": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83704,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83704.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "3e19c1eda45209e3a1e8afbe005af36797afad4bc27a351ae2b76829ed79611a",
+      "worker": {
+        "takes": 72,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 6.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 17.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "6cdb06a554a4e16e5352678512745748727d2fc06177f556ffeb2e818878be65",
+      "cut": {
+        "source_file": "stable-pt-83704.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          15831,
+          28842
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/stable-pt-83711-00239.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83700",
+      "prompt": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83711,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83711.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.49,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "9ae8dbf2c39dafab09f9bfcb0d46c10650ade918bdec3d2d9e0305a1530e66b9",
+      "worker": {
+        "takes": 72,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 6.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 17.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "aef94ca32812e8aa0bbadc1b0e0b5d18e9ae4c9c2f4c700673f35072571b1448",
+      "cut": {
+        "source_file": "stable-pt-83711.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          8334,
+          30606
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/release/stable-pt-83706-00239.wav": {
+      "model": "stable",
+      "backend": "torch",
+      "model_name": "Stable Audio 3.0 Small SFX (upstream PyTorch on CUDA)",
+      "repo": "stabilityai/stable-audio-3-small-sfx",
+      "revision": "05ca3857881c94a2b84026b1111c537d78f5f9f0",
+      "code": {
+        "repo": "github.com/Stability-AI/stable-audio-3",
+        "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57",
+        "path": "stable_audio_3 (StableAudioModel small-sfx)",
+        "licence": "MIT"
+      },
+      "licence": "Stability AI Community License (last updated 2024-07-05)",
+      "licence_link": "https://huggingface.co/stabilityai/stable-audio-3-optimized/blob/30cb2644da54bfa63275d1bc7f1fa67fc718680f/LICENSE.md",
+      "slot": "release",
+      "prompt_id": "w8-83700",
+      "prompt": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "negative_prompt": "",
+      "seed": 83706,
+      "seconds": 1,
+      "settings": {
+        "steps": 8,
+        "cfg": 1.0,
+        "apg": 1.0
+      },
+      "date": "2026-12-10",
+      "file": "stable-pt-83706.wav",
+      "writer": "soundfile, 32-bit float, 2 channels, 44100 Hz, the model's output unchanged",
+      "prompt_sent": "TrackType: SFX, a slingshot let go, a sharp rubbery thwap of the bands snapping forward and a small stone whizzing away, close-miked, dry, no music, no voices, no reverb tail",
+      "pipeline": "tools/sound/stable_pt.py run_stable_torch",
+      "sample_seconds": 0.16,
+      "runtime": {
+        "torch": "2.7.1+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+      },
+      "sha256": "677c414fca11ccaed00174e0641ec5b4b7aacc1b98d758d01b5ba8da644a8e27",
+      "worker": {
+        "takes": 72,
+        "process": {
+          "max_rss_gb": 5.58
+        },
+        "stages": {
+          "load": {
+            "seconds": 6.8,
+            "gpu_peak_gb": 2.28
+          },
+          "generate": {
+            "seconds": 17.4,
+            "gpu_peak_gb": 1.78
+          }
+        }
+      },
+      "source_sha256": "613f5cf327c9932c21ee6459a5ea3cad12f4e6a517da471c9c60e23ed2fb83a6",
+      "cut": {
+        "source_file": "stable-pt-83706.wav",
+        "source_frames": 44100,
+        "source_channels": 2,
+        "source_subtype": "FLOAT",
+        "frames": [
+          8334,
+          28842
+        ],
+        "rate": 44100,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83760-05925.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83760",
+      "prompt": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83760,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83760.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "58659e7de0c0405e1bb9b9523dc53f736cf0f8809f6d08e2ff6421a065b8e952",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "701bf6e7d3b532ca267270b19152341856c8e650e796f9980dc69fb746e7e411",
+      "cut": {
+        "source_file": "moss-pt-83760.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          282000,
+          356880
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83762-00095.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83760",
+      "prompt": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83762,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83762.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "d01bed982bbdc2e2194549d722e127fb03acb4ede86bb38e9d464ec43b25b673",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "d4ef018819cb1e3a984a5ac6fb1e69804d649d5d6e0742becb30051db5620582",
+      "cut": {
+        "source_file": "moss-pt-83762.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          2160,
+          37824
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83761-00000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83760",
+      "prompt": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83761,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83761.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: a stone in a leather pouch is drawn back on elastic bands, a tight rubbery groan. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "b9390fdbc6f1ebfb0d4e7bb7ab1a5df2d0001bedbe848b46164bc10a3d0e72ea",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "b1173682ec4a5c78a8ecf3f456287f88e50beea5fe88c1fffe95cb07cb54ded4",
+      "cut": {
+        "source_file": "moss-pt-83761.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          0,
+          29520
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/draw/moss-pt-83743-06165.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "draw",
+      "prompt_id": "w8-83740",
+      "prompt": "Four separate draws with two seconds of silence between them: the rubber bands of a slingshot are pulled back, a squeaky creaking stretch of rubber and a soft creak of the leather pouch. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83743,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83743.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Four separate draws with two seconds of silence between them: the rubber bands of a slingshot are pulled back, a squeaky creaking stretch of rubber and a soft creak of the leather pouch. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "ff41bb4cc9b4461b3a97248d37fff5661ff6d3273f8fd9c473790d0f5224781a",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "bef70208e6f6d0a90803349be35f9faaa4bca0856da6d35a2c41cafdbf652cb9",
+      "cut": {
+        "source_file": "moss-pt-83743.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          293520,
+          343344
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/reload/moss-pt-83802-07320.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "reload",
+      "prompt_id": "w8-83800",
+      "prompt": "Five separate times with a second of silence between them: a pebble is dropped into a leather sling pouch and pinched tight, a light gritty click and a creak of leather. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83802,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83802.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a pebble is dropped into a leather sling pouch and pinched tight, a light gritty click and a creak of leather. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "c200c136ab4a6a888c4f75306e6bbdde24be25c07556e0b2ba980849459df8eb",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "5749acbbc9b49cb89a4256fa3ef9b65316ea6864806956e74d076b13217f6349",
+      "cut": {
+        "source_file": "moss-pt-83802.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          348960,
+          372960
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/reload/moss-pt-83782-06590.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "reload",
+      "prompt_id": "w8-83780",
+      "prompt": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83782,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83782.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "1087912ea9b5bcd424713d20cca27cca4def9c850735c36ed3698a9d57041419",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "460488b7327104ef8a9d437e972908f4e9b45d31cbadfcdc5921ff0f7eda8665",
+      "cut": {
+        "source_file": "moss-pt-83782.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          313920,
+          332400
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/reload/moss-pt-83781-03000.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "reload",
+      "prompt_id": "w8-83780",
+      "prompt": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83781,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83781.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "4e7dc2caa9753b0bade34a28139196920113c61c04682350ca78af40e8674a4f",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "ab0c7dfc233c8ebcd9910e57e279bae34e0cbbbe11056ee015586ea6e8be868c",
+      "cut": {
+        "source_file": "moss-pt-83781.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          141600,
+          167280
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/reload/moss-pt-83783-07490.wav": {
+      "model": "moss",
+      "backend": "torch",
+      "model_name": "MOSS-SoundEffect v2.0 (upstream PyTorch on CUDA)",
+      "repo": "OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "revision": "e35df4d82fbe87fcd5d14e5d100e349c0c3c076d",
+      "code": {
+        "repo": "github.com/OpenMOSS/MOSS-TTS",
+        "commit": "934d6826b084c46a0d033402174d5f8ac4ed2519",
+        "path": "moss_soundeffect_v2",
+        "package": "moss-soundeffect-v2 0.1.0",
+        "licence": "Apache-2.0"
+      },
+      "licence": "Apache License 2.0",
+      "licence_link": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
+      "slot": "reload",
+      "prompt_id": "w8-83780",
+      "prompt": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail.",
+      "negative_prompt": "",
+      "seed": 83783,
+      "seconds": 9,
+      "settings": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sigma_shift": 5.0,
+        "max_seconds": 30
+      },
+      "date": "2026-12-10",
+      "file": "moss-pt-83783.wav",
+      "writer": "soundfile, 32-bit float, mono, 48 kHz, the pipeline's output unchanged",
+      "prompt_sent": "Five separate times with a second of silence between them: a small stone is taken from a pouch and pressed into the leather pocket of a slingshot, a soft knock of stone on stone and a leathery squeeze. Close-miked, dry, no music, no voices, no reverb tail. duration: 9.0s",
+      "pipeline": "tools/sound/generate.py run_moss_torch",
+      "sample_seconds": 31.7,
+      "runtime": {
+        "torch": "2.9.0+cu128",
+        "cuda": "12.8",
+        "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+        "compiled": true
+      },
+      "sha256": "117d36ec5fba9c8c969ac752441df586d3e488bd1c9637ee30092e9a10639415",
+      "worker": {
+        "takes": 24,
+        "process": {
+          "max_rss_gb": 7.26
+        },
+        "stages": {
+          "text": {
+            "seconds": 1.9,
+            "gpu_peak_gb": 3.67
+          },
+          "dit": {
+            "seconds": 772.6,
+            "gpu_peak_gb": 5.82
+          },
+          "vae": {
+            "seconds": 14.4,
+            "gpu_peak_gb": 3.64
+          }
+        }
+      },
+      "source_sha256": "bdc3504b4154d045678659033817210d2886ef5950ac3fa49e1432f3ad815339",
+      "cut": {
+        "source_file": "moss-pt-83783.wav",
+        "source_frames": 432000,
+        "source_channels": 1,
+        "source_subtype": "FLOAT",
+        "frames": [
+          357120,
+          403441
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

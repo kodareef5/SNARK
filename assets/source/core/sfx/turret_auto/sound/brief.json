@@ -1,0 +1,211 @@
+{
+  "asset": "core/sfx/turret_auto",
+  "about": "The auto turret: a small automated gun on a powered mount, one rifle round a shot about three times a second; and several firing past the three nearest the ear, heard as one loop.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). client/core/sound/mounts.ts asks each turret by its structure's id; {owner}/fire, {owner}/battery and {owner}/bolt come before the stand-ins, so the slots need no code. fire plays the weapon family's rifle and battery the same take looped faster until these have takes. Round o1 (2026-12-09): client/core/sound/mounts.ts fires power/on and power/off as the turret's power changes after it is first seen, and servo as its head takes a new target or goes back to rest; all three are voice slots, so relay, motor and whine merge and a whir is not cut as a steady tone.",
+  "slots": {
+    "fire": {
+      "kind": "impact",
+      "range": 260,
+      "level": -10,
+      "vary": 0.5,
+      "want": "an automated gun's single shot: a hard rifle crack with the clack of its action",
+      "prompts": [
+        {
+          "id": "w1-63100",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63100,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Six separate single gunshots with a second of silence between them: a small automated gun on a metal mount fires one rifle round, a hard sharp crack with a quick mechanical clack of its action and a short metallic ring. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a mounted automated rifle fires one round: a hard sharp crack with a quick mechanical clack and a short metallic ring, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63120",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63120,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Five separate shots with a second of silence between them: a compact electric-driven machine gun fires a single round, a punchy bang and a whirring snap of its feed. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a compact machine gun fires a single round, a punchy bang and a whirring snap of its feed mechanism, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63140",
+          "models": [
+            "moss"
+          ],
+          "seed": 63140,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Six separate rifle shots with pauses between them: each a tight dry crack from a gun bolted to a steel stand, with a faint servo whir after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "keep": 6
+    },
+    "battery": {
+      "kind": "impact",
+      "range": 260,
+      "level": -12,
+      "vary": 0.0,
+      "want": "several auto turrets firing together, heard as one",
+      "prompts": [
+        {
+          "id": "w1-63200",
+          "models": [
+            "moss"
+          ],
+          "seed": 63200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "Several automated guns firing steadily together a short way off: a continuous rattle of overlapping rifle shots, even and unbroken, no explosions, no pauses. Dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-63220",
+          "models": [
+            "moss"
+          ],
+          "seed": 63220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A row of machine guns on mounts in sustained automatic fire: a dense steady clatter of shots, unbroken and unchanging, no explosions. Dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "power/on": {
+      "kind": "voice",
+      "range": 80,
+      "level": -14,
+      "vary": 0.2,
+      "want": "a small gun turret powering up: a relay clack, a motor spinning up, a rising whine settling",
+      "prompts": [
+        {
+          "id": "o1-90000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a small automated gun turret on a metal mount powers up, a relay clacks, a small electric motor spins up with a rising whine that settles into a soft steady hum, then stops. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small automated gun turret powers up: a relay clack, a small electric motor spinning up with a rising whine that settles, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate power-ups with pauses between them: a contactor snaps shut with a sharp click, then a little servo motor and a fan whir up quickly in pitch and level off. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a contactor snaps shut, a little servo motor and a fan whir up quickly in pitch and level off, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "power/off": {
+      "kind": "voice",
+      "range": 80,
+      "level": -14,
+      "vary": 0.2,
+      "want": "a small gun turret losing its power: a falling whine and a relay dropping",
+      "prompts": [
+        {
+          "id": "o1-90040",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate times with a pause between them: a small automated gun turret loses its power, a motor whine falls away in pitch and a relay drops with a soft clack. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small automated gun turret powers down: a motor whine falling away in pitch and a relay dropping with a soft clack, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90060",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Four separate shutdowns with pauses between them: a small servo motor spins down in a falling whir and a contactor opens with a dull click. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small servo motor spins down in a falling whir and a contactor opens with a dull click, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "servo": {
+      "kind": "voice",
+      "range": 40,
+      "level": -20,
+      "vary": 0.4,
+      "want": "a small gun turret's head snapping round to a new target: a short quick motor whir and a stop",
+      "prompts": [
+        {
+          "id": "o1-90080",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate times with a second of silence between them: a small gun turret's head turns quickly on its mount, a short fast electric motor whir and a soft stop. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a small gun turret's head turns quickly, a short fast electric motor whir and a soft stop, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "o1-90100",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 90100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate short servo moves with pauses between them: a quick high whir of a geared electric motor swinging a light gun round, ending in a small mechanical tick. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a quick high whir of a geared electric motor swinging a light gun round, ending in a small mechanical tick, close, dry, no music, no voices",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    }
+  }
+}

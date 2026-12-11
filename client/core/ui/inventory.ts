@@ -184,10 +184,13 @@ export class InventoryScreen implements Screen {
   }
 
   result(seq: number, code: number, c: ScreenCtx): void {
-    this.work.answer(seq, code);
+    if (this.work.answer(seq, code)) c.hear("error");
     if (this.card.answer(seq, code, c.session)) this.shut(c.session);
     this.answer(seq, code, c.session?.tickClock ?? 0);
   }
+
+  /** Hears `cue` through the interface of the last build or press. */
+  private readonly heard = (cue: string): void => this.at?.hear(cue);
 
   key(code: string, down: boolean, repeat: boolean, c?: ScreenCtx): boolean {
     if (code === "ControlLeft" || code === "ControlRight") {
@@ -211,7 +214,7 @@ export class InventoryScreen implements Screen {
     // A or E over a station's recipe, or with its button focused, makes all of it that can be made, or one, as in ARK.
     const reg = this.registry;
     if ((code === "KeyA" || code === "KeyE") && this.open && !this.keyboard() && session?.station && reg && this.visit.visible(session.open) && this.work.over(c?.focus ?? 0)) {
-      if (down && !repeat) this.work.queue(session, c?.focus ?? 0, code === "KeyA" ? 0 : 1, () => this.station.rows(session, reg));
+      if (down && !repeat) this.work.queue(session, c?.focus ?? 0, code === "KeyA" ? 0 : 1, () => this.station.rows(session, reg), this.heard);
       return true;
     }
     if (this.open && this.mouse && !this.pack.editing && !this.searching && !this.card.depth && session && code !== "Escape") {
@@ -219,7 +222,7 @@ export class InventoryScreen implements Screen {
       return (/^Digit\d$/.test(code) && this.ctrl) || (/^(Key[ETQO]|Digit\d)$/.test(code) && this.keyTarget(session) >= 0);
     }
     if (code !== "Escape" || !this.card.depth) return false;
-    if (down && !repeat) this.card.back();
+    if (down && !repeat && this.card.back()) this.heard("back");
     return true;
   }
 
@@ -337,8 +340,8 @@ export class InventoryScreen implements Screen {
     if (kind === 2) this.work.hover(key);
     if (this.dragged(kind, key, x, y, button, c.session)) return true;
     if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
-      if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; return true; }
-      if (this.work.click(key, c.session, c.registry, this.taking, () => this.station.rows(c.session!, c.registry!))) return true;
+      if (key === KEY_STATION_VIEW && this.work.storage) { this.work.storage = false; c.hear("tab"); return true; }
+      if (this.work.click(key, c.session, c.registry, this.taking, () => this.station.rows(c.session!, c.registry!), this.heard)) return true;
     }
     if (kind === 0 && button === 0) {
       // A press anywhere but the field typed in ends the typing.
@@ -349,7 +352,9 @@ export class InventoryScreen implements Screen {
     const box = this.visit.visible(c.session.open);
     if (kind === 0 && button === 0 && box && !this.card.depth) {
       if (key === SOURCE || key === BAG || key === DETAILS || key === GEAR) {
-        this.scope.side = key === BAG || key === GEAR ? BOX_SELF : BOX_OPEN;
+        const side = key === BAG || key === GEAR ? BOX_SELF : BOX_OPEN;
+        if (side !== this.scope.side || this.scope.details !== (key === DETAILS) || this.scope.gear !== (key === GEAR)) c.hear("tab");
+        this.scope.side = side;
         this.scope.details = key === DETAILS;
         this.scope.gear = key === GEAR;
         return true;
@@ -383,6 +388,7 @@ export class InventoryScreen implements Screen {
         const count = this.half ? Math.max(1, src!.count[from]! >> 1) : 0;
         c.session.command(CMD_MOVE, w => (w.bits(fromBox, 1), w.varint(from), w.bits(destBox, 1), w.varint(MOVE_AUTO), w.u16(count), w.u16(item)));
         this.held = -1;
+        c.hear("slot/drop");
         return true;
       }
     }
@@ -402,6 +408,7 @@ export class InventoryScreen implements Screen {
         }
         this.pack.editing = key === PACK_SEARCH;
         if (key === PACK_BAG || key === PACK_BELT || key === PACK_GEAR) {
+          if (this.pack.tab !== key) c.hear("tab");
           this.pack.arranging = false;
           this.pack.tab = key;
           this.pack.filter = "";
@@ -417,6 +424,7 @@ export class InventoryScreen implements Screen {
         }
         if (key === PACK_SEARCH) { c.focusTo(key); return true; }
         if (key === PACK_TRANSFER || key === KEY_INV_HALF) {
+          if (this.pack.valid(c.session)) c.hear("slot/drop");
           this.pack.move(c.session, key === KEY_INV_HALF);
           return true;
         }
@@ -439,6 +447,7 @@ export class InventoryScreen implements Screen {
             return true;
           }
           this.pack.pick(slot, c.session); this.lastItem = slot; this.held = -1;
+          if (c.session.inventory.item[slot]) c.hear("slot/pick");
           return true;
         }
       }
@@ -498,6 +507,7 @@ export class InventoryScreen implements Screen {
     if (twice) {
       this.drag = null;
       this.held = -1;
+      this.heard("slot/drop");
       // With no box open a piece of gear is put on, as ARK does; with one open it goes across.
       if (box === BOX_SELF && !this.visit.visible(session.open) && this.wearable(inv.item[slot]!)) this.use(box, slot, inv, session);
       else this.across(box, slot, session);
@@ -529,20 +539,27 @@ export class InventoryScreen implements Screen {
     if (target < 0) return;
     const box = Math.floor(target / 1000), slot = target % 1000;
     if (from === SADDLE_SLOT) {
-      if (slot !== SADDLE_SLOT) this.saddle(box, slot === ANY_SLOT ? MOVE_AUTO : slot, 0, session);
-      return;
+      if (slot === SADDLE_SLOT) return;
+      this.heard("slot/drop");
+      return this.saddle(box, slot === ANY_SLOT ? MOVE_AUTO : slot, 0, session);
     }
     if (slot === SADDLE_SLOT) {
       const item = this.box(session, fromBox)?.item[from] ?? 0;
-      if (item && this.registry?.saddleFits[item]) this.saddle(fromBox, from, item, session);
+      const fits = !!item && !!this.registry?.saddleFits[item];
+      this.heard(fits ? "slot/drop" : "error");
+      if (fits) this.saddle(fromBox, from, item, session);
       return;
     }
     if (slot === ANY_SLOT) {
+      const worn = box === fromBox && this.isWorn(fromBox, from, session);
+      if (box !== fromBox || worn) this.heard("slot/drop");
       if (box !== fromBox) this.across(fromBox, from, session);
-      else if (this.isWorn(fromBox, from, session)) this.takeOff(fromBox, from, session);
+      else if (worn) this.takeOff(fromBox, from, session);
       return;
     }
-    if (!this.refuses(session, fromBox, from, box, slot)) this.place(fromBox, from, box, slot, false, session);
+    const refused = this.refuses(session, fromBox, from, box, slot);
+    this.heard(refused ? "error" : "slot/drop");
+    if (!refused) this.place(fromBox, from, box, slot, false, session);
   }
 
   /** Whether `slot` of `box` is one of the survivor's armour or clothes slots. */
@@ -599,13 +616,17 @@ export class InventoryScreen implements Screen {
     const at = this.keyTarget(session), box = Math.floor(at / 1000), slot = at % 1000, inv = at < 0 ? null : this.box(session, box);
     if (!inv) return false;
     if (code === "KeyE") this.use(box, slot, inv, session);
-    else if (code === "KeyT") this.across(box, slot, session, this.ctrl ? 1 : shift ? Math.max(1, inv.count[slot]! >> 1) : 0);
-    else if (code === "KeyQ" || code === "KeyO") {
+    else if (code === "KeyT") {
+      this.heard("slot/drop");
+      this.across(box, slot, session, this.ctrl ? 1 : shift ? Math.max(1, inv.count[slot]! >> 1) : 0);
+    } else if (code === "KeyQ" || code === "KeyO") {
       if (box !== BOX_SELF) return false;
       session.command(CMD_DROP, (w) => (w.varint(slot), w.u16(0), w.u16(inv.item[slot]!)));
     } else {
       if (!own || own.hotbar < 0) return false;
-      if (!this.refuses(session, box, slot, BOX_SELF, own.hotbar + digit)) this.place(box, slot, BOX_SELF, own.hotbar + digit, false, session);
+      const refused = this.refuses(session, box, slot, BOX_SELF, own.hotbar + digit);
+      this.heard(refused ? "error" : "slot/drop");
+      if (!refused) this.place(box, slot, BOX_SELF, own.hotbar + digit, false, session);
     }
     this.held = -1;
     return true;
@@ -621,6 +642,7 @@ export class InventoryScreen implements Screen {
     if (!this.serviceSeq || seq !== this.serviceSeq) return;
     this.serviceSeq = 0;
     this.serviceFeedback = code === RESULT_OK ? "" : SERVICE_REFUSAL[code] ?? "Service unavailable.";
+    if (code !== RESULT_OK) this.heard("error");
   }
 
   private service: { handle: number; fuel: boolean; repair: boolean; boat: boolean; car: boolean; recover: boolean; lines: string[] } | null = null;
@@ -702,8 +724,8 @@ export class InventoryScreen implements Screen {
       this.hover = slot;
       return;
     }
-    if (kind === 0 && this.registry && this.station.click(key, session, this.registry)) return;
-    if (kind === 0 && key === KEY_VEHICLE_TAB) { this.vehicleBag = !this.vehicleBag; return; }
+    if (kind === 0 && this.registry && this.station.click(key, session, this.registry, this.heard)) return;
+    if (kind === 0 && key === KEY_VEHICLE_TAB) { this.vehicleBag = !this.vehicleBag; this.heard("tab"); return; }
     if (kind === 0 && (key === KEY_VEHICLE_RECOVER || key === KEY_VEHICLE_FLIP || key === KEY_VEHICLE_PULL)) {
       const service = this.service;
       if (service && (key === KEY_VEHICLE_FLIP ? service.car : service.recover)) this.serviceSeq = session.command(CMD_VEHICLE, w => { w.u8(key === KEY_VEHICLE_FLIP ? VEHICLE_FLIP : key === KEY_VEHICLE_PULL ? VEHICLE_PULL : VEHICLE_RECOVER); w.u32(service.handle); });
@@ -748,7 +770,10 @@ export class InventoryScreen implements Screen {
       const from = this.held;
       const which = this.heldBox;
       this.held = -1;
-      if (bp && from >= 0 && (bp.flags[from]! & FLAG_BLUEPRINT) !== 0) session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(which, 1), w.varint(from), w.u8(1)));
+      if (bp && from >= 0 && (bp.flags[from]! & FLAG_BLUEPRINT) !== 0) {
+        session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(which, 1), w.varint(from), w.u8(1)));
+        this.heard("craft/queue");
+      }
       return;
     }
     if (kind === 0 && key >= KEY_INV_ACTION && key < KEY_INV_ACTION + ACTIONS.length) {
@@ -788,14 +813,16 @@ export class InventoryScreen implements Screen {
       this.heldBox = box;
       this.held = slot;
       this.half = button === 1;
+      this.heard("slot/pick");
       return;
     }
     const fromBox = this.heldBox;
     const from = this.held;
     const src = this.box(session, fromBox);
     // A slot that does not take the stack keeps it picked up, as the server would refuse the move.
-    if (src && !(fromBox === box && from === slot) && this.refuses(session, fromBox, from, box, slot)) return;
+    if (src && !(fromBox === box && from === slot) && this.refuses(session, fromBox, from, box, slot)) return this.heard("error");
     this.held = -1;
+    this.heard("slot/drop");
     this.place(fromBox, from, box, slot, this.half, session);
   }
 
@@ -887,7 +914,10 @@ export class InventoryScreen implements Screen {
       this.at?.startBuilding(item);
       this.shut(session);
     } else if (does === "Hold") takeInHand(session, reg!, box, slot);
-    else if (does === "Craft") session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(box, 1), w.varint(slot), w.u8(1)));
+    else if (does === "Craft") {
+      session.command(CMD_CRAFT_BLUEPRINT, (w) => (w.bits(box, 1), w.varint(slot), w.u8(1)));
+      this.heard("craft/queue");
+    }
     else if (does) session.command(CMD_USE, (w) => (w.varint(slot), w.u16(item)));
     else if (box === BOX_OPEN && session.subject && item !== 0 && onCreature) session.command(CMD_FEED, (w) => (w.varint(slot), w.u16(item)));
   }

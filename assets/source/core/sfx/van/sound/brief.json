@@ -1,0 +1,403 @@
+{
+  "asset": "core/sfx/van",
+  "about": "Vans: a diesel engine by revs, its start and stop, horn, brakes, handbrake, gear change and a hollow body on its springs.",
+  "notes": "Vehicle voices (2026-12-09). Engine layers are 28 s beds, two kept and cut to loop, played faster or slower by rpm; slot names match core:vehicle's, so a vehicle of this family is heard by them first and by core:vehicle for the rest. One-shots ask several events with pauses and keep four. Picked by judge.py and measure, heard in play.",
+  "slots": {
+    "engine/idle": {
+      "kind": "impact",
+      "range": 50,
+      "level": -20,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a van's diesel engine, idling",
+      "prompts": [
+        {
+          "id": "v64000",
+          "models": [
+            "moss"
+          ],
+          "seed": 64000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A van's diesel engine idles with a clattering diesel knock, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64020",
+          "models": [
+            "moss"
+          ],
+          "seed": 64020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady clattering diesel van idle with no change, from a van's diesel engine idling at rest. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/low": {
+      "kind": "impact",
+      "range": 100,
+      "level": -18,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a van's diesel engine, at low revs",
+      "prompts": [
+        {
+          "id": "v64100",
+          "models": [
+            "moss"
+          ],
+          "seed": 64100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A van's diesel engine pulls at low revs, a gruff diesel drone, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64120",
+          "models": [
+            "moss"
+          ],
+          "seed": 64120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady gruff low diesel drone with no change, from a van's diesel engine pulling away loaded. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/mid": {
+      "kind": "impact",
+      "range": 150,
+      "level": -16,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a van's diesel engine, at mid revs",
+      "prompts": [
+        {
+          "id": "v64200",
+          "models": [
+            "moss"
+          ],
+          "seed": 64200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A van's diesel engine holds mid revs, a hard diesel growl, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64220",
+          "models": [
+            "moss"
+          ],
+          "seed": 64220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady hard diesel growl at mid revs with no change, from a van's diesel engine cruising loaded. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/high": {
+      "kind": "impact",
+      "range": 200,
+      "level": -14,
+      "vary": 0.0,
+      "loop": true,
+      "keep": 2,
+      "want": "a van's diesel engine, revved hard",
+      "prompts": [
+        {
+          "id": "v64300",
+          "models": [
+            "moss"
+          ],
+          "seed": 64300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A van's diesel engine is revved hard, a loud straining diesel roar, a steady sound with no change. Recorded from just outside, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64320",
+          "models": [
+            "moss"
+          ],
+          "seed": 64320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 28,
+          "text": "A steady loud straining diesel roar with no change, from a van's diesel engine flat out. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/start": {
+      "kind": "impact",
+      "range": 50,
+      "level": -16,
+      "vary": 0.03,
+      "want": "a van starting up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64400",
+          "models": [
+            "moss"
+          ],
+          "seed": 64400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A van's diesel is started: a slow heavy crank, a clattering catch and a knocking idle, three separate starts with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64420",
+          "models": [
+            "moss"
+          ],
+          "seed": 64420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A cold diesel van engine cranks, coughs and clatters into life, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "engine/stop": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a van switched off",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64500",
+          "models": [
+            "moss"
+          ],
+          "seed": 64500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A van's diesel is switched off: the clatter shudders and stops, three separate times with long pauses between them. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "v64520",
+          "models": [
+            "moss"
+          ],
+          "seed": 64520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A diesel engine is cut, a shake, a last knock and silence, three separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ]
+    },
+    "horn": {
+      "kind": "impact",
+      "range": 150,
+      "level": -12,
+      "vary": 0.03,
+      "want": "a van's horn",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64600",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64600,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A van's flat honking horn, four separate honks, short and long, with two seconds of silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a flat honking van horn",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v64620",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64620,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A delivery van's blunt two-tone horn, a short tap, a long press, a double beep and another tap, each alone with pauses between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a flat honking van horn, one press",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "brake": {
+      "kind": "impact",
+      "range": 60,
+      "level": -18,
+      "vary": 0.03,
+      "want": "a van's brakes squealing to a stop",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64700",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64700,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A heavy van's brakes squeal and groan as it stops, four separate stops with silence between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van's brakes squealing to a stop",
+          "seconds_stable": 3
+        },
+        {
+          "id": "v64720",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64720,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A loaded van's drum brakes squeal low and long as it stops, three separate hard stops, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van's brakes squealing to a stop, short",
+          "seconds_stable": 3
+        }
+      ]
+    },
+    "handbrake": {
+      "kind": "impact",
+      "range": 15,
+      "level": -24,
+      "vary": 0.03,
+      "want": "a van's handbrake pulled up",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64800",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64800,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A van's handbrake lever pulled up, a long heavy ratchet, five separate pulls with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van handbrake ratchet clicking up",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v64820",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64820,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A heavy handbrake is pulled, a slow coarse ratchet clicking and locking, four separate times, each alone with silence after it. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van handbrake ratchet clicking up, quick",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "shift": {
+      "kind": "impact",
+      "range": 25,
+      "level": -22,
+      "vary": 0.03,
+      "want": "a van's gear change",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v64900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64900,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A long van gear lever clunks into gear, a heavy notchy clunk, five separate shifts with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van gear lever clunking into gear",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v64920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64920,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A van gearbox is shifted, a loose lever and a deep clunk, four separate changes, each alone with silence between. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a heavy van gear lever clunking into gear, single",
+          "seconds_stable": 2
+        }
+      ]
+    },
+    "suspension": {
+      "kind": "impact",
+      "range": 40,
+      "level": -20,
+      "vary": 0.03,
+      "want": "a van landing hard on its springs",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "v65000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A loaded van lands on its springs, a deep thump and the cargo bay booming, four separate landings with pauses between them. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a van landing hard, hollow metal thud",
+          "seconds_stable": 2
+        },
+        {
+          "id": "v65020",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 65020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A boxy van's suspension bottoms out, a heavy thud and a hollow metal boom, three separate jolts, each alone with long pauses. Close-miked, dry, no music, no voices, quiet background.",
+          "takes_stable-pt": 12,
+          "text_stable": "TrackType: SFX, a van landing hard, hollow metal thud, heavy",
+          "seconds_stable": 2
+        }
+      ]
+    }
+  }
+}

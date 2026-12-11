@@ -5,14 +5,14 @@ import { handleGen, handleIndex, makeHandle } from "../shared/ids.ts";
 import { CHUNK_SIZE, TICK_RATE, WORLD_MAX_Y, WORLD_MIN_Y } from "../shared/coords.ts";
 import { hashString } from "../shared/hash.ts";
 import { Rng } from "../shared/rng.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, SESSION_ALIVE, TEXT_NOTICE, VEHICLE_DEPLOY, VEHICLE_PACK, VEHICLE_RIDE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL, VEHICLE_LIGHTS, VEHICLE_DOOR } from "../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, SESSION_ALIVE, TEXT_NOTICE, VEHICLE_DEPLOY, VEHICLE_PACK, VEHICLE_RIDE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL, VEHICLE_LIGHTS, VEHICLE_DOOR, VEHICLE_HORN, EVENT_HORN, HORN_HEARD, S_EVENT } from "../shared/net/protocol.ts";
 import { stanceEye, stanceHeight } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PROP } from "../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import { VEHICLE_FUEL_PER_GASOLINE as FUEL_PER_ITEM, VEHICLE_REPAIR_STEP as REPAIR_STEP, VEHICLE_REPAIR_BILL as REPAIR_BILL } from "../shared/sim/vehicle-maintenance.ts";
 import { skatePlacement } from "../shared/world/skate-placement.ts";
-import { isSkateboard, PATROL_LIGHT_MODES, isAircraft, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, type VehicleDefinition, type WheelVehicleDefinition } from "../shared/sim/vehicle.ts";
+import { hasHorn, isSkateboard, PATROL_LIGHT_MODES, isAircraft, isBoatVehicle, isJetVehicle, isRotorVehicle, isWheelVehicle, type VehicleDefinition, type WheelVehicleDefinition } from "../shared/sim/vehicle.ts";
 import { jetSpoolAt } from "../shared/sim/jet.ts";
 import { vehiclePoint, type VehicleFrame } from "../shared/sim/vehicle-frame.ts";
 import { boatRestY } from "../shared/sim/boat.ts";
@@ -64,11 +64,14 @@ export interface VehicleServiceContext {
 /** Fraction of a full repair per action. The complete bill is intentionally much less than a new assembly. */
 const REACH = 5;
 const DEPLOY_REACH = 12;
+/** Ticks one driver's horns are at least apart. */
+const HORN_GAP = TICK_RATE / 4;
 
 export class VehicleService {
   readonly ctx: VehicleServiceContext;
   private readonly flipAfter = new WeakMap<Client, number>();
   private readonly pushedAt = new Map<number, number>();
+  private readonly hornAt = new WeakMap<Client, number>();
   constructor(ctx: VehicleServiceContext) { this.ctx = ctx; }
 
   command(c: Client, r: BitReader): number {
@@ -92,6 +95,7 @@ export class VehicleService {
       urban.setLightMode(e, (ents.vehicleLightMode[ents.vrow[e]!]! + 1) % PATROL_LIGHT_MODES.length);
       return RESULT_OK;
     }
+    if (action === VEHICLE_HORN) return this.horn(c, handle);
     if (action === VEHICLE_DOOR) {
       const rec = this.actor(c);
       return rec && this.ctx.urban.toggleDoor(rec.pid) ? RESULT_OK : RESULT_INVALID;
@@ -103,6 +107,26 @@ export class VehicleService {
     if (action === VEHICLE_RECOVER || action === VEHICLE_PULL) return this.recover(c, handle, action === VEHICLE_PULL);
     if (action === VEHICLE_FLIP) return this.flip(c, handle);
     return RESULT_INVALID;
+  }
+
+  /** Tells everyone near the vehicle `c` drives but `c` that its horn sounded; `c` heard it as it pressed. */
+  private horn(c: Client, handle: number): number {
+    const { world, game } = this.ctx, ents = world.ents, e = handleIndex(handle);
+    if (e >= ents.cap || ents.gen[e] !== handleGen(handle) || (ents.flags[e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) return RESULT_INVALID;
+    if (!hasHorn(world.reg.vehicle[ents.kind[e]!])) return RESULT_INVALID;
+    if (!this.actor(c) || c.drive !== e) return RESULT_DENIED;
+    // One driver's horns come four a second at most.
+    if (world.tick - (this.hornAt.get(c) ?? -HORN_GAP) < HORN_GAP) return RESULT_OK;
+    this.hornAt.set(c, world.tick);
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    for (const o of game.clients) {
+      if (!o?.active || o.closed || o === c || o.ent < 0 || Math.hypot(o.body.x - x, o.body.y - y, o.body.z - z) > HORN_HEARD) continue;
+      const w = game.begin(S_EVENT);
+      w.u8(EVENT_HORN);
+      w.u32(handle);
+      game.endOwn(o);
+    }
+    return RESULT_OK;
   }
 
   private actor(c: Client): EntityRecord | null {

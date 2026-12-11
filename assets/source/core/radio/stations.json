@@ -1,0 +1,1558 @@
+{
+ "about": "The in-game radio, heard in cars and from a carried radio: six stations, each a run of songs, DJ links, ad breaks and station IDs. Songs and sung jingles are made by ACE-Step 1.5 from sound/brief.json; DJ lines, calls and ads by the voice model from voices/sound/brief.json. This file says what each station is, which of those it plays and in what order.",
+ "notes": "v1 (2026-12-09): written, nothing made yet. Slot names here are the voice brief's slots; track ids are the music brief's tracks. A station plays its rotation from the top and loops it.",
+ "songs": "sound/brief.json",
+ "voices": "voices/sound/brief.json",
+ "segments": {
+  "song": "the station's next song, in an order that does not repeat a song until all have played",
+  "jingle": "one of the station's sung jingles",
+  "id": "a spoken station ID",
+  "intro": "a DJ link that leads into the next song (on the talk station, into the next call)",
+  "outro": "a DJ link that follows a song (on the talk station, a call)",
+  "time": "a morning line in the morning hours, a night line in the night hours; skipped at other hours",
+  "report": "a traffic or weather report for the map being played, else the station's report with no city",
+  "call": "a call-in: its parts in order, the DJ and one caller",
+  "ads": "an ad break: one or two ads from the list, each ad's parts in order"
+ },
+ "hours": {
+  "morning": [
+   5,
+   11
+  ],
+  "night": [
+   20,
+   4
+  ]
+ },
+ "ad_break": [
+  1,
+  2
+ ],
+ "ads": [
+  {
+   "id": "forkhorn_recovery/1",
+   "brand": "Forkhorn Recovery",
+   "tagline": "Three horns. No jack.",
+   "seconds": 18,
+   "parts": [
+    "ad/forkhorn_recovery/1/1",
+    "ad/forkhorn_recovery/1/2"
+   ]
+  },
+  {
+   "id": "apronwing_freight/1",
+   "brand": "Apronwing Freight",
+   "tagline": "If it fits, it flies.",
+   "seconds": 19,
+   "parts": [
+    "ad/apronwing_freight/1"
+   ]
+  },
+  {
+   "id": "peck_and_portion/1",
+   "brand": "Peck & Portion",
+   "tagline": "Table for thirty-seven.",
+   "seconds": 15,
+   "parts": [
+    "ad/peck_and_portion/1/1",
+    "ad/peck_and_portion/1/2"
+   ]
+  },
+  {
+   "id": "molt_and_marrow/1",
+   "brand": "Molt & Marrow",
+   "tagline": "Walk-in central heating.",
+   "seconds": 22,
+   "parts": [
+    "ad/molt_and_marrow/1"
+   ]
+  },
+  {
+   "id": "fen_and_frill/1",
+   "brand": "Fen & Frill",
+   "tagline": "Clear skies. Localized spit.",
+   "seconds": 23,
+   "parts": [
+    "ad/fen_and_frill/1"
+   ]
+  },
+  {
+   "id": "curb_canary/1",
+   "brand": "Curb Canary",
+   "tagline": "Let the pack pass.",
+   "seconds": 19,
+   "parts": [
+    "ad/curb_canary/1"
+   ]
+  },
+  {
+   "id": "morrowmoth_storage/1",
+   "brand": "Morrowmoth Storage",
+   "tagline": "Tomorrow, you'll own this key.",
+   "seconds": 24,
+   "parts": [
+    "ad/morrowmoth_storage/1"
+   ]
+  },
+  {
+   "id": "rim_fare_coaches/1",
+   "brand": "Rim Fare Coaches",
+   "tagline": "The end is a scheduled stop.",
+   "seconds": 24,
+   "parts": [
+    "ad/rim_fare_coaches/1"
+   ]
+  },
+  {
+   "id": "penthouse_plumb/1",
+   "brand": "Penthouse Plumb",
+   "tagline": "Management rides for free.",
+   "seconds": 20,
+   "parts": [
+    "ad/penthouse_plumb/1"
+   ]
+  },
+  {
+   "id": "stake_and_satin/1",
+   "brand": "Stake & Satin",
+   "tagline": "Sleep through the auction.",
+   "seconds": 23,
+   "parts": [
+    "ad/stake_and_satin/1"
+   ]
+  },
+  {
+   "id": "cinder_cradle/1",
+   "brand": "Cinder Cradle",
+   "tagline": "Two champions. One level two.",
+   "seconds": 19,
+   "parts": [
+    "ad/cinder_cradle/1/1",
+    "ad/cinder_cradle/1/2"
+   ]
+  },
+  {
+   "id": "velvet_rope_appeals/1",
+   "brand": "Velvet Rope Appeals",
+   "tagline": "Your chair is waiting.",
+   "seconds": 19,
+   "parts": [
+    "ad/velvet_rope_appeals/1/1",
+    "ad/velvet_rope_appeals/1/2"
+   ]
+  },
+  {
+   "id": "dozehaven_motor_court/1",
+   "brand": "Dozehaven Motor Court",
+   "tagline": "Wake-up calls go to the new owners.",
+   "seconds": 23,
+   "parts": [
+    "ad/dozehaven_motor_court/1"
+   ]
+  },
+  {
+   "id": "strata_supper_club/1",
+   "brand": "Strata Supper Club",
+   "tagline": "Dinner is one floor down.",
+   "seconds": 21,
+   "parts": [
+    "ad/strata_supper_club/1"
+   ]
+  },
+  {
+   "id": "nestegg_savings/1",
+   "brand": "Nestegg Savings and Loan",
+   "tagline": "Sit on it.",
+   "new": true,
+   "seconds": 20,
+   "parts": [
+    "ad/nestegg_savings/1"
+   ]
+  },
+  {
+   "id": "shellguard_auto_glass/1",
+   "brand": "Shellguard Auto Glass",
+   "tagline": "We fix it before it hatches.",
+   "new": true,
+   "seconds": 18,
+   "parts": [
+    "ad/shellguard_auto_glass/1"
+   ]
+  }
+ ],
+ "stations": [
+  {
+   "id": "clutch",
+   "name": "Clutch 97.3",
+   "band": "FM",
+   "frequency": 97.3,
+   "tagline": "Fresh out the shell.",
+   "identity": "Bedroom pop and hyperpop, soft and sparkly, from a DJ who talks like she is texting out loud.",
+   "caption": "bedroom pop, hyperpop, glitchy bubbly synths, punchy 808s, breathy or pitched-up vocals, sparkly, catchy, playful, Gen Z",
+   "bpm": [
+    86,
+    160
+   ],
+   "dj": {
+    "name": "Juno",
+    "voice": "A young woman in her early twenties with a light, bright voice and a little vocal fry, speaking English with a General American accent. A radio DJ, upbeat but deadpan, talking quickly and casually, like she is texting out loud."
+   },
+   "rotation": [
+    "id",
+    "song",
+    "outro",
+    "intro",
+    "song",
+    "song",
+    "ads",
+    "jingle",
+    "song",
+    "report",
+    "intro",
+    "song",
+    "call",
+    "song",
+    "time",
+    "ads"
+   ],
+   "songs": [
+    {
+     "track": "clutch_three_little_dots",
+     "title": "Three Little Dots",
+     "singer": "pitched-up bright female vocal",
+     "language": "en"
+    },
+    {
+     "track": "clutch_ninety_percent_of_a_roof",
+     "title": "Ninety Percent of a Roof",
+     "singer": "breathy intimate female vocal",
+     "language": "en"
+    },
+    {
+     "track": "clutch_same_lady_says_hello",
+     "title": "Same Lady Says Hello",
+     "singer": "cheeky female vocal with a light Australian accent",
+     "language": "en"
+    },
+    {
+     "track": "clutch_every_eight_hours",
+     "title": "Every Eight Hours",
+     "singer": "airy whispery female vocal",
+     "language": "en"
+    },
+    {
+     "track": "clutch_forty_feet_tall",
+     "title": "Forty Feet Tall",
+     "singer": "playful bubblegum female vocal",
+     "language": "en"
+    },
+    {
+     "track": "clutch_somebody_ate_the_grass",
+     "title": "Somebody Ate the Grass",
+     "singer": "laid-back male vocal with a London accent",
+     "language": "en"
+    },
+    {
+     "track": "clutch_pack_the_car",
+     "title": "Pack the Car",
+     "singer": "female and male duet",
+     "language": "en"
+    },
+    {
+     "track": "clutch_beanbag_tenant",
+     "title": "Beanbag Tenant",
+     "singer": "relaxed male vocal with a soft Californian accent",
+     "language": "en"
+    }
+   ],
+   "jingles": [
+    "clutch_jingle_1",
+    "clutch_jingle_2",
+    "clutch_jingle_3"
+   ],
+   "ids": [
+    "dj/clutch/id/1",
+    "dj/clutch/id/2",
+    "dj/clutch/id/3",
+    "dj/clutch/id/4",
+    "dj/clutch/id/5",
+    "dj/clutch/id/6",
+    "dj/clutch/id/7",
+    "dj/clutch/id/8"
+   ],
+   "intros": [
+    "dj/clutch/intro/1",
+    "dj/clutch/intro/2",
+    "dj/clutch/intro/3",
+    "dj/clutch/intro/4",
+    "dj/clutch/intro/5",
+    "dj/clutch/intro/6"
+   ],
+   "outros": [
+    "dj/clutch/outro/1",
+    "dj/clutch/outro/2",
+    "dj/clutch/outro/3",
+    "dj/clutch/outro/4",
+    "dj/clutch/outro/5",
+    "dj/clutch/outro/6"
+   ],
+   "morning": [
+    "dj/clutch/morning/1",
+    "dj/clutch/morning/2",
+    "dj/clutch/morning/3"
+   ],
+   "night": [
+    "dj/clutch/night/1",
+    "dj/clutch/night/2",
+    "dj/clutch/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/clutch/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/clutch/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/clutch/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/clutch/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/clutch/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/clutch/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/clutch/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/clutch/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/clutch/call/1/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/clutch/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/clutch/call/2/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/clutch/call/2/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/clutch/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/clutch/call/3/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/clutch/call/3/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/clutch/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/clutch/call/4/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/clutch/call/4/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "low_perch",
+   "name": "Low Perch 88.3",
+   "band": "FM",
+   "frequency": 88.3,
+   "tagline": "Beats to incubate to.",
+   "identity": "Lo-fi beats with hummed, scatted and wah-wah nonsense vocals, hosted barely above a whisper.",
+   "caption": "lo-fi hip hop, dusty vinyl crackle, mellow Rhodes piano, soft drums, warm bass, hummed and scatted nonsense vocals, chill, cozy",
+   "bpm": [
+    70,
+    86
+   ],
+   "dj": {
+    "name": "Theo",
+    "voice": "A man in his late twenties with a soft, sleepy, murmuring voice, speaking English with a General American accent. A late-night radio DJ, unhurried and gentle, speaking quietly as if someone nearby is asleep."
+   },
+   "rotation": [
+    "id",
+    "song",
+    "song",
+    "outro",
+    "jingle",
+    "song",
+    "song",
+    "ads",
+    "intro",
+    "song",
+    "time",
+    "song",
+    "report",
+    "song",
+    "call",
+    "song",
+    "ads"
+   ],
+   "songs": [
+    {
+     "track": "low_perch_wah_wah_homework",
+     "title": "Wah-Wah Homework",
+     "singer": "mumbled wah-wah male vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_incubate",
+     "title": "Incubate",
+     "singer": "warm hummed female vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_rain_on_the_lean_to",
+     "title": "Rain on the Lean-To",
+     "singer": "mumbled male vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_bwop_bwop_snooze",
+     "title": "Bwop Bwop Snooze",
+     "singer": "sleepy murmured male vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_shoo_bee_shell",
+     "title": "Shoo-Bee Shell",
+     "singer": "soft scat female vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_mumble_mail",
+     "title": "Mumble Mail",
+     "singer": "mumbled wah-wah male vocal",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_cozy_den",
+     "title": "Cozy Den",
+     "singer": "hummed male and female harmonies",
+     "language": "en"
+    },
+    {
+     "track": "low_perch_the_road_just_stops",
+     "title": "The Road Just Stops",
+     "singer": "doo-dah scat male vocal",
+     "language": "en"
+    }
+   ],
+   "jingles": [
+    "low_perch_jingle_1",
+    "low_perch_jingle_2",
+    "low_perch_jingle_3"
+   ],
+   "ids": [
+    "dj/low_perch/id/1",
+    "dj/low_perch/id/2",
+    "dj/low_perch/id/3",
+    "dj/low_perch/id/4",
+    "dj/low_perch/id/5",
+    "dj/low_perch/id/6",
+    "dj/low_perch/id/7",
+    "dj/low_perch/id/8"
+   ],
+   "intros": [
+    "dj/low_perch/intro/1",
+    "dj/low_perch/intro/2",
+    "dj/low_perch/intro/3",
+    "dj/low_perch/intro/4",
+    "dj/low_perch/intro/5",
+    "dj/low_perch/intro/6"
+   ],
+   "outros": [
+    "dj/low_perch/outro/1",
+    "dj/low_perch/outro/2",
+    "dj/low_perch/outro/3",
+    "dj/low_perch/outro/4",
+    "dj/low_perch/outro/5",
+    "dj/low_perch/outro/6"
+   ],
+   "morning": [
+    "dj/low_perch/morning/1",
+    "dj/low_perch/morning/2",
+    "dj/low_perch/morning/3"
+   ],
+   "night": [
+    "dj/low_perch/night/1",
+    "dj/low_perch/night/2",
+    "dj/low_perch/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/low_perch/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/low_perch/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/low_perch/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/low_perch/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/low_perch/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/low_perch/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/low_perch/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/low_perch/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/low_perch/call/1/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/low_perch/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/low_perch/call/2/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/low_perch/call/2/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/low_perch/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/low_perch/call/3/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/low_perch/call/3/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/low_perch/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/low_perch/call/4/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/low_perch/call/4/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "la_cresta",
+   "name": "La Cresta 104.7",
+   "band": "FM",
+   "frequency": 104.7,
+   "tagline": "Miami suena con cresta.",
+   "identity": "Miami's Latin station: reggaeton, salsa, bachata, cumbia, merengue and boleros, sung with the accents of the whole Caribbean and beyond, in Spanish and Spanglish.",
+   "caption": "Latin pop, reggaeton, salsa, bachata, cumbia, merengue, bolero, Spanglish, Miami, bright and warm",
+   "bpm": [
+    76,
+    176
+   ],
+   "dj": {
+    "name": "Yari",
+    "voice": "A woman in her thirties with a warm, bright, quick voice, speaking English with a Cuban-American Miami accent and a few words of Spanish. A radio DJ, playful, sunny and confident."
+   },
+   "rotation": [
+    "jingle",
+    "song",
+    "song",
+    "outro",
+    "ads",
+    "intro",
+    "song",
+    "report",
+    "song",
+    "call",
+    "song",
+    "id",
+    "song",
+    "time",
+    "song",
+    "ads"
+   ],
+   "songs": [
+    {
+     "track": "la_cresta_dale_con_cresta",
+     "title": "Dale con Cresta",
+     "singer": "male vocal with a Puerto Rican Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_sabor_en_la_calle_ocho",
+     "title": "Sabor en la Calle Ocho",
+     "singer": "male lead vocal with a Cuban Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_si_cabe_vuela",
+     "title": "Si Cabe, Vuela",
+     "singer": "romantic male vocal with a Dominican Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_cumbia_del_puente",
+     "title": "Cumbia del Puente",
+     "singer": "female vocal with a Colombian Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_lowkey_caliente",
+     "title": "Lowkey Caliente",
+     "singer": "female vocal with a Cuban-American Miami accent",
+     "language": "en"
+    },
+    {
+     "track": "la_cresta_merengue_pesado",
+     "title": "Merengue Pesado",
+     "singer": "male vocal with a Dominican Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_bolero_para_un_rey",
+     "title": "Bolero para un Rey",
+     "singer": "warm male vocal with a Mexican Spanish accent",
+     "language": "es"
+    },
+    {
+     "track": "la_cresta_mi_cuarto_da_a_la_bola",
+     "title": "Mi Cuarto Da a la Bola",
+     "singer": "sassy female vocal with a Puerto Rican Spanish accent",
+     "language": "es"
+    }
+   ],
+   "jingles": [
+    "la_cresta_jingle_1",
+    "la_cresta_jingle_2",
+    "la_cresta_jingle_3"
+   ],
+   "ids": [
+    "dj/la_cresta/id/1",
+    "dj/la_cresta/id/2",
+    "dj/la_cresta/id/3",
+    "dj/la_cresta/id/4",
+    "dj/la_cresta/id/5",
+    "dj/la_cresta/id/6",
+    "dj/la_cresta/id/7",
+    "dj/la_cresta/id/8"
+   ],
+   "intros": [
+    "dj/la_cresta/intro/1",
+    "dj/la_cresta/intro/2",
+    "dj/la_cresta/intro/3",
+    "dj/la_cresta/intro/4",
+    "dj/la_cresta/intro/5",
+    "dj/la_cresta/intro/6"
+   ],
+   "outros": [
+    "dj/la_cresta/outro/1",
+    "dj/la_cresta/outro/2",
+    "dj/la_cresta/outro/3",
+    "dj/la_cresta/outro/4",
+    "dj/la_cresta/outro/5",
+    "dj/la_cresta/outro/6"
+   ],
+   "morning": [
+    "dj/la_cresta/morning/1",
+    "dj/la_cresta/morning/2",
+    "dj/la_cresta/morning/3"
+   ],
+   "night": [
+    "dj/la_cresta/night/1",
+    "dj/la_cresta/night/2",
+    "dj/la_cresta/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/la_cresta/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/la_cresta/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/la_cresta/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/la_cresta/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/la_cresta/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/la_cresta/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/la_cresta/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/la_cresta/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/la_cresta/call/1/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/la_cresta/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/la_cresta/call/2/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/la_cresta/call/2/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/la_cresta/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/la_cresta/call/3/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/la_cresta/call/3/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/la_cresta/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/la_cresta/call/4/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/la_cresta/call/4/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "the_bask",
+   "name": "The Bask 95.9",
+   "band": "FM",
+   "frequency": 95.9,
+   "tagline": "Warm music for cold-blooded nights.",
+   "identity": "Synthwave, yacht rock, soft rock and city pop for driving at night, from a DJ who has never once hurried.",
+   "caption": "synthwave, yacht rock, soft rock, city pop, warm analog synths, saxophone, smooth vocals, night drive, laid-back",
+   "bpm": [
+    88,
+    118
+   ],
+   "dj": {
+    "name": "Vaughn",
+    "voice": "A man in his fifties with a smooth, low, late-night radio voice, speaking English with a General American accent. Relaxed and dry, never in a hurry."
+   },
+   "rotation": [
+    "id",
+    "song",
+    "song",
+    "outro",
+    "ads",
+    "intro",
+    "song",
+    "time",
+    "song",
+    "jingle",
+    "song",
+    "report",
+    "song",
+    "call",
+    "song",
+    "ads"
+   ],
+   "songs": [
+    {
+     "track": "the_bask_heater_on_for_two",
+     "title": "Heater On for Two",
+     "singer": "smooth male vocal",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_friendly_little_fin",
+     "title": "Friendly Little Fin",
+     "singer": "smooth male vocal with rich harmonies",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_brightness_test",
+     "title": "Brightness Test",
+     "singer": "airy female vocal with a soft English accent",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_herd_crossing",
+     "title": "Herd Crossing",
+     "singer": "male and female duet",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_soft_shell",
+     "title": "Soft Shell",
+     "singer": "gentle male vocal",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_ninety_one_degrees",
+     "title": "Ninety-One Degrees",
+     "singer": "female vocal with a soft Japanese accent",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_midnight_causeway",
+     "title": "Midnight Causeway",
+     "singer": "cool male vocal",
+     "language": "en"
+    },
+    {
+     "track": "the_bask_velvet_elevator",
+     "title": "Velvet Elevator",
+     "singer": "male vocal with a refined English accent",
+     "language": "en"
+    }
+   ],
+   "jingles": [
+    "the_bask_jingle_1",
+    "the_bask_jingle_2",
+    "the_bask_jingle_3"
+   ],
+   "ids": [
+    "dj/the_bask/id/1",
+    "dj/the_bask/id/2",
+    "dj/the_bask/id/3",
+    "dj/the_bask/id/4",
+    "dj/the_bask/id/5",
+    "dj/the_bask/id/6",
+    "dj/the_bask/id/7",
+    "dj/the_bask/id/8"
+   ],
+   "intros": [
+    "dj/the_bask/intro/1",
+    "dj/the_bask/intro/2",
+    "dj/the_bask/intro/3",
+    "dj/the_bask/intro/4",
+    "dj/the_bask/intro/5",
+    "dj/the_bask/intro/6"
+   ],
+   "outros": [
+    "dj/the_bask/outro/1",
+    "dj/the_bask/outro/2",
+    "dj/the_bask/outro/3",
+    "dj/the_bask/outro/4",
+    "dj/the_bask/outro/5",
+    "dj/the_bask/outro/6"
+   ],
+   "morning": [
+    "dj/the_bask/morning/1",
+    "dj/the_bask/morning/2",
+    "dj/the_bask/morning/3"
+   ],
+   "night": [
+    "dj/the_bask/night/1",
+    "dj/the_bask/night/2",
+    "dj/the_bask/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/the_bask/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/the_bask/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/the_bask/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/the_bask/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/the_bask/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/the_bask/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/the_bask/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_bask/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_bask/call/1/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_bask/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_bask/call/2/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_bask/call/2/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_bask/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_bask/call/3/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/the_bask/call/3/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_bask/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_bask/call/4/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_bask/call/4/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "the_gizzard",
+   "name": "The Gizzard 99.5",
+   "band": "FM",
+   "frequency": 99.5,
+   "tagline": "Country with grit in it.",
+   "identity": "Southern country twang: honky-tonk, bluegrass, outlaw, western swing and Cajun, about trucks, porches and very large neighbors.",
+   "caption": "country, honky-tonk, bluegrass, western swing, twangy guitar, pedal steel, fiddle, Southern drawl, storytelling",
+   "bpm": [
+    76,
+    140
+   ],
+   "dj": {
+    "name": "Boone",
+    "voice": "A man in his sixties with a slow, warm, gravelly voice, speaking English with a Texas drawl. A country radio DJ, folksy and unbothered, like he is leaning on a fence post."
+   },
+   "rotation": [
+    "id",
+    "song",
+    "outro",
+    "intro",
+    "song",
+    "song",
+    "ads",
+    "jingle",
+    "song",
+    "report",
+    "song",
+    "call",
+    "song",
+    "time",
+    "song",
+    "ads"
+   ],
+   "songs": [
+    {
+     "track": "the_gizzard_my_trucks_on_a_roof",
+     "title": "My Truck's on a Roof",
+     "singer": "male vocal with a Texas drawl",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_grandmas_chickens",
+     "title": "Grandma's Chickens",
+     "singer": "female vocal with an Appalachian accent",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_wait_for_them_all",
+     "title": "Wait for Them All",
+     "singer": "deep male baritone with an Oklahoma accent",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_mind_the_big_one",
+     "title": "Mind the Big One by the Gate",
+     "singer": "female vocal with a gentle Texas twang",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_dodo_rodeo",
+     "title": "Dodo Rodeo",
+     "singer": "male vocal with a cheerful Texas drawl",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_sweet_tea_and_thunder",
+     "title": "Sweet Tea and Thunder",
+     "singer": "female vocal with an Australian accent",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_dont_dance_near_the_water",
+     "title": "Don't Dance Near the Water",
+     "singer": "male vocal with a Louisiana Cajun accent",
+     "language": "en"
+    },
+    {
+     "track": "the_gizzard_anybody_who_can_whistle",
+     "title": "Anybody Who Can Whistle",
+     "singer": "gravelly male vocal with a West Texas drawl",
+     "language": "en"
+    }
+   ],
+   "jingles": [
+    "the_gizzard_jingle_1",
+    "the_gizzard_jingle_2",
+    "the_gizzard_jingle_3"
+   ],
+   "ids": [
+    "dj/the_gizzard/id/1",
+    "dj/the_gizzard/id/2",
+    "dj/the_gizzard/id/3",
+    "dj/the_gizzard/id/4",
+    "dj/the_gizzard/id/5",
+    "dj/the_gizzard/id/6",
+    "dj/the_gizzard/id/7",
+    "dj/the_gizzard/id/8"
+   ],
+   "intros": [
+    "dj/the_gizzard/intro/1",
+    "dj/the_gizzard/intro/2",
+    "dj/the_gizzard/intro/3",
+    "dj/the_gizzard/intro/4",
+    "dj/the_gizzard/intro/5",
+    "dj/the_gizzard/intro/6"
+   ],
+   "outros": [
+    "dj/the_gizzard/outro/1",
+    "dj/the_gizzard/outro/2",
+    "dj/the_gizzard/outro/3",
+    "dj/the_gizzard/outro/4",
+    "dj/the_gizzard/outro/5",
+    "dj/the_gizzard/outro/6"
+   ],
+   "morning": [
+    "dj/the_gizzard/morning/1",
+    "dj/the_gizzard/morning/2",
+    "dj/the_gizzard/morning/3"
+   ],
+   "night": [
+    "dj/the_gizzard/night/1",
+    "dj/the_gizzard/night/2",
+    "dj/the_gizzard/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/the_gizzard/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/the_gizzard/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/the_gizzard/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/the_gizzard/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/the_gizzard/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/the_gizzard/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/the_gizzard/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_gizzard/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_gizzard/call/1/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_gizzard/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_gizzard/call/2/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_gizzard/call/2/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_gizzard/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_gizzard/call/3/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/the_gizzard/call/3/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/the_gizzard/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/the_gizzard/call/4/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/the_gizzard/call/4/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "squawkback",
+   "name": "Squawkback AM 1240",
+   "band": "AM",
+   "frequency": 1240,
+   "tagline": "Every caller is heard. Some are understood.",
+   "identity": "The city's open line: call-ins about neighbors, tames and cars on roofs, half of them in no language at all, answered by a host who is never surprised.",
+   "caption": "vintage AM talk radio jingles, a cappella vocal harmony group, brassy and bright",
+   "bpm": [
+    112,
+    112
+   ],
+   "dj": {
+    "name": "Marjorie",
+    "voice": "A woman in her fifties with a calm, steady, friendly voice, speaking English with a Midwestern American accent. A talk radio host, patient and sincere, never surprised by anything."
+   },
+   "rotation": [
+    "id",
+    "intro",
+    "call",
+    "outro",
+    "intro",
+    "call",
+    "outro",
+    "ads",
+    "jingle",
+    "time",
+    "intro",
+    "call",
+    "outro",
+    "report",
+    "intro",
+    "call",
+    "outro",
+    "ads"
+   ],
+   "songs": [],
+   "jingles": [
+    "squawkback_jingle_1",
+    "squawkback_jingle_2"
+   ],
+   "ids": [
+    "dj/squawkback/id/1",
+    "dj/squawkback/id/2",
+    "dj/squawkback/id/3",
+    "dj/squawkback/id/4",
+    "dj/squawkback/id/5",
+    "dj/squawkback/id/6",
+    "dj/squawkback/id/7",
+    "dj/squawkback/id/8"
+   ],
+   "intros": [
+    "dj/squawkback/intro/1",
+    "dj/squawkback/intro/2",
+    "dj/squawkback/intro/3",
+    "dj/squawkback/intro/4",
+    "dj/squawkback/intro/5",
+    "dj/squawkback/intro/6"
+   ],
+   "outros": [
+    "dj/squawkback/outro/1",
+    "dj/squawkback/outro/2",
+    "dj/squawkback/outro/3",
+    "dj/squawkback/outro/4",
+    "dj/squawkback/outro/5",
+    "dj/squawkback/outro/6"
+   ],
+   "morning": [
+    "dj/squawkback/morning/1",
+    "dj/squawkback/morning/2",
+    "dj/squawkback/morning/3"
+   ],
+   "night": [
+    "dj/squawkback/night/1",
+    "dj/squawkback/night/2",
+    "dj/squawkback/night/3"
+   ],
+   "reports": [
+    {
+     "slot": "dj/squawkback/report/1",
+     "city": "core:miami"
+    },
+    {
+     "slot": "dj/squawkback/report/2",
+     "city": "core:los-angeles"
+    },
+    {
+     "slot": "dj/squawkback/report/3",
+     "city": "core:san-francisco"
+    },
+    {
+     "slot": "dj/squawkback/report/4",
+     "city": "core:tampa"
+    },
+    {
+     "slot": "dj/squawkback/report/5",
+     "city": "core:las-vegas"
+    },
+    {
+     "slot": "dj/squawkback/report/6",
+     "city": null
+    }
+   ],
+   "calls": [
+    [
+     {
+      "slot": "dj/squawkback/call/1/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/1/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/1/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/1/4",
+      "who": "caller"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/2/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/2/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/2/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/2/4",
+      "who": "caller",
+      "nonsense": true
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/3/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/3/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/3/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/3/4",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/3/5",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/4/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/4/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/4/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/5/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/5/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/5/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/5/4",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/5/5",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/6/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/6/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/6/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/7/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/7/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/7/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/7/4",
+      "who": "caller"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/8/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/8/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/8/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/9/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/9/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/9/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/9/4",
+      "who": "caller"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/10/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/10/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/10/3",
+      "who": "dj"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/11/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/11/2",
+      "who": "caller"
+     },
+     {
+      "slot": "dj/squawkback/call/11/3",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/11/4",
+      "who": "caller"
+     }
+    ],
+    [
+     {
+      "slot": "dj/squawkback/call/12/1",
+      "who": "dj"
+     },
+     {
+      "slot": "dj/squawkback/call/12/2",
+      "who": "caller",
+      "nonsense": true
+     },
+     {
+      "slot": "dj/squawkback/call/12/3",
+      "who": "dj"
+     }
+    ]
+   ]
+  }
+ ]
+}

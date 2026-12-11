@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_grandmas_chickens",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, bluegrass, fast banjo picking, mandolin, upright bass, female vocal with an Appalachian accent, high lonesome harmonies, rollicking. A rollicking bluegrass tune about Grandma's chickens growing six feet tall and laying down the law.",
+  "lyrics": "[verse]\nGrandma kept her chickens in a coop behind the barn\nFed them corn and kitchen scraps and never meant no harm\nBut one year they got bigger, and they got a little mean\nNow they're six feet tall, the meanest things you've ever seen\n\n[chorus]\nGrandma's chickens got awful tall\nGrandma's chickens jumped the wall\nHoo-dee-doo, hoo-dee-dah\nThey don't lay eggs, they lay down the law\n\n[verse]\nThey open up the screen door and they walk right down the hall\nThey hold a little meeting in the kitchen by the wall\nGrandma just keeps knitting in her rocking chair and hums\nAnd every one comes running when she shakes a can of crumbs\n\n[instrumental]\n\n[chorus]\nGrandma's chickens got awful tall\nGrandma's chickens jumped the wall\nHoo-dee-doo, hoo-dee-dah\nThey don't lay eggs, they lay down the law",
+  "seconds": 90,
+  "bpm": 140,
+  "key": "D major",
+  "seed": 75005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 14.6,
+  "gpu_peak_gb": 6.68,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "f8201962e5caf0879bf447c3dee917bb051912701fa410762db993a308a29f23",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:90.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=88.500:d=1.500; the master is made again from this recipe"
+}

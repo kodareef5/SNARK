@@ -1,6 +1,7 @@
 // Observer precision is independent of the driver's complete f32 flight state.
 import { clamp, TAU } from "../math/scalar.ts";
 import { quatNormalize, type Numbers } from "../math/quat.ts";
+import { RADIO_MOST } from "../sound/radio.ts";
 
 /** Rotor speed is rpm, phase radians. Do not interpolate phase by the shortest arc at flight rpm. */
 export function packVehicleRotor(rpm: number, phase: number): number {
@@ -42,7 +43,13 @@ export function interpolateRotorPhase(a: number, b: number, rpmA: number, rpmB: 
   return a + delta * t;
 }
 
-/** Healthy and dry is zero, so ordinary entities need no marine payload. Observer precision is 1/255. */
-export const packBoatWater = (hull: number, flooding: number): number => Math.round(clamp(1 - hull, 0, 1) * 255) | (Math.round(clamp(flooding, 0, 1) * 255) << 8);
+/**
+ * Healthy, dry and silent is zero, so ordinary entities need no marine payload. Observer precision is 1/255. The radio's
+ * station rides above them, as this word changes seldom and a station sent with it costs nothing on any other update.
+ */
+export const packBoatWater = (hull: number, flooding: number, radio = 0): number =>
+  Math.round(clamp(1 - hull, 0, 1) * 255) | (Math.round(clamp(flooding, 0, 1) * 255) << 8) | ((radio & RADIO_MOST) << 16);
 export const unpackBoatHullCondition = (water: number): number => 1 - (water & 255) / 255;
-export const unpackBoatFlooding = (water: number): number => (water >>> 8) / 255;
+export const unpackBoatFlooding = (water: number): number => ((water >>> 8) & 255) / 255;
+/** The station a car's or a boat's radio is tuned to, 0 for off (shared/sound/radio.ts). */
+export const unpackVehicleRadio = (water: number): number => (water >>> 16) & RADIO_MOST;

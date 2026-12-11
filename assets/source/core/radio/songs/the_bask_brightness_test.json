@@ -1,0 +1,40 @@
+{
+  "track": "the_bask_brightness_test",
+  "layer": "song",
+  "candidate": 3,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "smooth, warm, laid-back, night drive, dreamy synth-pop, shimmering synths, drum machine, airy female vocal with a soft English accent, wistful. A wistful synth-pop song about a hotel room lit up every midnight by the giant ball outside the window.",
+  "lyrics": "[verse]\nEvery night at midnight the whole room turns to day\nThe ball outside my window has something big to say\nI pull the curtains closer but the light comes pouring through\nI lie awake in color, thinking about you\n\n[chorus]\nBrightness test, brightness test\nNobody here gets any rest\nBrightness test, brightness test\nShine on me, you look your best\n\n[verse]\nPink, then blue, then emerald, then something I can't name\nEvery room faces the ball, and every night's the same\nYou call me from the lobby and you tell me to look out\nI'm already looking, that's what love's about\n\n[bridge]\nOoh, the wake-up call is free\nOoh, it's shining right on me\n\n[chorus]\nBrightness test, brightness test\nNobody here gets any rest\nBrightness test, brightness test\nShine on me, you look your best",
+  "seconds": 100,
+  "bpm": 108,
+  "key": "E minor",
+  "seed": 65003,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 15.8,
+  "gpu_peak_gb": 6.67,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "5322dd6b5d83b2ae64e3414505800a29d42b460e2a715a48e5736521204bdeff",
+  "chosen": "song@3",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:100.000,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=98.500:d=1.500; the master is made again from this recipe"
+}

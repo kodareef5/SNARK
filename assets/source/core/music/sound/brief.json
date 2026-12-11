@@ -1,7 +1,7 @@
 {
   "asset": "core/music",
-  "about": "The game's music: tracks in layers by intensity, one dark symphonic metal voice. A track's base comes from its prompt or from another track's theme (dawn's), and its further layers from its base, so all keep its bars and key and the director moves between them on a bar.",
-  "notes": "v2. Each layer is made three times (four for the themes) and music_pick.py keeps one by measure; the owner listens before anything merges.",
+  "about": "The game's music: tracks in layers by intensity, all carrying one theme (tools/sound/motif.py). The first eleven are one dark symphonic metal voice; the newer ones play the theme by family: the title, danger deeper, casual and fast lighter, exploratory curious. A track's base comes from its prompt, from another track's theme, or from the theme's guide at its own tempo, key and colour; its further layers come from its base, so all keep its bars and key and the director moves between them on a bar.",
+  "notes": "v3 (2026-12-09). The theme-guided tracks are made ten times a base (sixteen for the title) and six a further layer, and music_pick.py keeps one by measure, theme kept and realness; the owner hears them in play and asks for redos.",
   "candidates": 3,
   "tracks": {
     "dawn": {
@@ -279,6 +279,557 @@
           "noise": 0,
           "seed": 0,
           "candidates": 4
+        }
+      }
+    },
+    "title": {
+      "family": "title",
+      "bpm": 96,
+      "key": "D minor",
+      "seconds": 120,
+      "seed": 70000,
+      "base": "theme",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Symphonic Metal, Genre: Orchestral, Genre: Cinematic. The main title theme of an epic survival game among dinosaurs in ruined cities,",
+      "guide": {
+        "bpm": 96,
+        "shift": 0,
+        "timbre": "metal",
+        "noise": 0.8
+      },
+      "candidates": 16,
+      "layers": {
+        "theme": {
+          "prompt": "a soaring catchy melody on lead guitar doubled by a big choir and brass, heavy guitars and double kick drums, one strong memorable chorus that repeats, heroic and triumphant.",
+          "seed": 0
+        },
+        "menu": {
+          "prompt": "the same theme played softly: solo piano and warm strings, no drums, calm and hopeful.",
+          "seed": 1,
+          "noise": 0.62,
+          "candidates": 6
+        }
+      }
+    },
+    "stalk": {
+      "family": "danger",
+      "bpm": 84,
+      "key": "D minor",
+      "seconds": 120,
+      "seed": 71000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Symphonic Metal, Genre: Orchestral, Genre: Cinematic. For a survival game among dinosaurs, the main theme turned dark: something is hunting you,",
+      "guide": {
+        "bpm": 84,
+        "shift": 0,
+        "timbre": "orchestra",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "the theme slow and low in cellos and basses, sustained dark strings, distant timpani, sparse piano, unbroken.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "growing dread: the theme in low brass over pounding war drums and rising cellos.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "full battle: heavy down-tuned metal guitars play the theme, thundering double kick, staccato strings and brass, relentless.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        },
+        "climax": {
+          "prompt": "the climax: a massive dark choir sings the theme over the full orchestra and metal band, overwhelming.",
+          "seed": 3,
+          "noise": 0.78,
+          "candidates": 6
+        }
+      }
+    },
+    "onslaught": {
+      "family": "danger",
+      "bpm": 132,
+      "key": "B minor",
+      "seconds": 120,
+      "seed": 72000,
+      "base": "tense",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Symphonic Metal, Genre: Orchestral, Genre: Cinematic. For a survival game among dinosaurs, a chase at full speed with a predator close behind,",
+      "guide": {
+        "bpm": 132,
+        "shift": -3,
+        "timbre": "metal",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "tense": {
+          "prompt": "fast and urgent: driving strings play the theme in short notes over galloping drums.",
+          "seed": 0
+        },
+        "combat": {
+          "prompt": "all out: shredding metal guitars on the theme, blast-beat drums, brass stabs.",
+          "seed": 1,
+          "noise": 0.7,
+          "candidates": 6
+        },
+        "climax": {
+          "prompt": "the peak: choir and brass shout the theme over the full band at full speed.",
+          "seed": 2,
+          "noise": 0.78,
+          "candidates": 6
+        }
+      }
+    },
+    "abyss": {
+      "family": "danger",
+      "bpm": 66,
+      "key": "D minor",
+      "seconds": 120,
+      "seed": 73000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Orchestral, Genre: Cinematic. For a survival game, deep under water among sea monsters, the main theme far away,",
+      "guide": {
+        "bpm": 66,
+        "shift": 0,
+        "timbre": "choir",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "a distant choir hums the theme through deep water, low drones, slow and vast, unbroken.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "something large circles below: the theme in low strings, a slow heartbeat drum.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "attack in the deep: pounding low drums, the theme in brass, churning strings.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        }
+      }
+    },
+    "city_day": {
+      "family": "casual",
+      "bpm": 104,
+      "key": "A minor",
+      "seconds": 120,
+      "seed": 74000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: Adventure. For a light-hearted survival game, a sunny walk through a ruined city overrun by dinosaurs, the main theme made playful,",
+      "guide": {
+        "bpm": 104,
+        "shift": -5,
+        "timbre": "orchestra",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "pizzicato strings and marimba play the theme, light hand percussion, warm and easygoing.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "a little wary: the theme on clarinet over busier strings and a firmer beat.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "trouble on the street: brass and drums take the theme, quick and bold.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        }
+      },
+      "negative": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words"
+    },
+    "camp": {
+      "family": "casual",
+      "bpm": 80,
+      "key": "D minor",
+      "seconds": 120,
+      "seed": 75000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Folk, Genre: Orchestral, Genre: Cinematic. For a survival game, resting at your own base at dusk, the main theme made homely,",
+      "guide": {
+        "bpm": 80,
+        "shift": 0,
+        "timbre": "piano",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "acoustic guitar and soft piano play the theme, a warm cello under it, gentle, no drums.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "a sound outside: the theme on strings with a soft low drum, alert.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        }
+      },
+      "negative": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words"
+    },
+    "drive": {
+      "family": "fast",
+      "bpm": 124,
+      "key": "E minor",
+      "seconds": 120,
+      "seed": 76000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Synthwave, Genre: Orchestral, Genre: Cinematic. For a survival game, driving fast at night down palm-lined streets, the main theme made into a night drive,",
+      "guide": {
+        "bpm": 124,
+        "shift": 2,
+        "timbre": "synth",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "pulsing synth arpeggios and a steady drum machine, the theme on a bright synth lead, cruising.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "speeding up: the theme on strings over the synths, a harder beat.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "a chase: distorted guitars and synths play the theme over pounding drums, fast.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        }
+      },
+      "negative": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words"
+    },
+    "flight": {
+      "family": "fast",
+      "bpm": 112,
+      "key": "F minor",
+      "seconds": 120,
+      "seed": 77000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: Adventure. For a survival game, flying high above a ruined city, the main theme soaring,",
+      "guide": {
+        "bpm": 112,
+        "shift": 3,
+        "timbre": "orchestra",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "sweeping strings and horns carry the theme, an airy choir, wide and free.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "turbulence: the theme in brass over driving strings and timpani.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "a dogfight: fast strings, brass and drums hammer the theme.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        }
+      },
+      "negative": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words"
+    },
+    "skate": {
+      "family": "fast",
+      "bpm": 150,
+      "key": "E minor",
+      "seconds": 120,
+      "seed": 78000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Punk Rock, Genre: Pop Punk, Genre: Orchestral. For a playful survival game, skating through the city streets, the main theme made bouncy,",
+      "guide": {
+        "bpm": 150,
+        "shift": 2,
+        "timbre": "metal",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "fast bright guitars play the theme over quick punk drums and bass, cheeky and fun.",
+          "seed": 0
+        },
+        "combat": {
+          "prompt": "a big trick line: the band goes full speed, gang shouts, the theme on lead guitar.",
+          "seed": 1,
+          "noise": 0.7,
+          "candidates": 6
+        }
+      },
+      "negative": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words"
+    },
+    "city_night": {
+      "family": "exploratory",
+      "bpm": 88,
+      "key": "C minor",
+      "seconds": 120,
+      "seed": 79000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Ambient, Genre: Noir Jazz, Genre: Cinematic. For a survival game, an empty city at night under neon, the main theme curious and wary,",
+      "guide": {
+        "bpm": 88,
+        "shift": -2,
+        "timbre": "piano",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "a soft electric piano plays the theme slowly over warm pads and a brushed snare far off, distant echoes, unbroken.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "footsteps somewhere: the theme on low strings and a muted trumpet, a ticking pulse.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "ambush in the dark: the theme on brass and a distorted bass, heavy drums.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        },
+        "climax": {
+          "prompt": "the city wakes: choir and strings sing the theme over the full orchestra and drums.",
+          "seed": 3,
+          "noise": 0.78,
+          "candidates": 6
+        }
+      }
+    },
+    "wilds": {
+      "family": "exploratory",
+      "bpm": 90,
+      "key": "E minor",
+      "seconds": 120,
+      "seed": 80000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic, Genre: World. For a survival game, deep in wild jungle growth among giants, the main theme full of wonder,",
+      "guide": {
+        "bpm": 90,
+        "shift": 2,
+        "timbre": "orchestra",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "a wooden flute and harp play the theme over soft strings, hand drums far off, discovery.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "the jungle goes quiet: the theme in low strings, tribal drums closer.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "the beast charges: tribal drums, brass and choir on the theme.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        },
+        "climax": {
+          "prompt": "the giant rises: full choir and orchestra sing the theme, awe.",
+          "seed": 3,
+          "noise": 0.78,
+          "candidates": 6
+        }
+      }
+    },
+    "tek": {
+      "family": "exploratory",
+      "bpm": 100,
+      "key": "D# minor",
+      "seconds": 120,
+      "seed": 81000,
+      "base": "calm",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Electronic, Genre: Orchestral, Genre: Cinematic. For a survival game, among ancient high technology of chrome and light, the main theme as a machine,",
+      "guide": {
+        "bpm": 100,
+        "shift": 1,
+        "timbre": "synth",
+        "noise": 0.8
+      },
+      "candidates": 10,
+      "layers": {
+        "calm": {
+          "prompt": "pulsing analogue synths and glassy pads play the theme, a soft mechanical rhythm.",
+          "seed": 0
+        },
+        "tense": {
+          "prompt": "systems arming: the theme on a sharp synth lead over a hard electronic beat and low brass.",
+          "seed": 1,
+          "noise": 0.6,
+          "candidates": 6
+        },
+        "combat": {
+          "prompt": "full power: heavy synth bass, distorted guitars and brass on the theme, driving.",
+          "seed": 2,
+          "noise": 0.72,
+          "candidates": 6
+        }
+      }
+    },
+    "sting_tame": {
+      "family": "sting",
+      "bpm": 96,
+      "key": "D minor",
+      "seconds": 8,
+      "seed": 82000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 96,
+        "shift": 0,
+        "timbre": "orchestra",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short triumphant fanfare of horns and choir on the theme's opening, a creature joins you.",
+          "seed": 0
+        }
+      }
+    },
+    "sting_kill": {
+      "family": "sting",
+      "bpm": 96,
+      "key": "D minor",
+      "seconds": 8,
+      "seed": 83000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 96,
+        "shift": 0,
+        "timbre": "metal",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short heavy hit: guitars and brass slam the theme's opening once, then ring out.",
+          "seed": 0
+        }
+      }
+    },
+    "sting_supply": {
+      "family": "sting",
+      "bpm": 104,
+      "key": "A minor",
+      "seconds": 8,
+      "seed": 84000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 104,
+        "shift": -5,
+        "timbre": "pluck",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short bright fanfare of brass and bells, something has landed nearby.",
+          "seed": 0
+        }
+      }
+    },
+    "sting_ufo": {
+      "family": "sting",
+      "bpm": 80,
+      "key": "D# minor",
+      "seconds": 8,
+      "seed": 85000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 80,
+        "shift": 1,
+        "timbre": "synth",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short eerie phrase: a wavering electronic tone and choir, something not from here.",
+          "seed": 0
+        }
+      }
+    },
+    "sting_ion": {
+      "family": "sting",
+      "bpm": 66,
+      "key": "D minor",
+      "seconds": 8,
+      "seed": 86000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 66,
+        "shift": 0,
+        "timbre": "choir",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short huge ominous swell: low brass, choir and a deep boom, the sky is about to strike.",
+          "seed": 0
+        }
+      }
+    },
+    "sting_discover": {
+      "family": "sting",
+      "bpm": 90,
+      "key": "E minor",
+      "seconds": 8,
+      "seed": 87000,
+      "base": "hit",
+      "style": "TrackType: Music, VocalType: Instrumental, Genre: Orchestral, Genre: Cinematic. A stinger for a survival game among dinosaurs,",
+      "guide": {
+        "bpm": 90,
+        "shift": 2,
+        "timbre": "orchestra",
+        "noise": 0.8,
+        "drums": false
+      },
+      "candidates": 6,
+      "layers": {
+        "hit": {
+          "prompt": "a short sweeping phrase of strings and harp, a new place opens up.",
+          "seed": 0
         }
       }
     }

@@ -2,7 +2,7 @@
   "asset": "core/creatures/spino",
   "review": "../ref/sound",
   "about": "A huge sail-backed river predator.",
-  "notes": "v2 brief: a creature still to come; its sounds are found by id the day its definition exists.",
+  "notes": "v2 brief: a creature still to come; its sounds are found by id the day its definition exists. W1 (2026-12-09): torpor_in and torpor_out of its own; until now every species played hurt@0.8 and call@0.85 for them. Chase and growl added; a spino hunts, so its growl is heard. Its definition now exists (content/creatures/spino.ts).",
   "slots": {
     "call": {
       "kind": "voice",
@@ -129,6 +129,134 @@
         }
       ],
       "keep": 6
+    },
+    "torpor_in": {
+      "kind": "voice",
+      "range": 50,
+      "level": -20,
+      "vary": 0.5,
+      "want": "going unconscious: a slurred, slowing groan that sinks, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9300",
+          "models": [
+            "moss"
+          ],
+          "seed": 9300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge sail-backed river predator grows drowsy and sinks down: a slurred, slowing, gurgling croak that sags lower and fades into a wet breath, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9310",
+          "models": [
+            "moss"
+          ],
+          "seed": 9310,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge crocodile-jawed river dinosaur is falling unconscious: one long throaty bellow that drags, drops in pitch and dies away into a gurgle, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "torpor_out": {
+      "kind": "voice",
+      "range": 50,
+      "level": -22,
+      "vary": 0.5,
+      "want": "coming round: a confused snort, a shake, in its own voice",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9320",
+          "models": [
+            "moss"
+          ],
+          "seed": 9320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge sail-backed river predator wakes up groggy: a confused wet snort and a short throaty croak, three separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9330",
+          "models": [
+            "moss"
+          ],
+          "seed": 9330,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge crocodile-jawed river dinosaur comes round dazed: a sharp hiss through its teeth, then a low gurgling grunt, three separate times with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 60,
+      "level": -20,
+      "vary": 0.6,
+      "want": "calls while running, now and then",
+      "keep": 6,
+      "prompts": [
+        {
+          "id": "w1-9340",
+          "models": [
+            "moss"
+          ],
+          "seed": 9340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge sail-backed river predator charges: short guttural croaking roars and wet snorting huffs while running, four separate times with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9350",
+          "models": [
+            "moss"
+          ],
+          "seed": 9350,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge crocodile-jawed predator dinosaur chases prey: sharp hissing barks and throaty gurgling grunts, four separate calls with pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 36,
+      "level": -22,
+      "vary": 0.5,
+      "want": "a warning growl, aggressive and near",
+      "keep": 4,
+      "prompts": [
+        {
+          "id": "w1-9360",
+          "models": [
+            "moss"
+          ],
+          "seed": 9360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge sail-backed river predator growls low in its throat: a menacing gurgling rattle, three separate growls with two seconds of silence between them. Close-miked, dry, no music, no human voices, no wind."
+        },
+        {
+          "id": "w1-9370",
+          "models": [
+            "moss"
+          ],
+          "seed": 9370,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 8,
+          "text": "A huge crocodile-jawed predator dinosaur stalks close: a slow hissing growl with a wet croak at the end, three separate times with long pauses between them. Close-miked, dry, no music, no human voices, no wind."
+        }
+      ]
     }
   }
 }

@@ -77,6 +77,8 @@ export class Settings {
   soundVolume = 1;
   ambienceVolume = 1;
   musicVolume = 1;
+  /** The radio in a car or in hand (sound/radio.ts), on a bus of its own. */
+  radioVolume = 1;
   interfaceVolume = 1;
   /** The talk key toggles the microphone instead of being held. */
   toggleTalk = false;
@@ -133,7 +135,7 @@ export class Settings {
 }
 
 const SAVED_FLAGS = ["minimap", "compass", "thirdPerson", "diagnostics", "debug", "vitalLabels", "playControls", "floatingPad", "damageNumbers", "toggleTalk", "steady", "muted", "keepAll", "keepPaused", "viewShake", "viewKick", "videoScreens", "rawMouse", "sportArc", "sportAssist"] as const;
-const SAVED_NUMBERS = [["skateLearned", 0, 511], ["padTravel", 25, 50], ["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1], ["frameRate", 0, 60]] as const;
+const SAVED_NUMBERS = [["skateLearned", 0, 511], ["padTravel", 25, 50], ["sensitivity", .2, 3], ["zoomSensitivity", .5, 1.5], ["fov", 50, 100], ["voiceVolume", 0, 2], ["masterVolume", 0, 2], ["soundVolume", 0, 2], ["ambienceVolume", 0, 2], ["musicVolume", 0, 2], ["radioVolume", 0, 2], ["interfaceVolume", 0, 2], ["minimapZoom", -1, 3], ["padGlyphs", 0, 1], ["finishGloss", 0.5, 2], ["roadFinish", 0, 2], ["resolution", 0, RESOLUTIONS.length - 1], ["frameRate", 0, 60]] as const;
 
 export const VOLUME_MAX = 2;
 
@@ -155,7 +157,7 @@ export interface SettingRow {
 
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
-type NumericSetting = "padTravel" | "masterVolume" | "soundVolume" | "ambienceVolume" | "musicVolume" | "interfaceVolume" | "voiceVolume" | "sensitivity" | "zoomSensitivity" | "fov" | "finishGloss";
+type NumericSetting = "padTravel" | "masterVolume" | "soundVolume" | "ambienceVolume" | "musicVolume" | "radioVolume" | "interfaceVolume" | "voiceVolume" | "sensitivity" | "zoomSensitivity" | "fov" | "finishGloss";
 function range(label: string, key: NumericSetting, min: number, max: number, step: number): SettingRow {
   const set = (s: Settings, value: number): void => { if (Number.isFinite(value)) s[key] = Number(clamp(min+Math.round((value-min)/step)*step,min,max).toFixed(4)); };
   return { label, value: s => key === "padTravel" ? `${s[key]} px` : key === "fov" ? `${s[key]} degrees` : `${Math.round(s[key]*100)}%`, step: (s,by)=>set(s,s[key]+by*step), range: { min,max,step,get:s=>s[key],set } };
@@ -214,6 +216,8 @@ export const SETTING_ROWS: readonly SettingRow[] = [
   range("Pad travel", "padTravel", 25, 50, 5),
   // Shown in the Display group, after Steady frame.
   { label: "Frame rate", value: (s) => (s.frameRate > 0 ? `even ${s.frameRate}` : "the screen's"), step: (s) => void (s.frameRate = s.frameRate > 0 ? 0 : 60) },
+  // Shown in the Audio group, after the music's.
+  volume("Radio volume", "radioVolume"),
 ];
 
 /** `/debug` in chat or the console: the debug bar on or off. Returns what the console says. */

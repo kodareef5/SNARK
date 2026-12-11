@@ -6,18 +6,25 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VARIANTS, CUES, KEYS, candidates, cueFaults, cueKey, vehicleFamilies } from "../../shared/sound/cues.ts";
-import { AnimState, CUE_ROAR } from "../../shared/anim/pose.ts";
+import { AnimState, CUE_ROAR, MATING_STEPS } from "../../shared/anim/pose.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
-import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
+import { V_COUNT, V_OXYGEN, Vitals } from "../../shared/sim/vitals.ts";
 import { buildProvingHeightfield } from "../../shared/world/proving.ts";
 import { GONE_DESTROYED } from "../../shared/world/structures.ts";
-import { EVENT_HIT, EVENT_KILL, EVENT_SHOT } from "../../shared/net/protocol.ts";
-import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
+import { EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_SHOT, EVENT_WHISTLE, ORDER_ATTACK } from "../../shared/net/protocol.ts";
+import { makeHandle } from "../../shared/ids.ts";
+import { ACT_RELOAD, ACT_SWING, HOLD_HANDS, poseHold } from "../../shared/sim/weapon.ts";
+import { ZONE_NONE, ZONE_TORSO } from "../../shared/anim/human.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { GEAR_HELD } from "../../shared/sim/entities.ts";
 import { RemoteSample, type CombatEvent } from "../../client/core/session.ts";
 import { ActionSounds, type OwnState } from "../../client/core/sound/actions.ts";
-import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
+import { EMOTE_NUMBER, EMOTES } from "../../shared/anim/emotes.ts";
+import { EMOTE_LINES, type Bark } from "../../shared/sound/voices.ts";
 import { BodySounds, type Hear } from "../../client/core/sound/bodies.ts";
 import { BuildSounds } from "../../client/core/sound/build.ts";
+import { PropSounds } from "../../client/core/sound/props.ts";
+import { BALL_CAUGHT, BALL_POP, BALL_SHUTS, BALL_STREAM } from "../../client/core/soul-show.ts";
 import { coverage } from "../../client/core/sound/coverage.ts";
 import { FLAT, KIND_UI, KIND_VOCAL, LOOP, Mixer, VOICES } from "../../client/core/sound/mixer.ts";
 import { distanceGain } from "../../client/core/sound/place.ts";
@@ -33,6 +40,7 @@ import { buildSounds, findSheets, writeWav } from "../../tools/pack/sound.ts";
 import { FakeNet } from "../fixtures/assetnet.ts";
 import { chirp } from "../fixtures/sounds.ts";
 import { coreRegistry } from "../fixtures/world.ts";
+import type { ItemDef } from "../../shared/content/defs.ts";
 
 const reg = coreRegistry();
 const hf = buildProvingHeightfield();
@@ -49,13 +57,14 @@ test("the catalogue is sound: no name twice, every variable known, every fallbac
 });
 
 test("a vehicle is heard by its own sounds, then its families' nearest first, then the shared car's", () => {
-  // A family is found by the vehicle's id or an alias; the compact names none and is heard by core:vehicle.
-  expect(vehicleFamilies("core:compact", ["compact", "car"])).toEqual([]);
+  // A family is found by the vehicle's id or an alias; one that names none is heard by core:vehicle.
+  expect(vehicleFamilies("core:compact", ["compact", "car"])).toEqual(["core:smallcar"]);
+  expect(vehicleFamilies("core:hovercraft")).toEqual([]);
   expect(vehicleFamilies("core:heli")).toEqual(["core:helicopter"]);
   expect(vehicleFamilies("core:runabout", ["Speed-boat", "speedboat"])).toEqual(["core:speedboat", "core:boat"]);
   const jet = vehicleFamilies("core:runabout", ["speedboat"]);
   expect(candidates("core:runabout", KEYS[cueKey("vehicle/horn")]!, jet).map((c) => c.id)).toEqual(["core:runabout/sound/vehicle/horn", "core:runabout/sound/horn", "core:speedboat/sound/horn", "core:boat/sound/horn", "core:vehicle/sound/horn"]);
-  expect(candidates("core:compact", KEYS[cueKey("engine/idle")]!).map((c) => c.id)).toEqual(["core:compact/sound/engine/idle", "core:compact/sound/engine/idle", "core:vehicle/sound/engine/idle"]);
+  expect(candidates("core:compact", KEYS[cueKey("engine/idle")]!).map((c) => c.id)).toEqual(["core:compact/sound/engine/idle", "core:vehicle/sound/engine/idle"]);
   // A family's own occasion has no shared car's sound behind it.
   expect(candidates("core:heli", KEYS[cueKey("vehicle/flyby")]!, ["core:helicopter"]).at(-1)!.id).toBe("core:helicopter/sound/flyby");
   const r = new Resolver(new Map([["core:boat/sound/horn", 4], ["core:vehicle/sound/horn", 9]]));
@@ -66,7 +75,11 @@ test("a vehicle is heard by its own sounds, then its families' nearest first, th
 test("every occasion the client fires by a literal name is in the catalogue, and so is every screen the interface names", () => {
   const dir = join(import.meta.dir, "../../client/core/sound");
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
-    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/cueKey\("([^"]+)"\)/g)) expect(() => cueKey(m[1]!)).not.toThrow();
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/cueKey\("([^"]+)"\)/g)) {
+      expect(() => cueKey(m[1]!)).not.toThrow();
+      // The client's sound file holds only what a fired cue reaches (shared/sound/reach.ts).
+      expect(`${m[1]} ${KEYS[cueKey(m[1]!)]!.cue.status}`).not.toMatch(/ waits:/);
+    }
   }
   const ui = readFileSync(join(import.meta.dir, "../../client/core/ui/ui.ts"), "utf8");
   for (const m of ui.matchAll(/this\.hear\?\.\("([^"]+)"\)/g)) expect(() => cueKey(m[1]!)).not.toThrow();
@@ -112,7 +125,9 @@ test("a water hit is heard by its kind and size: a body's splash, a vehicle's, a
   // Each finds a take the sound library has: the body's, the movement family's, a hull's family's.
   expect(candidates("core:dodo", KEYS[cueKey("splash/in/small")]!).map((c) => c.id)).toContain("core:body/sound/splash/in/small");
   expect(candidates("core:stego", KEYS[cueKey("wade")]!).map((c) => c.id)).toContain("core:movement/sound/wade");
-  expect(candidates("core:riptide", KEYS[cueKey("vehicle/slam")]!, ["core:speedboat", "core:boat"]).map((c) => c.id)).toContain("core:speedboat/sound/slam");
+  const riptide = reg.defs[kind("core:riptide")]!;
+  const families = vehicleFamilies(riptide.id, "aliases" in riptide ? (riptide.aliases ?? []) : []);
+  expect(candidates("core:riptide", KEYS[cueKey("vehicle/slam")]!, families).map((c) => c.id)).toContain("core:speedboat/sound/slam");
   for (const n of ["splash/in/small", "splash/in/large", "wade", "vehicle/splash", "vehicle/slam", "land/water", "impact/water"]) expect(KEYS[cueKey(n)]!.cue.status).toBe("fire");
 });
 
@@ -283,8 +298,9 @@ test("a fresh sound pack streams the pit bull's bark when its alert fires", () =
     cpSync(join(SOURCE, folder), join(root, folder), { recursive: true });
     const ids = findSheets(root).flatMap(s => Object.keys(s.sheet.sounds).map(key => s.owner + "/sound/" + key));
     const built = buildSounds(1, root, null, soundsHeard(ids, reg))!;
-    expect(built.sounds.map(s => s.id)).toEqual([id]);
-    expect(built.sounds[0]!.takes.length).toBeGreaterThan(1);
+    const bark = built.sounds.findIndex(s => s.id === id);
+    expect(bark).toBeGreaterThanOrEqual(0);
+    expect(built.sounds[bark]!.takes.length).toBeGreaterThan(1);
     const net = new FakeNet([new Uint8Array(0), built.bytes], { latencyMs: 1, bytesPerSecond: 1e8 });
     const sounds = new Sounds({ sounds: built.sounds }, net, reg, () => null);
     const remote = new RemoteSample(), state = new AnimState(), emitted: number[] = [];
@@ -297,15 +313,16 @@ test("a fresh sound pack streams the pit bull's bark when its alert fires", () =
       sounds.creatures.update(remote, hf, 0, 0, 0, s => emitted.push(s), s => sounds.library.want(s, 1));
       sounds.library.end(sounds.packet);
     };
-    for (let ms = 10; ms <= 100; ms += 10) frame(ms);
-    expect(sounds.library.ready(0)).toBe(true);
+    // Its whole set comes in over these frames, the bark among them.
+    for (let ms = 10; ms <= 300; ms += 10) frame(ms);
+    expect(sounds.library.ready(bark)).toBe(true);
     expect(emitted).toEqual([]);
     state.cue = CUE_ROAR;
     state.cueStart = 8;
     remote.cue[0] = state.packCue();
-    frame(110);
-    frame(120);
-    expect(emitted).toEqual([0]);
+    frame(310);
+    frame(320);
+    expect(emitted).toEqual([bark]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -392,10 +409,14 @@ test("a looping bed fades in when it is wanted and out when it is not, and the i
 });
 
 test("coverage counts the occasions heard through shared sounds, by owners' own only, and not at all", () => {
-  const c = coverage(["core:surface/sound/step/grass", "core:dodo/sound/call", "core:ui/sound/click"]);
+  const classes: Record<string, string> = { "core:dodo": "species/creature", "core:ui": "family", "core:surface": "family", "core:world": "family", "core:boss": "family" };
+  const c = coverage(["core:surface/sound/step/grass", "core:dodo/sound/call", "core:ui/sound/click", "core:world/sound/fire", "core:boss/sound/slam", "core:speedboat/sound/slam"], (o) => classes[o] ?? "");
   const row = (k: string) => c.rows.find((r) => r.key === k)!;
   expect(row("step/grass").shared).toBe("core:surface/sound/step/grass");
   expect(row("call").owners).toEqual(["core:dodo"]);
+  // An owner counts only for the occasions of its class: the world's fire is no gun's, a boss's slam no hull's.
+  expect(row("fire/bow").owners).toEqual([]);
+  expect(row("vehicle/slam").owners).toEqual(["core:speedboat"]);
   expect(row("click").shared).toBe("core:ui/sound/click");
   expect(row("thunder").shared).toBeNull();
   expect(c.shared + c.ownOnly + c.silent).toBe(KEYS.length);
@@ -562,6 +583,135 @@ test("with the button held, every swing of a combo is heard, the player's own an
   expect(heard.filter((h) => h === "swing/hands 40")).toHaveLength(3);
 });
 
+/** Shared takes enough to tell weapons apart by name, by kind and by hold, as the weapon family's sheet may hold them. */
+const ARMOURY = [
+  ...["swing/hatchet", "swing/pick", "swing/tool", "swing/hands", "fire/shotgun", "fire/shotgun_pump", "fire/rifle", "fire/pistol", "fire/crossbow"],
+  ...["fire/flare_gun", "release/bow", "shell/eject", "reload/shotgun", "reload/shotgun_pump", "reload/rifle", "pump/shotgun", "dry", "fire/far"],
+  ...["fire/far/rifle", "fire/far/pistol", "hit/hatchet/wood", "ricochet", "ricochet/metal"],
+].map((n) => `core:weapon/sound/${n}`).concat("core:bow_compound/sound/release", "core:surface/sound/impact/wood", "core:surface/sound/impact/flesh");
+
+/**
+ * The real ActionSounds with `held` in the player's hand, heard over ARMOURY: each sound asked whose key `want` matches,
+ * as `key>take`, "-" for none. `step` acts, and updates as often as it needs; another survivor is id 40 and kind 1.
+ */
+function armoury(held: string, want: RegExp, step: (a: ActionSounds, own: OwnState, remote: RemoteSample, update: () => void) => void): string[] {
+  const r = new Resolver(new Map(ARMOURY.map((id, i) => [id, i])));
+  const a = new ActionSounds(reg, (id) => r.owner(id));
+  const own = ownState(), remote = new RemoteSample(), heard: string[] = [];
+  own.held = held ? reg.index.get(held)! : 0;
+  const hear: Hear = (o, key) => {
+    if (want.test(KEYS[key]!.key)) heard.push(`${KEYS[key]!.key}>${ARMOURY[r.find(o, key)]?.replace("/sound/", "/") ?? "-"}`);
+  };
+  const update = (): void => a.update(remote, own.x, own.y + 1.6, own.z, own, -1, r.owner("core:ui"), r.owner("core:survivor"), (k) => k === 1, hear, () => {});
+  update();
+  step(a, own, remote, update);
+  return heard;
+}
+
+/** Another survivor, id 40, `d` metres north of the player with `weapon` in hand (none for ""). */
+function holding(remote: RemoteSample, own: OwnState, weapon: string, d: number): void {
+  [remote.count, remote.id[0], remote.kind[0], remote.x[0], remote.z[0]] = [1, 40, 1, own.x, own.z - d];
+  remote.gear[GEAR_HELD] = weapon ? reg.index.get(weapon)! : 0;
+}
+
+/** Another survivor as `holding` puts it, and its shot of `ammo` at the player. */
+function shotFrom(remote: RemoteSample, own: OwnState, weapon: string, ammo: string, d: number, more: Partial<CombatEvent> = {}): CombatEvent {
+  holding(remote, own, weapon, d);
+  const item = reg.index.get(ammo)!, flies = reg.ammoSpeed[item]! > 0, y = own.y + 1.5;
+  return combatEvent(EVENT_SHOT, { x: own.x, y, z: own.z - d, item, flies, vx: flies ? 0 : own.x + 3, vy: flies ? 0 : y, vz: flies ? 60 : own.z + 5, shooter: 40, ...more });
+}
+
+/** The first round a weapon fires. */
+const roundOf = (weapon: string): number => reg.index.get((reg.defs[reg.index.get(weapon)!] as ItemDef).weapon!.ammo![0]!)!;
+
+test("a weapon swings, reloads and fires by its name, then its kind, then its hold", () => {
+  const swing = (w: string): string[] => armoury(w, /^swing/, (_a, own, _r, update) => void ((own.act = ACT_SWING), update()));
+  // The metal hatchet and pick take the stone ones' swings by their first word; a sickle has none and swings as a tool.
+  expect(["core:hatchet_metal", "core:pick_metal", "core:sickle"].map(swing)).toEqual([["swing/tool>core:weapon/swing/hatchet"], ["swing/tool>core:weapon/swing/pick"], ["swing/tool>core:weapon/swing/tool"]]);
+  const reload = (w: string): string[] => armoury(w, /^reload/, (_a, own, _r, update) => void ((own.act = ACT_RELOAD), update()));
+  expect(["core:shotgun_pump", "core:shotgun", "core:rifle_sniper"].map(reload)).toEqual([["reload/rifle>core:weapon/reload/shotgun_pump"], ["reload/rifle>core:weapon/reload/shotgun"], ["reload/rifle>core:weapon/reload/rifle"]]);
+  const fire = (w: string): string[] => armoury(w, /^(fire|release|pump|shell)/, (a, own, _r, update) => {
+    a.absorb([], [{ x: own.x, y: own.y + 1.6, z: own.z, yaw: 0, pitch: 0, cone: 0, seed: 1, draw: 1, ammo: roundOf(w), weapon: own.held }], 0);
+    update();
+  });
+  // Only a gun worked by a pump pumps; only a bullet leaves a case.
+  expect(fire("core:shotgun_pump")).toEqual(["fire/rifle>core:weapon/fire/shotgun_pump", "pump>core:weapon/pump/shotgun", "shell>core:weapon/shell/eject"]);
+  expect(fire("core:shotgun")).toEqual(["fire/rifle>core:weapon/fire/shotgun", "shell>core:weapon/shell/eject"]);
+  expect(fire("core:crossbow")).toEqual(["fire/rifle>core:weapon/fire/crossbow"]);
+  expect(fire("core:bow_compound")).toEqual(["release/bow>core:bow_compound/release"]);
+  // Some weapon asks each of these, so the client's file holds them all (shared/sound/reach.ts).
+  const ships = soundsHeard(ARMOURY, reg);
+  expect(ARMOURY.filter((id) => !ships.has(id))).toEqual([]);
+});
+
+test("a blow lands by its weapon's take for what it struck, else the surface's", () => {
+  const wood = reg.index.get("core:beam_wood")!;
+  const hit = (w: string, struck: number): string[] => armoury(w, /^impact/, (a, own, _r, update) => {
+    a.absorb([combatEvent(EVENT_HIT, { x: own.x + 1, y: own.y + 1, z: own.z, zone: struck ? ZONE_NONE : ZONE_TORSO, damage: 30, struck })], [], 0);
+    update();
+  });
+  expect(hit("core:hatchet_metal", wood)).toEqual(["impact/wood>core:weapon/hit/hatchet/wood"]);
+  expect(hit("core:hatchet_metal", 0)).toEqual(["impact/flesh>core:surface/impact/flesh"]);
+  expect(hit("", wood)).toEqual(["impact/wood>core:surface/impact/wood"]);
+});
+
+test("another's shot is heard as the weapon in its hand that fires the round, and far off by its class", () => {
+  const shot = (w: string, ammo: string, d: number): string[] => armoury("", /^(fire|release|pump)/, (a, own, remote, update) => {
+    a.absorb([shotFrom(remote, own, w, ammo, d)], [], 0);
+    update();
+  });
+  expect(shot("core:bow_compound", "core:arrow_stone", 30)).toEqual(["release/bow>core:bow_compound/release"]);
+  expect(shot("core:crossbow", "core:arrow_stone", 30)).toEqual(["fire/rifle>core:weapon/fire/crossbow"]);
+  expect(shot("core:shotgun_pump", "core:round_shotgun", 30)).toEqual(["fire/rifle>core:weapon/fire/shotgun_pump", "pump>core:weapon/pump/shotgun"]);
+  // A shooter with no weapon in hand that fires the round is heard by the first weapon that does.
+  expect([shot("", "core:arrow_stone", 30), shot("core:rifle", "core:round_shotgun", 30)]).toEqual([["release/bow>core:weapon/release/bow"], ["fire/rifle>core:weapon/fire/shotgun"]]);
+  // Beyond 150 m a gun is its class's crack; a crossbow is still its own report.
+  expect(["core:rifle_sniper", "core:pistol", "core:shotgun_pump", "core:crossbow"].map((w) => shot(w, reg.ids[roundOf(w)]!, 220))).toEqual([
+    ["fire/far>core:weapon/fire/far/rifle"], ["fire/far>core:weapon/fire/far/pistol"], ["fire/far>core:weapon/fire/far"], ["fire/rifle>core:weapon/fire/crossbow"],
+  ]);
+});
+
+test("a flare gun's throw is heard as its shot when the flare leaves, the player's own and another's", () => {
+  const delays: number[] = [];
+  const own = armoury("core:flare_gun", /^(fire|throw|swing)/, (_a, o, _r, update) => void ((o.act = ACT_SWING), update()));
+  const other = armoury("", /^(fire|throw|swing)/, (_a, o, remote, update) => {
+    const st = new AnimState(), gun = reg.index.get("core:flare_gun")!;
+    holding(remote, o, "core:flare_gun", 4);
+    remote.anim[0] = st.pack();
+    update();
+    st.setAction(ACT_SWING, poseHold(reg.weapon[gun]!), 500);
+    remote.anim[0] = st.pack();
+    update();
+  });
+  expect([own, other]).toEqual([["fire/pistol>core:weapon/fire/flare_gun"], ["fire/pistol>core:weapon/fire/flare_gun"]]);
+  const a = new ActionSounds(reg, () => -1), o = ownState();
+  o.held = reg.index.get("core:flare_gun")!;
+  const update = (): void => a.update(new RemoteSample(), o.x, o.y + 1.6, o.z, o, -1, 0, 1, () => false, (_o, _k, _e, _x, _y, _z, _l, _v, _f, delay) => void delays.push(delay ?? 0), () => {});
+  update();
+  o.act = ACT_SWING;
+  update();
+  expect(delays).toEqual([reg.weapon[o.held]!.strikeTick / TICK_RATE]);
+});
+
+test("a line's end is heard by what the tracers found it met, and an empty gun clicks for its holder", () => {
+  const end = (material?: string): string[] => armoury("", /^ricochet/, (a, own, remote, update) => {
+    const e = shotFrom(remote, own, "core:rifle", "core:round_rifle", 30);
+    a.absorb([e], [], 0);
+    // The tracers write what it met after the sound has taken it, in the same frame.
+    e.material = material;
+    update();
+  });
+  expect([end("metal"), end("wood"), end()]).toEqual([["ricochet/metal>core:weapon/ricochet/metal"], ["ricochet/wood>core:weapon/ricochet"], ["ricochet>core:weapon/ricochet"]]);
+  const dry = armoury("core:pistol", /^dry/, (_a, own, _r, update) => {
+    own.dry = 0;
+    update();
+    own.dry = 2;
+    update();
+    update();
+  });
+  expect(dry).toEqual(["dry>core:weapon/dry"]);
+});
+
 test("the owner hears its wave once at the ear without a remote body row", () => {
   const sounds = new BodySounds(), remote = new RemoteSample(), st = new AnimState();
   const heard: [string, boolean][] = [];
@@ -575,17 +725,215 @@ test("the owner hears its wave once at the ear without a remote body row", () =>
   expect(heard).toEqual([["voice/female/emote/greet", true]]);
 });
 
+test("every emote's line is a bank line with a man's and a woman's take, and a talk chatters", () => {
+  const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/voices/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
+  const lines = new Set(EMOTES.flatMap((e) => (e.sound ? [e.sound] : [])));
+  expect([...lines].filter((l) => !EMOTE_LINES.includes(l as Bark))).toEqual([]);
+  const missing = EMOTE_LINES.flatMap((l) => [`${l}/american_man`, `${l}/american_woman`]).filter((n) => !sheet.sounds[n]?.takes.length);
+  expect(missing).toEqual([]);
+  const sounds = new BodySounds(), remote = new RemoteSample(), st = new AnimState();
+  const heard: string[] = [];
+  const hear: Hear = (_o, key) => heard.push(KEYS[key]!.key);
+  const self = { x: 380, y: 0, z: 380, vx: 0, vy: 0, vz: 0, grounded: true, mode: 0, stance: 0, mflags: 0, glide: 0 };
+  st.emote = EMOTE_NUMBER.get("talk")!;
+  remote.ownEmote = st.packEmote();
+  sounds.update(1 / 30, remote, hf, 380, 1.6, 380, 1, self, false, 0, () => true, hear);
+  expect(heard).toEqual(["voice/male/emote/chatter"]);
+});
+
 test("an energy blast is heard by the plasma rifle's take, slower, which the weapon family's sheet has", () => {
   const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
   const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
-  const row = coverage(ids).rows.find((r) => r.key === "burst/energy")!;
+  const row = coverage(ids, () => "family").rows.find((r) => r.key === "burst/energy")!;
   expect([row.shared, row.rate, row.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.6, "fire"]);
 });
 
 test("a Tek turret's bolt is heard by the plasma rifle's take, lower, but not as low as its blast", () => {
   const sheet = JSON.parse(readFileSync(join(import.meta.dir, "../../assets/source/core/sfx/weapon/sound/sounds.json"), "utf8")) as { sounds: Record<string, { takes: unknown[] }> };
   const ids = Object.keys(sheet.sounds).filter((n) => sheet.sounds[n]!.takes.length > 0).map((n) => `core:weapon/sound/${n}`);
-  const rows = coverage(ids).rows, bolt = rows.find((r) => r.key === "mount/bolt")!, blast = rows.find((r) => r.key === "burst/energy")!;
+  const rows = coverage(ids, () => "family").rows, bolt = rows.find((r) => r.key === "mount/bolt")!, blast = rows.find((r) => r.key === "burst/energy")!;
   expect([bolt.shared, bolt.rate, bolt.cue.status]).toEqual(["core:weapon/sound/fire/rifle_plasma", 0.8, "fire"]);
   expect(bolt.rate).not.toBe(blast.rate);
+});
+
+test("takes asked of an owner with no folder reach the game through the cues' fallbacks", () => {
+  const own = ["core:ion_cannon/sound/hum", "core:ion_cannon/sound/crack", "core:soul_ball/sound/keep", "core:soul_ball/sound/loose", "core:explosion/sound/energy", ...["call", "release", "settle", "count", "open", "gone"].map((b) => `core:supply/sound/${b}`)];
+  const heard = soundsHeard(own, reg);
+  expect(own.filter((id) => !heard.has(id))).toEqual([]);
+  // The capsule and the strike ask their own owners first, then these, then the stand-ins.
+  const ids = (key: string, owner: string): string[] => candidates(owner, KEYS[cueKey(key)]!).map((c) => c.id).slice(1, 3);
+  expect([ids("supply/call", "core:supply_capsule"), ids("ion/hum", "core:ion_cannon")]).toEqual([["core:supply/sound/call", "core:tech/sound/chime"], ["core:ion_cannon/sound/hum", "core:tech/sound/obelisk"]]);
+});
+
+test("a creature cries harder below half health, and calls as it is tamed, mates and is picked up", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-occasions-"));
+  try {
+    const dir = join(root, "core", "dodo", "sound");
+    mkdirSync(join(dir, "takes"), { recursive: true });
+    writeFileSync(join(dir, "takes", "a.wav"), writeWav(chirp(0.2, 32000), 32000));
+    const names = ["hurt", "hurt/badly", "tamed", "mate", "carried"];
+    writeFileSync(join(dir, "sounds.json"), JSON.stringify({ sounds: Object.fromEntries(names.map((n) => [n, { range: 30, level: -20, takes: [{ file: "takes/a.wav" }] }])) }));
+    const built = buildSounds(1, root, null)!;
+    const sounds = new Sounds({ sounds: built.sounds }, new FakeNet([new Uint8Array(0), built.bytes], { latencyMs: 1, bytesPerSecond: 1e8 }), reg, () => null);
+    const remote = new RemoteSample(), st = new AnimState(), heard: string[] = [];
+    remote.count = 1;
+    remote.id[0] = 7;
+    remote.kind[0] = reg.index.get("core:dodo")!;
+    const frame = (): void => {
+      remote.cue[0] = st.packCue();
+      sounds.creatures.update(remote, hf, 0, 0, 0, (s) => void heard.push(built.sounds[s]!.id.split("/sound/")[1]!), () => {});
+    };
+    frame();
+    // Below three quarters it is hurt; below half, hurt badly.
+    st.hurt = 1;
+    frame();
+    st.hurt = 2;
+    frame();
+    // A mating is voiced as it begins and at its last step, not between.
+    for (const step of [1, 4, MATING_STEPS]) {
+      st.mating = step;
+      frame();
+    }
+    st.held = true;
+    frame();
+    sounds.creatures.tamed(7);
+    frame();
+    frame();
+    expect(heard).toEqual(["hurt/badly", "mate", "mate", "carried", "tamed"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a lid is heard at the ear as it opens and shuts, a bed risen at, a refused piece where it stood, and the nearest rubble", () => {
+  const owners: string[] = [];
+  const b = new BuildSounds(reg, (id) => owners.push(id) - 1);
+  const heard: string[] = [], loops: string[] = [];
+  const hear: Hear = (o, key, _e, x, _y, _z, _l, _v, flat) => heard.push(`${KEYS[key]!.key} ${owners[o]} ${flat ? "ear" : x}`);
+  const run = (): void => b.update(0, 0, 0, hear, (id, o, key, x, _y, _z, on) => void (on && loops.push(`${id} ${KEYS[key]!.key} ${owners[o]} ${x}`)));
+  const k = (id: string): number => reg.index.get(id)!;
+  // From one box straight to another is the new lid alone; a creature's inventory is no box.
+  for (const open of [k("core:storage_box"), k("core:storage_box"), k("core:vault"), 0, k("core:dodo"), 0]) {
+    b.open(open);
+    run();
+  }
+  b.bed(k("core:bed"));
+  b.refused(k("core:wall_wood"), 4, 0, 4);
+  const landed = [k("core:wall_stone"), 50, 0, 0, k("core:wall_wood"), 1, 0, 0, k("core:wall_metal"), 2, 0, 0, k("core:wall_thatch"), 3, 0, 0];
+  b.debris(landed);
+  run();
+  expect(landed).toEqual([]);
+  expect(heard).toEqual([
+    "box/open/wood core:storage_box ear", "box/open/metal core:vault ear", "box/close/metal core:vault ear", "bed/use core:bed ear",
+    "build/refused core:wall_wood 4", "debris/wood core:wall_wood 1", "debris/metal core:wall_metal 2", "debris/thatch core:wall_thatch 3",
+  ]);
+  // The open station loops while it makes a unit, where it stands.
+  b.station(k("core:mortar"), 7, 0, 7, true);
+  run();
+  b.station(k("core:mortar"), 7, 0, 7, false);
+  run();
+  expect(loops).toEqual(["10 station/run core:mortar 7"]);
+});
+
+test("a dry trigger clicks at the ear, air coming back is one gasp, and harm with no air left is drowning", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState();
+  own.dry = 0;
+  const update = (): void => a.update(new RemoteSample(), own.x, own.y + 1.6, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  own.dry = 1;
+  update();
+  update();
+  expect(heard).toEqual(["dry"]);
+  heard.length = 0;
+  const air = (share: number): void => {
+    own.vitals!.value[V_OXYGEN] = share * 100e6;
+    update();
+  };
+  // A short dip is no gasp; a long one is, once, as the air turns to rise.
+  for (const share of [0.9, 0.95, 0.5, 0.2, 0.25, 0.3, 0.6]) air(share);
+  expect(heard).toEqual(["voice/male/gasp"]);
+  heard.length = 0;
+  air(0);
+  for (const ms of [1000, 1500, 3100]) {
+    a.nowMs = ms;
+    a.absorb([combatEvent(EVENT_HURT, { damage: 5 })], [], 0);
+    update();
+  }
+  expect(heard).toEqual(["voice/male/drown", "voice/male/drown"]);
+});
+
+test("a soul ball is heard at each moment, and a flown arrow sticks, a shock dart zaps and a bola wraps", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState();
+  const update = (): void => a.update(new RemoteSample(), own.x, own.y + 1.6, own.z, own, -1, 0, 1, () => false, (_o, key) => void heard.push(KEYS[key]!.key), () => {});
+  update();
+  for (const m of [BALL_POP, BALL_STREAM, BALL_SHUTS, BALL_CAUGHT]) a.ball(m, true, 1, 2, 3);
+  a.ball(BALL_POP, false, 1, 2, 3);
+  const k = (id: string): number => reg.index.get(id)!;
+  // A slingshot's stone has no point to stick by, and a burning arrow's fire is no shock.
+  for (const [ammo, body] of [["core:arrow_stone", false], ["core:stone", false], ["core:dart_shock", true], ["core:arrow_flame", true], ["core:bola", true]] as const) a.ended(1, 2, 3, k(ammo), body);
+  update();
+  expect(heard).toEqual(["ball/keep", "ball/stream", "ball/shut", "ball/catch", "ball/loose", "stick", "zap", "bola"]);
+});
+
+test("another's arrow is heard as it passes near the ear, and a whistle near from the body that whistled", () => {
+  const a = new ActionSounds(reg, () => -1);
+  const heard: string[] = [];
+  const own = ownState(), ey = own.y + 1.6;
+  const remote = new RemoteSample();
+  remote.count = 1;
+  remote.id[0] = 9;
+  remote.x[0] = own.x + 5;
+  remote.y[0] = own.y;
+  remote.z[0] = own.z;
+  const update = (): void => a.update(remote, own.x, ey, own.z, own, -1, 0, 1, () => false, (_o, key, _e, _x, _y, _z, _l, _v, _f, delay) => void heard.push(`${KEYS[key]!.key} ${(delay ?? 0).toFixed(1)}`), () => {});
+  update();
+  const arrow = reg.index.get("core:arrow_stone")!;
+  // Loosed 40 m off at 40 m/s, it passes a metre over the ear a second later. One loosed wide, or the player's own, is not heard passing.
+  const loosed = (dx: number, mine: boolean): CombatEvent => combatEvent(EVENT_SHOT, { x: own.x + dx, y: ey + 1, z: own.z - 40, item: arrow, flies: true, vx: 0, vy: 4.905, vz: 40, far: 80, mine });
+  a.absorb([loosed(0, false), loosed(20, false), loosed(0, true)], [], 0);
+  // One whistle from a body drawn, and one from a body not drawn.
+  a.absorb([combatEvent(EVENT_WHISTLE, { id: makeHandle(9, 1), reason: ORDER_ATTACK }), combatEvent(EVENT_WHISTLE, { id: makeHandle(10, 1), reason: ORDER_ATTACK })], [], 0);
+  update();
+  expect(heard.filter((h) => h.startsWith("fly/") || h.startsWith("whistle/"))).toEqual(["fly/arrow 1.0", "whistle/attack 0.0"]);
+});
+
+test("the nearest two fuses, flares and clouds loop, and an egg is heard laid and hatched", () => {
+  const owners: string[] = [];
+  const p = new PropSounds(reg, (id) => owners.push(id) - 1);
+  const remote = new RemoteSample();
+  const heard: string[] = [], loops: string[] = [];
+  /** What the snapshot holds: id, kind, x and, for an egg, the tick it was laid and the tick it hatches. */
+  const hold = (rows: [number, string, number, number?, number?][]): void => {
+    remote.count = rows.length;
+    rows.forEach(([id, kind, x, laid = 0, hatch = 0], i) => {
+      [remote.id[i], remote.kind[i], remote.x[i], remote.y[i], remote.z[i]] = [id, reg.index.get(kind)!, x, 0, 0];
+      [remote.span[i], remote.grown[i]] = [hatch - laid, hatch];
+    });
+  };
+  const frame = (): void => {
+    loops.length = 0;
+    p.update(remote, 0, 0, 0, (o, key, _e, x) => void heard.push(`${KEYS[key]!.key} ${owners[o]} ${x}`), (_id, o, key, x, _y, _z, _l, on) => void (on && loops.push(`${KEYS[key]!.key} ${owners[o]} ${Math.round(x)}`)));
+  };
+  remote.tick = 1000;
+  const grenades: [number, string, number][] = [[1, "core:grenade_live", 9], [2, "core:grenade_live", 3], [3, "core:grenade_live", 6]];
+  // An egg there when the player came is not heard laid.
+  hold([...grenades, [4, "core:flare_live", 20], [5, "core:cloud_smoke", 20], [6, "core:egg_raptor", 2, 990, 1300]]);
+  frame();
+  // A cloud is heard from its edge nearest the ear.
+  expect(loops).toEqual(["fuse core:grenade_live 3", "fuse core:grenade_live 6", "flare core:flare_live 20", "smoke core:cloud_smoke 11"]);
+  // One laid now is heard; one set down again, laid long ago, is not.
+  hold([[6, "core:egg_raptor", 2, 990, 1300], [7, "core:egg_raptor", 4, 995, 1300], [8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  // Long before its hatching an egg that goes was taken up; near it, it hatched.
+  remote.tick = 1100;
+  hold([[6, "core:egg_raptor", 2, 990, 1300], [8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  remote.tick = 1290;
+  hold([[8, "core:egg_raptor", 5, 100, 1300]]);
+  frame();
+  expect(heard).toEqual(["lay core:raptor 4", "hatch core:raptor 2"]);
 });

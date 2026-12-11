@@ -9,7 +9,9 @@ import type { Pack } from "../../shared/pack/pack.ts";
 import { BURST_LOOKS, HELD_MUZZLE, HELD_VENT } from "../../shared/content/kinds/weapons.ts";
 import { handleIndex } from "../../shared/ids.ts";
 import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
-import { SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, blastSeed } from "../../shared/net/rockets.ts";
+import { MADE_METAL, MADE_STONE, MADE_THATCH, MADE_UNKNOWN, MADE_WOOD, SURFACE_AIR, SURFACE_BODY, SURFACE_BUILT, SURFACE_GROUND, SURFACE_VEHICLE, SURFACE_WATER, blastSeed } from "../../shared/net/rockets.ts";
+import { madeBy } from "../../shared/net/made.ts";
+import { nodeForms } from "../../shared/world/nodes.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { STANCE_STAND, stanceHeight } from "../../shared/sim/character.ts";
 import { FLIGHT_TICKS, HITSCAN_RANGE, WATER_SPEED, flyEnd, flyStep, launchSpeed, piece, type Flight } from "../../shared/sim/projectiles.ts";
@@ -32,6 +34,7 @@ import type { ClientSession, CombatEvent, RemoteSample } from "./session.ts";
 import { crossMs, streak, streakWide } from "./tracer.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import { FIELDS_SEEN, type FieldsSeen } from "./fields-seen.ts";
+import { GROUND_STONE, groundAt } from "./sound/ground.ts";
 
 /**
  * A round from a gun flashes at the muzzle for this long, unless its gun has a silencer: others see "no muzzle flash"
@@ -81,6 +84,8 @@ const OWN_AHEAD = 2;
 /** What a struck round met, as `OnStrike` is told it: a SURFACE_ of shared/net/rockets.ts, a field's shell, or a tree or rock. */
 export const STRIKE_SHELL = 6;
 export const STRIKE_NODE = 7;
+/** The sound's material word for what a struck thing is made of, by its MADE_. */
+const MADE_MATERIAL: Readonly<Record<number, string>> = { [MADE_THATCH]: "thatch", [MADE_WOOD]: "wood", [MADE_STONE]: "stone", [MADE_METAL]: "metal" };
 const ENERGY = BURST_LOOKS.indexOf("energy");
 /** Metres a second a tracer is told crossing the water at: a rifle round's, about. */
 const HITSCAN_SPEED = 400;
@@ -129,6 +134,8 @@ interface Flying extends Flight {
   clear: number;
   lead: number;
   met: boolean;
+  /** What it meets is a body drawn. */
+  body: boolean;
   gone: boolean;
   splash: boolean;
   /** The free part of its next piece ends at the water's surface. */
@@ -320,6 +327,8 @@ export class Shots {
   fire: Blasts | null = null;
   /** Told where a round that is not a rocket crosses the water's surface, going at (vx, vy, vz) (water-hits.ts). */
   onWater: ((x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number) => void) | null = null;
+  /** Told where a flown round of `ammo` ended in a body or the world, not the water or a shield (the sounds' stick, zap and bola). */
+  onEnd: ((x: number, y: number, z: number, ammo: number, body: boolean) => void) | null = null;
   /** Who says where the gun of each kind of source is drawn (emitters.ts). `draw` puts the bodies it is given at SOURCE_BODY. */
   private readonly emitters: (Emitter | undefined)[] = [];
   /** The kind of source that fires an ammunition, by content index. None for a body's gun. */
@@ -437,7 +446,11 @@ export class Shots {
         continue;
       }
       if (ev.flies) this.fly(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.silenced, nowMs, ev.far, ev.wet ?? false, ev.mine ?? false, false, 0, ev.shooter, -1, ev.barrel);
-      else this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
+      else {
+        this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
+        // The sound hears a line's end by what it met (sound/actions.ts), later in the frame.
+        if (ev.rays <= 1) ev.material = this.metMaterial(world);
+      }
     }
     events.length = kept;
   }
@@ -706,6 +719,31 @@ export class Shots {
     if (kind === HIT_STRUCTURE && this.tekImpacts.kinds.solid && this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
   }
 
+  /**
+   * What the last struck round met, as a word of the sound catalogue's materials (shared/sound/cues.ts VARIANTS), or
+   * undefined where nothing was found: built things and trees or rocks by what their material says they are made of.
+   */
+  private metMaterial(world: CollisionWorld): string | undefined {
+    const m = this.met;
+    if (m.surface === SURFACE_BODY) return "flesh";
+    if (m.surface === SURFACE_WATER) return "water";
+    if (m.surface === SURFACE_VEHICLE) return "metal";
+    if (m.surface === SURFACE_GROUND) return groundAt(world.hf, m.ex, m.ey, m.ez) === GROUND_STONE ? "stone" : "dirt";
+    if (m.surface !== SURFACE_BUILT && m.surface !== STRIKE_NODE) return undefined;
+    const reg = this.reg;
+    if (this.made?.reg !== reg) {
+      const of = Uint8Array.from(reg.defs, (d) => (d?.type === "structure" || d?.type === "node" ? madeBy(d.material) : MADE_UNKNOWN));
+      this.made = { reg, of, form: Uint8Array.from(nodeForms(reg).kind, (kind) => of[kind]!) };
+    }
+    const built = m.surface === SURFACE_BUILT, store = built ? world.structs : world.nodes;
+    const kind = store?.chunks[m.ref >>> 16]?.kind[m.ref & 65535] ?? 0;
+    // A plant is what a node made of nothing named is.
+    return MADE_MATERIAL[(built ? this.made.of[kind] : this.made.form[kind]) ?? MADE_UNKNOWN] ?? (built ? "stone" : "foliage");
+  }
+
+  /** What each structure or node kind is made of (a MADE_), and each node form, for the registry they were found for. */
+  private made: { reg: Registry; of: Uint8Array; form: Uint8Array } | null = null;
+
   /** What castWorld last found is what the round met, with its way out where the cast says one. */
   private metWorld(): void {
     const m = this.met, { kind, ref, nx, ny, nz } = rayHit;
@@ -834,7 +872,7 @@ export class Shots {
     const source: ShotSource = { kind: mount >= 0 ? SOURCE_MOUNT : this.sourceOfAmmo[ammo] ?? SOURCE_BODY, id: mount >= 0 ? mount : shooter ?? -1, own: mine, ammo, barrel, x, y, z };
     const f: Flying = {
       x, y, z, vx, vy, vz, bore: null, gravity: reg.ammoGravity[ammo]!, mesh, ammo, left: FLIGHT_TICKS, age: 0, flown: 0, reach: reg.ammoReach[ammo]!, sx: x, sz: z,
-      own: mine, wet, under: this.wetAt(world.hf, x, y, z), clear: 0, lead: 0, met: false, gone: false, splash: false, water: false, fresh: !rocket,
+      own: mine, wet, under: this.wetAt(world.hf, x, y, z), clear: 0, lead: 0, met: false, body: false, gone: false, splash: false, water: false, fresh: !rocket,
       mount, fieldRef: -1, fieldNx: 0, fieldNz: 0, shell: false, rocket, id, key: id, lit: false, ox: 0, oy: 0, oz: 0, waits: 0,
     };
     const flame = reg.ammoFlame[ammo]!;
@@ -958,7 +996,7 @@ export class Shots {
     const { x, y, z, dx, dy, dz } = piece;
     f.fieldRef = -1;
     f.shell = false;
-    f.met = f.splash = f.water = false;
+    f.met = f.splash = f.water = f.body = false;
     // The piece that reaches its reach is cut there, as the server cuts it.
     f.gone = !(length > 0) || (f.reach > 0 && f.flown + length >= f.reach);
     if (f.gone) length = length > 0 ? Math.max(0, f.reach - f.flown) : 0;
@@ -1016,7 +1054,7 @@ export class Shots {
     f.shell = false;
     f.clear = length;
     if (length < f.lead) f.lead = length;
-    f.met = true;
+    f.met = f.body = true;
     f.splash = f.water = false;
   }
 
@@ -1099,6 +1137,7 @@ export class Shots {
       return this.wait(f, nowMs);
     }
     if (f.met) {
+      if (!f.water && !f.shell) this.onEnd?.(piece.x + piece.dx * f.clear, piece.y + piece.dy * f.clear, piece.z + piece.dz * f.clear, f.ammo, f.body);
       this.end(f, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, f.clear, nowMs);
       return false;
     }

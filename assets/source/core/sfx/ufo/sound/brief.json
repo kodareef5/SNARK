@@ -1,0 +1,270 @@
+{
+  "asset": "core/sfx/ufo",
+  "about": "The UFO map event's craft: its notice over the whole map, its hum in the sky, its beam, its shield breaking, its fall when brought down, its coming to rest, and its going.",
+  "bits": 16,
+  "notes": "Round w1 (2026-12-09). The UFO's look names core:ufo as its sounds' owner (modules/ufo.ts); its cues play the weather's far thunder, the tech family's obelisk, pulse and shimmer, the supply's shaft and jet, and the weapon family's far blast until these have takes. Slots are named by their cues. The notice, the going and the coming to rest are heard at the ear, not placed, so they are made to sound far off, each one event kept whole. The hum, beam and fall loop at a level the code sets by distance.",
+  "slots": {
+    "event/notice": {
+      "kind": "voice",
+      "range": 1,
+      "level": -12,
+      "vary": 0.0,
+      "want": "an unknown craft is coming: a deep far-off drone swelling with an eerie wavering tone",
+      "prompts": [
+        {
+          "id": "w1-63900",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63900,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 7,
+          "text": "A deep distant drone swells up from silence over three seconds with an eerie wavering electronic tone above it, then fades away, heard across a wide open landscape, one time. Dry, no music, no voices.",
+          "text_stable": "TrackType: SFX, a deep distant drone swells up with an eerie wavering electronic tone above it and fades away, ominous, close, dry, no music, no voices",
+          "seconds_stable": 6,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-63920",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 63920,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 7,
+          "text": "A vast low throbbing rumble rolls across the sky from far away with a strange high warble riding on it, rising and then fading, one time. Dry, no music, no voices.",
+          "text_stable": "TrackType: SFX, a vast low throbbing rumble rolls across the sky from far away with a strange high warble, rising and fading, close, dry, no music, no voices",
+          "seconds_stable": 6,
+          "takes_stable-pt": 12
+        }
+      ],
+      "whole": true,
+      "space": "ear"
+    },
+    "event/gone": {
+      "kind": "voice",
+      "range": 1,
+      "level": -16,
+      "vary": 0.0,
+      "want": "the craft flies its path out: a hum climbing away into the distance",
+      "prompts": [
+        {
+          "id": "w1-64000",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64000,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 7,
+          "text": "A deep humming flying craft climbs away into the far distance, its throbbing hum rising in pitch and fading out over four seconds, one time. Dry, no music, no voices.",
+          "text_stable": "TrackType: SFX, a humming craft climbs away into the distance, its throbbing hum rising in pitch and fading out, close, dry, no music, no voices",
+          "seconds_stable": 5,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64020",
+          "models": [
+            "moss"
+          ],
+          "seed": 64020,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 7,
+          "text": "A low electric drone recedes and thins into a faint whine high above, then silence, one time. Dry, no music, no voices."
+        }
+      ],
+      "whole": true,
+      "space": "ear"
+    },
+    "craft/hum": {
+      "kind": "impact",
+      "range": 100,
+      "level": -14,
+      "vary": 0.0,
+      "want": "a craft hovering in the sky: a deep smooth throbbing hum",
+      "prompts": [
+        {
+          "id": "w1-64100",
+          "models": [
+            "moss"
+          ],
+          "seed": 64100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A large unknown flying craft hovers overhead: a deep smooth throbbing hum with an even slow beat and a soft airy whine above it, constant, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-64120",
+          "models": [
+            "moss"
+          ],
+          "seed": 64120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A huge electric engine floating in the air: a heavy steady low drone with a gentle wavering resonance and a faint high whistle, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-64140",
+          "models": [
+            "moss"
+          ],
+          "seed": 64140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A massive spinning ring of machinery hums steadily: a rich low hum with a regular soft pulse and a fine buzzing edge, constant, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "craft/beam": {
+      "kind": "impact",
+      "range": 300,
+      "level": -14,
+      "vary": 0.0,
+      "want": "the craft's beam down to the ground: a bright airy shimmering hiss over a low resonant hum",
+      "prompts": [
+        {
+          "id": "w1-64200",
+          "models": [
+            "moss"
+          ],
+          "seed": 64200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A wide beam of energy shines down from a hovering craft to the ground: a bright airy shimmering hiss over a low resonant throbbing hum with a faint crackle, steady, no change, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-64220",
+          "models": [
+            "moss"
+          ],
+          "seed": 64220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 24,
+          "text": "A strong column of pulling energy hums: a steady electric drone with a high glassy fizz and a soft rush of air inside it, unchanging, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "craft/shield": {
+      "kind": "voice",
+      "range": 600,
+      "level": -8,
+      "vary": 0.3,
+      "want": "a heavy blow breaks the craft's shield: a crackling electric shatter",
+      "prompts": [
+        {
+          "id": "w1-64300",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64300,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Four separate times with a second and a half of silence between them: a huge energy shield breaks under a heavy blow, a loud electric crack, a glassy shattering burst and crackling sparks that fade. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a huge energy shield breaks under a heavy blow: a loud electric crack, a glassy shattering burst and fading crackling sparks, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64320",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64320,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "Three separate times with pauses between them: a force field overloads with a booming zap and a tearing crackle of static, then a falling shimmer. Close-miked, dry, no music, no voices, quiet background.",
+          "text_stable": "TrackType: SFX, a force field overloads with a booming zap, a tearing crackle of static and a falling shimmer, close, dry, no music, no voices",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        }
+      ],
+      "keep": 5
+    },
+    "craft/fall": {
+      "kind": "impact",
+      "range": 100,
+      "level": -10,
+      "vary": 0.0,
+      "want": "a craft brought down falling: a failing engine's whine and sputter",
+      "prompts": [
+        {
+          "id": "w1-64400",
+          "models": [
+            "moss"
+          ],
+          "seed": 64400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A damaged flying machine falls: a continuous high failing whine with stuttering electrical sputters and crackles over a rushing wind, steady, no crash, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w1-64420",
+          "models": [
+            "moss"
+          ],
+          "seed": 64420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 20,
+          "text": "A broken engine screams as it dives: a steady harsh whining roar with a rough rattle and electric crackles now and then, unchanging, no impact, no pauses. Close-miked, dry, no music, no voices, quiet background."
+        }
+      ],
+      "loop": true
+    },
+    "craft/impact": {
+      "kind": "impact",
+      "range": 1,
+      "level": -6,
+      "vary": 0.0,
+      "want": "a crashed craft coming to rest, heard from afar: a heavy metal crash and a rolling boom",
+      "prompts": [
+        {
+          "id": "w1-64500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 64500,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "A huge metal flying craft crashes into the ground: a massive booming impact, a grinding scrape of torn metal and a long rolling rumble that fades, one crash. Dry, no music, no voices.",
+          "text_stable": "TrackType: SFX, a huge metal craft crashes into the ground: a massive booming impact, grinding torn metal and a long rolling rumble, close, dry, no music, no voices",
+          "seconds_stable": 6,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w1-64520",
+          "models": [
+            "moss"
+          ],
+          "seed": 64520,
+          "takes": 5,
+          "takes_moss-pt": 5,
+          "seconds": 9,
+          "text": "A heavy aircraft crash heard from a distance: a deep thunderous boom and a crunch of metal, rumbling away, one time. Dry, no music, no voices."
+        }
+      ],
+      "whole": true,
+      "space": "ear"
+    }
+  }
+}

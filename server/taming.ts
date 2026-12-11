@@ -6,7 +6,7 @@ import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
-import { BOX_OPEN, EVENT_TAMED, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, EVENT_TAMED, EVENT_WHISTLE, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
 import { GOAL_NONE, STANCE_YOURS } from "./behavior.ts";
 import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
@@ -152,6 +152,8 @@ export class Taming {
   lost = 0;
   doses = 0;
   orders = 0;
+  /** The tick each client's last whistle to all was told to others, who are told of at most four a second. */
+  private readonly whistledAt = new WeakMap<Client, number>();
   meals = 0;
   companionOrder?: (e: number, rec: EntityRecord, owner: EntityRecord, what: number, target: number) => number | undefined;
   /** Breeding hooks. `onMate` gets ORDER_MATE or ORDER_UNMATE and returns a RESULT code. `bred` fills a Subject's breeding fields. */
@@ -711,6 +713,7 @@ export class Taming {
         const dz = ents.z[e]! - ents.z[c.ent]!;
         if (dx * dx + dz * dz <= WHISTLE_RANGE * WHISTLE_RANGE) obey(e, rec);
       }
+      this.whistled(c, what);
       return RESULT_OK;
     }
     const e = which < ents.cap ? which : -1;
@@ -721,6 +724,22 @@ export class Taming {
     const dz = ents.z[e]! - ents.z[c.ent]!;
     if (dx * dx + dz * dz > WHISTLE_RANGE * WHISTLE_RANGE) return RESULT_FAR;
     return obey(e, rec);
+  }
+
+  /** Tells everyone within WHISTLE_RANGE of `c` but `c` that it whistled `what` to every creature that hears; `c` heard it as it pressed. */
+  private whistled(c: Client, what: number): void {
+    const { world, game } = this.ctx, ents = world.ents, tick = world.tick;
+    if (tick - (this.whistledAt.get(c) ?? -TICK_RATE) < TICK_RATE / 4) return;
+    this.whistledAt.set(c, tick);
+    const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!, handle = ents.handleOf(c.ent);
+    for (const o of game.clients) {
+      if (!o?.active || o.closed || o === c || o.ent < 0 || Math.hypot(o.body.x - x, o.body.y - y, o.body.z - z) > WHISTLE_RANGE) continue;
+      const w = game.begin(S_EVENT);
+      w.u8(EVENT_WHISTLE);
+      w.u32(handle);
+      w.u8(what);
+      game.endOwn(o);
+    }
   }
 
   /** A move or a patrol ends, and any goal it was walking to: the orders that move a tame otherwise put it to its own. */

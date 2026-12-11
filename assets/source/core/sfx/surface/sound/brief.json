@@ -2,7 +2,7 @@
   "asset": "core/sfx/surface",
   "review": "../ref/sound",
   "about": "What any body sounds like on any ground, and any blow on any material. Every owner without its own falls back here.",
-  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch.",
+  "notes": "v1 brief for the torch backend (MOSS-SoundEffect v2.0 on CUDA). Each prompt asks for several events with pauses in one 8 s file, and the picker cuts the best of them. Slots with loop: true are beds: the picker cuts a seamless stretch. Round w8 (2026-12-09): steps on grass, sand, stone and water and on built wood, metal and thatch floors get three prompts a slot (a walk, a run, and another sole or depth) and keep 6; each landing gets two more. Every tool's blow, a shot's hit and a gathering stroke land on these shared impacts, so flesh, wood, stone and metal get a blade's, a club's and a pick's or axe's hit, with Stable Audio beside MOSS on the hard ones. The client fires no step or landing on dirt or snow yet, so those wait.",
   "slots": {
     "step/grass": {
       "kind": "step",
@@ -32,9 +32,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on short dry grass and soft earth: soft padded thuds with a light swish, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80000",
+          "models": [
+            "moss"
+          ],
+          "seed": 80000,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on short dry grass over firm soil, a person walking at an easy pace in leather boots, each one apart with a pause: a soft padded heel thud, a light crush of grass blades and a faint swish as the foot lifts. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80010",
+          "models": [
+            "moss"
+          ],
+          "seed": 80010,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls on a grass field, each one apart with a pause: a quick firm thump of a boot landing at speed, a sharp crush and tear of grass stems and a brushing swish. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80020",
+          "models": [
+            "moss"
+          ],
+          "seed": 80020,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps in thick damp lawn grass, each one apart with a pause: a muffled soft thud and a wet leafy rustle as a heavy boot presses in and rolls off. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/grass": {
       "kind": "impact",
@@ -64,6 +97,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on short dry grass and soft earth, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80210",
+          "models": [
+            "moss"
+          ],
+          "seed": 80210,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto grass over firm soil, both boots hitting together, a heavy padded thump with a crush of grass. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80220",
+          "models": [
+            "moss"
+          ],
+          "seed": 80220,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings from a high jump onto a grass field, with a second of silence between them: a deep heavy double thud of both feet and a short scuff of boots on turf. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -107,9 +162,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Loud close-up footsteps of a heavy person in boots walking slowly on dry beach sand: each step a distinct crunchy squeaky thud, well spaced, with silence between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80030",
+          "models": [
+            "moss"
+          ],
+          "seed": 80030,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on dry loose beach sand, a person walking in boots, each one apart with a pause: a soft sinking crunch with a fine grainy hiss as the sand gives under the heel. No waves. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80040",
+          "models": [
+            "moss"
+          ],
+          "seed": 80040,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls on soft sand, each one apart with a pause: a fast deep crunching thump and a spray of grains kicked back. No waves. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80050",
+          "models": [
+            "moss"
+          ],
+          "seed": 80050,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on damp packed sand, each one apart with a pause: a firm muffled pat with a light gritty scrape of the sole. No waves. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/sand": {
       "kind": "impact",
@@ -139,6 +227,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on dry beach sand, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80230",
+          "models": [
+            "moss"
+          ],
+          "seed": 80230,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto dry loose sand, a deep soft crunching thump as the boots sink in and a spray of sand. No waves. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80240",
+          "models": [
+            "moss"
+          ],
+          "seed": 80240,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings on beach sand with a second of silence between them: a heavy muffled whump and a grainy hiss of sand settling. No waves. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -171,9 +281,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on flat stone paving: firm taps with a faint gritty scuff, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80060",
+          "models": [
+            "moss"
+          ],
+          "seed": 80060,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on flat stone paving, a person walking in hard-soled boots, each one apart with a pause: a crisp firm heel tap and a short gritty scuff of the sole. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80070",
+          "models": [
+            "moss"
+          ],
+          "seed": 80070,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls on a concrete pavement, each one apart with a pause: a sharp slapping impact of a boot sole with a light scrape of grit. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80080",
+          "models": [
+            "moss"
+          ],
+          "seed": 80080,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a solid floor of fitted stone blocks, each one apart with a pause: a dense hard knock of a boot heel with a small dry click of sand under the sole. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/stone": {
       "kind": "impact",
@@ -203,6 +346,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on flat stone paving, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80250",
+          "models": [
+            "moss"
+          ],
+          "seed": 80250,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto stone paving, a hard slapping double impact of both boot soles and a gritty scuff. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80260",
+          "models": [
+            "moss"
+          ],
+          "seed": 80260,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings on a concrete floor with a second of silence between them: a heavy sharp smack with a short crunch of grit under the heels. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -299,9 +464,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on a hollow wooden plank floor: knocking wooden steps with a faint creak, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80120",
+          "models": [
+            "moss"
+          ],
+          "seed": 80120,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a wooden plank floor raised on beams, a person walking in boots, each one apart with a pause: a hollow knocking thump of the boards with a faint creak. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80130",
+          "models": [
+            "moss"
+          ],
+          "seed": 80130,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls across a deck of thick wooden planks, each one apart with a pause: a loud hollow knock of the boot heel and a quick rattle of a loose board. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80140",
+          "models": [
+            "moss"
+          ],
+          "seed": 80140,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on rough timber floorboards, each one apart with a pause: a dull woody thud with a small squeak as the board flexes. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/wood": {
       "kind": "impact",
@@ -331,6 +529,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on a hollow wooden plank floor, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80290",
+          "models": [
+            "moss"
+          ],
+          "seed": 80290,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto a wooden plank floor, a loud hollow boom of the boards and a rattle of planks settling. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80300",
+          "models": [
+            "moss"
+          ],
+          "seed": 80300,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings on a timber deck with a second of silence between them: a heavy woody thump and a short creak. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -363,9 +583,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on a metal plate floor: ringing clanky metallic steps, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80150",
+          "models": [
+            "moss"
+          ],
+          "seed": 80150,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a steel floor plate, a person walking in boots, each one apart with a pause: a hard clank with a short hollow metallic ring that dies quickly. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80160",
+          "models": [
+            "moss"
+          ],
+          "seed": 80160,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls on a metal deck, each one apart with a pause: a loud ringing clang of thick sheet steel under a boot heel. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80170",
+          "models": [
+            "moss"
+          ],
+          "seed": 80170,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a ridged steel floor over a hollow space, each one apart with a pause: a dull boomy metallic thud with a gritty scrape of the sole. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/metal": {
       "kind": "impact",
@@ -395,6 +648,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on a metal plate floor, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80310",
+          "models": [
+            "moss"
+          ],
+          "seed": 80310,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto a steel floor, a loud clanging thud with a short metallic rattle. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80320",
+          "models": [
+            "moss"
+          ],
+          "seed": 80320,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings on a metal deck plate with a second of silence between them: a heavy hollow bang of sheet steel under both boots. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -427,9 +702,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on a floor of dry straw and reeds: crackly rustling steps, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80180",
+          "models": [
+            "moss"
+          ],
+          "seed": 80180,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a floor of woven straw mats laid over sticks, a person walking in boots, each one apart with a pause: a crackly dry rustle and a soft give of bundled reeds. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80190",
+          "models": [
+            "moss"
+          ],
+          "seed": 80190,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running footfalls on a floor of dry reeds and branches, each one apart with a pause: a sharp crunching crackle of straw and a springy snap of twigs. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80200",
+          "models": [
+            "moss"
+          ],
+          "seed": 80200,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps on a raised floor of lashed poles under dry grass thatch, each one apart with a pause: a muffled hollow thump under a papery rustle. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/thatch": {
       "kind": "impact",
@@ -459,6 +767,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on a floor of dry straw and reeds, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80330",
+          "models": [
+            "moss"
+          ],
+          "seed": 80330,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump onto a floor of straw thatch over poles, a crunching crackle of dry reeds and a springy thump. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80340",
+          "models": [
+            "moss"
+          ],
+          "seed": 80340,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate hard landings on a raised reed floor with a second of silence between them: a heavy rustling crunch and a creak of lashed poles. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -491,9 +821,42 @@
           "takes_moss-pt": 2,
           "seconds": 8,
           "text": "Slow footsteps of a person in soft leather boots walking on ankle-deep shallow water: splashy sloshing steps, well spaced single steps. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80090",
+          "models": [
+            "moss"
+          ],
+          "seed": 80090,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps in ankle-deep water, a person wading slowly in boots, each one apart with a pause: a foot plunging in with a hollow splash and a short slosh as it lifts out. No waves, no stream. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80100",
+          "models": [
+            "moss"
+          ],
+          "seed": 80100,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single running steps through shallow water, each one apart with a pause: a sharp slapping splash with spray thrown up and droplets falling. No waves, no stream. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80110",
+          "models": [
+            "moss"
+          ],
+          "seed": 80110,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Eight single footsteps in shin-deep water, each one apart with a pause: a heavy watery plunge and a gurgling drag as the leg pushes through. No waves, no stream. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
-      "keep": 10
+      "keep": 6
     },
     "land/water": {
       "kind": "impact",
@@ -523,6 +886,28 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "A person jumps and lands heavily on ankle-deep shallow water, four separate landings with long pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80270",
+          "models": [
+            "moss"
+          ],
+          "seed": 80270,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings with a second of silence between them: a person drops from a jump into ankle-deep water, a big flat splash with spray and water sloshing back. No waves. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80280",
+          "models": [
+            "moss"
+          ],
+          "seed": 80280,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Five separate landings feet first into shallow water, with a second of silence between them: a heavy slapping plunge and droplets pattering down. No waves. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -619,6 +1004,39 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Five separate hits: a heavy blow lands on a side of meat: wet meaty smacks, with pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80350",
+          "models": [
+            "moss"
+          ],
+          "seed": 80350,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate blows with a second of silence between them: a heavy wooden club strikes a thick side of raw meat, a deep wet slapping thud. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80360",
+          "models": [
+            "moss"
+          ],
+          "seed": 80360,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate cuts with a second of silence between them: a steel blade chops hard into a hanging side of meat, a sharp wet thwack with a short meaty squelch. Close-miked, dry, no music, no voices, no reverb tail."
+        },
+        {
+          "id": "w8-80370",
+          "models": [
+            "moss"
+          ],
+          "seed": 80370,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate hits with a second of silence between them: a sharp spear point punches into a thick slab of wet meat, a fast tight wet thump with a fleshy smack. Close-miked, dry, no music, no voices, no reverb tail."
         }
       ],
       "keep": 6
@@ -715,6 +1133,51 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Five separate hits: an axe chops into a tree trunk: solid woody thunks with chips, with pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80380",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80380,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate chops with a second of silence between them: a stone hatchet chops down into a thick tree trunk, a solid woody thunk with a crack of bark and chips falling. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a hatchet chops down into a thick tree trunk, a solid woody thunk with a crack of bark, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80400",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80400,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate blows with a second of silence between them: a heavy club swings down onto a wall of wooden planks, a hollow booming knock with a rattle of boards. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy club swings down onto a wooden plank wall, a hollow booming knock with a rattle of boards, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80420",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80420,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate strikes with a second of silence between them: a steel axe bites into a dry log, a bright hard chock with a short splintering crunch. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a steel axe bites down into a dry log, a bright hard chock with a splintering crunch, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -747,6 +1210,51 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Five separate hits: a pickaxe strikes a rock: sharp stony clacks with grit, with pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80440",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80440,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate strikes with a second of silence between them: a pickaxe swings down onto a boulder, a sharp hard clack with a gritty crunch and chips of stone scattering. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a pickaxe swings down onto a boulder, a sharp hard clack with a gritty crunch of chips, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80460",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80460,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate blows with a second of silence between them: a heavy hammer slams down onto a stone wall, a dense heavy knock with crumbling grit. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy hammer slams down onto a stone wall, a dense heavy knock with crumbling grit, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80480",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80480,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate strikes with a second of silence between them: a metal pick strikes hard granite, a bright ringing chink with a crack of breaking rock. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a metal pick swings down onto hard granite, a bright chink with a crack of breaking rock, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6
@@ -779,6 +1287,51 @@
           "takes_moss-pt": 1,
           "seconds": 8,
           "text": "Five separate hits: a hammer strikes a steel plate: bright clanging metal hits, with pauses in between. Close-miked, dry, no music, no voices, quiet background."
+        },
+        {
+          "id": "w8-80500",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80500,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate blows with a second of silence between them: a steel hammer swings down onto a thick metal plate, a hard bright clang with a short ring. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a steel hammer swings down onto a thick metal plate, a hard bright clang with a short ring, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80520",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80520,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate blows with a second of silence between them: a heavy club slams into a sheet metal wall, a deep hollow bang with a wobbling rattle. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a heavy club slams into a sheet metal wall, a deep hollow bang with a wobbling rattle, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 2,
+          "takes_stable-pt": 12
+        },
+        {
+          "id": "w8-80540",
+          "models": [
+            "moss",
+            "stable"
+          ],
+          "seed": 80540,
+          "takes": 4,
+          "takes_moss-pt": 4,
+          "seconds": 9,
+          "text": "Six separate strikes with a second of silence between them: a blade hits a steel post, a sharp metallic clink and a short ringing scrape. Close-miked, dry, no music, no voices, no reverb tail.",
+          "text_stable": "TrackType: SFX, a blade swings into a steel post, a sharp metallic clink and a short ringing scrape, close-miked, dry, no music, no voices, no reverb tail",
+          "seconds_stable": 1,
+          "takes_stable-pt": 12
         }
       ],
       "keep": 6

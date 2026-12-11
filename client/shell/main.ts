@@ -31,6 +31,8 @@ import { bindInput } from "./input.ts";
 import { connect } from "./socket.ts";
 import { VoiceIo } from "../voice/voice.ts";
 import { SoundIo } from "../sound/sound.ts";
+import type { MusicTrack } from "../core/sound/music.ts";
+import type { RadioData } from "../core/sound/radio.ts";
 import { WorkerDecoder } from "../sound/decoder.ts";
 import { UiView } from "./ui.ts";
 import { probeProgress } from "../core/diagnostics.ts";
@@ -299,8 +301,6 @@ async function boot(): Promise<void> {
   // Prints on garments are fetched and decoded by the page.
   app.printHost = printHost();
   if (sound && typeof Worker !== "undefined") app.soundDecoder = new WorkerDecoder();
-  // The music the build lists; without it the game has no music and plays on.
-  if (sound) void fetch("assets/music/music.json").then((r) => (r.ok ? r.json() : null)).then((m) => (app.musicTracks = m?.tracks ?? null)).catch(() => {});
   const voice = new VoiceIo(socketAddress(location, "voice"), sound ? () => sound.shared() : null);
   app.voice = voice;
   for (const gesture of ["pointerdown", "pointerup", "keydown"]) addEventListener(gesture, () => (voice.unlock(), sound?.unlock()));
@@ -375,6 +375,12 @@ async function boot(): Promise<void> {
     void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
     app.askLate();
     void fetchSounds(fetch, manifest).then((why) => why && app.ui.console.print(`no sounds: ${why}`));
+    // The music and the radio the build lists; without them the game has no music or radio and plays on.
+    if (sound) {
+      const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));
+      void Promise.all([json("assets/radio/stations.json"), json("assets/radio/songs/songs.json")]).then((got) => app.radioArrived(got[0] as RadioData | null, (got[1] as { tracks?: { id: string; seconds: number }[] } | null)?.tracks ?? []));
+    }
     // A soul ball's show: until it lands a throw is the hands alone.
     void import("../core/soul-late.ts").catch(() => {});
     // Feet that stay planted as a body turns: until they land a body turns as one piece.

@@ -1,0 +1,46 @@
+{
+  "track": "drive",
+  "layer": "calm",
+  "candidate": 3,
+  "model": "Stable Audio 3 medium",
+  "repo": "stabilityai/stable-audio-3-medium",
+  "revision": "d4d3579395a8ac0df4ab13b5b1d7138ce7290f81",
+  "code": {
+    "repo": "github.com/Stability-AI/stable-audio-3",
+    "commit": "790793b89ddceea612be9ce42ff6830d18f6fa57"
+  },
+  "licence": {
+    "name": "Stability AI Community License",
+    "terms": "free under US$1M annual revenue, commercial users register with Stability AI; outputs are ours; not for training other foundation models"
+  },
+  "prompt": "TrackType: Music, VocalType: Instrumental, Genre: Synthwave, Genre: Orchestral, Genre: Cinematic. For a survival game, driving fast at night down palm-lined streets, the main theme made into a night drive, pulsing synth arpeggios and a steady drum machine, the theme on a bright synth lead, cruising. 124 BPM, E minor.",
+  "negative_prompt": "fade out, ending, silence, gaps, dropouts, lo-fi, vocals with lyrics, singing words",
+  "seconds": 120,
+  "bpm": 124,
+  "key": "E minor",
+  "seed": 76003,
+  "steps": 8,
+  "cfg": 1.0,
+  "init_from": "drive/guide.wav",
+  "init_noise_level": 0.8,
+  "rate": 44100,
+  "channels": 2,
+  "seconds_to_make": 3.8,
+  "gpu_peak_gb": 5.52,
+  "torch": "2.7.1+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "c88cf91f0264f2dc36386a0a3d2e97a5532f619b22c5e6bddfc15d3cb78bceca",
+  "chosen": "calm@3.wav",
+  "measures": {
+    "loudness_db": -16.2,
+    "dropouts": 0.017,
+    "stray_db": 1.31,
+    "clipped": 0,
+    "brightness": 0.061,
+    "motif": 0.8753,
+    "real": 0.14,
+    "score": 6.959
+  },
+  "stored_as": "Opus 96 kb/s stereo (ffmpeg libopus); the master is made again from this recipe"
+}

@@ -1,0 +1,32 @@
+{
+  "sounds": {
+    "release": {
+      "range": 25, "level": -22, "vary": 0.8,
+      "takes": [
+        {"file": "takes/release/stable-pt-83700-00239.wav", "from": "stable", "start": 0.05, "end": 0.24},
+        {"file": "takes/release/stable-pt-83703-00299.wav", "from": "stable", "start": 0.05, "end": 0.34},
+        {"file": "takes/release/stable-pt-83704-00409.wav", "from": "stable", "start": 0.05, "end": 0.245},
+        {"file": "takes/release/stable-pt-83711-00239.wav", "from": "stable", "start": 0.05, "end": 0.455},
+        {"file": "takes/release/stable-pt-83706-00239.wav", "from": "stable", "start": 0.05, "end": 0.415}
+      ]
+    },
+    "draw": {
+      "range": 15, "level": -26, "vary": 0.8,
+      "takes": [
+        {"file": "takes/draw/moss-pt-83760-05925.wav", "from": "moss", "start": 0.05, "end": 1.51},
+        {"file": "takes/draw/moss-pt-83762-00095.wav", "from": "moss", "start": 0.05, "end": 0.693},
+        {"file": "takes/draw/moss-pt-83761-00000.wav", "from": "moss", "start": 0.0, "end": 0.565},
+        {"file": "takes/draw/moss-pt-83743-06165.wav", "from": "moss", "start": 0.05, "end": 0.988}
+      ]
+    },
+    "reload": {
+      "range": 12, "level": -28, "vary": 0.8,
+      "takes": [
+        {"file": "takes/reload/moss-pt-83802-07320.wav", "from": "moss", "start": 0.05, "end": 0.45},
+        {"file": "takes/reload/moss-pt-83782-06590.wav", "from": "moss", "start": 0.05, "end": 0.335},
+        {"file": "takes/reload/moss-pt-83781-03000.wav", "from": "moss", "start": 0.05, "end": 0.485},
+        {"file": "takes/reload/moss-pt-83783-07490.wav", "from": "moss", "start": 0.05, "end": 0.915}
+      ]
+    }
+  }
+}

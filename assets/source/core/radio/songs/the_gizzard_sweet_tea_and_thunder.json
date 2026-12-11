@@ -1,0 +1,40 @@
+{
+  "track": "the_gizzard_sweet_tea_and_thunder",
+  "layer": "song",
+  "candidate": 5,
+  "model": "ACE-Step 1.5 acestep-v15-turbo with acestep-5Hz-lm-0.6B",
+  "repos": {
+    "ACE-Step/Ace-Step1.5": "19671f406d603126926c1b7e2adc169acbcade22",
+    "ACE-Step/acestep-5Hz-lm-0.6B": "148d8ea0225bdab342ee1ae3a354275ccd60ca80"
+  },
+  "code": {
+    "repo": "github.com/ace-step/ACE-Step-1.5",
+    "commit": "ca1e85fe9430179831e6bc6be790c332190a3866"
+  },
+  "licence": {
+    "name": "MIT",
+    "terms": "code and weights under MIT; the model card says its output may be used commercially"
+  },
+  "task": "text2music",
+  "prompt": "country, warm, storytelling, country pop, bright acoustic guitar, banjo accents, punchy drums, female vocal with an Australian accent, sunny and catchy. A sunny country pop song about thunder on a clear Sunday that turns out to be footsteps.",
+  "lyrics": "[verse]\nSunday on the porch with a glass of sweet tea\nClouds rolling over and the wind in the trees\nThunder in the distance but the sky's still blue\nBoom, boom, boom, and it's coming through\n\n[chorus]\nSweet tea and thunder\nShaking the porch and the floor\nSweet tea and thunder\nThat ain't the weather no more\nBoom, boom, boom\n\n[verse]\nThe ice in my glass is doing a little dance\nThe dog's under the table, he's not taking a chance\nA head as long as a pickup leans over the fence\nEats all of Mama's roses and leaves without a cent\n\n[chorus]\nSweet tea and thunder\nShaking the porch and the floor\nSweet tea and thunder\nThat ain't the weather no more\nBoom, boom, boom",
+  "seconds": 105,
+  "bpm": 100,
+  "key": "D major",
+  "seed": 79005,
+  "settings": {
+    "strength": 0.7,
+    "noise": 1.0,
+    "steps": 8,
+    "think": true
+  },
+  "init_from": null,
+  "seconds_to_make": 16.4,
+  "gpu_peak_gb": 6.64,
+  "torch": "2.10.0+cu128",
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "date": "2026-12-09",
+  "sha256": "fa7b3b809f6e644cc7980f7ba0e20d48193e5faebd53bac6eb5078b9eef5bb43",
+  "chosen": "song@5",
+  "stored_as": "Opus 64 kb/s stereo (ffmpeg libopus): atrim=0:103.500,loudnorm=I=-18:TP=-2:LRA=11,lowpass=f=16000,afade=t=in:d=0.03,afade=t=out:st=102.000:d=1.500; the master is made again from this recipe"
+}
