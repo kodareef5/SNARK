@@ -1,6 +1,10 @@
 // Each survivor's points, as ArkShop keeps them: paid for time played by permission group, spent, traded, banked, and on a
 // server that says so taken in part by a death. The numbers live in the shop's store; a world holds those of the survivors
 // in it and reads them again when another map has written.
+//
+// Time pays on the world's clock, everyone at once. A round comes every ShopRewardMinutes. A survivor's first round checks
+// it in, and each round after that it is logged in for pays it its groups' amount: so the first payment comes within two
+// rounds of joining, and a round is one look over the sessions and one write.
 
 import { TICK_RATE } from "../../shared/coords.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
@@ -12,10 +16,12 @@ import type { EntityRecord, Records } from "../records.ts";
 import type { Rules } from "../settings/rules.ts";
 import { idText } from "../survivor-ids.ts";
 import type { ServerWorld } from "../world.ts";
-import type { Account, ShopStore } from "./store.ts";
+import type { Account, Played, ShopStore } from "./store.ts";
 
 const POINTS_CHANGED = event("points.changed");
 const MINUTE = 60 * TICK_RATE;
+/** Minutes between rounds where time pays nothing, so that time played is still counted for ranks. */
+const QUIET_ROUND = 5;
 
 export interface PointsContext {
   readonly store: ShopStore;
@@ -44,8 +50,11 @@ export class Points {
   private readonly ctx: PointsContext;
   /** Balances of survivors in this world, by ID. */
   private readonly held = new Map<string, Account>();
-  /** Seconds played, not idle, since a session's last whole minute was counted, by pid. */
-  private readonly seconds = new Map<number, number>();
+  /** The survivors who were logged in at the last round, by pid: the next round pays them. */
+  private checked = new Set<number>();
+  /** What the last round pays, where the file could not be written yet. */
+  private owed: Played[] | null = null;
+  private failing = false;
   private commitsSeen = -1;
   private readonly rng: Rng;
   /** Rises whenever a balance held here changes, for what a client is sent. */
@@ -85,12 +94,13 @@ export class Points {
     return rewardFor(this.ctx.groupsOf(c), amounts, this.ctx.rules.on("ShopRewardStack"));
   }
 
-  /** Minutes of play until a session's survivor is next paid for time, or -1 where time pays nothing. */
-  nextIn(c: Client, id: string): number {
+  /** Minutes until a session's survivor is next paid, or -1 where time pays nothing. One not checked in yet waits a round more. */
+  nextIn(c: Client): number {
     const interval = this.interval();
     if (interval <= 0 || this.rewardOf(c) <= 0) return -1;
-    const toward = this.account(id).toward + (this.seconds.get(c.pid) ?? 0) / 60;
-    return Math.max(0, interval - toward);
+    const round = interval * MINUTE;
+    const left = (round - (this.ctx.world.tick % round)) / MINUTE;
+    return this.checked.has(c.pid) ? left : left + interval;
   }
 
   /** Adds `n` (or takes it, where negative) to a wallet. Null where it would go below nothing. */
@@ -184,53 +194,53 @@ export class Points {
 
   step(tick: number): void {
     if (!this.enabled()) {
-      if (this.seconds.size > 0) this.seconds.clear();
+      if (this.checked.size > 0) this.checked.clear();
+      this.owed = null;
       return;
     }
     if (tick % TICK_RATE !== 0) return;
-    this.count(tick);
     this.reread(false);
-    if (tick % MINUTE === 0) this.pay();
+    const interval = this.interval();
+    if (tick % ((interval > 0 ? interval : QUIET_ROUND) * MINUTE) === 0) this.round(tick, interval);
+    else if (this.owed) this.settle();
   }
 
-  /** A second of play for each session in the world that is not idle. */
-  private count(tick: number): void {
-    const idle = Math.max(1, Math.round(this.ctx.rules.num("ShopIdleMinutes") * MINUTE));
-    const live = new Set<number>();
+  /** A round of the clock: whoever was here at the last round is paid, and whoever is here now is checked in for the next. */
+  private round(tick: number, interval: number): void {
+    const idle = Math.round(this.ctx.rules.num("ShopIdleMinutes") * MINUTE);
+    const here = new Set<number>();
+    const rows: Played[] = [];
     for (const c of this.ctx.game.clients) {
-      if (!c?.active || c.closed || c.pid === 0 || !this.ctx.records.byPid.has(c.pid)) continue;
-      live.add(c.pid);
-      if (tick - c.activeAt <= idle) this.seconds.set(c.pid, (this.seconds.get(c.pid) ?? 0) + 1);
-    }
-    for (const pid of this.seconds.keys()) if (!live.has(pid)) this.seconds.delete(pid);
-  }
-
-  /** Whole minutes counted to the store, and what time paid told, in one write. */
-  private pay(): void {
-    const rows = [];
-    const counted: [number, number][] = [];
-    for (const c of this.ctx.game.clients) {
-      if (!c?.active || c.closed) continue;
-      const s = this.seconds.get(c.pid) ?? 0;
+      if (!c?.active || c.closed || c.pid === 0) continue;
       const rec = this.ctx.records.byPid.get(c.pid);
       const id = rec ? idText(rec) : "";
-      if (s < 60 || !rec || id === "") continue;
-      const minutes = Math.floor(s / 60);
-      counted.push([c.pid, s - minutes * 60]);
-      rows.push({ id, name: rec.name, minutes, pays: this.rewardOf(c) });
+      if (!rec || id === "") continue;
+      here.add(c.pid);
+      // One who has pressed nothing for ShopIdleMinutes keeps its place and is not paid.
+      if (!this.checked.has(c.pid) || (idle > 0 && tick - c.activeAt > idle)) continue;
+      rows.push({ id, name: rec.name, minutes: interval > 0 ? interval : QUIET_ROUND, pays: interval > 0 ? this.rewardOf(c) : 0 });
     }
-    if (rows.length === 0) return;
+    this.checked = here;
+    this.owed = rows.length > 0 ? rows : null;
+    this.settle();
+  }
+
+  /** Writes what the last round owes, in one write. A file another map holds locked is tried again each second until the next round. */
+  private settle(): void {
+    if (!this.owed) return;
     try {
-      const paid = this.ctx.store.play(rows, this.interval());
-      // Only now: a file another map holds locked leaves the minutes to be counted next time.
-      for (const [pid, left] of counted) this.seconds.set(pid, left);
+      const paid = this.ctx.store.play(this.owed);
+      this.owed = null;
+      this.failing = false;
       for (const p of paid) {
         this.after(p.id, p.account, "time played", p.paid);
         this.tell(p.id, `+${this.amount(p.paid)} for time played. ${this.words(p.account)}`);
       }
       this.reread(true);
     } catch (err) {
-      this.ctx.say(`the shop could not count time played: ${err instanceof Error ? err.message : String(err)}`);
+      // Said once, not each second, until it writes again.
+      if (!this.failing) this.ctx.say(`the shop could not pay a round of time played: ${err instanceof Error ? err.message : String(err)}`);
+      this.failing = true;
     }
   }
 
@@ -258,7 +268,7 @@ export class Points {
     for (const id of this.held.keys()) if (!now.has(id)) this.held.delete(id);
     for (const a of this.ctx.store.accounts(ids)) {
       const was = this.held.get(a.id);
-      if (was && was.wallet === a.wallet && was.bank === a.bank && was.toward === a.toward) continue;
+      if (was && was.wallet === a.wallet && was.bank === a.bank && was.played === a.played) continue;
       this.held.set(a.id, a);
       this.version++;
     }

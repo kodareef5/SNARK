@@ -69,7 +69,11 @@ export function fee(n: number, share: number): number {
 
 /** A whole number of points as written: 1,250. */
 export function pointsText(n: number): string {
-  return Math.trunc(n).toLocaleString("en-US");
+  // By hand: the shop's screen writes hundreds of prices a frame, and toLocaleString makes a formatter at each call.
+  const whole = Math.trunc(n), digits = String(Math.abs(whole));
+  let out = "";
+  for (let end = digits.length; end > 0; end -= 3) out = digits.slice(Math.max(0, end - 3), end) + (out ? `,${out}` : "");
+  return whole < 0 ? `-${out}` : out;
 }
 
 function clamp01(x: number): number {
