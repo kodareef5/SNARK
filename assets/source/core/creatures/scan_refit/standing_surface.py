@@ -35,7 +35,7 @@ def standing_frame(plan, rig, bind, low, reference):
     primary = low['joints'][np.arange(len(low['points'])), low['weights'].argmax(1)]
     surface = low['points'], low['joints'], low['weights'], primary
     footfalls = json.loads((donor/'clips.json').read_text())['footfalls']
-    legs = LegSolver(names, parent, native, own, donor_surface(donor), surface, footfalls)
+    legs = LegSolver(names, parent, native, own, donor_surface(donor), surface, footfalls, plan.get('legs'))
     lift = plan['posture']['rootLift']
     native_pose = forward(local, root, native, parent)
     scale, offset = placement(plan, rig)

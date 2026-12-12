@@ -120,10 +120,14 @@ def close_concave_ends(points, triangles, exterior, groups):
             points[center] += direction * max(depth, thickness * .65)
 
 
-def cast(low, plan):
+def cast(low, plan, painted=None):
     tri, xyz = low['tri'], low['points']
-    uv = atlas(xyz.astype('f8'), tri, *plan['castings']['charts'], detail=plan['castings'].get('detail'))
-    swatch_uv, radius = swatch(uv)
+    if painted is None:
+        uv = atlas(xyz.astype('f8'), tri, *plan['castings']['charts'], detail=plan['castings'].get('detail'))
+        swatch_uv, radius = swatch(uv)
+    else:
+        uv = low['uv']
+        swatch_uv, radius = painted
     labels, carrier = sections(low, plan)
     points, normals, joints = [], [], []
     outside = np.empty_like(tri)
