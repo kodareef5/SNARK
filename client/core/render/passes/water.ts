@@ -172,6 +172,7 @@ export class Water implements Pass {
     p.drawLod[d] = 0;
     p.drawSlot[d] = slot;
     p.drawBuffer[d] = LAKE_BUFFER;
+    p.drawIndexCount[d] = triangles * 3;
     p.drawFirst[d] = 0;
     p.drawInstances[d] = 1;
     p.drawFlags[d] = this.lakesLit ? DRAW_BLEND | DRAW_WATER : DRAW_BLEND;

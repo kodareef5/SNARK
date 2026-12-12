@@ -5,6 +5,7 @@
 import type { FramePacket } from "../render/packet.ts";
 import { BEND_BUFFERS, DRAW_BLEND, DRAW_DETAILS, DRAW_NEAR, DRAW_PULLED, DRAW_RANGED, DRAW_SCREENS, DRAW_TEXTURED, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER } from "../render/packet.ts";
 import { FAR_BUFFER } from "../render/far.ts";
+import { LAKE_BUFFER } from "../render/lakes.ts";
 import { FAR_NODE_BUFFERS } from "../render/farnodes.ts";
 import { NODE_BUFFERS } from "../render/scene.ts";
 
@@ -46,6 +47,7 @@ function stepOf(p: FramePacket, d: number): number {
  */
 export function trianglesOf(p: FramePacket, d: number, tris: readonly (readonly number[])[]): number {
   if ((p.drawFlags[d]! & (DRAW_DETAILS | DRAW_SCREENS)) !== 0) return 2;
+  if (p.drawBuffer[d] === FAR_BUFFER || p.drawBuffer[d] === LAKE_BUFFER) return p.drawIndexCount[d]! / 3;
   const level = (p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED | DRAW_PULLED)) === 0 ? tris[p.drawMesh[d]!]?.[p.drawLod[d]!] : undefined;
   return level ?? p.drawIndexCount[d]! / 3;
 }

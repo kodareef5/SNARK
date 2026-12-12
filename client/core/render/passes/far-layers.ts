@@ -263,6 +263,7 @@ export class FarLayers {
     p.drawLod[d] = 0;
     p.drawSlot[d] = slot;
     p.drawBuffer[d] = FAR_BUFFER;
+    p.drawIndexCount[d] = triangles * 3;
     p.drawFirst[d] = 0;
     p.drawInstances[d] = 1;
     p.drawFlags[d] = 0;
