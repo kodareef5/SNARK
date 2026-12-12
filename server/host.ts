@@ -2149,7 +2149,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     retime(true);
     // These resume once every body is back and its limits are known.
     for (const rec of records.byPid.values()) progression.resume(rec);
-    stations.resume();
     taming.resume();
     breeding.resume();
     rescue.resume();
@@ -3446,6 +3445,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   fieldEngine.load(persistence && !loaded!.fresh ? (persistence.store.meta("fields") as string | null) : null, (id) => devices.byId.has(id));
   persistence?.sidecar("fields", fieldEngine.saved, FIELD_SAVE_EVERY);
   fieldEngine.layOrbs();
+  // A save can catch a Vacuum shield between switching off and the water returning.
+  if (persistence && !loaded!.fresh) {
+    world.hf.dryTick = world.tick;
+    stations.resume();
+  }
   // The event book is a file beside the save, as the drop book is, checked against the kinds the modules defined. The
   // events that are live are the save's, written in the commit that writes their crates.
   const eventBook = new Store<EventBook>(mapEvents.bookKind(), opts.dbPath ? `${opts.dbPath}.events.json` : null, world.mapId, () => mapEvents.starterBook(), say);

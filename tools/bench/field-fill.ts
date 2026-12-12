@@ -75,7 +75,7 @@ export async function fieldFill(): Promise<FieldFill> {
   const matrix = [...look(0, 0.1, 1)];
   const shell = (name: string, tier: Tier, light: boolean, flags: number, strikes: number, phase = 0): Record<string, unknown> => {
     const text = PROGRAMS.field!(tier, "rgba", false, light);
-    return { name, vertex: FACE, fragment: withDefines(text.fragment, text.defines), samplers: {}, frame: frame(true), matrix, uniforms: { uShell: [flags, (flags & SHELL_INSIDE) !== 0 ? 1 : 0, strikes, 0], uLook: [1, phase, 0, 0], uGlow: [0.4, 0.5, 0.6, 0], uFrom: [0] } };
+    return { name, vertex: FACE, fragment: withDefines(text.fragment, text.defines), samplers: {}, frame: frame(true), matrix, uniforms: { uShell: [flags, (flags & SHELL_INSIDE) !== 0 ? 1 : 0, strikes, 0], uLook: [1, phase, 0, 0], uGlow: [0.4, 0.5, 0.6, flags & SHELL_DRY ? 8 : 0], uFrom: [0] } };
   };
   // A wall full screen 5 m ahead for LIT, as the sky's timing page has it, on high, which draws the line on what stands:
   // every other thing the fragment text reads from its vertex text is nothing.

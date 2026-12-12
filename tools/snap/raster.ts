@@ -1688,7 +1688,7 @@ export class Rasterizer {
   private field(p: FramePacket, d: number): void {
     const lod = this.decode(p.drawMesh[d]!, p.drawLod[d]!, p.drawSlot[d]!);
     const target: FireTarget = { width: this.width, height: this.height, color: this.color, depth: this.depth, matrix: this.matrix, near: this.nearClip, far: this.farClip, from: this.from, stored: (z) => this.stored(z) };
-    const tint = p.drawGlow.subarray(d * 4, d * 4 + 3);
+    const tint = p.drawGlow.subarray(d * 4, d * 4 + 4);
     for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawField(target, lod.positions, lod.indices, p.transient, p.drawFirst[d]! + k, p.frame, tint, !p.lit, false, p.fogStart, p.fogEnd);
   }
 

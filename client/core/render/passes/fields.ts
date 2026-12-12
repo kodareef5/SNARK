@@ -2,7 +2,7 @@
 // shell (../field-shell.ts), the nearest whole as the tier says and the rest as a rim, MOST_DRAWN at the most, listed
 // far to near so each veils what is behind it. A shell rises and falls by the Tek phase wall's dissolve about the tick
 // its change takes effect, and blinks while its pool is nearly spent. The two nearest are written into the frame block
-// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple. The dry
+// (fFields) where they meet the ground (../field-line.ts). Two struck shells in view can ripple. The visible dry
 // shells nearest the eye, as many as the tier fogs by, the water's level and its colour are written into fDry
 // (../dry-path.ts), whether their shells are drawn or not.
 
@@ -36,6 +36,7 @@ interface DryShell {
   z: number;
   r: number;
   gap: number;
+  visible: boolean;
   centre: number;
   level: number;
 }
@@ -88,16 +89,17 @@ export class FieldShells implements FieldPass {
   draws = 0;
   /** The mesh, or -1 while the pack has none. */
   private readonly mesh: number;
-  /** The frame's shells, nearest the eye's shell first: row, metres from the shell, dissolve. */
+  /** Visible rows by distance to the surface. Each row keeps its signed distance, radius and dissolve. */
   private n = 0;
-  private readonly rows = new Int32Array(FIELD_MOST);
+  private readonly rows = new Int32Array(MOST_DRAWN);
+  private readonly radius = new Float64Array(FIELD_MOST);
   private readonly gap = new Float64Array(FIELD_MOST);
   private readonly phase = new Float64Array(FIELD_MOST);
-  /** Of those, the places of the ones drawn, nearest first. */
-  private readonly chosen = new Int32Array(MOST_DRAWN);
+  private readonly strikeSets = new Uint8Array(MOST_DRAWN);
   private readonly tint = new Float64Array(3);
   /** Active dry shells in table order, and the nearest by signed distance. */
   private readonly drySources: DryShell[] = [];
+  private readonly waterline = new Float64Array(FIELD_MOST);
   private readonly dryRows: DryShell[] = [];
   private dryCount = 0;
   private shoreMap: MapWater | null = null;
@@ -137,43 +139,47 @@ export class FieldShells implements FieldPass {
       if (!dry && amount < 0) continue;
       const r = t.radiusAt(i, tick), x = t.x[i]!, y = t.y[i]!, z = t.z[i]!;
       if (!(r > 0)) continue;
-      const distance = Math.hypot(x - cam.x, y - cam.y, z - cam.z) - r;
+      const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+      const distance = Math.hypot(dx, dy, dz) - r, near = distance <= FIELD_REACH;
+      const visible = near && (distance <= 0 || cam.boxVisible(dx - r, dy - r, dz - r, dx + r, dy + r, dz + r));
       // A scheduled change can take effect between frames without a new field message.
+      this.waterline[i] = -Infinity;
       if (dry) {
         let s = this.drySources[count];
         if (!s || s.x !== x || s.y !== y || s.z !== z) {
-          s = this.drySources[count] = { x, y, z, r: 0, gap: Infinity, centre: hf.waterAt(x, z), level: -Infinity };
+          s = this.drySources[count] = { x, y, z, r: 0, gap: Infinity, visible: false, centre: hf.waterAt(x, z), level: -Infinity };
         }
-        const near = distance <= FIELD_REACH;
         if (s.r !== r || near !== (s.gap <= FIELD_REACH)) {
           s.level = s.centre;
           if (y - r >= s.level) s.level = hf.water && near ? shoreLevel(hf.water, x, y, z, r) : -Infinity;
           s.r = r;
           resort = true;
         }
-        if (s.gap !== distance) resort = true;
+        // A turn can reveal a lake behind the nearest shells without changing their distances.
+        if (s.gap !== distance || s.visible !== visible) resort = true;
+        s.visible = visible;
         s.gap = distance;
+        this.waterline[i] = s.level;
         count++;
       }
-      if (amount < 0 || distance > FIELD_REACH) continue;
-      // Kept in order by how far the eye is from the shell, by hand: few are near.
+      if (amount < 0 || !visible) continue;
       const gap = Math.abs(distance);
-      let k = this.n++;
-      for (; k > 0 && this.gap[k - 1]! > gap; k--) {
-        this.rows[k] = this.rows[k - 1]!;
-        this.gap[k] = this.gap[k - 1]!;
-        this.phase[k] = this.phase[k - 1]!;
-      }
+      let k = this.n;
+      while (k > 0 && Math.abs(this.gap[this.rows[k - 1]!]!) > gap) k--;
+      if (k === MOST_DRAWN) continue;
+      if (this.n < MOST_DRAWN) this.n++;
+      for (let j = this.n - 1; j > k; j--) this.rows[j] = this.rows[j - 1]!;
       this.rows[k] = i;
-      this.gap[k] = gap;
-      this.phase[k] = amount;
+      this.gap[i] = distance;
+      this.radius[i] = r;
+      this.phase[i] = amount;
     }
     if (count > 0) this.dry(f, count, resort || count !== this.dryCount);
     this.dryCount = count;
     frame[FIELDS_AT + 10] = (f.now / 1000) % CLOCK_TURN;
     for (let k = 0; k < 2 && k < this.n; k++) this.lanes(frame, t, seen, k, tick, f.now, cam.x, cam.y, cam.z);
     // A full frame keeps room for the shells, each of which may be drawn near and far: a dome left out lets a raider walk into it unseen.
-    this.held = 2 * Math.min(MOST_DRAWN, this.n);
+    this.held = 2 * this.n;
     f.put.hold(this.held);
   }
 
@@ -188,30 +194,31 @@ export class FieldShells implements FieldPass {
     this.tints();
     put.effect.fill(0);
     // The nearest in view, then drawn far to near.
-    let chosen = 0;
-    for (let k = 0; k < this.n && chosen < MOST_DRAWN; k++) {
-      const i = this.rows[k]!, r = t.radiusAt(i, tick);
-      const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
-      if (cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) this.chosen[chosen++] = k;
-    }
     const whole = f.tier.fields.whole;
-    for (let c = chosen - 1; c >= 0; c--) {
-      const k = this.chosen[c]!, i = this.rows[k]!;
+    let sets = 0;
+    this.strikeSets.fill(0);
+    for (let k = 0; k < this.n && k < whole && sets < 2; k++) {
+      const i = this.rows[k]!;
+      if (seen.strikeUntil[i]! > f.now && this.strikes(p.frame, t, seen, i, sets, f.now)) this.strikeSets[k] = ++sets;
+    }
+    for (let c = this.n - 1; c >= 0; c--) {
+      const i = this.rows[c]!;
       if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > put.limit) break;
-      const r = t.radiusAt(i, tick), look = t.look[i]!;
+      const r = this.radius[i]!, look = t.look[i]!;
       const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
-      const inside = Math.hypot(x, y, z) < r;
+      const inside = this.gap[i]! < 0;
       const isWhole = c < whole;
-      const dry = (t.flagsAt(i, tick) & FIELD_DRY) !== 0 && t.stateAt(i, tick) === FIELD_UP;
+      const dry = this.waterline[i] !== -Infinity;
       const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0) | (dry ? SHELL_DRY : 0);
       const first = p.transientCount++;
-      putShell(p.transient, first, x, y, z, r, flags, isWhole && k < 2 ? k + 1 : 0, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
+      putShell(p.transient, first, x, y, z, r, flags, this.strikeSets[c]!, look, blinkOf(t.stage[i]!, f.now), this.phase[i]!);
       p.transientIds[first] = 0;
-      const near = Math.max(1, this.gap[k]!) / r;
+      const near = Math.max(1, Math.abs(this.gap[i]!)) / r;
       const level = f.assets.choose(errors, near, -1);
       f.assets.want(mesh, level, near);
       const tinted = look === LOOK_RIM || look === LOOK_SHELL;
       for (let ch = 0; ch < 3; ch++) put.glow[ch] = tinted ? this.tint[ch]! : 0;
+      put.glow[3] = dry ? this.waterline[i]! - cam.y : 0;
       const from = p.drawCount;
       put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_FIELD | DRAW_BLEND | DRAW_PLAIN, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));
       put.boxRows(from, p.drawCount, x - r, y - r, z - r, x + r, y + r, z + r);
@@ -223,21 +230,26 @@ export class FieldShells implements FieldPass {
     put.glow.fill(0);
   }
 
-  /** The frame block's lanes for the `k`th nearest shell: where it is, how it meets the ground, and its strikes. */
+  /** The ground contact of the kth nearest shell. */
   private lanes(frame: Float32Array, t: Fields, seen: FieldsSeen, k: number, tick: number, now: number, ex: number, ey: number, ez: number): void {
-    const i = this.rows[k]!, r = t.radiusAt(i, tick), at = FIELDS_AT + k * 4;
+    const i = this.rows[k]!, r = this.radius[i]!, at = FIELDS_AT + k * 4;
     const cx = t.x[i]!, cy = t.y[i]!, cz = t.z[i]!;
     frame[at] = cx - ex;
     frame[at + 1] = cy - ey;
     frame[at + 2] = cz - ez;
     frame[at + 3] = r;
     // Its sign is whether the eye's body passes it.
-    const line = (1 - this.phase[k]!) * blinkOf(t.stage[i]!, now) * (LINE_OF_LOOK[t.look[i]!] ?? 1);
+    const line = (1 - this.phase[i]!) * blinkOf(t.stage[i]!, now) * (LINE_OF_LOOK[t.look[i]!] ?? 1);
     frame[FIELDS_AT + 8 + k] = seen.standing?.passes(i, tick) ? line : -line;
-    // The newest four strikes on it still showing, each its way from the centre, and its strength and age in one.
+  }
+
+  /** A volley can evict a shell's last live strike before its expiry. */
+  private strikes(frame: Float32Array, t: Fields, seen: FieldsSeen, i: number, set: number, now: number): boolean {
+    const cx = t.x[i]!, cy = t.y[i]!, cz = t.z[i]!;
     const s = seen.strikes, total = Math.min(seen.struck, s.length / STRIKE_FLOATS);
-    let lane = FIELDS_AT + 12 + k * 16;
-    for (let n = 1; n <= total && lane < FIELDS_AT + 28 + k * 16; n++) {
+    const first = FIELDS_AT + 12 + set * 16;
+    let lane = first;
+    for (let n = 1; n <= total && lane < first + 16; n++) {
       const o = ((seen.struck - n) % (s.length / STRIKE_FLOATS)) * STRIKE_FLOATS;
       if (s[o + 3] !== i) continue;
       const age = (now - s[o + 4]!) / 1000, strength = s[o + 5]!;
@@ -250,6 +262,7 @@ export class FieldShells implements FieldPass {
       frame[lane + 3] = STRIKE_STEP * strength + age;
       lane += 4;
     }
+    return lane > first;
   }
 
   /**
@@ -264,7 +277,7 @@ export class FieldShells implements FieldPass {
       rows.length = 0;
       for (let i = 0; i < count; i++) {
         const s = this.drySources[i]!;
-        if (s.level === -Infinity) continue;
+        if (!s.visible || s.level === -Infinity) continue;
         let k = rows.length;
         while (k > 0 && rows[k - 1]!.gap > s.gap) k--;
         if (k === DRY_MOST) continue;
@@ -279,21 +292,20 @@ export class FieldShells implements FieldPass {
       this.here = hf.waterAt(cam.x, cam.z);
     }
     const here = this.here, nearest = rows[0]!, inside = nearest.gap < 0;
-    // On the dry bank inside the shell the sea datum can be far below the lake.
-    const bank = inside && here < nearest.level && here <= hf.heightAt(cam.x, cam.z);
+    // On a dry bank the sea datum can be far below the lake, even just outside the shell.
+    const bank = here < nearest.level && (inside || cam.y >= nearest.level) && here <= hf.heightAt(cam.x, cam.z);
     const level = (here === -Infinity || bank ? nearest.level : here) - cam.y;
     frame[DRY_LEVEL] = level;
     frame[DRY_INSIDE] = inside ? 1 : 0;
     const most = Math.min(rows.length, f.tier.fields.dry);
     for (let k = 0; k < most; k++) {
       const s = rows[k]!, o = DRY_SHELLS + 4 * k;
-      if (s.gap > FIELD_REACH) break;
       frame[DRY_COUNT] = k + 1;
       frame[o] = s.x - cam.x;
       frame[o + 1] = s.y - cam.y;
       frame[o + 2] = s.z - cam.z;
       frame[o + 3] = s.r;
-      if (Math.abs(frame[o + 1]! - level) < s.r) frame[DRY_BREAKS] = 1;
+      if (Math.abs(s.y - s.level) < s.r) frame[DRY_BREAKS] = 1;
     }
     this.waterColour(f.packet);
   }

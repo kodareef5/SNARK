@@ -393,7 +393,7 @@ export const ORB_LANES = 19;
 export const FIRE_LIGHTS = 4;
 /** A selected car holds two lamp origins, two body axes and two rows of wall distances. */
 export const ROAD_LIGHT_CARS = 3, ROAD_LIGHT_LANES = 6;
-/** Lanes of fFields (FIELDS_AT): two fields, a lane of both, and four strikes of each. */
+/** Two contact lines, their shared lane and two sets of four strikes. */
 export const FIELD_LANES = 11;
 /** Dry shells a frame holds at the most (dry-path.ts), and the vec4 lanes of their section: three, then one a shell. */
 export const DRY_MOST = 4;
@@ -674,8 +674,8 @@ export const FIRES_AT = SECTION.fires;
 export const MIRAGE_AT = SECTION.mirage;
 /**
  * fFields: the two shells nearest the eye (passes/fields.ts), each its centre from the eye and its radius (0 for none);
- * how strongly each meets the ground and walls (field-line.ts) and the fields' clock in seconds; then each one's four
- * strikes, the unit way to the strike from its centre, and its strength and age (field-shell.ts STRIKE_STEP).
+ * how strongly each meets the ground and walls (field-line.ts) and the fields' clock in seconds.
+ * The two nearest struck shells in view each take four strikes by direction, strength and age.
  */
 export const FIELDS_AT = SECTION.fields;
 /**
@@ -1032,7 +1032,7 @@ export class FramePacket {
   /**
    * Four numbers a draw of a body that shimmers, as a vehicle worth walking to does for a moment (client/core/shimmer.ts):
    * how strongly, 0 to 1; how far its band of light has risen, 0 to 1; and its foot's height from the eye and how tall
-   * it is, in metres, for where the band is. All 0 for any other draw, which adds nothing.
+   * it is, in metres, for where the band is. A shell sends its tint and waterline relative to the eye.
    */
   readonly drawGlow = new Float32Array(MAX_DRAWS * 4);
   /** Twelve numbers a draw of a cut tree, as fell-cut.ts FELL lays them out: its plane, its column and its mode. All 0 for any other draw, which is drawn whole. */

@@ -32,7 +32,7 @@ import { MOUNTS_CODE, MOUNTS_NEAR, type MountsApp } from "./mounts-load.ts";
 import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
 import { MountPass, pivotOf } from "./render/passes/mounts.ts";
 import type { Scene } from "./render/scene.ts";
-import { FLASH_MS, type ShotLines, type Tracer } from "./shots.ts";
+import { FLASH_MS, STRIKE_SHELL, type ShotLines, type Tracer } from "./shots.ts";
 import { TRACER_MS, crossMs, streak, streakWide } from "./tracer.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
@@ -681,6 +681,7 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     t.thick = TRACER_WIDE * (fires.rounds > 1 ? HEAVY_WIDE : 1);
     const met = shots.met, body = reach >= length - 0.5, target = this.target, remote = f.remote;
     t.surface = body ? SURFACE_BODY : met.surface;
+    if (t.surface === STRIKE_SHELL) shots.fieldsSeen?.ended(mx + t.dx * reach, my + t.dy * reach, mz + t.dz * reach, now);
     t.hit = body ? (target === -2 ? handleIndex(f.session.ownHandle) : target >= 0 ? remote.id[target]! : -1) : met.ref;
     t.nx = body ? -d[0]! : met.nx;
     t.ny = body ? -d[1]! : met.ny;

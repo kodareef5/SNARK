@@ -289,8 +289,28 @@ test("a vacuum generator on dry land cuts the edge of a raised lake", () => {
   expect(dryHolds(f, 0, surface - cam.y, edge - cam.z)).toBe(true);
   [cam.y, cam.z] = [surface + 2, bank];
   expect(frame().frame[DRY_LEVEL]).toBe(-2);
+  // The waterline stays at the pond when the camera steps onto the bank outside.
+  [cam.z, cam.yaw] = [bank + 12, Math.PI];
+  expect(frame().frame[DRY_LEVEL]).toBe(-2);
   hf.seaLevel = -Infinity;
   expect(frame().frame[DRY_LEVEL]).toBe(-2);
+});
+
+test("turning gives visible water holes priority over closer ones behind", () => {
+  const { scene, hf, cam, frame } = lakes({ tier: "medium" });
+  const t = new Fields(hf.dims.chunksX, hf.dims.chunksZ), sight = new FieldSight();
+  [sight.table, sight.tick] = [t, 100];
+  scene.fieldsSeen = sight;
+  [cam.x, cam.y, cam.z, cam.pitch] = [320, 2, 20, -0.1];
+  for (const x of [295, 270, 385]) t.add(x, 0, 20, 6, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  cam.yaw = Math.PI / 2;
+  expect(dryHolds(frame().frame, 65, -2, 0)).toBe(true);
+  cam.yaw = -Math.PI / 2;
+  const back = frame().frame;
+  expect(dryHolds(back, -25, -2, 0)).toBe(true);
+  expect(dryHolds(back, -50, -2, 0)).toBe(true);
+  cam.yaw = 0;
+  expect(frame().frame[DRY_COUNT]).toBe(0);
 });
 
 test("under a body the view is short and the fog the water's, on low poly and lit, every water drawn flat, and the rasterizer's dome is the fog", () => {

@@ -10,7 +10,8 @@ import { messages } from "../../client/core/readers.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
-import { Shots } from "../../client/core/shots.ts";
+import { FieldSight } from "../../client/core/render/field-sight.ts";
+import { Shots, STRIKE_SHELL } from "../../client/core/shots.ts";
 import { crossMs, streak } from "../../client/core/tracer.ts";
 import { HELD_MUZZLE } from "../../shared/content/kinds/weapons.ts";
 import { handleIndex, makeHandle } from "../../shared/ids.ts";
@@ -18,6 +19,8 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeMountRow, writeMountsHead } from "../../shared/net/mounts.ts";
 import { S_MOUNTS } from "../../shared/net/protocol.ts";
 import { SURFACE_BODY } from "../../shared/net/rockets.ts";
+import { FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
+import { Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import { MOUNT_FIRING, MOUNT_IDLE } from "../../shared/sim/mount.ts";
 import { BareMounts, turretLine, type MountsSession } from "../fixtures/mount-view.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -123,6 +126,20 @@ function range(kind: string, n = 1) {
 const close = (a: ArrayLike<number>, b: ArrayLike<number>, digits = 4): void => {
   for (let k = 0; k < 3; k++) expect(a[k]!).toBeCloseTo(b[k]!, digits);
 };
+
+test("a turret lights a shield before its target and leaves one behind it dark", () => {
+  for (const z of [550, 520]) {
+    const r = range("core:turret_auto"), sight = new FieldSight();
+    sight.table = new Fields(4, 4);
+    sight.table.add(512, 1, z, 4, 7, RULE_TEAM, FIELD_STOP_IN, -100);
+    r.shots.fieldsSeen = sight;
+    told(r.session, 0, r.refs, OWN);
+    const lines = linesOf(r.shots);
+    for (let k = 0; k < 30 && !lines.count; k++) r.frame();
+    expect(lines.ring[0]!.surface).toBe(z < 530 ? STRIKE_SHELL : SURFACE_BODY);
+    expect(sight.struck).toBe(z < 530 ? 1 : 0);
+  }
+});
 
 test("a turret's bullet flashes on its drawn head along the barrel, and a heavy's shot is one larger line", () => {
   const thick: number[] = [];

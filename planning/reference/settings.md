@@ -538,11 +538,11 @@ the admin's settings page may change a setting without a restart.
 | `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
 | `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
 | `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
-| `ShieldRespawnDelayInSeconds` | 3600 | Seconds after it broke before a shield rises again, if its generator is still powered. | yes |
-| `TekShieldBreaksGenerator` | False | A broken shield destroys its generator, as ARK does. Off, the generator keeps a tenth of its health and loses its element. | yes |
-| `ShieldPowerUpTimeInSeconds` | 300 | Seconds a shield charges before it stands. | yes |
-| `TekShieldMinRadius` | 6 | The smallest radius a shield is set to, in metres. | yes |
-| `TekShieldMaxRadius` | 37.5 | The largest radius a shield is set to, in metres. | yes |
+| `ShieldRespawnDelayInSeconds` | 3600 | Seconds a powered generator waits after a break. Changes apply to the next break. | yes |
+| `TekShieldBreaksGenerator` | False | A broken shield destroys its generator. With this off, the generator loses its element and keeps at most 10% of its maximum health. | yes |
+| `ShieldPowerUpTimeInSeconds` | 300 | Seconds a shield charges before it stands. Changes apply to the next charge. | yes |
+| `TekShieldMinRadius` | 6 | Minimum radius in metres for new placements and panel choices. Raising it leaves smaller domes in place. | yes |
+| `TekShieldMaxRadius` | 37.5 | Maximum radius in metres. Lowering it shrinks larger domes at the configured resize speed. | yes |
 | `TekShieldResizeMetresPerSecond` | 1 | How fast a shield grows or shrinks to a new radius. 0 is at once. | yes |
 | `TekShieldElementPerHourMin` | 1 | Element an hour a shield of the smallest radius burns. | yes |
 | `TekShieldElementPerHourMax` | 10 | Element an hour a shield of the largest radius burns. | yes |
@@ -551,7 +551,7 @@ the admin's settings page may change a setting without a restart.
 | `TekShieldsPerTribe` | 3 | Shield generators a tribe may have. 0 is none. | yes |
 | `MaxTekShields` | 64 | Shield generators the map may have. | yes |
 | `TekShieldTrapsEnemies` | False | A stranger inside a shield as it rises may not walk out either. | yes |
-| `TekShieldEjectsOnLogin` | True | A stranger who logs in, or stops being a ghost, inside a shield is set outside it. | yes |
+| `TekShieldEjectsOnLogin` | True | A stranger inside a closed shield moves outside on login or on leaving ghost mode. An open door admits guests. | yes |
 | `TekShieldVacuum` | True | A shield may be set to Vacuum, which holds the water out: below the sea or a lake its inside is air. Off, every vacuum shield is a plain one. | yes |
 | `TekShieldVacuumBurn` | 2 | How many times as much element a vacuum shield burns as a plain one of its size. | yes |
 

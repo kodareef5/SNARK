@@ -16,6 +16,7 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { DRINK } from "../../server/use.ts";
 import { LAKES, lakesMap } from "../fixtures/lakes.ts";
 import { Harness } from "../fixtures/net.ts";
+import { camp, restart } from "../kit/kit.ts";
 
 const MAP = writeMap(lakesMap());
 
@@ -250,6 +251,29 @@ test("a fire and a forge light in a dry dome under the pond's surface, not besid
     expect([burning(fire), burning(forge), h.world.structs.chunks[fire >>> 16]!.kind[fire & 0xffff]]).toEqual([false, false, id("campfire")]);
   } finally {
     h.host.shutdown();
+  }
+});
+
+test("a restart keeps a sheltered fire lit and quenches one mid-flood", () => {
+  const { h, ada, me } = camp({ save: true, host: { map: MAP } });
+  const row = dome(h, ada);
+  const { x, z } = LAKES.high, k = h.reg.index.get("core:campfire")!;
+  const y = Math.ceil(h.world.hf.heightAt(x, z) * STRUCT_UNITS) / STRUCT_UNITS + h.reg.halfY[k]!;
+  const ref = h.world.structs.add(k, x, y, z, 0, me.team, 2500);
+  const fire = h.host.fixtures.ensure(ref);
+  h.host.items.mint(fire, h.reg.index.get("core:wood")!, 4);
+  expect(h.host.stations.toggle(ref)).toBe(RESULT_OK);
+  const dry = restart(h);
+  expect(dry.host.records.byPid.get(fire.pid)?.fire).toBeTruthy();
+  dry.host.fieldEngine.remove(row);
+  dry.server.tick();
+  expect(dry.host.records.byPid.get(fire.pid)?.fire).toBeTruthy();
+  const wet = restart(dry);
+  try {
+    expect(wet.host.records.byPid.get(fire.pid)?.fire).toBeNull();
+    expect(wet.host.records.byPid.get(fire.pid)?.kind).toBe(k);
+  } finally {
+    wet.host.shutdown();
   }
 });
 

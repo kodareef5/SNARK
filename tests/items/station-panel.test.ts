@@ -77,6 +77,7 @@ function standIn(r: Registry, slots: Inventory, station: Partial<NonNullable<Cli
   const sent: { op: number; bytes: Uint8Array }[] = [];
   const own = new Inventory(40);
   const session = {
+    own: { mflags: 0 },
     inventory: own,
     held: 0,
     serverTick: 3000,
