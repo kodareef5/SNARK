@@ -37,4 +37,12 @@ https://github.com/user-attachments/assets/2ffa3176-d771-49ce-8856-56353764e1c3
 
 [![A Meridian rider crosses Flagler Street on a saddled Rex between downtown Miami towers, with the landscape phone controls visible](docs/media/rex-on-flagler.webp)](docs/media/rex-on-flagler.webp)
 
+[![A Meridian rider on a black Tek Trike with a gold frill faces three metal towers firing a wall of plasma](docs/media/tek-trike.webp)](docs/media/tek-trike.webp)
+
+[![Tek Stegos and their young gather beside a Tek Parasaur under Miami’s blue obelisk at night](docs/media/tek-family.webp)](docs/media/tek-family.webp)
+
+[![Sir. EE’s menu is open beside a mounted Griffin standing with wings spread. A Lightning Wyvern and its rider miss a diving Griffin overhead](docs/media/sir-ee.webp)](docs/media/sir-ee.webp)
+
+[![A mounted Rex swings a greatsword through a tree trunk beside a rider on a Grayzer](docs/media/grayzer.webp)](docs/media/grayzer.webp)
+
 [![Two Meridian-armored survivors sprint across Virginia Key as a Rex gives chase beneath the blue Tide Eye at sunset](docs/media/tide-chase.webp)](docs/media/tide-chase.webp)
