@@ -811,7 +811,12 @@ export class Work {
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
         if (!options.bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
-        this.progress(c, r);
+        // The box reports all moved stacks together when the trip closes.
+        if (options.bag) this.progress(c, r);
+        else {
+          r.attempts = 0;
+          r.last = this.ctx.world.tick;
+        }
       },
       onDone: (reason, pending?: Map<number, number>) => {
         if (this.running.get(c) !== r) return;

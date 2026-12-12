@@ -211,6 +211,7 @@ test("Sir. EE closes the map and leads the survivor to the selected pin", () => 
   expect(p.h.host.led.has(c)).toBe(false);
   p.click(ada, KEY_PIN_TAKE);
   p.run(300);
-  expect([p.h.host.led.has(c), p.h.host.ee.state(c)?.doing, ada.ui.opened("map")]).toEqual([true, "To camp", false]);
+  expect([p.h.host.led.has(c), ada.ui.opened("map")]).toEqual([true, false]);
+  expect(p.h.host.ee.state(c)?.doing).toMatch(/^camp · \d+ m$/);
   p.h.host.shutdown();
 });

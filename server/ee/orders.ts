@@ -30,7 +30,7 @@ export interface Said {
 const yes = (text: string): Said => ({ ok: true, text });
 const no = (text: string): Said => ({ ok: false, text });
 
-const NO_BODY = "this needs a body; you have none right now";
+const NO_BODY = "Sir. EE cannot lead you: you have no living body";
 
 export interface OrdersContext {
   readonly world: ServerWorld;
