@@ -5,17 +5,19 @@ import { expect, test } from "bun:test";
 import tekshield from "../../modules/tekshield.ts";
 import type { Source } from "../../server/combat.ts";
 import type { FieldView } from "../../server/api/fields.ts";
+import { ROW_NUMBER, ROW_TEXT } from "../../shared/net/panel.ts";
 import { DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
-import { setDown } from "../fixtures/device-kinds.ts";
+import { setDown, useDevice } from "../fixtures/device-kinds.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp } from "../kit/kit.ts";
+import { panelOf } from "../fixtures/teleport.ts";
+import { camp, put, restart } from "../kit/kit.ts";
 
 const FAST = { TekShieldRequiresPower: false, ShieldPowerUpTimeInSeconds: 0, TekShieldElementPerHourMin: 360, TekShieldElementPerHourMax: 720 } as const;
 
-function standing() {
+function standing(fuel = 5) {
   const c = camp({ items: { piece_tek_shield: 1 }, rules: FAST, host: { modules: [tekshield] } });
   const ref = setDown(c.h, c.ada, "core:piece_tek_shield", 0, 4);
-  c.h.host.items.mint(c.h.host.fixtures.ensure(ref), c.h.reg.index.get("core:element")!, 5);
+  c.h.host.items.mint(c.h.host.fixtures.ensure(ref), c.h.reg.index.get("core:element")!, fuel);
   c.h.run(11000);
   return { ...c, ref };
 }
@@ -66,4 +68,104 @@ test("a generator standing keeps its share of its health under a new TekShieldGe
   expect(h.host.setSetting("TekShieldGeneratorHealth", "2500")).toBe("");
   h.run(300);
   expect(hp()).toBe(full / 2);
+});
+
+test("requiring or waiving power takes effect at an unpowered generator", () => {
+  const { h, ref } = standing();
+  expect(h.host.devices.at(ref)!.powered).toBe(false);
+  expect(h.host.setSetting("TekShieldRequiresPower", "True")).toBe("");
+  h.run(500);
+  expect(fieldAt(h, ref)).toBeNull();
+  expect(h.host.setSetting("TekShieldRequiresPower", "False")).toBe("");
+  h.run(500);
+  expect(fieldAt(h, ref)?.state).toBe("up");
+});
+
+test("changing the regen delay preserves earned health and grants no back pay", () => {
+  const { h, ref } = standing();
+  const field = () => fieldAt(h, ref)!;
+  expect(h.host.setSetting("TekShieldRegenPerSecond", "30")).toBe("");
+  h.run(300);
+  h.host.fieldEngine.hit(field().id, 1000, 0);
+  const hurt = field().left;
+  h.run(2000);
+  expect(field().left).toBe(hurt);
+  expect(h.host.setSetting("ShieldRegenDelayInSeconds", "0")).toBe("");
+  h.run(1000);
+  const healed = field().left;
+  expect(healed - hurt).toBeGreaterThan(25);
+  expect(healed - hurt).toBeLessThanOrEqual(31);
+  expect(h.host.setSetting("ShieldRegenDelayInSeconds", "300")).toBe("");
+  h.run(1000);
+  expect(field().left).toBeGreaterThanOrEqual(healed);
+  expect(field().left).toBeLessThanOrEqual(healed + 3);
+});
+
+test("a custom radius limit can be reached and caps a running shield", () => {
+  const { h, ada, ref } = standing(20);
+  useDevice(h, ada, ref, 0);
+  h.run(300);
+  expect(panelOf(ada)).not.toBeNull();
+  expect(h.host.setSetting("TekShieldMaxRadius", "20")).toBe("");
+  h.run(300);
+  const row = panelOf(ada)?.rows.find((r) => r.type === ROW_NUMBER);
+  expect(row?.type === ROW_NUMBER ? row.max : null).toBe(200);
+  useDevice(h, ada, ref, 2, 200);
+  h.run(15000);
+  const field = () => fieldAt(h, ref)!;
+  expect(field().now).toBe(20);
+  expect(h.host.setSetting("TekShieldMaxRadius", "10")).toBe("");
+  h.run(1000);
+  expect(field().radius).toBe(10);
+  expect(field().now).toBeGreaterThan(18);
+  expect(field().now).toBeLessThan(20);
+  expect(h.host.devices.at(ref)!.bag.radius).toBe(10);
+  useDevice(h, ada, ref, 2, 200);
+  h.run(11000);
+  expect([field().now, field().state]).toEqual([10, "up"]);
+  expect(h.host.setSetting("TekShieldMinRadius", "15")).toBe("");
+  h.run(1500);
+  expect(field().radius).toBe(10);
+});
+
+test("a shrinking dome reserves its space until its wall clears it", () => {
+  const { h, ada, at } = camp({ items: { piece_tek_shield: 2 }, rules: FAST, host: { modules: [tekshield] } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 20);
+  h.run(11000);
+  useDevice(h, ada, ref, 2, 300);
+  h.run(25000);
+  expect(fieldAt(h, ref)?.now).toBe(30);
+  expect(h.host.setSetting("TekShieldMaxRadius", "9")).toBe("");
+  h.run(600);
+  put(h, ada, { x: at.x + 26, z: at.z });
+  expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
+  h.run(14000);
+  setDown(h, ada, "core:piece_tek_shield", 0, 4);
+});
+
+test("a broken shield shows its cooldown before asking for element", () => {
+  const { h, ada, ref } = standing();
+  h.host.fieldEngine.breakRow(fieldAt(h, ref)!.id, 0);
+  h.run(500);
+  useDevice(h, ada, ref, 0);
+  h.run(300);
+  const row = panelOf(ada)?.rows[0];
+  expect(row?.type === ROW_TEXT ? row.text : "").toContain("Broken");
+});
+
+test("a lower radius limit reaches a saved dome when the server resumes", () => {
+  const { h, ada } = camp({ save: true, items: { piece_tek_shield: 1 }, rules: FAST, host: { modules: [tekshield] } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 5);
+  h.run(11000);
+  useDevice(h, ada, ref, 2, 90);
+  h.run(4000);
+  expect(fieldAt(h, ref)?.now).toBe(9);
+  expect(h.host.setSetting("TekShieldMaxRadius", "7")).toBe("");
+  const next = restart(h);
+  next.run(3000);
+  expect(fieldAt(next, ref)?.now).toBe(7);
+  expect(next.host.devices.at(ref)!.bag.radius).toBe(7);
+  next.host.shutdown();
 });
