@@ -15,7 +15,7 @@ import { SKY_MATERIAL } from "../core/render/atmosphere.ts";
 import { DetailAtlas, type ReadAtlas } from "./detail-atlas.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "../core/render/pieces.ts";
 import { CITY_BUFFER } from "../core/render/far.ts";
-import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, farProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, detailProgram, drawProgram, farProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
 import { MIRAGE_NONE } from "../core/render/mirage.ts";
 import { PictureArray } from "./picture-array.ts";
 import {
@@ -232,10 +232,7 @@ export class GlRenderer {
   private faceBuffer!: WebGLBuffer;
   /** The prints on garments on UNIT.prints (core/render/prints.ts), and whether their programs have been begun. */
   prints!: PictureArray;
-  private printsBegun = false;
-  private fieldsBegun = false;
-  private screensBegun = false;
-  private fellBegun = false;
+  private begun = 0;
   /** Whether far buildings take their own program (programs.ts flatFar); a bench's `?probe=nofarflat` draws them with flat's. */
   private readonly farFlat = !GlRenderer.probes.has("nofarflat");
   /** Whether the far city's draws there take theirs (programs.ts cityFar); `?probe=nocityfar` draws them with flatFar's. */
@@ -456,7 +453,7 @@ export class GlRenderer {
     this.screen = { texture: null, w: 0, h: 0 };
     this.faces = { texture: null, layers: 0, from: null, to: null, frames: [] };
     this.prints = new PictureArray(gl, UNIT.prints);
-    this.printsBegun = this.fieldsBegun = this.screensBegun = this.fellBegun = false;
+    this.begun = 0;
     this.programs.clear();
     this.linked.clear();
     this.neutral = [];
@@ -598,7 +595,7 @@ export class GlRenderer {
   private details(p: FramePacket, d: number): void {
     const gl = this.gl;
     const blend = (p.drawFlags[d]! & DRAW_BLEND) !== 0;
-    const prog = this.use(PROGRAM.details, p);
+    const prog = this.use(detailProgram(p.drawFlags[d]!), p);
     this.set(blend, false, !blend, false, blend);
     this.drawn.flags = p.drawFlags[d]!;
     this.give(prog, prog.draw);
@@ -677,23 +674,10 @@ export class GlRenderer {
    * programs begun the first frame the array is made (programs.ts LATE).
    */
   private printPictures(p: FramePacket): void {
-    if (p.printLayers > 0 && !this.printsBegun) {
-      this.printsBegun = true;
-      this.late();
-    }
-    // The fields' shell comes with their code, which tells the page nothing: its program is begun the first frame after.
-    if (LATE.field !== null && !this.fieldsBegun) {
-      this.fieldsBegun = true;
-      this.late();
-    }
-    // So does the screens' program, with the effects.
-    if (LATE.screens !== null && !this.screensBegun) {
-      this.screensBegun = true;
-      this.late();
-    }
-    // And a cut tree's lit program, whose text core asks for when it first lays one out (fell-late.ts).
-    if (LATE.fell !== null && !this.fellBegun) {
-      this.fellBegun = true;
+    // Several late programs can arrive together. Queue one warm pass for the new arrivals.
+    const ready = (p.printLayers > 0 ? 1 : 0) | (LATE.field ? 2 : 0) | (LATE.screens ? 4 : 0) | (LATE.fell ? 8 : 0) | (LATE.wyvern ? 16 : 0);
+    if ((ready & ~this.begun) !== 0) {
+      this.begun |= ready;
       this.late();
     }
     this.prints.size(p.printSide, p.printLayers);

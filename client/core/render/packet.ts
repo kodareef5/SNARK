@@ -175,7 +175,7 @@ export const DRAW_RANGED = 4096;
  * where its instance stands (surface.ts `onGround`). A textured draw does this; a flat one is drawn as it stands.
  */
 export const DRAW_GROUND = 8192;
-/** A self-lit optical surface in its instance dye. */
+/** A self-lit optical surface in its instance dye, or a run of Wyvern breath with DRAW_DETAILS. */
 export const DRAW_EMISSIVE = 16384;
 /** An elevated navigational landmark whose flat silhouette remains visible through the city's distance fade. */
 export const DRAW_SKYLINE = 32768;

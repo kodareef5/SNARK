@@ -5,7 +5,11 @@ import type { AppFrame } from "../frame.ts";
 import { SOAR_FX } from "../soar-load.ts";
 import { breathLight, type Stroke } from "../wyvern-fx.ts";
 import type { Characters } from "./characters.ts";
-import { DETAIL, DETAIL_WYVERN, DRAW_BLEND } from "./packet.ts";
+import { DETAIL_INS, DETAIL_KEEPS } from "./detailtext.ts";
+import { UNGRADED } from "./fire-light.ts";
+import { LATE } from "./programs.ts";
+import { WYVERN_LIGHT } from "./wyvern-light.ts";
+import { DETAIL, DETAIL_WYVERN, DRAW_BLEND, DRAW_EMISSIVE, FRAME_BLOCK } from "./packet.ts";
 import type { Frame } from "./pass.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
@@ -114,7 +118,18 @@ export class WyvernLight extends VehicleCards {
     if (!this.count) return;
     const first=f.packet.detailCount;
     this.write(f.packet);
-    f.put.drawDetails(first,this.count,DRAW_BLEND,this.passes(f.cam));
+    f.put.drawDetails(first,this.count,DRAW_BLEND | DRAW_EMISSIVE,this.passes(f.cam));
   }
 }
+// These cards share the ordinary detail vertex and depth split, but only need light from their own breath.
+LATE.wyvern = `#version 300 es
+precision highp float;
+${DETAIL_INS}out vec4 o;
+${FRAME_BLOCK}${DETAIL_KEEPS}${WYVERN_LIGHT}void main() {
+  vec4 field = wyvernLight(vCorner, int(vGrey*255.0+0.5), vFloor, vA, vB);
+#ifdef LIGHT_TARGET
+  field.rgb = ${UNGRADED("field.rgb * field.rgb")};
+#endif
+  o = field * covers(1.0);
+}`;
 SOAR_FX.make = () => new WyvernLight();

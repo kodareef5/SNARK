@@ -37,7 +37,8 @@ test("the passes of their own are warmed as the shell draws them: casters into a
   expect(of("details").states).toBe(WARM_STATE.covered | WARM_STATE.blended);
   // Its blended warm draw, and fire's, blend with those factors: the factors are part of what a driver compiles for.
   // So do water thrown up as meshes whose draws carry fire's bit (packet.ts DRAW_SPLASH).
-  expect(Object.keys(PROGRAM).filter((name) => of(name as keyof typeof PROGRAM).weighed).sort()).toEqual(["details", "fire", "splash"]);
+  expect(Object.keys(PROGRAM).filter((name) => of(name as keyof typeof PROGRAM).weighed).sort()).toEqual(["details", "fire", "splash", "wyvern"]);
+  expect([of("wyvern").form, of("wyvern").states, of("wyvern").early]).toEqual([WARM_FORM.detail, WARM_STATE.blended, false]);
   expect([of("bloomDown"), of("bloomUp"), of("finish")].map((w) => [w.states, w.aim])).toEqual([[WARM_STATE.opaque, WARM_AIM.bloom], [WARM_STATE.blended, WARM_AIM.bloom], [WARM_STATE.opaque, WARM_AIM.canvas]]);
 });
 

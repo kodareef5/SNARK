@@ -8,14 +8,16 @@ import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTE
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
 import { digitFragment } from "../../client/core/render/digitize.ts";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, texturedFlags, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_ON } from "../../client/core/render/packet.ts";
-import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, farProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
+import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, texturedFlags, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_ON } from "../../client/core/render/packet.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIT, detailProgram, drawProgram, farProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
 // The orb's program is a tier's once its late text has come, as it has here.
 import "../../client/core/render/orb-late.ts";
 import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+import { WyvernLight } from "../../client/core/render/wyvern.ts";
+import type { Frame } from "../../client/core/render/pass.ts";
 
 test("zoom keeps full facades sharp and simplified towers banded while fading", () => {
   for (const [draw, city] of [[PROGRAM.flat, PROGRAM.cityFar], [PROGRAM.far, PROGRAM.cityFade]] as const) {
@@ -28,6 +30,37 @@ test("zoom keeps full facades sharp and simplified towers banded while fading", 
 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
+
+test("only the breath run needs the late shader, including on low poly", () => {
+  const lights = new WyvernLight(), packet = new FramePacket();
+  const draws: number[][] = [];
+  lights.count = 2;
+  lights.draw({
+    cam: { depth: () => 0, passesOf: () => 3 }, packet,
+    put: { drawDetails: (...args: number[]) => draws.push(args) },
+  } as unknown as Frame);
+  expect(draws).toEqual([[0, 2, DRAW_BLEND | DRAW_EMISSIVE, 3]]);
+  expect(detailProgram(DRAW_DETAILS | draws[0]![2]!)).toBe(PROGRAM.wyvern);
+  expect(detailProgram(DRAW_DETAILS | DRAW_BLEND)).toBe(PROGRAM.details);
+  const high = tierOf("high"), low = tierOf("lowpoly");
+  const shader = LATE.wyvern;
+  try {
+    LATE.wyvern = null;
+    expect(tierPrograms(high)).not.toContain(PROGRAM.wyvern);
+    expect(tierPrograms(low)).not.toContain(PROGRAM.wyvern);
+  } finally {
+    LATE.wyvern = shader;
+  }
+  for (const tier of [high, low]) {
+    expect(tierPrograms(tier)).toContain(PROGRAM.wyvern);
+    expect(PROGRAMS.details!(tier, "rgba").fragment).not.toContain("wyvernLight");
+    const text = PROGRAMS.wyvern!(tier, "rgba", false, true);
+    expect(text.fragment).toContain("wyvernLight");
+    expect(text.defines.includes("LIGHT_TARGET")).toBe(tier === high);
+    expect(text.fragment).toContain("uFrom");
+    expect(text.samplers).toEqual({});
+  }
+});
 
 test("low-poly meshes support phase and transfer cuts without material samplers", () => {
   const low = TIERS[0]!;
@@ -234,7 +267,7 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       const tier = forTouch(base, touch);
       const names = tierPrograms(tier).map(named);
       expect(new Set(names).size).toBe(names.length);
-      if (!tier.lit) expect(names).toEqual(["flat", "terrain", "terrainWindow", "far", "pulled", "sky", "details", "skyline", "signal", "fire", "orb", "screens", ...(LATE.field ? ["field"] : [])]);
+      if (!tier.lit) expect(names).toEqual(["flat", "terrain", "terrainWindow", "far", "pulled", "sky", "details", "skyline", "signal", "fire", "orb", "screens", ...(LATE.field ? ["field"] : []), "wyvern"]);
       // The programs that draw prints are a tier's once a print's array has been made (LATE.prints), the hot air's where its
       // finish reads it, water thrown up as meshes where the tier draws them, on lit desktop tiers, and a field's
       // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene;
