@@ -54,6 +54,18 @@ export function fillKind(reg: Registry, fleet: boolean): number {
   return kind;
 }
 
+/** The first order pays for any steering columns a sleeping creature did not need. */
+export function firstOrder(host: Host): { slot: number; ms: number; bytes: number } {
+  const slot = host.spawnCreature("core:grazer", 88, 88, 1);
+  if (slot < 0) throw new Error("The sleeping grazer could not spawn");
+  const mind = host.creatures.mind;
+  const before = columnBytes(mind);
+  const start = performance.now();
+  mind.follow(slot, -1);
+  const ms = performance.now() - start;
+  return { slot, ms, bytes: columnBytes(mind) - before };
+}
+
 export function storeRows(section: Section, record: Row, fleet = false): void {
   section(`Entity store: a default server filled past its first ${ENTITY_START} slots, then to the most its settings allow`);
   const reg = contentFor(compileContent(CORE_CONTENT).registry!, new Rules());
@@ -110,11 +122,14 @@ export function storeRows(section: Section, record: Row, fleet = false): void {
   const kind = fillKind(reg, fleet);
   section(`Full entity store with ${reg.ids[kind]}`);
   const rest: number[] = [];
+  let last = -1;
   t0 = performance.now();
   for (;;) {
     const cap = store.cap;
     const t = performance.now();
-    if (store.create(kind, rng.range(8, 60), 0, rng.range(8, 60), F_PROP) < 0) break;
+    const e = store.create(kind, rng.range(8, 60), 0, rng.range(8, 60), F_PROP);
+    if (e < 0) break;
+    last = e;
     if (store.cap !== cap) rest.push(performance.now() - t);
   }
   record(`fill a store to MaxEntities, ${store.max} less the ${store.reserve} places kept for survivors`, performance.now() - t0, "ms");
@@ -122,6 +137,12 @@ export function storeRows(section: Section, record: Row, fleet = false): void {
   // Three ticks. It happens once, when the world's 262,145th body is made.
   record(`the last doubling, to ${store.cap} slots`, rest[rest.length - 1]!, "ms", 100);
   record("memory the full store and the columns beside it take", (slotBytes(full) * store.cap) / 1048576, "MiB", 128);
+  store.destroy(last);
+  const order = firstOrder(full);
+  record(`first order for a sleeping grazer in slot ${order.slot}`, order.ms, "ms");
+  record("extra steering columns after the order", order.bytes / 1048576, "MiB");
+  record("memory per slot after the order", slotBytes(full), "bytes");
+  record("memory the full store and its columns take after the order", (slotBytes(full) * store.cap) / 1048576, "MiB");
   full.shutdown();
 }
 
