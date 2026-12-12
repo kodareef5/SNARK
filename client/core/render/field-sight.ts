@@ -1,17 +1,14 @@
 // What a client sees of its session's fields (../fields-seen.ts), and the hand-over of the fields' look to the scene
 // and the program table. It comes with the fields' code (fields-late.ts), so a map with none never fetches it.
 //
-// A round stops where the server stops it: the shared table's ray at the tick the world is drawn at, which is the tick
-// the server judges a shot at. The ray is asked as for a shooter no shell lets through, and a shell the own body passes
-// is walked through by asking again past it. Each shell a round, a blast or another's told shot ends on is struck: the
-// pass ripples it and the sounds ring it.
+// The shared ray uses the session's standing for its own rounds at the tick shown.
 
 import { FIELD_HIDDEN } from "../../../shared/sim/field-flags.ts";
 import { FIELD_MOST, FIELD_UP, type FieldStanding, type Fields } from "../../../shared/sim/fields.ts";
 import type { ClientFields } from "../fields-late.ts";
 import { FIELDS_SEEN, STRIKE_FLOATS, type FieldsSeen } from "../fields-seen.ts";
 import type { ClientSession } from "../session.ts";
-import { FIELD_FRAGMENT, FIELD_VERTEX } from "./field-shell.ts";
+import { FIELD_FRAGMENT, FIELD_VERTEX, strikeLife } from "./field-shell.ts";
 import { FieldShells } from "./passes/fields.ts";
 import { LATE } from "./programs.ts";
 import { Scene } from "./scene.ts";
@@ -23,16 +20,13 @@ export const TOLD_NEAR = 0.05;
 /** How hard a blast strikes a shell, and how far off its middle may be and still strike it, past its reach. */
 export const BLAST_STRENGTH = 2;
 const BLAST_NEAR = 1;
-/** Shells a round may pass through before its way is given up. */
-const PASSES = 8;
-/** Metres past a shell passed at which the ray is asked again. */
-const PAST = 0.01;
 
 export class FieldSight implements FieldsSeen {
   table: Fields | null = null;
   standing: FieldStanding | null = null;
   tick = 0;
   readonly strikes = new Float64Array(STRIKES * STRIKE_FLOATS);
+  readonly strikeUntil = new Float64Array(FIELD_MOST);
   struck = 0;
 
   frame(s: ClientSession, _now: number): void {
@@ -45,14 +39,7 @@ export class FieldSight implements FieldsSeen {
   stop(x: number, y: number, z: number, dx: number, dy: number, dz: number, maxT: number, mine: boolean): number {
     const t = this.table;
     if (!t || t.rows === 0) return Infinity;
-    let from = 0;
-    for (let k = 0; k < PASSES && from < maxT; k++) {
-      const hit = t.ray(0, x + dx * from, y + dy * from, z + dz * from, dx, dy, dz, maxT - from, this.tick);
-      if (hit === Infinity) return Infinity;
-      if (!mine || !this.standing || !this.standing.passes(t.hit, this.tick)) return from + hit;
-      from += hit + PAST;
-    }
-    return Infinity;
+    return t.ray(0, x, y, z, dx, dy, dz, maxT, this.tick, mine ? this.standing : null);
   }
 
   ended(x: number, y: number, z: number, now: number): void {
@@ -91,6 +78,7 @@ export class FieldSight implements FieldsSeen {
     s[o + 3] = row;
     s[o + 4] = now;
     s[o + 5] = strength;
+    this.strikeUntil[row] = Math.max(this.strikeUntil[row]!, now + strikeLife(strength) * 1000);
   }
 }
 

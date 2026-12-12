@@ -2,7 +2,7 @@
 // shell (../field-shell.ts), the nearest whole as the tier says and the rest as a rim, MOST_DRAWN at the most, listed
 // far to near so each veils what is behind it. A shell rises and falls by the Tek phase wall's dissolve about the tick
 // its change takes effect, and blinks while its pool is nearly spent. The two nearest are written into the frame block
-// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple. The visible dry
+// (fFields) where they meet the ground (../field-line.ts). Two struck shells in view can ripple. The visible dry
 // shells nearest the eye, as many as the tier fogs by, the water's level and its colour are written into fDry
 // (../dry-path.ts), whether their shells are drawn or not.
 
@@ -96,6 +96,7 @@ export class FieldShells implements FieldPass {
   private readonly phase = new Float64Array(FIELD_MOST);
   /** Of those, the places of the ones drawn, nearest first. */
   private readonly chosen = new Int32Array(MOST_DRAWN);
+  private readonly strikeSets = new Uint8Array(MOST_DRAWN);
   private readonly tint = new Float64Array(3);
   /** Active dry shells in table order, and the nearest by signed distance. */
   private readonly drySources: DryShell[] = [];
@@ -196,13 +197,18 @@ export class FieldShells implements FieldPass {
     this.tints();
     put.effect.fill(0);
     // The nearest in view, then drawn far to near.
-    let chosen = 0;
+    const whole = f.tier.fields.whole;
+    let chosen = 0, sets = 0;
     for (let k = 0; k < this.n && chosen < MOST_DRAWN; k++) {
       const i = this.rows[k]!, r = t.radiusAt(i, tick);
       const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
-      if (cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) this.chosen[chosen++] = k;
+      if (!cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) continue;
+      this.strikeSets[chosen] = 0;
+      if (chosen < whole && sets < 2 && seen.strikeUntil[i]! > f.now && this.strikes(p.frame, t, seen, i, sets, f.now)) {
+        this.strikeSets[chosen] = ++sets;
+      }
+      this.chosen[chosen++] = k;
     }
-    const whole = f.tier.fields.whole;
     for (let c = chosen - 1; c >= 0; c--) {
       const k = this.chosen[c]!, i = this.rows[k]!;
       if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > put.limit) break;
@@ -213,7 +219,7 @@ export class FieldShells implements FieldPass {
       const dry = this.waterline[i] !== -Infinity;
       const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0) | (dry ? SHELL_DRY : 0);
       const first = p.transientCount++;
-      putShell(p.transient, first, x, y, z, r, flags, isWhole && k < 2 ? k + 1 : 0, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
+      putShell(p.transient, first, x, y, z, r, flags, this.strikeSets[c]!, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
       p.transientIds[first] = 0;
       const near = Math.max(1, this.gap[k]!) / r;
       const level = f.assets.choose(errors, near, -1);
@@ -232,7 +238,7 @@ export class FieldShells implements FieldPass {
     put.glow.fill(0);
   }
 
-  /** The frame block's lanes for the `k`th nearest shell: where it is, how it meets the ground, and its strikes. */
+  /** The ground contact of the kth nearest shell. */
   private lanes(frame: Float32Array, t: Fields, seen: FieldsSeen, k: number, tick: number, now: number, ex: number, ey: number, ez: number): void {
     const i = this.rows[k]!, r = t.radiusAt(i, tick), at = FIELDS_AT + k * 4;
     const cx = t.x[i]!, cy = t.y[i]!, cz = t.z[i]!;
@@ -243,10 +249,15 @@ export class FieldShells implements FieldPass {
     // Its sign is whether the eye's body passes it.
     const line = (1 - this.phase[k]!) * blinkOf(t.stage[i]!, now) * (LINE_OF_LOOK[t.look[i]!] ?? 1);
     frame[FIELDS_AT + 8 + k] = seen.standing?.passes(i, tick) ? line : -line;
-    // The newest four strikes on it still showing, each its way from the centre, and its strength and age in one.
+  }
+
+  /** A volley can evict a shell's last live strike before its expiry. */
+  private strikes(frame: Float32Array, t: Fields, seen: FieldsSeen, i: number, set: number, now: number): boolean {
+    const cx = t.x[i]!, cy = t.y[i]!, cz = t.z[i]!;
     const s = seen.strikes, total = Math.min(seen.struck, s.length / STRIKE_FLOATS);
-    let lane = FIELDS_AT + 12 + k * 16;
-    for (let n = 1; n <= total && lane < FIELDS_AT + 28 + k * 16; n++) {
+    const first = FIELDS_AT + 12 + set * 16;
+    let lane = first;
+    for (let n = 1; n <= total && lane < first + 16; n++) {
       const o = ((seen.struck - n) % (s.length / STRIKE_FLOATS)) * STRIKE_FLOATS;
       if (s[o + 3] !== i) continue;
       const age = (now - s[o + 4]!) / 1000, strength = s[o + 5]!;
@@ -259,6 +270,7 @@ export class FieldShells implements FieldPass {
       frame[lane + 3] = STRIKE_STEP * strength + age;
       lane += 4;
     }
+    return lane > first;
   }
 
   /**
