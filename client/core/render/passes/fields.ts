@@ -99,6 +99,7 @@ export class FieldShells implements FieldPass {
   private readonly tint = new Float64Array(3);
   /** Active dry shells in table order, and the nearest by signed distance. */
   private readonly drySources: DryShell[] = [];
+  private readonly waterline = new Float64Array(FIELD_MOST);
   private readonly dryRows: DryShell[] = [];
   private dryCount = 0;
   private shoreMap: MapWater | null = null;
@@ -140,6 +141,7 @@ export class FieldShells implements FieldPass {
       if (!(r > 0)) continue;
       const distance = Math.hypot(x - cam.x, y - cam.y, z - cam.z) - r;
       // A scheduled change can take effect between frames without a new field message.
+      this.waterline[i] = -Infinity;
       if (dry) {
         let s = this.drySources[count];
         if (!s || s.x !== x || s.y !== y || s.z !== z) {
@@ -158,6 +160,7 @@ export class FieldShells implements FieldPass {
         if (s.gap !== distance || s.visible !== visible) resort = true;
         s.visible = visible;
         s.gap = distance;
+        this.waterline[i] = s.level;
         count++;
       }
       if (amount < 0 || distance > FIELD_REACH) continue;
@@ -207,7 +210,7 @@ export class FieldShells implements FieldPass {
       const x = t.x[i]! - cam.x, y = t.y[i]! - cam.y, z = t.z[i]! - cam.z;
       const inside = Math.hypot(x, y, z) < r;
       const isWhole = c < whole;
-      const dry = (t.flagsAt(i, tick) & FIELD_DRY) !== 0 && t.stateAt(i, tick) === FIELD_UP;
+      const dry = this.waterline[i] !== -Infinity;
       const flags = (inside ? SHELL_INSIDE : 0) | (seen.standing?.passes(i, tick) ? SHELL_FRIENDLY : 0) | (isWhole ? SHELL_WHOLE : 0) | (dry ? SHELL_DRY : 0);
       const first = p.transientCount++;
       putShell(p.transient, first, x, y, z, r, flags, isWhole && k < 2 ? k + 1 : 0, look, blinkOf(t.stage[i]!, f.now), this.phase[k]!);
@@ -217,6 +220,7 @@ export class FieldShells implements FieldPass {
       f.assets.want(mesh, level, near);
       const tinted = look === LOOK_RIM || look === LOOK_SHELL;
       for (let ch = 0; ch < 3; ch++) put.glow[ch] = tinted ? this.tint[ch]! : 0;
+      put.glow[3] = dry ? this.waterline[i]! - cam.y : 0;
       const from = p.drawCount;
       put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_FIELD | DRAW_BLEND | DRAW_PLAIN, cam.passes(x - r, y - r, z - r, x + r, y + r, z + r));
       put.boxRows(from, p.drawCount, x - r, y - r, z - r, x + r, y + r, z + r);

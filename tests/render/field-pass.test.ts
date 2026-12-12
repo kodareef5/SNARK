@@ -193,6 +193,27 @@ test("a shell's radius is told to a 4096th of a metre, up to 4096 m", () => {
   }
 });
 
+test("each Vacuum shell draws only the waterline it touches", () => {
+  const t = table(), { view } = scene(t), { hf, cam } = view;
+  const old = hf.water;
+  try {
+    hf.water = lakesWater();
+    [cam.x, cam.y, cam.z, cam.pitch] = [130, 15, 100, -0.05];
+    t.add(190, 20, 190, 6, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+    t.add(70, 1.5, 170, 6, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+    t.add(130, 12, 170, 6, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+    const p = frames(view, 3), levels: number[] = [];
+    for (let d = 0; d < p.drawCount; d++) {
+      if ((p.drawFlags[d]! & DRAW_FIELD) === DRAW_FIELD) levels.push(p.drawGlow[4 * d + 3]!);
+    }
+    expect(shells(p).filter(s => (s.flags & SHELL_DRY) !== 0)).toHaveLength(2);
+    expect(levels.sort((a, b) => a - b)).toEqual([-13.5, 0, 5]);
+  } finally {
+    hf.water = old;
+    view.scene.fieldsSeen = null;
+  }
+});
+
 test("dry shells fill fDry nearest the eye's shell first, as many as the tier holds", () => {
   const t = table();
   // Four bubbles ahead and a fifth round the eye, which is held first.

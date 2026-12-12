@@ -1032,7 +1032,7 @@ export class FramePacket {
   /**
    * Four numbers a draw of a body that shimmers, as a vehicle worth walking to does for a moment (client/core/shimmer.ts):
    * how strongly, 0 to 1; how far its band of light has risen, 0 to 1; and its foot's height from the eye and how tall
-   * it is, in metres, for where the band is. All 0 for any other draw, which adds nothing.
+   * it is, in metres, for where the band is. A shell sends its tint and waterline relative to the eye.
    */
   readonly drawGlow = new Float32Array(MAX_DRAWS * 4);
   /** Twelve numbers a draw of a cut tree, as fell-cut.ts FELL lays them out: its plane, its column and its mode. All 0 for any other draw, which is drawn whole. */

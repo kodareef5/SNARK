@@ -230,7 +230,7 @@ export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, 
   for (let c = 0; c < 3; c++) out[c] = (body[c]! * a + crestLight[c]! * (b + k + 1.4 * lip)) * s.blink;
   out[3] = Math.min(0.9, alpha) * s.blink;
   if ((s.flags & SHELL_DRY) === 0) return;
-  const level = frame[DRY_LEVEL]!, y = s.y + ny * r;
+  const level = tint[3] ?? frame[DRY_LEVEL]!, y = s.y + ny * r;
   if (flat) {
     if (y >= level) return;
     for (let c = 0; c < 3; c++) out[c] = -Math.log(Math.max(1 - frame[DRY_SHOWN + c]!, 0.001));
@@ -368,13 +368,13 @@ void main() {
   alpha = min(0.9, alpha) * vB.x;
   if ((flags & ${SHELL_DRY}) != 0) {
 #ifdef FIELD_FLAT
-    if (vRel.y < fDry[0].x) {
+    if (vRel.y < uGlow.w) {
       light = -log(max(1.0 - fDry[2].rgb, 0.001));
       alpha = 1.0;
     }
 #else
-    float line = shellBand(abs(vRel.y - fDry[0].x), ${f(WATERLINE)}, px);
-    if (vRel.y < fDry[0].x) {
+    float line = shellBand(abs(vRel.y - uGlow.w), ${f(WATERLINE)}, px);
+    if (vRel.y < uGlow.w) {
       light = mix(light, fDry[1].rgb * ${f(WALL_LIGHT)}, ${f(WALL)});
       alpha = max(alpha, ${f(WALL_VEIL)});
     }
