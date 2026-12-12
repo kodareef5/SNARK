@@ -197,7 +197,7 @@ export type MapRoute = ((path: string, req: Request) => Response | Promise<Respo
  * gzip in memory once asked for. A map made in code is cut likewise. `link` is the header that has a page
  * ask for the head and landmark definitions before JavaScript reads map.json.
  */
-export function mapRoutes(file: Uint8Array<ArrayBuffer> | string, id: string, hash?: number): MapRoute {
+export function mapRoutes(file: Uint8Array<ArrayBuffer> | string, id: string, hash?: number, world?: Pick<Host["world"], "spawn">): MapRoute {
   const fd = typeof file === "string" ? openSync(file, "r") : -1;
   const at = (from: number, length: number): Uint8Array<ArrayBuffer> => (fd < 0 ? (file as Uint8Array<ArrayBuffer>).slice(from, from + length) : readAt(fd, from, length));
   let open = fd >= 0;
@@ -210,7 +210,7 @@ export function mapRoutes(file: Uint8Array<ArrayBuffer> | string, id: string, ha
     close();
     throw new Error(`map: ${String(file)} was built again as the server started: start it again`);
   }
-  const json = JSON.stringify({ id, hash: head.hash, head: `map/${head.name}` });
+  const named = { id, hash: head.hash, head: `map/${head.name}` };
   const landmarks = head.parts.find(part => part.kind === "land");
   const link = [head.name, ...(landmarks ? [landmarks.name] : [])]
     .map(name => `<map/${name}>; rel=preload; as=fetch; crossorigin`).join(", ");
@@ -258,7 +258,11 @@ export function mapRoutes(file: Uint8Array<ArrayBuffer> | string, id: string, ha
   };
   return Object.assign(
     (path: string, req: Request): Response | Promise<Response> | null => {
-      if (path === "/map.json") return new Response(json, { headers: { "content-type": "application/json", "cache-control": "no-cache" } });
+      if (path === "/map.json") {
+        const place = world?.spawn ?? head.spawns[0];
+        const spawn = place && { x: place.x, z: place.z };
+        return Response.json({ ...named, spawn }, { headers: { "cache-control": "no-cache" } });
+      }
       if (!path.startsWith("/map/")) return null;
       const name = path.slice(5);
       if (!wanted.has(name)) return new Response("not found", { status: 404 });
@@ -454,7 +458,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
     ...Object.fromEntries(directories.map((to) => [to, () => announceTo(to, self)])),
     ...(listings ? { "its own list": () => listings.announce(self, "this world") } : {}),
   }) : () => {};
-  const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash);
+  const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash, host.world);
   // The page is told to ask for the map's head, its landmarks' definitions and their files as it is read.
   const pageLink = [mapRoute.link, landmarkLink(clientDir, mapRoute.landmarks)].filter((l) => l !== "").join(", ");
   // The shared families of sounds are the owners the catalogue's fallbacks name.

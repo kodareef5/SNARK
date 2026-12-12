@@ -516,6 +516,28 @@ async function joinedFar(late?: Promise<void>) {
   return { s, body, soon, going, roads, toSoon };
 }
 
+test("an overview still being read lets another map request start", async () => {
+  const body = { x: 1800, z: 448, vx: 0, vz: 0 };
+  const s = heldServer(file);
+  let loader: MapLoader | null = null;
+  let next: Promise<void> | undefined;
+  void MapLoader.start(s.get, `map/${head.name}`, { ...NOW, pause: () => next ?? Promise.resolve() }).then((l) => (loader = l));
+  await s.drain();
+  let drawn = false;
+  void loader!.follow(() => body, { want: ALL }).then(() => (drawn = true));
+  await until(s, () => drawn);
+  const west = nameOf(soonParts(head, body.x, body.z)[0]!);
+  await until(s, () => s.waiting.length === AFTER_AT_ONCE && s.waiting.some((w) => w.url === west));
+  let resume!: () => void;
+  next = new Promise((go) => (resume = go));
+  await s.answer(s.waiting.findIndex((w) => w.url === west));
+  expect(s.waiting.length).toBe(AFTER_AT_ONCE);
+  expect(s.asked.filter((url) => url === west)).toHaveLength(1);
+  resume();
+  await s.drain();
+  expect(loader!.progress().left).toBe(0);
+});
+
 test("the far overviews and roads wait for the late code; what is round the body does not", async () => {
   let asked = (): void => {};
   const { body, soon, going, roads, toSoon, s } = await joinedFar(new Promise<void>((go) => (asked = go)));

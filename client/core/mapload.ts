@@ -458,6 +458,8 @@ export class MapLoader {
   private clock = 0;
   private readonly came = new Set<MapPart>();
   private readonly going = new Set<MapPart>();
+  /** One part may give up its network lane while its slices are read between frames. */
+  private reading: MapPart | null = null;
   private readonly waiting = new Set<MapPart>();
   private readonly broken = new Set<MapPart>();
   /** Past the first frame: parts are wanted and the statics handed over. */
@@ -719,13 +721,16 @@ export class MapLoader {
    */
   private pump(): void {
     this.handOut();
-    for (let p = this.next(); p && this.going.size < (this.heldBack() ? 1 : this.urgent(p) || this.soon.has(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE); p = this.next()) {
+    for (let p = this.next(); p; p = this.next()) {
+      const lanes = this.urgent(p) || this.soon.has(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE;
+      if (this.going.size >= (this.heldBack() ? 1 : lanes + (this.reading ? 1 : 0))) break;
       const part = p;
       this.going.add(part);
       void this.ask(part).then(
         (got) => {
           // A part that failed waits out of its lane, which the next part takes at once.
           this.going.delete(part);
+          if (this.reading === part) this.reading = null;
           if (got !== 0) {
             this.waiting.add(part);
             void this.wait(got).then(() => (this.waiting.delete(part), this.pump()));
@@ -736,6 +741,7 @@ export class MapLoader {
         // Broken: it is never asked for again. A sector's statics so: their pieces are left out; any other: nothing more is handed over.
         (e: unknown) => {
           this.going.delete(part);
+          if (this.reading === part) this.reading = null;
           this.broken.add(part);
           if (part.kind === "statics") {
             this.held.broke(part);
@@ -862,20 +868,27 @@ export class MapLoader {
       return bytes;
     });
     if ("wait" in got) return got.wait;
+    const pause = (): Promise<void> => {
+      if (!this.reading && this.going.has(p) && !this.heldBack()) {
+        this.reading = p;
+        this.pump();
+      }
+      return this.pause();
+    };
     const gone = (): boolean => this.followed && !this.want.kept.has(p);
     if (got.value instanceof Uint8Array) {
-      const piece = (await stepped(partSteps(head, p, got.value, false), this.pause)) as StaticsPiece;
+      const piece = (await stepped(partSteps(head, p, got.value, false), pause)) as StaticsPiece;
       if (gone()) {
         // Asked for once: handed to who asked, and let go.
-        if (this.held.asked.has(p)) this.held.answer(p, await stepped(this.held.read(p, piece), this.pause));
+        if (this.held.asked.has(p)) this.held.answer(p, await stepped(this.held.read(p, piece), pause));
         return 0;
       }
       this.trim(this.held.bytesOf(p));
-      await stepped(this.held.set(p, piece), this.pause);
+      await stepped(this.held.set(p, piece), pause);
     } else if (p.kind !== "land" && p.kind !== "statics" && gone()) return 0;
     else {
       if (got.value.kind === "ground") this.trimGround(pageBytes(got.value.sq));
-      await stepped(this.staged.steps(got.value), this.pause);
+      await stepped(this.staged.steps(got.value), pause);
     }
     this.came.add(p);
     this.soon.delete(p);

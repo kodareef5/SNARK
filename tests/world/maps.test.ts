@@ -48,6 +48,17 @@ test("joining asks for the map and its landmarks before the game script runs", (
   expect(landmarkLink(client, [])).toBe("");
 });
 
+test("the map offers only the public starting coordinates as a ground hint", async () => {
+  const file = writeMap(flatMap()), head = readHead(file);
+  const world = { spawn: head.spawns[0]! };
+  const route = mapRoutes(file, head.id, head.hash, world);
+  const hint = async () => (await (await route("/map.json", new Request("http://x/map.json"))!).json() as { spawn: unknown }).spawn;
+  expect(await hint()).toEqual({ x: 128, z: 128 });
+  world.spawn = { ...world.spawn, x: 20, z: 30, yaw: 50 };
+  expect(await hint()).toEqual({ x: 20, z: 30 });
+  route.close();
+});
+
 test("a new map is a file: a flat one made here runs a server, is served as a browser fetches it, and is walked on", async () => {
   const file = writeMap(flatMap(4, { statics: [{ kind: "core:crate", x: 140, y: 0.5, z: 128, yaw: 0 }] }));
   const h = new Harness({}, 1, 60, { map: file });
