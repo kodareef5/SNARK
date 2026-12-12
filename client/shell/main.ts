@@ -1,6 +1,6 @@
 import { logTo } from "./early-log.ts";
 import type { ReportBuild } from "../../shared/report.ts";
-import { launchKey, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
+import { launchKey, nearGuess, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
 import type { Ready } from "../../shared/ready.ts";
 import { SESSION_CREATING, REJECT_DENIED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
@@ -85,28 +85,23 @@ if(launch?.intent==="create"){
   entryBack.href = "./?screen=create";
   entryBack.textContent = "Return to character creation";
 }
-/**
- * Where the body is likely to be before the welcome says: a new survivor's chosen spawn, where the roster had a survivor
- * resumed, or where this device last saw it. A wrong guess costs only the bytes of its ground.
- */
-function nearGuess(spawns: readonly { readonly x: number; readonly z: number }[]): { x: number; z: number } | null {
-  if (launch?.intent === "create") return spawns[launch.spawn ?? -1] ?? null;
-  if (launch?.x !== undefined && launch.z !== undefined) return { x: launch.x, z: launch.z };
-  const name = arrival ? null : launch?.name ?? params.get("name");
+function remembered(): { x: number; z: number } | null {
+  const name = launch?.name ?? params.get("name");
   try { return name ? readPlace(localStorage.getItem(placeKey(location.pathname, name))) : null; } catch { return null; }
 }
 async function boot(): Promise<void> {
   // Every file the first frame needs is asked for before anything else runs, and index.html asked for most of them already.
   // The server names its map's head, which holds the whole map coarse. Its landmarks' definitions come first, then the ground
-  // round the body and the overview it lies in, as the head comes where the page can guess the place (nearGuess) and once
+  // round the body and the overview it lies in, as the page compiles those definitions if it has a guess and once
   // the welcome says where it is, and the rest while the world is drawn (client/core/mapload.ts).
   // Until the first frame the page's one line says what it waits for when a part has failed (client/core/mapload.ts).
-  const loading = fetchJson(fetch, "map.json").then((named) => MapLoader.start(fetch, (named as { head: string }).head, {
+  const named = fetchJson(fetch, "map.json") as Promise<{ head: string; spawn?: { x: number; z: number } }>;
+  const loading = named.then(({ head, spawn }) => MapLoader.start(fetch, head, {
     say: (line) => showStage(loadingBar.value, line),
     wait: (ms) => new Promise((go) => setTimeout(go, ms)),
     every: (ms) => new Promise((go) => setTimeout(go, ms)),
     pause: nextTask(new MessageChannel()),
-    near: (head) => nearGuess(head.spawns),
+    near: (map) => arrival ? null : nearGuess(launch, map.spawns, remembered, spawn),
   }));
   const manifestText = fetchText(fetch, "assets/manifest.json"), skyBytes = fetchBytes(fetch, SKY_FILE), content = fetchContent(fetch, __CONTENT_FILE__);
   // The reaction curves come as their own file, which index.html asks for beside the script. A world is joined once they

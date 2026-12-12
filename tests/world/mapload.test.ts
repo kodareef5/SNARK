@@ -136,7 +136,13 @@ const until = async (s: { answer(k?: number): Promise<void> }, done: () => boole
 test("after the first frame the page asks for what it wants nearest first, what is in the ring four at once", async () => {
   const s = heldServer(file);
   let loader: MapLoader | null = null;
-  void MapLoader.start(s.get, `map/${head.name}`, NOW).then((l) => (loader = l));
+  const ahead: string[] = [], receivers = new Set<unknown>();
+  const get: Get = function (this: unknown, url, init) {
+    receivers.add(this);
+    if (init?.priority === "high") ahead.push(url);
+    return s.get(url);
+  };
+  void MapLoader.start(get, `map/${head.name}`, NOW).then((l) => (loader = l));
   await s.drain();
   // Past FIRST_REACH of the west overview, which comes after the first frame, and past the statics reach this test has.
   const body = { x: 3500, z: 448, vx: 0, vz: 0 };
@@ -161,6 +167,9 @@ test("after the first frame the page asks for what it wants nearest first, what 
     await s.answer();
   }
   expect(most).toBe(AFTER_AT_ONCE);
+  expect(ahead.length).toBeGreaterThan(0);
+  expect([...receivers]).toEqual([undefined]);
+  expect(ahead.sort()).toEqual(urgent.filter((p) => p.kind !== "statics").map(nameOf).sort());
   // Each the nearest of those left when it was asked for by the loader's order, and nothing it does not want.
   const order = s.asked.slice(before).filter((url) => !near.some((p) => nameOf(p) === url)).map((url) => rest.find((p) => nameOf(p) === url)!);
   for (let k = 1; k < order.length; k++) expect(rank(order[k]!, body.x, body.z, reach)).toBeGreaterThanOrEqual(rank(order[k - 1]!, body.x, body.z, reach));
@@ -516,6 +525,28 @@ async function joinedFar(late?: Promise<void>) {
   return { s, body, soon, going, roads, toSoon };
 }
 
+test("an overview still being read lets another map request start", async () => {
+  const body = { x: 1800, z: 448, vx: 0, vz: 0 };
+  const s = heldServer(file);
+  let loader: MapLoader | null = null;
+  let next: Promise<void> | undefined;
+  void MapLoader.start(s.get, `map/${head.name}`, { ...NOW, pause: () => next ?? Promise.resolve() }).then((l) => (loader = l));
+  await s.drain();
+  let drawn = false;
+  void loader!.follow(() => body, { want: ALL }).then(() => (drawn = true));
+  await until(s, () => drawn);
+  const west = nameOf(soonParts(head, body.x, body.z)[0]!);
+  await until(s, () => s.waiting.length === AFTER_AT_ONCE && s.waiting.some((w) => w.url === west));
+  let resume!: () => void;
+  next = new Promise((go) => (resume = go));
+  await s.answer(s.waiting.findIndex((w) => w.url === west));
+  expect(s.waiting.length).toBe(AFTER_AT_ONCE);
+  expect(s.asked.filter((url) => url === west)).toHaveLength(1);
+  resume();
+  await s.drain();
+  expect(loader!.progress().left).toBe(0);
+});
+
 test("the far overviews and roads wait for the late code; what is round the body does not", async () => {
   let asked = (): void => {};
   const { body, soon, going, roads, toSoon, s } = await joinedFar(new Promise<void>((go) => (asked = go)));
@@ -586,7 +617,7 @@ test("the first frame waits for the head, the land, at most four sectors' ground
 });
 
 
-test("a place guessed before the welcome has its ground asked for as the head comes, and each part once", async () => {
+test("landmarks finish before guessed terrain starts ahead of the welcome", async () => {
   const s = heldServer(file);
   const body = { x: 1056, z: 448, vx: 0, vz: 0 };
   let loader: MapLoader | null = null;
@@ -594,7 +625,9 @@ test("a place guessed before the welcome has its ground asked for as the head co
   await settle();
   await s.answer();
   const near = firstFrameParts(head, body.x, body.z);
-  // The land and the guessed place's ground and overview, all at once.
+  expect(s.asked.slice(1)).toEqual(near.filter(p => p.kind === "land").map(nameOf));
+  await s.answer();
+  expect(loader).not.toBeNull();
   expect(s.asked.slice(1).sort()).toEqual(near.map(nameOf).sort());
   await s.drain();
   let drawn = false;

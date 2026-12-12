@@ -358,7 +358,7 @@ export interface LoaderOptions {
   readonly every?: (ms: number) => Promise<void>;
   /**
    * Where the body is likely to be, from what the page knew before it joined: the ground and overviews its first frame
-   * would wait for there are asked for as soon as the head is in, and it stands for the body until the session has one.
+   * would wait for there start after the head and any landmarks. The guess stands until the session has a body.
    */
   readonly near?: (head: MapHead) => { readonly x: number; readonly z: number } | null;
 }
@@ -383,11 +383,16 @@ class Asker {
    * `url`, the file `name`, asked for once and read by `read`: what that gives, or the milliseconds to wait before asking
    * again. Throws once it has come damaged DAMAGED_MOST times.
    */
-  async ask<T>(name: string, url: string, read: (bytes: Uint8Array) => T): Promise<{ value: T } | { wait: number }> {
+  async ask<T>(name: string, url: string, read: (bytes: Uint8Array) => T, urgent = false): Promise<{ value: T } | { wait: number }> {
     const f = this.fails.get(name) ?? { net: 0, damaged: 0, told: false };
     let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await fetchBytes(f.damaged ? (path) => this.get(path, { cache: "reload" }) : this.get, url));
+      // The browser rejects fetch when it receives the map loader as its receiver.
+      const request = this.get;
+      const get: Get = f.damaged || urgent ? (path) => request(path, {
+        ...(f.damaged ? { cache: "reload" } : {}), ...(urgent ? { priority: "high" } : {}),
+      }) : request;
+      bytes = new Uint8Array(await fetchBytes(get, url));
     } catch (e) {
       return { wait: this.failed(name, f, why(e), false) };
     }
@@ -458,6 +463,8 @@ export class MapLoader {
   private clock = 0;
   private readonly came = new Set<MapPart>();
   private readonly going = new Set<MapPart>();
+  /** One part may give up its network lane while its slices are read between frames. */
+  private reading: MapPart | null = null;
   private readonly waiting = new Set<MapPart>();
   private readonly broken = new Set<MapPart>();
   /** Past the first frame: parts are wanted and the statics handed over. */
@@ -510,17 +517,18 @@ export class MapLoader {
     const head = got.value;
     const loader = new MapLoader(asker, opts, (p) => base + p.name, new StagedMap(head));
     const first = head.parts.filter((p) => everywhere(head, p));
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      for (let k = next++; k < first.length; k = next++) await loader.must(first[k]!);
+    };
+    await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, first.length) }, lane));
+    // Start speculative terrain while the page compiles the landmark definitions.
     const near = opts.near?.(head);
     if (near && Number.isFinite(near.x) && Number.isFinite(near.z)) {
       loader.guess = { x: near.x, z: near.z, vx: 0, vz: 0 };
       // Nothing waits for these yet: a part that fails is asked for again by whoever waits for it.
       for (const p of firstFrameParts(head, near.x, near.z)) if (!first.includes(p)) void loader.must(p).catch(() => {});
     }
-    let next = 0;
-    const lane = async (): Promise<void> => {
-      for (let k = next++; k < first.length; k = next++) await loader.must(first[k]!);
-    };
-    await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, first.length) }, lane));
     asker.say("");
     return loader;
   }
@@ -719,13 +727,16 @@ export class MapLoader {
    */
   private pump(): void {
     this.handOut();
-    for (let p = this.next(); p && this.going.size < (this.heldBack() ? 1 : this.urgent(p) || this.soon.has(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE); p = this.next()) {
+    for (let p = this.next(); p; p = this.next()) {
+      const lanes = this.urgent(p) || this.soon.has(p) ? URGENT_AT_ONCE : AFTER_AT_ONCE;
+      if (this.going.size >= (this.heldBack() ? 1 : lanes + (this.reading ? 1 : 0))) break;
       const part = p;
       this.going.add(part);
       void this.ask(part).then(
         (got) => {
           // A part that failed waits out of its lane, which the next part takes at once.
           this.going.delete(part);
+          if (this.reading === part) this.reading = null;
           if (got !== 0) {
             this.waiting.add(part);
             void this.wait(got).then(() => (this.waiting.delete(part), this.pump()));
@@ -736,6 +747,7 @@ export class MapLoader {
         // Broken: it is never asked for again. A sector's statics so: their pieces are left out; any other: nothing more is handed over.
         (e: unknown) => {
           this.going.delete(part);
+          if (this.reading === part) this.reading = null;
           this.broken.add(part);
           if (part.kind === "statics") {
             this.held.broke(part);
@@ -856,26 +868,35 @@ export class MapLoader {
    */
   private async ask(p: MapPart): Promise<number> {
     const head = this.staged.head;
+    // Ground for prediction should pass queued art when the body moves to a new sector.
+    const urgent = this.asker.late && (p.kind === "ground" || p.kind === "overview") && this.urgent(p);
     const got = await this.asker.ask(p.name, this.at(p), (bytes) => {
       if (p.kind !== "statics") return readPart(head, p, bytes);
       if (bytes.length !== p.length || partHash(bytes) !== p.hash) throw new Error(`map: its part ${p.name} is damaged or another's: its bytes are not those its head names`);
       return bytes;
-    });
+    }, urgent);
     if ("wait" in got) return got.wait;
+    const pause = (): Promise<void> => {
+      if (!this.reading && this.going.has(p) && !this.heldBack()) {
+        this.reading = p;
+        this.pump();
+      }
+      return this.pause();
+    };
     const gone = (): boolean => this.followed && !this.want.kept.has(p);
     if (got.value instanceof Uint8Array) {
-      const piece = (await stepped(partSteps(head, p, got.value, false), this.pause)) as StaticsPiece;
+      const piece = (await stepped(partSteps(head, p, got.value, false), pause)) as StaticsPiece;
       if (gone()) {
         // Asked for once: handed to who asked, and let go.
-        if (this.held.asked.has(p)) this.held.answer(p, await stepped(this.held.read(p, piece), this.pause));
+        if (this.held.asked.has(p)) this.held.answer(p, await stepped(this.held.read(p, piece), pause));
         return 0;
       }
       this.trim(this.held.bytesOf(p));
-      await stepped(this.held.set(p, piece), this.pause);
+      await stepped(this.held.set(p, piece), pause);
     } else if (p.kind !== "land" && p.kind !== "statics" && gone()) return 0;
     else {
       if (got.value.kind === "ground") this.trimGround(pageBytes(got.value.sq));
-      await stepped(this.staged.steps(got.value), this.pause);
+      await stepped(this.staged.steps(got.value), pause);
     }
     this.came.add(p);
     this.soon.delete(p);

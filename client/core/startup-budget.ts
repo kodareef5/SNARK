@@ -137,7 +137,7 @@ export class StartupQueue<Signal extends StopSignal> {
   private queued = false;
   private closed = false;
 
-  constructor(port: StartupPort<Signal>, bytes: number, lanes = 2) {
+  constructor(port: StartupPort<Signal>, bytes: number, lanes = bytes >= 4 * MIB ? 4 : 2) {
     this.port = port;
     this.available = bytes;
     this.lanes = lanes;
