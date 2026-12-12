@@ -17,6 +17,29 @@ test("gl.ts makes no blocking GPU call in a frame except the one memory check", 
   expect(text).toMatch(/const asked = memoryCheckDue\(caught && this\.askFrame === this\.serial - 1, /);
 });
 
+test("rock draws use locations found before the shadow passes", () => {
+  const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
+  const draws = source.slice(source.indexOf("  choose("));
+  expect(draws).toContain("uniform1f(");
+  expect(draws).not.toMatch(/getUniformLocation\(|getProgramParameter\(/);
+  expect(source.slice(0, source.indexOf("  choose("))).toContain('"uRockSpan"');
+});
+
+test("only rock setup waits for a fence between frames", () => {
+  const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
+  const frame = source.slice(source.indexOf("  frame("), source.indexOf("  choose("));
+  expect(frame).toContain("getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED");
+  expect(source).toContain("this.checking || (!this.atlas && this.passes.length)");
+  expect(frame).toContain("if (busy && this.deferred >= SETUP_FRAMES) return false");
+  expect(frame).toMatch(/this\.fence = null;\s*if \(busy\) \{\s*this\.deferred\+\+;\s*return false/);
+  expect(frame.indexOf("getSyncParameter")).toBeLessThan(frame.indexOf("gl.drawArrays"));
+  expect(source.slice(source.indexOf("  afterDraw("), source.indexOf("  frame("))).toContain("gl.fenceSync(");
+  expect(frame).toMatch(/this\.allocate\(anisotropy\);\s*return true;\s*}\s*if \(this.checking && !this.complete\(\)/);
+  const renderer = readFileSync(join(import.meta.dir, "../../client/shell/gl.ts"), "utf8");
+  expect(renderer.indexOf("this.rocks?.afterDraw()")).toBeGreaterThan(renderer.indexOf("this.toCanvas(p)"));
+  expect(frame).not.toMatch(/gl\.(?:clientWaitSync|finish)\(/);
+});
+
 const MB = 1 << 20;
 /** Half of tier high's 1536 MB budget. */
 const SAFE = 768 * MB;
