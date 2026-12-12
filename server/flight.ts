@@ -2,6 +2,7 @@
 // player's keys. This row runs just before the creatures step: each flyer's state is loaded, the pilot takes its look
 // ahead if one is due and the tick has room for it, and the keys it chose wait for the creatures' step, which steps the
 // body with them as a player's (server/creatures.ts asks `keysFor`). After that step `stepped` hears what the body met.
+// A led player's body is stepped by the player step instead, with the same keys, on the next tick (server/led-suit.ts).
 //
 // It is a system beside the decider, not one of its points: a point answers one table of candidates in a tick and acts
 // once, where a flight is a program of keys over many ticks, scored by stepping the game itself. It shares the decider's
@@ -111,6 +112,8 @@ export class Flown {
   player: CityPlayer | null = null;
   /** Whether the hand pilot has a city player's keys to punch the body it chases. */
   striking = false;
+  /** A led player's body (server/led.ts): the player step steps it, a tick after its keys are chosen. */
+  led = false;
 
   constructor(e: number, gen: number, craft: BodyCraft, pilot: Pilot<BodyState, BodyKeys>) {
     this.e = e;
@@ -182,11 +185,13 @@ export class Flight {
    * Flies `e` from now on by craft `name` (BODY_CRAFTS) with an empty course (it holds where it is); null for a body that is
    * not alive, a craft there is none of, or a body the creatures' step does not move by its plain moves (a player, a
    * vehicle, a tame or a young one, a fighting kind). A flying kind flown by its own flight (OWN_FLIGHT) may be a tame.
+   * `led` says the body is a player's own that the server leads: it may be a player's and of a team.
    * Its course is the caller's to set.
    */
-  fly(e: number, name = "suit"): Flown | null {
+  fly(e: number, name = "suit", led = false): Flown | null {
     const ents = this.world.ents, reg = this.world.reg, kind = ents.kind[e]!, own = name === OWN_FLIGHT;
-    if ((ents.flags[e]! & (F_ALIVE | F_PLAYER)) !== F_ALIVE || reg.vehicle[kind] || reg.combat[kind] || (ents.team[e] !== 0 && !own) || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
+    const flags = ents.flags[e]!, others = !led && ((flags & F_PLAYER) !== 0 || (ents.team[e] !== 0 && !own));
+    if ((flags & F_ALIVE) === 0 || others || reg.vehicle[kind] || reg.combat[kind] || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
     const had = this.flown.get(e);
     if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
     const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
@@ -196,6 +201,7 @@ export class Flight {
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
     // Its character from who it is, so that no two fly alike.
     f.pilot.traits = traitsOf(ents.pid[e]!);
+    f.led = led;
     if (had) this.drop(had);
     this.flown.set(e, f);
     this.order.push(f);
@@ -329,7 +335,8 @@ export class Flight {
       f.lastTick = tick;
       const ring = REACTION_MOST + 1;
       const crowd = f.seen[(tick - reaction + ring * 1024) % ring]!;
-      pilot.crowdAge = reaction / TICK_RATE;
+      // A led body steps a tick after this, in the player step: what it sees is a tick older by then.
+      pilot.crowdAge = (reaction + (f.led ? 1 : 0)) / TICK_RATE;
       if (f.target >= 0 && !this.alive(f.target, f.targetGen)) {
         // What it chased or fled is gone: it holds where it is.
         f.target = -1;
