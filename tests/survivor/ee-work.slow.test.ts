@@ -340,13 +340,10 @@ test("a fresh survivor builds storage and a wood room at normal XP and yields", 
 }, 30000);
 
 test("one menu order earns its way from an empty pack to a metal house", () => {
-  const { h, ada, me, at } = camp({
+  const { h, ada, me } = camp({
     place: homestead(), host: { startingCreatures: 0 }, rules: { ...buildingRules, XPMultiplier: 24, HarvestAmountMultiplier: 2 },
   });
-  const { fixtures, items } = h.host, kind = id("smithy");
-  const smith = fixtures.ensure(h.world.structs.add(kind, at.x + 5, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
-  items.mint(smith, id("ingot"), 560);
-  items.mint(smith, id("paste"), 164);
+  const { records, items } = h.host;
   const st = me.own(EE);
   expect(send(h, ada, CMD_EE, w => {
     w.bits(EE_OP_ORDER, 4);
@@ -358,10 +355,55 @@ test("one menu order earns its way from an empty pack to a metal house", () => {
     expect(until(h, () => st.site?.finished === tier || !st.leading, 1100)).toBe(true);
     expect(st.site).toMatchObject({ finished: tier, fr: frame });
     expect(st.proposal).toBeUndefined();
+    if (tier === "wood") {
+      const store = records.byPid.get(st.home)!;
+      // The shortfall requires real crafting at all three stations.
+      const supplies = { hide: 100, ingot: 559, ore: 12, paste: 163, chitin: 4, stone: 248, flint: 5, wood: 100, fiber: 40 };
+      for (const [name, n] of Object.entries(supplies)) expect(items.mint(store, id(name), n)).toBe(n);
+    }
   }
   expect(st.queue).toEqual([]);
   expect(st.site!.boxes.length).toBeGreaterThanOrEqual(4);
-  expect(boxOf(h, smith)).toEqual({});
+  for (const name of ["smithy", "forge", "mortar"]) {
+    const benches = [...records.byPid.values()].filter(rec => rec.kind === id(name));
+    expect(benches).toHaveLength(1);
+    expect(benches[0]!.team).toBe(me.team);
+  }
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 }, 30000);
+
+test("the storage wing keeps up with a long climb to level 45", () => {
+  const { h, ada, at, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
+  const { fixtures, items, records } = h.host, kind = id("smithy");
+  const smith = fixtures.ensure(h.world.structs.add(kind, at.x + 5, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  items.mint(smith, id("ingot"), 560);
+  items.mint(smith, id("paste"), 164);
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("build metal");
+  })).toBe(RESULT_OK);
+  for (let seconds = 0; seconds < 36000 && st.leading; seconds++) h.run(1000);
+  expect(st.note).toContain("Storage ready");
+  expect(st.queue).toEqual([]);
+  expect(st.site!.finished).toBe("metal");
+  expect(st.site!.depth).toBeGreaterThan(2);
+  expect(st.boxes.some(pid => records.byPid.get(pid)?.kind === id("storage_large"))).toBe(true);
+  expect(boxOf(h, smith)).toEqual({});
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+}, 90000);
+
+test("Gather builds its first box without counting the building supplies", () => {
+  const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 } });
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("gather 10 wood");
+  })).toBe(RESULT_OK);
+  expect(until(h, () => !st.leading, 200)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(10);
+  h.host.shutdown();
+});

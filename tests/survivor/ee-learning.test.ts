@@ -49,6 +49,9 @@ test("live level, server offers and remaining points constrain a quote", () => {
   expect(learning.learn(me, pick, "auto")).toContain("blueprint");
   p.addXp(me, p.xpFor(me, 2));
   expect(learning.learn(me, hatchet, "auto")).toContain("points");
+  expect(learning.quote(me, [hatchet], "ask", undefined, true)).toMatchObject({ train: 3, cost: 9, ask: true });
+  expect(learning.quote(me, [pick], "auto", undefined, true).why).toContain("blueprint");
+  expect(learning.learn(me, hatchet, "never", "menu")).toContain("engram");
   expect(me.engrams).toEqual([]);
 });
 

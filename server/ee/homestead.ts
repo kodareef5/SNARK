@@ -216,9 +216,8 @@ export class Homestead {
     return null;
   }
 
-  private shelf(frame: Frame, pieces: Piece[], upgrading: boolean): Piece | null {
+  private shelf(frame: Frame, pieces: Piece[], upgrading: boolean, kind = this.ctx.world.reg.index.get("core:storage_box")!): Piece | null {
     const { reg, hf, structs } = this.ctx.world;
-    const kind = reg.index.get("core:storage_box")!;
     const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
     // An upgrade can fit another box along each window, leaving the through aisle free.
     for (const offset of upgrading ? [0, .95, -.95] : [0]) for (const p of pieces) {
@@ -232,14 +231,14 @@ export class Homestead {
     return null;
   }
 
-  private totals(missing: Piece[]): Map<number, number> {
+  private totals(missing: Piece[], box = this.ctx.world.reg.index.get("core:storage_box")!): Map<number, number> {
     const { reg } = this.ctx.world;
     const totals = new Map<number, number>();
     for (const part of missing) {
       const key = reg.pieceItem[part.kind]!;
       totals.set(key, (totals.get(key) ?? 0) + 1);
     }
-    totals.set(reg.pieceItem[reg.index.get("core:storage_box")!]!, 1);
+    totals.set(reg.pieceItem[box]!, 1);
     return totals;
   }
 
@@ -342,6 +341,10 @@ export class Homestead {
     if (placeFree(world, x, y, z, .45, 2)) return { x, y, z };
   }
 
+  supports(kind: number): boolean {
+    return benches.has(this.ctx.world.reg.ids[kind]!);
+  }
+
   station(c: Client, site: HomeSite, kind: number): HomeStep {
     const { world, records, items, progression, build, fixtures } = this.ctx, { reg, structs, ents } = world;
     const me = records.byPid.get(c.pid);
@@ -391,7 +394,7 @@ export class Homestead {
     return spots.sort((a, b) => a.distance - b.distance).find(spot => this.floor(c, spot));
   }
 
-  private plan(site: HomeSite, team: number) {
+  private plan(site: HomeSite, team: number, box?: number) {
     const { structs } = this.ctx.world;
     if (site.starter) site.corner = true;
     const frame = site.fr ? structs.frames.get(site.fr) : (!site.starter && this.existing(site, team)) || this.plot(site, team);
@@ -404,15 +407,21 @@ export class Homestead {
     let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts, depth > 2);
     if (!missing) return "Another structure occupies the next part of the house";
     let shelf: Piece | null = null;
+    if (!missing.length && upgrading && site.depth && site.depth > depth) {
+      depth = site.depth;
+      pieces = this.room(site, depth);
+      missing = this.missing(frame, pieces, site.parts, true);
+      if (!missing) return "Another structure occupies the storage wing";
+    }
     if (!missing.length) {
-      shelf = this.shelf(frame, pieces, upgrading || !!site.corner);
+      shelf = this.shelf(frame, pieces, upgrading || !!site.corner, box);
       if (!shelf) {
         if (site.starter) return "The starter floor is occupied";
         if (depth >= MAX_DEPTH) return "The house has reached the edge of its building grid";
         pieces = this.room(site, ++depth);
         missing = this.missing(frame, pieces);
         if (!missing || !this.space(frame, missing)) return "I need a clear 2×1 strip behind the house to extend it";
-        if (!missing.length) shelf = this.shelf(frame, pieces, false);
+        if (!missing.length) shelf = this.shelf(frame, pieces, false, box);
       }
     }
     return { frame, depth, missing, shelf };
@@ -426,18 +435,21 @@ export class Homestead {
     return typeof plan === "string" ? new Map() : this.totals(plan.missing);
   }
 
-  extra(c: Client, site: HomeSite): HomeStep | undefined {
+  extra(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
     if (!frame) return;
-    const shelf = this.shelf(frame, this.room(site, 2), true);
-    if (!shelf) {
-      if (!site.finished) return;
+    if (site.finished) {
+      const { records, world, progression } = this.ctx, { reg } = world;
+      const me = records.byPid.get(c.pid), large = reg.index.get("core:storage_large");
+      const useLarge = me && large && !new Learning({ world, progression }).quote(me, [reg.pieceItem[large]!], policy).why;
       const wing = { ...site, tier: site.finished };
-      const step = this.next(c, wing);
+      const step = this.next(c, wing, false, useLarge ? large : undefined);
       site.depth = wing.depth;
       site.retries = wing.retries;
       return step;
     }
+    const shelf = this.shelf(frame, this.room(site, 2), true);
+    if (!shelf) return;
     const pos = this.pose(frame, shelf);
     const step = this.storage(c, { x: pos.x / U, z: pos.z / U });
     if (step.kind === "box") site.boxes.push(step.pid);
@@ -466,7 +478,7 @@ export class Homestead {
     return !bill.why && !bill.ask;
   }
 
-  next(c: Client, site: HomeSite, prefetch = false): HomeStep {
+  next(c: Client, site: HomeSite, prefetch = false, box = this.ctx.world.reg.index.get("core:storage_box")!): HomeStep {
     const { records, world, items, progression, fixtures, build } = this.ctx;
     const { reg, structs, ents, hf } = world;
     const me = records.byPid.get(c.pid);
@@ -483,17 +495,16 @@ export class Homestead {
         return step;
       }
     }
-    const plan = this.plan(site, me.team);
+    const plan = this.plan(site, me.team, box);
     if (typeof plan === "string") return blocked(plan);
     const { frame, depth, missing, shelf } = plan, fresh = frame.gid === GID_UNMADE;
     const p = missing[0] ?? shelf;
     if (!p) return blocked("No clear floor left inside the house");
-    const box = reg.index.get("core:storage_box")!;
     const kind = shelf ? box : p.kind;
     const item = reg.pieceItem[kind]!, inv = items.inv(me);
     const name = progression.made(item);
     if (prefetch || !inv.total(item)) {
-      const totals = this.totals(missing);
+      const totals = this.totals(missing, box);
       const bill = [...totals].map(([item, n]) => ({ item, count: n - inv.total(item) })).filter(entry => entry.count > 0);
       const need = bill[0];
       if (need) return { kind: "need", item: need.item, amount: need.count, bill, words: `Preparing ${progression.made(need.item)} for the house` };

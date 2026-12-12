@@ -423,6 +423,11 @@ export class Production {
       if (!next) task.opened = box.pid;
       return next;
     }
+    const site = me.part(EE)?.site;
+    const approach = site && this.homestead.approach(c, site, box);
+    if (approach && c.open !== box.pid && Math.hypot(approach.x - ents.x[c.ent]!, approach.z - ents.z[c.ent]!) > 1.1) {
+      return { kind: "go", ...approach, reach: 1, words: "Approaching the station from inside" };
+    }
     const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
     if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!) > 2.8) {
       return { kind: "go", x, y, z, reach: 1.6, words: `Going to ${box.name || "the box"}` };
@@ -458,7 +463,8 @@ export class Production {
     const spare = new Map<number, number>();
     for (let s = 0; s < bag.bag; s++) {
       const item = bag.item[s]!;
-      if (!item || bag.flags[s] || !gather.has(world.reg.ids[item]!)) continue;
+      const name = world.reg.ids[item]!;
+      if (!item || bag.flags[s] || !gather.has(name) && name !== "core:narcoberry" && name !== "core:stimberry") continue;
       spare.set(item, (spare.get(item) ?? 0) + bag.count[s]!);
     }
     for (const n of keep) spare.set(n.item, (spare.get(n.item) ?? 0) - n.count);
@@ -503,6 +509,19 @@ export class Production {
     const station = reg.craftAt[item]!;
     const on = cook || station ? this.stationFor(c, task.anchor, item) : me;
     if (!on) {
+      const site = me.part(EE)?.site;
+      const workshop = task.mode === "build" && !task.plan && site?.tier === "metal"
+        || task.mode === "make" && task.approved === "menu" && site?.finished;
+      if (site && workshop && station && !cook && this.homestead.supports(station)) {
+        const plan = this.learning.quote(me, [item], me.part(EE)?.engram, undefined, true);
+        if (plan.why) return blocked(plan.why);
+        if (plan.train) return { kind: "train", level: plan.train, words: `Earning level ${plan.train} for ${name}` };
+        if (this.station(me, site, item, false)) return blocked("I need access to the tribe station");
+        const step = this.homestead.station(c, site, station);
+        if (step.kind === "need") return this.source(c, me, task, step.item, 1, [...path, item]);
+        if (step.kind === "box") return blocked("I need a crafting station");
+        return step;
+      }
       const where = cook ? "campfire" : progression.made(reg.pieceItem[station]!);
       return blocked(`I need a free tribe ${where} within ${STATION_RADIUS} m`);
     }

@@ -439,7 +439,7 @@ export class Jobs implements EeJobs {
         const target = options.homeOnly ? null : this.nearby(c, rec, st, new Set(), options.sweep ? keep : keep[0]);
         if (!target) {
           if (st.home === 0) return "Sir. EE has no home box or nearby storage. Choose Build → Storage box or assign a carrier";
-          return `Sir. EE cannot work for you: ${home}; look at a storage box of yours and say ee box`;
+          return `Sir. EE cannot work for you: ${home}; choose Home is here near a tribe box`;
         }
         if (target.pid !== st.carrier) backup = target.pid;
       }

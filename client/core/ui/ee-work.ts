@@ -155,7 +155,9 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
     choices.push(row("2×2 to metal", "Wood → Stone → Metal", () => {
       show("Grow a 2×2 home", "Add storage and upgrade in place.", "Earn levels and learn needed recipes.", [
         row("Start building", "Wood → Stone → Metal", () => send("build metal")),
-        row("Metal supplies", "Smithy, ingots and paste", () => {}, false),
+        row("Workshop", "Build missing stations", () => {}, false),
+        row("Tribe supplies", "Provide hide and chitin", () => {}, false),
+        row("Extra storage", "Extend as boxes fill", () => {}, false),
       ]);
     }));
     for (const { record, x, z, placed } of plansOf(s).plans.values()) {
@@ -170,7 +172,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       }
       if (left) choices.push(row(name, `${distance} m · ${left} left`, () => review(`Build ${name} · ${distance} m`, "build " + record.id, pieces)));
     }
-    show("Build", "Build a home or finish a placed plan.", "Start to learn the recipes you need.", choices);
+    show("Build", "Build a home or finish a placed plan.", "Starting a job lets him learn its recipes.", choices);
   }
 
   function storage(): void {
@@ -189,11 +191,11 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
           row("Here", "Where I stand", () => build("", "Here")), ...pins(build),
         ]);
       }));
-    show("Store", "Use your tribe’s nearby storage.", "Tools stay in your pack.", rows);
+    show("Store", "Use your tribe’s nearby storage.", "Build a box if needed. Keep your tools.", rows);
   }
 
   if (section === "gather") {
-    show("Gather", "Choose what to gather.", "Sir. EE stores each load automatically.", [
+    show("Gather", "Choose what to gather.", "He builds a first box if needed.", [
       row("Everything", "All materials", () => gather("All")),
       ...materials.map(([name, tool]) => row(name, tool, () => gather(name))),
     ]);

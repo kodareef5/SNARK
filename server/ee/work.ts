@@ -65,6 +65,7 @@ interface Run {
   repaired?: boolean;
   keep?: Supplies;
   packed?: boolean;
+  training?: { xp: number; batches: number };
 }
 
 export class Work {
@@ -128,7 +129,8 @@ export class Work {
     let missing: number[] = [];
     const requiresStation = needsRecipe && (reg.craftAt[item] || reg.cooksInto.includes(item));
     const station = requiresStation ? this.production.stationFor(c, a, item) : undefined;
-    if (requiresStation && !station && !add) return "I need a matching tribe crafting station near home or here";
+    const canBuild = a.menu && st.site?.finished && this.production.homestead.supports(reg.craftAt[item]!);
+    if (requiresStation && !station && !add && !canBuild) return "I need a matching tribe crafting station near home or here";
     if (needsRecipe) missing = [item];
     if (a.mode === "storage" || a.mode === "settle" || plan) {
       const bill = new Map<number, number>();
@@ -152,7 +154,8 @@ export class Work {
       const stock = [me, ...jobs.stores.list(c, a)].map(r => items.inv(r));
       for (const [piece, n] of bill) if (stock.reduce((sum, inv) => sum + inv.total(piece), 0) < n) missing.push(piece);
     }
-    if (!add && ["haul", "stock", "keep", "sort", "empty"].includes(a.mode) && !jobs.stores.list(c, a).length) {
+    const startStore = a.menu && !st.site && st.engram !== "never" && ["stock", "keep", "empty"].includes(a.mode);
+    if (!add && !startStore && ["haul", "stock", "keep", "sort", "empty"].includes(a.mode) && !jobs.stores.list(c, a).length) {
       return "I need tribe storage near home or here. Choose Build → Storage box";
     }
     if (a.carrier) {
@@ -185,7 +188,7 @@ export class Work {
     if (a.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     const st = rec.own(EE);
     const failed = !st.leading && st.queue.length === 1 && st.queue[0]?.failed;
-    if (st.queue.length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order with ee cancel and its number";
+    if (st.queue.length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
     if (add && !failed && st.queue.length) {
       st.queue.push(a);
       const r = this.running.get(c);
@@ -424,6 +427,7 @@ export class Work {
     st.note = words;
     r.last = world.tick;
     r.attempts = 0;
+    delete r.training;
     r.phase = "ready";
     if (finished.mode === "keep") {
       delete finished.task;
@@ -490,8 +494,19 @@ export class Work {
     task.home = st.home;
     task.stores = site.boxes;
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
-    if (a.preparing) {
-      const extra = this.production.homestead.extra(c, site);
+    if (a.mode === "settle" && site.corner && site.fr && site.boxes.length && !site.starter && !a.preparing) {
+      const reserve = site.finished === "stone" ? 12 : 6;
+      let free = 0;
+      for (const box of this.ctx.jobs.stores.list(c, site)) {
+        const bag = this.ctx.items.inv(box);
+        for (let i = 0; i < bag.bag; i++) if (!bag.item[i]) free++;
+        if (free >= reserve) break;
+      }
+      // Leave slots for the byproducts of gathering the next box or floor.
+      if (free < reserve) a.preparing = true;
+    }
+    if (a.mode === "settle" && a.preparing) {
+      const extra = this.production.homestead.extra(c, site, st.engram);
       if (extra?.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, extra.bill));
       if (extra && extra.kind !== "box") return this.act(c, r, a, extra);
       delete a.preparing;
@@ -628,6 +643,8 @@ export class Work {
       this.progress(c, r);
       return "";
     }
+    if (a.menu && !a.house && !r.st.site && r.st.engram !== "never" && ["stock", "keep", "empty"].includes(a.mode)
+      && !jobs.stores.list(c, a).length) this.build(c, r.st, a, { tier: "wood", starter: true, x: a.x, z: a.z, boxes: [] });
     if ((a.mode === "settle" || a.starter) && !a.house) this.build(c, r.st, a, this.stage(c, r.st, a));
     if (a.house) {
       a.house.approved = approval;
@@ -775,7 +792,7 @@ export class Work {
     const { pid, space } = this.production.inventory(c, task, item);
     if (!space) {
       if (this.expand(c, r.st, a)) return "";
-      return "Storage is full. Mark another floor with ee add storage";
+      return "Storage is full. Choose Store → Add storage";
     }
     return this.deposit(c, r, a, task, pid, item);
   }
@@ -860,18 +877,18 @@ export class Work {
     }
     if (step.kind === "train") {
       const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;
+      if (a.menu && a.mode === "make" && !a.house && !r.st.site && step.level > 4 && r.st.engram !== "never"
+        && !jobs.stores.list(c, a).length) {
+        this.build(c, r.st, a, { tier: "wood", starter: true, x: a.x, z: a.z, boxes: [] });
+        return "";
+      }
+      if (r.training?.xp !== me.xp) r.training = { xp: me.xp, batches: 0 };
+      if (++r.training.batches > 4) return "Harvesting isn't earning experience on this server";
       const stone = jobs.kind("stone")!;
       if (!a.tools?.length && jobs.best(me, stone) < 0 && !jobs.depleted(c, stone, a.x, a.z) &&
         this.tool(c, r.st, a, stone)) return "";
-      const { site } = r.st, reg = this.ctx.world.reg;
+      const { reg } = this.ctx.world;
       const stocked = !!r.st.home;
-      if (a.mode === "settle" && a.house && site?.fr && stocked && !site.starter) {
-        const wood = this.production.inventory(c, a.house, reg.index.get("core:wood")!);
-        if (wood.space < 150) {
-          a.preparing = true;
-          return "";
-        }
-      }
       const fiber = this.bag(c, reg.index.get("core:fiber")!);
       const choices = stocked && fiber < 60 ? ["fiber", "wood", "stone"] : ["wood", "fiber", "stone"];
       for (const name of choices) {
