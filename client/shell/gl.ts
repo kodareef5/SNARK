@@ -1859,7 +1859,7 @@ export class GlRenderer {
     let grain: Program | undefined;
     if (this.serial > 1 && p.rockNear && (chosen === PROGRAM.surfaceUndyed || chosen === PROGRAM.surfaceUndyedWhole) && p.tier.finish === "full" && c.material!.mask >= 0 && c.material!.id.startsWith("core:rocks/")) {
       if (!this.rocks) this.rockLoad ??= import("./rock-grain.ts").then(module => {
-        this.rocks = new module.RockGrain(gl, this.materials, (n, patch) => this.program(n, this.light > 0, this.warmed!, patch));
+        this.rocks = new module.RockGrain(gl, this.materials, (n, patch) => this.program(n, this.light > 0, this.warmed!, patch), prog => this.setUp(prog));
       }).catch(() => { setTimeout(() => { this.rockLoad = undefined; }, 5000); });
       else grain = this.rocks.choose(c.material!, this.textures, this.made[chosen] ?? this.program(chosen), chosen, p.rockNear);
     }

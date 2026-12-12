@@ -17,6 +17,14 @@ test("gl.ts makes no blocking GPU call in a frame except the one memory check", 
   expect(text).toMatch(/const asked = memoryCheckDue\(caught && this\.askFrame === this\.serial - 1, /);
 });
 
+test("rock draws use locations found before the shadow passes", () => {
+  const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
+  const draws = source.slice(source.indexOf("  choose("));
+  expect(draws).toContain("uniform1f(");
+  expect(draws).not.toMatch(/getUniformLocation\(|getProgramParameter\(/);
+  expect(source.slice(0, source.indexOf("  choose("))).toContain('"uRockSpan"');
+});
+
 const MB = 1 << 20;
 /** Half of tier high's 1536 MB budget. */
 const SAFE = 768 * MB;

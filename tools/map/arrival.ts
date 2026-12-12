@@ -13,7 +13,7 @@ import { holdHour } from "../bench/gpu.ts";
 interface View { name: string; x: number; z: number; up: number; look: [number, number, number] }
 interface Frame {
   at: number; interval: number; app: number; ui: number; upload: number; submit: number; total: number;
-  draws: number; triangles: number; tier: string; width: number; height: number; share: number; level: number;
+  draws: number; triangles: number; rockBytes: number; tier: string; width: number; height: number; share: number; level: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
   cpu?: {
     began: number; setup: number; draw: number; passes: Record<string, number>; starts: Record<string, number>;
@@ -30,7 +30,7 @@ export const ARRIVAL_PROFILE = `(async () => {
   const slow = [];
   for (const name of [
     "getError", "getSyncParameter", "clientWaitSync", "waitSync", "readPixels", "fenceSync",
-    "compileShader", "linkProgram", "getProgramParameter", "getShaderParameter", "getUniformLocation",
+    "compileShader", "linkProgram", "getProgramParameter", "getShaderParameter", "getUniformLocation", "getUniformBlockIndex", "checkFramebufferStatus",
     "bufferData", "bufferSubData", "texImage2D", "texImage3D", "texSubImage2D", "texSubImage3D",
     "compressedTexSubImage2D", "compressedTexSubImage3D", "generateMipmap", "blitFramebuffer"
   ]) {
@@ -98,7 +98,7 @@ if (import.meta.main) {
         drawn.apply(this, arguments);
         const m = this.shellMarks, {x, y, z} = this.session.own, {yaw, pitch} = this.controls;
         arrival.push({at: this.nowMs, interval: this.interval, app: m[2]-m[1], ui: m[3]-m[2], upload, submit: total-build-upload, total,
-          draws: p.drawCount, triangles: p.triangles, tier: p.tier.name, width, height, share: this.governor.share, level: this.governor.level,
+          draws: p.drawCount, triangles: p.triangles, rockBytes: p.rockBytes, tier: p.tier.name, width, height, share: this.governor.share, level: this.governor.level,
           x, y, z, yaw, pitch});
       };
       const gl = document.querySelector("canvas").getContext("webgl2"), info = gl.getExtension("WEBGL_debug_renderer_info");
