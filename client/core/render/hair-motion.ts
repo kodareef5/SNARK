@@ -10,11 +10,11 @@ import { SKIN_BYTES } from "../../../shared/pack/pack.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { BONE_FLOATS } from "./packet.ts";
 
-export const HAIR_ROWS = 4;
 /** The first guide's bone: a body's thirty, then its face rows. */
 export const HAIR_ROW = HUMAN_BONES + FACE_ROWS;
 /** Where each guide hangs round the head, degrees from the front towards the head's left. */
 const GUIDES = [90, 150, 210, 270];
+export const HAIR_ROWS = GUIDES.length;
 /** Shares of the head's turn on the upper chest the guides follow: about the chest's upright, and the rest. */
 const FOLLOW_TURN = 0.75;
 const FOLLOW_NOD = 0.2;
@@ -43,8 +43,9 @@ export function guideSkin(rest: Float32Array, skin: Uint8Array, n: number, cx: n
       any = true;
       const phi = ((Math.atan2(rest[v * 3]! - cx, rest[v * 3 + 2]! - cz) * 180) / Math.PI + 360) % 360;
       let a = 0;
-      while (a + 1 < GUIDES.length && phi > GUIDES[a + 1]!) a++;
-      const t = Math.min(1, Math.max(0, (phi - GUIDES[a]!) / (GUIDES[Math.min(a + 1, GUIDES.length - 1)]! - GUIDES[a]! || 1)));
+      // Keep both ends of the interval on this head, even past the last guide.
+      while (a + 2 < GUIDES.length && phi > GUIDES[a + 1]!) a++;
+      const t = Math.min(1, Math.max(0, (phi - GUIDES[a]!) / (GUIDES[a + 1]! - GUIDES[a]!)));
       let free = -1;
       for (let q = 0; q < 4; q++) if (q !== j && skin[at + 4 + q] === 0) { free = q; break; }
       const second = free >= 0 ? Math.round(w * t) : 0;

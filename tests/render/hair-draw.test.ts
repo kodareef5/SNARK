@@ -9,6 +9,7 @@ import { HAIR_ROWS } from "../../client/core/render/hair-motion.ts";
 import { MAX_BONES, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
 import { HUMAN_BONES, SLOT_HEAD } from "../../shared/anim/human.ts";
 import { HAIR_STYLES, LOOK_BYTES, LOOK_HAIR, LOOK_HAIR_LENGTH, LOOK_SEX, defaultLook } from "../../shared/anim/look.ts";
+import { SKIN_BYTES } from "../../shared/pack/pack.ts";
 import { FACE_ROWS } from "../../shared/people/faces.ts";
 import { HAIR_RATE_MOST, HAIR_STAGES, HAIR_TICK } from "../../shared/people/hair.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../shared/sim/entities.ts";
@@ -26,7 +27,7 @@ const ID = 700;
 const style = (id: string): number => HAIR_STYLES.findIndex((s) => s.id === id);
 
 /** `count` survivors in rows from 2.5 m on `tier`, each in `look` (its index given) and wearing `hat` on its head, drawn `frames` times. */
-function crowd(tier: string, count: number, look: (n: number) => Uint8Array, hat = "", frames = 12, spacing = 0.9): { view: ProvingView; p: ReturnType<ProvingView["scene"]["build"]> } {
+function crowd(tier: string, count: number, look: (n: number) => Uint8Array, hat = "", frames = 12, spacing = 0.9): { view: ProvingView; p: ReturnType<ProvingView["scene"]["build"]>; skins: Map<number, Uint8Array> } {
   const view = provingView(320, 180);
   const { scene, cam, remote, reg, hf } = view;
   scene.assets.tier = tierOf(tier);
@@ -46,9 +47,15 @@ function crowd(tier: string, count: number, look: (n: number) => Uint8Array, hat
   }
   scene.own = null;
   let p = scene.build(cam, remote);
+  const skins = new Map<number, Uint8Array>();
   // Then on until the faces have nothing left to read or make, a share a frame.
-  for (let f = 0; f < frames || (!scene.characters.faces.idle && f < 4000); f++) p = scene.build(cam, remote);
-  return { view, p };
+  for (let f = 0; f < frames || (!scene.characters.faces.idle && f < 4000); f++) {
+    p = scene.build(cam, remote);
+    for (const u of p.assetUploads) {
+      if (u.of !== undefined && u.of >= FACE_SLOTS && u.skinAt !== undefined) skins.set(u.of, u.data.subarray(u.skinAt));
+    }
+  }
+  return { view, p, skins };
 }
 
 const styled = (id: string, length = 0, sex = 0) => (): Uint8Array => {
@@ -132,7 +139,7 @@ test("open headgear draws the style's form under a hat, sealed headgear none", (
 });
 
 test("long hair near the eye takes guide rows and draws hair made to read them", () => {
-  const { view, p } = crowd("high", 12, styled("long", 0, 1), "", 40);
+  const { view, p, skins } = crowd("high", 12, styled("long", 0, 1), "", 40);
   const ch = view.scene.characters;
   expect(ch.faced).toBe(8);
   expect(ch.groomed).toBe(8);
@@ -145,10 +152,16 @@ test("long hair near the eye takes guide rows and draws hair made to read them",
   const sorted = [...firsts].sort((a, b) => a - b);
   for (let d = 0; d < p.drawCount; d++) {
     if (p.drawBuffer[d] !== TRANSIENT_BUFFER || !meshes[p.drawMesh[d]!]!.id.includes("/hair/") || !(p.drawSlot[d]! >= FACE_SLOTS && p.drawSlot[d]! < FACE_SLOTS + 4096)) continue;
+    const skin = skins.get(p.drawSlot[d]!)!;
+    expect(skin.length).toBeGreaterThan(0);
+    let highest = 0;
+    for (let v = 0; v < skin.length; v += SKIN_BYTES) {
+      for (let k = 0; k < 4; k++) if (skin[v + 4 + k]) highest = Math.max(highest, skin[v + k]!);
+    }
     for (let i = p.drawFirst[d]!; i < p.drawFirst[d]! + p.drawInstances[d]!; i++) {
       made.add(p.transientIds[i]!);
       const first = firstBone(i), next = sorted.find((f) => f > first) ?? p.boneCount;
-      // No made hair reads past its body's block.
+      expect(first + highest).toBeLessThan(next);
       expect(next - first).toBeGreaterThanOrEqual(HUMAN_BONES + FACE_ROWS + HAIR_ROWS);
     }
   }

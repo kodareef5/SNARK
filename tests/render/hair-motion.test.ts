@@ -53,6 +53,26 @@ test("the upper chest's share of a curtain goes to the guides either side of it"
   expect(guideSkin(rest.subarray(6), skin.subarray(2 * SKIN_BYTES), 1, J[0]!, J[2]!)).toBe(false);
 });
 
+test("hair past the last guide stays on its own body with or without a free weight", () => {
+  const rest = Float32Array.of(-1, 0, 1, -1, 0, 1);
+  const skin = Uint8Array.of(
+    B_UPPER_CHEST, B_HEAD, 0, 0, 200, 55, 0, 0,
+    B_UPPER_CHEST, B_HEAD, B_NECK, 0, 200, 20, 20, 15,
+  );
+  guideSkin(rest, skin, 2, 0, 0);
+  for (const at of [0, SKIN_BYTES]) {
+    let last = 0, total = 0;
+    for (let k = 0; k < 4; k++) {
+      const bone = skin[at + k]!, weight = skin[at + 4 + k]!;
+      expect(bone).toBeLessThan(BLOCK);
+      if (bone === BLOCK - 1) last += weight;
+      total += weight;
+    }
+    expect(last).toBe(200);
+    expect(total).toBe(255);
+  }
+});
+
 test("at rest a guide is the head's row; turned, it follows the turn but not the nod", () => {
   const m = new HairMotion();
   const still = posed(0, 0);
