@@ -4,6 +4,7 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SPEND, MOVE_AUTO, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { ARMOR_SLOTS } from "../../../shared/sim/items.ts";
+import { craftCounts } from "../craft-counts.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
 import { SHIFT_TABS, TAB_ENGRAMS, TAB_MAKE, TAB_STATS, characterDock } from "./bag-dock.ts";
@@ -108,9 +109,11 @@ export class CharacterScreen implements Screen {
     return kind === 0 && button === 0 && c.session !== null && c.registry !== null && this.click(key, c.session, c.registry, c.hear);
   }
 
-  /** A craft the grid asked for that the server refused is heard refused. */
+  /** The grid can ask for a craft before the build strip loads. */
   result(seq: number, code: number, c: ScreenCtx): void {
-    if (seq !== 0 && seq === this.recipes.asked && code !== RESULT_OK) c.hear("error");
+    if (!seq || !this.recipes.asked) return;
+    if (c.registry && c.session) craftCounts(c.registry).result(seq, code, c.session.progress);
+    if (seq === this.recipes.asked && code !== RESULT_OK) c.hear("error");
   }
 
   keyboard(): boolean {
