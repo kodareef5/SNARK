@@ -30,7 +30,10 @@ test("the rock atlas yields while the previous strip is on the GPU", () => {
   const frame = source.slice(source.indexOf("  frame("), source.indexOf("  choose("));
   expect(frame).toMatch(/getSyncParameter\(this\.fence, gl\.SYNC_STATUS\) !== gl\.SIGNALED\) return false/);
   expect(frame.indexOf("getSyncParameter")).toBeLessThan(frame.indexOf("gl.drawArrays"));
-  expect(frame.slice(frame.indexOf("gl.drawArrays"))).toContain("gl.fenceSync(");
+  expect(source.slice(source.indexOf("  afterDraw("), source.indexOf("  frame("))).toContain("gl.fenceSync(");
+  expect(frame).toMatch(/this\.allocate\(anisotropy\);\s*return true;\s*}\s*if \(this.checking && !this.complete\(\)/);
+  const renderer = readFileSync(join(import.meta.dir, "../../client/shell/gl.ts"), "utf8");
+  expect(renderer.indexOf("this.rocks?.afterDraw()")).toBeGreaterThan(renderer.indexOf("this.toCanvas(p)"));
   expect(frame).not.toMatch(/gl\.(?:clientWaitSync|finish)\(/);
 });
 

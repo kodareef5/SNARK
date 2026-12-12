@@ -6,7 +6,7 @@ import type { ProgramText } from "../core/render/programs.ts";
 import { POST_VERTEX } from "../core/render/post.ts";
 import { ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_SIDE, GRAIN_UNIT, PAINT_UNITS, ROCK_FINISH, ROCK_FINISH_FRAGMENT, ROCK_GENERATED, ROCK_HEIGHT_FRAGMENT, RockPaint, rockSurface } from "../core/render/rock-grain.ts";
 
-const SIDE = ROCK_SIDE, ROWS = 64, COMPLETE = 0x91b1;
+const SIDE = ROCK_SIDE, ROWS = 128, COMPLETE = 0x91b1;
 interface Linked { program: WebGLProgram }
 type Compile<P> = (variant: number, surface: (text: ProgramText) => ProgramText) => P;
 
@@ -45,6 +45,7 @@ export class RockGrain<P extends Linked> {
   private row = 0;
   private wanted = false;
   private fence: WebGLSync | null = null;
+  private checking = false;
 
   constructor(gl: WebGL2RenderingContext, materials: readonly PackMaterial[], compile: Compile<P>, prepare: (program: P) => boolean) {
     this.gl = gl;
@@ -63,6 +64,7 @@ export class RockGrain<P extends Linked> {
 
   private clearPasses(): void {
     const gl = this.gl;
+    this.checking = false;
     for (const pass of this.passes) gl.deleteProgram(pass);
     this.passes.length = 0;
     gl.deleteTexture(this.scratch);
@@ -71,7 +73,7 @@ export class RockGrain<P extends Linked> {
     this.scratch = this.fb = this.vao = null;
   }
 
-  private allocate(anisotropy: (target: number) => void): boolean {
+  private allocate(anisotropy: (target: number) => void): void {
     const gl = this.gl;
     this.layer = gl.getUniformLocation(this.passes[0]!, "uLayer");
     this.height = gl.getUniformLocation(this.passes[1]!, "uHeight");
@@ -88,6 +90,12 @@ export class RockGrain<P extends Linked> {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.fb = gl.createFramebuffer();
     this.vao = gl.createVertexArray();
+    this.checking = true;
+  }
+
+  private complete(): boolean {
+    const gl = this.gl;
+    this.checking = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.scratch, 0);
     const height = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
@@ -97,11 +105,18 @@ export class RockGrain<P extends Linked> {
     return height && colour;
   }
 
+  /** Location and framebuffer queries can wait for everything ahead of them, including shadow draws. */
+  afterDraw(): void {
+    if (!this.fence && (this.passes.length || this.waiting.length && this.wanted)) {
+      this.fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+  }
+
   /** Draws a strip of height a frame, then reads the finished layer for its slopes. A tier without grain releases the shared atlas and any unfinished work. */
   frame(near: number, reserved: number, anisotropy: (target: number) => void): boolean {
     const gl = this.gl;
     this.paint.frame();
-    // Keep at most one strip of noise ahead of the card.
+    // A strip starts only once the card has finished the preceding frame.
     if (this.fence) {
       if (near && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
       gl.deleteSync(this.fence);
@@ -127,7 +142,6 @@ export class RockGrain<P extends Linked> {
     if (!this.wanted || !this.floating || this.next < 0 || this.next >= ROCK_GENERATED.length) return false;
     if (!this.passes.length) {
       this.passes = [generator(gl, ROCK_HEIGHT_FRAGMENT), generator(gl, ROCK_FINISH_FRAGMENT)];
-      this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       return false;
     }
     if (!this.atlas) {
@@ -138,13 +152,15 @@ export class RockGrain<P extends Linked> {
         this.next = -1;
         return false;
       }
-      if (!this.allocate(anisotropy)) {
-        this.clearPasses();
-        gl.deleteTexture(this.atlas);
-        this.atlas = null;
-        this.next = -1;
-        return true;
-      }
+      this.allocate(anisotropy);
+      return true;
+    }
+    if (this.checking && !this.complete()) {
+      this.clearPasses();
+      gl.deleteTexture(this.atlas);
+      this.atlas = null;
+      this.next = -1;
+      return true;
     }
     const [height, finish] = this.passes;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb);
@@ -156,7 +172,6 @@ export class RockGrain<P extends Linked> {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.row += ROWS;
     if (this.row < SIDE) {
-      this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindVertexArray(null);
       return true;
@@ -178,7 +193,7 @@ export class RockGrain<P extends Linked> {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
       gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       this.clearPasses();
-    } else this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
     return true;
   }
 

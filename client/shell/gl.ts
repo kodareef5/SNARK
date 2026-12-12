@@ -1770,6 +1770,7 @@ export class GlRenderer {
     this.vertexArray(null);
     this.array(null);
     gl.useProgram((this.current = null));
+    this.rocks?.afterDraw();
     if (this.unaskedSince >= 0 && this.asking === null) {
       this.asking = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       this.askFrame = this.serial;
