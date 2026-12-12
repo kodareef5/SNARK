@@ -1,16 +1,22 @@
-// The led body (server/led.ts): the server walks a player's own survivor with a player's keys, and says why it cannot.
-// Every refusal is in led.slow.test.ts.
+// The led body (server/led.ts): the server walks a player's own survivor with a player's keys, or flies it in the flight
+// suit (server/led-suit.ts), and says why it cannot. Every refusal, and each way a flight ends, is in led.slow.test.ts.
 
 import { expect, test } from "bun:test";
-import type { ClientSession } from "../../client/core/session.ts";
-import "../../client/core/led-load.ts";
+import "../../client/core/led-late.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { SuitSounds } from "../../client/core/sound/suit.ts";
+import { soundView } from "../../client/core/sound/view.ts";
 import { LINES, SAY_BLOCKED, SAY_SETTING, lineOf } from "../../server/ee/lines.ts";
-import { LED_GOING, LED_IDLE } from "../../server/led.ts";
+import { LED_GOING, LED_IDLE, STALL_TICKS } from "../../server/led.ts";
+import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
-import { BTN_PRIMARY, MF_LED } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, JET_BOOST, MF_LED } from "../../shared/sim/character.ts";
+import { KEYS } from "../../shared/sound/cues.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
+import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { MIDDLE, camp, count, pilot, pos, put, room, until, yard } from "../kit/kit.ts";
+import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, until, yard } from "../kit/kit.ts";
 
 const led = (h: Harness, s: ClientSession): boolean => h.host.led.has(h.client(s)!);
 /** The last thing Sir. EE said to `s` (server/ee/ee.ts), and every way he may say `occasion` of `word`. */
@@ -21,7 +27,7 @@ test("a survivor sent past a wall is walked round it, arrives and has its body b
   const place = yard();
   const { h, ada, at } = camp({ place, cheats: false });
   const e = h.ent(ada), ents = h.world.ents, to = { x: at.x, z: at.z + 14 };
-  expect(h.say(ada, `ee go ${to.x} ${to.z}`)[0]).toBe(`Sir. EE is taking you to ${to.x}, ${to.z}; a movement key or Space takes over`);
+  expect(h.say(ada, `ee go ${to.x} ${to.z}`)[0]).toBe(`Sir. EE is walking you to ${to.x}, ${to.z}; a movement key or Space takes over`);
   expect([led(h, ada), ents.mflags[e]! & MF_LED]).toEqual([true, MF_LED]);
   expect(h.say(ada, "ee")).toEqual(["Sir. EE is leading you: going"]);
   // The wall is 6 m wide across the straight way: the walk goes out past an end of it.
@@ -75,7 +81,7 @@ test("a survivor who cannot move is refused in words; the setting off ends a lea
   expect(h.say(ada, `ee go ${at.x} ${at.z + 10}`)).toEqual(["Sir. EE cannot lead you: you carry too much to move, or are held fast"]);
   expect(led(h, ada)).toBe(false);
   h.run(6000);
-  expect(h.say(ada, `ee go ${at.x} ${at.z + 60}`)[0]).toStartWith("Sir. EE is taking you");
+  expect(h.say(ada, `ee go ${at.x} ${at.z + 60}`)[0]).toStartWith("Sir. EE is walking you");
   h.run(1000);
   expect(h.say(ada, "setting SirEE false")[0]).toContain("SirEE");
   h.run(200);
@@ -87,7 +93,7 @@ test("a survivor who cannot move is refused in words; the setting off ends a lea
 test("a survivor is sent to a pin by its label and to where it looks, and stopped", () => {
   const { h, ada, me, at } = camp({ cheats: false });
   h.host.pins.place(me.team, me.pid, at.x + 30, at.z + 30, 0, true, "Camp");
-  expect(h.say(ada, "ee go camp")[0]).toStartWith("Sir. EE is taking you to Camp;");
+  expect(h.say(ada, "ee go camp")[0]).toStartWith("Sir. EE is walking you to Camp;");
   h.run(1000);
   expect(pos(h, ada).x).toBeGreaterThan(at.x + 1);
   expect(h.say(ada, "ee stop")).toEqual(["Sir. EE has stopped"]);
@@ -96,11 +102,143 @@ test("a survivor is sent to a pin by its label and to where it looks, and stoppe
   const from = pos(h, ada);
   Object.assign(pilot(h, ada), { yaw: 0, pitch: -0.3 });
   h.run(300);
-  expect(h.say(ada, "ee go look")[0]).toStartWith("Sir. EE is taking you to where you look;");
+  expect(h.say(ada, "ee go look")[0]).toStartWith("Sir. EE is walking you to where you look;");
   expect(until(h, () => !led(h, ada), 10)).toBe(true);
   expect(pos(h, ada).z - from.z).toBeGreaterThan(3);
   expect(pos(h, ada).z - from.z).toBeLessThan(6);
   Object.assign(pilot(h, ada), { pitch: 1.2 });
   h.run(300);
   expect(h.say(ada, "ee go look")).toEqual(["look at somewhere within 300 m"]);
+});
+
+const aloft = (h: Harness, s: ClientSession): boolean => (h.world.ents.flags[h.ent(s)]! & F_GROUNDED) === 0;
+
+test("ee go flies a survivor in a working suit a long way; ee walk, a short way, a worn-out cuirass and a heavy load walk", () => {
+  const { h, ada, at } = suitedCamp();
+  try {
+    const flight = h.host.flight, far = `${at.x} ${at.z + 80}`, rec = record(h, ada);
+    expect(h.say(ada, `ee walk ${far}`)[0]).toBe(`Sir. EE is walking you to ${at.x}, ${at.z + 80}; a movement key or Space takes over`);
+    h.run(1500);
+    expect([flight.count, aloft(h, ada), pos(h, ada).z > at.z + 3]).toEqual([0, false, true]);
+    // A way of 40 m or less is walked in the suit too.
+    expect(h.say(ada, `ee go ${at.x} ${pos(h, ada).z + 30}`)[0]).toStartWith("Sir. EE is walking you to");
+    // A cuirass worn out does not fly, and nothing is said of it.
+    h.host.items.wear(rec, h.host.items.inv(rec).armor + 1, 999);
+    h.run(200);
+    expect(h.say(ada, `ee go ${far}`)[0]).toBe(`Sir. EE is walking you to ${at.x}, ${at.z + 80}; a movement key or Space takes over`);
+    h.say(ada, "armor meridian");
+    h.run(200);
+    expect(h.say(ada, `ee go ${far}`)[0]).toBe(`Sir. EE is flying you to ${at.x}, ${at.z + 80}; a movement key or Space takes over`);
+    h.run(1500);
+    expect([flight.count, aloft(h, ada), h.say(ada, "ee")]).toEqual([1, true, ["Sir. EE is leading you: going"]]);
+    // The flyer cheat takes away the flyers it finds near: not a player's own body.
+    expect([h.say(ada, "flyer clear"), flight.count, led(h, ada)]).toEqual([["took away 0 flyers"], 1, true]);
+    expect([h.say(ada, "ee stop"), flight.count]).toEqual([["Sir. EE has stopped"], 0]);
+    // Carrying more than it can, the greaves walk it: the jet does not lift it. The way back south is over 40 m.
+    h.run(3000);
+    h.say(ada, "give core:stone 5000");
+    h.run(200);
+    expect([pos(h, ada).z > at.z, h.say(ada, `ee go ${at.x} ${at.z - 60}`)[0]]).toEqual([true, `Sir. EE is walking you to ${at.x}, ${at.z - 60}; a movement key or Space takes over`]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a movement key takes a flown body back in the air, and the player flies on by their own keys", () => {
+  const { h, ada, at } = suitedCamp();
+  try {
+    const e = h.ent(ada), ents = h.world.ents, flight = h.host.flight;
+    h.say(ada, `ee go ${at.x} ${at.z + 100}`);
+    expect(until(h, () => pos(h, ada).y > at.y + 5, 10)).toBe(true);
+    const corrected = ada.stats.corrections + ada.stats.stateCorrections, y = pos(h, ada).y;
+    // W and Space: the lead ends on that input's tick, and Space held is the suit's climb.
+    Object.assign(pilot(h, ada), { yaw: 0, pitch: 0, moveZ: 1, buttons: BTN_JUMP });
+    h.run(300);
+    expect([led(h, ada), flight.count, ents.mflags[e]! & MF_LED]).toEqual([false, 0, 0]);
+    h.run(1500);
+    expect([aloft(h, ada), ents.jetThrust[e] !== 0, pos(h, ada).y > y + 2, ada.predicting]).toEqual([true, true, true, true]);
+    expect(ada.stats.corrections + ada.stats.stateCorrections).toBe(corrected);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a cuirass that wears out in the air ends the flight, and the trip goes on from there on foot", () => {
+  const { h, ada, at } = suitedCamp({ god: true });
+  try {
+    const flight = h.host.flight, rec = record(h, ada);
+    h.say(ada, `ee go ${at.x} ${at.z + 80}`);
+    expect(until(h, () => pos(h, ada).y > at.y + 5, 10)).toBe(true);
+    h.host.items.wear(rec, h.host.items.inv(rec).armor + 1, 999);
+    h.run(300);
+    expect([led(h, ada), flight.count, h.say(ada, "ee")]).toEqual([true, 0, ["Sir. EE is leading you: going"]]);
+    expect(until(h, () => !led(h, ada), 40)).toBe(true);
+    h.run(300);
+    expect([Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z - 80) < 1.5, ada.ee!.bits >> 2]).toEqual([true, EE_END_ARRIVED]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a flight that gets no nearer goes to the hand pilot, then comes down and walks; blocked, the trip says why", () => {
+  // The place is walled in 60 m high with no way in: higher than a reserve climbs.
+  const { h, ada } = suitedCamp({ place: walledIn(160, 12, 20) });
+  try {
+    const e = h.ent(ada), flight = h.host.flight, began = h.world.tick;
+    expect(h.say(ada, "ee go 128 160")[0]).toStartWith("Sir. EE is flying you to 128, 160;");
+    const f = flight.get(e)!;
+    let handed = -1, down = -1;
+    const over = (): boolean => {
+      if (handed < 0 && f.policy === "off") handed = h.world.tick - began;
+      if (down < 0 && !flight.get(e)) down = h.world.tick - began;
+      return !led(h, ada);
+    };
+    expect(until(h, over, 200)).toBe(true);
+    h.run(300);
+    // Twenty seconds of flying with nothing gained, rests apart, for each pilot; then twenty on foot.
+    expect(handed).toBeGreaterThanOrEqual(STALL_TICKS);
+    expect(down - handed).toBeGreaterThanOrEqual(STALL_TICKS);
+    expect(ways(SAY_BLOCKED, "I found no way there, after the suit got no nearer in the air")).toContain(said(ada)!);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a led flight is drawn and heard on its own page as a played one: thrust, coast, and a boost's lean", () => {
+  const { h, ada } = suitedCamp({ place: ground(wall(128, 100, 30, 3)), screen: true });
+  try {
+    const bob = survivor(h, "bob", { at: { x: 150, z: 110 } });
+    const own = screen(h, ada).app.director.own, e = h.ent(ada), remote = new RemoteSample(), seen = new AnimState();
+    const sounds = new SuitSounds(), none = new RemoteSample(), heard = new Map<string, number>();
+    h.say(ada, "ee go 128 200");
+    let frames = 0, same = 0, boosts = 0, coasts = 0, leant = 0;
+    h.run(12000, () => {
+      if (!led(h, ada)) return;
+      // Its own page's sounds, from the body the snapshots bring while nothing is predicted.
+      const v = soundView(ada);
+      sounds.update(none, 0, 0, 0, v.ownId, v.suit ?? null, ada.serverTick, 1, () => true, () => {}, (_id, key, _x, _y, _z, _level, on) => void (on && heard.set(KEYS[key]!.key, (heard.get(KEYS[key]!.key) ?? 0) + 1)));
+      // Bob's page draws her from her pose word: her own page must draw the same of her.
+      bob.sampleRemote(remote);
+      const i = remote.id.subarray(0, remote.count).indexOf(e);
+      if (i < 0) return;
+      seen.unpack(remote.anim[i]!, remote.cue[i]!);
+      const st = own.state;
+      frames++;
+      if (st.jet === seen.jet && (!st.jet || st.jetMode === seen.jetMode) && st.coast === seen.coast && st.grounded === seen.grounded) same++;
+      if (st.coast) coasts++;
+      if (st.jet && seen.jet && st.jetMode === JET_BOOST && seen.jetMode === JET_BOOST) {
+        boosts++;
+        // The look is not sent to its own page: it is read from how the boost's path turned, to a step of the pose's 31.
+        if (Math.abs(st.pitch - seen.pitch) <= 1) leant++;
+      }
+    });
+    expect(frames).toBeGreaterThan(300);
+    expect(same).toBeGreaterThanOrEqual(frames - 4);
+    expect(boosts).toBeGreaterThan(60);
+    expect(coasts).toBeGreaterThan(60);
+    expect(leant).toBeGreaterThanOrEqual(boosts * 0.85);
+    expect([heard.get("suit/boost")! > 60, heard.get("suit/air")! > 60, heard.get("suit/thrust")! > 0]).toEqual([true, true, true]);
+  } finally {
+    h.host.shutdown();
+  }
 });

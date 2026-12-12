@@ -41,7 +41,7 @@ test("sent to a pin he says where to, leads and is out; arrived, he says so and 
   h.host.pins.place(me.team, me.pid, at.x + 40, at.z, 0, true, "Camp");
   // The console answers first, then he speaks.
   const answer = h.say(ada, "ee go camp");
-  expect(answer[0]).toStartWith("Sir. EE is taking you to Camp;");
+  expect(answer[0]).toStartWith("Sir. EE is walking you to Camp;");
   expect(ways(SAY_OFF_TO, "Camp").map((w) => `Sir. EE: ${w}`)).toContain(answer[1]!);
   expect([h.host.ee.state(c)!.out, bits(h, ada), ada.ee]).toMatchObject([true, CUE_EE_OUT | CUE_EE_LEADS, { bits: 3, doing: "To Camp", why: "" }]);
   rested(h, ada);
@@ -70,7 +70,7 @@ test("he speaks once in twenty seconds, but a way blocked, the setting and a dis
   const c = h.client(ada)!, to = `${at.x} ${at.z + 20}`;
   expect(h.say(ada, "ee call")).toHaveLength(1);
   // Setting off so soon after, he says nothing: the console's answer stands alone.
-  expect(h.say(ada, `ee go ${to}`)).toEqual([`Sir. EE is taking you to ${Math.round(at.x)}, ${Math.round(at.z + 20)}; a movement key or Space takes over`]);
+  expect(h.say(ada, `ee go ${to}`)).toEqual([`Sir. EE is walking you to ${Math.round(at.x)}, ${Math.round(at.z + 20)}; a movement key or Space takes over`]);
   // Told to stop, he would say two words, and keeps them.
   expect(h.say(ada, "ee stop")).toEqual(["Sir. EE has stopped"]);
   expect([said(ada).length, h.host.led.has(c)]).toEqual([1, false]);

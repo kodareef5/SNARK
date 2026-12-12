@@ -2,13 +2,14 @@
 // boots taking a landing, others seen a reaction late, the admin's cheats, and nothing changed where nothing flies.
 import { expect, spyOn, test } from "bun:test";
 import { Flight } from "../../server/flight.ts";
+import { SUIT_STALL_TICKS } from "../../server/led-suit.ts";
 import { placeFree } from "../../server/place.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { GATE_CATCH, GATE_FLEE, GATE_LAND, GATE_PASS, GATE_STOP } from "../../shared/flight/course.ts";
 import { CITY_PLAYER_INPUTS, CITY_PLAYER_LAYOUT, CityPlayer } from "../../shared/flight/suit-city-player.ts";
 import { layoutHash, readNet } from "../../shared/learn/net.ts";
 import { SuitCraft } from "../../shared/flight/suit.ts";
-import { JET_BOOTS, JET_CAPACITY, JET_COAST_ON, JET_FIST, JET_FULL_SUIT } from "../../shared/sim/character.ts";
+import { Body, JET_BOOTS, JET_CAPACITY, JET_COAST_ON, JET_FIST, JET_FULL_SUIT, MF_LED } from "../../shared/sim/character.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { F_ALIVE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -16,11 +17,14 @@ import { lab, stateHash } from "../../tools/decide/world.ts";
 import { suitUp } from "../../tools/flight/lab.ts";
 import { scene } from "../../tools/flight/scenes.ts";
 import { miamiStreets } from "../../tools/decide/streets.ts";
-import { writeMap } from "../../shared/world/mapfile.ts";
+import { EE_END_ARRIVED } from "../../shared/net/protocol.ts";
+import { writeMap, type MapStatic } from "../../shared/world/mapfile.ts";
 import { stagedCities } from "../../server/commands/flight.ts";
 import { SCENES, hashes } from "../fixtures/decide-scenes.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
+import { ground, hut, suitedCamp, wall, walls } from "../fixtures/led-suit.ts";
+import { until } from "../kit/kit.ts";
 
 test("a suited civilian flown by the server passes its gates in order, unhurt", () => {
   const l = lab(flatMap(4), 1);
@@ -397,6 +401,163 @@ test("a city player spawns on the caller's side of a wall and keeps its landing"
     spawn.mockClear().mockReturnValueOnce(-1);
     expect(h.say(admin, "flyer city-player").join(" ")).toContain("no room");
     expect(spawn.mock.calls.filter(call => call[4] === "admin")).toHaveLength(1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+/** Ada in the whole suit at (128, z) on flat ground with `statics`, and what a test of her led trip reads. */
+function suited(statics: MapStatic[], z: number, rules: Record<string, string | number> = {}) {
+  const { h, ada } = suitedCamp({ place: ground(statics, z), rules });
+  const e = h.ent(ada), c = h.client(ada)!, ents = h.world.ents;
+  return { h, ada, e, c, ents, led: h.host.led, flight: h.host.flight, aloft: () => (ents.flags[e]! & F_GROUNDED) === 0 };
+}
+
+test("a led survivor in the suit is flown 150 m over a wall, lands, walks the last metres and has its body back", () => {
+  // The place is under a canopy 3 m square, where no suit comes down: it lands on the open ground before it.
+  const { h, ada, e, c, ents, led, flight, aloft } = suited([...wall(128, 100, 30, 3), { kind: "core:ceiling", x: 128, y: 3.1, z: 190, yaw: 0 }], 40);
+  try {
+    const before = ada.stats.corrections + ada.stats.stateCorrections;
+    expect(h.say(ada, "ee go 128 190")[0]).toBe("Sir. EE is flying you to 128, 190; a movement key or Space takes over");
+    const f = flight.get(e)!;
+    expect([f.led, f.course.n, f.course.kind[0], f.course.gy[0]]).toEqual([true, 1, GATE_LAND, 0]);
+    expect(Math.hypot(f.course.gx[0]! - 128, f.course.gz[0]! - 184)).toBeLessThan(0.01);
+    h.run(100);
+    // It sees others a tick older than a body the creatures' step flies, as it is stepped a tick after its keys are chosen.
+    expect(f.pilot.crowdAge).toBeCloseTo((h.host.rules.num("FlightReactionTicks") + 1) / TICK_RATE, 6);
+    let over = 0, flown = 0, afoot = 0, landed = 0, going = true;
+    led.onTrip.on(() => void (going = false));
+    const there = (): boolean => {
+      if (Math.abs(ents.z[e]! - 100) < 1) over = Math.max(over, ents.y[e]!);
+      if (flight.get(e)) flown += aloft() ? 1 : 0;
+      else if (going && afoot++ === 0) landed = Math.hypot(ents.x[e]! - 128, ents.z[e]! - 190);
+      return !led.has(c);
+    };
+    expect(until(h, there, 40)).toBe(true);
+    // Over the 9 m wall in the air, and down short of the place: the flight's row has let it go, and the rest is walked.
+    expect(over).toBeGreaterThan(9);
+    expect(flown).toBeGreaterThan(3 * TICK_RATE);
+    expect(afoot).toBeGreaterThan(0);
+    expect(landed).toBeGreaterThan(1.5);
+    expect([flight.count, aloft()]).toEqual([0, false]);
+    expect(Math.hypot(ents.x[e]! - 128, ents.z[e]! - 190)).toBeLessThan(1.5);
+    h.run(500);
+    expect([ents.mflags[e]! & MF_LED, ada.ee!.bits >> 2, ada.predicting]).toEqual([0, EE_END_ARRIVED, true]);
+    // Its page predicted nothing of the flight, so nothing was corrected.
+    expect(ada.stats.corrections + ada.stats.stateCorrections).toBe(before);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a led flyer's body steps a tick after its keys are chosen, as its pilot's own look stepped it", () => {
+  const { h, ada, e, c, ents, led, flight } = suited(wall(128, 100, 30, 3), 40);
+  try {
+    h.say(ada, "ee go 128 160");
+    let flown = 0, changed = 0, apart = 0, at = -1;
+    const seen = new Body(), looked = new Body(), now = new Body();
+    const step = flight.step.bind(flight), before = led.beforeStep.bind(led), stepped = h.server.players.ledStepped!;
+    flight.step = (tick) => {
+      step(tick);
+      const f = flight.get(e);
+      if (!f || f.lastTick !== tick) return;
+      // The body the pilot chose its keys for, and its own step of it with them.
+      const s = f.craft.state();
+      f.craft.copy(s, f.pilot.now);
+      seen.copy(s.body);
+      f.craft.step(h.world, s, { moveX: f.moveX, moveZ: f.moveZ, yaw: f.yaw, pitch: f.pitch, buttons: f.buttons | f.pressed });
+      looked.copy(s.body);
+      at = tick;
+    };
+    led.beforeStep = () => {
+      ents.loadBody(e, now);
+      before();
+    };
+    h.server.players.ledStepped = (who, dx, dz, moves) => {
+      if (who === c && at === h.world.tick - 1 && flight.get(e)) {
+        flown++;
+        // Nothing stepped the body between the choice and this step, and the step is the one foreseen.
+        if (!now.equals(seen)) changed++;
+        if (!c.body.samePosition(looked) || c.body.jetSpent !== looked.jetSpent || c.body.jetThrust !== looked.jetThrust) apart++;
+      }
+      stepped(who, dx, dz, moves);
+    };
+    expect(until(h, () => !led.has(c), 40)).toBe(true);
+    expect(flown).toBeGreaterThan(3 * TICK_RATE);
+    expect([changed, apart]).toEqual([0, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a led survivor under a roof walks out to open sky before it flies", () => {
+  const { h, ada, e, c, ents, led, flight, aloft } = suited(hut(128, 40, "s"), 40);
+  try {
+    expect(h.say(ada, "ee go 128 150")[0]).toStartWith("Sir. EE is flying you to 128, 150;");
+    // Not in the air yet: the walker has it, and the flight's row has nothing.
+    expect([led.flying(c), flight.count]).toEqual([true, 0]);
+    let from = -1, roofed = 0;
+    const there = (): boolean => {
+      const out = Math.max(Math.abs(ents.x[e]! - 128), Math.abs(ents.z[e]! - 40));
+      if (from < 0 && flight.get(e)) from = out;
+      if (aloft() && out < 3) roofed++;
+      return !led.has(c);
+    };
+    expect(until(h, there, 60)).toBe(true);
+    // It took off 3 m clear of the hut's walls, and was never off the ground under the roof.
+    expect(from).toBeGreaterThan(6);
+    expect(roofed).toBe(0);
+    expect(Math.hypot(ents.x[e]! - 128, ents.z[e]! - 150)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a led flight to a place under a roof lands on open ground beside it and walks in", () => {
+  // The hut opens to the east, and the flight comes from the south.
+  const { h, ada, e, c, ents, led, flight, aloft } = suited(hut(128, 160, "e"), 40);
+  try {
+    expect(h.say(ada, "ee go 128 160")[0]).toStartWith("Sir. EE is flying you to 128, 160;");
+    const f = flight.get(e)!;
+    // One landing gate on the ground south of the hut, clear of its roof: not on the roof over the place.
+    expect([f.course.n, f.course.kind[0], f.course.gy[0]]).toEqual([1, GATE_LAND, 0]);
+    expect(f.course.gz[0]!).toBeLessThan(160 - 6);
+    let onRoof = 0, landed = -1;
+    const there = (): boolean => {
+      if (!aloft() && ents.y[e]! > 2) onRoof++;
+      if (landed < 0 && !flight.get(e)) landed = Math.max(Math.abs(ents.x[e]! - 128), Math.abs(ents.z[e]! - 160));
+      return !led.has(c);
+    };
+    expect(until(h, there, 60)).toBe(true);
+    expect(onRoof).toBe(0);
+    expect(landed).toBeGreaterThan(3);
+    h.run(300);
+    // Walked in through the open side, to the place on the floor.
+    expect([Math.hypot(ents.x[e]! - 128, ents.z[e]! - 160) < 1.5, ents.y[e]! < 0.5, ada.ee!.bits >> 2]).toEqual([true, true, EE_END_ARRIVED]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a led flight that stands to fill its reserve for longer than a stall is not taken for stalled", () => {
+  // A yard walled 12 m high with no way out on foot, a reserve all but spent, and 30 s to fill it. The hand pilot fills it whole.
+  const { h, ada, e, c, ents, led, flight } = suited(walls(60, 24, 4), 60, { SuitRechargeSeconds: 30, FlightSuitPolicy: "off" });
+  try {
+    ents.jetSpent[e] = JET_CAPACITY - 1000;
+    expect(h.say(ada, "ee go 128 190")[0]).toStartWith("Sir. EE is flying you to 128, 190;");
+    const f = flight.get(e)!, began = h.world.tick;
+    let out = -1, handed = 0;
+    const there = (): boolean => {
+      if (out < 0 && ents.z[e]! > 73) out = h.world.tick - began;
+      // The trip hands a stalled flight to the hand pilot by this.
+      if (flight.get(e) === f && f.policy !== "") handed++;
+      return !led.has(c);
+    };
+    expect(until(h, there, 120)).toBe(true);
+    expect(out).toBeGreaterThan(SUIT_STALL_TICKS);
+    expect(handed).toBe(0);
+    h.run(300);
+    expect([Math.hypot(ents.x[e]! - 128, ents.z[e]! - 190) < 1.5, ada.ee!.bits >> 2]).toEqual([true, EE_END_ARRIVED]);
   } finally {
     h.host.shutdown();
   }

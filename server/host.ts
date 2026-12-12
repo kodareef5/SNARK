@@ -1637,7 +1637,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   flight.safeLanding = (kind) => survival.safeLanding(kind);
   // A player's own survivor walked by the server, with the keys a player has (server/led.ts).
   const led = new Led({
-    world, mind: creatures.mind, courses,
+    world, mind: creatures.mind, courses, flight,
     allowed: () => rules.on("SirEE"),
     eyeAway: (c) => game.eyes.holder(c) !== null,
     // With the setting off he says so himself (server/ee/ee.ts).

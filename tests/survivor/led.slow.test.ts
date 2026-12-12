@@ -1,13 +1,16 @@
 // Every state in which the server will not lead a survivor's body (server/led.ts): refused when asked, and where the
-// state can come to a body already led, the lead ended with the reason. One of them is in led.test.ts.
+// state can come to a body already led, the lead ended with the reason. One of them is in led.test.ts. Then every way a
+// trip in the flight suit is walked instead, or its flight ends early (server/led-suit.ts): one of those is there too.
 
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Client } from "../../server/game.ts";
-import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { JET_CAPACITY } from "../../shared/sim/character.ts";
 import { V_TORPOR } from "../../shared/sim/vitals.ts";
+import { suitedCamp } from "../fixtures/led-suit.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, id, pos, put, record, ride, room, tame, until, vehicle } from "../kit/kit.ts";
+import { camp, id, pond, pos, put, record, ride, room, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
 interface Refusal {
   name: string;
@@ -66,7 +69,7 @@ for (const r of REFUSALS) {
       try {
         const c = h.client(ada)!, lead = h.host.led, go = `ee go ${at.x + 40} ${at.z + 40}`;
         if (under) {
-          expect(h.say(ada, go)[0]).toStartWith("Sir. EE is taking you");
+          expect(h.say(ada, go)[0]).toStartWith("Sir. EE is walking you");
           h.run(500);
         }
         r.into(h, ada, c);
@@ -87,13 +90,77 @@ test("a led survivor shut in a room climbs the stuck ladder and is given up", ()
   const { h, ada, at } = camp({ place: room(), cheats: false, rules: { DecidePolicy: "*=rule" } });
   try {
     const c = h.client(ada)!, e = h.ent(ada), mind = h.host.creatures.mind;
-    expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is taking you");
+    expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is walking you");
     let rung = 0;
     expect(until(h, () => ((rung = Math.max(rung, mind.rung[e]!)), !h.host.led.has(c)), 45)).toBe(true);
     h.run(300);
     // He says why himself (server/ee/lines.ts), in one of his ways.
     expect([rung, mind.rung[e], ada.log.at(-1)!.text.startsWith("Sir. EE: ") && ada.log.at(-1)!.text.includes("I found no way there")]).toEqual([3, 0, true]);
     expect(Math.abs(pos(h, ada).z - at.z)).toBeLessThan(3);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+interface SuitCase {
+  name: string;
+  place?: () => Place;
+  /** Before the trip is asked for: then it is walked from the start. */
+  before?(h: Harness, ada: ClientSession): void;
+  /** Once the flight is 5 m up: then the flight ends there. */
+  aloft?(h: Harness, ada: ClientSession, c: Client): void;
+  /** The last notice, or HERE. */
+  ends?: string;
+}
+
+/** For `ends`: the trip arrived, which his own page is told (OWN_EE). */
+const HERE = "arrived";
+
+const SUIT_CASES: readonly SuitCase[] = [
+  { name: "carrying more than it can is walked on its greaves", before: (h, ada) => void h.say(ada, "give core:stone 5000") },
+  { name: "to a place in water is walked and swum", place: pond },
+  { name: "knocked down in the air ends the lead", aloft: (h, _ada, c) => void expect(h.host.falls.knock(c.ent, 0, 1, 2, 0, 0, 0)).toBe(true), ends: "Sir. EE hands you the controls: you are knocked down." },
+  { name: "with its suit taken off in the air goes on foot", aloft: (h, ada) => void h.say(ada, "armor off"), ends: HERE },
+  { name: "loaded past what it carries in the air goes on its greaves", aloft: (h, ada) => void h.say(ada, "give core:stone 5000"), ends: HERE },
+  { name: "let go by the flight's row goes on foot", aloft: (h, _ada, c) => h.host.flight.stop(c.ent), ends: HERE },
+];
+
+for (const s of SUIT_CASES) {
+  test(`a led trip in the suit ${s.name}`, () => {
+    const { h, ada, at } = suitedCamp({ god: true, ...(s.place ? { place: s.place() } : {}) });
+    try {
+      const c = h.client(ada)!, flight = h.host.flight;
+      s.before?.(h, ada);
+      h.run(200);
+      expect(h.say(ada, `ee go ${at.x} ${at.z + 60}`)[0]).toStartWith(`Sir. EE is ${s.aloft ? "flying" : "walking"} you to`);
+      if (!s.aloft) {
+        h.run(2000);
+        expect([flight.count, h.host.led.has(c), pos(h, ada).z > at.z + 2]).toEqual([0, true, true]);
+        return;
+      }
+      expect(until(h, () => pos(h, ada).y > at.y + 5, 10)).toBe(true);
+      s.aloft(h, ada, c);
+      h.run(300);
+      expect(flight.count).toBe(0);
+      expect(until(h, () => !h.host.led.has(c), 60)).toBe(true);
+      h.run(300);
+      if (s.ends === HERE) expect(ada.ee!.bits >> 2).toBe(EE_END_ARRIVED);
+      else expect(notices(ada).at(-1)).toBe(s.ends!);
+    } finally {
+      h.host.shutdown();
+    }
+  });
+}
+
+test("a led trip with the suit's reserve spent is walked", () => {
+  const { h, ada, at } = suitedCamp();
+  try {
+    const c = h.client(ada)!, lead = h.host.led;
+    // The reserve fills on the ground, so it is spent and asked in the one tick.
+    h.world.ents.jetSpent[c.ent] = JET_CAPACITY;
+    expect([lead.take(c), lead.go(c, at.x, NaN, at.z + 60, { fly: true }), lead.flying(c)]).toEqual(["", "", false]);
+    h.run(1000);
+    expect([lead.go(c, at.x, NaN, at.z + 60, { fly: true }), lead.flying(c)]).toEqual(["", true]);
   } finally {
     h.host.shutdown();
   }
