@@ -1,5 +1,6 @@
 // Build the choices on opening a page, so orders do not move under a digit or a thumb.
 import type { Registry } from "../../../shared/content/registry.ts";
+import { filledAt } from "../../../shared/world/plan.ts";
 import { craftCounts } from "../craft-counts.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { plansOf } from "../plans.ts";
@@ -32,18 +33,40 @@ const choice = (text: string, note: string, run: () => void, on = true): Choice 
 export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage) => void, send: (text: string) => void): void {
   const show = (title: string, first: string, second: string, choices: Choice[]) => open({ title, lines: [first, second], choices, page: 0, row: 0 });
   const news = eeNews(s.ee), list = news.work?.queue ?? [], carrier = news.work?.carrier;
-  const order = (text: string, name: string, note: string) => {
+  function bill(pieces: Map<number, number>, build: boolean): Choice {
+    const need = new Map<number, number>();
+    const have = (item: number) => s.inventory?.total(item) ?? 0;
+    for (const [item, n] of pieces) {
+      const def = reg.defs[item];
+      const count = build ? Math.max(0, n - have(item)) : n;
+      if (def?.type !== "item" || !def.craft || !count) continue;
+      const runs = Math.ceil(count / (def.craft.count ?? 1));
+      for (const p of def.craft.needs) {
+        const id = reg.index.get(p.item)!;
+        need.set(id, (need.get(id) ?? 0) + p.count * runs);
+      }
+    }
+    const supplies = [...need].map(([item, n]) => {
+      const short = n - have(item);
+      return choice(itemLabel(reg, item).replaceAll("_", " "), short > 0 ? `${short} of ${n} needed` : `All ${n} packed`, () => {}, false);
+    });
+    return choice("Check supplies", "Before home stock", () => {
+      show("Supplies", "Base costs after using your pack.", "Home supplies can cover what’s missing.", supplies);
+    }, supplies.length > 0);
+  }
+  const order = (text: string, name: string, note: string, cost?: Choice) => {
     const rows = [choice(list.length ? "Replace queue" : "Start now", "Move to take over", () => send(text))];
     if (list.length) rows.unshift(choice("Add to queue", `${list.length} ahead`, () => send("queue " + text)));
     if (text.startsWith("gather ")) {
       const pack = text.replace("gather ", "pack ");
       rows.push(choice(list.length ? "Queue for my pack" : "Keep in my pack", "No box needed", () => send(list.length ? "queue " + pack : pack)));
     }
+    if (cost?.on) rows.push(cost);
     show("Review order", name, note, rows);
   };
   const site = (text: string, name: string, note: string) => {
     if (!s.pins.length) return order(text, name, note);
-    show("Work site", name, "Search within 45 m of the chosen spot.", [
+    show("Work site", name, text.startsWith("clear ") ? "Clear within 45 m of this spot." : "Search out to 128 m as supplies run out.", [
       choice("Here", "Current position", () => order(text, name + " here", note)),
       ...s.pins.map(p => choice(p.label || "Pin " + p.id, "At pin", () => order(text + " at #" + p.id, name + " at " + (p.label || "pin " + p.id), note))),
     ]);
@@ -53,7 +76,12 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
     const sizes = small ? [1, 2, 5, 10, 25, 50] : [10, 25, 50, 100, 250, 500, 1000];
     const rows = sizes.map(n => choice(`${n} × ${name}`, mode === "keep" ? "Maintain" : mode === "stock" ? "Target" : "Units", () => {
       const text = `${mode} ${n} ${id}`, label = `${n} × ${name}`;
-      if (mode === "haul" || mode === "unload" || mode === "make") order(text, label, note);
+      const def = reg.defs[reg.index.get(id) ?? 0];
+      if (mode === "make" && def?.type === "item" && def.craft) {
+        const units = Math.ceil(n / (def.craft.count ?? 1));
+        const costs = def.craft.needs.map(p => `${p.count * units} ${itemLabel(reg, reg.index.get(p.item)!).replaceAll("_", " ")}`);
+        order(text, label, costs.join(" · "), bill(new Map([[reg.index.get(id)!, n]]), false));
+      } else if (mode === "haul" || mode === "unload" || mode === "make") order(text, label, note);
       else site(text, label, note);
     }));
     if (mode === "gather") rows.push(choice("Clear the area", "Until depleted", () => site("clear " + id, "Clear " + name, note)));
@@ -73,7 +101,7 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
       const where = station ? itemLabel(reg, station).replaceAll("_", " ") : cooked.has(item) ? "Campfire" : "By hand";
       const group = def.tool ? "Tools" : def.class === "structure" ? "Building" : def.class === "consumable" ? "Food and supplies"
         : def.class === "resource" ? "Materials" : def.class.charAt(0).toUpperCase() + def.class.slice(1);
-      const locked = eg && !s.progress?.engrams.includes(eg);
+      const locked = eg && !s.progress?.engrams.includes(eg) && !(def.id === "core:pick" && engram?.type === "engram" && !engram.cost);
       const id = reg.ids[item]!;
       const row = choice(title, locked ? "Needs unlock" : where, () => quantity(mode, id, title, `${where} · ${locked ? "Engram or blueprint required" : "Gather missing supplies"}`));
       for (const key of locked ? [group] : ["Known recipes", group]) {
@@ -91,16 +119,32 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
     const note = mode === "gather" ? "Deliver to home or a nearby carrier." : mode === "keep" ? "Check home stock every 30 seconds." : mode === "haul" ? "Take supplies from my pack to home." : mode === "unload" ? "Bring supplies from your carrier to home." : "Top up the home box once.";
     const rows = materials.map(([name, tool]) => choice(name, mode === "haul" ? "From pack" : mode === "unload" ? "From carrier" : tool, () => quantity(mode, name.toLowerCase(), name, note)));
     if (mode === "stock" || mode === "keep") rows.unshift(choice("Crafted items", "Recipes", () => recipes(mode)));
-    show("Materials", note, "Set a home box or assign a carrier in Storage.", rows);
+    show("Materials", note, "Sir. EE repairs worn tools and makes missing ones.", rows);
   }
   function building(): void {
-    const choices: Choice[] = [];
-    for (const { record, x, z } of plansOf(s).plans.values()) {
+    const choices = ["wood", "stone"].map(tier => choice("2×2 " + tier + " home", "Indoor storage", () => {
+      const pieces = new Map<number, number>();
+      for (const [part, count] of Object.entries({ foundation: 4, wall: 8, ceiling: 4, door: 2 })) {
+        const item = reg.index.get(`core:piece_${part}_${tier}`);
+        if (item) pieces.set(item, count);
+      }
+      const box = reg.index.get("core:piece_storage_box");
+      if (box) pieces.set(box, 1);
+      order("settle " + tier, "Build a 2×2 " + tier + " home here", "Uses your supplies. Adds rooms as boxes fill.", bill(pieces, true));
+    }));
+    for (const { record, x, z, placed } of plansOf(s).plans.values()) {
       const distance = Math.round(Math.hypot(x[0]! - s.own.x, z[0]! - s.own.z));
       const label = "Plan " + record.id;
-      choices.push(choice(label, `${distance} m · ${x.length} pieces`, () => order("build " + record.id, `Build ${label} · ${distance} m`, "Uses your supplies and crafts missing pieces.")));
+      let left = 0;
+      const pieces = new Map<number, number>();
+      for (let i = 0; i < placed.n; i++) if (!filledAt(record.filled, i)) {
+        const item = reg.pieceItem[placed.kind[i]!]!;
+        pieces.set(item, (pieces.get(item) ?? 0) + 1);
+        left++;
+      }
+      choices.push(choice(label, `${distance} m · ${left} left`, () => order("build " + record.id, `Build ${label} · ${distance} m`, `${left} pieces left. Crafts missing pieces.`, bill(pieces, true))));
     }
-    show("Build", "Place a plan with the template hammer.", "Open Templates → Grunt designs for a hut.", choices.length ? choices : [choice("No plans nearby", "Place a plan first", () => {}, false)]);
+    show("Build", "Choose a home or a placed plan.", "New homes need clear, level ground nearby.", choices);
   }
   function queue(): void {
     const rows = list.map((text, i) => choice(text, i ? "Waiting" : "First", () => {
@@ -115,7 +159,7 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
     show("Work queue", news.work?.note || "Select an order to remove it.", "Move or choose Stop to pause.", rows);
   }
   function storage(): void {
-    show("Storage", "Home first, then a free tame or vehicle.", carrier ? "Carrier · " + carrier : "Aim at an empty seat or tame in reach.", [
+    show("Storage", "Nearby carriers can help with long hauls.", carrier ? "Carrier · " + carrier : "Aim at an empty seat or tame in reach.", [
       choice("Assign carrier", "Use my aim", () => send("carrier")),
       choice("Release carrier", carrier || "None assigned", () => send("carrier off"), !!carrier),
       choice("Unload carrier", "Take to home", () => gather("unload"), !!carrier),
@@ -127,7 +171,7 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
   show("Work", list[0] || "Choose a job for Sir. EE.", news.work?.note || "Pause anytime with movement or Stop.", [
     choice("Gather", "Seven materials", () => gather("gather")),
     choice("Make", "Craft or cook", () => recipes("make")),
-    choice("Build", "Placed plans", building),
+    choice("Build", "Home or plan", building),
     choice("Storage", "Haul or restock", storage),
     choice("Repair", news.home ? "Near home" : "Nearby", () => order("repair", "Repair tribe structures within 20 m", "Uses supplies for each repair.")),
     choice("Queue", list.length ? list.length + " orders" : "Empty", queue),

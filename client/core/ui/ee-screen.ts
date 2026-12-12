@@ -24,7 +24,7 @@ export const KEY_EE_BACK = KEY_EE_SCREEN + 200;
 export const EE_ROW_CALL = 0, EE_ROW_GO = 1, EE_ROW_WOOD = 2, EE_ROW_BOX = 4, EE_ROW_WALK = 5, EE_ROW_WORK = 6, EE_ROW_RETRY = 7;
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const NO_WORDS = "Sir. EE cannot do that now";
-const NO_HOME = "Aim at nearby storage and choose Set home box. Bring a hatchet.";
+const NO_HOME = "Choose Set home box or Work → Build for a new home.";
 const WIDE = 408, PITCH = 48, ROW = 46, HEAD = 102;
 
 interface Row {

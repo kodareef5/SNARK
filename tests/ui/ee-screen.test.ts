@@ -127,7 +127,7 @@ test("Numbers and arrows choose orders and trip mode survives the next visit", (
   expect([p.rows()[EE_ROW_CALL], p.says()[0]]).toEqual(["Dismiss him · Send away", "At your service"]);
   // Without a home box the wood row sends nothing: it says to set one, and the focus goes to that row.
   p.key("Digit3");
-  expect([p.sent.length, p.ee().row, p.said()]).toEqual([1, EE_ROW_BOX, "Aim at nearby storage and choose Set home box. Bring a hatchet."]);
+  expect([p.sent.length, p.ee().row, p.said()]).toEqual([1, EE_ROW_BOX, "Choose Set home box or Work → Build for a new home."]);
   expect(p.node(KEY_EE_ROW + EE_ROW_BOX)!.panelClass).toContain("panel-selected");
   p.key("Enter");
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_BOX });
@@ -432,7 +432,16 @@ test("a recipe list and a plan picker both lead back to Work", () => {
   p.key("Escape");
   p.key("Escape");
   p.key("Digit3");
-  expect(p.rows(KEY_EE_PLACE)[0]).toContain("No plans nearby");
+  expect(p.rows(KEY_EE_PLACE)[0]).toContain("2×2 wood home");
+  expect(p.rows(KEY_EE_PLACE)[1]).toContain("2×2 stone home");
+  p.key("Digit2");
+  expect(p.said()).toContain("Adds rooms");
+  p.key("Digit2");
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Supplies");
+  expect(p.rows(KEY_EE_PLACE).some(row => /stone/i.test(row))).toBe(true);
+  p.key("Escape");
+  expect(p.sent).toHaveLength(0);
+  p.key("Escape");
   p.key("Escape");
   p.key("Escape");
   expect(p.ee().row).toBe(EE_ROW_WORK);
