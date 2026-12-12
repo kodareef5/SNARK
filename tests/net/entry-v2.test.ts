@@ -7,7 +7,7 @@ import { SurvivorAccess, ownsSurvivor } from "../../server/survivor-access.ts";
 import type { Host } from "../../server/host.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { SignIn } from "../../server/signin/method.ts";
-import { placeKey, readLaunch, readPlace, type EntrySurvivor } from "../../client/core/entry-state.ts";
+import { nearGuess, placeKey, readLaunch, readPlace, type EntrySurvivor } from "../../client/core/entry-state.ts";
 import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent } from "../../client/core/entry-worlds.ts";
 import { needsList } from "../../client/core/entry-card.ts";
 import { MIAMI_FLIGHT, flightPosition } from "../../client/core/title-route.ts";
@@ -66,6 +66,19 @@ test("browser approval is scoped to a survivor, survives a new access service an
   expect(ownsSurvivor(a, unhex(owner))).toBe(true);
   expect(ownsSurvivor(b, unhex(third))).toBe(false);
 });
+test("a direct join asks for the default ground only without a better place", () => {
+  const spawn = { x: 150, z: 60 }, other = { x: 35, z: 12 }, last = { x: 70, z: 120 };
+  const resume = { intent: "resume" as const, name: "Reef", password: "" };
+  const places = [spawn, other];
+  expect(nearGuess(null, [], () => null)).toBeNull();
+  expect(nearGuess(null, places, () => null, last)).toEqual(last);
+  expect(nearGuess(null, places, () => last, spawn)).toEqual(last);
+  expect(nearGuess(resume, places, () => null, spawn)).toBeNull();
+  expect(nearGuess({ ...resume, ...other }, places, () => last, spawn)).toEqual(other);
+  expect(nearGuess({ ...resume, intent: "create", spawn: 1 }, places, () => last, spawn)).toEqual(other);
+  expect(nearGuess({ ...resume, intent: "create", spawn: 2 }, places, () => last, spawn)).toBeNull();
+});
+
 test("new and returning entry intents remain distinct and the mounted flight repeats at the cut", () => {
   const draft = { intent: "create" as const, name: "Reef", password: "", look: Array.from(defaultLook()), spawn: 2 };
   expect(readLaunch(JSON.stringify(draft))).toEqual(draft);

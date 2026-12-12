@@ -74,3 +74,12 @@ export function readPlace(input: string | null): { x: number; z: number } | null
     return null;
   }
 }
+
+type Point = { x: number; z: number };
+
+/** Where to ask for ground before the welcome. Only a direct join falls back to the world's default spawn. */
+export function nearGuess(launch: Launch | null, spawns: readonly Point[], remembered: () => Point | null, spawn?: Point): Point | null {
+  if (launch?.intent === "create") return spawns[launch.spawn ?? -1] ?? null;
+  if (launch?.x !== undefined && launch.z !== undefined) return { x: launch.x, z: launch.z };
+  return remembered() ?? (launch ? null : spawn ?? null);
+}

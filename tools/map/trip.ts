@@ -16,6 +16,7 @@
 // and how late its loop ran, since a server that cannot keep its tick answers every file late. The link runs in a
 // process of its own, so its hops never wait on the server's loop. The client must be built (bun run build). --dist
 // names another, --chrome the browser, --tier the tier the player has chosen, and --no-fail fails no request.
+// JSON samples hold cumulative bytes, counts of texture requests and pending textures by kind, and the current queues.
 
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +27,7 @@ import { MODE_GHOST, MODE_WALK } from "../../shared/sim/character.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { partsFolder, readHead, type MapHead } from "../../shared/world/mapfile.ts";
 import { firstFrameParts, handOverParts } from "../../client/core/mapload.ts";
-import type { TripMark } from "../../client/core/trip.ts";
+import type { TripMark, TripProbe } from "../../client/core/trip.ts";
 import { CHROME_FLAGS, findChrome } from "../chrome.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -137,10 +138,22 @@ function chromeBytes(profile: string): number {
   return ps.split("\n").filter((l) => l.includes(profile)).reduce((n, l) => n + Number(l.trim().split(/\s+/)[0]) * 1024, 0);
 }
 
+type Sample = ReturnType<TripProbe["state"]>;
+
 interface Seen {
+  sample?: Sample;
   marks: TripMark[];
   now: number;
   parts: { name: string; status: number; end: number; bytes: number }[];
+}
+
+/** Time from arrival until each condition last became true before the street was ready or the wait ended. */
+export function streetWait(marks: readonly TripMark[], from: number, end: number): string {
+  const conditions = { textured: "textured draw", near: "near chunks", finish: "finish scan", noWants: "wanted slots", noRequests: "requests", noUploads: "upload queue" };
+  return Object.entries(conditions).map(([key, label]) => {
+    const last = marks.findLast((m) => m.at <= end && (m.what === key || m.what === `-${key}`));
+    return label + " " + (last?.what === key ? `${Math.max(0, last.at - from).toFixed(0)} ms` : "pending");
+  }).join(", ");
 }
 
 /** The statics of the 3 by 3 chunks round each chunk of the map, as its head counts them. */
@@ -228,8 +241,23 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     // A tier named is the player's chosen one, as the settings keep it (client/core/settings.ts).
     if (opts.tier) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("snark.interface", ${JSON.stringify(JSON.stringify({ version: 2, tier: opts.tier }))})` });
     await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/?quick=1&name=trip&trip` });
-    const look = (): Promise<Seen> =>
-      page!.value<Seen>(`({marks: globalThis.snarkTrip?.marks ?? [], now: performance.now(), parts: performance.getEntriesByType("resource").filter((r) => r.name.includes("/map/")).map((r) => ({name: r.name.slice(r.name.lastIndexOf("/") + 1), status: r.responseStatus, end: r.responseEnd, bytes: r.encodedBodySize}))})`);
+    const samples: Sample[] = [], marks: TripMark[] = [];
+    let nextSample = 0;
+    const look = async (): Promise<Seen> => {
+      const view = await page!.value<Seen>(`({
+        marks: globalThis.snarkTrip?.marks.slice(${marks.length}) ?? [], now: performance.now(),
+        sample: performance.now() >= ${nextSample} && globalThis.snarkTrip?.marks.length ? snarkTrip.state() : undefined,
+        parts: performance.getEntriesByType("resource").filter((r) => r.name.includes("/map/")).map((r) => ({
+          name: r.name.slice(r.name.lastIndexOf("/") + 1), status: r.responseStatus, end: r.responseEnd, bytes: r.encodedBodySize
+        }))
+      })`);
+      if (view.sample) {
+        samples.push(view.sample);
+        nextSample = view.now + 500;
+      }
+      marks.push(...view.marks);
+      return { ...view, marks };
+    };
     let seen = await look();
     let heap = "";
     /** At the statics' hand-over, once: the page's heap and its arrays' bytes after a full collection. */
@@ -337,7 +365,7 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     await shot("end", seen.now);
     const whole = await page.value<{ ground: boolean; pieces: number }>("globalThis.snarkTrip?.whole() ?? {ground: false, pieces: 0}");
     const drawn = await page.value<string>("globalThis.snarkTrip?.app?.scene?.assets.tier.name ?? 'none'");
-    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ marks: seen.marks, parts: seen.parts, up: upAt, jump: jumpAt }));
+    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ marks: seen.marks, parts: seen.parts, samples, up: upAt, jump: jumpAt }));
     const statics = head.counts.reduce((n, c) => n + c, 0);
     const far = seen.marks.find((m) => m.what === "far");
     const sent = (names: readonly string[]): string => (names.reduce((n, name) => n + statSync(join(partsFolder(opts.map), `${name}.br`)).size, 0) / 1e6).toFixed(2);
@@ -354,7 +382,13 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     say(`  every overview in hand                ${s(overviewsAt)}, ${later(overviewsAt, on("frame"))}`);
     const at = (m: TripMark | undefined): string => (m ? `${s(m.at)} at ${m.x}, ${m.z}` : "never");
     const joined = on("street");
-    say(`  street drawn with its materials       ${joined !== undefined && joined < upAt ? s(joined) : `not before the body went up (${street})`}; the street jumped to, ${later(jump === undefined ? undefined : on("street", jump), jump)}${bytes("street")}`);
+    const arrived = joined !== undefined && joined < upAt ? s(joined) + bytes("street") : `not before the body went up (${street})`;
+    say(`  street ready (all conditions)         ${arrived}; the street jumped to, ${later(jump === undefined ? undefined : on("street", jump), jump)}`);
+    const frame = on("frame");
+    const textured = on("textured");
+    say(`  first textured draw                   ${textured !== undefined && textured < upAt ? s(textured) : "not before the body went up"}`);
+    if (frame !== undefined) say(`  street conditions after first frame   ${streetWait(marks, frame, Math.min(joined ?? upAt, upAt))}`);
+    if (jump !== undefined) say(`  street conditions after jump          ${streetWait(marks, jump, on("street", jump) ?? seen.now)}`);
     say(`  art by kind when the body went up     ${Object.entries(kinds).map(([k, n]) => `${k} ${(n / 1e6).toFixed(1)}`).join(", ")} MB`);
     say(`  far city drawn                        ${at(far)}${bytes("far")}`);
     const tops = head.parts.filter((p) => p.kind === "tops").map((p) => p.name);

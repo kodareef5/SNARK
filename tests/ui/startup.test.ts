@@ -36,6 +36,22 @@ test("the creator waits for a preview request on every connection", () => {
   }
 });
 
+test("a fast title can fetch scripts alongside the head and landmarks", async () => {
+  const pending: string[] = [];
+  const queue = new StartupQueue<AbortSignal>({
+    fetch: (url, stop) => new Promise((_, reject) => {
+      pending.push(url);
+      stop.addEventListener("abort", () => reject(stop.reason), { once: true });
+    }),
+    stop: () => new AbortController(),
+  }, startupBudget({ downlink: 10 }));
+  const asks = ["/main", "/page", "/head", "/land", "/ground"].map((url) => queue.ask(file(url), signal()));
+  await tick();
+  expect(pending).toEqual(["/main", "/page", "/head", "/land"]);
+  queue.close();
+  await Promise.all(asks);
+});
+
 test("first-frame work takes priority and duplicate callers share one transfer", async () => {
   const pending: { url: string; done: (response: Response) => void }[] = [];
   const queue = makeQueue((url) => new Promise((done) => pending.push({ url, done })));
