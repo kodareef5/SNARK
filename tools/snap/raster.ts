@@ -399,6 +399,20 @@ function groundLook(albedoIn: Float64Array, ormIn: Float64Array, normalIn: Float
 }
 /** What LIT lights a flat draw as: no occlusion, fully rough, not metal. Its highlight mirrors nothing. */
 const ROUGH = [1, 1, 0];
+/** The shader dries asphalt and wets the shore even before the ground maps arrive. */
+function groundFinish(p: FramePacket, orm: Float64Array, asphalt: number, index: number, ry: number, nx: number, ny: number, nz: number): void {
+  const dry = asphalt * p.frame[FRAME.streetLook + 2]!;
+  if (dry) {
+    for (let c = 0; c < 3; c++) albedo[c]! *= 1 - dry * (1 - DRY_ASPHALT.albedo);
+    orm[1]! += dry * DRY_ASPHALT.roughnessShare * Math.max(0, DRY_ASPHALT.roughnessFloor - orm[1]!);
+  }
+  const wet = p.frame[SHORE_AT]! > 0.5 ? shoreWet(ry + p.frame[FRAME.eyeHeight]!, Math.hypot(nx, nz) / Math.max(Math.abs(ny), 0.001), index) : 0;
+  if (wet > 0) {
+    for (let c = 0; c < 3; c++) albedo[c]! *= 1 - (1 - WET_DARK) * wet;
+    orm[1]! *= 1 - (1 - WET_ROUGH) * wet;
+  }
+}
+
 /** Occlusion, roughness and metalness with the sky's openness taken into the occlusion. */
 const opened = new Float64Array(3);
 const NOTHING = [0, 0, 0];
@@ -556,17 +570,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       const l = Math.hypot(normal[0]!, normal[1]!, normal[2]!);
       for (let c = 0; c < 3; c++) normal[c]! /= l;
     }
-    const dry = asphalt * p.frame[FRAME.streetLook + 2]!;
-    if (dry) {
-      for (let c = 0; c < 3; c++) albedo[c]! *= 1 - dry * (1 - DRY_ASPHALT.albedo);
-      worldOrm[1]! += dry * DRY_ASPHALT.roughnessShare * Math.max(0, DRY_ASPHALT.roughnessFloor - worldOrm[1]!);
-    }
-    // The ground just over the sea and under it is wet, as LIT_TERRAIN_FRAGMENT has it (bank.ts shoreWet).
-    const wet = ground && p.frame[SHORE_AT]! > 0.5 ? shoreWet(ry + p.frame[FRAME.eyeHeight]!, Math.hypot(nx, nz) / Math.max(Math.abs(ny), 0.001), index) : 0;
-    if (wet > 0) {
-      for (let c = 0; c < 3; c++) albedo[c]! *= 1 - (1 - WET_DARK) * wet;
-      worldOrm[1]! *= 1 - (1 - WET_ROUGH) * wet;
-    }
+    if (ground) groundFinish(p, worldOrm, asphalt, index, ry, nx, ny, nz);
     // The weathering and the edges read the packed maps, so they come up with them, as LIT has it.
     const risen = 1 - finishesEarly;
     if (!farLook && weather && weather[3]! >= 0 && !ground && !touch && risen > 0 && over < 1e5) {
@@ -670,11 +674,20 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       for (let c = 0; c < 3; c++) light[c]! += facadeIO.room[c]! * facadeLight[c]! * lights;
     }
   } else {
-    if (ground && p.frame[FRAME.streetLook + 2] && surfaceIndex(colorIndex, true) === DRY_ASPHALT.surface) {
-      for (let c = 0; c < 3; c++) albedo[c]! *= DRY_ASPHALT.albedo;
-    }
     opened.set([open, 1, 0]);
-    lit(light, albedo, opened, normal, eye, p.frame, NOTHING, cast, DIELECTRIC, headlights);
+    if (ground) {
+      const index = surfaceIndex(colorIndex, true);
+      groundFinish(p, opened, index === DRY_ASPHALT.surface ? 1 : 0, index, ry, nx, ny, nz);
+    }
+    if (opened[1]! < 1) {
+      const twice = 2 * (normal[0]! * eye[0]! + normal[1]! * eye[1]! + normal[2]! * eye[2]!);
+      for (let c = 0; c < 3; c++) reflected[c] = twice * normal[c]! - eye[c]!;
+      if (!worldSharp(opened[1]!)) skyLight(mirrored, p.frame, reflected);
+      else if (look) skyFrom(mirrored, p.frame, reflected, look);
+      else mirrored.fill(0);
+      orbMirror(mirrored, p.frame, reflected, rx, ry, rz, opened[1]!, 1);
+    }
+    lit(light, albedo, opened, normal, eye, p.frame, opened[1]! < 1 ? mirrored : NOTHING, cast, DIELECTRIC, headlights);
   }
   shown(rgb, light, dist, p, rx, ry, rz);
 }
