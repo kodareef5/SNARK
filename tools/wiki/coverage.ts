@@ -4,6 +4,7 @@
 
 import type { Def, StructureDef } from "../../shared/content/defs.ts";
 import { CLASSES, classOf } from "../../shared/content/classes.ts";
+import { DRIVE_ID, GRAYZER_ID } from "../../shared/grayzer.ts";
 import type { Landmark } from "../../shared/world/landmark.ts";
 
 /** Why a definition has no entry of its own. */
@@ -49,7 +50,8 @@ interface Context extends CoverageInput {
 }
 
 const entry: Rule = (d) => ({ entry: d.id });
-const placed: Rule = (d, c) => (c.placer.has(d.id) ? { within: c.placer.get(d.id)! } : { out: "unmade" });
+const placed: Rule = (d, c) => d.id === DRIVE_ID ? { within: GRAYZER_ID }
+  : c.placer.has(d.id) ? { within: c.placer.get(d.id)! } : { out: "unmade" };
 const out = (why: LeftOut): Rule => () => ({ out: why });
 const body: Rule = (d, c) => {
   const s = d as Extract<Def, { type: "species" }>;
