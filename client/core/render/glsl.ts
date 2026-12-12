@@ -387,6 +387,7 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     float s = sin(t), c = cos(t);
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${SIZE_UNITS.toFixed(1)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
+    onDeck(p);
 ${NODE_SWAY}  }
   uint i = aColor;
   if (i >= ${REGION_BASE}u) { uint r = i - ${REGION_BASE}u; i = r < 4u ? iRegA[r] : iRegB[r - 4u]; }

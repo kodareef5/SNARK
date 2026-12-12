@@ -9,7 +9,7 @@ import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.
 import { MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_HIDDEN, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
+import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_FRAME_POSE, S_CHUNK_DROP, S_CHUNK_HIDDEN, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
 import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, viewIndex, writeViewDelta } from "../shared/net/view.ts";
 import { ContactBaseline, ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
@@ -183,7 +183,26 @@ export class Replication {
     this.aroundAt = new Uint16Array(chunkCount(world.dims));
     this.entityOffsets = nearestFirst(this.opts.entityRadius);
     this.structOffsets = nearestFirst(this.opts.structRadius);
-    world.structs.onFrameMoved.on((_gid, rows) => this.movedBase(rows));
+    world.structs.onFrameMoved.on((gid, rows, rigid) => rigid ? this.poseBase(gid) : this.movedBase(rows));
+  }
+
+  /** A single ordered transform for subscribers. Parked copies must start with a fresh definition. */
+  private poseBase(gid: number): void {
+    const frame = this.world.structs.frames.get(gid)!;
+    const w = this.w;
+    w.reset();
+    w.u8(S_FRAME_POSE);
+    w.u32(gid); w.u32(frame.ox >>> 0); w.u32(frame.oy >>> 0); w.u32(frame.oz >>> 0); w.u16(frame.yaw); w.u32(frame.mount);
+    const bytes = w.bytes();
+    for (const c of this.clients) {
+      if (!c?.active || c.closed) continue;
+      let send = false;
+      for (const chunk of frame.chunks) {
+        this.forgetParked(c, chunk);
+        if (c.syncChunk === chunk || c.subscribed.includes(chunk)) send = true;
+      }
+      if (send) c.conn.send(CH_RELIABLE, bytes);
+    }
   }
 
   /** Clients read keyed rows against the frame already in their store until its last row leaves. */
@@ -993,8 +1012,8 @@ export class Replication {
   }
 
   /** A row of a chunk message (S_CHUNK in shared/net/protocol.ts). In place, only its owner and health, and its kind if `swapped`. */
-  private row(w: BitWriter, t: ChunkTable, s: number, stays: boolean, swapped = false): void {
-    this.rows.write(w, t, s, stays, swapped, this.world.structs.frames);
+  private row(w: BitWriter, chunk: number, t: ChunkTable, s: number, stays: boolean, swapped = false): void {
+    this.rows.write(w, t, s, stays, swapped, this.world.structs.frames, this.world.structs.deck.at(chunk*65536+s)?.fr);
   }
 
   /** Runs of slots, each coded from where the one before ended. */
@@ -1117,7 +1136,7 @@ export class Replication {
         }
         // A row it was owed goes whole: the client may not hold its slot.
         const whole = sight?.paid(c, chunk, slot) ?? false;
-        this.row(w, t, slot, !whole && (this.changed[i]! & TOUCH_MOVED) === 0, !whole && (this.changed[i]! & TOUCH_KIND) !== 0);
+        this.row(w, chunk, t, slot, !whole && (this.changed[i]! & TOUCH_MOVED) === 0, !whole && (this.changed[i]! & TOUCH_KIND) !== 0);
         if (sight && slot >= t.mapped) sent.push(slot);
         rows++;
       }
@@ -1143,7 +1162,7 @@ export class Replication {
           count++;
           // The client has just set this slot down from its map, so a piece there is told in place: by owner and health,
           // and by its kind where that is no longer the map's (a broken form, a heap).
-          this.row(w, t, s, t.kind[s] !== 0, t.kind[s] !== this.world.structs.mapKind(chunk, s) || t.mountOnline?.has(s) === true);
+          this.row(w, chunk, t, s, t.kind[s] !== 0, t.kind[s] !== this.world.structs.mapKind(chunk, s) || t.mountOnline?.has(s) === true);
           s++;
           rows++;
         }
@@ -1157,7 +1176,7 @@ export class Replication {
           continue;
         }
         sight?.paid(c, chunk, s);
-        this.row(w, t, s, false);
+        this.row(w, chunk, t, s, false);
         if (sight && s >= t.mapped) sent.push(s);
         rows++;
       }
@@ -1266,7 +1285,7 @@ export class Replication {
         this.sight!.owe(c, chunk, slot, true);
         continue;
       }
-      this.row(w, t, slot, false);
+      this.row(w, chunk, t, slot, false);
       rows++;
     }
     w.u8(0);

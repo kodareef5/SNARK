@@ -17,12 +17,12 @@ const at = (name: string): number => reg.index.get(`core:${name}`)!;
 /** Seconds a piece keeps in a survivor's inventory. */
 const keeps = (name: string): number => reg.spoilTicks[at(name)]! / TICK_RATE;
 
-test("creatures take 70% from guns, Wyvern bosses less and survivors all", () => {
+test("Grayzer and Wyvern bosses resist more damage than ordinary creatures", () => {
   const bullet = DAMAGE_TYPES.indexOf("bullet");
   const creatures = reg.defs.filter((d) => d?.type === "species" && d.class === "creature").map((d) => d!.id.slice(5));
-  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite", ...WYVERNS.map(d => d.id.slice(5))].sort());
+  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grayzer", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite", ...WYVERNS.map(d => d.id.slice(5))].sort());
   for (const name of creatures) {
-    const fraction = name.startsWith("queen_wyvern_") ? 0.53 : name.startsWith("alpha_wyvern_") ? 0.69 : 0.7;
+    const fraction = name === "grayzer" ? 0.62 : name.startsWith("queen_wyvern_") ? 0.53 : name.startsWith("alpha_wyvern_") ? 0.69 : 0.7;
     expect([name, reg.takes[at(name)]![bullet]]).toEqual([name, Math.fround(fraction)]);
   }
   expect(reg.takes[at("survivor")]![bullet]).toBe(1);

@@ -18,11 +18,12 @@ import type { Effect } from "./passes.ts";
 import { RESOLUTIONS, sceneShare } from "./render/post.ts";
 import { toggleDebug } from "./settings.ts";
 import type { DebugPort } from "./debug/port.ts";
+import { collect, loadCollector } from "./render/collector-load.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
-import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, MARKER_DEATH, REJECT_DENIED, REJECT_FULL, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, EVENT_COLLECT, MARKER_DEATH, REJECT_DENIED, REJECT_FULL, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
 import { BUILD_REACH } from "../../shared/world/snap.ts";
 import type { Pack } from "../../shared/pack/pack.ts";
@@ -821,6 +822,9 @@ export class GameApp {
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
     if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
     this.flying = flyer;
+    const deck = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:grayzer";
+    c.deck(deck);
+    if (deck) void loadCollector();
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
     c.wield(s.sessionState === SESSION_ALIVE && s.driving >= 0 && s.mountHold === HOLD_WIELD);
@@ -1314,6 +1318,7 @@ export class GameApp {
     made?.breaks.blows(session.events, session.serverTick);
     // Two blades that met throw sparks where they met.
     for (const e of session.events) {
+      if (e.kind === EVENT_COLLECT && !e.blown) { e.blown = true; collect(scene, e); }
       if (e.kind !== EVENT_CLASH || e.blown) continue;
       e.blown = true;
       scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));

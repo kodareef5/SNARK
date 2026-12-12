@@ -52,7 +52,7 @@ float smokeShade(vec3 rel) {
 `;
 
 /** The details' vertex text; `lit` has a puff of smoke's shadow looked up in it, once a card. */
-const vertex = (lit: boolean): string => `#version 300 es
+export const detailVertex = (lit: boolean, shape = ""): string => `#version 300 es
 layout(location=0) in vec3 iMiddle;
 layout(location=1) in vec3 iAlong;
 layout(location=2) in vec3 iAcross;
@@ -69,7 +69,7 @@ flat out float vShows, vGrey, vFloor, vHalf, vShade;
 flat out uint vFlags, vChannels;
 ${lit ? SMOKE_SHADE : ""}${FIELD_COORDS_GLSL}void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  float width = iMisc.y == ${DETAIL_GLASS}u && c.y > 0.0 ? iFloor : 1.0;
+${shape}  float width = iMisc.y == ${DETAIL_GLASS}u && c.y > 0.0 ? iFloor : 1.0;
   vec3 p = iMiddle + c.x * width * iAcross + c.y * iAlong;
   float cell = float(iMisc.x & ${CELL_INDEX}u);
   vChannels = iMisc.x & ${CELL_GB | CELL_RA}u;
@@ -100,8 +100,8 @@ ${lit ? `#ifdef SHADOW_CASCADES
 #endif` : "  vShade = 1.0;"}
   gl_Position = uViewProj * vec4(p, 1.0);
 }`;
-export const DETAIL_VERTEX = vertex(false);
-export const DETAIL_LIT_VERTEX = vertex(true);
+export const DETAIL_VERTEX = detailVertex(false);
+export const DETAIL_LIT_VERTEX = detailVertex(true);
 
 /**
  * Low poly's shapes, by the flat shape a picture names (shared/pack/details.ts FLAT_SHAPES), at a corner (x across, y

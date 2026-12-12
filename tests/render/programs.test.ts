@@ -16,6 +16,10 @@ import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial 
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+import { Camera } from "../../client/core/render/camera.ts";
+import type { Characters } from "../../client/core/render/characters.ts";
+import type { CombatEvent } from "../../client/core/session.ts";
+import { Collector } from "../../client/core/render/collector.ts";
 import { WyvernLight } from "../../client/core/render/wyvern.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 
@@ -31,7 +35,43 @@ test("zoom keeps full facades sharp and simplified towers banded while fading", 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
 
-test("only the breath run needs the late shader, including on low poly", () => {
+test("only visible collector pulses take cards and missed pulses cost two", () => {
+  const light = new Collector(), cam = new Camera();
+  cam.z = 100;
+  cam.update();
+  const actors = { drawnPlace: () => null } as unknown as Characters;
+  const frame = { cam, tier: { details: { pool: 24 } }, now: 5 } as Frame;
+  const pulse = { seed: 1, reason: 1, x: 0, y: 0, z: 60, vx: 0, vy: 3, vz: 78 } as CombatEvent;
+  light.pulse(pulse, 0);
+  light.pulse({ ...pulse, seed: 2, z: 120, vz: 139, reason: 0 }, 0);
+  light.prepare(frame, actors);
+  expect(light.count).toBe(2);
+  light.prepare({ ...frame, tier: tierOf("high") } as Frame, actors);
+  expect(light.count).toBe(2);
+  cam.yaw = Math.PI;
+  cam.update();
+  light.prepare({ ...frame, tier: tierOf("high") } as Frame, actors);
+  expect(light.count).toBe(4);
+  light.prepare({ ...frame, tier: tierOf("high"), now: 500 } as Frame, actors);
+  expect(light.count).toBe(0);
+});
+
+test("the collector uses the late beam shader on both render paths", () => {
+  const light = new Collector(), packet = new FramePacket();
+  const draws: number[] = [];
+  light.count = 1;
+  light.draw({
+    cam: { depth: () => 0, passesOf: () => 3 }, packet,
+    put: { drawDetails: (_first: number, _count: number, flags: number) => draws.push(detailProgram(flags)) },
+  } as unknown as Frame);
+  expect(draws).toEqual([PROGRAM.wyvern]);
+  for (const tier of [tierOf("high"), tierOf("lowpoly")]) {
+    expect(PROGRAMS.details!(tier, "rgba").fragment).not.toContain("collectorLight");
+    expect(PROGRAMS.wyvern!(tier, "rgba").fragment).toContain("collectorLight");
+  }
+});
+
+test("breath uses the late shader, including on low poly", () => {
   const lights = new WyvernLight(), packet = new FramePacket();
   const draws: number[][] = [];
   lights.count = 2;

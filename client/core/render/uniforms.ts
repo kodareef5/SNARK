@@ -1,3 +1,4 @@
+import { DECK_RUNS, deckUniform } from "./deck-pose.ts";
 // A program's uniforms are rows (programs.ts UNIFORMS). A row is a uniform's name in the texts, how it is sent, when,
 // and where its value comes from: the frame, a column of the draw, its material, its mesh, a number. A shell finds each
 // row's place once, when the program links, and from then on walks the rows it found: it has no line for any of them.
@@ -104,6 +105,14 @@ const one = (name: string, at: number, value: Read, send = SEND_1F, start: numbe
 const floats = (name: string, send: number, at: number, fill: NonNullable<UniformRow["fill"]>, key: Read | null): UniformRow => row(name, send, at, null, null, fill, null, key);
 /** A row of an array. */
 const array = (name: string, send: number, at: number, read: NonNullable<UniformRow["array"]>, key: Read): UniformRow => row(name, send, at, null, null, null, read, key);
+
+function deck(cast:boolean): UniformRow {
+  const out=new Float32Array(DECK_RUNS*16);
+  const buffer=(c:Drawn)=>(cast?c.p.casterBuffer:c.p.drawBuffer)[c.d]!;
+  return array("uDeck",SEND_4FV,AT_DRAW,c=>deckUniform(c.p,buffer(c),
+    (cast?c.p.casterFirst:c.p.drawFirst)[c.d]!, (cast?c.p.casterInstances:c.p.drawInstances)[c.d]!,out),
+    c=>c.p.deckSlots.has(buffer(c))?c.serial*8192+c.d+1:0);
+}
 
 const frame: Read = (c) => c.serial;
 const WHOLE_UV: readonly number[] = [0, 0, 1, 1];
@@ -231,6 +240,7 @@ export const MESH_ROWS: readonly UniformRow[] = [
   heat,
   pieceRows((c) => c.p.drawBuffer[c.d]!),
   piece,
+  deck(false),
   frames((c) => c.p.drawBuffer[c.d]!),
   ...fellRows((c) => c.p.drawFell),
 ];
@@ -299,7 +309,7 @@ export const FLAT_ROWS: readonly UniformRow[] = [
 ];
 
 /** What a caster gives the depth programs: how its vertices are placed, and cut out, what cuts it. */
-export const CASTER_ROWS: readonly UniformRow[] = [one("uSkin", AT_DRAW, (c) => skinMode(c.flags, c.skinned)), pieceRows((c) => c.p.casterBuffer[c.d]!), piece, frames((c) => c.p.casterBuffer[c.d]!), ...fellRows((c) => c.p.casterFell)];
+export const CASTER_ROWS: readonly UniformRow[] = [one("uSkin", AT_DRAW, (c) => skinMode(c.flags, c.skinned)), pieceRows((c) => c.p.casterBuffer[c.d]!), piece, deck(true), frames((c) => c.p.casterBuffer[c.d]!), ...fellRows((c) => c.p.casterFell)];
 export const CUTOUT_CASTER_ROWS: readonly UniformRow[] = [...CASTER_ROWS, cutoff, uv];
 
 /** What a draw of small details gives theirs: whether it is see-through, and the cells its atlas has a side. */

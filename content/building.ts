@@ -1,3 +1,4 @@
+import { GRAYZER_DRIVE } from "./grayzer-drive.ts";
 // Sizes and health are the reference game's. Every piece height is a whole number of 1/256 m, so a piece set
 // on another stands exactly on the structure lattice.
 
@@ -379,6 +380,7 @@ export const BUILDING_CONTENT: readonly Def[] = [
     ...Object.keys(MAKING[tier.name]!.pieces).flatMap((name) => kit(tier, name)),
     ...(tier.name === "tek" ? phaseWalls(tier) : []),
   ]),
+  ...GRAYZER_DRIVE,
   ...STORES.flatMap(store),
   ...BEDS.flatMap(bed),
   ...HAMMER,

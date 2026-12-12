@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 902 of them: 574 take effect,
+is listed here, 907 of them: 579 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -83,6 +83,11 @@ the admin's settings page may change a setting without a restart.
 | `PlanPasteCooldown` | 10 | Seconds a tribe waits between setting down two plans. *Ours.* | yes |
 | `PlanExpiryHours` | 24 | Hours a plan stands after the last piece of it was built. 0 is for good. *Ours. Real hours, while the server runs.* | yes |
 | `MaxPlatformSaddleStructureLimit` | 75 | Frames that carriers may hold on the whole map. Zero bars new platforms. | yes |
+| `GrayzerMaxStructures` | 512 | Base piece limit for one Grayzer, including its foundations. The platform multiplier still applies. | yes |
+| `GrayzerMaxFloors` | 10 | Three-metre storeys above a Grayzer deck when platform multi-floor construction is enabled. | yes |
+| `GrayzerDeckWidth` | 12 | Width in metres allowed for a Grayzer base including overhangs. | yes |
+| `GrayzerDriveway` | True | Allow parked Grayzers to extend their loading ramp. Retraction remains available. | yes |
+| `GrayzerHeadSupport` | True | Allow a pillar to bear on the crown of the locked Grayzer mast. | yes |
 | `PerPlatformMaxStructuresMultiplier` | 1 | How many pieces each carrier can hold, as a share of its usual count. A fraction of a piece rounds down. | yes |
 | `PlatformSaddleBuildAreaBoundsMultiplier` | 1 | How far a piece's middle may be from its carrier, as a share of its usual reach. | yes |
 | `OverrideStructurePlatformPrevention` | False | Turrets and spike walls may be built on platforms. | yes |

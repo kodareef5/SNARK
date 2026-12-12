@@ -38,7 +38,7 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
   }
   expect(entries.filter((e) => ["creatures", "vehicles", "characters"].includes(e.kind)).map((e) => e.id).sort()).toEqual([
     "core:air_carrier", "core:air_trailer",
-    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:great_white_shark", "core:griffin", "core:helicopter",
+    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
     "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
     "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard", ...WYVERNS.map((d) => d.id),
@@ -75,6 +75,19 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
   expect(raptor.facts.find((f) => f.label === "Maturation")!.value).toEqual([{ rate: "mature", v: "133333", text: "1 d 13 h" }]);
   expect(raptor.console).toBe("spawn core:raptor");
   expect([time(7199), time(59), time(3600)]).toEqual(["1 h 59 min", "59 s", "1 h"]);
+});
+
+test("Grayzer has a summon command and a guide to its collector and deck", () => {
+  const page = byId("core:grayzer");
+  expect(page.console).toBe("gmsummon core:grayzer");
+  expect(page.facts.find(f => f.label === "Availability")?.value).toEqual(["Admin summon only"]);
+  expect(CORE_CONTENT.some(d => d.type === "spawns" && d.entries.some(e => e.group.includes(page.id)))).toBe(false);
+  expect(page.facts.find(f => f.label === "Rideable")?.value).toEqual(["Without a saddle (1 seat)"]);
+  expect(page.facts.find(f => f.label === "Collector")?.value).toContainEqual({ id: "core:element_shard" });
+  const rows = page.tables.find(t => t.title === "Riding Grayzer")!.rows;
+  expect(rows.find(r => r[0] === "C")?.[1]).toContainEqual({ id: "core:piece_foundation_metal" });
+  expect(rows.find(r => r[0] === "X")?.[1]).toContain("driveway");
+  expect(rows.find(r => r[0] === "N")?.[1]).toContainEqual({ id: "core:piece_pillar_metal" });
 });
 
 test("flyer pages distinguish bareback seats and wild-only wyverns", () => {
@@ -143,6 +156,7 @@ test("every class of definition is ruled on: each has its entry, is shown within
   const ids = new Set(entries.map((e) => e.id));
   const pages = new Set(["items/", "levels/", "maps/", "maps/miami/", "maps/las-vegas/"]);
   const rulings = coverage({ defs: CORE_CONTENT, landmarks: LANDMARKS, has: (m) => m !== "box" && m !== "shape" && m !== "none", maps: new Set(["core:miami", "core:las-vegas"]) });
+  expect(rulings.find(r => r.def.id === "core:grayzer_driveway")?.ruling).toEqual({ within: "core:grayzer" });
   for (const { def, ruling } of rulings) {
     if ("entry" in ruling) expect([def.id, ids.has(ruling.entry)]).toEqual([def.id, true]);
     else if ("within" in ruling) expect([def.id, ids.has(ruling.within) || pages.has(ruling.within)]).toEqual([def.id, true]);

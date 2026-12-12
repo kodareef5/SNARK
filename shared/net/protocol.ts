@@ -306,6 +306,7 @@ export const PLACED_PLATFORM_REACH = placedDetail();
 export const PLACED_PLATFORM_DEFENCE = placedDetail();
 export const PLACED_PLATFORM_GATES = placedDetail();
 export const PLACED_PLATFORM_STOREY = placedDetail();
+export const PLACED_PLATFORM_BOUNDS = placedDetail();
 /**
  * A plan, to a member of the tribe it belongs to who is near it (shared/net/plan.ts, server/plans.ts). Reliable, and
  * counted in the chunk window. The plan's id varint, then 1 bit: set for the whole record (shared/world/plan.ts
@@ -347,6 +348,8 @@ export const S_ROAD_LIGHTS = serverKind();
 export const S_ION = serverKind();
 /** Known rows that left sight. Reliable. Chunk, count and that many slot numbers, all u16. */
 export const S_CHUNK_HIDDEN = serverKind();
+/** A rigid base pose carries its frame ID, lattice coordinates, yaw and mount binding. */
+export const S_FRAME_POSE = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;
@@ -1425,3 +1428,5 @@ export const CMD_EE = command();
 
 /** Elemental breath near a player. Phase, species, projectile serial or caster entity, origin, then velocity or clipped endpoint. */
 export const EVENT_BREATH = eventKind();
+/** Collector. Carrier slot, species, successful pulse, aperture and clipped contact in world space. */
+export const EVENT_COLLECT = eventKind();

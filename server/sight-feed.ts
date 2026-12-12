@@ -235,8 +235,20 @@ export class SightFeed {
   hidesBody(c: Client, id: number, tick: number, team = this.teamOf(c)): boolean {
     const at = this.strangeRoom(c, id, tick, team);
     if (at === 0) return false;
-    if (this.away(c)) return !this.fromSky(c) || !this.skyOpen(at);
-    return this.seen(c, this.rooms.of(Math.floor(at / 65536))!, this.watch(c))[(at % 65536) - 1] !== 1;
+    return !this.roomVisible(c, this.rooms.of(Math.floor(at / 65536))!, (at % 65536) - 1);
+  }
+
+  private roomVisible(c: Client, base: BaseRegions, room: number): boolean {
+    if (this.away(c)) return this.fromSky(c) && base.openToSky()[room] === 1;
+    return this.seen(c, base, this.watch(c))[room] === 1;
+  }
+
+  /** Locate an event point once for all recipients. Outdoors there is no room test. */
+  pointView(x: number, y: number, z: number): ((c: Client) => boolean) | null {
+    const { base, rooms } = this.rooms.pointIn(chunkAt(this.dims, x, z), x, y, z, this.where);
+    const room = rooms[0];
+    if (!base || room === undefined) return null;
+    return c => this.trusts(c, base.frame.team) || this.roomVisible(c, base, room);
   }
 
   /**

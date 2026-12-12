@@ -335,7 +335,7 @@ test("moving a base carries its mesh without sending new vertices", () => {
   for (let d = 0; d < p.drawCount; d++) if (isBaseSlot(p.drawSlot[d]!)) origins.set(p.drawSlot[d]!, p.drawOffset[3 * d]!);
   expect(origins.size).toBe(2);
   const first = made.raster.pickKind.slice();
-  f.ox += 3 * STRUCT_UNITS;
+  expect(w.structs.slideFrame(f.gid, f.ox + 3 * STRUCT_UNITS, f.oy, f.oz, f.yaw)).toBe(true);
   const next = made.frame(true);
   const shifts = [];
   for (const [slot, x] of origins) {

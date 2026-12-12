@@ -32,6 +32,8 @@ const ids = (name: string, type?: "item" | "species"): string[] => find(REG, nam
 test("a name is an id, an id it once had, an alias, or the id's own name, in any case", () => {
   expect(ids("core:spear")).toEqual(["core:spear"]);
   expect(ids("spear")).toEqual(["core:spear"]);
+  expect(ids("grayzer", "species")).toEqual(["core:grayzer"]);
+  expect(ids("grazer", "species")).toEqual(["core:grazer"]);
   expect(ids("Core:Spear")).toEqual(["core:spear"]);
   expect(ids("primalitem_lance_c")).toEqual(["t:lance"]);
   expect(ids("lance")).toEqual(["t:lance"]);
@@ -56,7 +58,7 @@ test("only the family asked for is meant, and a name that fits several things me
 
 test("a variant shares its base's tag, and an alias is one definition's alone", () => {
   expect(REG.tags.get("raptor")!.map((k) => REG.ids[k])).toEqual(["core:raptor", "t:raptor_alpha"]);
-  expect([...REG.tags.keys()].sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "trike", "trilobite", "wyvern_fire", "wyvern_ice", "wyvern_lightning", "wyvern_poison"]);
+  expect([...REG.tags.keys()].sort()).toEqual(["brachio", "carbonemys", "dodo", "grayzer", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "trike", "trilobite", "wyvern_fire", "wyvern_ice", "wyvern_lightning", "wyvern_poison"]);
   expect(REG.tags.get("wyvern_fire")!.map(k => REG.ids[k]).sort()).toEqual([
     "core:alpha_wyvern_fire", "core:crystal_wyvern_fire", "core:queen_wyvern_fire", "core:wyvern_fire",
   ]);

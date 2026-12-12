@@ -127,6 +127,7 @@ export class Players {
   readonly onGlide = new Signal<[c: Client, opened: boolean]>();
   readonly onMountLand = new Signal<[e: number, speed: number]>();
   /** A rising secondary input on the mounted body, after movement and its ordinary bite step. */
+  readonly onMountInput = new Signal<[e: number, rider: Client]>();
   readonly onMountSecondary = new Signal<[e: number, rider: Client]>();
   readonly onSaddlePulse = new Signal<[e: number, rider: Client]>();
   /** A ridden creature launches, touches down or rolls in flight. Its step report still holds the contact. */
@@ -372,6 +373,7 @@ export class Players {
           c.did = 0;
           this.onMountBreachHit.emit(e, hitVehicle);
         }
+        if (!breached && driving && !vehicle) this.onMountInput.emit(e, c);
         if (!breached && driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE && ents.hold[e] !== HOLD_WIELD) this.onMountSecondary.emit(e, c);
         if (!breached && (c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);

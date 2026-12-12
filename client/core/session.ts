@@ -114,6 +114,7 @@ import {
   S_CHUNK,
   S_CHUNK_SEEN,
   S_CHUNK_HIDDEN,
+  S_FRAME_POSE,
   S_CHUNK_DROP,
   S_EVENT,
   S_NODES, NODES_CHANGES, TOLD_CRUSHED, TOLD_CUT, TOLD_STANDS,
@@ -135,7 +136,7 @@ import {
   EVENT_COLLAPSE,
   EVENT_GROAN,
   EVENT_IMPACT,
-  EVENT_OUT,
+  EVENT_OUT, EVENT_COLLECT,
   EVENT_SPORT_CONTACT,
   EVENT_BALL,
   OWN_KEPT,
@@ -2128,6 +2129,24 @@ export class ClientSession {
         else s.park(chunk);
       },
     });
+    messages.add({
+      kind: S_FRAME_POSE,
+      read(s, r) {
+        const gid = r.u32(), ox = r.u32() | 0, oy = r.u32() | 0, oz = r.u32() | 0, yaw = r.u16(), mount = r.u32();
+        if (r.overflow || !s.world) return;
+        const def = s.framesTold.get(gid);
+        if (def) Object.assign(def, { ox, oy, oz, yaw, mount });
+        // The map sector may still be loading when a pose arrives. Every retained
+        // definition for this frame needs the latest same-chunk coordinates.
+        if (s.waitingFrames.has(gid)) for (const row of s.waitingRows) {
+          const queued = row.frames?.get(gid);
+          if (queued) Object.assign(queued, { ox, oy, oz, yaw, mount });
+        }
+        const frame = s.world.structs.frames.get(gid);
+        if (frame) frame.mount = mount;
+        s.world.structs.slideFrame(gid, ox, oy, oz, yaw);
+      },
+    });
     messages.add({ kind: S_NODES, read: (s, r) => s.nodes(r) });
     messages.add({ kind: S_EVENT, read: (s, r) => s.event(r) });
     messages.add({
@@ -3023,6 +3042,11 @@ export class ClientSession {
       if (this.groans.length >= 8) this.groans.shift();
       this.groans.push(gave);
       return;
+    } else if (kind === EVENT_COLLECT) {
+      ev.seed = r.u32(); ev.item = r.u16(); ev.reason = r.u8();
+      ev.x = r.f32(); ev.y = r.f32(); ev.z = r.f32();
+      ev.vx = r.f32(); ev.vy = r.f32(); ev.vz = r.f32();
+      if (!Number.isFinite(ev.x + ev.y + ev.z + ev.vx + ev.vy + ev.vz)) return;
     } else if (kind === EVENT_OUT) {
       const handle = r.u32(), out = r.bool();
       if (r.overflow) return;
@@ -3846,7 +3870,7 @@ export class ClientSession {
   private frameFor(structs: StructureStore, gid: number): boolean {
     if (structs.frames.get(gid)) return true;
     const def = gid !== 0 ? (this.keptFrames?.get(gid) ?? this.framesTold.get(gid)) : undefined;
-    if (def) structs.frames.make(def.ox, def.oy, def.oz, def.yaw, def.team, gid);
+    if (def) structs.frames.make(def.ox, def.oy, def.oz, def.yaw, def.team, gid).mount = def.mount ?? 0;
     return def !== undefined;
   }
 
@@ -3929,6 +3953,8 @@ export class ClientSession {
       if (told && (was !== kind || hpWas !== Math.fround(hp))) told(was, kind, x, y, z, hpWas, hp, -1);
       structs.put(chunk, slot, kind, x, y, z, yaw, row.owner, hp, version, fr, row.k0, row.k1);
       const table = structs.chunks[chunk]!;
+      if (row.deckId) (table.deckId ??= new Map()).set(slot,row.deckId);
+      else table.deckId?.delete(slot);
       if (row.screenSource || table.screenSource) table.setScreenSource(slot, row.screenSource);
       if (row.mountOnline || table.mountOnline) table.setMountOnline(slot, row.mountOnline);
       if (row.phaseTick !== undefined || table.phaseTick) table.setPhaseTick(slot, row.phaseTick);

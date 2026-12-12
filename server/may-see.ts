@@ -163,6 +163,20 @@ export class SkySight {
     return this.eyes.away(c) ? !this.farHides(c, e, this.eyes.holder(c)!.sky === true, tick) : !this.sight.hidesBody(c, e, tick);
   }
 
+  /** Share the room lookup and the sky cast across viewers of one event in this tick. */
+  pointView(x: number, y: number, z: number, owner: number): (c: Client) => boolean {
+    const room = this.sight.pointView(x, y, z);
+    let open: boolean | undefined;
+    return c => {
+      if (room && !room(c)) return false;
+      if (this.eyes.holder(c)?.sky !== true || !this.eyes.away(c) || (c.admin && !c.strangerSight)) return true;
+      const team = this.teamOf(c);
+      if (this.world.trust.maySeeInside(team, owner)) return true;
+      this.viewer = team;
+      return (open ??= this.skyOpenAt(x, y, z)) && !this.fields.ownedAt(x, y, z, this.world.tick, this.strange);
+    };
+  }
+
   /** The far rule for `c` alone, eye home or not: what a mark made from far is held to while it lasts. */
   farHides(c: Client, e: number, sky: boolean, tick = this.world.tick): boolean {
     return this.sight.inStrangeRoom(c, e, tick, undefined, sky) || (sky && this.skyHides(c, e, tick));

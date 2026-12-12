@@ -25,6 +25,8 @@ export class BaseLayout {
   readonly mesh: Uint16Array;
   readonly block: Uint16Array;
   readonly frame: Uint32Array;
+  private readonly k0: Uint32Array | undefined;
+  private readonly k1: Uint32Array | undefined;
   readonly turns: Int32Array;
   readonly axes: Float32Array;
   readonly parts = new Map<number, BasePart[]>();
@@ -38,6 +40,8 @@ export class BaseLayout {
     this.mesh = new Uint16Array(b.meshAt);
     this.block = new Uint16Array(b.meshAt);
     this.frame = t.fr?.slice(0, t.high) ?? new Uint32Array(t.high);
+    this.k0 = t.k0?.slice(0, t.high);
+    this.k1 = t.k1?.slice(0, t.high);
     this.turns = b.frames?.within.slice() ?? new Int32Array(0);
     this.axes = b.frames?.axes.slice() ?? new Float32Array(0);
     for (let q = 0; q * 3 < b.ranges.length; q++) {
@@ -65,15 +69,19 @@ export class BaseLayout {
   same(slot: number, other: BaseLayout): boolean {
     if (this === other) return true;
     if (this.frame[slot] !== other.frame[slot] || this.kind[slot] !== other.kind[slot]) return false;
+    // Keyed meshes are baked in their frame's coordinates. The first fourteen bytes of
+    // each near instance are its world pose, which may change each step of a carrier.
+    const keyed = !!this.frame[slot] && !!this.k0 && !!other.k0;
+    if (keyed && (this.k0![slot] !== other.k0![slot] || this.k1![slot] !== other.k1![slot])) return false;
     let a = this.first[slot] ?? -1, b = other.first[slot] ?? -1;
     while (a >= 0 && b >= 0) {
       if (this.mesh[a] !== other.mesh[b] || this.block[a] !== other.block[b]) return false;
       const i = a * INSTANCE_BYTES, j = b * INSTANCE_BYTES;
-      for (let k = 0; k < INSTANCE_BYTES; k++) {
+      for (let k = keyed ? 14 : 0; k < INSTANCE_BYTES; k++) {
         const mask = k === PIECE_STATE_AT ? ~PIECE_STAGE : 255;
         if ((this.data[i + k]! & mask) !== (other.data[j + k]! & mask)) return false;
       }
-      if (this.data[i + PIECE_STATE_AT]! & PIECE_FRAMED) {
+      if (!keyed && this.data[i + PIECE_STATE_AT]! & PIECE_FRAMED) {
         const basis = (this.data[i + 12]! >> 4) & 7;
         if (this.turns[basis] !== other.turns[basis]) return false;
       }

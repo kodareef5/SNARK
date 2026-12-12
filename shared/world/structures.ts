@@ -142,6 +142,8 @@ export class ChunkTable {
     this.placed++;
   }
 
+  /** Client-side rendering attachment for a free row in a mobile frame. */
+  deckId?: Map<number,number>;
   /** A tuned or switched-off screen, by slot. */
   screenSource?: Map<number, number>;
 
@@ -434,7 +436,8 @@ export class StructureStore {
   /** The bases: each lattice row is in one, by the gid in its `fr`. */
   readonly frames: Frames;
   /** A move gives each piece its old and new ref, including those that kept their slot. */
-  readonly onFrameMoved = new Signal<[gid: number, refs: ReadonlyMap<number, number>]>();
+  readonly onFrameMoved = new Signal<[gid: number, refs: ReadonlyMap<number, number>, rigid?: boolean]>();
+  onCarrierChanged?: (frame: Frame) => void;
   readonly deck = new DeckPieces((chunk) => this.onChunkChanged?.(chunk, false));
   /** Which lattice row fills each cell of each frame. */
   readonly occupied = new Occupancy();
@@ -451,7 +454,10 @@ export class StructureStore {
     this.rooted = new Uint8Array(halfX.length);
     for (let k = 0; this.forms !== null && k < this.rooted.length && k < this.forms.def.length; k++) this.rooted[k] = this.forms.def[k]?.root !== undefined ? 1 : 0;
     this.frames = new Frames(chunkCount(dims), (f) => {
-      if (f.chunks.length) this.onChunkChanged?.(f.chunks[0]!, false);
+      if (f.chunks.length) {
+        this.onCarrierChanged?.(f);
+        this.onChunkChanged?.(f.chunks[0]!, false);
+      }
     }, (gid) => this.deck.clear(gid));
     this.halfX = halfX;
     this.halfY = halfY;
@@ -621,6 +627,105 @@ export class StructureStore {
     return n;
   }
 
+  private readonly riders = new WeakMap<Frame, Found>();
+  private readonly sameSlot = new Map<number, number>();
+  private targets = new Float64Array(0);
+
+  /** Returning visitors need a fresh frame definition even if only the ramp changed. */
+  setFrameMount(f: Frame, mount: number): void {
+    if (f.mount === mount) return;
+    f.mount = mount;
+    f.poseVersion++;
+    this.onFrameMoved.emit(f.gid, new Map(), true);
+  }
+
+  /** A rigid step with no slot changes. Validate every destination before touching the grid.
+   * The caller can retry a border crossing with moveFrame. Clients can hold just part of the frame. */
+  slideFrame(gid: number, ox: number, oy: number, oz: number, yaw: number): boolean {
+    const f = this.frames.get(gid);
+    if (!f || (ox | 0) !== ox || (oy | 0) !== oy || (oz | 0) !== oz || !Number.isInteger(yaw)) return false;
+    yaw &= 65535;
+    if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) return true;
+    const to = new Frame(gid, ox, oy, oz, yaw, f.team);
+    // A rigid slide keeps its own slots even in a chunk full of other bases.
+    let rows = this.riders.get(f);
+    const keyed = f.live;
+    if (rows?.refs.length !== keyed) {
+      rows = new Found(keyed);
+      this.rowsOf(gid, rows);
+      this.riders.set(f, rows);
+    }
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    const loose = this.deck.of(gid), count = keyed + loose.size;
+    if (this.targets.length < 5 * count) this.targets = new Float64Array(5 * count);
+    const a = this.targets, extra = loose.keys();
+    for (let i = 0; i < count; i++) {
+      const ref = i < keyed ? rows.refs[i]! : extra.next().value!;
+      const chunk = ref >>> 16, s = ref & 65535, t = this.chunks[chunk]!;
+      if (i >= keyed) deckWorld(to, loose.get(ref)!, pose);
+      else {
+        poseOf(to, t.k0![s]!, t.k1![s]!, this.forms!, t.kind[s]!, pose);
+        minX = Math.min(minX, pose.x);
+        maxX = Math.max(maxX, pose.x);
+        minZ = Math.min(minZ, pose.z);
+        maxZ = Math.max(maxZ, pose.z);
+      }
+      const x = pose.x / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
+      if (x < 0 || z < 0 || x >= this.dims.chunksX * CHUNK_SIZE || z >= this.dims.chunksZ * CHUNK_SIZE ||
+          chunkAt(this.dims, x, z) !== chunk) return false;
+      const k = i * 5;
+      a[k] = ref; a[k + 1] = x; a[k + 2] = pose.y / STRUCT_UNITS; a[k + 3] = z; a[k + 4] = pose.yaw;
+    }
+    const moved = this.sameSlot;
+    moved.clear();
+    f.ox = ox; f.oy = oy; f.oz = oz; f.yaw = yaw;
+    f.basis.set(to.basis);
+    f.poseVersion++;
+    this.hold();
+    try {
+      for (let i = 0; i < count; i++) {
+        const k = i * 5, ref = a[k]!, chunk = ref >>> 16, s = ref & 65535, t = this.chunks[chunk]!;
+        const owner = t.owner[s]!, kind = t.kind[s]!, x = a[k + 1]!, y = a[k + 2]!, z = a[k + 3]!;
+        const changing = owner && (t.x[s] !== x || t.z[s] !== z);
+        if (changing) this.onOwned.emit(kind, t.x[s]!, t.z[s]!, owner, -1);
+        // No cell membership or vertical interval changed for most pieces. Avoid
+        // walking the densely stacked grid lists to remove and relink those rows.
+        const angle = a[k + 4]!, tw = t.twAt(s);
+        let relink = t.y[s] !== y;
+        if (!relink) {
+          this.footprint(kind, t.x[s]!, t.z[s]!, t.yaw[s]!, tw);
+          const l = this.fx0, r = this.fx1, b = this.fz0, h = this.fz1;
+          this.footprint(kind, x, z, angle, tw);
+          relink = l !== this.fx0 || r !== this.fx1 || b !== this.fz0 || h !== this.fz1;
+        }
+        if (relink) this.unlink(chunk, t, s);
+        t.x[s] = x; t.y[s] = y; t.z[s] = z; t.yaw[s] = angle;
+        if (relink) {
+          this.footprint(kind, x, z, angle, tw);
+          this.link(ref, kind, y);
+        }
+        if (changing) this.onOwned.emit(kind, x, z, owner, 1);
+        // Loose equipment does not have a lattice key on the wire. Send its normal row delta.
+        if (i >= keyed) { t.mod[s] = ++t.version; t.touch(s, TOUCH_MOVED); }
+        t.shape++; t.placed++;
+        this.shaped(chunk, kind);
+        moved.set(ref, ref);
+      }
+      this.shapes++;
+      if (keyed) {
+        f.minX = minX; f.maxX = maxX;
+        f.minZ = minZ; f.maxZ = maxZ;
+      }
+      f.loose = false;
+      this.onFrameMoved.emit(gid, moved, true);
+      for (const chunk of f.chunks) this.onChunkChanged?.(chunk, false);
+      for (const ref of loose.keys()) if (!f.chunks.includes(ref >>> 16)) this.onChunkChanged?.(ref >>> 16, false);
+    } finally {
+      this.release();
+    }
+    return true;
+  }
+
   /** Moves a frame if all its pieces fit on the map and in their chunks. The origin is in lattice units. */
   moveFrame(gid: number, ox: number, oy: number, oz: number, yaw: number): boolean {
     const f = this.frames.get(gid);
@@ -776,6 +881,7 @@ export class StructureStore {
       if (root) f.roots--;
       return;
     }
+    this.riders.delete(f);
     this.frames.leave(f, chunk, Math.round(t.x[slot]! * STRUCT_UNITS), Math.round(t.z[slot]! * STRUCT_UNITS), root, keep === "frame");
     if (keep === "table") return;
     this.turn(chunk, t, slot, 0);
