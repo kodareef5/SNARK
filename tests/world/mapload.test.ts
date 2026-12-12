@@ -136,7 +136,11 @@ const until = async (s: { answer(k?: number): Promise<void> }, done: () => boole
 test("after the first frame the page asks for what it wants nearest first, what is in the ring four at once", async () => {
   const s = heldServer(file);
   let loader: MapLoader | null = null;
-  void MapLoader.start(s.get, `map/${head.name}`, NOW).then((l) => (loader = l));
+  const ahead: string[] = [];
+  void MapLoader.start((url, init) => {
+    if (init?.priority === "high") ahead.push(url);
+    return s.get(url);
+  }, `map/${head.name}`, NOW).then((l) => (loader = l));
   await s.drain();
   // Past FIRST_REACH of the west overview, which comes after the first frame, and past the statics reach this test has.
   const body = { x: 3500, z: 448, vx: 0, vz: 0 };
@@ -161,6 +165,8 @@ test("after the first frame the page asks for what it wants nearest first, what 
     await s.answer();
   }
   expect(most).toBe(AFTER_AT_ONCE);
+  expect(ahead.length).toBeGreaterThan(0);
+  expect(ahead.sort()).toEqual(urgent.filter((p) => p.kind !== "statics").map(nameOf).sort());
   // Each the nearest of those left when it was asked for by the loader's order, and nothing it does not want.
   const order = s.asked.slice(before).filter((url) => !near.some((p) => nameOf(p) === url)).map((url) => rest.find((p) => nameOf(p) === url)!);
   for (let k = 1; k < order.length; k++) expect(rank(order[k]!, body.x, body.z, reach)).toBeGreaterThanOrEqual(rank(order[k - 1]!, body.x, body.z, reach));

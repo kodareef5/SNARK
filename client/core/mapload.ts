@@ -383,11 +383,14 @@ class Asker {
    * `url`, the file `name`, asked for once and read by `read`: what that gives, or the milliseconds to wait before asking
    * again. Throws once it has come damaged DAMAGED_MOST times.
    */
-  async ask<T>(name: string, url: string, read: (bytes: Uint8Array) => T): Promise<{ value: T } | { wait: number }> {
+  async ask<T>(name: string, url: string, read: (bytes: Uint8Array) => T, urgent = false): Promise<{ value: T } | { wait: number }> {
     const f = this.fails.get(name) ?? { net: 0, damaged: 0, told: false };
     let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await fetchBytes(f.damaged ? (path) => this.get(path, { cache: "reload" }) : this.get, url));
+      const get: Get = f.damaged || urgent ? (path) => this.get(path, {
+        ...(f.damaged ? { cache: "reload" } : {}), ...(urgent ? { priority: "high" } : {}),
+      }) : this.get;
+      bytes = new Uint8Array(await fetchBytes(get, url));
     } catch (e) {
       return { wait: this.failed(name, f, why(e), false) };
     }
@@ -863,11 +866,13 @@ export class MapLoader {
    */
   private async ask(p: MapPart): Promise<number> {
     const head = this.staged.head;
+    // Ground for prediction should pass queued art when the body moves to a new sector.
+    const urgent = this.asker.late && (p.kind === "ground" || p.kind === "overview") && this.urgent(p);
     const got = await this.asker.ask(p.name, this.at(p), (bytes) => {
       if (p.kind !== "statics") return readPart(head, p, bytes);
       if (bytes.length !== p.length || partHash(bytes) !== p.hash) throw new Error(`map: its part ${p.name} is damaged or another's: its bytes are not those its head names`);
       return bytes;
-    });
+    }, urgent);
     if ("wait" in got) return got.wait;
     const pause = (): Promise<void> => {
       if (!this.reading && this.going.has(p) && !this.heldBack()) {
