@@ -394,7 +394,7 @@
   },
   "pictures": {
     "files": [
-      {"name": "cooked-pictures", "file": "cooked-pictures.562570469281.tar.zst", "bytes": 245703150, "sha256": "562570469281bd050e413888aa40ad92fbab626cb86beb1aebc14bb44308183a"}
+      {"name": "cooked-pictures", "file": "cooked-pictures.ce2be6cac6f4.tar.zst", "bytes": 248285749, "sha256": "ce2be6cac6f49552181580f46f9d899619885409a765ea6bef163be3a19af90a"}
     ]
   }
 }
