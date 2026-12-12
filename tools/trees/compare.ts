@@ -2,7 +2,7 @@
 // A is the installed pack. Every column uses its camera, texture sizes, light and distance.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { parsePack, type Pack, type PackMesh } from "../../shared/pack/pack.ts";
+import { lodSurface, lodVertices, parsePack, type Pack, type PackMesh } from "../../shared/pack/pack.ts";
 import { materialsOf } from "../art/materials.ts";
 import { artModule } from "../art/source.ts";
 import { ModelView, label } from "../snap.ts";
@@ -16,6 +16,7 @@ const views = [[40, -15], [125, 12], [40, -65]] as const;
 
 /** Pixel silhouettes include the holes between heads and those cut out of each spray's texture. */
 export function comparePixels(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) throw new Error("the views have different sizes");
   let both = 0, lost = 0, added = 0;
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== PICK_SKY) {
@@ -23,7 +24,8 @@ export function comparePixels(a: Uint8Array, b: Uint8Array) {
       else lost++;
     } else if (b[i] !== PICK_SKY) added++;
   }
-  return { overlap: both / Math.max(1, both + lost + added), lost, added };
+  if (!both && !lost) throw new Error("the reference view shows no tree");
+  return { overlap: both / (both + lost + added), lost, added };
 }
 
 async function model(pack: Pack, mesh: PackMesh): Promise<ModelView> {
@@ -59,6 +61,8 @@ if (import.meta.main) {
     if (mesh === undefined) throw new Error(`${variant} has no ${tree}`);
     const m = pack.header.meshes[mesh]!;
     first ??= m;
+    const bytes = m.lods.reduce((n, l) => n + lodVertices(pack, l).length + (lodSurface(pack, l)?.length ?? 0) + l.indexCount * l.indexBytes, 0);
+    console.log(`${variant} ${tree} all levels  ${m.lods.reduce((n, l) => n + l.vertexCount, 0)} vertices  ${bytes} bytes`);
     const view = await model(pack, m);
     const radius = Math.max(...first.half) * 1.22;
     for (const [row, pose] of rows.entries()) {
