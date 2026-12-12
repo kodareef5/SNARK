@@ -249,8 +249,7 @@ test("a stationary vehicle sends each changed part on its own", () => {
   let sent: SentView | null = null, seen: EntityView | null = null;
   const parts = ["vehiclePose", "vehicleWheel", "vehicleRide", "vehicleDoors", "vehicleDrive",
     "vehicleRotor", "vehicleSystems", "vehicleAttitudeA", "vehicleAttitudeB", "vehicleWater"] as const;
-  for (const [index, part] of parts.entries()) {
-    current[part][0] = index + 1;
+  const send = () => {
     const next = new SentView(), got = new EntityView();
     w.reset();
     writeViewDelta(w, sent, current, next, 8192, 0, looks);
@@ -258,6 +257,12 @@ test("a stationary vehicle sends each changed part on its own", () => {
     expect(parts.map(key => got[key][0])).toEqual(parts.map(key => current[key][0]));
     sent = next;
     seen = got;
+  };
+  current.vehiclePose[0] = 1;
+  send();
+  for (const [index, part] of parts.entries()) {
+    current[part][0] = index + 2;
+    send();
   }
 });
 

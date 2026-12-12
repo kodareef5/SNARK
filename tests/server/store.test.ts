@@ -13,7 +13,7 @@ import { CMD_RESPAWN, REJECT_FULL, RESULT_OK } from "../../shared/net/protocol.t
 import { Rng } from "../../shared/rng.ts";
 import { ENTITY_LIMIT, EntityStore, F_ALIVE, F_PROP } from "../../shared/sim/entities.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { fillKind, slotBytes } from "../../tools/bench/store.ts";
+import { fillKind, firstOrder, slotBytes } from "../../tools/bench/store.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-store-"));
@@ -27,6 +27,28 @@ test("the store bench allocates vehicle rows only for its fleet", () => {
     const vehicle = ents.create(fillKind(reg, true), 9, 0, 8, F_PROP);
     expect(ents.vrow[prop]).toBe(0);
     expect(ents.vrow[vehicle]).toBeGreaterThan(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("the first order near capacity counts every new steering column", () => {
+  const h = new Harness({}, 1, 60, { entityStart: 4 });
+  try {
+    const { ents, reg } = h.world;
+    ents.setMax(ents.cap);
+    ents.reserve = 1;
+    const kind = fillKind(reg, false);
+    const prop = ents.create(kind, 10, 0, 10, F_PROP);
+    ents.create(kind, 12, 0, 12, F_PROP);
+    ents.create(kind, 14, 0, 14, F_PROP);
+    expect(ents.room).toBe(0);
+    ents.destroy(prop);
+    const before = slotBytes(h.host);
+    const order = firstOrder(h.host);
+    expect(order.slot).toBe(ents.cap - 1);
+    expect(order.bytes).toBeGreaterThan(0);
+    expect(slotBytes(h.host)).toBe(before + order.bytes / ents.cap);
   } finally {
     h.host.shutdown();
   }
