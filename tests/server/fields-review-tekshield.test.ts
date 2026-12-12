@@ -3,10 +3,11 @@
 import { expect, test } from "bun:test";
 import tekshield from "../../modules/tekshield.ts";
 import type { FieldView } from "../../server/api/fields.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { DMG_ENERGY, DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
-import { camp, record, survivor, type CampOptions } from "../kit/kit.ts";
+import { camp, pos, record, restart, survivor, type CampOptions } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
 
 const FAST = { TekShieldRequiresPower: false, ShieldPowerUpTimeInSeconds: 0, TekShieldElementPerHourMin: 360, TekShieldElementPerHourMax: 720 } as const;
@@ -60,4 +61,44 @@ test("a stranger's beam and blast meet the shell but only drain it in PvP", () =
   expect(h.host.rules.assign("serverPVE", "False", "console")).toBe("");
   expect(strike()).toEqual([true, 100, f.pool - 200]);
   h.host.shutdown();
+});
+
+test("a stranger leaving ghost mode stays inside only when the door is open", () => {
+  const { h, ada } = shieldCamp();
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  const f = fieldAt(h, ref)!;
+  const bob = survivor(h, "bob", { at: { x: f.x + 3, z: f.z } });
+  const leaveGhost = () => {
+    expect(h.say(bob, "ghost")).toEqual(["ghost on"]);
+    expect(h.say(bob, "walk")).toEqual(["ghost off"]);
+    const p = pos(h, bob);
+    return Math.hypot(p.x - f.x, p.z - f.z);
+  };
+  expect(useDevice(h, ada, ref, 3)).toBe(RESULT_OK);
+  h.run(500);
+  expect(leaveGhost()).toBeLessThan(f.radius);
+  expect(useDevice(h, ada, ref, 3)).toBe(RESULT_OK);
+  h.run(500);
+  expect(leaveGhost()).toBeGreaterThan(f.radius);
+  h.host.shutdown();
+});
+
+test("a restart keeps the time left before a wounded shield heals", () => {
+  const { h, ada } = shieldCamp({ save: true, rules: { ShieldRegenDelayInSeconds: 5, TekShieldRegenPerSecond: 100 } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 4);
+  h.run(11000);
+  const f = fieldAt(h, ref)!;
+  const healAt = h.world.tick + 5 * TICK_RATE;
+  h.host.fieldEngine.hit(f.id, 500, 0);
+  h.run(2000);
+  const next = restart(h);
+  next.run(2000);
+  expect(fieldAt(next, ref)!.left).toBe(f.pool - 500);
+  next.run(2000);
+  expect(next.world.tick).toBeGreaterThan(healAt);
+  expect(fieldAt(next, ref)!.left).toBeCloseTo(f.pool - 500 + 100 * (next.world.tick - healAt) / TICK_RATE);
+  next.host.shutdown();
 });

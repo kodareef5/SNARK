@@ -158,6 +158,7 @@ interface SavedRow {
   state: number;
   pool: number | null;
   most: number | null;
+  hurtAt: number;
   lifeIn: number;
   fuel: string;
   perPiece: number;
@@ -956,7 +957,7 @@ export class FieldEngine {
     t.at(ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!, this.now, ids);
     for (const i of ids) {
       const life = this.life[i];
-      if (!life?.spec.eject || !t.solid(i, this.now) || t.passes(i, team, this.now)) continue;
+      if (!life?.spec.eject || (t.flagsAt(i, this.now) & FIELD_BAR_IN) === 0 || !t.solid(i, this.now) || t.passes(i, team, this.now)) continue;
       const cx = t.x[i]!, cz = t.z[i]!;
       const R = t.radiusAt(i, this.now) + r + 0.5;
       const bx = ents.x[e]!, bz = ents.z[e]!;
@@ -988,7 +989,7 @@ export class FieldEngine {
       this.burn(i, this.now, life.burning);
       const spec = { ...life.spec, owner: t.owner[i]!, rule: FIELD_RULES[t.rule[i]!]!, flags: t.flags[i]!, look: t.look[i]!, pool: finite(t.most[i]!), takes: Array.from(t.takes.subarray(i * FIELD_TAKES, (i + 1) * FIELD_TAKES)), regen: t.regen[i]! };
       rows.push({
-        i, module: life.module, spec, charge: life.charge, regenDelay: life.regenDelay, r: t.r1[i]!, state: t.state[i]!, pool: finite(this.poolNow(i)), most: finite(t.most[i]!),
+        i, module: life.module, spec, charge: life.charge, regenDelay: life.regenDelay, r: t.r1[i]!, state: t.state[i]!, pool: finite(this.poolNow(i)), most: finite(t.most[i]!), hurtAt: t.hurtAt[i]!,
         lifeIn: life.lifeAt > 0 ? life.lifeAt - this.now : 0, fuel: life.fuel ? this.ctx.world.reg.ids[life.fuel]! : "", perPiece: life.perPiece, piece: life.piece, burning: life.burning,
       });
     }
@@ -1020,6 +1021,7 @@ export class FieldEngine {
       life.regenDelay = s.regenDelay;
       t.state[i] = t.wasState[i] = s.state === FIELD_OFF ? FIELD_DOWN : s.state;
       t.changed();
+      t.hurtAt[i] = s.hurtAt ?? 0;
       this.setPool(i, s.pool ?? Infinity, s.most ?? Infinity);
       life.lifeAt = s.lifeIn > 0 ? this.now + s.lifeIn : 0;
       if (s.fuel) {
