@@ -128,6 +128,19 @@ test("drops land round a plunge for a second or so, inside 3 sizes, and stop aft
   expect(differ).toBeGreaterThan(20);
 });
 
+test("a reused splash slot draws the outline of its new hit", () => {
+  const rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
+  const eye = { x: 0, y: 2, z: 0 };
+  for (const seed of [51, 97]) {
+    rings.keep("plunge", 0, 0, 0, 0, 1, 6, seed);
+    for (const age of [100, 200]) {
+      expect(rings.write(f, eye, age, 4)).toBe(1);
+      expect(f.slice(WATER_HITS_AT + 12, WATER_HITS_AT + 16)).toEqual(Float32Array.from(foamLobes(seed)));
+    }
+    rings.take(null, 100000, 4);
+  }
+});
+
 test("the hits written are the nearest that matter, each in its own lanes, and the twin reads them where they are", () => {
   const ring = new WaterHitRing(), rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
   rings.take(ring, 0, 8);

@@ -221,7 +221,6 @@ export interface HitShare {
 }
 
 const wave: RingWave = { k: 0, phase: 0, weight: 0 };
-const lobes = [0, 0, 0, 0];
 const rain = [0, 0];
 
 /**
@@ -368,6 +367,7 @@ class Live {
   at = 0;
   size = 0;
   seed = 0;
+  readonly lobes = [0, 0, 0, 0];
   ring = 0;
   ringLife = 0;
   foam = 0;
@@ -434,6 +434,7 @@ export class WaterRings {
     l.at = at;
     l.size = size;
     l.seed = seed & 0xffffff;
+    foamLobes(l.seed, l.lobes);
     l.ring = ringSlope(kind, size, speed);
     l.ringLife = ringLife(size);
     l.foam = how.foam;
@@ -506,8 +507,7 @@ export class WaterRings {
       const reach = f[a + 11]! + 0.01;
       reachX = Math.max(reachX, Math.abs(f[a]! - f[WATER_HITS_AT]!) + reach);
       reachZ = Math.max(reachZ, Math.abs(f[a + 1]! - f[WATER_HITS_AT + 1]!) + reach);
-      foamLobes(l.seed, lobes);
-      f.set(lobes, a + 12);
+      f.set(l.lobes, a + 12);
     }
     f[WATER_HIT_COUNT] = n;
     f[WATER_HIT_COUNT + 1] = raining;
