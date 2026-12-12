@@ -31,8 +31,8 @@ const id = (name: string): number => reg.index.get(`core:${name}`)!;
 function rise(h: Harness, s: ClientSession, name: string, list = s.placesList): number {
   const i = s.respawnPoints.findIndex((p) => p.name === name);
   let code = -1;
-  s.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  s.command(CMD_RESPAWN, (w: BitWriter) => (w.u8(i < 0 ? 254 : i), w.u8(list)));
+  const sent = s.command(CMD_RESPAWN, (w: BitWriter) => (w.u8(i < 0 ? 254 : i), w.u8(list)));
+  s.onResult = (seq, c) => void (seq === sent && (code = c));
   h.run(300);
   return code;
 }
@@ -107,8 +107,8 @@ test("a sleeping bag is hers alone and for once: a tribe mate is not offered it,
   expect([ada.respawnPoints.length, bob.respawnPoints.length]).toEqual([spawns + 3, spawns]);
   const bagAt = (ref: number): number => ada.respawnPoints.findIndex((p) => p.kind === id("sleeping_bag") && Math.abs(p.x - h.world.structs.chunks[Math.floor(ref / 65536)]!.x[ref & 0xffff]!) < 0.01);
   let code = -1;
-  ada.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  ada.command(CMD_RESPAWN, (w: BitWriter) => (w.u8(bagAt(first)), w.u8(ada.placesList)));
+  const sent = ada.command(CMD_RESPAWN, (w: BitWriter) => (w.u8(bagAt(first)), w.u8(ada.placesList)));
+  ada.onResult = (seq, c) => void (seq === sent && (code = c));
   h.run(300);
   expect([code, ada.sessionState, kindAt(h, first)]).toEqual([RESULT_OK, SESSION_ALIVE, 0]);
   // Her other bag 6 m off now waits five minutes; the one 140 m off does not.
@@ -370,8 +370,8 @@ test("nobody travels from a bed while sitting in a car: she gets out first, as o
   h.run(800);
   expect(me.drive).toBe(car);
   let code = -1;
-  ada.onResult = (seq, c) => void (seq !== 0 && (code = c));
-  ada.command(CMD_STRUCT, (w: BitWriter) => (w.u32(home), w.u8(STRUCT_TRAVEL)));
+  const sent = ada.command(CMD_STRUCT, (w: BitWriter) => (w.u32(home), w.u8(STRUCT_TRAVEL)));
+  ada.onResult = (seq, c) => void (seq === sent && (code = c));
   h.run(150);
   expect([code, ada.sessionState, me.drive]).toEqual([RESULT_DENIED, SESSION_ALIVE, car]);
 });

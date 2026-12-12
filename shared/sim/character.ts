@@ -2458,7 +2458,9 @@ export function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, v
     const ddx = nx - x;
     const ddz = nz - z;
     const ddy = ny - y;
-    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, nx, ny, nz, r, height) || (fs && fs.bars(x, y, z, nx, ny, nz, r, height))) {
+    // Check the position a flyer sends. Rounding can put it back inside a sloping face.
+    const tx = Math.fround(nx), ty = Math.fround(ny), tz = Math.fround(nz);
+    if (ddx * ddx + ddz * ddz > maxSide2 || ddy > maxRise || ddy < -maxRise || !capsuleFree(w, tx, ty, tz, r, height) || (fs && fs.bars(x, y, z, tx, ty, tz, r, height))) {
       vx = 0;
       vy = 0;
       vz = 0;
