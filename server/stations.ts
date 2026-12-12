@@ -237,9 +237,13 @@ export class Stations {
     this.stationFuel = this.world.reg.stationFuel;
   }
 
-  /** Call after a load. Every burning fire gets its deadline again. */
+  /** Once fields are back, only fires still dry or allowed under water resume. */
   resume(): void {
-    for (const rec of this.records.byPid.values()) if (rec.fire && rec.at >= 0) this.schedule(rec);
+    for (const rec of this.records.byPid.values()) {
+      if (!rec.fire || rec.at < 0) continue;
+      if (this.flooded(rec)) this.quench(rec, this.world.tick);
+      else this.schedule(rec);
+    }
   }
 
   /** Calls `fn` each time a station is lit or goes out, after its kind has changed. */
