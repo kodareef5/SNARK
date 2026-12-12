@@ -1082,7 +1082,7 @@ in vec4 vTangent;
 in vec2 vUv;
 ${dyed ? "flat in mat3 vDye, vDye2;\n" : ""}uniform sampler2D uBase, uNormal, uMro${dyed ? ", uMask, uMask2" : ""};
 uniform vec3 uTint;
-uniform float uCutoff, uSheet, uSkin, uEmissive, uGlowCap, uThreshold;
+uniform float uCutoff, uSheet, uSpray, uSkin, uEmissive, uGlowCap, uThreshold;
 ${dyed ? "uniform float uGlowRegion, uGlassRegion;\n" : ""}
 flat in float vFinishSeed;
 in vec3 vWheelPoint;
@@ -1097,7 +1097,7 @@ ${PIECE_SPALL_TEXT}
 vec3 bumped(vec2 b) {
   b = clamp(b * ${f(BUMP_SCALE)} - ${f(BUMP_ZERO)}, -1.0, 1.0);
   vec3 n = normalize(b.x * vTangent.xyz + b.y * vTangent.w * cross(vNormal, vTangent.xyz) + sqrt(max(1.0 - dot(b, b), 0.0)) * vNormal);
-  return gl_FrontFacing ? n : -n;
+  return gl_FrontFacing || uSpray > 0.0 ? n : -n;
 }
 void main() {
 ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discard;\n" : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
@@ -1152,7 +1152,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   // The colour first, so the masks are let go before the shadow's loop: held past it they spilled on the Intel GPU.
   vec3 albedo = ${layered ? `wounded(${albedo}, mro)` : albedo};
   vec3 n = bumped(bump);
-  vec3 face = normalize(gl_FrontFacing ? vNormal : -vNormal);
+  vec3 face = normalize(gl_FrontFacing || uSpray > 0.0 ? vNormal : -vNormal);
   float shade = sunShadow(vRel, sunward(face, uSheet));
   float over = overGround(vRel);
   float open = skyOpen(vRel, face, over, uSkin > 0.5 ? 0.0 : 1.0) * contact(vRel, face, uSkin > 0.5 ? 0.0 : 1.0) * roofOpen(vRel, face, over);

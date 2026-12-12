@@ -11,6 +11,7 @@ import { WATER_ALPHA } from "../../client/core/render/shading.ts";
 import { LAYER_LEVELS } from "../../client/core/render/surface.ts";
 import { AT_DRAW, AT_FRAME, AT_LINK, AT_TILES, Drawn, SEND_1F, SEND_1UI, SEND_3FV, SEND_4FV, SEND_FLOATS, SHELL_UNIFORMS, type UniformRow } from "../../client/core/render/uniforms.ts";
 import { CELL } from "../../shared/pack/details.ts";
+import { MATERIAL_SPRAY, MATERIAL_TWO_SIDED } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 
 /** Uniforms a program declares and nothing sets: they hold 0, the world's own heat and no span, from when it links. */
@@ -56,6 +57,16 @@ const floats = (row: UniformRow, c: Drawn): number[] => {
   row.fill!(c, out);
   return [...out.subarray(0, SEND_FLOATS[row.send])];
 };
+
+test("sprays keep the crown normal on the back of each leaf", () => {
+  const c = drawn();
+  c.material = { ...c.materials[0]!, flags: MATERIAL_TWO_SIDED };
+  const spray = rowOf("surfaceUndyed", "uSpray").value!;
+  expect(spray(c)).toBe(0);
+  c.material.flags |= MATERIAL_SPRAY;
+  expect(spray(c)).toBeGreaterThan(0);
+  expect(rowOf("surfaceFell", "uSpray").value!(c)).toBe(spray(c));
+});
 
 test("a draw's rows read its columns of the packet, its flags, its mesh and its material", () => {
   const c = drawn(), p = c.p;

@@ -21,7 +21,7 @@ import os
 
 import canopy
 import heads as hd
-from kit import UP, Mesh, add, cross, dot, horizontal, interp, length, lerp, mix, mul, rng_for, rotate, smooth, sub, tube, unit
+from kit import TRIAL, UP, Mesh, add, cross, dot, horizontal, interp, length, lerp, mix, mul, rng_for, rotate, smooth, sub, tube, unit
 from layout import LEAVES, SPANS, head_cell, leaf_cell, picture_dir, under_cell
 
 # A broadleaf tree's near levels, finest first, by the stage each is built at: the tables keyed by stage (HEAD_LEVELS,
@@ -606,7 +606,7 @@ def card(m, atlas, cell, centre, up, normal, size, lit, coarse=False, lift=0.003
     ns = [lit(p) for p, _ in ring] if m.textured else None
     # The back is lit as the front, but for a hair of difference: two corners alike in place, picture and normal would
     # be one vertex, laying the picture both ways round.
-    backs = [unit(add(back(p) if back else n, mul(side if abs(dot(n, side)) < 0.9 else up, 0.03))) for n, (p, _) in zip(ns, ring)] if m.textured else None
+    backs = [unit(add(back(p) if back else n, mul(side if abs(dot(n, side)) < 0.9 else up, 0.03))) for n, (p, _) in zip(ns, ring)] if m.textured and not TRIAL else None
 
     def facing(t):
         a, b, c = (ring[i][0] for i in t)
@@ -614,11 +614,11 @@ def card(m, atlas, cell, centre, up, normal, size, lit, coarse=False, lift=0.003
 
     tris = [t if facing(t) > 0 else (t[0], t[2], t[1]) for t in tris]
     big = max(range(len(tris)), key=lambda i: abs(facing(tris[i])))
-    for sgn in (1, -1):
+    for sgn in ((1,) if TRIAL else (1, -1)):
         pts = [m.point(p) for p, _ in ring]
         for i, t in enumerate(tris):
             t = t if sgn > 0 else (t[0], t[2], t[1])
-            if sgn > 0 and i == big:
+            if not TRIAL and sgn > 0 and i == big:
                 mid = mul(add(add(ring[t[0]][0], ring[t[1]][0]), ring[t[2]][0]), 1 / 3)
                 muv = tuple(sum(ring[j][1][k] for j in t) / 3 for k in range(2))
                 c = m.point(add(mid, mul(normal, lift)))

@@ -314,8 +314,8 @@ export class Draws {
     }
     const zones = hide === 0 ? null : this.assets.table.zones[mesh]![top]!;
     const ranged = zones !== null && zones.length > 0;
-    // Drawn flat, a cut tree is a run for each section, so its wood is told from its leaves.
-    const flatCut = cut !== 0 && !this.ready && sections[lod]!.length > 0;
+    // A cut or two-sided leaf needs its own section even before its textures arrive.
+    const flatCut = !this.ready && sections[lod]!.length > 0 && (cut !== 0 || (this.treeOf[mesh] === 1 && this.twoSided(sections[lod]!)));
     const parts = flatCut ? this.flatParts(sections[lod]!) : ranged ? this.unhidden(this.parts(over, runs, top !== lod, leaves), zones, hide) : this.parts(over, runs, top !== lod, leaves);
     const draws = parts.length / 4;
     // A mesh the frame has no room for all of is left out whole.
@@ -344,6 +344,7 @@ export class Draws {
       p.drawOffset[d * 3 + 1] = oy;
       p.drawOffset[d * 3 + 2] = oz;
       p.drawFlags[d] = flags | this.groundFlags[mesh]! | this.bentFlags[mesh]! | (material < 0 ? this.flatFlags[mesh]! | (run ? DRAW_RANGED : 0) : this.materialFlags[material]!);
+      if (of < -1) p.drawFlags[d]! |= this.materialFlags[-2 - of]! & DRAW_TWO_SIDED;
       if (cut !== 0) {
         // Bark shows both faces, its back the cut's face. With a material, the cut's edge is smoothed as a cut-out's is.
         const wood = of === -1 || this.barkOf[of < -1 ? -2 - of : of] === 1;
@@ -403,6 +404,11 @@ export class Draws {
       if (material < 0 || indices > 0) out.push(material, trunk, from, indices);
     }
     return out;
+  }
+
+  private twoSided(runs: readonly number[]): boolean {
+    for (let i = 0; i < runs.length; i += 3) if ((this.materialFlags[runs[i]!]! & DRAW_TWO_SIDED) !== 0) return true;
+    return false;
   }
 
   /** The draws of a level's runs drawn flat, each naming its material as -2 less it. */

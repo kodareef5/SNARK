@@ -74,7 +74,7 @@ import type { AssetUpload } from "../../client/core/assets/residency.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import { finishTable, type FinishTable } from "../../shared/pack/finish.ts";
 import { CELL, CELL_INDEX, CELL_GB, CELL_RA, mipOffset } from "../../shared/pack/details.ts";
-import { INSTANCE_BYTES, VERTEX_BYTES, detailsAtlas, lodSkin, lodSurface, lodVertices, readIndices, type Pack } from "../../shared/pack/pack.ts";
+import { INSTANCE_BYTES, MATERIAL_SPRAY, VERTEX_BYTES, detailsAtlas, lodSkin, lodSurface, lodVertices, readIndices, type Pack } from "../../shared/pack/pack.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { MAP_ROLES, TEXTURE_ROLES, pictureBytes, type TextureRole } from "../../shared/pack/texture.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
@@ -159,6 +159,7 @@ interface Surfaced {
   /** The most light its glow adds, before exposure (surface.ts glowCap). */
   glowCap: number;
   twoSided: boolean;
+  spray: boolean;
   uvs: Float32Array;
   tangents: Float32Array;
   /** Its vertices' rest normals, and its mesh's box, for a wheeled body's shade on itself (vehicle-shade.ts). */
@@ -1645,7 +1646,7 @@ export class Rasterizer {
         this.bone = skinned ? lod.bones[last]! + 1 : 0;
         this.edgeFlags = this.onStatic ? this.faceOf(out, lod.indices[t]!, lod.indices[t + 1]!, last, lod.bones) : 0;
         const fixture = fixtureFace(packedFixture ? lod.bones[last]! >>> 6 : meshFixture, color, lod.positions[last*3+1]!, lod.positions[last*3+2]!);
-        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture);
+        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture, (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0);
       }
     }
     this.tekMask = this.tekAmount = 0;
@@ -2143,7 +2144,7 @@ export class Rasterizer {
     const mesh = (this.manifest ?? this.pack.header).meshes[p.drawMesh[d]!]!;
     const rig = this.pack.header.rigs?.[mesh.rig ?? -1];
     const wheels = p.drawWheelBones[d]!, finish = p.drawStreetMaterial[d]!;
-    const s: Surfaced = { rock, pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: kind < 0 && (material.mask >= 0 || material.mask2 >= 0), emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), glowRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glowRegion ?? -1) : -1, glassRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glassRegion ?? -1) : -1, glowCap: glowCap(material, p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
+    const s: Surfaced = { rock, pieceWear: 0, weather: (finish - Math.floor(finish))*4, spokeCrown: (p.drawOptics[d]! & 1) === 1, glass: opticsGlass(p.drawOptics[d]!), firstBone: 0, positions: lod.positions, rest: rig?.rest, wheelBones: skinMode(flags,surface.skin !== undefined) === 1 ? wheels : 0, body: skinMode(flags,surface.skin !== undefined) === 3, label: Math.floor(finish), seed: 0, maps, layer, level: level / LAYER_LEVELS, wear, box, tint: material.tint, cutoff: (flags & DRAW_CUTOUT) !== 0 ? material.cutoff : 0, sheet: material.sheet ?? 0, masked: kind < 0 && (material.mask >= 0 || material.mask2 >= 0), emissive: materialEmission(material, lampsOn(p.frame), p.frame[FRAME.exposure]!), glowRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glowRegion ?? -1) : -1, glassRegion: kind < 0 && (material.mask >= 0 || material.mask2 >= 0) ? (material.glassRegion ?? -1) : -1, glowCap: glowCap(material, p.frame[FRAME.exposure]!), twoSided: (flags & DRAW_TWO_SIDED) !== 0, spray: (material.flags & MATERIAL_SPRAY) !== 0, uvs: surface.uvs, tangents: surface.tangents, normals: surface.normals, center, half, bend: null, bent: null, print: -1, grey: material.grey };
     const end = p.drawFirstIndex[d]! + p.drawIndexCount[d]!;
     if (end > lod.indices.length) throw new Error(`draw ${d} runs past the indices of its level`);
     const transient = p.drawBuffer[d] === TRANSIENT_BUFFER;
@@ -2283,7 +2284,7 @@ export class Rasterizer {
   }
 
   /** Positions are camera-relative. Counter-clockwise faces the viewer. */
-  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0): void {
+  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0, twoSided = false): void {
     const p = this.packet;
     const ax = pos[ia * 3]!, ay = pos[ia * 3 + 1]!, az = pos[ia * 3 + 2]!;
     const bx = pos[ib * 3]!, by = pos[ib * 3 + 1]!, bz = pos[ib * 3 + 2]!;
@@ -2295,7 +2296,7 @@ export class Rasterizer {
     const fell = this.fell, cut = fell.mode > 0, back = nx * ax + ny * ay + nz * az >= 0;
     if (cut) fell.corners(pos, ia, ib, ic);
     if (back) {
-      if (!blend && !(cut && fell.wood)) return; // faces away from the camera at the origin
+      if (!blend && !twoSided && !(cut && fell.wood)) return; // faces away from the camera at the origin
       // A see-through surface is drawn from behind too, lit as the face seen.
       nx = -nx;
       ny = -ny;
@@ -2600,7 +2601,7 @@ export class Rasterizer {
     const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
     const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
     const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    const back = nx * ax + ny * ay + nz * az >= 0;
+    const back = !s.spray && nx * ax + ny * ay + nz * az >= 0;
     if (back && !s.twoSided) return;
     // As fell-late.ts HEAD: a cut tree's wood seen from behind is the cut's face.
     const fell = this.fell, cut = fell.mode > 0, faced = cut && back && fell.wood;
