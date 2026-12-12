@@ -5,6 +5,7 @@
 import { SURFACE_PREFIX } from "../../content/surfaces.ts";
 import { chunkAt, chunkCx, chunkCz } from "../../shared/coords.ts";
 import type { App } from "./app.ts";
+import { ARRIVED, LOADING } from "./assets/copied.ts";
 import { DRAW_TEXTURED } from "./render/packet.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { WINDOW } from "./render/terrain.ts";
@@ -77,7 +78,15 @@ export class TripProbe {
     const p = scene.packet, r = scene.assets.residency;
     let textured = false;
     for (let d = 0; d < p.drawCount && !textured; d++) textured = (p.drawFlags[d]! & DRAW_TEXTURED) !== 0;
-    this.set("street", textured && r.flying === 0 && r.waiting === 0 && r.wanting() === 0 && scene.finishNear.through && this.near((c) => this.counts[c] === 0 || world.far.complete(c)));
+    const near = this.near((c) => this.counts[c] === 0 || world.far.complete(c));
+    const finish = scene.finishNear.through, noRequests = r.flying === 0, noUploads = r.waiting === 0, noWants = r.wanting() === 0;
+    this.set("textured", textured);
+    this.set("near", near);
+    this.set("finish", finish);
+    this.set("noRequests", noRequests);
+    this.set("noUploads", noUploads);
+    this.set("noWants", noWants);
+    this.set("street", textured && near && finish && noRequests && noUploads && noWants);
     this.set("far", (scene.city?.drawn.reduce((n, t) => n + t, 0) ?? 0) > 0);
     this.set("blocks", (scene.blocks?.stats.draws ?? 0) > 0);
     this.set("colour", p.worldSide[0] === 0 || p.worldLevel[0]! >= 0);
@@ -103,21 +112,28 @@ export class TripProbe {
    * sky, of the landmarks and the rest of the core's; and all else, the meshes, their surfaces, the pages and the clips.
    */
   art(): Record<string, number> {
+    return this.transfers().art;
+  }
+
+  private transfers() {
+    const loading: Record<string, number> = {}, arrived: Record<string, number> = {};
     const out: Record<string, number> = { finishes: 0, facades: 0, sky: 0, landmarks: 0, textures: 0, meshes: 0 };
     const r = this.app.scene?.assets.residency;
-    if (!r) return out;
+    if (!r) return { art: out, loading, arrived };
     let textures = 0;
     for (const t of r.textureState()) {
       const kind = t.id.startsWith(SURFACE_PREFIX) ? "finishes" : t.id.startsWith("core:facade") ? "facades" : t.id.startsWith("core:sky") ? "sky" : t.id.startsWith("core:") ? "textures" : "landmarks";
       out[kind]! += t.fetched;
+      if (t.state === LOADING) loading[kind] = (loading[kind] ?? 0) + 1;
+      if (t.state === ARRIVED) arrived[kind] = (arrived[kind] ?? 0) + 1;
       textures += t.fetched;
     }
     out.meshes = r.stats.fetched - textures;
-    return out;
+    return { art: out, loading, arrived };
   }
 
   /** What the street waits for, as it is now: requests under way and bytes waiting for the card, and the chunks round the body not whole. */
-  state(): { flying: number; waiting: number; apart: number } {
+  state() {
     const scene = this.app.scene, world = this.app.session.world;
     if (!scene || !world) return { flying: -1, waiting: -1, apart: -1 };
     let apart = 0;
@@ -125,7 +141,11 @@ export class TripProbe {
       if (this.counts[c]! > 0 && !world.far.complete(c)) apart++;
       return true;
     });
-    return { flying: scene.assets.residency.flying, waiting: scene.assets.residency.waiting, apart };
+    const r = scene.assets.residency;
+    return {
+      at: this.seen, flying: r.flying, waiting: r.waiting, apart, wanting: r.wanting(), bare: r.bare(), heldBack: r.holdBack,
+      fetched: r.stats.fetched, cached: r.stats.cached, uploaded: r.stats.uploaded, ...this.transfers(),
+    };
   }
 
   /** Whether `held` says so of each chunk within one of the body's. */

@@ -4,6 +4,11 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
+import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
+import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
+import { surfaceMaterial } from "../../content/surfaces.ts";
+import { arrivalStats } from "../../tools/map/arrival.ts";
+import { streetWait } from "../../tools/map/trip.ts";
 import { TripProbe } from "../../client/core/trip.ts";
 import { chunkCount } from "../../shared/coords.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -39,4 +44,51 @@ test("a page told ?trip draws and sends what one not told does, and marks its fi
   // The harness serves no textures: no texture shown lacks a step it could have, and the world's finishes never come.
   expect([marks[0]!.what, ...["predicting", "exact", "soft", "colour"].map((what) => marks.some((m) => m.what === what))]).toEqual(["frame", true, true, true, false]);
   expect(watched.probe!.whole().ground).toBe(true);
+});
+
+test("the first textured draw can precede a complete street and an empty queue", () => {
+  let wants = 2, complete = false;
+  const residency = {
+    flying: 1, waiting: 128, wanting: () => wants, bare: () => 1, stats: { fetched: 256, uploaded: 64, cached: 32 },
+    textureState: () => [{ id: surfaceMaterial("asphalt"), fetched: 16, state: LOADING }, { id: "core:facade", fetched: 64, state: ARRIVED }],
+  };
+  const scene = {
+    now: 100, assets: { residency }, finishNear: { through: false },
+    packet: { drawCount: 1, drawFlags: [0], worldSide: [0] },
+  };
+  const world = { dims: { chunksX: 1, chunksZ: 1 }, hf: { exactIn: () => true }, far: { complete: () => complete } };
+  const probe = new TripProbe({ scene, session: { world, own: { x: 1, z: 1 } } } as unknown as App, new Uint16Array([1]));
+  probe.look();
+  scene.packet.drawFlags[0] = DRAW_TEXTURED;
+  scene.now = 120;
+  probe.look();
+  expect(probe.state()).toMatchObject({
+    at: 120, flying: 1, waiting: 128, wanting: 2, bare: 1, apart: 1, fetched: 256, uploaded: 64, cached: 32,
+    loading: { finishes: 1 }, arrived: { facades: 1 }, art: { finishes: 16, facades: 64, meshes: 176 },
+  });
+  complete = true;
+  wants = residency.waiting = 0;
+  scene.now = 140;
+  probe.look();
+  scene.finishNear.through = true;
+  residency.flying = 0;
+  residency.waiting = 64;
+  scene.now = 160;
+  probe.look();
+  residency.waiting = 0;
+  scene.now = 180;
+  probe.look();
+  expect(probe.marks.filter((m) => ["textured", "near", "finish", "street"].includes(m.what)).map((m) => [m.what, m.at]))
+    .toEqual([["textured", 120], ["near", 140], ["finish", 160], ["street", 180]]);
+  expect(streetWait(probe.marks, 100, 160)).toContain("upload queue pending");
+  expect(streetWait(probe.marks, 100, 180)).toContain("upload queue 80 ms");
+  expect(streetWait(probe.marks, 150, 180)).toContain("near chunks 0 ms");
+});
+
+test("the longest interval reports the work of the preceding frame", () => {
+  const slow = { at: 20, interval: 16, submit: 114 };
+  const delayed = { at: 153, interval: 133, submit: 4 };
+  expect(arrivalStats([slow, delayed])).toMatchObject({ worst: 133, preceding: slow });
+  expect(arrivalStats([delayed], slow).preceding).toBe(slow);
+  expect(() => arrivalStats([])).toThrow("No frames");
 });
