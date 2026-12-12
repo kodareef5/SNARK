@@ -347,7 +347,7 @@ export class Replication {
     if (r.overflow || n > HAVE_MOST) return RESULT_INVALID;
     for (let i = 0; i < n; i++) if ((said[i] = r.u16()) >= this.world.structs.chunks.length) return RESULT_INVALID;
     if (r.overflow) return RESULT_INVALID;
-    for (let i = 0; i < n; i++) this.refillHeld(c, said[i]!);
+    for (let i = 0; i < n; i++) this.refillHeld(c, said[i]!, true);
     return RESULT_OK;
   }
 
@@ -1016,15 +1016,16 @@ export class Replication {
     for (const c of this.clients) if (c) this.refillHeld(c, chunk);
   }
 
-  private refillHeld(c: Client, chunk: number): void {
+  private refillHeld(c: Client, chunk: number, retry = false): void {
     this.forgetParked(c, chunk);
     if (c.known[chunk] === 0 && c.syncChunk !== chunk) return;
     c.known[chunk] = 0;
     if (c.syncChunk === chunk) c.syncChunk = -1;
     // A full send must not land on top of a table still waiting for its delta.
     const i = c.claimed.indexOf(chunk);
-    if (i >= 0) {
-      c.claimed.splice(i, 1);
+    if (i >= 0) c.claimed.splice(i, 1);
+    // A retry just outside the send radius may stay subscribed without ever getting fresh rows.
+    if (i >= 0 || retry) {
       this.sight?.dropped(c, chunk);
       this.w.reset();
       this.w.u8(S_CHUNK_DROP);

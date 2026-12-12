@@ -410,6 +410,29 @@ for (const bare of [3, 4]) {
   });
 }
 
+test("an incomplete chunk in the parking margin clears and comes back whole", () => {
+  const { h, dana, set, structs, middle } = sectorPage();
+  dana.waitingMost = 1;
+  h.run(1000);
+  const c = h.client(dana)!;
+  const page = dana as unknown as { unbased: Set<number>; whole: Uint8Array };
+  const east = middle + 3;
+  expect(page.unbased.has(east)).toBe(true);
+  c.admin = true;
+  const home = 4 * CHUNK_SIZE + 32;
+  // The east chunk stays subscribed one chunk beyond the range for fresh rows.
+  h.say(dana, `tp ${home - CHUNK_SIZE} ${home}`);
+  h.run(1000);
+  expect(c.known[east]).toBeGreaterThan(0);
+  set();
+  h.run(1500);
+  expect([c.known[east], page.unbased.has(east), page.whole[east]]).toEqual([0, false, 0]);
+  h.say(dana, `tp ${home} ${home}`);
+  h.run(1500);
+  expect([page.whole[east], differ(structs, dana.world!.structs, [east])]).toEqual([1, 0]);
+  h.host.shutdown();
+});
+
 test("a chunk cut over several messages, its first read without its map slots, is whole only once sent again", () => {
   const crates: MapStatic[] = [];
   for (let cz = 1; cz <= 7; cz++) for (let cx = 1; cx <= 7; cx++) for (let k = 0; k < 64; k++) crates.push({ kind: "core:crate", x: cx * CHUNK_SIZE + 4 + (k % 8) * 8, y: 40, z: cz * CHUNK_SIZE + 4 + Math.floor(k / 8) * 8, yaw: 0 });
