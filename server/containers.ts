@@ -174,8 +174,13 @@ export class Containers {
     }
   }
 
+  /** The built piece the use key would act on were `c` to look by `yaw` and `pitch`: its ref, or -1 where it meets none, or a body first. */
+  builtAhead(c: Client, yaw = c.heldYaw, pitch = c.heldPitch): number {
+    return this.target(c, REACH, yaw, pitch) < 0 ? this.struck : -1;
+  }
+
   /** Index of the entity the body looks at within `reach`, or -1. World geometry nearer than the entity hides it. */
-  target(c: Client, reach: number): number {
+  target(c: Client, reach: number, yaw = c.heldYaw, pitch = c.heldPitch): number {
     const world = this.ctx.world;
     const ents = world.ents;
     const reg = world.reg;
@@ -184,7 +189,7 @@ export class Containers {
     this.eye?.(e, this.eyeAt);
     const ox = this.eyeAt[0]!, oy = this.eyeAt[1]!, oz = this.eyeAt[2]!;
     const d = this.dir;
-    lookDirection(c.heldYaw, c.heldPitch, d);
+    lookDirection(yaw, pitch, d);
     const what = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, reach);
     let best = what === HIT_NONE ? reach : rayHit.t;
     this.struck = what === HIT_STRUCTURE ? rayHit.ref : -1;

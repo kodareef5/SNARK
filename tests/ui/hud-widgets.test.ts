@@ -13,10 +13,12 @@ import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
 import { camp, direct, screen, until, vehicle } from "../kit/kit.ts";
 import "../../client/core/led-late.ts";
-import { EE_CHIP, EE_FADE_MS, EE_LIGHTS, EE_LIGHTS_TOUCH, EE_RED_MS, KEY_EE_WASH, borderShown } from "../../client/core/hud/ee-late.ts";
+import { EE_CHIP, EE_FADE_MS, EE_LIGHTS, EE_LIGHTS_TOUCH, EE_RED_MS, KEY_EE_WASH, borderShown, eeNews } from "../../client/core/hud/ee-late.ts";
 import type { HudFill } from "../../client/core/hud/widget.ts";
-import { KEY_EE } from "../../client/core/led-load.ts";
+import { KEY_EE, type EeTold } from "../../client/core/led-load.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
+import { EE_JOB_WOOD, writeEeNews } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, EE_END_STOPPED, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { MF_LED } from "../../shared/sim/character.ts";
 import { App } from "../../client/core/app.ts";
@@ -281,7 +283,7 @@ test("the sword's panel marks the rules' ticks on a desktop and a phone", () => 
 /** An interface whose survivor Sir. EE may lead: `fill` frames the chip and border at `ms`, with what was last played with. */
 function ledView(width: number, height: number, finger = false) {
   const view = direct(width, height, [0, 0, 0, 0], { finger, bare: true });
-  const s = view.session as unknown as { sessionState: number; own: { mflags: number }; ee: { bits: number; doing: string; why: string; at: number } | null; tickClock: number };
+  const s = view.session as unknown as { sessionState: number; own: { mflags: number }; ee: EeTold | null; tickClock: number };
   s.sessionState = SESSION_ALIVE;
   let now = 1000;
   const fill = (ms: number, device = finger ? 2 : 0): void => {
@@ -329,6 +331,37 @@ test("Sir. EE's chip says what he is doing and how to take over, by keys or not,
   s.tickClock = 4 + 10.5 * TICK_RATE;
   fill(16);
   expect(view.hud.ee).toBe("");
+});
+
+test("Sir. EE's chip says the step of a job, and of one that stopped why and what it did", () => {
+  const { view, s, fill, lead } = ledView(1440, 900);
+  /** OWN_EE's bytes after his words, of a job that runs, or of one over for `why`. */
+  const more = (trips: number, stored: number, why = "", ago = 0): Uint8Array => {
+    const w = new BitWriter(64);
+    writeEeNews(w, { kind: EE_JOB_WOOD, runs: why === "", trips, stored, ago, why }, null);
+    return w.bytes().slice();
+  };
+  lead(true);
+  s.ee = { bits: 3, doing: "Chopping wood · trip 3", why: "", at: 1, kind: EE_JOB_WOOD, more: more(2, 469) };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE is leading · Chopping wood · trip 3 · W A S D or Space takes over");
+  expect(eeNews(s.ee)).toEqual({ job: { kind: EE_JOB_WOOD, runs: true, trips: 2, stored: 469, ago: 0, why: "" }, home: null });
+  s.ee = { bits: 3, doing: "Carrying 212 wood home", why: "", at: 2, kind: EE_JOB_WOOD, more: more(2, 469) };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE is leading · Carrying 212 wood home · W A S D or Space takes over");
+  // He stopped it himself: why, and what it did.
+  lead(false);
+  s.ee = { bits: 1 | (EE_END_STOPPED << 2), doing: "", why: "the box is full", at: 3, kind: EE_JOB_WOOD, more: more(6, 2140, "the box is full") };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE stopped: the box is full · 6 trips, 2,140 stored");
+  s.ee = { bits: 1 | (EE_END_STOPPED << 2), doing: "", why: "no wood tool is left", at: 4, kind: EE_JOB_WOOD, more: more(1, 5, "no wood tool is left") };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE stopped: no wood tool is left · 1 trip, 5 stored");
+  // A trip that stops later says nothing of a job long over; and a word of him from before he had jobs has none.
+  s.ee = { bits: 1 | (EE_END_STOPPED << 2), doing: "", why: "he found no way there", at: 5, kind: EE_JOB_WOOD, more: more(6, 2140, "the box is full", 600) };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE stopped: he found no way there");
+  expect([eeNews(s.ee).job?.ago, eeNews({ bits: 1, doing: "", why: "", at: 6 }), eeNews(null)]).toEqual([600, { job: null, home: null }, { job: null, home: null }]);
 });
 
 test("the border comes in 300 ms as he takes the body, lies on the view's edges and leaves its middle clear, and moves", () => {

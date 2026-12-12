@@ -1,5 +1,6 @@
 // A container closes the inventory panel only when it was the reason the panel opened.
 
+import { MF_LED } from "../../../shared/sim/character.ts";
 import type { ClientSession } from "../session.ts";
 
 export class ContainerVisit {
@@ -17,11 +18,15 @@ export class ContainerVisit {
     return box === this.dismissed ? null : box;
   }
 
-  update(box: ClientSession["open"], panel: { open: boolean; show(): void; close(): void }): boolean {
+  /** Takes what the session has open. A box that opens while the body is led was opened by Sir. EE: it brings no panel up, and an open one does not show it. */
+  update(s: ClientSession | null, panel: { open: boolean; show(): void; close(): void }): boolean {
+    const box = s?.open ?? null;
     if (box === this.box) return false;
+    const led = !!s && (s.own.mflags & MF_LED) !== 0;
     this.box = box;
-    this.dismissed = null;
+    this.dismissed = led ? box : null;
     if (box) {
+      if (led) return false;
       this.openedPanel ||= !panel.open;
       panel.show();
       return true;

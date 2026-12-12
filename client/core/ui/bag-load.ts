@@ -62,9 +62,8 @@ class WaitingInventory extends WaitingPanel {
   }
 
   absorb(c: ScreenCtx): boolean {
-    const box = c.session?.open ?? null;
-    const opened = this.visit.update(box, this);
-    this.label = this.visit.visible(box)?.name || "inventory";
+    const opened = this.visit.update(c.session, this);
+    this.label = this.visit.visible(c.session?.open ?? null)?.name || "inventory";
     return opened;
   }
 }

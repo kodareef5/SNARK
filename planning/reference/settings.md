@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 900 of them: 572 take effect,
+is listed here, 901 of them: 573 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -206,6 +206,7 @@ the admin's settings page may change a setting without a restart.
 | `DecideSample` | 256 | One answer in this many is written to the decision log, with what became of the mover; 0 writes none. *Ours.* | yes |
 | `DecideLogMegabytes` | 64 | Megabytes of decision log a world may write in a day. *Ours.* | yes |
 | `SirEE` | True | Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back. *Ours (planning/workstreams/sir-ee.md).* | yes |
+| `SirEEJobs` | True | Sir. EE may work for a survivor: chop wood, carry it to the home box its player chose, and go back for more. Off, he still takes a survivor places, and a job that runs ends. *Ours (planning/workstreams/sir-ee.md).* | yes |
 | `FlightReactionTicks` | 6 | Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s. *Ours (planning/workstreams/flight.md). Fairness for flyers in a fight.* | yes |
 | `FlightTurnRate` | 720 | Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit. *Ours. It strafes freely, so this limits where it looks and aims, not where it goes.* | yes |
 | `FlightStepsPerTick` | 300 | Look-ahead steps all flyers together may take in a tick. A look that would pass it waits a tick and the flyer keeps what it is doing. At least two of a look's 24-tick manoeuvres. *Ours. A step is a few microseconds; the bench in tools/flight/bench.ts sets the default.* | yes |

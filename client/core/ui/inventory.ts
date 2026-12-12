@@ -930,7 +930,7 @@ export class InventoryScreen implements Screen {
 
   /** True on the frame a container the server opened brings the screen up. */
   private opened(session: ClientSession | null): boolean {
-    const opened = this.visit.update(session?.open ?? null, this);
+    const opened = this.visit.update(session, this);
     if (opened) {
       this.held = this.hover = -1;
       this.page = 0;

@@ -362,7 +362,8 @@ new Sheet(SERVER_ROWS, "snark", "Decide")
   .i("DecideLogMegabytes", 64, "Megabytes of decision log a world may write in a day.", live({ live: true, min: 0, max: 4096, note: "Ours." }));
 
 new Sheet(SERVER_ROWS, "snark", "Sir. EE")
-  .b("SirEE", true, "Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
+  .b("SirEE", true, "Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }))
+  .b("SirEEJobs", true, "Sir. EE may work for a survivor: chop wood, carry it to the home box its player chose, and go back for more. Off, he still takes a survivor places, and a job that runs ends.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
 
 new Sheet(SERVER_ROWS, "snark", "Flight")
   .i("FlightReactionTicks", 6, "Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s.", live({ live: true, min: 0, max: 15, note: "Ours (planning/workstreams/flight.md). Fairness for flyers in a fight." }))

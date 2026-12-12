@@ -144,7 +144,9 @@ import { Items } from "./items.ts";
 import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
 import { Ee } from "./ee/ee.ts";
-import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
+import { Jobs } from "./ee/jobs.ts";
+import { Orders } from "./ee/orders.ts";
+import { addOwnCommands, addOwnState, moveStack, selectSlot, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
 import { wireSportAim } from "./sport-aim.ts";
@@ -333,6 +335,9 @@ export interface Host {
   readonly led: Led;
   /** Sir. EE for each player: whether he is out, and what he says (server/ee/ee.ts). */
   readonly ee: Ee;
+  /** His jobs (server/ee/jobs.ts), and what a player asks of him (server/ee/orders.ts). */
+  readonly jobs: Jobs;
+  readonly eeOrders: Orders;
   /** Boards the server rides with a player's keys (server/flight-skate.ts). */
   readonly skating: Skating;
   readonly impale: CreatureImpale;
@@ -3086,6 +3091,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
   addOwnState(own);
+  // Sir. EE's jobs press the keys a player has: the use key opens the box, and a stack moves by CMD_MOVE's own rule.
+  const jobs = new Jobs({
+    world, records, items, harvest, led, ee,
+    harm: combat.onHarm,
+    allowed: () => rules.on("SirEEJobs"),
+    builtAhead: (c, yaw, pitch) => containers.builtAhead(c, yaw, pitch),
+    mayOpen: (c, ref) => build.keeps(c, ref),
+    boxAt: (ref) => fixtures.ensure(ref),
+    move: (c, fromBox, fromSlot, toBox, toSlot, count, expect) => moveStack(own, c, fromBox, fromSlot, toBox, toSlot, count, expect),
+    select: (c, slot) => selectSlot(own, c, slot),
+    close: (c) => containers.close(c),
+    load: (rec) => inventoryEffectiveWeight(world.reg, rec, items.table),
+  });
+  ee.jobs = jobs;
+  const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs });
   tribes.tell(game, pid => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false,
     id => id === records.worldId ? rules.text("SessionName") || mapLabel(world.reg, world.mapId) : cluster?.serverName(id) ?? `world ${id}`);
   tellStation(game, records);
@@ -3741,6 +3761,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     flight,
     led,
     ee,
+    jobs,
+    eeOrders,
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {

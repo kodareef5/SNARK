@@ -1,12 +1,14 @@
 // What the view wears while Sir. EE leads the body (planning/workstreams/sir-ee.md): a border of soft lights in his
 // three colours that drift round the view's edges, a faint wash over all of it, and a chip at the top that says what he
-// is doing and how to take the body back. For ten seconds after he stops for a reason of his own the chip says why. It
-// comes with the led body's code (led-late.ts).
+// is doing and how to take the body back. For ten seconds after he stops for a reason of his own the chip says why, and
+// what a job that stopped then did. It comes with the led body's code (led-late.ts).
 
 import { TICK_RATE } from "../../../shared/coords.ts";
+import { BitReader } from "../../../shared/net/codec.ts";
+import { readEeNews, type EeNews } from "../../../shared/net/ee.ts";
 import { EE_END_ARRIVED, EE_END_OWN, SESSION_ALIVE } from "../../../shared/net/protocol.ts";
 import { MF_LED } from "../../../shared/sim/character.ts";
-import { KEY_EE, type LED } from "../led-load.ts";
+import { KEY_EE, type EeTold, type LED } from "../led-load.ts";
 import { K_PANEL, fitText, lineHeight, textWidth } from "../ui/nodes.ts";
 import { glass } from "../ui/skin.ts";
 import { LENS_GLOW, S_BANNER, S_DARK, S_PROMPT, addStyles } from "../ui/style.ts";
@@ -31,6 +33,17 @@ const RIM_DEEP = 0.075;
 /** Units of glass round the chip's words, each side. */
 const PAD = 12;
 const TAU = Math.PI * 2;
+
+const NO_NEWS: EeNews = { job: null, home: null };
+const news = new WeakMap<EeTold, EeNews>();
+
+/** His job and his home box as OWN_EE told them, read once from the bytes its first reader kept (led-load.ts). */
+export function eeNews(t: EeTold | null): EeNews {
+  if (!t?.more) return NO_NEWS;
+  let n = news.get(t);
+  if (!n) news.set(t, (n = readEeNews(new BitReader(t.more), t.kind ?? 0) ?? NO_NEWS));
+  return n;
+}
 
 /** What the border keeps between frames, for one HUD. */
 class Border {
@@ -95,7 +108,10 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
     b.device = device;
     b.doing = doing;
     const over = device ? "move or jump takes over" : "W A S D or Space takes over";
-    m.ee = kind === 0 ? "" : kind === 2 ? (ended === EE_END_ARRIVED ? "Sir. EE has arrived" : `Sir. EE stopped: ${told!.why}`) : `Sir. EE is leading · ${doing === "" ? "" : `${doing} · `}${over}`;
+    // A job that stopped with the lead adds what it did.
+    const last = kind === 2 ? eeNews(told).job : null, job = last && !last.runs && last.why === told!.why ? last : null;
+    const did = job ? ` · ${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${job.stored.toLocaleString("en-US")} stored` : "";
+    m.ee = kind === 0 ? "" : kind === 2 ? (ended === EE_END_ARRIVED ? "Sir. EE has arrived" : `Sir. EE stopped: ${told!.why}${did}`) : `Sir. EE is leading · ${doing === "" ? "" : `${doing} · `}${over}`;
     b.lean = kind === 1 && doing !== "" ? `${doing} · ${over}` : "";
   },
   build(f, m, at) {

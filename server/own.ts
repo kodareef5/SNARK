@@ -493,6 +493,51 @@ function box(ctx: OwnContext, c: Client, which: number): EntityRecord | null {
   return ctx.records.byPid.get(c.pid) ?? null;
 }
 
+/**
+ * Moves a stack for `c` as CMD_MOVE asks: between its own slots and the box it has open, `sent` a slot or MOVE_AUTO, `count`
+ * 0 for the whole stack, `expect` the item the slot must hold. Its checks, the modules' leave, and the hands made ready
+ * again. A RESULT_ code. Sir. EE moves a stack by it too (server/ee/jobs.ts).
+ */
+export function moveStack(ctx: OwnContext, c: Client, fromBox: number, fromSlot: number, toBox: number, sent: number, count: number, expect: number): number {
+  if (c.ent < 0) return RESULT_DENIED;
+  const a = box(ctx, c, fromBox);
+  const b = box(ctx, c, toBox);
+  if (!a || !b) return RESULT_DENIED;
+  const src = ctx.items.inv(a);
+  const toSlot = sent === MOVE_AUTO ? -1 : sent;
+  if (fromSlot >= src.cap || toSlot >= ctx.items.inv(b).cap) return RESULT_INVALID;
+  if (src.item[fromSlot] !== expect || expect === 0) return RESULT_STALE;
+  // Nothing is put into a supply capsule, nor swapped into one.
+  if (a !== b && !ctx.items.takes(a, fromSlot, b, toSlot)) {
+    ctx.game.sendText(c, TEXT_NOTICE, TAKE_ONLY);
+    return RESULT_DENIED;
+  }
+  // A module is asked about a stack that changes hands, not one moved about in one inventory.
+  if (a !== b && !asked(ctx, c, ITEM_MOVE, { byPid: c.pid, from: a.pid, to: b.pid, item: ctx.world.reg.ids[expect]!, n: count === 0 ? src.count[fromSlot]! : count })) return RESULT_DENIED;
+  const moved = ctx.items.move(a, fromSlot, b, toSlot, count);
+  if (!moved) return toSlot < 0 ? RESULT_FULL : RESULT_INVALID;
+  if (fromBox === BOX_OPEN && toBox === BOX_SELF && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
+  // A loaded weapon swapped into the hands for a spent one of its kind must not fire at once.
+  const me = ctx.records.byPid.get(c.pid);
+  if (me && me.held >= 0) {
+    const held = ctx.items.inv(me).hotbar + me.held;
+    if ((a === me && fromSlot === held) || (b === me && toSlot === held)) ctx.rearm(me);
+  }
+  return RESULT_OK;
+}
+
+/** Takes hotbar slot `slot` in `c`'s hands as CMD_SELECT asks: 255 or an empty slot is nothing held. A RESULT_ code. */
+export function selectSlot(ctx: OwnContext, c: Client, slot: number): number {
+  const rec = c.ent >= 0 ? ctx.records.byPid.get(c.pid) : undefined;
+  if (slot !== 255 && slot >= HOTBAR_SLOTS) return RESULT_INVALID;
+  const inv = rec ? ctx.items.inv(rec) : null;
+  if (!rec || !inv || inv.hotbar < 0) return RESULT_DENIED;
+  rec.held = slot !== 255 && inv.item[inv.hotbar + slot] !== 0 ? slot : -1;
+  ctx.records.dirty.add(rec.pid);
+  ctx.refresh(rec);
+  return RESULT_OK;
+}
+
 export function addOwnCommands(ctx: OwnContext): void {
   ctx.game.handle(CMD_MOVE, (c: Client, r: BitReader) => {
     const fromBox = r.bits(1);
@@ -501,32 +546,7 @@ export function addOwnCommands(ctx: OwnContext): void {
     const sent = r.varint();
     const count = r.u16();
     const expect = r.u16();
-    if (r.overflow) return RESULT_INVALID;
-    if (c.ent < 0) return RESULT_DENIED;
-    const a = box(ctx, c, fromBox);
-    const b = box(ctx, c, toBox);
-    if (!a || !b) return RESULT_DENIED;
-    const src = ctx.items.inv(a);
-    const toSlot = sent === MOVE_AUTO ? -1 : sent;
-    if (fromSlot >= src.cap || toSlot >= ctx.items.inv(b).cap) return RESULT_INVALID;
-    if (src.item[fromSlot] !== expect || expect === 0) return RESULT_STALE;
-    // Nothing is put into a supply capsule, nor swapped into one.
-    if (a !== b && !ctx.items.takes(a, fromSlot, b, toSlot)) {
-      ctx.game.sendText(c, TEXT_NOTICE, TAKE_ONLY);
-      return RESULT_DENIED;
-    }
-    // A module is asked about a stack that changes hands, not one moved about in one inventory.
-    if (a !== b && !asked(ctx, c, ITEM_MOVE, { byPid: c.pid, from: a.pid, to: b.pid, item: ctx.world.reg.ids[expect]!, n: count === 0 ? src.count[fromSlot]! : count })) return RESULT_DENIED;
-    const moved = ctx.items.move(a, fromSlot, b, toSlot, count);
-    if (!moved) return toSlot < 0 ? RESULT_FULL : RESULT_INVALID;
-    if (fromBox === BOX_OPEN && toBox === BOX_SELF && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
-    // A loaded weapon swapped into the hands for a spent one of its kind must not fire at once.
-    const me = ctx.records.byPid.get(c.pid);
-    if (me && me.held >= 0) {
-      const held = ctx.items.inv(me).hotbar + me.held;
-      if ((a === me && fromSlot === held) || (b === me && toSlot === held)) ctx.rearm(me);
-    }
-    return RESULT_OK;
+    return r.overflow ? RESULT_INVALID : moveStack(ctx, c, fromBox, fromSlot, toBox, sent, count, expect);
   });
 
   ctx.game.handle(CMD_CREATE, (c: Client, r: BitReader) => {
@@ -598,14 +618,7 @@ export function addOwnCommands(ctx: OwnContext): void {
 
   ctx.game.handle(CMD_SELECT, (c: Client, r: BitReader) => {
     const slot = r.u8();
-    const own = bagOf(c);
-    if (r.overflow || (slot !== 255 && slot >= HOTBAR_SLOTS)) return RESULT_INVALID;
-    if (!own || own.inv.hotbar < 0) return RESULT_DENIED;
-    // 255 or an empty slot means nothing held.
-    own.rec.held = slot !== 255 && own.inv.item[own.inv.hotbar + slot] !== 0 ? slot : -1;
-    ctx.records.dirty.add(own.rec.pid);
-    ctx.refresh(own.rec);
-    return RESULT_OK;
+    return r.overflow ? RESULT_INVALID : selectSlot(ctx, c, slot);
   });
 
   ctx.game.handle(CMD_LOAD, (c: Client, r: BitReader) => {

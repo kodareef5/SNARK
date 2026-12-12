@@ -12,7 +12,9 @@ import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
 import { beat, keyAt, TestCluster, travel } from "../fixtures/cluster.ts";
-import { ride } from "../kit/kit.ts";
+import { ride, until } from "../kit/kit.ts";
+import { JOB_HOME, JOB_WORK } from "../../server/ee/jobs.ts";
+import { ballast, woods } from "../fixtures/wood-run.ts";
 
 /** A kind no part of the game has. */
 const OWN_TEST = 200;
@@ -296,6 +298,31 @@ test("Sir. EE is told to his own player when something of him changes, and not o
     const again = ownSent(h, 1);
     h.run(600);
     expect(again.filter((m) => m[0] === OWN_EE)).toHaveLength(1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("of a job Sir. EE's player is told each step and each trip, and nothing for a swing", () => {
+  const { h, ada, c, st } = woods({ off: 12 });
+  try {
+    ballast(h, ada, 55);
+    const sent = ownSent(h, 0), harvest = h.host.harvest!;
+    const told = (): number => sent.filter((m) => m[0] === OWN_EE).length;
+    const step = (): number | undefined => h.host.jobs.of(c)?.step;
+    h.say(ada, "ee wood");
+    expect(until(h, () => step() === JOB_WORK, 20)).toBe(true);
+    // Five swings land, and a tree may fall to them: his page hears nothing of him.
+    const at = told(), hits = harvest.hits;
+    expect(until(h, () => harvest.hits >= hits + 5, 20)).toBe(true);
+    expect([told(), step() === JOB_WORK || step() === JOB_WORK - 1]).toEqual([at, true]);
+    // The load is full and he turns for home: told once. Stored, with the trip counted and the way back begun: once more.
+    expect(until(h, () => step() === JOB_HOME, 30)).toBe(true);
+    h.run(100);
+    expect(told()).toBe(at + 1);
+    expect(until(h, () => st.trips === 1, 30)).toBe(true);
+    h.run(100);
+    expect(told()).toBe(at + 2);
   } finally {
     h.host.shutdown();
   }

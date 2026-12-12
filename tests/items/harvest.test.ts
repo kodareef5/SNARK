@@ -26,6 +26,7 @@ import { placeFree } from "../../server/place.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { chunkCx } from "../../shared/coords.ts";
 import * as kit from "../kit/kit.ts";
+import { grovePlace, woods } from "../fixtures/wood-run.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-harvest-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -774,4 +775,39 @@ test("a crafting job goes on across a restart, and waits when there is no room f
   expect(h2.host.items.audit()).toEqual([]);
   h2.host.shutdown();
   void items;
+});
+
+test("the swings Sir. EE makes for a player give the yield, the wear and the experience of the same swings by a hand on the keys", () => {
+  // Led: his wood run fells the first tree, and is stopped as it falls.
+  const led = woods(), harvest = led.h.host.harvest!, ents = led.h.world.ents;
+  led.h.say(led.ada, "ee wood");
+  let node = -1;
+  const stood = { x: 0, z: 0, yaw: 0, pitch: 0 };
+  const felled = (): boolean => {
+    const job = led.h.host.jobs.of(led.c), e = led.c.ent;
+    // Where he stands and looks as the first swing lands.
+    if (job && harvest.hits === 0) Object.assign(stood, { x: ents.x[e]!, z: ents.z[e]!, yaw: ents.yaw[e]!, pitch: ents.pitch[e]! });
+    if (job && node < 0) node = job.node;
+    return harvest.hits > 0 && harvest.field.standing(node >> 8, node & 255) === 0;
+  };
+  expect(kit.until(led.h, felled, 40)).toBe(true);
+  led.h.say(led.ada, "ee stop");
+  const swings = harvest.hits;
+  const got = (h: Harness, s: ClientSession) => {
+    const rec = kit.record(h, s), inv = h.host.items.inv(rec), tools = [...inv.item].flatMap((item, slot) => (item === kit.id("hatchet") ? [inv.dur[slot]!] : [])).sort();
+    return { wood: inv.total(kit.id("wood")), thatch: inv.total(kit.id("thatch")), tools, xp: rec.xp, hits: h.host.harvest!.hits, stands: h.host.harvest!.field.standing(node >> 8, node & 255) };
+  };
+  // Played: the same survivor on the same seed stands where he stood, looks as he looked, and holds the button for as many swings.
+  const { h, ada } = kit.camp({ place: grovePlace(), items: { hatchet: 2 } });
+  kit.put(h, ada, stood);
+  takeInHand(h, ada, kit.id("hatchet"));
+  Object.assign(kit.pilot(h, ada), { yaw: (stood.yaw / 65536) * 2 * Math.PI, pitch: (stood.pitch / 16384) * (Math.PI / 2) });
+  h.run(300);
+  holdSwing(h, kit.pilot(h, ada), swings, SWING_TICKS);
+  expect(swings).toBeGreaterThan(5);
+  expect(got(h, ada)).toEqual(got(led.h, led.ada));
+  expect(got(h, ada)).toMatchObject({ hits: swings, stands: 0, xp: swings, tools: [60 - swings, 60] });
+  expect(got(h, ada).wood).toBeGreaterThan(swings);
+  led.h.host.shutdown();
+  h.host.shutdown();
 });

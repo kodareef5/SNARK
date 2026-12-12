@@ -18,14 +18,18 @@ export interface EeModel {
   ee: string;
 }
 
-/** OWN_EE as it came: out 1, leading 2, how his last lead ended in the next two bits; his words; and the session tick it came on. */
-export interface EeTold { bits: number; doing: string; why: string; at: number }
+/**
+ * OWN_EE as it came: out 1, leading 2, how his last lead ended in the next two bits; his words; and the session tick it
+ * came on. Then the kind of the job he has or last had, and the bytes after, which say what it did and where his home box
+ * stands: the late file reads those (hud/ee-late.ts eeNews, shared/net/ee.ts).
+ */
+export interface EeTold { bits: number; doing: string; why: string; at: number; kind?: number; more?: Uint8Array }
 
 ownKinds.add({
   kind: OWN_EE,
   read(s, r) {
-    const bits = r.bits(4), doing = r.string(EE_DOING_BYTES), why = r.string(EE_WHY_BYTES);
-    if (!r.overflow) s.ee = { bits, doing, why, at: s.tickClock };
+    const bits = r.bits(4), kind = r.bits(4), doing = r.string(EE_DOING_BYTES), why = r.string(EE_WHY_BYTES);
+    if (!r.overflow) s.ee = { bits, doing, why, at: s.tickClock, kind, more: r.rest() };
   },
 });
 

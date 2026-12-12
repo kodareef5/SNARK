@@ -931,7 +931,9 @@ export const OWN_RIDE = ownKind();
 export const OWN_SHOP = ownKind();
 /**
  * Sir. EE as his own player is told of him (server/ee/ee.ts), whole on each change: out 1 bit, leading 1 bit, how his last
- * lead ended 2 bits (EE_END_), what he is doing as a string, and why a lead stopped as a string, "" once ten seconds old.
+ * lead ended 2 bits (EE_END_), the kind of the job that runs or of the last one 4 bits (0 for none), what he is doing as
+ * a string, and why a lead stopped as a string, "" once ten seconds old. Then what the job did and where his home box
+ * stands (shared/net/ee.ts).
  */
 export const OWN_EE = ownKind();
 /** How a lead ended: by the player's own doing, by arriving, or stopped for a reason. */
@@ -1416,3 +1418,5 @@ export function readInputs(r: BitReader, inputs: InputBuffer, serverTick: number
 export const EVENT_OUT = eventKind();
 /** RADIO: station u8, 0 for off; tunes the car or boat the session drives, else the radio in its hand (server/radio.ts). */
 export const CMD_RADIO = command();
+/** An order to Sir. EE: an op and its fields (shared/net/ee.ts). */
+export const CMD_EE = command();
