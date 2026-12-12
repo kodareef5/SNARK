@@ -62,6 +62,19 @@ const RECORDER = `(() => {
   } catch {}
   globalThis.snarkWaitRecord = { frames, long, audio };
 })()`;
+// The full trip module can itself wait on late imports for seconds on a slow link.
+export const STEP_PROBE = `export const TripProbe = {
+  watch(app, _counts, global) {
+    const drawn = app.drawn;
+    app.drawn = function(...args) {
+      const result = drawn.apply(this, args);
+      app.drawn = drawn;
+      global.snarkTrip = { app, marks: [{ at: performance.now() }] };
+      return result;
+    };
+  }
+};`;
+
 /** The GL renderer the page's own canvas gets, so a run in software is never read as one on a card. */
 const RENDERER = `(() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return "no WebGL2"; const d = g.getExtension("WEBGL_debug_renderer_info"); return String(d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); })()`;
 
@@ -221,6 +234,17 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     const unmute = process.argv.includes("--unmute");
     const step = unmute || process.argv.includes("--step");
     if (step && opts.name === "root") throw new Error("Use a direct join for input timing");
+    if (step) {
+      const tab = page;
+      tab.on("Fetch.requestPaused", ({ requestId }) => {
+        void tab.send("Fetch.fulfillRequest", {
+          requestId, responseCode: 200,
+          responseHeaders: [{ name: "Content-Type", value: "text/javascript" }],
+          body: Buffer.from(STEP_PROBE).toString("base64"),
+        }).catch(() => {});
+      });
+      await tab.send("Fetch.enable", { patterns: [{ urlPattern: `${link.base}/trip.js`, requestStage: "Request" }] });
+    }
     const game = `${link.base}/?quick=1&name=wait${unmute ? "&trip&muted=1" : step ? "&trip" : ""}${opts.nowarm ? "&nowarm" : ""}`;
     page.on("Network.requestWillBeSent", (p) => {
       if (p.type === "Document" && (p.request.url === game || (root && new URL(p.request.url).pathname.endsWith("/play.html")))) zero = p.timestamp;
