@@ -164,11 +164,7 @@ export function firstFrame(dist: string): { script: string[]; curves: string[]; 
   return { script, curves, fetched, first: ["index.html.br", ...script, ...curves, "assets-worker.js.br", ...fetched, ...hud].reduce((s, n) => s + size(n), 0) };
 }
 
-/**
- * Each landmark's files (assets/landmarks), shown as the core's are, and what a client on a map that places it waits for
- * before its first frame, its manifest and boot file with the core's, held to the core's budget. `maps` names the
- * landmarks each map places, and a client on that map waits for all of theirs, so each map is held to it as well.
- */
+/** Each map subtotal includes every landmark it places, counting each shared boot file once. */
 export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly string[]> = new Map()): boolean {
   const dir = join(dist, "assets/landmarks"), core = firstFrame(dist).first;
   const budget = BUDGETS["everything before the first frame, Brotli"]!;

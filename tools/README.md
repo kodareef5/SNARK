@@ -32,7 +32,10 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | `bun run site` | Builds the lobby site into `site/dist` from `site/site.json`. `--wiki [folder]` copies a built wiki into it, and `--deploy <folder>` writes what a Cloudflare deploy reads ([the site's notes](../site/README.md)) |
 | `bun run source` | The code as it may be shown outside, as one commit |
 | `bun run cluster-trip`, `bed-trip`, `agent-trip` | An agent plays a cluster trip, beds, or its whole loop on a throwaway server. Too slow for the check |
-| `bun run map-trip` | How a built map arrives for a player on a limited link |
+| `bun run map-trip --mbit 100` | Miami street detail, a flight, a jump and a lost terrain part. Add `--h2` for local TLS or `--muted` to join quietly |
+| `bun tools/first-wait.ts --runs cold,known,title --mbit 5,20` | A Chrome join on a shaped link. Add `--step` for a separate direct join with movement. Both join tools use Node and OpenSSL for `--h2` |
+| `bun tools/map/arrival.ts --route pan --tier high` | A fixed 1080p view with frame times and submitted geometry. Routes include jump, turn, pan and rise. Use `--control` to turn off the spatial allowance |
+| `bun tools/bench/asset-cost.ts var/arrival/water-high.json` | Stored and expanded mesh and texture costs plus draws in one or more arrival captures |
 | `bun run title:retake` | Takes the title screen's scenes again from a running world |
 | `bun tools/title/film.ts` | Films the title's opening shot from the built client as the loop behind the lobby site, with its still ([the site's notes](../site/README.md)) |
 
