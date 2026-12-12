@@ -206,7 +206,7 @@ test("the home box picked up ends the job with the reason", () => {
   h.run(300);
   expect(ways(SAY_NO_BOX, "the home box is gone").map((w) => `${w} Nothing stored.`)).toContain(said(ada).at(-1)!);
   expect([st.jobWhy, st.trips, count(h, ada, "wood") > 0]).toEqual(["the home box is gone", 0, true]);
-  expect(h.say(ada, "ee wood")[0]).toStartWith("Sir. EE cannot work for you: the home box is gone; look at a storage box");
+  expect(h.say(ada, "ee wood")[0]).toStartWith("Sir. EE cannot work for you: the home box is gone; choose Home is here near a tribe box");
 });
 
 test("with jobs turned off he refuses one in words, still takes her places, and a job that runs ends", () => {

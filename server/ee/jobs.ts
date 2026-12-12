@@ -145,6 +145,7 @@ const RUN_OVER = 8;
 const USE_TRIES = 3;
 const USE_TICKS = 10;
 
+const BOX_GONE = "the home box is gone";
 const BOX_FULL = "the box is full";
 const NO_JOBS = "he takes no jobs on this server";
 const REPLACED = "you gave him another order";
@@ -439,7 +440,7 @@ export class Jobs implements EeJobs {
       if (typeof home === "string") {
         const target = options.homeOnly ? null : this.nearby(c, rec, st, new Set(), options.sweep ? keep : keep[0]);
         if (!target) {
-          if (st.home === 0) return "Sir. EE has no home box or nearby storage. Choose Build → Storage box or assign a carrier";
+          if (st.home === 0 || options.grow && home === BOX_GONE) return "Sir. EE has no home box or nearby storage. Choose Build → Storage box or assign a carrier";
           return `Sir. EE cannot work for you: ${home}; choose Home is here near a tribe box`;
         }
         if (target.pid !== st.carrier) backup = target.pid;
@@ -524,7 +525,7 @@ export class Jobs implements EeJobs {
 
   private storage(c: Client, pid: number): EntityRecord | string {
     const box = pid === 0 ? undefined : this.ctx.records.byPid.get(pid);
-    if (!box || box.at < 0) return "the home box is gone";
+    if (!box || box.at < 0) return BOX_GONE;
     if (!this.stores.isBox(this.kindAt(box.at))) return "the home box is no longer a box";
     if (!this.stores.box(c, pid)) return "the home box is no longer yours to open";
     return box;
@@ -576,7 +577,7 @@ export class Jobs implements EeJobs {
     job.why = why;
     if (why && job.options.intervene && occasion !== SAY_NO_JOBS) {
       const what: Intervention = why === BAG_FULL ? "pack" : why === job.kind.noTool ? "tool" : why === job.kind.none ? "depleted" :
-        why === BOX_FULL || why === "the carrier is full" ? "storage" : why === "the route is unsafe" ? "danger" : "blocked";
+        why === BOX_FULL || why === "the carrier is full" || job.options.grow && why === BOX_GONE ? "storage" : why === "the route is unsafe" ? "danger" : "blocked";
       if (job.options.intervene(what, why, pending(job))) {
         this.ctx.led.halt(job.c);
         return this.finish(job, why);

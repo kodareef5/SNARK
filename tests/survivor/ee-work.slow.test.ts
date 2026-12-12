@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { EE_OP_ORDER } from "../../shared/net/ee.ts";
-import { CMD_EE, RESULT_OK } from "../../shared/net/protocol.ts";
+import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
+import { CMD_EE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { obeliskStatics } from "../../shared/world/obelisks.ts";
 import { suitedCamp } from "../fixtures/led-suit.ts";
@@ -337,7 +338,7 @@ test("a fresh survivor builds storage and a wood room at normal XP and yields", 
   expect(st.site!.boxes.length).toBeGreaterThan(1);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
-}, 30000);
+});
 
 test("one menu order earns its way from an empty pack to a metal house", () => {
   const { h, ada, me } = camp({
@@ -371,7 +372,7 @@ test("one menu order earns its way from an empty pack to a metal house", () => {
   }
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
-}, 30000);
+});
 
 test("the storage wing keeps up with a long climb to level 45", () => {
   const { h, ada, at, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
@@ -393,7 +394,7 @@ test("the storage wing keeps up with a long climb to level 45", () => {
   expect(boxOf(h, smith)).toEqual({});
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
-}, 90000);
+});
 
 test("Gather builds its first box without counting the building supplies", () => {
   const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 } });
@@ -432,4 +433,21 @@ test("a counted delivery extends a row, learns large boxes and repays the wood",
   }
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
-}, 30000);
+});
+
+test("a menu delivery replaces a home box picked up during the job", () => {
+  const { h, ada, st, ref, box } = woods({
+    off: 3, rules: { AlwaysAllowStructurePickup: true }, items: { hatchet: 1, piece_foundation_thatch: 1 },
+  });
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("gather 5 wood");
+  })).toBe(RESULT_OK);
+  expect(send(h, ada, CMD_STRUCT, w => (w.u32(ref), w.u8(STRUCT_PICKUP)))).toBe(RESULT_OK);
+  expect(until(h, () => !st.leading, 90)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(st.home).not.toBe(box.pid);
+  expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(5);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});

@@ -489,10 +489,11 @@ test("He runs around a wall and waits out of sight on the far side", () => {
   h.say(ada, `ee go ${at.x + 30} ${at.z}`);
   h.host.combat.onHarm.emit(me, 3, null, at.x, at.z - 5);
   let widest = 0;
-  expect(until(h, () => {
+  const sheltered = () => {
     widest = Math.max(widest, Math.abs(pos(h, ada).x - at.x));
     return h.host.ee.state(c)!.doing.startsWith("Sheltering");
-  }, 10)).toBe(true);
+  };
+  expect(until(h, sheltered, 10)).toBe(true);
   const hid = pos(h, ada);
   expect(widest).toBeGreaterThan(3);
   expect(hid.z - at.z).toBeGreaterThan(7);
@@ -513,12 +514,13 @@ test("He keeps moving while a visible pursuer follows into the open", () => {
   h.host.creatures.mind.stay(pursuer.e, h.world.tick + 3000);
   expect(until(h, () => h.host.care.busy(c), 2)).toBe(true);
   let paused = false;
-  expect(until(h, () => {
+  const chase = () => {
     const p = pos(h, ada);
     ents.setPosition(pursuer.e, p.x, p.y, p.z - 8);
     if (h.host.ee.state(c)!.doing.startsWith("Sheltering")) paused = true;
     return p.z >= at.z + 70;
-  }, 22)).toBe(true);
+  };
+  expect(until(h, chase, 22)).toBe(true);
   expect(paused).toBe(false);
   h.host.discardCreature(pursuer.rec);
   expect(until(h, () => h.host.ee.state(c)!.doing.startsWith("Sheltering"), 15)).toBe(true);
