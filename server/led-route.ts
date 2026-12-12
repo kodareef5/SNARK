@@ -102,10 +102,11 @@ export class LedRoute {
     const near = { x: start.x + (guide.x - start.x) * scale, z: start.z + (guide.z - start.z) * scale };
     const clearWater = (x: number, z: number) => capsuleFree(world, x, hf.waterAt(x, z) - swimDepth(p), z, p.radius, p.height);
     const deep = (x: number, z: number) => hf.waterAt(x, z) > hf.heightAt(x, z) + 0.5;
+    const dry = !fly && !deep(start.x, start.z) && !deep(near.x, near.z);
     // A walker can round a corner up to three metres before reaching the waypoint.
     const shore = (x: number, z: number) => deep(x - 5, z) || deep(x + 5, z) || deep(x, z - 5) || deep(x, z + 5);
     const cutsBank = (q: Point, d: number) => {
-      if (fly || deep(start.x, start.z) || deep(q.x, q.z)) return false;
+      if (!dry || deep(q.x, q.z)) return false;
       for (let m = 4; m < d; m += 2) {
         if (deep(start.x + (q.x - start.x) * m / d, start.z + (q.z - start.z) * m / d)) return true;
       }
@@ -126,7 +127,8 @@ export class LedRoute {
       const g = groundAt(world, p, x, z);
       if (g === GROUND_WATER) return fly ? 2 : clearWater(x, z) ? 8 : 40;
       if (fly) return capsuleFree(world, x, hf.heightAt(x, z) + 8, z, p.radius, p.height) ? 1 : 12;
-      return g === GROUND_FREE ? shore(x, z) ? 4 : 1 : 6;
+      if (g !== GROUND_FREE) return 6;
+      return dry && shore(x, z) ? 4 : 1;
     }, fly ? undefined : exit);
     const wet = (q: Point) => deep(q.x, q.z);
     if (!fly && wet(start)) {
