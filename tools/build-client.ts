@@ -77,6 +77,11 @@ export function brotli(bytes: Uint8Array, quick: boolean, binary = false): Uint8
 
 export { withoutNotes };
 
+/** The shell fetches these lists whole, including on a muted page. Some installs have only the stations. */
+export function audioCatalogues(dist: string): string[] {
+  return ["assets/music/music.json", "assets/radio/stations.json", "assets/radio/songs/songs.json"].filter((name) => existsSync(join(dist, name)));
+}
+
 /**
  * What the boot file holds and how the rest is paged: the bodies and default hair of the species on the human skeleton
  * (the survivor's among them) and the meshes the client finds by name in the boot file, and the others grouped by the kind of definition that first draws them and placed in
@@ -308,7 +313,7 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
     .replace("<!-- MODULES -->", modules)
     .replace("FETCHED", JSON.stringify(["map.json", "assets/manifest.json", boot, skyName, contentName]));
   writeFileSync(join(dist, "index.html"), pageWithoutNotes(html));
-  const fetchedWhole = ["index.html", "assets/manifest.json", boot, skyName, contentName, ...(rows ? [`assets/${manifest.soundRows}`] : []), ...(manifest.rigHits ? [`assets/${manifest.rigHits}`] : []), ...scripts];
+  const fetchedWhole = ["index.html", "assets/manifest.json", boot, skyName, contentName, ...(rows ? [`assets/${manifest.soundRows}`] : []), ...(manifest.rigHits ? [`assets/${manifest.rigHits}`] : []), ...audioCatalogues(dist), ...scripts];
   for (const name of fetchedWhole) {
     const binary = name === boot || name === skyName;
     writeFileSync(join(dist, `${name}.br`), brotli(readFileSync(join(dist, name)), opts.quick ?? false, binary));

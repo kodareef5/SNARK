@@ -1,5 +1,5 @@
 import { logTo } from "./early-log.ts";
-import { afterDraw } from "./after-draw.ts";
+import { afterDraw, streetReady } from "./after-draw.ts";
 import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
@@ -266,8 +266,8 @@ async function boot(): Promise<void> {
   const people = crowd && asked ? new crowd.Crowd(session, hf, reg, asked.scene, asked.looks, asked.arrival) : null;
   if (people && bench) people.clock = () => bench.clock(performance.now());
   let crowdPrinted = false;
-  // A trip's page is a tool's too: nobody is at it to unmute, and its pictures are of the world.
-  if (params.has("trip")) app.ui.settings.muted = false;
+  // Trips keep their usual sound unless measuring how a new player joins.
+  if (params.has("trip")) app.ui.settings.muted = params.get("muted") === "1";
   app.page = {
     origin: location.origin,
     protocol: location.protocol,
@@ -301,7 +301,6 @@ async function boot(): Promise<void> {
   app.loadFaces = () => import("./screen-faces.ts").then((m) => m.createFaceScreens());
   // Prints on garments are fetched and decoded by the page.
   app.printHost = printHost();
-  if (sound && typeof Worker !== "undefined") app.soundDecoder = new WorkerDecoder();
   const voice = new VoiceIo(socketAddress(location, "voice"), sound ? () => sound.shared() : null);
   app.voice = voice;
   for (const gesture of ["pointerdown", "pointerup", "keydown"]) addEventListener(gesture, () => (voice.unlock(), sound?.unlock()));
@@ -375,13 +374,16 @@ async function boot(): Promise<void> {
     // Water thrown up as meshes and the baked splashes: until they land a hit is its particles alone.
     void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
     toldLate();
+  };
+  const askAudio = (): void => {
+    if (!sound) return;
+    try { app.soundDecoder = new WorkerDecoder(); } catch { app.soundDecoder = null; }
+    app.askSounds();
     void fetchSounds(fetch, manifest).then((why) => why && app.ui.console.print(`no sounds: ${why}`));
     // The music and the radio the build lists; without them the game has no music or radio and plays on.
-    if (sound) {
-      const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));
-      void Promise.all([json("assets/radio/stations.json"), json("assets/radio/songs/songs.json")]).then((got) => app.radioArrived(got[0] as RadioData | null, (got[1] as { tracks?: { id: string; seconds: number }[] } | null)?.tracks ?? []));
-    }
+    const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));
+    void Promise.all([json("assets/radio/stations.json"), json("assets/radio/songs/songs.json")]).then((got) => app.radioArrived(got[0] as RadioData | null, (got[1] as { tracks?: { id: string; seconds: number }[] } | null)?.tracks ?? []));
   };
   const askExtras = (): void => {
     // A soul ball's show: until it lands a throw is the hands alone.
@@ -396,7 +398,7 @@ async function boot(): Promise<void> {
     // The data utility's record of each frame (D899).
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
   };
-  const release = afterDraw(askLate, askExtras);
+  const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));
   // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
   let figure: { land(): void } | null = null, figureAsked = false;
   // When the first frame began and ended, which a bench reads beside the warm draws (tools/bench/people-arrive.ts).
@@ -472,7 +474,7 @@ async function boot(): Promise<void> {
       nextCityLoad = Infinity;
       void import("../core/render/city-late.ts").catch(() => { nextCityLoad = performance.now() + 5000; });
     }
-    release(now, loader.near);
+    release(now, loader.near, app.ui.settings.muted, app.talking || voice.sending || voiceCheck || voiceListen);
     if (light?.on && copy) {
       copy.drawImage(canvas, 0, 0, sampleW, sampleH);
       const sent = light.frame(now, packet, app, copy.getImageData(0, 0, sampleW, sampleH).data, { userAgent: navigator.userAgent, dpr: devicePixelRatio, renderer: renderer.rendererName, format: renderer.format });

@@ -263,8 +263,7 @@ export class GameApp {
   /** The world's sounds' code (sound-late.ts), which comes after the first frame, as the sounds' rows do (D1107). */
   static late: SoundCode | null = null;
   private soundAsked = false;
-  /** Whether the first frame is drawn and the code it did not wait for asked for (askLate). */
-  private lateAsked = false;
+  private soundWanted = false;
   /** What fetches the debug bar's part that needs the browser, which the shell sets (client/debug/debug-port.ts). */
   debugPort: (() => Promise<DebugPort>) | null = null;
   private debugAsked = false;
@@ -594,7 +593,7 @@ export class GameApp {
   sound: SoundSink | null = null;
   /** Made with the scene, where there is a sink and the assets stream. */
   sounds: Sounds | null = null;
-  /** Decodes sounds off the main thread: the browser's worker, set before the first frame. Null decodes inline. */
+  /** The browser sets up its worker before asking for sound. Null decodes inline. */
   soundDecoder: SoundDecoder | null = null;
   /** The music tracks the build lists (assets/music/music.json), once fetched; null for none. */
   musicTracks: readonly MusicTrack[] | null = null;
@@ -1172,17 +1171,15 @@ export class GameApp {
 
   /** A seated player already has the drive. A shot may already have asked for the effects. */
   askLate(): void {
-    if (this.lateAsked) return;
-    this.lateAsked = true;
     void askVehicles().catch(() => {});
     wantEffects();
-    this.askSounds();
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
   }
 
-  /** The sounds' code asked for, once the first frame is drawn and there is a device to play on. */
-  private askSounds(): void {
-    if (!this.lateAsked || !this.split || GameApp.late || this.soundAsked) return;
+  /** Start the module alongside the catalogue. A failed import can be retried next frame. */
+  askSounds(): void {
+    this.soundWanted = true;
+    if (!this.split || GameApp.late || this.soundAsked) return;
     this.soundAsked = true;
     void import("./sound-late.ts").catch(() => (this.soundAsked = false));
   }
@@ -1268,7 +1265,7 @@ export class GameApp {
     }
     const scene = (f.scene = this.scene);
     // The sound library starts once the sounds' rows and its code have come; a code that failed to come is asked for again.
-    this.askSounds();
+    if (this.soundWanted && !GameApp.late) this.askSounds();
     const code = GameApp.late;
     if (this.split && code && !this.sounds && this.stream!.manifest.sounds) {
       this.sounds = new code.Sounds(this.stream!.manifest, this.split.sounds, this.reg, (kind) => this.scene!.characters.creature(kind), this.soundDecoder ?? undefined, this.pack.header.details?.sheets ?? []);

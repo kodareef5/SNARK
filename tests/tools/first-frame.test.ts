@@ -7,7 +7,8 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { SERVER_CHECKED } from "../../tools/page-script.ts";
-import { afterDraw } from "../../client/shell/after-draw.ts";
+import { afterDraw, streetReady } from "../../client/shell/after-draw.ts";
+import type { GameApp } from "../../client/core/game-app.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
 const ROOT = join(CLIENT, "..");
@@ -294,14 +295,59 @@ test("the far map follows the city and interactive code", () => {
 test("nearby ground comes before extra art unless the stream stalls", () => {
   for (const arrives of [true, false]) {
     const order: string[] = [];
-    const release = afterDraw(() => order.push("play"), () => order.push("art"));
-    release(8000, false);
-    release(9000, false);
+    const release = afterDraw(() => order.push("play"), () => order.push("art"), () => {}, () => false);
+    release(8000, false, true, false);
+    release(9000, false, true, false);
     expect(order).toEqual(["play"]);
-    release(arrives ? 9001 : 10500, arrives);
-    release(18000, true);
+    release(arrives ? 9001 : 10500, arrives, true, false);
+    release(18000, true, true, false);
     expect(order).toEqual(["play", "art"]);
   }
+});
+
+test("muted sound waits for a finished street or a bounded fallback", () => {
+  for (const arrives of [true, false]) {
+    let calls = 0, ready = false;
+    const release = afterDraw(() => {}, () => {}, () => calls++, () => ready);
+    release(9000, false, true, false);
+    release(12000, true, true, false);
+    ready = true;
+    release(13000, false, true, false);
+    expect(calls).toBe(0);
+    release(arrives ? 13001 : 21000, arrives, true, false);
+    expect(calls).toBe(1);
+    release(22000, true, false, false);
+    expect(calls).toBe(1);
+  }
+});
+
+test("saved sound, unmuting or a voice request bypasses the street wait", () => {
+  for (const cue of ["saved", "unmute", "talk"]) {
+    const order: string[] = [];
+    const release = afterDraw(() => order.push("play"), () => {}, () => order.push("sound"), () => false);
+    release(0, false, cue !== "saved", false);
+    if (cue !== "saved") {
+      expect(order).toEqual(["play"]);
+      release(1, false, cue === "talk", cue === "talk");
+    }
+    expect(order).toEqual(["play", "sound"]);
+  }
+});
+
+test("street readiness checks nearby buildings and outstanding material work", () => {
+  const counts = Uint16Array.of(0, 1, 1, 0, 0, 0);
+  const world = { dims: { chunksX: 3, chunksZ: 2 }, far: { complete: (c: number) => c === 1 } };
+  const own = { x: 0, z: 0 }, residency = { flying: 0, waiting: 0, wanting: () => 0 };
+  const scene = { finishNear: { through: false }, assets: { residency } };
+  const app = { scene, session: { own, world } } as unknown as GameApp;
+  expect(streetReady(app, counts)).toBe(false);
+  scene.finishNear.through = true;
+  residency.flying = 1;
+  expect(streetReady(app, counts)).toBe(false);
+  residency.flying = 0;
+  expect(streetReady(app, counts)).toBe(true);
+  own.x = 65;
+  expect(streetReady(app, counts)).toBe(false);
 });
 
 test("the shell releases each group once after drawing the first frame", () => {
@@ -318,11 +364,17 @@ test("the shell releases each group once after drawing the first frame", () => {
   expect(to).toBeGreaterThan(from);
   const calls = [...shell.matchAll(/\brelease\(now, loader\.near/g)].map((m) => m.index);
   expect([calls.length, calls[0]! > shell.indexOf("renderer.draw(packet)")]).toEqual([1, true]);
-  // The app's: the sounds and the Storage tab, asked for only from askLate.
+  const audio = late.slice(late.indexOf("const askAudio ="), late.indexOf("const askExtras ="));
+  for (const call of ["app.askSounds()", "fetchSounds(", "new WorkerDecoder()", "assets/radio/stations.json", "assets/music/music.json"]) {
+    expect([audio.includes(call), shell.split(call).length - 1], call).toEqual([true, 1]);
+  }
+  expect(shell).toContain('if (params.has("trip")) app.ui.settings.muted = params.get("muted") === "1"');
+  expect(shell).toContain("voice.unlock(), sound?.unlock()");
   const app = readFileSync(join(CLIENT, "core/game-app.ts"), "utf8");
   const own = app.slice(app.indexOf("  askLate(): void {"), app.indexOf("  private waitsForVehicles("));
   expect(own).toContain("askVehicles()");
   expect(own).toContain("wantEffects()");
+  expect(own.slice(0, own.indexOf("  askSounds(): void"))).not.toContain("this.askSounds()");
   for (const file of ["./sound-late.ts", "./ui/storage.ts"]) expect([own.includes(asking(file)), app.split(asking(file)).length - 1], file).toEqual([true, 1]);
 });
 
