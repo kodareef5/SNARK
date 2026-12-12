@@ -371,6 +371,7 @@ export class FarShadow {
    */
   private layerSize = 0;
   private layerAt = -1;
+  private layerLamp = false;
   private shown = 0;
   private row = 0;
   private onCard = false;
@@ -506,10 +507,12 @@ export class FarShadow {
       return;
     }
     const cell = farCell(this.dims, size), first = farLayer(p.tier.shadows);
+    const lamp = p.tier.shadows.lamp === true;
     if (cascades <= 0) this.layerSize = 0;
-    else if (size !== this.layerSize || first !== this.layerAt) {
+    else if (size !== this.layerSize || first !== this.layerAt || lamp !== this.layerLamp) {
       this.layerSize = size;
       this.layerAt = first;
+      this.layerLamp = lamp;
       this.row = 0;
       this.onCard = false;
       this.fadeMs = 0;
