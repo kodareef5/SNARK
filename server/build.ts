@@ -8,15 +8,15 @@ import { STRUCT_UNITS } from "../shared/coords.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { limitWords } from "../shared/net/limit-words.ts";
-import { MAX_NAME_BYTES, TEXT_NOTICE, PLACED_METRES, PLACED_NONE, S_PLACED, RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_LIMIT, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_RATE, RESULT_SHORT, RESULT_WAIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { MAX_NAME_BYTES, TEXT_NOTICE, PLACED_METRES, PLACED_NONE, S_PLACED, RESULT_DAMAGED, RESULT_DENIED, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_LIMIT, RESULT_LOCKED, RESULT_NOT_EMPTY, RESULT_NOT_YOURS, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_PIN, RESULT_RATE, RESULT_SHORT, RESULT_WAIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { stanceEye, stanceHeight } from "../shared/sim/character.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../shared/world/ray.ts";
 import { F_ALIVE, F_PROP } from "../shared/sim/entities.ts";
 import { SKIN, capsuleFree, capsuleKind, groundUnder, push } from "../shared/world/collide.ts";
 import { PLACE_HANG, PLACE_JOIN, PLACE_NEW, PLACE_PLAN, PLACE_REST, makePlaceRequest, readPlace, type PlaceRequest } from "../shared/net/place.ts";
 import { PLACED_MOST, makePlaced, writePlaced } from "../shared/net/placed.ts";
-import { makeVerdict, runKey, startBase, validate, validateFree, validatePlan, type Site, type Verdict } from "../shared/world/lattice/place.ts";
-import { PLAN_FILL_REACH } from "../shared/world/plan.ts";
+import { PLACE_REACH, makeVerdict, runKey, startBase, validate, validateFree, validatePlan, type Site, type Verdict } from "../shared/world/lattice/place.ts";
+import { PLAN_FILL_REACH, pieceBook } from "../shared/world/plan.ts";
 import type { Plans } from "./plans.ts";
 import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePose, restPose, wallPose, units, type Pose } from "../shared/world/snap.ts";
 import { Collapse } from "../shared/world/collapse.ts";
@@ -630,13 +630,13 @@ export class Build {
     return this.changeKind(ref, to);
   }
 
-  private changeKind(ref: number, to: number): boolean {
+  private changeKind(ref: number, to: number, hp = -1): boolean {
     const { world, fixtures, records } = this.ctx;
     const table = world.structs.chunks[ref >>> 16], slot = ref & 65535;
     if (!table) return false;
     const from = table.kind[slot]!;
     const lastPhase = table.phaseTick?.get(slot);
-    if (!world.structs.swap(ref, to)) return false;
+    if (!world.structs.swap(ref, to, hp)) return false;
     if (this.phaseWalls.crosses(from, to)) table.setPhaseTick(slot, world.tick);
     else if (lastPhase !== undefined && this.phaseWalls.accepts(to)) table.setPhaseTick(slot, lastPhase);
     const state = fixtures.find(ref);
@@ -1115,17 +1115,8 @@ export class Build {
       lookDirection(at.yaw, 0, this.look);
       if ((ex - x) * this.look[0]! + (ez - z) * this.look[2]! <= 0 || !this.inSight(e, req.floor, x, y, z, true)) return RESULT_NO_SNAP;
     }
-    const kept = clearFault(world, kind, px, py, pz, at.yaw) || this.keepClear.ask(px, pz);
-    if (kept !== "") {
-      this.ctx.game.sendText(c, TEXT_NOTICE, kept);
-      return RESULT_DENIED;
-    }
     const target = onHost ? req.floor : NO_TARGET;
-    const refused = this.ctx.bus.before(BUILD_PLACE, { byPid: rec.pid, team: rec.team, kind: reg.ids[kind]!, x: px, y: py, z: pz, yaw: at.yaw, target });
-    if (refused !== "") {
-      this.ctx.game.sendText(c, TEXT_NOTICE, refused);
-      return RESULT_DENIED;
-    }
+    if (!this.permitted(c, rec, kind, px, py, pz, at.yaw, target)) return RESULT_DENIED;
     const def = reg.defs[kind] as StructureDef;
     // Furniture keeps its place on the floor without taking a lattice slot.
     const ref = planned ? this.plans!.setDown(planned, def.hp)
@@ -1139,6 +1130,49 @@ export class Build {
     if (onHost && frame) structs.putOnDeck(ref, frame, req.mode === PLACE_HANG ? req.floor : -1);
     if (planned) items.burnItem(rec, reg.pieceItem[kind]!, 1);
     else items.burnOne(rec, req.item, slot);
+    return this.finishPlacement(rec, ref, kind);
+  }
+
+  // A paid tier change leaves the same shape, support, door swing and occupants in the same cells.
+  upgrade(c: Client, pid: number, kind: number): number {
+    const { world, records, fixtures, items, tribes } = this.ctx, { structs, reg, ents } = world;
+    const rec = records.byPid.get(c.pid), ref = records.byPid.get(pid)?.at;
+    if (!rec || c.state !== SESSION_ALIVE || c.ent < 0 || rec.out) return RESULT_DENIED;
+    if (ref === undefined || ref < 0 || fixtures.find(ref)?.pid !== pid) return RESULT_INVALID;
+    const t = structs.chunks[ref >>> 16], s = ref & 65535, frame = structs.frames.get(structs.frameAt(ref));
+    if (!t || !frame || frame.carrier || frame.team !== rec.team || !tribes.may(rec, t.owner[s]!)) return RESULT_NOT_YOURS;
+    const book = pieceBook(reg), from = t.kind[s]!, form = book.name[from], tier = book.tier[kind]!;
+    if (!form || book.name[kind] !== form || book.copied[kind] !== kind || tier <= book.tier[from]! || tier > 3) return RESULT_INVALID;
+    const to = book.copied[from] === from ? kind : reg.opens[kind]!;
+    if (!to || book.copied[to] !== kind) return RESULT_INVALID;
+    if (t.hp[s] !== reg.maxHp[from]) return RESULT_DAMAGED;
+    const x = t.x[s]!, y = t.y[s]!, z = t.z[s]!, e = c.ent;
+    const ey = ents.y[e]! + stanceEye(reg.move[ents.kind[e]!]!, ents.stance[e]!);
+    if (Math.hypot(x - ents.x[e]!, y - ey, z - ents.z[e]!) > PLACE_REACH) return RESULT_FAR;
+    this.team = rec.team;
+    this.builder = c;
+    if (this.enemyNear(rec.team, x, z) || this.site.shell?.(x, y, z, structs.spread[to]!)) return RESULT_ENEMY_NEAR;
+    const item = reg.pieceItem[kind]!;
+    if (!items.inv(rec).total(item)) return RESULT_SHORT;
+    if (!this.spend(c)) return RESULT_RATE;
+    if (!this.permitted(c, rec, kind, x, y, z, t.yaw[s]!, ref)) return RESULT_DENIED;
+    if (fixtures.find(ref)?.pid !== pid || t.kind[s] !== from || t.hp[s] !== reg.maxHp[from] || t.owner[s] !== rec.team) return RESULT_INVALID;
+    if (!items.burnOne(rec, item, -1)) return RESULT_SHORT;
+    if (!this.changeKind(ref, to, reg.maxHp[to]!)) throw new Error("The paid piece must still occupy its cell");
+    this.placed++;
+    return this.finishPlacement(rec, ref, to);
+  }
+
+  private permitted(c: Client, rec: EntityRecord, kind: number, x: number, y: number, z: number, yaw: number, target: number): boolean {
+    const { world, bus, game } = this.ctx;
+    const why = clearFault(world, kind, x, y, z, yaw) || this.keepClear.ask(x, z)
+      || bus.before(BUILD_PLACE, { byPid: rec.pid, team: rec.team, kind: world.reg.ids[kind]!, x, y, z, yaw, target });
+    if (why) game.sendText(c, TEXT_NOTICE, why);
+    return !why;
+  }
+
+  private finishPlacement(rec: EntityRecord, ref: number, kind: number): number {
+    const { world } = this.ctx, { reg } = world;
     this.last = ref;
     this.plans?.landed(ref);
     // A bed or a device gets its fixture record at once, so it is found among the fixtures.

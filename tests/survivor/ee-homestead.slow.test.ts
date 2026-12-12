@@ -1,8 +1,80 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
 import { Homestead, type HomeSite } from "../../server/ee/homestead.ts";
+import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { boxOf, woods, type Woods } from "../fixtures/wood-run.ts";
 import { camp, id, pos, restart, survivor, until } from "../kit/kit.ts";
+
+test("a starter becomes a metal house in place with all four boxes intact", () => {
+  const made = camp({ save: true, host: { startingCreatures: 0 } });
+  let { h, me, ada } = made;
+  let c = h.client(ada)!, builder = new Homestead(h.host);
+  let site: HomeSite = { tier: "wood", starter: true, x: made.at.x, z: made.at.z, boxes: [] };
+  me.own(EE).site = site;
+  const stage = () => {
+    const bill = builder.bill(c, site), { items } = h.host;
+    if (!site.starter) {
+      expect(bill.get(id("piece_foundation_" + site.tier))).toBe(4);
+      expect(bill.get(id("piece_wall_" + site.tier))).toBe(8);
+      expect(bill.get(id("piece_door_" + site.tier))).toBe(2);
+      expect(bill.get(id("piece_ceiling_" + site.tier))).toBe(4);
+    }
+    expect(bill.get(id("piece_storage_box"))).toBe(1);
+    for (const [item, count] of bill) expect(items.mint(me, item, count)).toBe(count);
+    for (let n = 0; n < 24; n++) {
+      const step = builder.next(c, site);
+      if (step.kind === "box") break;
+      if (step.kind !== "wait") throw new Error(step.words);
+      h.run(100);
+    }
+    for (const item of bill.keys()) expect(items.inv(me).total(item)).toBe(0);
+    const box = h.host.records.byPid.get(site.boxes.at(-1)!)!;
+    expect(items.mint(box, id("fiber"), site.boxes.length)).toBe(site.boxes.length);
+    h.host.ee.touch(c);
+    h.run(300);
+  };
+  stage();
+  const frame = site.fr, first = site.parts![0]!, starter = site.boxes[0]!;
+  stage();
+  expect(site.finished).toBe("wood");
+  expect(site.parts).toHaveLength(18);
+  expect(site.parts).toContain(first);
+  const pids = [...site.parts!];
+  const door = pids.map(pid => h.host.records.byPid.get(pid)!).find(p => p.kind === id("door_wood"))!;
+  door.pin = 1234;
+  expect(h.host.build.swapKind(door.at, id("door_open_wood"))).toBe(true);
+  h = restart(h);
+  try {
+    ada = survivor(h, "ada", { cheats: false });
+    c = h.client(ada)!;
+    me = h.host.records.byPid.get(c.pid)!;
+    site = me.own(EE).site!;
+    builder = new Homestead(h.host);
+    const book = pieceBook(h.reg);
+    for (const tier of ["stone", "metal"] as const) {
+      site.tier = tier;
+      stage();
+      expect(site.finished).toBe(tier);
+      expect(site.fr).toBe(frame);
+      expect(site.depth).toBe(2);
+      expect(site.parts).toEqual(pids);
+      expect(site.boxes).toHaveLength(tier === "stone" ? 3 : 4);
+      expect(site.boxes[0]).toBe(starter);
+      expect(h.host.records.byPid.get(door.pid)).toMatchObject({ pin: 1234, kind: id("door_open_" + tier) });
+      for (const pid of pids) {
+        const { kind, at } = h.host.records.byPid.get(pid)!;
+        expect(book.tier[kind]).toBe(tier === "stone" ? 2 : 3);
+        expect(h.world.structs.frameAt(at)).toBe(frame!);
+        expect(h.world.structs.chunks[at >>> 16]!.hp[at & 65535]).toBe(h.reg.maxHp[kind]);
+      }
+      for (const [i, pid] of site.boxes.entries()) expect(boxOf(h, h.host.records.byPid.get(pid)!)).toEqual({ fiber: i + 1 });
+      expect(h.host.items.audit()).toEqual([]);
+    }
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("a led builder walks home and opens the boxes in both rooms", () => {
   const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
