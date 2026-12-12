@@ -7,7 +7,7 @@ import { POST_VERTEX } from "../core/render/post.ts";
 import { ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_SIDE, GRAIN_UNIT, PAINT_UNITS, ROCK_FINISH, ROCK_FINISH_FRAGMENT, ROCK_GENERATED, ROCK_HEIGHT_FRAGMENT, RockPaint, rockSurface } from "../core/render/rock-grain.ts";
 
 const SIDE = ROCK_SIDE, ROWS = 128, COMPLETE = 0x91b1;
-const SETUP_FRAMES = 3;
+const SETUP_FRAMES = 8;
 interface Linked { program: WebGLProgram }
 type Compile<P> = (variant: number, surface: (text: ProgramText) => ProgramText) => P;
 
@@ -121,16 +121,17 @@ export class RockGrain<P extends Linked> {
     const gl = this.gl;
     this.paint.frame();
     // A fence from several frames ago can pass while a query still waits on the frames since.
+    let query = true;
     if (this.fence) {
       const busy = near && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED;
-      if (busy && this.deferred >= SETUP_FRAMES) return false;
-      gl.deleteSync(this.fence);
-      this.fence = null;
-      if (busy) {
-        this.deferred++;
-        return false;
+      if (!busy || this.deferred < SETUP_FRAMES) {
+        gl.deleteSync(this.fence);
+        this.fence = null;
       }
-      this.deferred = 0;
+      this.deferred = busy ? this.deferred + 1 : 0;
+      query = !busy;
+      // Surface setup can wait without holding up the already checked generator.
+      if (!query && (this.checking || !this.atlas)) return false;
     }
     if (!near) {
       if (this.atlas || this.passes.length) {
@@ -144,7 +145,7 @@ export class RockGrain<P extends Linked> {
     }
     // Find uniforms before the first shadow draw puts a frame of work ahead of the query.
     const pending = this.waiting[0];
-    if (pending && (!this.parallel || gl.getProgramParameter(pending.program.program, COMPLETE))) {
+    if (query && pending && (!this.parallel || gl.getProgramParameter(pending.program.program, COMPLETE))) {
       this.waiting.shift();
       if (this.prepare(pending.program)) this.spans.set(pending.program, gl.getUniformLocation(pending.program.program, "uRockSpan"));
       else pending.variants[pending.kind] = null;

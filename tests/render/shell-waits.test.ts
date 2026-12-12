@@ -30,8 +30,9 @@ test("only rock setup waits for a fence between frames", () => {
   const frame = source.slice(source.indexOf("  frame("), source.indexOf("  choose("));
   expect(frame).toContain("getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED");
   expect(source).toContain("this.checking || (!this.atlas && this.passes.length)");
-  expect(frame).toContain("if (busy && this.deferred >= SETUP_FRAMES) return false");
-  expect(frame).toMatch(/this\.fence = null;\s*if \(busy\) \{\s*this\.deferred\+\+;\s*return false/);
+  expect(frame).toContain("!busy || this.deferred < SETUP_FRAMES");
+  expect(frame).toContain("if (!query && (this.checking || !this.atlas)) return false");
+  expect(frame).toContain("if (query && pending");
   expect(frame.indexOf("getSyncParameter")).toBeLessThan(frame.indexOf("gl.drawArrays"));
   expect(source.slice(source.indexOf("  afterDraw("), source.indexOf("  frame("))).toContain("gl.fenceSync(");
   expect(frame).toMatch(/this\.allocate\(anisotropy\);\s*return true;\s*}\s*if \(this.checking && !this.complete\(\)/);
