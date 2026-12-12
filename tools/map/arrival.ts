@@ -16,7 +16,7 @@ interface Frame {
   at: number; interval: number; app: number; ui: number; upload: number; submit: number; total: number;
   draws: number; triangles: number; rockBytes: number; tier: string; width: number; height: number; share: number; level: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
-  sweep: number; crowns: number; fading: number; squeeze: number; cast: number;
+  planMs?: number; sweep: number; crowns: number; fading: number; squeeze: number; cast: number;
   cpu?: {
     began: number; setup: number; draw: number; passes: Record<string, number>; starts: Record<string, number>;
     slowGl: { name: string; at: number; ms: number }[]; cold: string[];
@@ -76,7 +76,7 @@ export function arrivalStats<T extends Pick<Frame, "at" | "interval">>(frames: r
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
     tier: { type: "string", default: "high" }, dist: { type: "string", default: "client/dist" },
-    route: { type: "string", default: "jump" }, control: { type: "boolean" },
+    route: { type: "string", default: "jump" }, control: { type: "boolean" }, timing: { type: "boolean" },
     out: { type: "string", default: "var/arrival" }, profile: { type: "boolean" },
   } });
   const tier = values.tier, out = resolve(values.out!);
@@ -101,7 +101,19 @@ if (import.meta.main) {
       window.arrival = [];
       const b = a.scene.budget, frame = a.frame;
       if (${!!values.control}) b.planning = false;
+      let measured, planMs;
       a.frame = function(now) {
+        if (${!!values.timing} && b.cost && measured !== b.cost) {
+          measured = b.cost;
+          const plan = measured.bonus;
+          measured.bonus = function() {
+            const before = performance.now();
+            const result = plan.apply(this,arguments);
+            planMs = performance.now() - before;
+            return result;
+          };
+        }
+        planMs = undefined;
         const r = window.motion;
         if (r) {
           r.at ??= now;
@@ -116,7 +128,7 @@ if (import.meta.main) {
         const m = this.shellMarks, {x, y, z} = this.session.own, {yaw, pitch} = this.controls;
         arrival.push({at: this.nowMs, interval: this.interval, app: m[2]-m[1], ui: m[3]-m[2], upload, submit: total-build-upload, total,
           draws: p.drawCount, triangles: p.triangles, rockBytes: p.rockBytes, tier: p.tier.name, width, height, share: this.governor.share, level: this.governor.level,
-          x, y, z, yaw, pitch, sweep: window.motion?.t ?? 0, pixels:p.share, cast:p.castTriangles,
+          x, y, z, yaw, pitch, planMs, sweep: window.motion?.t ?? 0, pixels:p.share, cast:p.castTriangles,
           squeeze:b.applied ?? b.squeeze, next:b.squeeze, crowns:b.last.crowns, ambient:b.last.ambient,
           cost:b.cost && {ready:b.cost.ready,base:b.cost.base,double:b.cost.double,full:b.cost.full,cells:b.cost.cells,scanned:b.cost.scanned},
           fading:0});
@@ -167,6 +179,11 @@ if (import.meta.main) {
         f.width !== 1920 || f.height !== 1080 || f.tier !== tier)) throw new Error("Camera or tier mismatch at " + name);
       const entry = arrivalStats(frames.slice(start + 1, mid + 1), frames[start]), settled = arrivalStats(tail, frames[mid - 1]);
       const bill = groupCosts(await tab.value<Parameters<typeof groupCosts>[0]>(READ_FRAME));
+      if (values.timing) {
+        const times = frames.flatMap(f => f.planMs === undefined ? [] : [f.planMs]).sort((a,b) => a-b);
+        if (times.length) console.log("Planner ms", { calls: times.length, mean: times.reduce((a,b) => a+b) / times.length,
+          p99: times[Math.floor(times.length * 0.99)], max: times.at(-1) });
+      }
       console.log(bill.groups, "unaccounted", bill.missing);
       writeFileSync(file + ".json", JSON.stringify({ renderer, move, bill, hour: route.hour, view, start, mid, entry, settled, frames }));
       console.log(name, { entry, settled });
