@@ -8,7 +8,8 @@ import { LINES, SAY_JOB_YOURS, lineOf, tally } from "../../server/ee/lines.ts";
 import { EE_END_STOPPED } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
-import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
+import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { boxOf, homeBox, said, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, look, pilot, pos, press, put, record, survivor, until, yard } from "../kit/kit.ts";
@@ -118,4 +119,28 @@ test("Taking over cancels a pending chop and leaves the next one to the player",
   expect(count(h, ada, "wood")).toBe(before);
   press(h, ada, BTN_PRIMARY, 20);
   expect(count(h, ada, "wood")).toBeGreaterThan(before);
+});
+
+test("He skips refused food and drink and uses the next safe servings", () => {
+  const veto = listener("mealcheck", ["item.use"]);
+  const asked: string[] = [];
+  veto.heard.each = e => {
+    if (e.name !== "item.use") return;
+    asked.push(String(e.data.item));
+    if (e.data.item === "core:meat_cooked" || e.data.item === "core:waterskin") e.refuse("Save those.");
+  };
+  const { h, ada, me, at } = camp({ host: { modules: [veto.def] }, items: { meat_cooked: 1, jerky: 2, waterskin: 1, water_jar: 1 } });
+  const inv = h.host.items.inv(me), skin = inv.item.indexOf(id("waterskin")), jar = inv.item.indexOf(id("water_jar"));
+  h.host.items.setDur(me, skin, 100);
+  h.host.items.setDur(me, jar, 100);
+  setShare(h, ada, V_FOOD, 0.09);
+  setShare(h, ada, V_WATER, 0.09);
+  h.say(ada, `ee go ${at.x} ${at.z + 48}`);
+  h.run(1500);
+  expect(asked).toEqual(["core:meat_cooked", "core:jerky", "core:waterskin", "core:water_jar"]);
+  expect([count(h, ada, "meat_cooked"), count(h, ada, "jerky"), inv.dur[skin], inv.dur[jar]]).toEqual([1, 1, 100, 0]);
+  expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);
+  expect(share(h, ada, V_WATER)).toBeGreaterThan(0.9);
+  expect(h.host.led.has(h.client(ada)!)).toBe(true);
+  h.host.shutdown();
 });

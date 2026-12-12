@@ -20,13 +20,13 @@ import type { JobEnd, Jobs, JobsContext } from "./jobs.ts";
 import { SAY_BLOCKED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_FOOD, SAY_SPENT, SAY_WELCOME, SAY_WELCOME_OVER, inHisWords, tally } from "./lines.ts";
 import { ago } from "./orders.ts";
 import type { ProductionTask } from "./production.ts";
-import { Watch, berries, covered, safeFood, shore, type Source, type Spot } from "./senses.ts";
+import { Watch, barrier, berries, covered, hidingPlace, safeFood, shore, type Source, type Spot } from "./senses.ts";
 
 export { safeFood } from "./senses.ts";
 
 /** Fractions of full food or water that trigger feeding, end it, or call for home. */
 export const HUNGRY = 0.5, FED = 0.6, SPENT = 0.1;
-const DETOUR = 0.3;
+const ENOUGH = 0.3;
 const RETRY_TICKS = 20 * TICK_RATE;
 export const CLEAR_TICKS = 30 * TICK_RATE;
 const REPLAN_TICKS = 60 * TICK_RATE;
@@ -47,6 +47,8 @@ const TAU = Math.PI * 2;
 interface Refuge extends Spot {
   y: number;
   home: boolean;
+  via?: Spot;
+  entry?: Spot & { y: number };
 }
 
 interface Need {
@@ -54,6 +56,7 @@ interface Need {
   on: boolean;
   at: number;
   searchAt: number;
+  refused?: Map<number, number>;
   told: boolean;
 }
 
@@ -65,6 +68,8 @@ interface Escape {
   clear: number;
   failures: number;
   guarding: boolean;
+  chased?: number;
+  descending?: boolean;
   stockAt?: number;
 }
 
@@ -204,7 +209,15 @@ export class Care implements EeCare {
     if (!w || !t) return false;
     const tick = this.ctx.world.tick;
     if (t.kind === "escape") {
-      if (arrived) {
+      if (t.descending) {
+        this.resume(w);
+      } else if (arrived && t.to.via) {
+        delete t.to.via;
+        this.dash(w, t);
+      } else if (arrived && t.chased !== undefined && tick - t.chased < TICK_RATE &&
+          !covered(this.ctx.world, t.from, this.at(w), this.ctx.world.ents.y[c.ent]!, -1)) {
+        this.run(w, t);
+      } else if (arrived) {
         t.clear = tick;
         this.shelter(w, t, tick);
       } else if (++t.failures <= 2) {
@@ -277,8 +290,8 @@ export class Care implements EeCare {
     }
     if (t) {
       const recovered = this.share(w, t.need);
-      if (recovered >= FED || ((t.source.kind === "plant" || t.meal) && recovered >= DETOUR)) return this.resume(w);
-      if (tick - t.started > SEARCH_TICKS) return this.stop(w, "he ran out of time looking for supplies");
+      if (recovered >= FED || ((t.source.kind === "plant" || t.meal) && t.need.at >= t.started && recovered >= ENOUGH)) return this.resume(w);
+      if (tick - t.started > SEARCH_TICKS) return this.empty(w, t.need);
       if (missing && t.need !== missing && this.share(w, missing) <= SPENT && recovered > SPENT) {
         this.close(w);
         return this.search(w, missing);
@@ -287,9 +300,15 @@ export class Care implements EeCare {
       return;
     }
     if (!missing) return;
-    const low = this.share(w, missing);
-    if (low < DETOUR && (tick >= missing.searchAt || low <= SPENT)) this.search(w, missing);
+    const other = missing === w.food ? w.water : w.food;
+    if (this.due(w, missing, tick)) this.search(w, missing);
+    else if (!food && !water && this.due(w, other, tick)) this.search(w, other);
     else this.warn(w, missing);
+  }
+
+  private due(w: Ward, need: Need, tick: number): boolean {
+    const low = this.share(w, need);
+    return low <= SPENT || (low < (need === w.food ? HUNGRY : FED) && tick >= need.searchAt);
   }
 
   private at(w: Ward): Spot {
@@ -316,38 +335,40 @@ export class Care implements EeCare {
     if (!need.on || tick - need.at < MEAL_TICKS) return true;
     if (!food && this.ctx.drink(w.c)) {
       if (this.ctx.world.ents.mode[w.c.ent] !== MODE_SWIM) {
-        const t = w.task;
-        this.drinks.set(w.c, t?.kind === "search" && t.source.kind === "shore" && t.arrived ? t.source : this.at(w));
+        this.drinks.set(w.c, this.at(w));
       }
       this.fill(w);
     } else {
-      let s = this.portion(w.rec, food);
+      let s = this.portion(w.rec, need, w.c);
       if (s < 0 && !w.task && w.c.open) {
         const box = this.ctx.jobs.stores.box(w.c, w.c.open);
-        if (box && this.serve(w, box, food)) s = this.portion(w.rec, food);
+        if (box && this.serve(w, box, need)) s = this.portion(w.rec, need, w.c);
       }
-      if (s < 0 || this.ctx.use(w.c, s, this.ctx.items.inv(w.rec).item[s]!) !== RESULT_OK) return false;
+      if (s < 0) return false;
     }
     if (this.share(w, need) <= share) return false;
     need.at = tick;
     return true;
   }
 
-  /** Prefer the bag to the hotbar. A blueprint never counts as a serving. */
-  private portion(rec: EntityRecord, food: boolean): number {
+  /** Check the bag before the hotbar. When eating, a veto rules out only that item. */
+  private portion(rec: EntityRecord, need: Need, eat?: Client): number {
     const inv = this.ctx.items.inv(rec), defs = this.ctx.world.reg.defs;
     const slots = inv.bag + (inv.hotbar >= 0 ? HOTBAR_SLOTS : 0);
     for (let k = 0; k < slots; k++) {
       const s = k < inv.bag ? k : inv.hotbar + k - inv.bag, item = inv.item[s]!;
       if (item === 0 || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0) continue;
       const def = defs[item] as ItemDef;
-      if (food ? safeFood(def) : inv.dur[s]! > 0 && def.use?.holds) return s;
+      if (need.vital === V_FOOD ? !safeFood(def) : !inv.dur[s] || !def.use?.holds) continue;
+      if ((need.refused?.get(item) ?? 0) > this.ctx.world.tick) continue;
+      if (!eat || this.ctx.use(eat, s, item) === RESULT_OK) return s;
+      (need.refused ??= new Map()).set(item, this.ctx.world.tick + RETRY_TICKS);
     }
     return -1;
   }
 
-  private serve(w: Ward, box: EntityRecord, food: boolean): boolean {
-    const slot = this.portion(box, food);
+  private serve(w: Ward, box: EntityRecord, need: Need): boolean {
+    const slot = this.portion(box, need);
     return slot >= 0 && this.ctx.jobs.stores.move(w.c, box, slot, box.inv!.item[slot]!, 1, true) === RESULT_OK;
   }
 
@@ -379,8 +400,8 @@ export class Care implements EeCare {
     const { world, jobs } = this.ctx, { stores } = jobs, c = w.c;
     t.stockAt = world.tick + RETRY_TICKS;
     for (const box of stores.list(c)) {
-      if (!box.inv || !stores.reached(c, box) || this.portion(box, need === w.food) < 0 || stores.open(c, t, box)) continue;
-      const served = this.serve(w, box, need === w.food);
+      if (!box.inv || !stores.reached(c, box) || this.portion(box, need) < 0 || stores.open(c, t, box)) continue;
+      const served = this.serve(w, box, need);
       if (c.open === box.pid) this.ctx.close(c);
       if (served) {
         t.stockAt = world.tick + MEAL_TICKS;
@@ -397,7 +418,7 @@ export class Care implements EeCare {
       if (water) return water;
     }
     for (const box of this.ctx.jobs.stores.list(w.c, origin)) {
-      if (!box.inv || this.portion(box, need === w.food) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > 45 ||
+      if (!box.inv || this.portion(box, need) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > 45 ||
           tried.some(t => t.kind === "box" && t.key === box.pid) || unsafe(box.x, box.z)) continue;
       return { kind: "box", x: box.x, y: box.y - this.ctx.world.reg.halfY[box.kind]!, z: box.z, key: box.pid };
     }
@@ -457,13 +478,16 @@ export class Care implements EeCare {
     if (this.share(w, t.need) <= SPENT) ee.alarm(w.c, words);
     else ee.doing(w.c, words);
     const y = s.kind === "box" ? s.y : NaN;
-    const why = led.go(w.c, s.x, y, s.z, { run: true, reach: s.kind === "box" && s.key ? this.ctx.jobs.stores.reach(w.c) : 1 });
+    // A walk ends a metre short. Aim beyond the wet spot so the survivor steps into water.
+    const from = this.at(w), dx = s.x - from.x, dz = s.z - from.z;
+    const step = s.kind === "shore" ? 1 / Math.max(1, Math.hypot(dx, dz)) : 0;
+    const why = led.go(w.c, s.x + dx * step, y, s.z + dz * step, { run: true, reach: s.kind === "box" && s.key ? this.ctx.jobs.stores.reach(w.c) : 1 });
     if (why) this.next(w, t);
   }
 
   private next(w: Ward, t: Search): void {
     this.close(w);
-    if (this.share(w, t.need) >= DETOUR) return this.resume(w);
+    if (t.need.at >= t.started && this.share(w, t.need) >= ENOUGH) return this.resume(w);
     const source = this.source(w, t.need, t.origin, t.tried);
     if (!source) return this.empty(w, t.need);
     t.source = source;
@@ -505,7 +529,7 @@ export class Care implements EeCare {
       if (t.attempts++ > 0) return this.next(w, t);
       return ee.doing(c, "Drinking and filling water");
     }
-    if (this.portion(w.rec, t.need === w.food) >= 0) {
+    if (this.portion(w.rec, t.need) >= 0) {
       if (t.attempts > 0) this.stop(w, "he could not use the supplies you carry");
       else t.attempts++;
       return;
@@ -529,7 +553,7 @@ export class Care implements EeCare {
       if (led.go(c, action.x, action.y, action.z, { run: true, reach: action.reach })) this.next(w, t);
       return;
     }
-    if (!this.serve(w, box, t.need === w.food)) return this.next(w, t);
+    if (!this.serve(w, box, t.need)) return this.next(w, t);
     ee.doing(c, t.need === w.food ? "Eating at home" : "Drinking at home");
   }
 
@@ -539,6 +563,7 @@ export class Care implements EeCare {
   }
 
   private resume(w: Ward): void {
+    if (w.task?.kind === "search") w.task.need.searchAt = this.ctx.world.tick + RETRY_TICKS;
     this.close(w);
     w.task = null;
     if (!this.ctx.resume(w.c)) this.stop(w, "he brought you to safety");
@@ -554,9 +579,12 @@ export class Care implements EeCare {
     if (hit) w.watch.hit(from, tick);
     if (w.task?.kind === "escape") {
       const t = w.task;
+      if (!hit) t.chased = tick;
       if (t.failures > 2 && tick - t.sent < 2 * TICK_RATE) return;
       t.from = from;
-      if (t.clear >= 0 || (tick - t.sent >= 2 * TICK_RATE && !this.away(w, from, t.to))) {
+      const { x, z } = this.at(w), next = t.to.via ?? t.to;
+      if (t.descending || t.clear >= 0 || (tick - t.sent >= 2 * TICK_RATE &&
+          (!this.away(w, from, next) || w.watch.unsafe(x, z, next.x, next.z, tick, true)))) {
         t.failures = 0;
         this.run(w, t);
       }
@@ -568,6 +596,7 @@ export class Care implements EeCare {
       kind: "escape", from, to: this.refuge(w, from, 0), sent: tick,
       clear: -1, failures: 0, guarding: false,
     };
+    if (!hit) t.chased = tick;
     w.task = t;
     this.help(c, hit ? "under attack" : "danger nearby");
     ee.alarm(c, hit ? `Taking you ${t.to.home ? "home" : "clear"}: you were attacked` : "Danger nearby, retreating");
@@ -576,15 +605,21 @@ export class Care implements EeCare {
   }
 
   private run(w: Ward, t: Escape): void {
-    const { world, led, ee } = this.ctx;
-    if (t.clear >= 0 || t.sent !== world.tick || t.failures) {
+    const { world, ee } = this.ctx;
+    if (t.descending || t.clear >= 0 || t.sent !== world.tick || t.failures) {
+      t.descending = false;
       t.to = this.refuge(w, t.from, t.failures);
       ee.doing(w.c, "Finding another escape route");
     }
     this.close(w);
     t.clear = -1;
-    t.sent = world.tick;
-    const why = led.go(w.c, t.to.x, t.to.y, t.to.z, { run: true, fly: true });
+    this.dash(w, t);
+  }
+
+  private dash(w: Ward, t: Escape): void {
+    t.sent = this.ctx.world.tick;
+    const next = t.to.via ?? t.to;
+    const why = this.ctx.led.go(w.c, next.x, t.to.via ? NaN : t.to.y, next.z, { run: true, reach: 1, fly: !t.to.entry, urgent: true });
     if (why) this.tripped(w.c, false, why);
   }
 
@@ -594,6 +629,14 @@ export class Care implements EeCare {
     if (t.guarding && w.watch.last && tick - t.clear < REPLAN_TICKS) {
       this.ctx.ee.doing(w.c, "Keeping watch for danger");
       return;
+    }
+    const entry = t.to.entry;
+    if (entry) {
+      if (this.unsafe(w.c, entry.x, entry.z)) return this.ctx.ee.doing(w.c, "Watching the stairs");
+      t.descending = true;
+      t.clear = -1;
+      this.ctx.ee.doing(w.c, "Heading back downstairs");
+      if (!this.ctx.led.go(w.c, entry.x, entry.y, entry.z, { fly: false, reach: 1 })) return;
     }
     this.resume(w);
   }
@@ -630,22 +673,34 @@ export class Care implements EeCare {
 
   private refuge(w: Ward, from: Spot, failures: number): Refuge {
     const { world } = this.ctx, { hf, ents } = world, { x, z } = this.at(w);
+    const yaw = Math.hypot(x - from.x, z - from.z) < 0.1 ? ents.yaw[w.c.ent]! * TAU / 65536 : Math.atan2(x - from.x, z - from.z);
+    const safe = (p: Spot) => !w.watch.unsafe(x, z, p.x, p.z, world.tick, true);
     if (!failures) {
       const home = this.homeward(w, from);
-      if (home && Math.hypot(home.x - x, home.z - z) > 2) return home;
+      const usable = home && Math.hypot(home.x - x, home.z - z) > 2 && safe(home);
+      if (usable && covered(world, from, home, home.y, -1)) return home;
+      for (const landing of this.ctx.led.stairs(w.c, 24)) {
+        if (this.away(w, from, landing) && safe(landing.entry) && safe(landing)) return { ...landing, home: false };
+      }
+      if (usable) return home;
+      const hidden = hidingPlace(world, w.watch, { x, z }, from, yaw);
+      if (hidden) return { ...hidden, y: NaN, home: false };
     }
-    const yaw = Math.hypot(x - from.x, z - from.z) < 0.1 ? ents.yaw[w.c.ent]! * TAU / 65536 : Math.atan2(x - from.x, z - from.z);
     const within = (v: number, most: number): number => Math.max(EDGE, Math.min(most - EDGE, v));
     const turns = [0, 1, -1, 2, -2];
-    let best: Refuge | null = null, far = -1;
+    let best: Refuge | null = null, longest = -1;
     for (let i = failures; i < turns.length; i++) {
       const a = yaw + turns[i]! * TAU / 8;
       const tx = within(x + Math.sin(a) * AWAY, hf.sizeX), tz = within(z + Math.cos(a) * AWAY, hf.sizeZ);
-      const dist = Math.hypot(x - tx, z - tz), ground = hf.heightAt(tx, tz);
-      if (dist > far) {
-        best = { x: tx, y: NaN, z: tz, home: false };
-        if (dist >= REFUGE_NEAR && ground >= hf.waterTop(tx, ground, tz)) return best;
-        far = Math.min(dist, REFUGE_NEAR - 1);
+      const out = { x: tx, y: NaN, z: tz, home: false }, ground = hf.heightAt(tx, tz);
+      const dry = ground >= hf.waterTop(tx, ground, tz), clear = safe(out);
+      const room = Math.min(Math.hypot(x - tx, z - tz), barrier(world, { x, z }, out));
+      if (clear && dry && room >= REFUGE_NEAR) return out;
+      // In a tight spot prefer a way without another hunter, then dry ground, then room to run.
+      const score = room + (clear ? 2 * AWAY : 0) + (dry ? AWAY : 0);
+      if (score > longest) {
+        best = out;
+        longest = score;
       }
     }
     return best!;
