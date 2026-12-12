@@ -1,0 +1,213 @@
+// The survivor's open inventory belongs to the player. A reach transfer never opens one on their behalf.
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { stanceEye } from "../../shared/sim/character.ts";
+import { FLAG_BLUEPRINT, stackOf } from "../../shared/sim/items.ts";
+import { capsuleFree } from "../../shared/world/collide.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
+import type { Build } from "../build.ts";
+import type { Containers } from "../containers.ts";
+import type { Fixtures } from "../fixtures.ts";
+import type { Client } from "../game.ts";
+import type { Led } from "../led.ts";
+import { moveBetween, type OwnContext } from "../own.ts";
+import type { EntityRecord } from "../records.ts";
+import type { Ee } from "./ee.ts";
+
+export const STORAGE_NEAR = 32;
+export const TOUCH = 1.5;
+type Point = { x: number; z: number };
+interface StoreContext {
+  own: OwnContext;
+  containers: Containers;
+  fixtures: Fixtures;
+  build: Build;
+  ee: Ee;
+  led: Led;
+}
+
+type Approach = { kind: "go"; x: number; y: number; z: number; reach: number; words: string } | { kind: "blocked"; words: string };
+
+export class Stores {
+  private readonly ctx: StoreContext;
+  private readonly found = new Found();
+  private readonly warned = new WeakSet<Client>();
+  private readonly sides = new WeakMap<object, { pid: number; from: number; turn: number }>();
+
+  constructor(ctx: StoreContext) {
+    this.ctx = ctx;
+  }
+
+  isBox(kind: number): boolean {
+    const { reg } = this.ctx.own.world, def = reg.defs[kind];
+    return def?.type === "structure" && def.class === "container" && !!def.slots && !def.device && !reg.takeOnly[kind] && !reg.holds[kind];
+  }
+
+  private allowed(c: Client, ref: number): boolean {
+    const { own, build } = this.ctx, me = own.records.byPid.get(c.pid);
+    const t = own.world.structs.chunks[ref >>> 16], s = ref & 0xffff;
+    return !!me && !!t && this.isBox(t.kind[s]!) && own.world.trust.sameTribe(me.team, t.owner[s]!) && build.keeps(c, ref);
+  }
+
+  at(c: Client, ref: number): EntityRecord | undefined {
+    if (this.allowed(c, ref)) return this.ctx.fixtures.ensure(ref);
+  }
+
+  box(c: Client, pid: number): EntityRecord | undefined {
+    const box = this.ctx.own.records.byPid.get(pid);
+    if (box && box.at >= 0 && this.allowed(c, box.at) && this.ctx.fixtures.find(box.at) === box) return box;
+  }
+
+  /** Only nearby structures are queried. A marked home and the stores in a built house survive a long trip. */
+  list(c: Client, anchor?: Point, item = 0, known: (number | undefined)[] = []): EntityRecord[] {
+    const { own, ee } = this.ctx, { world, items } = own, { ents, structs } = world;
+    if (c.ent < 0) return [];
+    const st = ee.state(c), x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const boxes = new Map<number, EntityRecord>();
+    for (const pid of [st?.home, ...st?.boxes ?? [], ...known]) {
+      const box = pid && this.box(c, pid);
+      if (box) boxes.set(box.at, box);
+    }
+    const near = (x: number, z: number) => {
+      const n = structs.query(x - STORAGE_NEAR, z - STORAGE_NEAR, x + STORAGE_NEAR, z + STORAGE_NEAR, this.found);
+      for (let i = 0; i < n; i++) {
+        const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 0xffff;
+        if (boxes.has(ref) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > STORAGE_NEAR) continue;
+        const box = this.at(c, ref);
+        if (box) boxes.set(ref, box);
+      }
+    };
+    near(x, z);
+    if (st && (st.anchored || st.home) && (st.homeX !== x || st.homeZ !== z)) near(st.homeX, st.homeZ);
+    if (anchor && (anchor.x !== x || anchor.z !== z)) near(anchor.x, anchor.z);
+    if (boxes.size < 2) return [...boxes.values()];
+    const rank = (box: EntityRecord) => {
+      if (!item) return 0;
+      const inv = items.inv(box);
+      if (!inv.room(item, 0, items.table)) return -1;
+      let best = 0;
+      const max = stackOf(item, 0, items.table);
+      for (let i = 0; i < inv.bag; i++) {
+        if (inv.item[i] !== item || inv.flags[i]! & FLAG_BLUEPRINT) continue;
+        best = Math.max(best, inv.count[i]! < max ? inv.count[i]! + 1 : 1);
+      }
+      return best;
+    };
+    return [...boxes.values()].map(box => ({ box, rank: rank(box), d: Math.hypot(box.x - x, box.z - z) }))
+      .sort((a, b) => b.rank - a.rank || a.d - b.d || a.box.pid - b.box.pid).map(r => r.box);
+  }
+
+  remember(c: Client, box: EntityRecord): void {
+    const st = this.ctx.ee.state(c);
+    if (!st || st.home || st.anchored || !this.box(c, box.pid)) return;
+    st.home = box.pid;
+    st.homeX = box.x;
+    st.homeZ = box.z;
+    this.ctx.ee.touch(c);
+  }
+
+  checkSpace(c: Client, anchor: Point): void {
+    if (this.ctx.ee.state(c)?.site) return;
+    let empty = 0;
+    for (const box of this.list(c, anchor)) {
+      const inv = this.ctx.own.items.inv(box);
+      for (let i = 0; i < inv.bag; i++) {
+        if (!inv.item[i] && ++empty > 1) {
+          this.warned.delete(c);
+          return;
+        }
+      }
+    }
+    if (this.warned.has(c)) return;
+    this.warned.add(c);
+    this.ctx.own.game.sendText(c, TEXT_NOTICE, "Storage nearly full. Choose Store → Add storage to place a box on your tribe's floor.");
+  }
+
+  private radius(c: Client): number {
+    const { led, own, ee } = this.ctx;
+    return led.has(c) && ee.state(c)?.leading && own.rules.on("SirEEJobs") ? own.rules.num("SirEEStorageReach") : 0;
+  }
+
+  reach(c: Client, box?: EntityRecord): number {
+    const height = box ? box.y - this.ctx.own.world.ents.y[c.ent]! : 0;
+    return Math.max(TOUCH, Math.sqrt(Math.max(0, this.radius(c) ** 2 - height * height)) - .6);
+  }
+
+  private remote(c: Client, box: EntityRecord): boolean {
+    const { ents } = this.ctx.own.world, radius = this.radius(c);
+    return radius > 0 && Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!, box.y - ents.y[c.ent]!) <= radius;
+  }
+
+  reached(c: Client, box: EntityRecord): boolean {
+    const { own, containers } = this.ctx, { ents, reg } = own.world, e = c.ent;
+    if (e < 0 || c.state !== SESSION_ALIVE || own.records.byPid.get(c.pid)?.out || this.box(c, box.pid) !== box) return false;
+    if (this.remote(c, box)) return true;
+    const dx = box.x - ents.x[e]!, dz = box.z - ents.z[e]!;
+    const dy = box.y - ents.y[e]! - stanceEye(reg.move[ents.kind[e]!]!, ents.stance[e]!);
+    const yaw = Math.round(Math.atan2(dx, dz) * 32768 / Math.PI) & 0xffff;
+    const pitch = Math.round(Math.atan2(dy, Math.hypot(dx, dz)) * 32768 / Math.PI);
+    return containers.builtAhead(c, yaw, pitch) === box.at;
+  }
+
+  /** A null result means the caller may try to transfer now. A wall at touch range calls for another approach. */
+  open(c: Client, owner: object, box: EntityRecord): Approach | null {
+    const { own, led, containers, build } = this.ctx, { ents, reg } = own.world;
+    if (this.box(c, box.pid) !== box) return { kind: "blocked", words: "I lost access to storage" };
+    if (c.open && c.open !== box.pid) return { kind: "blocked", words: "Close the other inventory first" };
+    const x = box.x, y = box.y - reg.halfY[box.kind]!, z = box.z;
+    const dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
+    if (this.remote(c, box)) {
+      this.sides.delete(owner);
+      return null;
+    }
+    const words = `Going to ${box.name || "storage"}`;
+    if (Math.hypot(dx, dz) > 2.8) {
+      const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
+      return { kind: "go", x, y, z, reach, words };
+    }
+    if (this.reached(c, box)) {
+      this.sides.delete(owner);
+      if (c.open === box.pid && containers.openOf(c) === box) return null;
+      led.face(c, x, box.y, z);
+      const w = new BitWriter(8);
+      w.u32(box.at);
+      w.u8(STRUCT_USE);
+      w.u16(NO_PIN);
+      const code = build.act(c, new BitReader(w.bytes()));
+      if (code === RESULT_OK && containers.openOf(c) === box) return null;
+      if (code !== RESULT_FAR) return { kind: "blocked", words: "I cannot open storage" };
+    }
+    let side = this.sides.get(owner);
+    if (side?.pid !== box.pid) {
+      side = { pid: box.pid, from: Math.atan2(dz, dx), turn: 0 };
+      this.sides.set(owner, side);
+    }
+    const p = reg.tamedMove[ents.kind[c.ent]!]!;
+    while (side.turn < 3) {
+      const turn = side.from + [Math.PI, Math.PI / 2, -Math.PI / 2][side.turn++]!;
+      const tx = x + Math.cos(turn) * TOUCH, tz = z + Math.sin(turn) * TOUCH;
+      if (!capsuleFree(own.world, tx, y, tz, p.radius, p.height)) continue;
+      return { kind: "go", x: tx, y, z: tz, reach: 1, words };
+    }
+    return { kind: "blocked", words: "I can't reach storage from this side" };
+  }
+
+  move(c: Client, box: EntityRecord, slot: number, item: number, count: number, take = false): number {
+    const { own } = this.ctx, me = own.records.byPid.get(c.pid);
+    if (!me || !this.reached(c, box)) return RESULT_DENIED;
+    if (c.open !== box.pid && (c.open || !this.remote(c, box) || !own.game.mayOpen(c, box.pid))) return RESULT_DENIED;
+    const code = moveBetween(own, c, take ? box : me, slot, take ? me : box, MOVE_AUTO, count, item);
+    if (!take && code === RESULT_OK) this.remember(c, box);
+    return code;
+  }
+
+  between(c: Client, from: EntityRecord, slot: number, to: EntityRecord, count: number, toSlot = MOVE_AUTO): number {
+    const { own, led } = this.ctx;
+    if (!led.has(c) || !this.reached(c, from) || !this.reached(c, to)) return 0;
+    if (!own.game.mayOpen(c, from.pid) || from !== to && !own.game.mayOpen(c, to.pid)) return 0;
+    const inv = own.items.inv(from), item = inv.item[slot]!, had = inv.count[slot]!;
+    if (!item || count < 1 || moveBetween(own, c, from, slot, to, toSlot, count, item) !== RESULT_OK) return 0;
+    return had - (inv.item[slot] === item ? inv.count[slot]! : 0);
+  }
+}

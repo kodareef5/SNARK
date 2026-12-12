@@ -4,8 +4,8 @@ import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
 import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
 import { pieceBook, placePieces, planGround } from "../../shared/world/plan.ts";
 import { WOOD, giveHammer, house, uploadParts } from "../fixtures/plans.ts";
-import { homeBox } from "../fixtures/wood-run.ts";
-import { camp, until } from "../kit/kit.ts";
+import { homeBox, hut } from "../fixtures/wood-run.ts";
+import { camp, id, put, until } from "../kit/kit.ts";
 
 test("a builder carries a house from storage in at most two trips", () => {
   const { h, at, ada } = camp({ host: { startingCreatures: 0 } });
@@ -28,8 +28,9 @@ test("a builder carries a house from storage in at most two trips", () => {
   h.say(ada, `ee build ${plan.id}`);
   let went = false, visits = 0;
   const done = () => {
-    if (c.open === box.pid && !went) visits++;
-    went = c.open === box.pid;
+    const inReach = h.host.jobs.stores.reached(c, box);
+    if (inReach && !went) visits++;
+    went = inReach;
     return !h.host.led.has(c);
   };
   expect(until(h, done, 90)).toBe(true);
@@ -39,4 +40,24 @@ test("a builder carries a house from storage in at most two trips", () => {
   expect(visits).toBeLessThanOrEqual(2);
   expect(h.host.ee.state(c)?.queue).toEqual([]);
   expect(items.audit()).toEqual([]);
+});
+
+test("At touch range a worker walks around a wall to fetch supplies", () => {
+  const { h, at, ada, me } = camp({ host: { startingCreatures: 0 }, rules: { SirEEStorageReach: 0 } });
+  const c = h.client(ada)!, { items } = h.host;
+  const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+  hut(h, me.team, { x: box.x, z: box.z + 2 }, true);
+  put(h, ada, { x: box.x, z: box.z - 2 });
+  me.engrams.push(id("engram-pick"));
+  items.mint(box, id("thatch"), 15);
+  items.mint(me, id("stone"), 1);
+  items.mint(me, id("wood"), 1);
+  h.say(ada, "ee make pick");
+  let entered = false;
+  const done = until(h, () => {
+    if (c.open === box.pid && c.body.z > box.z - 1) entered = true;
+    return !h.host.led.has(c);
+  }, 60);
+  expect([done, entered, c.open, items.inv(me).total(id("pick")), items.inv(box).total(id("thatch")), items.audit()]).toEqual([true, true, 0, 1, 5, []]);
+  h.host.shutdown();
 });

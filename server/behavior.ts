@@ -468,6 +468,8 @@ export class Behavior {
   searches = 0;
   searched = 0;
   spent = 0;
+  private previewTick = -1;
+  private previews = 0;
   private readonly world: ServerWorld;
   private readonly game: GameServer;
   private rng: Rng;
@@ -1105,10 +1107,20 @@ export class Behavior {
     return this.flyer(e);
   }
 
+  /** Before steering, all haul previews together can use up to half this tick's search budget. */
+  preview(tick: number, search: (budget: number) => number): void {
+    if (this.previewTick !== tick) {
+      this.previewTick = tick;
+      this.previews = 0;
+    }
+    const left = PATH_TICK_CELLS / 2 - this.previews - SEARCH_START;
+    if (left > 0) this.previews += SEARCH_START + search(left);
+  }
+
   /** Spends this tick's search budget, on those with no way first and in the order they asked. Call once a tick, before steering. */
   plan(tick: number): void {
     const f = this.finder;
-    let left = PATH_TICK_CELLS;
+    let left = PATH_TICK_CELLS - (this.previewTick === tick ? this.previews : 0);
     while (left > 0) {
       let e = this.searching;
       // One that fell asleep meanwhile asks again when it wakes and wants a way.

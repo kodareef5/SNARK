@@ -19,13 +19,13 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { wood } from "../fixtures/gather.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { walledIn } from "../fixtures/led-suit.ts";
-import { ballast, boxOf, grovePlace, homeBox, hut, kindAt, said, told, woods, type Woods } from "../fixtures/wood-run.ts";
+import { ballast, boxOf, grovePlace, homeBox, hut, kindAt, said, setBox, told, woods, type Woods } from "../fixtures/wood-run.ts";
 import { camp, count, id, look, pilot, pos, press, put, restart, screen, survivor, tame, tap, until, vehicle, type CampOptions } from "../kit/kit.ts";
 
 test("Three trips to a distant box store everything chopped", () => {
   const { h, ada, c, me, st, box } = woods();
   const load = () => me.carryWeight![0] / me.carryWeight![1];
-  const answer = h.say(ada, "ee wood");
+  const answer = h.say(ada, "ee wood here");
   expect(answer[0]).toBe("Sir. EE is chopping wood for you here; a movement key or Space takes over");
   expect(ways(SAY_CHOP).map((w) => `Sir. EE: ${w}`)).toContain(answer[1]!);
   expect(told(ada)).toMatchObject({ bits: 3, doing: "Chopping wood · trip 1", job: { kind: EE_JOB_WOOD, runs: true, trips: 0, stored: 0 }, home: { x: box.x, z: box.z } });
@@ -63,8 +63,7 @@ test("Three trips to a distant box store everything chopped", () => {
   h.host.shutdown();
 });
 
-test("Opening the box leaves the inventory screen as the survivor set it", () => {
-  // Six stacks of thatch with the load: more than he moves in a tick, so the box is open long enough for her page to be told.
+test("A reach delivery leaves the inventory screen as the survivor set it", () => {
   const { h, ada, c, st } = woods({ off: 10, screen: true, items: { hatchet: 2, thatch: 1200 } });
   const bag = screen(h, ada).app.ui.screen<InventoryScreen>("inventory");
   ballast(h, ada, 50);
@@ -77,7 +76,7 @@ test("Opening the box leaves the inventory screen as the survivor set it", () =>
   };
   expect(until(h, watch, 60)).toBe(true);
   h.run(500);
-  expect([told > 0, shown, ada.open, count(h, ada, "thatch")]).toEqual([true, 0, null, 0]);
+  expect([told > 0, shown, ada.open, count(h, ada, "thatch")]).toEqual([false, 0, null, 0]);
   // She opens her own bag while he works: it stays up through his next visit to the box, and shows her own slots.
   tap(h, screen(h, ada), "KeyI");
   expect(bag.isOpen()).toBe(true);
@@ -109,7 +108,6 @@ interface Stop {
 
 const STOPS: readonly Stop[] = [
   { name: "no tree stands near", why: "he found no tree to chop", occasion: SAY_NO_TREE, before: ({ h, ada }) => put(h, ada, { x: 200, z: 200 }) },
-  { name: "her bag is full of other things", why: "your bag is too full of other things to carry more", occasion: SAY_BLOCKED, word: "your bag is too full of other things to carry more", before: ({ h, ada }) => ballast(h, ada, 79) },
   {
     name: "her hotbar has no room for the tool", why: "your hotbar has no free slot for the tool", occasion: SAY_BLOCKED, word: "your hotbar has no free slot for the tool",
     before: ({ h, me }) => {
@@ -161,8 +159,9 @@ for (const s of STOPS) {
   });
 }
 
-test("a job stops when a trip of it is blocked: a home box walled in after is not reached, and the load stays hers", () => {
+test("Touch storage leaves the load in the pack when walls seal the box", () => {
   const { h, ada, c, st, box } = woods({ off: 14 });
+  h.say(ada, "setting SirEEStorageReach 0");
   try {
     // A wall on each side of the box, 1.6 m from it: set down 3 m ahead of where she stands, across her look.
     for (const [dx, dz, yaw] of [[0, 1.6, 0], [0, -1.6, 0], [1.6, 0, Math.PI / 2], [-1.6, 0, Math.PI / 2]] as const) {
@@ -173,7 +172,7 @@ test("a job stops when a trip of it is blocked: a home box walled in after is no
     }
     put(h, ada, { x: box.x, z: box.z - 14 });
     ballast(h, ada, 70);
-    expect(h.say(ada, "ee wood")[0]).toStartWith("Sir. EE is chopping wood for you here");
+    expect(h.say(ada, "ee wood here")[0]).toStartWith("Sir. EE is chopping wood for you here");
     expect(until(h, () => !h.host.led.has(c), 120)).toBe(true);
     h.run(300);
     expect([st.jobWhy, st.trips, count(h, ada, "wood") > 0]).toEqual(["he found no way there", 0, true]);
@@ -198,7 +197,7 @@ test("on a map where nothing grows he takes no job, and says so", () => {
 
 test("A punch interrupts the harvest until it is safe to return", () => {
   const { h, ada, c, st } = woods();
-  h.say(ada, "ee wood");
+  h.say(ada, "ee wood here");
   expect(until(h, () => h.host.jobs.of(c)?.step === JOB_WORK)).toBe(true);
   h.run(1200);
   const bob = survivor(h, "bob", { at: { x: pos(h, ada).x, z: pos(h, ada).z + 1.2 } });
@@ -245,8 +244,45 @@ for (const [kind, item, slot] of [
   });
 }
 
+test("An unmarked tribe box takes the first delivery and sets home", () => {
+  const { h, ada, st, box } = woods({ off: 12 });
+  delete st.anchored;
+  st.home = 0;
+  ballast(h, ada, 70);
+  h.say(ada, "ee chop wood");
+  expect(until(h, () => st.trips > 0 || !st.leading, 60)).toBe(true);
+  expect([st.home, st.homeX, st.homeZ, st.leading]).toEqual([box.pid, box.x, box.z, true]);
+  expect(boxOf(h, box).wood).toBeGreaterThan(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("The greaves deliver and mend outside a hut with the door on the far side", () => {
+  const { h, ada, me, at } = camp({ place: grovePlace(), items: { hatchet: 1 } });
+  const c = h.client(ada)!, { items, led } = h.host;
+  const box = h.host.fixtures.ensure(setBox(h, ada, { x: at.x, z: at.z + 4 }, "storage_large"));
+  put(h, ada, { x: at.x, z: at.z - 8 });
+  expect(dress(h.host, me, id("meridian_pants"))).toBe(true);
+  h.host.refreshBody(me);
+  hut(h, me.team, { x: box.x, z: box.z + 2 }, true);
+  h.say(ada, "ee wood");
+  const st = h.host.ee.state(c)!, inv = items.inv(me);
+  let visits = 0, openings = 0, mends = 0, last = Infinity;
+  const cleared = until(h, () => {
+    if (led.passage(c)) visits++;
+    if (c.open) openings++;
+    const durability = inv.dur[inv.item.indexOf(id("hatchet"))]!;
+    if (durability > last) mends++;
+    last = durability;
+    return !st.leading || mends >= 3;
+  }, 240);
+  expect([cleared, st.leading, mends, visits, openings, items.audit()]).toEqual([true, true, 3, 0, 0, []]);
+  expect(boxOf(h, box).wood).toBeGreaterThan(150);
+  h.host.shutdown();
+});
+
 test("The greaves clear several trees and carry the whole load into a hut", () => {
-  const { h, ada, me, c, st, box } = woods({ off: 12 });
+  const { h, ada, me, c, st, box } = woods({ off: 12, rules: { SirEEStorageReach: 0 } });
   expect(dress(h.host, me, id("meridian_pants"))).toBe(true);
   h.host.refreshBody(me);
   const { door, shut } = hut(h, me.team, box);
@@ -429,9 +465,8 @@ test("A restart during a carrier deposit preserves both halves of the load", () 
 test("Gathering fills an extra box when the first one is full", () => {
   const { h, ada, c, st, site, box } = woods({ off: 8 });
   h.host.items.mint(box, id("stone"), 1500);
-  const extra = homeBox(h, ada, { x: box.x + 4, z: box.z }).box;
-  st.home = box.pid;
-  st.boxes = [extra.pid];
+  const extra = h.host.fixtures.ensure(setBox(h, ada, { x: box.x + 2, z: box.z }));
+  expect(st.boxes).toEqual([]);
   put(h, ada, site);
   const jobs = h.host.jobs;
   let end: string | undefined;

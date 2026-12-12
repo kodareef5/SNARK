@@ -4,7 +4,7 @@ import type { UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
 import { buildWaiting, playScreens, retried } from "./screens-load.ts";
 
-export const KEY_EE_SCREEN = 10000, EE_ROW_STOP = 3;
+export const KEY_EE_SCREEN = 10000, EE_ROW_STOP = 0;
 
 export class EeBase implements Screen {
   readonly name = "ee";
@@ -14,7 +14,7 @@ export class EeBase implements Screen {
   // Build comes first on every server, even when the shop is closed.
   readonly dock = [{ id: "ee", label: "Sir. EE", art: "ee", rank: 7, open: (c: ScreenCtx) => this.show(c) }];
   open = false;
-  /** The row that has the focus, and the page of the list of places: -1 while his own rows show. */
+  /** The row in focus and the page in view, or -1 on the first screen. */
   row = 0;
   list = -1;
 
@@ -30,10 +30,10 @@ export class EeBase implements Screen {
     return this.open;
   }
 
-  show(c?: ScreenCtx): void {
+  show(_c?: ScreenCtx): void {
     playScreens.ask();
     this.open = true;
-    this.row = ((c?.session?.ee?.bits ?? 0) & 2) !== 0 ? EE_ROW_STOP : 0;
+    this.row = 0;
     this.list = -1;
   }
 

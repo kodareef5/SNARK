@@ -21,6 +21,9 @@ import type { Progression } from "../progression.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { repairPrice, repairSlot } from "../own.ts";
+import { EE } from "./ee.ts";
+import { Learning } from "./learning.ts";
+import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import type { JobKind, JobsContext } from "./jobs.ts";
 
@@ -35,6 +38,7 @@ export interface ProductionContext {
   readonly fixtures: Fixtures;
   readonly progression: Progression;
   readonly move: JobsContext["move"];
+  readonly stores: Stores;
 }
 
 interface Pending {
@@ -54,6 +58,7 @@ export interface ProductionTask {
   item: number;
   amount: number;
   plan: number;
+  approved?: number[];
   home?: number;
   stores?: number[];
   slot?: number;
@@ -71,7 +76,7 @@ export interface ProductionTask {
 export type ProductionStep = { words: string; progress?: number } & (
   { kind: "go"; x: number; y: number; z: number; reach: number }
   | { kind: "gather"; material: string; amount: number }
-  | { kind: "wait" } | { kind: "blocked" } | { kind: "done" }
+  | { kind: "wait"; wake?: number } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
 );
 
 const gather = new Map([
@@ -80,7 +85,7 @@ const gather = new Map([
 ]);
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
-const wait = (words: string): ProductionStep => ({ kind: "wait", words });
+const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", words, wake });
 const done = (words: string): ProductionStep => ({ kind: "done", words });
 const STATION_RADIUS = 32;
 const MAX_DEPTH = 8;
@@ -94,12 +99,14 @@ function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<
 
 export class Production {
   readonly homestead: Homestead;
+  readonly learning: Learning;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
 
   constructor(ctx: ProductionContext) {
     this.ctx = ctx;
     this.homestead = new Homestead(ctx);
+    this.learning = new Learning(ctx);
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -133,25 +140,12 @@ export class Production {
     return result;
   }
 
-  private supplies(c: Client, me: EntityRecord, task: ProductionTask, item: number): EntityRecord[] {
-    const boxes: EntityRecord[] = [];
-    const pids = new Set([task.home, ...task.stores ?? []]);
-    for (const pid of pids) {
-      const box = pid && this.ctx.records.byPid.get(pid);
-      if (box && box.inv?.total(item) && this.owns(c, me, box)) boxes.push(box);
-    }
-    return boxes;
-  }
-
-  private freePick(me: EntityRecord, item: number): number {
-    const { world, progression } = this.ctx, { reg } = world;
-    if (reg.ids[item] !== "core:pick") return 0;
-    const key = reg.index.get("core:engram-pick") ?? 0, def = reg.defs[key];
-    return def?.type === "engram" && def.item === reg.ids[item] && !def.hidden && def.cost === 0 && progression.level(me) >= def.level ? key : 0;
+  private supplies(c: Client, task: ProductionTask, item: number): EntityRecord[] {
+    return this.ctx.stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
   }
 
   tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number): ProductionTask | undefined {
-    const { records, items, world, progression } = this.ctx, { reg } = world;
+    const { records, items, world } = this.ctx, { reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || !kind.tool) return;
     const inv = items.inv(me);
@@ -159,11 +153,10 @@ export class Production {
     const task: ProductionTask = { mode: "make", amount: 1, item, plan: 0, home, stores, anchor: { x, z } };
     const known = (id: number) => {
       const def = reg.defs[id];
-      return def?.type === "item" && !!def.craft && (((progression.knowsRecipe(me, id) || this.freePick(me, id))
-        && progression.level(me) >= (def.craft.level ?? 0)) || slotOf(inv, id, true) >= 0);
+      return def?.type === "item" && !!def.craft && !this.learning.quote(me, [id], me.part(EE)?.engram).why;
     };
     const canSupply = (id: number, n: number) => {
-      if (inv.total(id) + this.supplies(c, me, task, id).reduce((sum, b) => sum + b.inv!.total(id), 0) >= n) return true;
+      if (inv.total(id) + this.supplies(c, task, id).reduce((sum, b) => sum + b.inv!.total(id), 0) >= n) return true;
       const raw = gather.get(reg.ids[id]!);
       if (raw === "thatch" || raw === "wood" || raw === "stone") return true;
       if (raw !== "flint") return false;
@@ -202,7 +195,7 @@ export class Production {
     if (!me || me.out || c.ent < 0) return;
     const { items } = this.ctx, inv = items.inv(me), room = (me.carryWeight?.[1] ?? Infinity) * .9 - inv.weight(items.table);
     for (const n of bill) {
-      const box = this.supplies(c, me, task, n.item)[0];
+      const box = this.supplies(c, task, n.item)[0];
       if (!box || (task.opened && box.pid !== task.opened)) continue;
       const kg = items.table.weight[n.item]!;
       const take = Math.min(n.count, inv.room(n.item, 0, items.table), kg ? Math.floor(room / kg) : n.count);
@@ -225,31 +218,28 @@ export class Production {
   }
 
   inventory(c: Client, task: ProductionTask, item: number): { pid: number; count: number; space: number } {
-    const { records, items } = this.ctx, me = records.byPid.get(c.pid);
+    const { stores, items } = this.ctx;
     let count = 0, pid = 0, space = 0;
-    for (const id of new Set([task.home, ...task.stores ?? []])) {
-      const box = id && records.byPid.get(id);
-      if (!me || !box || !this.owns(c, me, box)) continue;
+    for (const box of stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []])) {
       const inv = items.inv(box);
       count += inv.total(item);
       const room = inv.room(item, 0, items.table);
-      if (room > 0 && !pid) pid = id;
+      if (!pid) pid = box.pid;
       space += room;
     }
     return { pid, count, space };
   }
 
   stocked(c: Client, pid: number, item: number): number | null {
-    const { records, items } = this.ctx;
-    const me = records.byPid.get(c.pid), box = records.byPid.get(pid);
-    if (!me || !box || !this.owns(c, me, box) || this.ctx.containers.openOf(c) !== box) return null;
+    const { stores, items } = this.ctx, box = stores.box(c, pid);
+    if (!box || !stores.reached(c, box)) return null;
     return items.inv(box).total(item);
   }
 
   store(c: Client, task: ProductionTask, pid: number, item: number, amount: number, take = false): ProductionStep {
     const { records } = this.ctx;
-    const me = records.byPid.get(c.pid), box = records.byPid.get(pid);
-    if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE || !box || !this.owns(c, me, box)) return blocked("I need access to that store");
+    const me = records.byPid.get(c.pid), box = this.ctx.stores.box(c, pid);
+    if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE || !box) return blocked("I need access to that store");
     if (amount === 0) return this.open(c, me, task, box) ?? done("Checking supplies");
     if (!(amount > 0) || !item) return blocked("I need an item and quantity to move");
     const step = this.transfer(c, me, task, box, item, amount, take);
@@ -260,7 +250,6 @@ export class Production {
   private repair(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world, items, progression, led } = this.ctx, { structs, reg, ents } = world;
     const home = this.home(c, me, task);
-    if (task.home && !home) return blocked("I need access to the home box");
     const { x, z } = home ?? task.anchor!, r = 20;
     const n = structs.query(x - r, z - r, x + r, z + r, this.found);
     let best = -1, distance = Infinity;
@@ -382,11 +371,13 @@ export class Production {
     return box && this.owns(c, me, box) ? box : undefined;
   }
 
-  canCook(c: Client, item: number, anchor: { x: number; z: number }, home: number): boolean {
-    const me = this.ctx.records.byPid.get(c.pid);
-    if (!me || c.ent < 0) return false;
-    const fire = this.station(me, anchor, item, true) ?? this.station(me, this.ctx.records.byPid.get(home), item, true);
-    return !!fire && this.owns(c, me, fire);
+  stationFor(c: Client, anchor: { x: number; z: number } | undefined, item: number): EntityRecord | undefined {
+    const { records, world } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return;
+    const st = me.part(EE), cook = world.reg.cooksInto.includes(item);
+    const home = st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : undefined;
+    const station = this.station(me, anchor, item, cook) ?? this.station(me, home, item, cook);
+    if (station && this.owns(c, me, station)) return station;
   }
 
   private station(me: EntityRecord, center: { x: number; z: number } | undefined, item: number, cook: boolean): EntityRecord | undefined {
@@ -422,7 +413,13 @@ export class Production {
   private open(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord): ProductionStep | null {
     if (box === me) return null;
     if (!this.owns(c, me, box)) return blocked("I lost access to that station or box");
-    const { world, led, containers } = this.ctx, { ents, reg } = world;
+    const { world, led, containers, stores } = this.ctx, { ents, reg } = world;
+    if (task.opened && task.opened !== box.pid) this.interrupt(c, task);
+    if (stores.isBox(box.kind)) {
+      const next = stores.open(c, task, box);
+      if (!next) task.opened = box.pid;
+      return next;
+    }
     const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
     if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!) > 2.8) {
       return { kind: "go", x, y, z, reach: 1.6, words: `Going to ${box.name || "the box"}` };
@@ -443,14 +440,15 @@ export class Production {
     const inv = this.ctx.items.inv(take ? box : me), slot = slotOf(inv, item, false, prior);
     if (slot < 0) return blocked("The supplies moved");
     const count = Math.min(n, inv.count[slot]! - (prior?.[slot] ?? 0));
-    const code = this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
+    const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, take)
+      : this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
     const name = this.ctx.progression.made(item);
     if (code === RESULT_FULL) return blocked(take ? "My pack is full" : "The station is full");
     return code === RESULT_OK ? wait(`${take ? "Taking" : "Loading"} ${name}`) : blocked(`I couldn't move ${name}`);
   }
 
   private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[]): ProductionStep {
-    const home = this.supplies(c, me, task, item)[0];
+    const home = this.supplies(c, task, item)[0];
     if (home) return this.transfer(c, me, task, home, item, n, true);
     const { world, progression } = this.ctx, name = progression.made(item);
     const material = gather.get(world.reg.ids[item]!);
@@ -467,19 +465,24 @@ export class Production {
     if (!craft && raw <= 0) return blocked(`I need ${short} more ${name} in my pack or home box`);
     const cook = raw > 0, fired = cook || !!craft?.fired;
     const station = reg.craftAt[item]!;
-    const on = cook || station ? this.station(me, task.anchor, item, cook) ?? this.station(me, this.home(c, me, task), item, cook) : me;
+    const on = cook || station ? this.stationFor(c, task.anchor, item) : me;
     if (!on) {
       const where = cook ? "campfire" : progression.made(reg.pieceItem[station]!);
       return blocked(`I need a free tribe ${where} within ${STATION_RADIUS} m`);
     }
     if (on !== me && !this.owns(c, me, on)) return blocked("I lost access to the station");
-    if (on.jobs.length) return wait(`Waiting to make ${name}`);
+    if (on.jobs.length) return wait(`Waiting to make ${name}`, on.jobs[0]!.doneAt);
     const bag = items.inv(me), inv = items.inv(on);
     const needLevel = craft?.level && progression.level(me) < craft.level;
     let bp = -1;
     if (!fired && !progression.knowsRecipe(me, item)) {
-      const pick = this.freePick(me, item);
-      if (pick) progression.learn(me, pick);
+      const policy = me.part(EE)?.engram;
+      const why = this.learning.learn(me, item, policy, task.approved, on);
+      if (why) {
+        const quote = this.learning.quote(me, [item], policy, on);
+        if (quote.ask && !quote.why) return { kind: "blocked", words: why, approval: quote.ids };
+        return blocked(why);
+      }
     }
     if (!fired && (!progression.knowsRecipe(me, item) || needLevel)) {
       bp = slotOf(inv, item, true);
@@ -530,7 +533,7 @@ export class Production {
       const stock = on === me ? 0 : inv.total(n.item);
       const lack = n.count - stock - bag.total(n.item);
       if (lack <= 0 || gather.has(reg.ids[n.item]!) || (reg.defs[n.item] as ItemDef).craft || reg.cooksInto.includes(n.item)) continue;
-      const available = this.supplies(c, me, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0);
+      const available = this.supplies(c, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0);
       if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
     }
     path.push(item);
@@ -560,7 +563,7 @@ export class Production {
     }
     task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
     delete task.fire;
-    return wait(`Making ${name}`);
+    return wait(`Making ${name}`, on.jobs[0]?.doneAt ?? world.tick + ticks);
   }
 
   private finish(c: Client, me: EntityRecord, task: ProductionTask, pending: Pending): ProductionStep {
@@ -574,7 +577,7 @@ export class Production {
       if (!working && !pending.fired) return blocked(`The ${name} job ended without its output`);
       if ((pending.fired || world.reg.powered[on.kind]) && !on.fire) return blocked(`The station went out making ${name}`);
       if (world.tick > pending.until) return blocked(`Check fuel, ingredients and space for ${name}`);
-      return wait(`Making ${name}`);
+      return wait(`Making ${name}`, on.jobs[0]?.doneAt);
     }
     if (on !== me) {
       const action = this.open(c, me, task, on);

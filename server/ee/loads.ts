@@ -7,9 +7,9 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT, stackOf, type Inventory, type ItemTable } from "../../shared/sim/items.ts";
 import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
-import { PATH_FOUND, PATH_REACH, PathFinder } from "../../shared/world/path.ts";
+import { PATH_FOUND, PATH_REACH, PathFinder, shapeStamp } from "../../shared/world/path.ts";
 import type { StructureStore } from "../../shared/world/structures.ts";
-import { PATH_TICK_CELLS } from "../behavior.ts";
+import { PATH_TICK_CELLS, type Behavior } from "../behavior.ts";
 import type { Harvest } from "../harvest.ts";
 import { clearWalk } from "../led.ts";
 import type { EntityRecord } from "../records.ts";
@@ -114,7 +114,6 @@ class HaulRoutes {
       return kept;
     };
     this.paths = new PathFinder({ hf: world.hf, structs, nodes: world.nodes }, world.reg.move[world.reg.index.get("core:survivor")!]!);
-    this.paths.budget = PATH_TICK_CELLS;
     this.paths.avoids = (x, z) => world.hf.waterAt(x, z) > world.hf.heightAt(x, z);
   }
 
@@ -128,7 +127,7 @@ class HaulRoutes {
     return permitted;
   }
 
-  distance(e: number, x: number, z: number, gx: number, gz: number, reach: number, mayPass?: (ref: number) => boolean): number {
+  distance(e: number, x: number, z: number, gx: number, gz: number, reach: number, mayPass?: (ref: number) => boolean, mind?: Behavior): number {
     const { world, paths } = this, { ents, reg } = world;
     const d = Math.hypot(gx - x, gz - z);
     if (d <= reach) return 0;
@@ -138,7 +137,14 @@ class HaulRoutes {
     this.team = ents.team[e]!;
     paths.body = reg.tamedMove[ents.kind[e]!]!;
     paths.doorways = reg.doorway;
-    const status = paths.find(x, z, gx, gz);
+    let status = -1;
+    const search = (budget: number) => {
+      paths.budget = budget;
+      status = paths.find(x, z, gx, gz);
+      return paths.expanded;
+    };
+    if (mind) mind.preview(world.tick, search);
+    else search(PATH_TICK_CELLS);
     this.mayPass = undefined;
     if (status !== PATH_FOUND) return Infinity;
     const end = paths.count - 1;
@@ -151,8 +157,20 @@ class HaulRoutes {
 
 const routes = new WeakMap<ServerWorld, HaulRoutes>();
 
+interface HaulCheck {
+  node: number;
+  pid: number;
+  x: number;
+  z: number;
+  reach: number;
+  stamp: number;
+  metres: number;
+}
+
+const checks = new WeakMap<Job, HaulCheck>();
+
 /** Include the approach to the next node before committing an overweight survivor to that walk. */
-export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach: number, mayPass?: (ref: number) => boolean, via?: { x: number; z: number }): boolean {
+export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach: number, mayPass?: (ref: number) => boolean, via?: { x: number; z: number }, job?: Job, mind?: Behavior): boolean {
   const { ents, reg, hf } = world;
   if ((ents.jetGear[e]! & JET_GREAVES) === 0 || (ents.flags[e]! & F_GROUNDED) === 0 || ents.mode[e] !== MODE_WALK) return false;
   const p = reg.tamedMove[ents.kind[e]!]!, suit = p.suit ?? SUIT_STEP_DEFAULT;
@@ -161,10 +179,19 @@ export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach:
   const range = seconds * p.walkSpeed * LADEN_PACE * (ents.speedQ[e]! / 1000);
   if (range <= 0 || Math.max(0, d - reach) > range || d > PATH_REACH) return false;
   if (Math.abs(box.y - reg.halfY[box.kind]! - groundUnder(hf, box.x, box.z, p.radius)) > p.stepUp) return false;
-  if (!via && (d <= reach || clearWalk(world, e, dx / d, dz / d, d - reach + p.radius, p.radius) >= d - reach)) return true;
+  const from = via ?? { x, z }, ax = from.x, az = from.z;
+  const stamp = job ? shapeStamp(world, Math.min(ax, box.x) - 3, Math.min(az, box.z) - 3, Math.max(ax, box.x) + 3, Math.max(az, box.z) + 3) : 0;
+  const cached = job && checks.get(job);
+  if (cached && cached.node === job.node && cached.pid === box.pid && cached.reach === reach && cached.stamp === stamp) {
+    const moved = Math.hypot(x - cached.x, z - cached.z);
+    if (!via && moved <= 1.25) return cached.metres + moved <= range;
+  }
   let finder = routes.get(world);
   if (!finder) routes.set(world, finder = new HaulRoutes(world));
-  const approach = via ? finder.distance(e, x, z, via.x, via.z, 1, mayPass) : 0;
+  const approach = via ? finder.distance(e, x, z, ax, az, 1, mayPass, mind) : 0;
   if (approach > range) return false;
-  return approach + finder.distance(e, via?.x ?? x, via?.z ?? z, box.x, box.z, reach, mayPass) <= range;
+  const direct = !via && (d <= reach || clearWalk(world, e, dx / d, dz / d, d - reach + p.radius, p.radius) >= d - reach);
+  const metres = direct ? Math.max(0, d - reach) : finder.distance(e, ax, az, box.x, box.z, reach, mayPass, mind);
+  if (job && metres < Infinity) checks.set(job, { node: job.node, pid: box.pid, x: ax, z: az, reach, stamp, metres });
+  return approach + metres <= range;
 }

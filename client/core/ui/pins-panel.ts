@@ -1,6 +1,6 @@
 // A pin can guide the survivor with Sir. EE or send the tribe’s nearby creatures.
 
-import { EE_OP_GO_PIN } from "../../../shared/net/ee.ts";
+import { EE_OP_ORDER } from "../../../shared/net/ee.ts";
 import { CMD_EE, ORDER_ALL } from "../../../shared/net/protocol.ts";
 import { goPins, orderMove, orderPatrol } from "../courses.ts";
 import { PIN_TINT, PIN_WORDS, mayUnpin, pinAge, unpin, type PinView } from "../pins.ts";
@@ -100,7 +100,7 @@ export function pressPins(key: number, session: ClientSession, p: PinChoice, wal
     if (id !== undefined && key === rowKey(row, 2)) p.sent(unpin(session, id));
     if (id !== undefined && key === rowKey(row, 3)) p.sent(orderMove(session, ORDER_ALL, id));
     if (id !== undefined && key === rowKey(row, 4) && !(p.asked && p.trip)) {
-      p.sent(session.command(CMD_EE, (w) => (w.bits(EE_OP_GO_PIN, 4), w.bool(walk), w.varint(id))), true);
+      p.sent(session.command(CMD_EE, (w) => (w.bits(EE_OP_ORDER, 4), w.string((walk ? "walk #" : "go #") + id))), true);
     }
   }
   return true;

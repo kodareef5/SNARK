@@ -124,7 +124,7 @@ test("a shortfall sends a builder to the grove before finishing the box", () => 
 });
 
 test("settling in stone carries the pieces in batches from the old box", () => {
-  const w = woods({ off: 12 });
+  const w = woods({ off: 12, rules: { SirEEStorageReach: 0 } });
   supply(w, "stone");
   order(w, "ee settle stone", 2);
   expect(boxOf(w.h, w.box)).toEqual({});

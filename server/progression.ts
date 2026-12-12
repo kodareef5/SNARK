@@ -15,12 +15,13 @@ import { Rng } from "../shared/rng.ts";
 import { statOf, wildLevels } from "./survival.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import type { Items } from "./items.ts";
-import type { EntityRecord, Job, Records } from "./records.ts";
+import { part, type EntityRecord, type Job, type Records } from "./records.ts";
 import { moved, saved } from "./saved.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { ServerWorld } from "./world.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 
+const MIND_WIPE = part(() => ({ next: 0 }));
 const MAX_JOBS = 8;
 /** A job that hand crafts join holds at most this many units, the most one CMD_CRAFT asks for. */
 const MAX_JOIN = 100;
@@ -153,6 +154,30 @@ export class Progression {
       if (def.auto === undefined) have -= def.cost;
     }
     return Math.max(0, have);
+  }
+
+  get recipeEngrams(): ArrayLike<number> {
+    return this.engramOf;
+  }
+
+  /** A mind wipe returns spent points. Level, experience and automatic engrams stay. */
+  wipe(rec: EntityRecord): string {
+    if (rec.kind !== this.survivor || !rec.genome || rec.out || rec.dead) return "You need an awake survivor";
+    const left = (rec.part(MIND_WIPE)?.next ?? 0) - this.world.tick;
+    if (left > 0) return `Mind wipe ready in ${Math.ceil(left / (60 * TICK_RATE))} min`;
+    if (!rec.engrams.length && !rec.genome.tamed.some(Boolean)) return "You have no points to reset";
+    if (rec.jobs.length) return "Finish crafting before a mind wipe";
+    for (const station of this.records.byPid.values()) {
+      if (station.jobs.length && station.jobs.some(j => j.by === rec.pid)) return "Finish station crafting before a mind wipe";
+    }
+    rec.own(MIND_WIPE).next = this.world.tick + 24 * 3600 * TICK_RATE;
+    rec.engrams.length = 0;
+    rec.genome.tamed.fill(0);
+    rec.progVersion++;
+    rec.xpVersion++;
+    this.records.dirty.add(rec.pid);
+    this.onChange?.(rec);
+    return "";
   }
 
   knowsRecipe(rec: EntityRecord, item: number): boolean {
@@ -579,5 +604,20 @@ saved({
   },
   rebase(rec, delta) {
     for (const j of rec.jobs) j.doneAt = moved(j.doneAt, delta);
+  },
+});
+
+saved({
+  name: "mind-wipe",
+  has: rec => !!rec.part(MIND_WIPE),
+  write(rec, w) {
+    w.uint53(rec.part(MIND_WIPE)!.next);
+  },
+  read(rec, r) {
+    rec.own(MIND_WIPE).next = r.uint53();
+  },
+  rebase(rec, delta) {
+    const wipe = rec.part(MIND_WIPE);
+    if (wipe) wipe.next = moved(wipe.next, delta);
   },
 });

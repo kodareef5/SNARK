@@ -3,7 +3,7 @@
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
-import { BOX_OPEN, BOX_SELF, EE_WHY_BYTES, MOVE_AUTO, RESULT_OK } from "../../shared/net/protocol.ts";
+import { EE_WHY_BYTES, RESULT_OK } from "../../shared/net/protocol.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
@@ -98,7 +98,7 @@ interface Ward {
   door: boolean;
 }
 
-export interface CareContext extends Pick<JobsContext, "harvest" | "move" | "close"> {
+export interface CareContext extends Pick<JobsContext, "harvest" | "close"> {
   readonly mind: Behavior;
   visible(c: Client, e: number): boolean;
   pvp(): boolean;
@@ -322,8 +322,8 @@ export class Care implements EeCare {
       this.fill(w);
     } else {
       let s = this.portion(w.rec, food);
-      if (s < 0 && !w.task && w.c.open && w.c.open === w.st.home) {
-        const box = this.home(w);
+      if (s < 0 && !w.task && w.c.open) {
+        const box = this.ctx.jobs.stores.box(w.c, w.c.open);
         if (box && this.serve(w, box, food)) s = this.portion(w.rec, food);
       }
       if (s < 0 || this.ctx.use(w.c, s, this.ctx.items.inv(w.rec).item[s]!) !== RESULT_OK) return false;
@@ -347,10 +347,8 @@ export class Care implements EeCare {
   }
 
   private serve(w: Ward, box: EntityRecord, food: boolean): boolean {
-    const { world, items } = this.ctx;
-    if (w.c.open !== box.pid || !world.trust.sameTribe(box.team, w.rec.team)) return false;
     const slot = this.portion(box, food);
-    return slot >= 0 && this.ctx.move(w.c, BOX_OPEN, slot, BOX_SELF, MOVE_AUTO, 1, items.inv(box).item[slot]!) === RESULT_OK;
+    return slot >= 0 && this.ctx.jobs.stores.move(w.c, box, slot, box.inv!.item[slot]!, 1, true) === RESULT_OK;
   }
 
   private fill(w: Ward): void {
@@ -363,11 +361,6 @@ export class Care implements EeCare {
       const holds = (world.reg.defs[item] as ItemDef).use?.holds;
       if (holds && inv.dur[s]! < holds.water && this.ctx.use(w.c, s, item) === RESULT_OK) return;
     }
-  }
-
-  private home(w: Ward): EntityRecord | null {
-    const box = w.st.home ? this.ctx.jobs.home(w.c, w.st) : "";
-    return typeof box === "string" ? null : box;
   }
 
   private close(w: Ward): void {
@@ -383,22 +376,19 @@ export class Care implements EeCare {
   }
 
   private restock(w: Ward, t: Escape, need: Need): void {
-    const box = this.home(w), c = w.c, { world, led } = this.ctx, { x, z } = this.at(w);
+    const { world, jobs } = this.ctx, { stores } = jobs, c = w.c;
     t.stockAt = world.tick + RETRY_TICKS;
-    if (!box || !world.trust.sameTribe(box.team, w.rec.team) || Math.hypot(box.x - x, box.z - z) > 2.8) return;
-    const serve = (): void => {
-      if (c.open !== box.pid) return;
-      if (w.task === t && this.serve(w, box, need === w.food)) t.stockAt = world.tick + MEAL_TICKS;
-      this.ctx.close(c);
-    };
-    if (c.open === box.pid) serve();
-    else if (!c.open) {
-      led.face(c, box.x, box.y, box.z);
-      led.use(c, box.at, box.kind, serve);
+    for (const box of stores.list(c)) {
+      if (!box.inv || !stores.reached(c, box) || this.portion(box, need === w.food) < 0 || stores.open(c, t, box)) continue;
+      const served = this.serve(w, box, need === w.food);
+      if (c.open === box.pid) this.ctx.close(c);
+      if (served) {
+        t.stockAt = world.tick + MEAL_TICKS;
+        return;
+      }
     }
   }
 
-  /** Visit the assigned tribe box before foraging. Its contents are read only once it opens. */
   private source(w: Ward, need: Need, origin: Spot, tried: Source[]): Source | null {
     if (tried.length >= 5) return null;
     const unsafe = (x: number, z: number): boolean => this.unsafe(w.c, x, z);
@@ -406,10 +396,16 @@ export class Care implements EeCare {
       const water = shore(this.ctx.world, w.c.ent, origin, tried, unsafe, this.drinks.get(w.c));
       if (water) return water;
     }
-    const box = this.home(w);
-    if (box && this.ctx.world.trust.sameTribe(box.team, w.rec.team) && Math.hypot(box.x - origin.x, box.z - origin.z) <= 45 &&
-        !tried.some(t => t.kind === "box") && !unsafe(box.x, box.z)) {
+    for (const box of this.ctx.jobs.stores.list(w.c, origin)) {
+      if (!box.inv || this.portion(box, need === w.food) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > 45 ||
+          tried.some(t => t.kind === "box" && t.key === box.pid) || unsafe(box.x, box.z)) continue;
       return { kind: "box", x: box.x, y: box.y - this.ctx.world.reg.halfY[box.kind]!, z: box.z, key: box.pid };
+    }
+    if (this.share(w, need) <= SPENT && !tried.some(t => t.kind === "box") && (w.st.home || w.st.anchored)) {
+      const { homeX: x, homeZ: z } = w.st;
+      if (Math.hypot(x - origin.x, z - origin.z) <= 45 && !unsafe(x, z)) {
+        return { kind: "box", x, y: NaN, z, key: 0 };
+      }
     }
     if (need !== w.food) return null;
     if (!tried.some(t => t.kind === "cook") && this.ctx.ee.work) {
@@ -417,7 +413,7 @@ export class Care implements EeCare {
       for (let s = 0; s < inv.cap; s++) {
         if (!inv.item[s] || (inv.flags[s]! & FLAG_BLUEPRINT)) continue;
         const key = reg.cooksInto[inv.item[s]!]!, def = reg.defs[key];
-        if (key && def?.type === "item" && safeFood(def) && this.ctx.ee.work.production.canCook(w.c, key, origin, w.st.home)) {
+        if (key && def?.type === "item" && safeFood(def) && this.ctx.ee.work.production.stationFor(w.c, origin, key)) {
           return { ...origin, y: NaN, key, kind: "cook" };
         }
       }
@@ -461,7 +457,7 @@ export class Care implements EeCare {
     if (this.share(w, t.need) <= SPENT) ee.alarm(w.c, words);
     else ee.doing(w.c, words);
     const y = s.kind === "box" ? s.y : NaN;
-    const why = led.go(w.c, s.x, y, s.z, { run: true, reach: s.kind === "box" ? 1.5 : 1 });
+    const why = led.go(w.c, s.x, y, s.z, { run: true, reach: s.kind === "box" && s.key ? this.ctx.jobs.stores.reach(w.c) : 1 });
     if (why) this.next(w, t);
   }
 
@@ -503,7 +499,7 @@ export class Care implements EeCare {
 
   /** Face the target for a tick first. The normal use ray and inventory checks still decide the outcome. */
   private gather(w: Ward, t: Search): void {
-    const { ee, led, harvest, world } = this.ctx, c = w.c, s = t.source;
+    const { ee, led, harvest } = this.ctx, c = w.c, s = t.source;
     if (t.meal) return this.cook(w, t, t.meal);
     if (s.kind === "shore") {
       if (t.attempts++ > 0) return this.next(w, t);
@@ -523,12 +519,15 @@ export class Care implements EeCare {
       if (!this.ctx.jobs.pickPlant(c, s.key)) return this.next(w, t);
       return;
     }
-    const box = this.home(w);
-    if (!box || box.pid !== s.key || !world.trust.sameTribe(box.team, w.rec.team)) return this.next(w, t);
-    if (c.open !== box.pid) {
-      if (t.attempts++ >= 2 || c.open !== 0) return this.next(w, t);
-      led.face(c, box.x, box.y, box.z);
-      return led.use(c, box.at, box.kind);
+    const stores = this.ctx.jobs.stores, box = stores.box(c, s.key);
+    if (!box) return this.next(w, t);
+    const action = stores.open(c, t, box);
+    if (action?.kind === "blocked") return this.next(w, t);
+    if (action) {
+      if (++t.attempts > 4 || this.unsafe(w.c, action.x, action.z)) return this.next(w, t);
+      t.arrived = false;
+      if (led.go(c, action.x, action.y, action.z, { run: true, reach: action.reach })) this.next(w, t);
+      return;
     }
     if (!this.serve(w, box, t.need === w.food)) return this.next(w, t);
     ee.doing(c, t.need === w.food ? "Eating at home" : "Drinking at home");
@@ -612,8 +611,12 @@ export class Care implements EeCare {
       if (covered(world, from, p, y, ref)) return true;
       return Math.hypot(from.x - p.x, from.z - p.z) >= REFUGE_NEAR && !w.watch.unsafe(p.x, p.z, p.x, p.z, world.tick);
     };
-    const box = this.home(w);
-    if (box && Math.hypot(box.x - x, box.z - z) <= BED_FAR) {
+    if (w.st.anchored) {
+      const p = { x: w.st.homeX, z: w.st.homeZ }, y = world.hf.heightAt(p.x, p.z);
+      if (Math.hypot(p.x - x, p.z - z) <= BED_FAR && safe(p, y, -1)) return { ...p, y, home: true };
+    }
+    for (const box of this.ctx.jobs.stores.list(w.c)) {
+      if (Math.hypot(box.x - x, box.z - z) > BED_FAR) continue;
       const y = box.y - world.reg.halfY[box.kind]!;
       if (safe(box, y, box.at)) return { x: box.x, y, z: box.z, home: true };
     }

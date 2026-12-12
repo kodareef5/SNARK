@@ -82,7 +82,7 @@ test("He waits inside a close hut until the trees are safe", () => {
 });
 
 test("He sees a hunter before a bite, waits in shelter and takes up the job", () => {
-  const { h, ada, me, c, st, box } = woods({ off: 30 });
+  const { h, ada, me, c, st, box } = woods({ off: 30, rules: { SirEEStorageReach: 0 } });
   h.say(ada, "ee wood");
   const at = pos(h, ada), raptor = creature(h, "raptor", { x: at.x + 4, z: at.z - 5 });
   const health = h.host.survival.value(me, V_HEALTH);
@@ -148,7 +148,9 @@ test("He runs to a safe bed and lets a new order override shelter", () => {
   expect(Math.hypot(pos(h, ada).x - bed.x, pos(h, ada).z - bed.z)).toBeLessThan(2.5);
   h.say(ada, `ee go ${bed.x + 15} ${bed.z}`);
   expect(h.host.care.busy(c)).toBe(false);
-  expect(until(h, () => !h.host.led.has(c), 8)).toBe(true);
+  expect(until(h, () => st().queue.length === 1, 8)).toBe(true);
+  expect(st().queue[0]?.z).toBeCloseTo(bed.z - 40);
+  h.say(ada, "ee cancel");
   expect(Math.hypot(pos(h, ada).x - bed.x - 15, pos(h, ada).z - bed.z)).toBeLessThan(2.5);
 });
 
@@ -261,7 +263,7 @@ test("He finds a hidden pond and remembers the shore beyond map search range", (
 const toDoor = (h: Harness, s: ClientSession, box: { x: number; z: number }, far = false): number => Math.hypot(pos(h, s).x - (box.x - 1.5), pos(h, s).z - (box.z + (far ? 3 : -3)));
 
 test("He opens and shuts the hut on the way in and out of storage", () => {
-  const { h, ada, me, c, st, box } = woods({ off: 30 });
+  const { h, ada, me, c, st, box } = woods({ off: 30, rules: { SirEEStorageReach: 0 } });
   const door = hut(h, me.team, box);
   ballast(h, ada, 70);
   h.say(ada, "ee wood");
@@ -273,7 +275,7 @@ test("He opens and shuts the hut on the way in and out of storage", () => {
     was = kind;
     if (kind === door.open) (open++, (furthest = Math.max(furthest, toDoor(h, ada, box))));
     if (c.open === st.home && stored === "") stored = `${kind === door.shut ? "shut" : "open"}, ${pos(h, ada).z > box.z - 3 ? "inside" : "outside"}`;
-    return st.trips === 1 && st.doing.startsWith("Chopping");
+    return st.trips === 1 && st.doing.startsWith("Chopping") && pos(h, ada).z < box.z - 7;
   };
   expect(until(h, watch, 90)).toBe(true);
   expect([swings, kindAt(h, door.door), stored, furthest < 3.5, open < 90, h.host.led.has(c)]).toEqual([4, door.shut, "shut, inside", true, true, true]);
@@ -282,7 +284,7 @@ test("He opens and shuts the hut on the way in and out of storage", () => {
 });
 
 test("He leaves a locked door alone and explains why the trip stopped", () => {
-  const { h, ada, c, st, box } = woods({ off: 30 });
+  const { h, ada, c, st, box } = woods({ off: 30, rules: { SirEEStorageReach: 0 } });
   const bob = survivor(h, "bob", { at: { x: box.x + 20, z: box.z + 20 } });
   const door = hut(h, record(h, bob).team, box);
   ballast(h, ada, 70);
@@ -295,7 +297,7 @@ test("He leaves a locked door alone and explains why the trip stopped", () => {
 });
 
 test("He reports a blocked door once and carries on working", () => {
-  const { h, ada, me, c, st, box } = woods({ off: 30 });
+  const { h, ada, me, c, st, box } = woods({ off: 30, rules: { SirEEStorageReach: 0 } });
   const door = hut(h, me.team, box);
   const dodo = tame(h, ada, "dodo");
   put(h, ada, { x: box.x, z: box.z - 38 });
@@ -320,7 +322,7 @@ test("He reports a blocked door once and carries on working", () => {
 });
 
 test("He shuts the door if the player disconnects as it opens", () => {
-  const { h, ada, me, c, st, box } = woods({ off: 30 });
+  const { h, ada, me, c, st, box } = woods({ off: 30, rules: { SirEEStorageReach: 0 } });
   const door = hut(h, me.team, box);
   ballast(h, ada, 70);
   h.say(ada, "ee wood");
@@ -364,7 +366,7 @@ test("He detours to shallow water, drinks and refills a skin", () => {
 });
 
 test("The tally includes stacks already in the box when the player interrupts", () => {
-  const { h, ada, c, box, st } = woods({ items: { hatchet: 1, thatch: 1200 } });
+  const { h, ada, c, box, st } = woods({ items: { hatchet: 1, thatch: 1200 }, rules: { SirEEStorageReach: 0 } });
   h.say(ada, "ee wood");
   expect(until(h, () => (h.host.jobs.of(c)?.moved ?? 0) > 0, 60)).toBe(true);
   expect(c.open).toBe(box.pid);

@@ -49,6 +49,9 @@ export interface EeState {
   boxes: number[];
   site?: HomeSite;
   queue: Assignment[];
+  anchored?: boolean;
+  engram?: "ask" | "auto" | "never";
+  proposal?: { order: Assignment; add: boolean; ids: number[]; words: string; resume: boolean };
   note: string;
   home: number;
   homeX: number;
@@ -86,32 +89,34 @@ export const EE = part<EeState>(() => ({
   leading: false, doing: "", ended: EE_END_OWN, why: "", endedAt: 0, ending: -1, alarmAt: -ALARM_TICKS, rev: 0, said: 0, saidAt: -EE_QUIET_TICKS,
 }));
 
-const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8, SAVED_SITE = 16;
+const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8, SAVED_SITE = 16, SAVED_AUTO = 32, SAVED_NEVER = 64, SAVED_ANCHOR = 128;
 
 // References into the content registry change with the save's dictionary.
 function remap(a: Assignment, table: Uint16Array): Assignment {
   function convert(t: ProductionTask): ProductionTask {
-    const task = { ...t, stores: undefined, opened: undefined, item: table[t.item] ?? 0 };
+    const task = { ...t, stores: undefined, opened: undefined, approved: undefined, item: table[t.item] ?? 0 };
     if (task.pending) task.pending = { ...task.pending, item: table[task.pending.item] ?? 0 };
     return task;
   }
   const stack = ([item, n]: [number, number]): [number, number] => [table[item] ?? 0, n];
   const cargo = a.cargo?.map(stack).filter(([item]) => item !== 0);
   const relay = a.relay && { ...a.relay, stacks: a.relay.stacks.map(stack) };
-  return { ...a, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay };
+  return { ...a, approved: undefined, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay };
 }
 
 saved({
   name: "sir_ee",
   has: (rec) => {
     const st = rec.part(EE);
-    return !!st && (st.out || !!st.site || st.queue.length > 0 || st.carrier !== 0 || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
+    return !!st && (st.out || !!st.anchored || !!st.engram || !!st.site || st.queue.length > 0 || st.carrier !== 0 || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
   },
   write(rec, w, to) {
     const st = rec.part(EE)!;
     const work = st.queue.length > 0 || st.carrier !== 0;
-    w.u8((st.site ? SAVED_SITE : 0) | (work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (st.home !== 0 ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
-    if (st.home !== 0) {
+    const policy = st.engram === "auto" ? SAVED_AUTO : st.engram === "never" ? SAVED_NEVER : 0;
+    const home = st.home !== 0 || st.anchored;
+    w.u8(policy | (st.anchored ? SAVED_ANCHOR : 0) | (st.site ? SAVED_SITE : 0) | (work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (home ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
+    if (home) {
       w.uint53(st.home);
       w.f32(st.homeX);
       w.f32(st.homeZ);
@@ -136,6 +141,9 @@ saved({
   },
   read(rec, r, from) {
     const st = rec.own(EE), has = r.u8();
+    if (has & SAVED_AUTO) st.engram = "auto";
+    if (has & SAVED_NEVER) st.engram = "never";
+    if (has & SAVED_ANCHOR) st.anchored = true;
     st.out = (has & SAVED_OUT) !== 0;
     if ((has & SAVED_HOME) !== 0) {
       st.home = r.uint53();
@@ -366,6 +374,11 @@ export class Ee {
     const now = this.ctx.settings();
     if (now !== this.seen) {
       this.seen = now;
+      for (const c of this.ctx.game.clients) {
+        if (!c) continue;
+        const st = this.state(c);
+        if (st?.proposal || st?.queue.some(a => a.approved)) this.work?.revoke(c);
+      }
       if (!this.ctx.allowed()) this.retire();
       else this.jobs?.settings();
     }
@@ -481,7 +494,7 @@ export class Ee {
     w.string(told ? st.why : "");
     // From here, on a byte's edge, his page reads once its late code has come.
     const job = st.jobKind === EE_JOB_NONE ? null : { kind: st.jobKind, runs: st.job !== null, trips: st.trips, stored: st.stored, ago: Math.max(0, Math.floor((tick - st.jobAt) / TICK_RATE)), why: st.jobWhy };
-    writeEeNews(w, job, st.home === 0 ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st));
+    writeEeNews(w, job, !st.home && !st.anchored ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st));
   }
 }
 

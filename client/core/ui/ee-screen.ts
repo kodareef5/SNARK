@@ -1,13 +1,13 @@
 // The server accepts or refuses each order before this screen leaves the field.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EE_OP_BOX, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../../shared/net/ee.ts";
+import { EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, RESULT_OK, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
-import { eeChart, eePlaces, type EePlace } from "../../../shared/world/ee-places.ts";
+import { eeChart, eePlaces } from "../../../shared/world/ee-places.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { PIN_TINT, PIN_WORDS, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
-import { workMenu, type WorkPage } from "./ee-work.ts";
+import { row, workMenu, type WorkPage, type Choice, type Section } from "./ee-work.ts";
 import { EE_ROW_STOP, EeBase, KEY_EE_SCREEN } from "./ee-base.ts";
 import { K_PANEL, fitText, textWidth, wrapText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -22,23 +22,10 @@ const KEY_EE_ICON = KEY_EE_SCREEN + 7;
 // Each row owns a button, a note at +20 and a pin colour at +40.
 export const KEY_EE_ROW = KEY_EE_SCREEN + 10, KEY_EE_PLACE = KEY_EE_SCREEN + 100;
 export const KEY_EE_BACK = KEY_EE_SCREEN + 200;
-export const EE_ROW_CALL = 0, EE_ROW_GO = 1, EE_ROW_WOOD = 2, EE_ROW_BOX = 4, EE_ROW_WALK = 5, EE_ROW_WORK = 6, EE_ROW_RETRY = 7;
+export const EE_ROW_GATHER = 1, EE_ROW_MAKE = 2, EE_ROW_BUILD = 3, EE_ROW_STORE = 4, EE_ROW_GO = 5;
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const NO_WORDS = "Sir. EE cannot do that now";
-const NO_HOME = "Choose Set home box or Work → Build for a new home.";
 const WIDE = 408, PITCH = 48, ROW = 46, HEAD = 102;
-
-interface Row {
-  text: string;
-  note: string;
-  on: boolean;
-  tint: number;
-  run(): void;
-}
-
-function row(text: string, note: string, run: () => void, on = true, tint = -1): Row {
-  return { text, note, on, tint, run };
-}
 
 // A screen gains these fields after the stand-in has already been constructed.
 class Orders {
@@ -48,9 +35,7 @@ class Orders {
   said = "";
   saidAt = 0;
   owed = false;
-  wood = false;
-  destinations: (number | EePlace)[] = [];
-  returnTo?: { page: number; row: number };
+  first = 0;
   pages: WorkPage[] = [];
   per = 6;
 }
@@ -77,12 +62,13 @@ export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
     return [words === "" ? "Sir. EE is in control" : words.startsWith("To ") ? `Leading you to ${words.slice(3)}` : words, over];
   }
   const since = told ? Math.max(0, (s.tickClock - told.at) / TICK_RATE) : 0;
+  if (work?.approval) return [work.approval, "Choose Review engrams to continue."];
   if ((bits >> 2) === EE_END_ARRIVED && since < 10) return [work?.note || "You’ve arrived", "You’re in control"];
   if (work?.note && !work.queue.length) return [work.note, "You’re in control"];
   if (work?.queue.length && work.note) return [work.note, "Resume · " + work.queue[0]];
   if (told?.why && job?.why !== told.why) return [`Stopped ${ago(since)} ago · ${told.why}`, "You’re in control"];
   if (job && !job.runs) return [`Stopped ${ago(job.ago + since)} ago · ${job.why}`, `${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${stored(job.stored)}`];
-  return [(bits & 1) !== 0 ? "At your service" : "Choose a trip or open Work to start", over];
+  return [(bits & 1) !== 0 ? "At your service" : "Choose a job or a destination", over];
 }
 
 const lines: string[] = [];
@@ -93,15 +79,13 @@ export class EeScreen extends EeBase {
     kept.delete(this);
   }
 
-  private send(s: ClientSession, op: number, shuts = false, walk = false, pin = 0, request = ""): void {
+  private send(s: ClientSession, op: number, shuts = false, request = ""): void {
     const m = moreOf(this);
     // One tap can start a run. Repeated taps must not restart it while the answer is in flight.
     if (m.asked && op !== EE_OP_STOP) return;
     m.asked = s.command(CMD_EE, (w) => {
       w.bits(op, 4);
       if (op === EE_OP_ORDER) w.string(request);
-      if (op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME) w.bool(walk);
-      if (op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN) w.varint(pin);
     });
     m.mark = s.logVersion;
     m.shuts = shuts;
@@ -124,128 +108,181 @@ export class EeScreen extends EeBase {
     c.hear("error");
   }
 
-  private work(c: ScreenCtx, s: ClientSession): void {
-    if (!c.registry) return;
-    const m = moreOf(this);
-    m.destinations = [];
-    m.wood = false;
-    workMenu(s, c.registry, (page) => {
-      const parent = m.pages.at(-1);
-      if (parent) {
-        parent.row = this.row;
-        parent.page = this.list;
-      }
-      m.pages.push(page);
-      m.said = "";
-      m.owed = false;
-      this.list = this.row = 0;
-    }, text => this.send(s, EE_OP_ORDER, true, false, 0, text));
-  }
-
-  private openList(s: ClientSession, wood: boolean): void {
-    const m = moreOf(this), far = (p: Pick<PinView, "x" | "z">): number => Math.hypot(p.x - s.own.x, p.z - s.own.z);
-    m.wood = wood;
+  private push(page: WorkPage): void {
+    const m = moreOf(this), parent = m.pages.at(-1);
+    if (parent) {
+      parent.row = this.row;
+      parent.page = this.list;
+    } else m.first = this.row;
+    m.pages.push(page);
     m.said = "";
     m.owed = false;
-    // Keep digits stable as the survivor moves and other players add or remove pins.
-    m.destinations = [...s.pins].sort((a, b) => far(a) - far(b) || a.id - b.id).map((p) => p.id);
-    if (!wood && s.world) {
-      m.destinations.unshift(...eePlaces(s.world));
-      m.destinations.push(...eeChart(s.world, s.chartPlaces).sort((a, b) => far(a) - far(b)));
-    }
-    this.list = this.row = 0;
-  }
-
-  private landmark(s: ClientSession, place: EePlace, walk: boolean, distance: string): void {
-    const m = moreOf(this), queued = eeNews(s.ee).work?.queue.length;
-    m.returnTo = { page: this.list, row: this.row };
-    const ways = (add: boolean) => {
-      const send = (verb: string) => this.send(s, EE_OP_ORDER, true, false, 0, (add ? "queue " : "") + verb + " " + place.key);
-      const prefix = !queued ? "" : add ? "Queue · " : "Replace · ";
-      const foot = row(prefix + "Walk", "Stay on foot", () => send("walk"));
-      const suit = row(prefix + "Use flight suit", "Walk if needed", () => send("go"));
-      return walk ? [foot, suit] : [suit, foot];
-    };
-    m.pages.push({
-      title: place.label.length > 19 ? "Review trip" : place.label, page: 0, row: 0,
-      lines: [place.label.length > 19 ? place.label + " · " + distance : distance + (place.shore ? " to the ship · Stop on dry land" : " away · Route updates as you go"),
-        queued ? "Replace clears your current work." : "Move or press Stop to take over."],
-      choices: queued ? [...ways(true), ...ways(false)] : ways(false),
-    });
     this.list = this.row = 0;
   }
 
   private back(): void {
     const m = moreOf(this);
-    if (m.pages.pop()) {
-      const parent = m.pages.at(-1);
-      this.list = parent?.page ?? m.returnTo?.page ?? -1;
-      this.row = parent?.row ?? m.returnTo?.row ?? EE_ROW_WORK;
-      delete m.returnTo;
-      return;
-    }
-    this.list = -1;
-    this.row = m.wood ? EE_ROW_WOOD : EE_ROW_GO;
+    m.pages.pop();
+    const parent = m.pages.at(-1);
+    this.list = parent?.page ?? -1;
+    this.row = parent?.row ?? m.first;
+    m.said = "";
+    m.owed = false;
   }
 
   private turn(by: number): void {
-    const m = moreOf(this), page = Math.max(0, Math.min(Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per) - 1, this.list + by));
+    const m = moreOf(this), n = m.pages.at(-1)?.choices.length ?? 0;
+    const page = Math.max(0, Math.min(Math.ceil(n / m.per) - 1, this.list + by));
     if (page === this.list) return;
     this.list = page;
     this.row = 0;
   }
 
-  private rows(c: ScreenCtx, s: ClientSession): Row[] {
-    const m = moreOf(this), told = s.ee, bits = told?.bits ?? 0, home = eeNews(told).home, walk = c.settings.eeWalk;
-    const far = (x: number, z: number): string => metres(Math.hypot(x - s.own.x, z - s.own.z));
-    if (this.list < 0) {
-      const out = (bits & 1) !== 0, leads = (bits & 2) !== 0, pins = s.pins.length;
-      const work = eeNews(told).work;
-      const rows = [
-        row(out ? "Dismiss him" : "Call him", out ? (leads ? "Stop and send away" : "Send away") : "Companion only", () => this.send(s, out ? EE_OP_DISMISS : EE_OP_CALL)),
-        row("Take me to…", s.world?.tideEyes?.length ? "Obelisks · Places · Pins" : s.chartPlaces?.length ? "Places · Pins · Where I look" : pins ? `${pins} ${pins === 1 ? "pin" : "pins"} · ${home ? "Home · " : ""}Where I look` : home ? "Home or where I look" : "Where I look", () => this.openList(s, false)),
-        row(pins ? "Chop wood…" : "Chop wood here", !home ? "Set a box first" : pins ? "Here or at a pin" : "Store and repeat", () => {
-          if (home) return pins ? this.openList(s, true) : this.send(s, EE_OP_WOOD, true);
-          this.row = EE_ROW_BOX;
-          m.said = NO_HOME;
-          m.saidAt = s.tickClock;
-          m.owed = false;
-        }),
-        row("Stop", leads ? "Take control" : "You’re in control", () => this.send(s, EE_OP_STOP), leads),
-        row("Set home box", home ? `${far(home.x, home.z)} · ${Math.round(home.x)}, ${Math.round(home.z)}` : "Aim at storage", () => this.send(s, EE_OP_BOX)),
-        row("Suit flight on trips", walk ? "Off · Walk only" : "Automatic", () => {
-          c.settings.eeWalk = !walk;
-          c.settings.changed();
-          c.hear("toggle");
-        }),
-        row("Work", work?.queue.length ? `${work.queue.length} in queue` : "Gather · Make · Build", () => this.work(c, s)),
-      ];
-      if (leads || work?.queue.length) {
-        rows.push(row(leads ? "Unstick" : "Resume", leads ? "Retry approach" : "Continue work",
-          () => this.send(s, EE_OP_ORDER, true, false, 0, leads ? "unstick" : "resume")));
-      }
+  private travel(c: ScreenCtx, s: ClientSession, send: (text: string) => void): void {
+    const far = (p: Pick<PinView, "x" | "z">) => Math.hypot(p.x - s.own.x, p.z - s.own.z);
+    const go = (where: string) => send((c.settings.eeWalk ? "walk " : "go ") + where);
+    const home = eeNews(s.ee).home, choices: Choice[] = [];
+    const landmarks = s.world ? [...eePlaces(s.world), ...eeChart(s.world, s.chartPlaces).sort((a, b) => far(a) - far(b))] : [];
+    for (const place of landmarks) {
+      choices.push(row(place.label, metres(far(place)), () => {
+        const foot = row("Walk", "Stay on foot", () => send("walk " + place.key));
+        const suit = row("Use flight suit", "Walk if needed", () => send("go " + place.key));
+        this.push({
+          title: place.label.length > 19 ? "Choose travel mode" : place.label,
+          lines: [place.label + " · " + metres(far(place)), place.shore ? "Stop on dry land near the ship." : "Sir. EE checks the route as you go."],
+          choices: c.settings.eeWalk ? [foot, suit] : [suit, foot],
+        });
+      }, true, place.tint));
+    }
+    // A removed pin keeps its digit until the next visit.
+    for (const p of [...s.pins].sort((a, b) => far(a) - far(b) || a.id - b.id)) {
+      const kind = PIN_WORDS[p.kind] ?? "Pin";
+      const pin = row(p.label || `${kind} pin`, "", () => go("#" + p.id), true, PIN_TINT[p.kind] ?? -1);
+      choices.push({
+        ...pin,
+        get on() { return s.pins.some(q => q.id === p.id); },
+        get note() { return this.on ? (p.label ? kind + " · " : "") + metres(far(p)) : "Pin removed"; },
+      });
+    }
+    this.push({
+      title: "Take me to…",
+      lines: [c.settings.eeWalk ? "Walk to your destination" : "Walk or fly in a powered suit", "He finds food and water and avoids danger."],
+      above: home ? row("Home", metres(far(home)), () => go("home")) : undefined,
+      below: row("Where I look", "Within 300 m", () => go("look")),
+      choices,
+    });
+  }
+
+  private jobs(c: ScreenCtx, s: ClientSession, append = false): Choice[] {
+    const send = (text: string) => this.send(s, EE_OP_ORDER, true, (append ? "then " : "") + text);
+    const menu = (section: Section) => {
+      if (c.registry) workMenu(s, c.registry, section, page => this.push(page), send);
+    };
+    const home = eeNews(s.ee).home, pins = s.pins.length;
+    const places = s.world?.tideEyes?.length ? "Obelisks · Places · Pins" : s.chartPlaces?.length ? "Places · Pins · Where I look"
+      : pins ? `${pins} ${pins === 1 ? "pin" : "pins"} · ${home ? "Home · " : ""}Where I look` : home ? "Home or where I look" : "Where I look";
+    return [
+      row("Gather…", "Everything or one resource", () => menu("gather")),
+      row("Make…", "Tools · Recipes", () => menu("make")),
+      row("Build…", "Home · Plans · Repair", () => menu("build")),
+      row("Store…", "Empty pack · Sort · Stock", () => menu("store")),
+      row("Take me to…", places, () => this.travel(c, s, send)),
+    ];
+  }
+
+  private queue(c: ScreenCtx, s: ClientSession, list: string[]): void {
+    const send = (text: string) => this.send(s, EE_OP_ORDER, true, text);
+    const choices = [row("Add a job…", "After current work", () => this.push({
+      title: "Add to queue", append: true, lines: ["Choose a job to do later.", "Current work stays first."], choices: this.jobs(c, s, true),
+    }))];
+    list.forEach((text, i) => choices.push(row(text, i ? "Waiting" : "First", () => this.push({
+      title: "Remove order?", lines: [text, "Other work stays in the queue."],
+      choices: [row("Remove", "Order " + (i + 1), () => {
+        if (eeNews(s.ee).work?.queue[i] === text) send("cancel " + (i + 1));
+        else this.push({ title: "Queue changed", lines: ["That order moved or finished.", "Reopen the queue to try again."], choices: [row("Close", "", () => this.close())] });
+      })],
+    }))));
+    choices.push(row("Clear queue…", "Stop all work", () => this.push({
+      title: "Clear queue?", lines: ["This discards all saved orders.", "Choose Stop to pause work."],
+      choices: [row("Keep my orders", "", () => this.back()), row("Discard all orders", "", () => send("cancel"))],
+    })));
+    this.push({ title: "Queue", lines: ["Tap an order to remove it.", "New jobs here run after the last order."], choices });
+  }
+
+  private options(c: ScreenCtx, s: ClientSession): void {
+    const { work, home } = eeNews(s.ee), out = !!((s.ee?.bits ?? 0) & 1);
+    const send = (text: string) => this.send(s, EE_OP_ORDER, true, text);
+    const policy = work?.engram ?? "ask";
+    const flight = () => c.settings.eeWalk ? "Off · Walk only" : "Automatic";
+    const suit = row("Suit flight on trips", flight(), () => {
+      c.settings.eeWalk = !c.settings.eeWalk;
+      suit.note = flight();
+      c.settings.changed();
+      c.hear("toggle");
+    });
+    const choices = [
+      row("Home is here", home ? "Move home here" : "Set home", () => send("home here")),
+      work?.carrier ? row("Release carrier", work.carrier, () => send("carrier off")) : row("Assign carrier", "Aim at tame or vehicle", () => send("carrier")),
+      suit,
+      row("Engram points…", policy === "ask" ? "Ask first" : policy === "auto" ? "Automatic" : "Never", () => this.push({
+        title: "Engram points", lines: ["Spends your survivor’s points.", "Free engrams cost nothing."],
+        choices: [
+          row("Ask first", "Review each bill", () => send("engram ask")),
+          row("Automatic", "Tools · Storage · Building", () => send("engram auto")),
+          row("Never spend", "Use known recipes", () => send("engram never")),
+          row("Mind wipe…", "Reset points", () => this.push({
+            title: "Reset points?", lines: ["Forget engrams and reset spent stats.", "You can reset once every 24 hours."],
+            choices: [row("Keep my points", "Go back", () => this.back()), row("Confirm mind wipe", "Reset now", () => send("wipe confirm"))],
+          })),
+        ],
+      })),
+    ];
+    if ((s.ee?.bits ?? 0) & 2) choices.push(row("Unstick", "Try another route", () => send("unstick")));
+    choices.push(out ? row("Dismiss him", "Stop and send away", () => this.send(s, EE_OP_DISMISS, true))
+      : row("Call him", "Companion only", () => this.send(s, EE_OP_CALL, true)));
+    this.push({ title: "Options", lines: ["Home guides gathering and repairs.", "Aim at a tame or vehicle to assign it."], choices });
+  }
+
+  private approval(s: ClientSession, message: string): Choice {
+    return row("Review engrams…", "Approval needed", () => {
+      const details: string[] = [];
+      wrapText(message, 220 * STYLES[S_HUD_HIT]!.font / 20, S_HUD_HIT, details);
+      const long = details.length > 2;
+      this.push({
+        title: "Spend points?", lines: [long ? "Review the cost below." : message, "This uses your survivor’s points."],
+        choices: [
+          row("Approve", "Learn and continue", () => {
+            if (eeNews(s.ee).work?.approval === message) this.send(s, EE_OP_ORDER, true, "approve");
+            else this.back();
+          }),
+          row("Go back", "Keep points", () => this.back()),
+          ...long ? details.map(line => row(line, "", () => {}, false)) : [],
+        ],
+      });
+    });
+  }
+
+  private rows(c: ScreenCtx, s: ClientSession): Choice[] {
+    const m = moreOf(this), page = m.pages.at(-1);
+    if (page) {
+      const rows = page.choices.slice(this.list * m.per, (this.list + 1) * m.per);
+      if (page.above) rows.unshift(page.above);
+      if (page.below) rows.push(page.below);
       return rows;
     }
-    const page = m.pages.at(-1);
-    if (page) return page.choices.slice(this.list * m.per, (this.list + 1) * m.per);
-    const rows: Row[] = [];
-    if (m.wood) rows.push(row("Here", "Store and repeat", () => this.send(s, EE_OP_WOOD, true)));
-    else if (home) rows.push(row("Home box", far(home.x, home.z), () => this.send(s, EE_OP_GO_HOME, true, walk)));
-    for (const id of m.destinations.slice(this.list * m.per, (this.list + 1) * m.per)) {
-      if (typeof id !== "number") {
-        const distance = far(id.x, id.z);
-        rows.push(row(id.label, distance, () => this.landmark(s, id, walk, distance), true, id.tint));
-        continue;
-      }
-      const p = s.pins.find((q) => q.id === id);
-      if (!p) {
-        rows.push(row("Pin removed", "", () => {}, false));
-        continue;
-      }
-      const kind = PIN_WORDS[p.kind] ?? "Pin";
-      rows.push(row(p.label || `${kind} pin`, `${p.label ? `${kind} · ` : ""}${far(p.x, p.z)}`, () => this.send(s, m.wood ? EE_OP_WOOD_PIN : EE_OP_GO_PIN, true, walk, p.id), true, PIN_TINT[p.kind] ?? -1));
-    }
-    if (!m.wood) rows.push(row("Where I look", "Within 300 m", () => this.send(s, EE_OP_GO_LOOK, true, walk)));
+    const bits = s.ee?.bits ?? 0, work = eeNews(s.ee).work, list = work?.queue ?? [];
+    const rows = this.jobs(c, s);
+    if (bits & 2) rows.unshift(row("Stop", "Take control", () => this.send(s, EE_OP_STOP)));
+    else if (work?.approval) rows.unshift(this.approval(s, work.approval));
+    else if (list.length) rows.unshift(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));
+    else if (!(bits & 1)) rows.unshift(row("Call him", "Companion only", () => this.send(s, EE_OP_CALL)));
+    else rows.unshift(row("Commands…", "What can I say?", () => this.push({
+      title: "Chat commands", lines: ["Type /ee and a job in chat.", "Choose a job below to try it."],
+      choices: ["gather all", "gather wood 100", "store", "sort", "home"].map(text => row("/ee " + text, "Start", () => this.send(s, EE_OP_ORDER, true, text))),
+    })));
+    if (list.length) rows.push(row("Queue (" + list.length + ")…", "Add or remove jobs", () => this.queue(c, s, list)));
+    rows.push(row("Options…", "Home · Carrier · Flight", () => this.options(c, s)));
+    if ((bits & 2) && work?.approval) rows.push(this.approval(s, work.approval));
     return rows;
   }
 
@@ -315,7 +352,8 @@ export class EeScreen extends EeBase {
     head.interactive = true;
     head.label = "Sir. EE";
     const page = m.pages.at(-1);
-    const title = page ? page.title : listed ? (m.wood ? "Chop wood" : "Take me to…") : "Sir. EE";
+    const later = page && !page.append && m.pages.some(p => p.append);
+    const title = (later ? "Then · " : "") + (page?.title ?? "Sir. EE");
     const portrait = !listed && f.picture(KEY_EE_ICON, x + pad, y + 5 * u, 44 * u, 44 * u, S_MARK_SELF, "ui:glass-ee");
     const inset = portrait ? 50 * u : 0;
     panelWords(f, KEY_EE_TITLE, x + pad + inset, y + 10 * u, inner - inset - 60 * u, title, "title");
@@ -339,12 +377,7 @@ export class EeScreen extends EeBase {
     if (refused || m.asked) {
       first = refused ? m.said : "Waiting for Sir. EE…";
       second = "";
-    } else if (page) {
-      [first, second] = page.lines;
-    } else if (listed) {
-      first = m.wood ? "Bring a hatchet. He stores each load." : c.settings.eeWalk ? "Walk to your destination" : "Walk or fly in a powered suit";
-      second = "He finds food and water and avoids danger.";
-    }
+    } else if (page) [first, second] = page.lines;
     const space = inner * f.unit * STYLES[S_MENU_NOTE]!.font / 14;
     lines.length = 0;
     wrapText(first, space, S_MENU_NOTE, lines);
@@ -360,20 +393,20 @@ export class EeScreen extends EeBase {
     const body = panelField(f, KEY_EE_BODY, x, y + HEAD * u, w, 0);
     body.panelClass += " ee-panel";
     body.interactive = true;
-    body.label = page ? page.title : listed ? "Places" : "Orders";
+    body.label = page?.title ?? "Orders";
     let top = body.y + 8 * u;
-    if (listed) {
-      const fixed = page ? 0 : !m.wood && eeNews(s.ee).home ? 2 : 1;
+    if (page) {
+      const fixed = Number(!!page.above) + Number(!!page.below);
       const room = Math.floor((tall - above - HEAD - 8 - (touch ? 62 : 88)) / PITCH);
       m.per = Math.max(1, Math.min(9, room) - fixed);
-      this.list = Math.min(this.list, Math.max(0, Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per) - 1));
+      this.list = Math.min(this.list, Math.max(0, Math.ceil((page?.choices.length ?? 0) / m.per) - 1));
     }
     const rows = this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
     if (this.row >= rows.length) this.row = rows.length - 1;
     rows.forEach((r, i) => {
       const b = panelButton(f, from + i, x + 14 * u, top, across, ROW * u, "", r.on, !touch && i === this.row);
       b.panelClass += " panel-menu-row";
-      if (!listed && i === EE_ROW_STOP && r.on) b.panelClass += " ee-stop";
+      if (!listed && i === EE_ROW_STOP && ((s.ee?.bits ?? 0) & 2)) b.panelClass += " ee-stop";
       // The shell sets the action and note in CSS pixels at any canvas scale.
       const words = (touch ? "" : `${i + 1}   `) + r.text;
       const space = across * f.unit - 36, scale = STYLES[S_HUD_HIT]!.font / 20;
@@ -388,7 +421,7 @@ export class EeScreen extends EeBase {
       if (r.tint >= 0) f.add(from + 40 + i, K_PANEL, x + 20 * u, top + 12 * u, 4 * u, 22 * u, S_MARK_SELF).tint = r.tint;
       top += PITCH * u;
     });
-    const pages = Math.max(1, Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per));
+    const pages = Math.max(1, Math.ceil((page?.choices.length ?? 0) / m.per));
     if (listed) {
       panelButton(f, KEY_EE_BACK, x + 14 * u, top + 4 * u, 96 * u, 44 * u, touch ? "Back" : "Esc  Back").label = "Back to orders";
       if (pages > 1) {

@@ -1,8 +1,7 @@
 // Sir. EE on the wire beyond his words (planning/workstreams/sir-ee.md). None of it is in the first frame: his own page
 // keeps the bytes and reads them once its late code has come.
 //
-// CMD_EE, an order to him (server/ee/orders.ts): an op 4 bits (EE_OP_); for the three go ops walk 1 bit, never to fly;
-// for the two ops at a pin its id varint. EE_OP_ORDER carries a bounded work request.
+// CMD_EE sends a four-bit operation. Orders carry the same words as the console.
 //
 // OWN_EE after his words (server/ee/ee.ts): for a job, whose kind came before them, running 1 bit, trips varint, items
 // stored varint, and for one that is over the seconds since varint and why as a string. Then the home box: set 1 bit,
@@ -11,7 +10,7 @@
 import type { BitReader, BitWriter } from "./codec.ts";
 import { EE_WHY_BYTES } from "./protocol.ts";
 
-export const EE_OP_CALL = 0, EE_OP_DISMISS = 1, EE_OP_STOP = 2, EE_OP_GO_LOOK = 3, EE_OP_GO_PIN = 4, EE_OP_GO_HOME = 5, EE_OP_WOOD = 6, EE_OP_WOOD_PIN = 7, EE_OP_BOX = 8, EE_OP_ORDER = 9;
+export const EE_OP_CALL = 0, EE_OP_DISMISS = 1, EE_OP_STOP = 2, EE_OP_ORDER = 3;
 export const EE_ORDER_BYTES = 128, EE_QUEUE_MAX = 8, EE_LABEL_BYTES = 96;
 
 /** A job's kind (server/ee/jobs.ts), in OWN_EE's four bits and in a save. */
@@ -29,7 +28,7 @@ export interface EeJob {
 
 /** What OWN_EE says after his words: his job, where he has had one, and where his home box stands, where one is set. */
 export interface EeNews {
-  work?: { queue: string[]; carrier: string; note: string };
+  work?: { queue: string[]; carrier: string; note: string; engram?: "ask" | "auto" | "never"; approval?: string };
   job: EeJob | null;
   home: { x: number; z: number } | null;
 }
@@ -53,6 +52,8 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
   if (work) {
     w.string(work.carrier);
     w.string(work.note);
+    w.bits(work.engram === "auto" ? 1 : work.engram === "never" ? 2 : 0, 2);
+    w.string(work.approval ?? "");
     w.bits(work.queue.length, 4);
     for (const line of work.queue) w.string(line);
   }
@@ -65,10 +66,13 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
   const home = r.bool() ? { x: r.f32(), z: r.f32() } : null;
   const news: EeNews = { job, home };
   if (r.bool()) {
-    const carrier = r.string(EE_LABEL_BYTES), note = r.string(EE_WHY_BYTES), n = r.bits(4), queue: string[] = [];
+    const carrier = r.string(EE_LABEL_BYTES), note = r.string(EE_WHY_BYTES);
+    const policy = r.bits(2), approval = r.string(EE_WHY_BYTES), n = r.bits(4), queue: string[] = [];
     if (n > EE_QUEUE_MAX) return null;
     for (let i = 0; i < n; i++) queue.push(r.string(EE_LABEL_BYTES));
     news.work = { queue, carrier, note };
+    if (policy) news.work.engram = policy === 1 ? "auto" : "never";
+    if (approval) news.work.approval = approval;
   }
   return r.overflow ? null : news;
 }

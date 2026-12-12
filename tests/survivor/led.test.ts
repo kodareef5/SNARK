@@ -117,6 +117,7 @@ test("a survivor is sent to a pin by its label and to where it looks, and stoppe
   expect(pos(h, ada).x).toBeGreaterThan(at.x + 1);
   expect(h.say(ada, "ee stop")).toEqual(["Sir. EE has stopped"]);
   expect([led(h, ada), h.say(ada, "ee go nowhere")]).toEqual([false, ['you have no pin called "nowhere"']]);
+  expect(h.say(ada, "ee cancel")).toEqual(["Queue cleared"]);
   // It looks north and down at the ground five metres off: led there, it stops a step short of the place.
   const from = pos(h, ada);
   Object.assign(pilot(h, ada), { yaw: 0, pitch: -0.3 });

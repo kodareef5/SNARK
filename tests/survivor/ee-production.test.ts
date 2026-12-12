@@ -267,3 +267,44 @@ test("the fabricator runs a second unit on the same gasoline", () => {
   expect(items.inv(me).total(id("electronics"))).toBe(2);
   expect(items.audit()).toEqual([]);
 });
+
+test("Only an active lead can transfer through a wall within the server radius", () => {
+  const { h, me, c, ada, at, station, items, make, production, give } = workshop();
+  const box = station("storage_box", 6), { stores } = h.host.jobs;
+  const wall = id("wall_wood");
+  h.world.structs.add(wall, at.x + 3, at.y + 1.5, at.z, 16384, me.team, 1000);
+  const task = make("wood");
+  give("wood", 9);
+  expect(stores.reached(c, box)).toBe(false);
+  h.say(ada, `ee walk ${at.x} ${at.z - 30}`);
+  expect(stores.reached(c, box)).toBe(true);
+  expect(production.store(c, task, box.pid, task.item, 3).kind).toBe("wait");
+  expect([c.open, items.inv(box).total(task.item)]).toEqual([0, 3]);
+  h.say(ada, "setting SirEEStorageReach 4");
+  expect(stores.reached(c, box)).toBe(false);
+  expect(production.store(c, task, box.pid, task.item, 3).kind).toBe("go");
+  h.say(ada, "setting SirEEStorageReach 8");
+  h.say(ada, "ee stop");
+  expect(stores.reached(c, box)).toBe(false);
+  expect([items.inv(box).total(task.item), items.inv(me).total(task.item), items.audit()]).toEqual([3, 6, []]);
+  h.host.shutdown();
+});
+
+test("The fullest matching stack wins over a nearer box and foreign storage", () => {
+  const { h, me, c, station, items } = workshop();
+  const close = station("storage_box", 4), far = station("storage_box", 20);
+  const foreign = station("storage_box", 9, me.team + 1);
+  foreign.lock = 2;
+  station("ammo_box", 12);
+  station("storage_box", 45);
+  const item = id("wood");
+  items.mint(close, item, 5);
+  items.mint(far, item, 85);
+  items.mint(foreign, item, 99);
+  const boxes = () => h.host.jobs.stores.list(c, undefined, item).map(b => b.pid);
+  expect(boxes()).toEqual([far.pid, close.pid]);
+  items.mint(far, item, 15);
+  expect(boxes()).toEqual([close.pid, far.pid]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

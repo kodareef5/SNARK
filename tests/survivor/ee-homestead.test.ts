@@ -79,3 +79,23 @@ test("automatic building needs the whole bill from stock or learned recipes", ()
   expect(builder.ready(c, { ...site, tier: "stone" })).toBe(true);
   expect(items.audit()).toEqual([]);
 });
+
+test("a pin on a tribe floor makes room for one box in a hand-built base", () => {
+  const { h, ada, me, at } = camp({ items: { piece_storage_box: 1 } });
+  const c = h.client(ada)!, { pins, items } = h.host;
+  const plot = house(h.reg, 2, 2, 1).slice(0, 4);
+  const x = at.x, z = at.z + 5;
+  raise(h, plot, me.team, x, z);
+  raise(h, plot, me.team + 3, x + 70, z);
+  pins.place(me.team, me.pid, x, z, 0, false, "Store");
+  pins.place(me.team, me.pid, x + 70, z, 0, false, "Outside");
+  expect(h.say(ada, "ee add storage at Outside")[0]).toContain("tribe");
+  expect(h.say(ada, "ee add storage at Store")[0]).toContain("Starting");
+  h.run(2500);
+  const st = h.host.ee.state(c)!;
+  expect(st.note).toContain("Storage ready");
+  expect(st.queue).toEqual([]);
+  expect(h.host.records.byPid.get(st.home)).toMatchObject({ x, z, team: me.team });
+  expect(items.inv(me).total(id("piece_storage_box"))).toBe(0);
+  expect(items.audit()).toEqual([]);
+});

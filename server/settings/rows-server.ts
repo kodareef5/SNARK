@@ -363,7 +363,8 @@ new Sheet(SERVER_ROWS, "snark", "Decide")
 
 new Sheet(SERVER_ROWS, "snark", "Sir. EE")
   .b("SirEE", true, "Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }))
-  .b("SirEEJobs", true, "Sir. EE may work for a survivor: chop wood, carry it to the home box its player chose, and go back for more. Off, he still takes a survivor places, and a job that runs ends.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
+  .f("SirEEStorageReach", 8, "Metres from the survivor that Sir. EE can move supplies through walls in tribe storage. Zero requires ordinary reach and a clear view.", live({ live: true, public: true, min: 0, max: 32, note: "Ours (planning/workstreams/sir-ee.md)." }))
+  .b("SirEEJobs", true, "Sir. EE may gather, store and make supplies for a survivor. Turning this off ends work and still allows trips.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
 
 new Sheet(SERVER_ROWS, "snark", "Flight")
   .i("FlightReactionTicks", 6, "Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s.", live({ live: true, min: 0, max: 15, note: "Ours (planning/workstreams/flight.md). Fairness for flyers in a fight." }))

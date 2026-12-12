@@ -3,7 +3,7 @@ import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
-import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { Learning, type EngramPolicy } from "./learning.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
 import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
@@ -209,8 +209,75 @@ export class Homestead {
     return totals;
   }
 
+  private floor(c: Client, spot: { x: number; z: number; y?: number }) {
+    const { world, records } = this.ctx, { structs, reg, hf } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me) return;
+    const { x, z } = spot, y = spot.y ?? hf.heightAt(x, z);
+    const kind = reg.index.get("core:storage_box")!;
+    const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
+    const n = structs.query(x - 1, z - 1, x + 1, z + 1, this.near);
+    let best: { floor: number; yaw: number; y: number } | undefined;
+    for (let i = 0; i < n; i++) {
+      const floor = this.near.refs[i]!, frame = structs.frames.get(structs.frameAt(floor));
+      if (!frame || frame.carrier || !world.trust.sameTribe(frame.team, me.team)) continue;
+      const pos = { x: 0, y: 0, z: 0, yaw: 0 };
+      if (!restPose(structs, reg, floor, kind, x, z, frame.yaw, pos)) continue;
+      const top = pos.y / U - reg.halfY[kind]!;
+      if (spot.y !== undefined && Math.abs(top - y) > 1.2 || best && Math.abs(top - y) >= Math.abs(best.y - y)) continue;
+      if (validateFree(site, kind, pos, NaN, NaN, NaN, this.verdict, frame) === RESULT_OK) best = { floor, yaw: frame.yaw, y: top };
+    }
+    return best;
+  }
+
+  mark(c: Client, spot: { x: number; z: number; y?: number }): string {
+    const floor = this.floor(c, spot);
+    if (!floor) return "Mark a clear spot on your tribe's floor for the new box";
+    spot.y = floor.y;
+    return "";
+  }
+
+  storage(c: Client, spot: { x: number; z: number; y?: number }): HomeStep {
+    const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
+    const me = records.byPid.get(c.pid), where = this.floor(c, spot);
+    if (!where || !me) return blocked("The marked floor is gone or occupied");
+    const kind = reg.index.get("core:storage_box")!, item = reg.pieceItem[kind]!;
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
+    const { x, z } = spot, dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
+    const flat = Math.hypot(dx, dz);
+    if (flat < 1.1) {
+      const yaw = where.yaw * Math.PI * 2 / YAW_UNITS;
+      return { kind: "go", x: x - Math.cos(yaw) * 1.8, y: where.y, z: z + Math.sin(yaw) * 1.8, reach: .4, words: "Stepping aside for the box" };
+    }
+    if (Math.hypot(flat, where.y - ents.y[c.ent]!) > PLACE_REACH - 1) {
+      return { kind: "go", x, y: where.y, z, reach: 3, words: "Approaching the marked floor" };
+    }
+    const w = new BitWriter(32);
+    writeRest(w, reg.places[item]!.indexOf(kind), where.floor, Math.round(x * U), Math.round(z * U), where.yaw, item);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
+    if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
+    if (code !== RESULT_OK) return blocked("I cannot place storage on the marked floor");
+    return { kind: "box", pid: fixtures.ensure(build.last).pid, words: "Storage ready on the marked floor" };
+  }
+
+  bill(c: Client, site: HomeSite): Map<number, number> {
+    const me = this.ctx.records.byPid.get(c.pid);
+    const frame = me && (site.fr ? this.ctx.world.structs.frames.get(site.fr) : this.existing(site, me.team));
+    const depth = site.depth ?? 2;
+    let pieces = this.room(site, depth);
+    if (frame) {
+      const missing = this.missing(frame, pieces);
+      if (missing) {
+        if (missing.length || this.shelf(frame, pieces)) pieces = missing;
+        else pieces = this.room(site, depth + 1);
+      }
+    }
+    return this.totals(pieces);
+  }
+
   // A full store may trigger a build only when the survivor can supply the whole room.
-  ready(c: Client, site: HomeSite): boolean {
+  ready(c: Client, site: HomeSite, policy?: EngramPolicy): boolean {
     if (site.fr) return true;
     const { records, world, progression, items, build } = this.ctx;
     const me = records.byPid.get(c.pid);
@@ -222,18 +289,12 @@ export class Homestead {
       const row = world.structs.chunks[box.at >>> 16], slot = box.at & 65535;
       if (row?.kind[slot] === box.kind && world.trust.sameTribe(me.team, row.owner[slot]!)) stocks.push(box.inv);
     }
-    const level = progression.level(me), bag = stocks[0]!;
-    const existing = this.existing({ ...site }, me.team);
-    let parts = this.room(site, 2);
-    if (existing) parts = this.shelf(existing, parts) ? [] : this.room(site, 3);
-    for (const [item, count] of this.totals(parts)) {
-      if (stocks.reduce((n, inv) => n + inv.total(item), 0) >= count) continue;
-      const def = world.reg.defs[item];
-      if (def?.type !== "item" || !def.craft) return false;
-      if (progression.knowsRecipe(me, item) && level >= (def.craft.level ?? 0)) continue;
-      if (!bag.item.some((kind, i) => kind === item && !!(bag.flags[i]! & FLAG_BLUEPRINT))) return false;
+    const missing: number[] = [];
+    for (const [item, count] of this.bill(c, { ...site })) {
+      if (stocks.reduce((n, inv) => n + inv.total(item), 0) < count) missing.push(item);
     }
-    return true;
+    const bill = new Learning({ world, progression }).quote(me, missing, policy);
+    return !bill.why && !bill.ask;
   }
 
   next(c: Client, site: HomeSite, prefetch = false): HomeStep {

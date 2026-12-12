@@ -265,7 +265,7 @@ test("The Menus guide shows the field, diagnostics, action and tribe shortcuts",
 
 test("Only the Menus guide shows Sir. EE’s controls on the number keys", () => {
   expect(["F2", "Comma"].map((code) => keyBinding(code, 5)!.detail.includes("2") && keyBinding(code, 5)!.detail.includes("Sir. EE"))).toEqual([true, true]);
-  const rows = ["call or dismiss", "travel to", "chop wood here or at a pin", "stop", "home box", "suit flight", "choose Work", "resume"];
+  const rows = ["stop, resume or call", "gather", "make tools", "build a home", "store supplies", "travel home", "view the queue", "open Options"];
   rows.forEach((words, i) => {
     const row = keyBinding(`Digit${i + 1}`, 5)!;
     expect([row.group, row.title, row.detail.includes("Sir. EE with F2 then 2"), row.detail.includes(words)], words).toEqual([5, `Choice ${i + 1}`, true, true]);

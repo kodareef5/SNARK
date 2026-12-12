@@ -218,3 +218,80 @@ test("Walking then flying to coloured obelisks ends at the terminals", () => {
     h.host.shutdown();
   }
 });
+
+test("a trip interrupts a loaded order and resumes the exact remaining count", () => {
+  const { h, ada, st, box } = woods({ off: 16 });
+  h.say(ada, "ee gather 25 wood here");
+  expect(until(h, () => count(h, ada, "wood") > 0, 16)).toBe(true);
+  h.say(ada, "ee home");
+  expect(st.queue[1]?.cargo?.some(([item]) => item === id("wood"))).toBe(true);
+  expect(until(h, () => !st.leading, 50)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).wood).toBe(25);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a counted mixed harvest stops at the requested number of stored units", () => {
+  const { h, ada, st, box } = woods({ off: 12, items: { hatchet: 2, pick: 2 } });
+  h.say(ada, "ee gather all 100");
+  expect(until(h, () => !st.leading, 120)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(Object.values(boxOf(h, box)).reduce((a, n) => a + n, 0)).toBe(100);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a wood run yields to the next job at the first delivery", () => {
+  const { h, ada, st, me, box } = woods({ off: 12 });
+  h.host.items.mint(me, id("stone"), 3);
+  h.say(ada, "ee gather wood");
+  h.say(ada, "ee then store stone");
+  expect(until(h, () => !st.leading, 70)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).wood).toBeGreaterThan(0);
+  expect(boxOf(h, box).stone).toBe(3);
+});
+
+test("sorting distant boxes walks both legs and leaves the pack untouched", () => {
+  const { h, ada, st, box, me } = woods({ off: 12 });
+  const { items, fixtures } = h.host;
+  const other = fixtures.ensure(h.world.structs.add(box.kind, box.x + 24, box.y, box.z, 0, me.team, 500));
+  items.mint(box, id("stone"), 20);
+  items.mint(me, id("stone"), 4);
+  items.mint(other, id("stone"), 3);
+  h.say(ada, "ee sort");
+  expect(until(h, () => !st.leading, 40)).toBe(true);
+  expect(boxOf(h, box).stone).toBe(23);
+  expect(count(h, ada, "stone")).toBe(4);
+  expect(items.audit()).toEqual([]);
+});
+
+test("emptying an assigned carrier moves every gatherable and keeps tools", () => {
+  const { h, ada, st, box } = woods({ off: 12 });
+  const target = tame(h, ada, "trike");
+  const { items } = h.host;
+  items.mint(target.rec, id("wood"), 20);
+  items.mint(target.rec, id("flint"), 10);
+  items.mint(target.rec, id("hatchet"), 1);
+  look(h, ada, target.e);
+  h.say(ada, "ee carrier");
+  expect(h.say(ada, "ee store carrier")[0]).toContain("Empty carrier");
+  expect(until(h, () => !st.leading, 50)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box)).toMatchObject({ wood: 20, flint: 10 });
+  expect(boxOf(h, target.rec)).toEqual({ hatchet: 1 });
+  expect(items.audit()).toEqual([]);
+});
+
+test("an unarmed wood worker asks before learning a replacement hatchet", () => {
+  const { h, ada, st, me, box } = woods({ off: 8, level: 10, items: { wood: 2, flint: 2, thatch: 20 } });
+  const points = h.host.progression.engramPoints(me);
+  h.say(ada, "ee gather 5 wood");
+  expect(until(h, () => !!st.proposal, 4)).toBe(true);
+  expect(st.leading).toBe(false);
+  expect(h.host.progression.engramPoints(me)).toBe(points);
+  h.say(ada, "ee approve");
+  expect(until(h, () => !st.leading, 45)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).wood).toBe(5);
+  expect(h.host.progression.engramPoints(me)).toBe(points - 3);
+});

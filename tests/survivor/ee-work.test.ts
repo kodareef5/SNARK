@@ -53,10 +53,9 @@ test("the menu rejects bad orders and leaves disabled jobs idle", () => {
   expect(ask("build 999")).toBe(RESULT_DENIED);
   expect(ask("make 0 pick")).toBe(RESULT_DENIED);
   expect(ask("make 1 pick at #9999")).toBe(RESULT_DENIED);
-  expect(ask("make 1 hatchet")).toBe(RESULT_OK);
-  h.run(400);
-  expect(told(ada).work?.note).toContain("engram");
-  expect(ask("cancel")).toBe(RESULT_OK);
+  expect(ask("make 1 hatchet")).toBe(RESULT_DENIED);
+  expect(h.say(ada, "ee make 2 hatchets")[0]).toContain("level 2");
+  expect(h.host.ee.state(h.client(ada)!)?.queue ?? []).toEqual([]);
   h.say(ada, "setting SirEEJobs false");
   expect(ask("make 1 pick")).toBe(RESULT_DENIED);
   expect(count(h, ada, "stone")).toBe(0);
@@ -102,16 +101,21 @@ test("a saved pending craft is collected once after rejoining", () => {
   }
 });
 
-test("a typed order protects the queue until the player chooses replace", () => {
+test("a new job goes first, then appends and a refused job leaves the queue alone", () => {
   const { h, ada, st } = woods();
   h.say(ada, "ee gather 80 wood");
-  h.say(ada, "ee queue make pick");
-  for (const request of ["ee wood", "ee go 91 91", "ee make 3 pick"]) {
-    expect(h.say(ada, request)[0]).toContain("unchanged");
-    expect(st.queue.map(a => a.mode)).toEqual(["gather", "make"]);
-  }
-  h.say(ada, "ee replace pack 10 stone");
-  expect(st.queue.map(a => a.mode)).toEqual(["pack"]);
+  h.say(ada, "ee then make pick");
+  const first = st.queue[0];
+  h.say(ada, "ee home");
+  expect(st.queue.map(a => a.mode)).toEqual(["trip", "gather", "make"]);
+  expect(st.queue[1]).toBe(first);
+  expect(h.say(ada, "ee make 3 hatchets")[0]).toContain("level");
+  expect(st.queue.map(a => a.mode)).toEqual(["trip", "gather", "make"]);
+  h.say(ada, "ee skip");
+  expect(st.queue[0]).toBe(first);
+  expect(st.leading).toBe(true);
+  h.say(ada, "ee cancel");
+  expect(st.queue).toEqual([]);
 });
 
 test("a worn hatchet pays the player repair price and keeps its quality", () => {
@@ -186,7 +190,7 @@ test("Gather all fixes its centre at home, here or the chosen pin", () => {
   try {
     h.host.pins.place(me.team, me.pid, 101, 102, 0, false, "North");
     const order = (text: string) => h.host.eeOrders.request(h.client(ada)!, text);
-    expect(order("gather 10 all").ok).toBe(false);
+    expect(order("gather 0 all").ok).toBe(false);
     expect(order("clear all").ok).toBe(false);
     expect(order("keep 10 all").ok).toBe(false);
     expect(order("gather all").ok).toBe(true);
@@ -201,8 +205,125 @@ test("Gather all fixes its centre at home, here or the chosen pin", () => {
     expect(validOrder({ ...first, sweep: { ring: -1, mask: 7 } })).toBe(false);
     expect(validOrder({ ...first, sweep: { ring: 99, mask: 0 } })).toBe(false);
     expect(validOrder({ ...first, sweep: { ring: 1, mask: Infinity } })).toBe(false);
-    expect(validOrder({ ...first, amount: 1 })).toBe(false);
+    expect(validOrder({ ...first, amount: 1 })).toBe(true);
   } finally {
     h.host.shutdown();
   }
+});
+
+test("wood orders from chat and the menu repeat and share the same home", () => {
+  const { h, ada, c, st, site } = woods({ off: 12 });
+  h.say(ada, "ee home here");
+  for (const order of ["wood", "chop wood", "gather wood"]) {
+    expect(h.host.eeOrders.request(c, order).ok).toBe(true);
+    expect(st.queue[0]).toMatchObject({ mode: "gather", material: "wood", x: site.x, z: site.z });
+    expect(st.queue[0]?.amount).toBeUndefined();
+    h.say(ada, "ee cancel");
+  }
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("gather wood 100");
+  })).toBe(RESULT_OK);
+  expect(st.queue[0]).toMatchObject({ mode: "gather", amount: 100, x: site.x, z: site.z });
+  expect(h.say(ada, "ee status")).toEqual(h.say(ada, "ee"));
+  expect(h.say(ada, "ee help")[0]).toContain("ee store");
+  h.say(ada, "ee clear wood");
+  expect(st.queue[0]?.mode).toBe("clear");
+});
+
+test("Ask prices a recipe before starting and refuses a smaller allowance", () => {
+  const { h, ada, me } = camp({ level: 10, items: { wood: 1, thatch: 10, flint: 1 } });
+  const { progression, ee, eeOrders } = h.host, c = h.client(ada)!;
+  const before = progression.engramPoints(me), request = (text: string) => eeOrders.request(c, text);
+  expect(request("approve 1 make 1 hatchet").text).toContain("3 points");
+  expect(ee.state(c)!.queue).toHaveLength(0);
+  expect(progression.engramPoints(me)).toBe(before);
+  h.run(300);
+  expect(told(ada).work?.approval).toContain("hatchet");
+  expect(request("approve").ok).toBe(true);
+  expect(until(h, () => count(h, ada, "hatchet") === 1, 10)).toBe(true);
+  expect(progression.engramPoints(me)).toBe(before - 3);
+  expect(request("approve").ok).toBe(false);
+});
+
+test("Never invalidates an old bill and the policy and home survive a save", () => {
+  const { h, ada, at } = camp({ level: 10, save: true });
+  h.say(ada, "ee home here");
+  expect(h.say(ada, "ee make hatchet")[0]).toContain("points");
+  h.say(ada, "ee engram never");
+  expect(h.say(ada, "ee approve")[0]).toContain("no pending");
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false }), st = again.host.ee.state(again.client(back)!)!;
+    expect(st).toMatchObject({ home: 0, anchored: true, engram: "never" });
+    expect(st.homeX).toBeCloseTo(at.x);
+    expect(st.homeZ).toBeCloseTo(at.z);
+    expect(again.say(back, "ee make hatchet")[0]).toContain("engram");
+    expect(st.queue).toEqual([]);
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("Store empties gathered materials and Sort joins stacks across tribe boxes", () => {
+  const { h, ada, box, me, st, c } = woods({ off: 4 });
+  const { items, fixtures } = h.host;
+  const second = fixtures.ensure(h.world.structs.add(box.kind, box.x + 3, box.y, box.z, 0, me.team, 500));
+  items.mint(box, id("wood"), 12);
+  items.mint(second, id("wood"), 31);
+  items.mint(me, id("wood"), 5);
+  items.mint(me, id("flint"), 7);
+  items.mint(me, id("meat_cooked"), 2);
+  st.home = 0;
+  h.say(ada, "ee unload");
+  expect(until(h, () => !st.leading, 5)).toBe(true);
+  expect(st.home).toBe(second.pid);
+  expect(boxOf(h, second).wood).toBe(36);
+  expect([count(h, ada, "flint"), count(h, ada, "hatchet"), count(h, ada, "meat_cooked")]).toEqual([0, 2, 2]);
+  h.say(ada, "ee sort");
+  expect(until(h, () => !st.leading, 5)).toBe(true);
+  expect(st.note).toBe("Storage sorted");
+  expect(boxOf(h, second).wood).toBe(48);
+  expect(boxOf(h, box).wood).toBeUndefined();
+  expect(c.open).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a failed pickup yields to the next order without asking for Resume", () => {
+  const { h, ada, st, me, box } = woods({ off: 4 });
+  h.host.items.mint(me, id("flint"), 7);
+  const order = (words: string) => h.host.eeOrders.request(h.client(ada)!, words);
+  expect(order("store flint").ok).toBe(true);
+  expect(order("then store").ok).toBe(true);
+  h.host.items.burnItem(me, id("flint"), 7);
+  h.host.items.mint(me, id("wood"), 3);
+  expect(until(h, () => !st.leading, 10)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).wood).toBe(3);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("Automatic learns a paid tool once while starting both crafts", () => {
+  const { h, ada, me } = camp({ level: 10, items: { wood: 3, flint: 2, thatch: 20 } });
+  const { progression } = h.host, before = progression.engramPoints(me);
+  h.say(ada, "ee engram auto");
+  expect(h.say(ada, "ee make 2 hatchets")[0]).toContain("Starting");
+  expect(until(h, () => count(h, ada, "hatchet") === 2, 16)).toBe(true);
+  expect(progression.engramPoints(me)).toBe(before - 3);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a lone failed job can be retried but cannot block a later order", () => {
+  const { h, ada, st, me, c, box } = woods({ off: 4 });
+  const { items, eeOrders } = h.host;
+  items.mint(me, id("stone"), 3);
+  expect(eeOrders.request(c, "store stone").ok).toBe(true);
+  items.burnItem(me, id("stone"), 3);
+  expect(until(h, () => !st.leading, 3)).toBe(true);
+  expect(st.queue[0]?.failed).toBe(true);
+  items.mint(me, id("wood"), 5);
+  h.say(ada, "ee then store wood");
+  expect(until(h, () => !st.leading, 6)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).wood).toBe(5);
 });

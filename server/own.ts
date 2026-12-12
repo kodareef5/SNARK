@@ -503,6 +503,11 @@ export function moveStack(ctx: OwnContext, c: Client, fromBox: number, fromSlot:
   const a = box(ctx, c, fromBox);
   const b = box(ctx, c, toBox);
   if (!a || !b) return RESULT_DENIED;
+  return moveBetween(ctx, c, a, fromSlot, b, sent, count, expect);
+}
+
+/** Both callers authorize the two records before asking to move the stack. */
+export function moveBetween(ctx: OwnContext, c: Client, a: EntityRecord, fromSlot: number, b: EntityRecord, sent: number, count: number, expect: number): number {
   const src = ctx.items.inv(a);
   const toSlot = sent === MOVE_AUTO ? -1 : sent;
   if (fromSlot >= src.cap || toSlot >= ctx.items.inv(b).cap) return RESULT_INVALID;
@@ -516,7 +521,7 @@ export function moveStack(ctx: OwnContext, c: Client, fromBox: number, fromSlot:
   if (a !== b && !asked(ctx, c, ITEM_MOVE, { byPid: c.pid, from: a.pid, to: b.pid, item: ctx.world.reg.ids[expect]!, n: count === 0 ? src.count[fromSlot]! : count })) return RESULT_DENIED;
   const moved = ctx.items.move(a, fromSlot, b, toSlot, count);
   if (!moved) return toSlot < 0 ? RESULT_FULL : RESULT_INVALID;
-  if (fromBox === BOX_OPEN && toBox === BOX_SELF && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
+  if (a.pid !== c.pid && b.pid === c.pid && a.kind === ctx.world.reg.index.get("core:bag")) c.gain(expect, moved);
   // A loaded weapon swapped into the hands for a spent one of its kind must not fire at once.
   const me = ctx.records.byPid.get(c.pid);
   if (me && me.held >= 0) {

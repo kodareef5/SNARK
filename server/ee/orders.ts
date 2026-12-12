@@ -1,10 +1,11 @@
 // What a player asks of Sir. EE (planning/workstreams/sir-ee.md): the console's `ee` (server/commands/ee.ts) and CMD_EE,
 // which his screen sends, call the same functions here. Each answers in words, and says whether it was done.
 
+import { parseNumber } from "../../shared/console.ts";
 import { find } from "../../shared/content/find.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitReader } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../shared/net/ee.ts";
+import { EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../shared/world/ee-places.ts";
 import type { MapLandmark } from "../../shared/world/mapfile.ts";
@@ -14,8 +15,8 @@ import { LED_REACH, LED_STATES, type Led } from "../led.ts";
 import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
-import type { Ee } from "./ee.ts";
-import { JOB_KINDS, type JobKind, type Jobs } from "./jobs.ts";
+import { EE, type Ee } from "./ee.ts";
+import type { Jobs } from "./jobs.ts";
 import type { Plans } from "../plans.ts";
 import { describe, type Assignment, type Work } from "./work.ts";
 import { tally } from "./lines.ts";
@@ -29,10 +30,7 @@ export interface Said {
 const yes = (text: string): Said => ({ ok: true, text });
 const no = (text: string): Said => ({ ok: false, text });
 
-export const QUEUE_WARNING = "Your queue is unchanged. Use ee queue to add an order or ee replace to start over.";
 const NO_BODY = "this needs a body; you have none right now";
-/** Why a job is over when its player sent him somewhere. */
-const SENT_OFF = "you sent him elsewhere";
 
 export interface OrdersContext {
   readonly world: ServerWorld;
@@ -65,14 +63,10 @@ export class Orders {
   /** CMD_EE: an order from his screen. One refused is told why as a notice. */
   private command(c: Client, r: BitReader): number {
     const op = r.bits(4);
-    const walk = (op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME) && r.bool();
-    const pin = op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN ? r.varint() : 0;
     const order = op === EE_OP_ORDER ? r.string(EE_ORDER_BYTES) : "";
     if (r.overflow || op > EE_OP_ORDER) return RESULT_INVALID;
-    const said =
-      op === EE_OP_ORDER ? this.request(c, order, true) : op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c) : op === EE_OP_STOP ? this.stop(c) : op === EE_OP_GO_LOOK ? this.goLook(c, walk) :
-      op === EE_OP_GO_PIN ? this.goPin(c, this.pin(c, pin), walk) : op === EE_OP_GO_HOME ? this.goHome(c, walk) : op === EE_OP_WOOD ? this.work(c, JOB_KINDS[0]!) :
-      op === EE_OP_WOOD_PIN ? this.work(c, JOB_KINDS[0]!, this.pin(c, pin)) : this.box(c);
+    const said = op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c)
+      : op === EE_OP_STOP ? this.stop(c) : this.request(c, order);
     if (said.ok) return RESULT_OK;
     if (said.text !== "") this.ctx.game.sendText(c, TEXT_NOTICE, said.text);
     return RESULT_DENIED;
@@ -81,7 +75,7 @@ export class Orders {
   /** What he is doing for `c`, or what his last job did and why it ended. */
   status(c: Client): string {
     const { led, ee, world } = this.ctx, st = ee.state(c), s = led.state(c);
-    const home = st && st.home !== 0 ? ` His home box is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : "";
+    const home = st?.anchored ? ` Home is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : st && st.home !== 0 ? ` His home box is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : "";
     if (st?.queue.length && st.queue[0]!.mode !== "trip" && (st.queue[0]!.mode !== "gather" || st.queue[0]!.amount || st.queue[0]!.material === "all")) {
       return `${st.leading ? st.doing : st.note}. ${st.queue.map(describe).join(" → ")}.${home}`;
     }
@@ -126,56 +120,19 @@ export class Orders {
     return this.ctx.led.has(c) && c.inputs.has(c.newestInput) ? [c.inputs.yaw[k]!, c.inputs.pitch[k]!] : [c.heldYaw, c.heldPitch];
   }
 
-  goLook(c: Client, walk: boolean): Said {
-    if (c.ent < 0) return no(NO_BODY);
-    const to = { x: 0, y: 0, z: 0 }, [yaw, pitch] = this.look(c);
-    if (!lookPlace(this.ctx.world, c.ent, PIN_REACH, to, yaw, pitch)) return no(`look at somewhere within ${PIN_REACH} m`);
-    return this.trip(c, to.x, to.y, to.z, LED_REACH, walk, "where you look", "where you pointed");
-  }
-
-  goPin(c: Client, pin: Pin | null, walk: boolean): Said {
-    if (!pin) return no("you have no such pin");
-    const label = pin.label || `${Math.round(pin.x)}, ${Math.round(pin.z)}`;
-    return this.trip(c, pin.x, NaN, pin.z, Math.max(LED_REACH, pin.radius), walk, label, label, pin.shared && pin.label ? pin.label : "your pin");
-  }
-
-  /** To a place by the map's metres. */
-  goPlace(c: Client, x: number, z: number, walk: boolean): Said {
-    const hf = this.ctx.world.hf;
-    if (!(x >= 0 && x <= hf.sizeX && z >= 0 && z <= hf.sizeZ)) return no(`the map is ${hf.sizeX} by ${hf.sizeZ} metres`);
-    return this.trip(c, x, NaN, z, LED_REACH, walk, `${Math.round(x)}, ${Math.round(z)}`);
-  }
-
-  /** To the home box: a trip, not a job. */
-  goHome(c: Client, walk: boolean): Said {
-    const st = this.ctx.ee.state(c);
-    if (!st || st.home === 0) return no("Sir. EE has no home box: look at a storage box of yours and say ee box");
-    const box = this.ctx.jobs.home(c, st);
-    if (typeof box === "string") return no(`Sir. EE cannot take you home: ${box}`);
-    return this.trip(c, box.x, box.y - this.ctx.world.reg.halfY[box.kind]!, box.z, LED_REACH, walk, "your home box");
-  }
-
-  /** A job of `kind` where `c` stands, or at a pin of its own. */
-  work(c: Client, kind: JobKind, pin?: Pin | null): Said {
-    if (c.ent < 0) return no(NO_BODY);
-    if (pin === null) return no("you have no such pin");
-    const ents = this.ctx.world.ents, x = pin ? pin.x : ents.x[c.ent]!, z = pin ? pin.z : ents.z[c.ent]!;
-    const refused = this.ctx.jobs.begin(c, kind, x, z);
-    const a: Assignment = { mode: "gather", started: true, label: kind.doing, material: kind.name, x, z };
-    if (refused && !this.ctx.work.bootstrap(c, a, kind, refused)) return no(refused);
-    if (!refused) this.ctx.work.track(c, a);
-    const where = pin ? `at ${pin.label || "your pin"}` : "here";
-    return yes(`Sir. EE is ${lower(kind.doing)} for you ${where}; a movement key or Space takes over`);
-  }
-
   /** Both the menu and typed requests use this small grammar. No request runs a console command. */
-  request(c: Client, input: string, confirmed = false): Said {
+  request(c: Client, input: string): Said {
     const { work, ee, led, jobs, records, plans, world } = this.ctx, { reg, ents } = world;
     const st = ee.state(c);
     const answer = (why: string, ok: string): Said => why ? no(why) : yes(ok);
     if (input.length > EE_ORDER_BYTES || /[\u0000-\u001f;]/.test(input)) return no("Use one short order at a time");
     const words = input.trim().toLowerCase().replace(/^(?:please |can you )/, "").replace(/[.?!]$/, "").split(/\s+/);
     const name = words.join(" ");
+    if (!name || name === "status") return yes(this.status(c));
+    if (name === "help") return yes("Try ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee stop to pause and ee resume to continue.");
+    if (name === "call") return this.call(c);
+    if (name === "dismiss") return this.dismiss(c);
+    if (name === "box") return this.box(c);
     if (name === "stop" || name === "pause") return this.stop(c);
     if (name === "resume" || name === "continue") return answer(work.restart(c), "Sir. EE resumed work");
     if (name === "unstick" || name === "retry") {
@@ -193,6 +150,34 @@ export class Orders {
     if (c.ent < 0) return no(NO_BODY);
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
+    if (name === "approve") return answer(work.approve(c), "Order approved");
+    if (name === "home here" || name === "set home") {
+      const state = rec.own(EE);
+      if (state.queue.some(a => a.house)) return no("Finish or cancel the house before moving home");
+      state.home = 0;
+      state.anchored = true;
+      state.homeX = ents.x[c.ent]!;
+      state.homeZ = ents.z[c.ent]!;
+      state.boxes = [];
+      delete state.site;
+      ee.touch(c);
+      return yes(`Home set at ${Math.round(state.homeX)}, ${Math.round(state.homeZ)}`);
+    }
+    if (words[0] === "engram" || words[0] === "engrams") {
+      const policy = words[1];
+      if (policy !== "ask" && policy !== "auto" && policy !== "never") return no("Choose ee engram ask, auto or never");
+      const state = rec.own(EE);
+      state.engram = policy;
+      work.revoke(c);
+      return yes("Engram spending set to " + policy);
+    }
+    if (name === "wipe") return no("This resets learned engrams and spent stats. Stop first, then use ee wipe confirm.");
+    if (name === "wipe confirm") {
+      if (led.has(c)) return no("Stop Sir. EE before resetting points");
+      const why = work.production.learning.wipe(rec);
+      if (!why) work.revoke(c);
+      return answer(why, "Your engrams and stats have been reset");
+    }
     if (name === "carrier off") {
       if (st) st.carrier = 0;
       ee.touch(c);
@@ -203,36 +188,76 @@ export class Orders {
       return typeof target === "string" ? no(target) : yes(`Assigned ${target.name || "carrier"} for storage`);
     }
     const add = words[0] === "queue" || words[0] === "then";
-    const replace = words[0] === "replace";
-    if (add || replace) words.shift();
-    if (!add && !replace && !confirmed && st?.queue.length) return no(QUEUE_WARNING);
-    const action = words.shift(), verb = action === "fly" ? "go" : action;
+    if (add) words.shift();
+    const limit = words[0] === "approve" && /^\d+$/.test(words[1] ?? "") ? Number(words.splice(0, 2)[1]) : 0;
+    let verb = words.shift();
+    if (verb === "fly") verb = "go";
+    const short = verb && jobs.kind(verb);
+    if (short) {
+      if (words.length && !/^\d+$/.test(words[0]!) && !["here", "home", "at"].includes(words[0]!)) words.unshift("at");
+      words.unshift(short.name);
+      verb = "gather";
+    }
+    const home = st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : undefined;
     let x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const pinAt = (label: string) => /^#\d+$/.test(label) ? this.pin(c, Number(label.slice(1))) : this.pinCalled(c, label);
     const at = words.indexOf("at");
     if (at !== -1 && verb !== "go" && verb !== "walk") {
       const place = words.splice(at).slice(1).join(" ");
-      const pin = /^#\d+$/.test(place) ? this.pin(c, Number(place.slice(1))) : this.pinCalled(c, place);
-      if (!pin) return no("You have no such pin");
+      const pin = pinAt(place);
+      if (!pin) return no(place.startsWith("#") ? "you have no such pin" : `you have no pin called "${place}"`);
       x = pin.x;
       z = pin.z;
     }
-    const submit = (a: Assignment) => answer(work.order(c, a, add), (add && st?.queue.length ? "Queued " : "Starting ") + describe(a));
-    if (replace && verb === "home" && !words.length) return this.goHome(c, false);
-    const repeat = replace && verb && verb !== "all" && jobs.kind(verb);
-    if (repeat) return this.work(c, repeat, words.length ? this.pinCalled(c, words.join(" ")) : undefined);
-    if (verb === "go" || verb === "walk") {
-      if (replace && words.length === 2 && words.every(w => Number.isFinite(Number(w)))) return this.goPlace(c, Number(words[0]), Number(words[1]), verb === "walk");
-      if (replace && words.join(" ") === "look") return this.goLook(c, verb === "walk");
+    const submit = (a: Assignment, spoken?: string): Said => {
+      const queued = add && !!st?.queue.length && !st.queue[0]?.failed;
+      const why = work.submit(c, a, add, limit, spoken, a.plan ? plans.byId.get(a.plan) : undefined);
+      if (why) return no(why);
+      if (queued) return yes("Queued " + describe(a));
+      const hint = "; a movement key or Space takes over";
+      if (a.mode === "trip" && !a.landmark) {
+        const where = a.label === "where you pointed" ? "where you look" : a.label;
+        return yes(`Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}${hint}`);
+      }
+      if (a.mode === "gather" && !a.amount && a.material !== "all") {
+        return yes(`Sir. EE is ${lower(jobs.kind(a.material!)!.doing)} for you ${at === -1 ? "here" : "at the pin"}${hint}`);
+      }
+      return yes("Starting " + describe(a));
+    };
+    if (verb === "go" || verb === "walk" || verb === "home") {
+      if (verb === "home" && words.length) return no("Choose ee home or ee home here");
       if (words[0] === "to" && words.length > 1 && !this.pinCalled(c, words.join(" "))) words.shift();
-      const label = words.join(" "), fly = verb === "go";
-      const pin = label.startsWith("@") ? null : this.pinCalled(c, label);
-      if (pin) return submit({ mode: "trip", x: pin.x, z: pin.z, reach: Math.max(pin.radius, LED_REACH), fly, label: pin.label || "Your pin" });
+      const label = words.join(" "), fly = verb !== "walk";
+      const trip = (x: number, z: number, label: string, y?: number, reach = LED_REACH, spoken?: string) =>
+        submit({ mode: "trip", x, z, label, y, reach, fly }, spoken);
+      if (words.length === 2) {
+        const tx = parseNumber(words[0]!), tz = parseNumber(words[1]!), hf = world.hf;
+        if (!Number.isNaN(tx) && !Number.isNaN(tz)) {
+          if (!(tx >= 0 && tx <= hf.sizeX && tz >= 0 && tz <= hf.sizeZ)) return no(`the map is ${hf.sizeX} by ${hf.sizeZ} metres`);
+          return trip(tx, tz, `${Math.round(tx)}, ${Math.round(tz)}`);
+        }
+      }
+      if (label === "look") {
+        const to = { x: 0, y: 0, z: 0 }, [yaw, pitch] = this.look(c);
+        if (!lookPlace(world, c.ent, PIN_REACH, to, yaw, pitch)) return no(`look at somewhere within ${PIN_REACH} m`);
+        return trip(to.x, to.z, "where you pointed", to.y);
+      }
+      if (verb === "home" || label === "home") {
+        if (!home || !st) return no("Sir. EE has no home yet. Say ee home here or make a delivery");
+        const box = st.home && jobs.stores.box(c, st.home);
+        return box && !st.anchored ? trip(box.x, box.z, "your home box", box.y - reg.halfY[box.kind]!) : trip(home.x, home.z, "home");
+      }
+      if (!label) return no("Choose a pin, landmark, coordinates, home or look");
+      const pin = label.startsWith("@") ? null : pinAt(label);
+      if (pin) return trip(pin.x, pin.z, pin.label || `${Math.round(pin.x)}, ${Math.round(pin.z)}`, undefined,
+        Math.max(pin.radius, LED_REACH), pin.shared && pin.label ? pin.label : "your pin");
+      if (label.startsWith("#")) return no("you have no such pin");
       const places = eePlaces({ tideEyes: world.tideEyes, orbs: world.orbs, landmarks: this.ctx.landmarks });
       places.push(...eeChart(world, world.spawns));
       const site = places.find(p => p.key === label || p.label.toLowerCase() === label);
       if (!site) return no(label.startsWith("@") || label.endsWith("obelisk") ? "No such landmark on this map" : `you have no pin called "${label}"`);
-      const trip = destination(world, c, site, fly);
-      return trip ? submit(trip) : no("No safe approach to " + site.label);
+      const route = destination(world, c, site, fly);
+      return route ? submit(route) : no("No safe approach to " + site.label);
     }
     if (verb === "settle" || verb === "build" && (words[0] === "wood" || words[0] === "stone")) {
       const tier = words.join(" ") || "wood";
@@ -245,43 +270,54 @@ export class Orders {
       return submit({ mode: "build", plan: plan.id, label: "Build plan " + plan.id, amount: plan.left, x, z });
     }
     if (verb === "repair" && !words.length) {
-      return submit({ mode: "repair", label: st?.home ? "Repair near home" : "Repair nearby", x: st?.home ? st.homeX : x, z: st?.home ? st.homeZ : z });
+      return submit({ mode: "repair", label: home ? "Repair near home" : "Repair nearby", ...(home ?? { x, z }) });
     }
-    const mode = verb === "craft" || verb === "cook" ? "make" : verb === "harvest" || verb === "collect" || verb === "get" ? "gather"
+    if (verb === "add" && words.join(" ") === "storage") {
+      return submit({ mode: "storage", label: "Add storage", x, z, y: at < 0 ? ents.y[c.ent]! : undefined });
+    }
+    if ((verb === "sort" || verb === "organize") && !words.length) {
+      return submit({ mode: "sort", label: "Sort the boxes", ...(home ?? { x, z }) });
+    }
+    if ((verb === "store" || verb === "unload") && (!words.length || words.join(" ") === "all" || words.join(" ") === "carrier")) {
+      const carrier = words[0] === "carrier" ? st?.carrier : undefined;
+      if (words[0] === "carrier" && !carrier) return no("Assign a carrier first");
+      return submit({ mode: "empty", label: carrier ? "Empty carrier" : "Empty pack", carrier, x, z });
+    }
+    const mode = verb === "craft" || verb === "cook" ? "make" : verb === "chop" || verb === "harvest" || verb === "collect" || verb === "get" ? "gather"
       : verb === "maintain" ? "keep" : verb === "store" || verb === "unload" ? "haul" : verb;
     if (mode !== "make" && mode !== "pack" && mode !== "gather" && mode !== "clear" && mode !== "stock" && mode !== "keep" && mode !== "haul") {
       return no("Try ee gather 50 wood, ee make 2 picks, ee keep 100 stone or ee queue");
     }
     if (words[0] === "me") words.shift();
-    if (mode === "gather" && words[0] === "all") {
-      const area = words.slice(words[1] === "resources" ? 2 : 1).join(" ");
-      if (area && (at !== -1 || area !== "home" && area !== "here")) return no("Choose gather all home, here or at a pin");
-      const home = at === -1 && area !== "here" && (area === "home" || !!st?.home);
-      if (home && !st?.home) return no("Set your home box first or choose gather all here");
-      return submit({ mode: "gather", material: "all", label: home ? "Gather all near home" : "Gather all",
-        x: home ? st!.homeX : x, z: home ? st!.homeZ : z });
+    if (mode === "gather" && at < 0) {
+      const area = words.at(-1);
+      if (area === "here" || area === "home") words.pop();
+      if (area === "home" && !home) return no("Set home with ee home here first");
+      if (home && (area === "home" || area !== "here" && Math.hypot(x - home.x, z - home.z) <= 30)) ({ x, z } = home);
     }
     const quantity = /^\d+$/.test(words[0] ?? "") ? words.shift() : /^\d+$/.test(words.at(-1) ?? "") ? words.pop() : undefined;
-    const asked = words.join(" ");
+    const asked = words.join(" ").replace(/^all resources$/, "all");
     const material = jobs.kind(asked === "berry" ? "berries" : asked === "fibre" ? "fiber" : asked === "ore" ? "metal" : asked);
-    if (material?.name === "all") return no("Use gather all without a quantity");
+    if (material?.name === "all" && mode !== "gather") return no("Choose gather all or a single material");
     const item = material ? jobs.material(material.id) : this.item(asked);
     if (mode === "pack" && (!quantity || !material)) return no("Try ee pack 10 berries");
     if (mode === "gather" || mode === "clear") {
       if (!material) return no("Gather wood, thatch, stone, flint, fiber, berries or metal");
       if (mode === "clear" && quantity) return no("Use gather for a fixed amount");
-      if (!quantity) return submit({ mode: "clear", label: "Clear " + material.name, material: material.name, x, z });
+      const amount = quantity === undefined ? undefined : Number(quantity);
+      if (amount !== undefined && !(amount >= 1 && amount <= 10000)) return no("Choose a quantity from 1 to 10,000");
+      return submit({ mode, label: (mode === "clear" ? "Clear " : "Gather ") + material.name, material: material.name, x, z, amount });
     }
     if (!item) return no("Name one item or use its full item ID");
     const def = reg.defs[item];
     if (def?.type !== "item") return no("That item is unavailable");
     if (mode === "make" && !def.craft && !reg.cooksInto.includes(item)) return no("That item has no recipe");
-    if ((mode === "stock" || mode === "keep" || mode === "haul") && !st?.home) return no("Set your home box first");
     if (verb === "unload") {
       if (!st?.carrier || !material) return no("Assign a carrier and choose a raw material");
       if (!quantity) return no("Choose an amount to unload from the carrier");
     }
     const amount = quantity === undefined ? mode === "haul" ? this.ctx.work.bag(c, item) : 1 : Number(quantity);
+    if (mode === "haul" && verb !== "unload" && !add && work.bag(c, item) < (amount || 1)) return no("Your pack does not hold that much " + asked);
     if (!(amount >= 1 && amount <= 10000)) return no("Choose a quantity from 1 to 10,000 that you can supply");
     const title = material?.name ?? def.label ?? reg.ids[item]!.split(":").at(-1)!.replaceAll("_", " ");
     const label = (verb === "unload" ? "Unload" : mode[0]!.toUpperCase() + mode.slice(1)) + " " + title;
@@ -323,19 +359,6 @@ export class Orders {
     return yes(`Sir. EE will store what he gathers in this ${box.name || "box"}, at ${Math.round(box.x)}, ${Math.round(box.z)}`);
   }
 
-  /** The nearby players hear the spoken destination. The full name stays on the owner's page. */
-  private trip(c: Client, x: number, y: number, z: number, reach: number, walk: boolean, where: string, chip = where, spoken = chip): Said {
-    const { led, ee, jobs } = this.ctx;
-    jobs.drop(c, SENT_OFF);
-    const refused = led.take(c) || led.go(c, x, y, z, { run: true, reach, fly: !walk });
-    if (refused !== "") {
-      led.release(c, refused);
-      return no(`Sir. EE cannot lead you: ${refused}`);
-    }
-    ee.leads(c, chip, spoken);
-    this.ctx.work.track(c, { mode: "trip", label: chip, x, y, z, reach, fly: !walk });
-    return yes(`Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}; a movement key or Space takes over`);
-  }
 }
 
 /** Words as they stand inside a sentence. */

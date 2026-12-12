@@ -146,6 +146,7 @@ import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
 import { Ee } from "./ee/ee.ts";
 import { Care } from "./ee/care.ts";
+import { Stores } from "./ee/storage.ts";
 import { Jobs, type JobsContext } from "./ee/jobs.ts";
 import { Work } from "./ee/work.ts";
 import { Production } from "./ee/production.ts";
@@ -3099,14 +3100,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
   addOwnState(own);
-  // Sir. EE's jobs press the keys a player has: the use key opens the box, and a stack moves by CMD_MOVE's own rule.
+  const stores = new Stores({ own, containers, fixtures, build, ee, led });
   const moveForEe: JobsContext["move"] = (c, a, i, b, j, n, k) => moveStack(own, c, a, i, b, j, n, k);
   const jobs = new Jobs({
-    world, records, items, harvest, led, ee,
+    world, records, items, harvest, led, ee, stores, mind: creatures.mind,
     allowed: () => rules.on("SirEEJobs"),
     builtAhead: (c, yaw, pitch) => containers.builtAhead(c, yaw, pitch),
-    mayOpen: (c, ref) => build.keeps(c, ref),
-    boxAt: (ref) => fixtures.ensure(ref),
     move: moveForEe,
     personal: (rec) => !tribes.of(rec),
     canCarry: (c, rec) => containers.canOpen.ask(c, rec) && (reg.vehicle[rec.kind] ? urban.parked(records.entOf.get(rec.pid)!) : riding.riders(records.entOf.get(rec.pid)!).length === 0),
@@ -3118,12 +3117,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     load: (rec) => inventoryEffectiveWeight(world.reg, rec, items.table),
   });
   ee.jobs = jobs;
-  const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, move: moveForEe });
+  const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, move: moveForEe });
   const work = new Work({ world, records, items, led, ee, jobs, allowed: () => rules.on("SirEEJobs") }, production);
   ee.work = work;
   // Meals and drinks follow the same rules as player actions.
   const care = new Care({
-    world, records, items, led, ee, jobs, harvest, mind: creatures.mind, move: moveForEe,
+    world, records, items, led, ee, jobs, harvest, mind: creatures.mind,
     visible: (c, e) => skySight.maySee(c, e),
     pvp: () => !rules.on("serverPVE"),
     close: (c) => containers.close(c),
