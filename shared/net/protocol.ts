@@ -345,6 +345,8 @@ export const S_CHUNK_SEEN = serverKind();
 export const S_ROAD_LIGHTS = serverKind();
 /** The ion cannon's warning, strike, calling off, and its answer to the asker (shared/net/ion.ts). Reliable. */
 export const S_ION = serverKind();
+/** Known rows that left sight. Reliable. Chunk, count and that many slot numbers, all u16. */
+export const S_CHUNK_HIDDEN = serverKind();
 
 export const REJECT_VERSION = 1;
 export const REJECT_CONTENT = 2;

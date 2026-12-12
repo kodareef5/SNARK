@@ -9,7 +9,7 @@ import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.
 import { MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
-import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
+import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_CHUNK_DROP, S_CHUNK_HIDDEN, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../shared/net/transport.ts";
 import { MAX_VIEW, SentView, type ViewSelection, VIEW_DEFAULT, VIEW_RING, deferred, quantX, quantY, viewIndex, writeViewDelta } from "../shared/net/view.ts";
 import { ContactBaseline, ContactSnapshot, writeContacts } from "../shared/net/contact.ts";
@@ -102,10 +102,14 @@ export class Replication {
     owe(c: Client, chunk: number, slot: number, retry?: boolean): void;
     /** Whether `slot` was owed `c`, which it no longer is: its row is then sent whole. */
     paid(c: Client, chunk: number, slot: number): boolean;
+    sent(c: Client, chunk: number, slot: number): void;
+    partial(c: Client, chunk: number): boolean;
+    withdrawn(c: Client, budget: number, out: Map<number, number[]>): Map<number, number[]>;
     revealed(c: Client, out: Map<number, number[]>): Map<number, number[]>;
     dropped(c: Client, chunk: number): void;
   } | null = null;
   private readonly seenRows = new Map<number, number[]>();
+  private readonly sentSlots: number[] = [];
   /** Chunks a session is sent ahead of its body, as a teleport's far end: from what the square and the cone leave, kept as the cone's are. */
   ahead: ((c: Client) => { readonly chunks: Int32Array; readonly count: number } | null) | null = null;
   private readonly contactSnapshot = new ContactSnapshot();
@@ -847,6 +851,22 @@ export class Replication {
     // Rows of rooms come into sight go first: they are what the session is looking at.
     const sight = this.sight;
     if (sight) {
+      // A single slot costs seven bytes with its header. A list pays the header once.
+      const limit = Math.min(budget, Math.floor(this.room / 7), Math.floor((this.w.buf.length - 5) / 2));
+      for (const [chunk, slots] of sight.withdrawn(c, limit, this.seenRows)) {
+        const w = this.w;
+        w.reset();
+        w.u8(S_CHUNK_HIDDEN);
+        w.u16(chunk);
+        w.u16(slots.length);
+        for (const slot of slots) w.u16(slot);
+        const bytes = w.bytes();
+        this.stats.chunkBytes += bytes.length;
+        c.chunkSent[T & 31] = c.chunkSent[T & 31]! + bytes.length;
+        this.room -= bytes.length;
+        budget -= slots.length;
+        c.conn.send(CH_RELIABLE, bytes);
+      }
       for (const [chunk, slots] of sight.revealed(c, this.seenRows)) {
         const t = world.structs.chunks[chunk];
         // A chunk let go, or half sent, takes them as it comes: owed again until then.
@@ -903,7 +923,7 @@ export class Replication {
         c.coneKept.delete(chunk);
         c.subscribed[i] = c.subscribed[c.subscribed.length - 1]!;
         c.subscribed.pop();
-        if (c.known[chunk] !== 0) {
+        if (c.known[chunk] !== 0 && !sight?.partial(c, chunk)) {
           // Set again, it is the newest.
           c.parked.delete(chunk);
           c.parked.set(chunk, c.known[chunk]!);
@@ -1023,6 +1043,8 @@ export class Replication {
     // place alone. Otherwise a near chunk that changes every tick restarts a large one forever.
     const resumed = c.syncChunk === chunk;
     const sight = this.sight;
+    const sent = this.sentSlots;
+    sent.length = 0;
     const from = resumed ? c.syncFrom : c.known[chunk]!;
     const target = resumed ? c.syncTarget : t.version;
     let cursor = resumed ? c.syncCursor : 0;
@@ -1075,6 +1097,7 @@ export class Replication {
         // A row it was owed goes whole: the client may not hold its slot.
         const whole = sight?.paid(c, chunk, slot) ?? false;
         this.row(w, t, slot, !whole && (this.changed[i]! & TOUCH_MOVED) === 0, !whole && (this.changed[i]! & TOUCH_KIND) !== 0);
+        if (sight && slot >= t.mapped) sent.push(slot);
         rows++;
       }
       count = i;
@@ -1114,6 +1137,7 @@ export class Replication {
         }
         sight?.paid(c, chunk, s);
         this.row(w, t, s, false);
+        if (sight && s >= t.mapped) sent.push(s);
         rows++;
       }
       final = s >= end;
@@ -1182,6 +1206,7 @@ export class Replication {
     this.room -= bytes.length;
     c.conn.send(CH_RELIABLE, bytes);
     this.rows.sent();
+    if (sight) for (const slot of sent) sight.sent(c, chunk, slot);
     if (final) {
       if (c.known[chunk] === 0 && !c.subscribed.includes(chunk)) c.subscribed.push(chunk);
       c.known[chunk] = target;
@@ -1236,6 +1261,7 @@ export class Replication {
     this.room -= bytes.length;
     c.conn.send(CH_RELIABLE, bytes);
     this.rows.sent();
+    for (let i = 0; i < rows; i++) this.sight!.sent(c, chunk, slots[i]!);
     return budget - rows;
   }
 }
