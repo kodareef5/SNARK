@@ -277,3 +277,25 @@ test("a manual detour keeps the final destination and gives control back", () =>
   expect(Math.abs(pos(h, ada).z - at.z - 16)).toBeLessThan(1.6);
   expect(lead.unstick(c)).toBe(false);
 });
+
+test("A distant walk reports distance to the destination across a detour", () => {
+  const { h, ada, at } = suitedCamp({ place: ground([]) });
+  const c = h.client(ada)!, lead = h.host.led;
+  try {
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, at.x, NaN, at.z + 180, { fly: false })).toBe("");
+    expect(lead.progress(c)).toBeCloseTo(180);
+    expect(lead.flying(c)).toBe(false);
+    const goal = h.host.courses.of(c.ent)!.points[0]!;
+    expect(goal.z).toBeGreaterThan(at.z);
+    expect(goal.z).toBeLessThan(at.z + 100);
+    expect(lead.unstick(c)).toBe(true);
+    expect(h.host.courses.of(c.ent)!.points.at(-1)).toEqual(goal);
+    expect(lead.progress(c)).toBeCloseTo(180);
+    lead.halt(c);
+    expect(lead.progress(c)).toBeNull();
+    expect(h.host.courses.has(c.ent)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});

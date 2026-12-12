@@ -8,7 +8,7 @@ import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
-import { F_ALIVE } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleFree, groundStands, groundUnder } from "../shared/world/collide.ts";
@@ -18,7 +18,8 @@ import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
-import { LedSuit, SUIT_OUT, type SuitTrip } from "./led-suit.ts";
+import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
+import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -89,6 +90,7 @@ export class Lead {
   gx = 0;
   gy = 0;
   gz = 0;
+  route: LedRoute | null = null;
   /** On foot: the trip's pace (a GOAL_), and the metres from its end that count as there. */
   pace = GOAL_WALK;
   reach = LED_REACH;
@@ -100,6 +102,7 @@ export class Lead {
   fly = false;
   tryFlight = false;
   /** Walking progress is measured against the current leg. */
+  walkReach = LED_REACH;
   wx = 0;
   wz = 0;
   best = 0;
@@ -134,6 +137,10 @@ export class Lead {
     this.c = c;
     this.e = e;
     this.gen = gen;
+  }
+
+  atHeight(y: number): boolean {
+    return Number.isNaN(this.gy) || Math.abs(y - this.gy) <= LED_HEIGHT;
   }
 }
 
@@ -209,6 +216,14 @@ export class Led implements CourseOwner {
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
           buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
+        } else if (!l.fly && !(ents.flags[e]! & F_GROUNDED)) {
+          // A new Sprint press while stepping off a bank would engage the boost.
+          buttons &= ~(BTN_JUMP | BTN_SPRINT);
+        }
+        if (l.route && !l.suit && !l.door && tick - l.route.jumpAt <= TICK_RATE / 2) {
+          keys.moveZ = 127;
+          keys.yaw = l.route.jumpYaw;
+          buttons = tick === l.route.jumpAt && (ents.flags[e]! & F_GROUNDED) ? BTN_JUMP : 0;
         }
         if ((ents.mflags[e]! & MF_LADEN) !== 0) {
           const suit = world.reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
@@ -296,6 +311,9 @@ export class Led implements CourseOwner {
     l.fly = !!o.fly;
     l.tryFlight = o.fly !== false;
     l.flew = "";
+    const { ents } = this.ctx.world;
+    const direct = l.fly && this.suits?.ready(l.e) ? LONG_FLIGHT : LONG_TRIP;
+    if (Math.hypot(x - ents.x[l.e]!, z - ents.z[l.e]!) > direct) l.route = new LedRoute();
     l.doorUses.clear();
     // A door he opened is shut first, and the trip sets off from there.
     if (l.door?.open) {
@@ -323,6 +341,14 @@ export class Led implements CourseOwner {
   /** Whether `c`'s trip is one in the suit that has not landed yet. */
   flying(c: Client): boolean {
     return !!this.byClient.get(c)?.suit;
+  }
+
+  /** Horizontal metres to the destination, including the legs after this one. */
+  progress(c: Client): number | null {
+    const l = this.byClient.get(c);
+    if (!l || l.state !== LED_GOING) return null;
+    const { ents } = this.ctx.world;
+    return Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!);
   }
 
   /** What `c`'s led body is doing: a LED_ state, and why it is blocked. Null where it is not led. */
@@ -360,6 +386,7 @@ export class Led implements CourseOwner {
   halt(c: Client): void {
     const l = this.byClient.get(c);
     if (!l) return;
+    l.route = null;
     l.held = 0;
     l.keys.gatherRef = undefined;
     l.keys.use = undefined;
@@ -415,12 +442,14 @@ export class Led implements CourseOwner {
         this.doors!.turn(l, T);
         if (c.led === null) continue;
       }
-      // A flight that is down, or over, goes on foot from here; a trip that ends there may end the lead.
-      const over = l.suit && l.suit.part !== SUIT_OUT ? this.suits!.flies(l, T) : null;
-      if (over !== null) {
-        this.afoot(l, over);
-        if (c.led === null) continue;
+      if (l.suit?.part === SUIT_REST) {
+        if (this.suits!.rested(l)) this.next(l);
+      } else if (l.suit && l.suit.part !== SUIT_OUT) {
+        const over = this.suits!.flies(l, T);
+        if (over !== null && l.route?.hop && (over === "" || ents.mode[e] === MODE_SWIM)) this.follow(l);
+        else if (over !== null) this.afoot(l, over);
       }
+      if (c.led === null) continue;
       const keys = l.keys;
       if (l.source) l.source.keys(l, T, keys);
       else {
@@ -448,8 +477,9 @@ export class Led implements CourseOwner {
     if (l.door) return this.doors!.arrived(l);
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
+    if (l.route?.hop) return this.follow(l);
     const y = this.ctx.world.ents.y[e]!;
-    if (l.gy === l.gy && Math.abs(y - l.gy) > LED_HEIGHT) this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
+    if (!l.atHeight(y)) this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
     else this.tripEnd(l, true, "");
   }
 
@@ -495,8 +525,11 @@ export class Led implements CourseOwner {
       l.doorAt = tick;
       if (this.doors.begin(l)) return;
     }
+    if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
+      if (l.route.retry(world, l)) return this.follow(l);
+    }
     if (still < STALL_TICKS) {
-      if (stands && still >= (l.retries + 1) * DOOR_LOOK_TICKS) this.unstick(l.c);
+      if (stands && still >= (l.retries + 1) * DOOR_LOOK_TICKS && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
       return;
     }
     if (l.suit) this.afoot(l);
@@ -516,7 +549,7 @@ export class Led implements CourseOwner {
       const d = clearWalk(world, e, dx, dz, 3.2, 0.4);
       if (d < 2) continue;
       const via = { x: x + d * dx, z: z + d * dz, radius: REACH_LEAST, kind: 0, priority: 0, pull: 0 };
-      const goal = { x: l.wx, z: l.wz, radius: l.suit ? REACH_LEAST : l.reach, kind: 0, priority: 0, pull: 0 };
+      const goal = { x: l.wx, z: l.wz, radius: l.walkReach, kind: 0, priority: 0, pull: 0 };
       if (courses.give(e, course([via, goal]), this, l.pace)) return false;
       l.sideStep = true;
       return true;
@@ -531,6 +564,10 @@ export class Led implements CourseOwner {
 
   /** Recheck the suit before each new leg. */
   private setOff(l: Lead): string {
+    if (l.route) {
+      if (!l.route.plan(this.ctx.world, l, l.fly && !!this.suits?.equipped(l.e))) return "he found no way there";
+      l.flew = "";
+    }
     l.suit = l.fly && this.suits ? this.suits.plan(l) : null;
     const why = this.part(l);
     if (why === "") l.state = LED_GOING;
@@ -548,8 +585,12 @@ export class Led implements CourseOwner {
       l.why = "";
       return;
     }
+    this.follow(l);
+  }
+
+  private follow(l: Lead): void {
     const why = this.setOff(l);
-    if (why !== "") this.tripEnd(l, false, why);
+    if (why !== "") this.tripEnd(l, false, why, false);
   }
 
   /** Starts the part of the trip `l` is on: out from under a roof, into the air, or on foot to its end. "" or why not. */
@@ -558,13 +599,15 @@ export class Led implements CourseOwner {
     l.source?.stop(l);
     l.source = null;
     if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST);
+    if (t && l.route && this.suits!.rest(l)) return "";
     if (t && this.suits!.takeOff(l)) {
       l.tryFlight = false;
       l.source = this.suits!.source;
       return "";
     }
     l.suit = null;
-    return this.walkTo(l, l.gx, l.gz, l.reach);
+    const hop = l.route?.hop;
+    return hop ? this.walkTo(l, hop.x, hop.z, 3) : this.walkTo(l, l.gx, l.gz, l.reach);
   }
 
   /** The led body walks to within `reach` of (x, z). "" or why not. */
@@ -575,6 +618,7 @@ export class Led implements CourseOwner {
     l.source = this.walk;
     l.retries = 0;
     l.sideStep = l.charging = false;
+    l.walkReach = reach;
     l.wx = x;
     l.wz = z;
     l.px = l.pz = NaN;
@@ -585,7 +629,7 @@ export class Led implements CourseOwner {
 
   /** The trip's next part begins; one that cannot ends the trip. */
   private next(l: Lead): void {
-    if (l.suit) l.suit.part++;
+    if (l.suit?.part === SUIT_OUT) l.suit.part++;
     const why = this.part(l);
     if (why !== "") this.tripEnd(l, false, why);
   }
@@ -614,12 +658,14 @@ export class Led implements CourseOwner {
     l.pitch = ents.pitch[l.e]!;
   }
 
-  private tripEnd(l: Lead, arrived: boolean, why: string): void {
-    if (!arrived && l.tryFlight && !l.door && !l.suit && !l.flew && this.suits) {
+  private tripEnd(l: Lead, arrived: boolean, why: string, retry = true): void {
+    if (retry && !arrived && l.tryFlight && !l.door && !l.suit && !l.flew && this.suits) {
       l.tryFlight = false;
       l.suit = this.suits.plan(l, true);
       if (l.suit && !this.part(l)) return;
     }
+    if (retry && !arrived && l.route?.retry(this.ctx.world, l)) return this.follow(l);
+    l.route = null;
     if (!arrived && l.flew !== "") why = `${why}, after ${l.flew}`;
     this.stand(l);
     l.state = arrived ? LED_ARRIVED : LED_BLOCKED;

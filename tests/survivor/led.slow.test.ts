@@ -6,9 +6,12 @@ import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Client } from "../../server/game.ts";
 import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
-import { JET_CAPACITY } from "../../shared/sim/character.ts";
+import { JET_CAPACITY, MODE_SWIM } from "../../shared/sim/character.ts";
 import { V_TORPOR } from "../../shared/sim/vitals.ts";
-import { suitedCamp, walledIn } from "../fixtures/led-suit.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { ground, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, id, pond, pos, put, record, ride, room, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
@@ -184,5 +187,107 @@ test("a failed short walk uses the suit to cross a fence unless told to walk", (
     } finally {
       h.host.shutdown();
     }
+  }
+});
+
+test("A long walk changes course around a broad wall and arrives once", () => {
+  const x = 512;
+  const map = writeMap(flatMap(16, { statics: wall(x, 480, 210, 1) }));
+  const { h, ada } = suitedCamp({ place: { map, at: () => ({ x, z: 64 }) } });
+  const c = h.client(ada)!, lead = h.host.led;
+  try {
+    const results: boolean[] = [];
+    lead.onTrip.on((_, ok) => results.push(ok));
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, x, NaN, 960, { run: true, fly: false })).toBe("");
+    let aside = 0, flew = false;
+    const over = () => {
+      aside = Math.max(aside, Math.abs(pos(h, ada).x - x));
+      flew ||= lead.flying(c);
+      return !lead.has(c);
+    };
+    expect(until(h, over, 400)).toBe(true);
+    expect(flew).toBe(false);
+    expect(results).toEqual([true]);
+    expect(aside).toBeGreaterThan(105);
+    expect(Math.hypot(pos(h, ada).x - x, pos(h, ada).z - 960)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The suit recharges and crosses a channel on a two kilometre trip", () => {
+  const field = flatMap(34, { seaLevel: -1 });
+  const side = Math.sqrt(field.heights.length);
+  field.heights.fill(24 * 256, 500 * side, 552 * side);
+  const x = 1088;
+  const { h, ada } = suitedCamp({ place: { map: writeMap(field), at: () => ({ x, z: 64 }) } });
+  const c = h.client(ada)!, lead = h.host.led, { ents } = h.world, e = c.ent;
+  try {
+    const results: boolean[] = [];
+    lead.onTrip.on((_, ok) => results.push(ok));
+    ents.jetSpent[e] = JET_CAPACITY;
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, x, NaN, 2112, { run: true, fly: true })).toBe("");
+    let wet = false, up = false, launches = 0;
+    const over = () => {
+      wet ||= ents.mode[e] === MODE_SWIM;
+      const flying = !(ents.flags[e]! & F_GROUNDED);
+      if (flying && !up) launches++;
+      up = flying;
+      return !lead.has(c);
+    };
+    expect(until(h, over, 450)).toBe(true);
+    expect(results).toEqual([true]);
+    expect(wet).toBe(false);
+    expect(launches).toBeGreaterThan(5);
+    expect(Math.hypot(pos(h, ada).x - x, pos(h, ada).z - 2112)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("An enclosed walker tries another route and reports a single failure", () => {
+  const { h, ada } = suitedCamp({ place: ground(walls(40, 6, 1)) });
+  const c = h.client(ada)!, lead = h.host.led;
+  try {
+    const results: boolean[] = [];
+    const goals = new Set<string>();
+    lead.onTrip.on((_, ok) => results.push(ok));
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, 128, NaN, 225, { fly: false })).toBe("");
+    const over = () => {
+      const next = h.host.courses.of(c.ent)?.points.at(-1);
+      if (next) goals.add([Math.round(next.x), Math.round(next.z)].join());
+      return !lead.has(c);
+    };
+    expect(until(h, over, 180)).toBe(true);
+    expect(results).toEqual([false]);
+    expect(goals.size).toBeGreaterThan(1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A walker stays clear of the steep banks of a lake", () => {
+  const field = flatMap(8, { seaLevel: -1 });
+  const side = Math.sqrt(field.heights.length);
+  for (let z = 85; z < 170; z++) field.heights.fill(24 * 256, z * side + 76, z * side + 180);
+  const { h, ada } = suitedCamp({ place: { map: writeMap(field), at: () => ({ x: 256, z: 48 }) } });
+  const c = h.client(ada)!, lead = h.host.led, { ents } = h.world;
+  try {
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, 256, NaN, 472, { run: true, fly: false })).toBe("");
+    let wet = false, usedJet = false;
+    const over = () => {
+      wet ||= ents.mode[c.ent] === MODE_SWIM;
+      usedJet ||= ents.jetSpent[c.ent] !== 0;
+      return !lead.has(c);
+    };
+    expect(until(h, over, 140)).toBe(true);
+    expect([wet, usedJet]).toEqual([false, false]);
+    expect(Math.hypot(pos(h, ada).x - 256, pos(h, ada).z - 472)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
   }
 });
