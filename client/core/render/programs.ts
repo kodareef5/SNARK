@@ -2,7 +2,7 @@
 // come back hard, each one's texts, the defines put before them, and the texture unit each of its samplers reads. A
 // WebGL2 shell compiles what is listed here, as given.
 
-import type { PackMaterial } from "../../../shared/pack/pack.ts";
+import { MATERIAL_LEAF_SHADER, type PackMaterial } from "../../../shared/pack/pack.ts";
 import type { TextureFormat } from "../../../shared/pack/texture.ts";
 import { looksFar, type Tier } from "../assets/tiers.ts";
 import { AIR, SKY_FRAGMENT, SKY_VERTEX } from "./atmosphere.ts";
@@ -22,7 +22,7 @@ import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
 import { MAX_PRINT_LAYERS } from "./print-term.ts";
-import { PIECE_SPALL_RIM, PIECE_SPALL_TEXT, SURFACE_ANY, surfaceFragment, surfaceVertex, type SurfaceVariant } from "./surface.ts";
+import { PIECE_SPALL_RIM, PIECE_SPALL_TEXT, SURFACE_ANY, leafFragment, surfaceFragment, surfaceVertex, type SurfaceVariant } from "./surface.ts";
 import { CASTER_ROWS, CUTOUT_CASTER_ROWS, DETAIL_ROWS, FLAT_ROWS, FRAME_ROWS, LAYER_ROWS, MATERIAL_ROWS, MESH_ROWS, PRINT_ROWS, tileRows, type UniformRow } from "./uniforms.ts";
 import { SPALL_GLSL, SPALL_RIM, ownVertex, worldVertex } from "./world-surfaces.ts";
 import { WATER_FRAGMENT } from "./water.ts";
@@ -115,6 +115,7 @@ function flatOr(tier: Tier, format: TextureFormat, hard: boolean, light: boolean
 /** A SURFACE program of a variant: a material's maps on their units, and the masks and palette only where it is dyed. */
 function surface(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, variant: SurfaceVariant): ProgramText {
   const samplers: Record<string, number> = { uBones: UNIT.bones, uPieces: UNIT.pieces, uBase: UNIT.maps, uNormal: UNIT.maps + 1, uMro: UNIT.maps + 2, uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uSkyOpen: UNIT.open, uRoof: UNIT.roof, uGroundHeight: UNIT.heights, uWindowHeight: UNIT.windowHeights };
+  if (variant.leaves) return { vertex: surfaceVertex(variant), fragment: leafFragment(format, AIR), defines: shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
   if (tier.lit) samplers.uStreetEnv = UNIT.street;
   if (variant.dyed) Object.assign(samplers, { uPalette: UNIT.palette, uMask: UNIT.maps + 3, uMask2: UNIT.maps + 4 });
   if (variant.layered) samplers.uLayer = UNIT.layer;
@@ -288,6 +289,7 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
     const text = surface(tier, format, hard, light, { ...SURFACE_ANY, dyed: false });
     return LATE.fell === null ? text : LATE.fell(text);
   },
+  surfaceLeaves: (tier, format, hard = false, light = false) => surface(tier, format, hard, light, { ...SURFACE_ANY, dyed: false, leaves: true }),
 } satisfies Record<string, Make>;
 
 /** `tier` as the far depth range sees it: nothing that lights within a few hundred metres of the eye alone. */
@@ -375,6 +377,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
   farUp: warm(WARM_FORM.none, WARM_STATE.opaque),
   surfaceFell: warm(TEXTURED, WARM_STATE.covered),
+  surfaceLeaves: warm(TEXTURED, WARM_STATE.covered),
 };
 /**
  * The programs the first frame waits for (WarmDraw.early). The world's own are drawn at once by the first frame or a
@@ -434,6 +437,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   terrainWindowFar: WINDOW_TILES,
   farUp: [],
   surfaceFell: SURFACE_DRAW,
+  surfaceLeaves: SURFACE_DRAW,
 };
 /** The same by a program's number. */
 export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).map((name) => ROWS[name as keyof typeof MAKE]);
@@ -444,7 +448,7 @@ export const UNIFORMS: readonly (readonly UniformRow[])[] = Object.keys(MAKE).ma
  */
 export function orderedAs(program: number): number {
   // A cut tree goes with the undyed surfaces: its own number is past what a draw's key holds (draws.ts KEY_PROGRAMS).
-  if (program === PROGRAM.surfaceFell) return PROGRAM.surfaceUndyed;
+  if (program === PROGRAM.surfaceFell || program === PROGRAM.surfaceLeaves) return PROGRAM.surfaceUndyed;
   return program === PROGRAM.surfacePrinted ? PROGRAM.surfaceWhole : program === PROGRAM.surfacePrintedCut || program === PROGRAM.surfaceHair ? PROGRAM.surface : program === PROGRAM.surfacePrintedLayer ? PROGRAM.surfaceLayer : program;
 }
 
@@ -455,7 +459,8 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  // Only a trial pack calls for surfaceLeaves. The first such draw compiles it.
+  return Object.keys(MAKE).flatMap((name, n) => (name !== "surfaceLeaves" && (tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**
@@ -517,6 +522,7 @@ export function drawProgram(p: FramePacket, d: number, material: PackMaterial | 
   const flags = p.drawFlags[d]!;
   // No bit is left for a cut tree: its draw says so itself.
   if ((flags & DRAW_TEXTURED) !== 0 && p.drawFell[d * FELL_FLOATS + FELL.code] !== 0) return PROGRAM.surfaceFell;
+  if ((flags & DRAW_TEXTURED) !== 0 && material && (material.flags & MATERIAL_LEAF_SHADER) !== 0) return PROGRAM.surfaceLeaves;
   const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;
   const is = flags | (transfer ? DRAW_CUTOUT : 0)
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)

@@ -1,10 +1,21 @@
 import { expect, test } from "bun:test";
 import { DRAW_CUTOUT, DRAW_TWO_SIDED, texturedFlags } from "../../client/core/render/packet.ts";
-import { MATERIAL_CUTOUT, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
-import { sprayMaterial } from "../../tools/trees/variants.ts";
-import { boxMesh } from "../../tools/pack/write.ts";
+import { shadedLeaves, sprayMaterial } from "../../tools/trees/variants.ts";
+import { boxMesh, buildPack } from "../../tools/pack/write.ts";
 import { rankSprays } from "../../tools/pack/sprays.ts";
+
+test("the shader trial reuses the exact geometry and textures", () => {
+  const m: PackMaterial = { id: "core:trees/oak_leaves", base: 0, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, cutoff: 0.5, span: 1, emissive: 0, flags: MATERIAL_CUTOUT };
+  const face = card(0, 0, 0, 0);
+  const lod = { positions: Float32Array.from(face.positions.slice(0, 12)), indices: Uint32Array.from(face.indices.slice(0, 6)), colors: new Uint8Array(4), uvs: Float32Array.of(0, 0, 1, 0, 1, 1, 0, 1), normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1) };
+  const original = buildPack([{ id: "core:oak", lods: [lod], flat: 1, materials: [sprayMaterial(m)], textures: [{ id: "leaf", top: 256, role: "base" }] }], new Uint8Array(1024));
+  const c = parsePack(original), d = parsePack(shadedLeaves(original));
+  expect(d.blob).toEqual(c.blob);
+  expect(d.header.textures).toEqual(c.header.textures);
+  expect(d.header.materials![0]!.flags).toBe(c.header.materials![0]!.flags | MATERIAL_LEAF_SHADER);
+});
 
 test("only a two-sided leaf spray can be open next to a closed crown", () => {
   const base = { id: "core:trees/oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial;
