@@ -297,7 +297,7 @@ export class GameApp {
   /** Play by touch: its state, and what it drives. */
   readonly touch = new TouchPlay();
   private readonly touchTarget: TouchTarget = {
-    tapWorld: finger => this.ui.fieldPress(finger),
+    tapWorld: (finger, x, y) => this.ui.fieldPress(finger, x * this.unit / this.f.width, y * this.unit / this.f.height),
     cancelPrimary: () => {
       if (this.earlySource === 2) this.earlyTap = 0;
       this.builder?.cancel();
@@ -639,6 +639,7 @@ export class GameApp {
 
   mouseButton(button: number, down: boolean, source = 0): void {
     if (down && source !== 1) this.ui.inputDevice = source;
+    if (source === 0 && button === 0 && down && this.ui.wantsPointerLock && this.ui.fieldPress(0, 0.5, 0.5)) return;
     // The first press with a piece or the hammer in hand, before the editor has come, is given to it once it has.
     if (button === 0 && (this.earlyTap !== 0 || this.editorComing())) {
       if (down) [this.earlyTap, this.earlySource] = [1, source];

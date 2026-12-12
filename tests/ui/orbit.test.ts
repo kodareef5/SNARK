@@ -6,8 +6,13 @@ import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
 import "../../client/core/led-late.ts";
 import { BEHIND_PITCH, STILL_MS, TAKE_CLEAR } from "../../client/core/led-late.ts";
-import { MF_LED } from "../../shared/sim/character.ts";
-import { camp, screen, tap as press } from "../kit/kit.ts";
+import { dronesOf } from "../../client/core/ee-drones.ts";
+import { LOOK_SPEED } from "../../client/core/controls.ts";
+import { KEY_ZONE_LOOK } from "../../client/core/touch.ts";
+import * as touch from "../../client/core/ui/touch.ts";
+import { handleIndex } from "../../shared/ids.ts";
+import { BTN_PRIMARY, MF_LED } from "../../shared/sim/character.ts";
+import { camp, screen, resize, tap as press } from "../kit/kit.ts";
 
 const at = (yaw: number, pitch: number, back = 0, side = 0, rise = 0): OrbitRig => ({ yaw, pitch, back, side, rise });
 const same = (a: OrbitRig, b: OrbitRig): void => {
@@ -248,6 +253,54 @@ test("led, the camera starts clear of the body, comes behind its heading while t
     app.key("KeyW", false);
     expect([(ada.own.mflags & MF_LED) !== 0, orbit.on, orbit.inUse, own().firstPerson]).toEqual([false, false, false, true]);
     expect(Math.hypot(app.cam.x - own().x, app.cam.z - own().z)).toBeLessThan(0.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Sir. EE opens his menu under a cursor, the crosshair or a tap", () => {
+  const { h, ada } = camp({ screen: true, cheats: false });
+  try {
+    const view = screen(h, ada), { app } = view, { ui, cam, controls } = app;
+    h.say(ada, "ee call");
+    h.run(1100);
+    const d = dronesOf(ada).of(handleIndex(ada.ownHandle))!, on: number[] = [];
+    expect(cam.project(d.x, d.y, d.z, on)).toBe(true);
+    app.key("KeyI", true);
+    ui.clickWorld(on[0], on[1]);
+    expect(ui.opened("ee")).toBe(false);
+    app.key("KeyI", false);
+    app.key("Escape", true);
+    app.key("KeyH", true);
+    expect(ui.inspect).toBe(true);
+    ui.clickWorld(on[0], on[1]);
+    expect([ui.opened("ee"), ui.wantsPointerLock]).toEqual([true, false]);
+    app.key("KeyH", false);
+    ui.clickWorld(on[0], on[1]);
+    expect([ui.opened("ee"), ui.wantsPointerLock]).toEqual([false, true]);
+
+    // Turn the eye to the drone before he can follow the camera around.
+    press(h, view, "KeyV");
+    h.run(800);
+    const x = d.x - cam.x, y = d.y - cam.y, z = d.z - cam.z;
+    app.look((cam.yaw - Math.atan2(x, z)) / LOOK_SPEED, (cam.pitch - Math.atan2(y, Math.hypot(x, z))) / LOOK_SPEED);
+    h.run(20);
+    app.mouseButton(0, true);
+    expect([ui.opened("ee"), ui.wantsPointerLock, controls.buttons & BTN_PRIMARY]).toEqual([true, false, 0]);
+    app.mouseButton(0, false);
+    press(h, view, "Escape");
+
+    ui.layer = touch;
+    ui.inputDevice = 2;
+    resize(h, view, 844, 390);
+    h.run(600);
+    expect(cam.project(d.x, d.y, d.z, on)).toBe(true);
+    expect(on[0]).toBeGreaterThan(0.5);
+    const u = on[0]! * ui.frame.width, v = on[1]! * ui.frame.height;
+    app.pointer(0, KEY_ZONE_LOOK, u, v, 0, 1);
+    expect(ui.opened("ee")).toBe(false);
+    app.pointer(1, KEY_ZONE_LOOK, u, v, 0, 1);
+    expect([ui.opened("ee"), app.touch.pendingPrimary, controls.buttons & BTN_PRIMARY]).toEqual([true, false, 0]);
   } finally {
     h.host.shutdown();
   }

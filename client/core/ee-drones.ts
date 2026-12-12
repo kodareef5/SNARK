@@ -1,6 +1,7 @@
 // Each drone follows its survivor's cue. Its pose, lights and speech live in the late client.
 
 import { CUE_DEAD, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
+import { rayCapsule } from "../../shared/anim/skeleton.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { handleGen, handleIndex } from "../../shared/ids.ts";
 import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
@@ -131,6 +132,8 @@ export class Drones {
   private readonly rows = new Int32Array(DRONES_MOST);
   private readonly fars = new Float32Array(DRONES_MOST);
   private seconds = 0;
+  private camera: Camera | null = null;
+  private drawn = 0;
   private readonly at = [0, 0, 0];
 
   /** The drone of the survivor of index `owner`, or null. */
@@ -143,6 +146,7 @@ export class Drones {
   step(f: AppFrame, orbiting = false): void {
     const s = f.session, r = f.remote, cam = f.cam, list = this.list, rows = this.rows, fars = this.fars;
     const person = s.ownKind, dt = Math.max(0, Math.min(0.05, f.dt / 1000));
+    this.drawn = 0;
     this.seconds += dt;
     // The nearest eight whose cue says he is out. The own body is not among the frame's bodies on foot: its word is OWN_EE.
     let n = 0;
@@ -308,7 +312,9 @@ export class Drones {
   }
 
   draw(f: Frame): void {
+    this.drawn = 0;
     if (this.here === 0) return;
+    this.camera = f.cam;
     const { packet: p, cam, assets, put, tier, casting } = f;
     const mesh = assets.table.find("core:sir_ee");
     if (mesh < 0 || !assets.known(mesh)) return;
@@ -346,7 +352,7 @@ export class Drones {
       if (!(batches & 1)) continue;
       const first = p.transientCount, before = p.detailCount;
       let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-      let shadows = 0;
+      let shadows = 0, batch = 0;
       for (let k = 0; k < POOL; k++) {
         const d = this.list[k]!;
         if (d.batch !== level) continue;
@@ -356,6 +362,7 @@ export class Drones {
         f.transient.setSkinned(i, p.boneCount, 0);
         p.transientIds[i] = 0;
         this.pose(p, d, x, y, z);
+        batch |= 1 << k;
         x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); z0 = Math.min(z0, z - r);
         x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); z1 = Math.max(z1, z + r);
         if (casting.on) shadows |= casting.castBox(x - r, y - r, z - r, x + r, y + r, z + r) & casting.cascades.fits(r);
@@ -372,12 +379,39 @@ export class Drones {
         p.detailCount = before;
         continue;
       }
+      this.drawn |= batch;
       put.boxRows(start, p.drawCount, x0, y0, z0, x1, y1, z1);
       if (shadows) casting.castBody(mesh, level, first, count, FLAGS, shadows, 0);
       if (p.detailCount > before) lights |= passes;
     }
     if (lights && p.drawCount + put.doubled + (lights === 3 ? 2 : 1) <= draws) put.drawDetails(cards, p.detailCount - cards, DRAW_BLEND, lights);
     else p.detailCount = cards;
+  }
+
+  /** Only the closest drone drawn under the pointer can take the press. */
+  picked(s: ClientSession, u: number, v: number, touchHeight = 0): boolean {
+    const cam = this.camera, world = s.world;
+    if (!cam || !world || !this.drawn || s.driving >= 0 || !s.ee || !(s.ee.bits & 1)) return false;
+    const win = cam.window;
+    if (2 * u - 1 < win[0]! || 2 * u - 1 > win[2]! || 1 - 2 * v < win[1]! || 1 - 2 * v > win[3]!) return false;
+    cam.ray(u, v, this.at);
+    const dx = this.at[0]!, dy = this.at[1]!, dz = this.at[2]!;
+    let front: Drone | null = null, far = Infinity;
+    for (let k = 0; k < POOL; k++) {
+      if (!(this.drawn & (1 << k))) continue;
+      const d = this.list[k]!;
+      // The capsule spans both wings. A thumb gets a target at least 44 CSS pixels tall.
+      const span = 0.14 * d.size, x = Math.cos(d.yaw) * span, z = -Math.sin(d.yaw) * span;
+      const depth = cam.depth(d.x - cam.x, d.y - cam.y, d.z - cam.z);
+      if (depth <= cam.near) continue;
+      const r = 0.16 * d.size;
+      const pad = touchHeight ? Math.max(0, 44 * Math.tan(cam.fovY / 2) * depth / touchHeight - r) : 0;
+      const t = rayCapsule(cam.x, cam.y, cam.z, dx, dy, dz, d.x - x, d.y, d.z - z, d.x + x, d.y, d.z + z, r + pad);
+      // A larger tap target cannot pull a drone through the wall in front of it.
+      if (t >= 0 && t + pad < far) { front = d; far = t + pad; }
+    }
+    return !!front && front.out && front.owner === handleIndex(s.ownHandle) && front.gen === handleGen(s.ownHandle)
+      && castWorld(world, cam.x, cam.y, cam.z, dx, dy, dz, far) === HIT_NONE;
   }
 
   /** Where the drone of survivor `owner` is, into `out`: for a test or a tool. False where it has none. */

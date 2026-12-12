@@ -293,4 +293,5 @@ LED.step = (f, d) => {
   ledBody(d).step(f, d);
   dronesOf(f.session).step(f, d.orbit.inUse);
 };
+LED.pick = (s, u, v, touchHeight) => dronesOf(s).picked(s, u, v, touchHeight);
 LED.speech = (m, session, cam) => dronesOf(session).speech(m, session, cam);

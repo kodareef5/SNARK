@@ -59,7 +59,7 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
     if ((e as PointerEvent).pointerType === "touch" || e.button !== 0 || locked()) return;
     changed();
     rule.click();
-    app.ui.clickWorld();
+    app.ui.clickWorld(e.offsetX / canvas.clientWidth, e.offsetY / canvas.clientHeight);
   });
   // After every click, on the world or on a node that closed a screen.
   addEventListener("click", sync);

@@ -7,6 +7,7 @@ import { DRONES_MOST, DRONE_AHEAD, DRONE_CARDS, DRONE_RANGE, Drones } from "../.
 import type { AppFrame } from "../../client/core/frame.ts";
 import { BONE_FLOATS, DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DRAW_SKINNED, DRAW_TEXTURED, MAX_DETAILS, TRANSIENT_BUFFER, type FramePacket } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
+import type { ClientSession } from "../../client/core/session.ts";
 import { COMPANION } from "../../client/core/speech.ts";
 import { MACHINED } from "../../content/street-finishes.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT, CUE_MATING_SHIFT } from "../../shared/anim/pose.ts";
@@ -124,6 +125,37 @@ test("the drone drifts to the shoulder, follows on a spring and casts a shadow",
   step(40);
   drones.place(OWN, at);
   expect(gap(at, [f.bx - 0.5, f.by + tall + 0.14, f.bz + 0.06])).toBeLessThan(0.08);
+});
+
+test("Only a visible, drawn drone can open its own survivor's menu", () => {
+  const { drones, step, session, stand, f } = stage(), { cam, scene, reg, structs, hf } = view;
+  session.ee = { bits: 1 };
+  stand(31, f.bx + 2, f.bz, 0, CUE_EE_OUT);
+  step(36);
+  const frame = frameOf(drones);
+  const client = Object.assign(session, { world: { hf, structs } }) as unknown as ClientSession;
+  const hits = (id: number, touchHeight = 0): boolean => {
+    const d = drones.of(id)!, on: number[] = [];
+    expect(cam.project(d.x, d.y, d.z, on)).toBe(true);
+    return drones.picked(client, on[0]!, on[1]!, touchHeight);
+  };
+  expect(hits(OWN)).toBe(false);
+  drones.draw(frame);
+  expect([hits(OWN), hits(31), drones.picked(client, 0.02, 0.02)]).toEqual([true, false, false]);
+  const wall = structs.add(reg.index.get("core:wall")!, cam.x, cam.y, f.bz - 0.3, 0, 0, 1);
+  try {
+    expect([hits(OWN), hits(OWN, 390)]).toEqual([false, false]);
+  } finally {
+    structs.remove(wall);
+  }
+  expect(hits(OWN, 390)).toBe(true);
+  session.ownHandle = makeHandle(OWN, 2);
+  expect(hits(OWN)).toBe(false);
+  session.ownHandle = makeHandle(OWN, 1);
+  session.ee.bits = 0;
+  step(1);
+  scene.build(cam, view.remote);
+  expect(hits(OWN)).toBe(false);
 });
 
 test("the drone changes sides for an offset camera and clears the eye", () => {

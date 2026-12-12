@@ -6,6 +6,7 @@ import type { HudModel } from "../hud.ts";
 import type { ClientSession } from "../session.ts";
 import { ConsoleState, KEY_CONSOLE_DONE, KEY_CONSOLE_INPUT } from "./console.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { LED } from "../led-load.ts";
 import { DASH_CODE } from "../dash-load.ts";
 import { CHAT_HEARD, ChatState, KEY_CHAT_INPUT, KEY_CHAT_OPEN, KEY_CHAT_SEND, KEY_CHAT_TAG, NOTICE_HEARD } from "./chat.ts";
 import { CraftWatch, HoverGate, SLIDER_GAP_MS, TribeWatch } from "./ui-sounds.ts";
@@ -168,8 +169,7 @@ export class GameUi {
 
   /** True when the mouse should steer the camera, with the shell holding pointer lock. */
   get wantsPointerLock(): boolean {
-    for (const s of this.screens) if (s.isOpen() && !s.keepsPointer) return false;
-    return this.playingField;
+    return !this.inspect && this.fieldReady(false);
   }
 
   /** The shell asks for the mouse's raw movement with the lock: the player's choice, where the browser has not refused it. */
@@ -179,8 +179,12 @@ export class GameUi {
 
   /** The body is played: no screen is open but those that keep the field (Screen.keepsField), and nothing types. */
   get playingField(): boolean {
-    for (const s of this.screens) if (s.isOpen() && !s.keepsPointer && !s.keepsField) return false;
-    return !this.inspect && !this.console.open && !this.chat.open && !this.dead && !this.creating && !(this.debug?.holdsPointer ?? false);
+    return !this.inspect && this.fieldReady(true);
+  }
+
+  private fieldReady(allowPanels: boolean): boolean {
+    for (const s of this.screens) if (s.isOpen() && !s.keepsPointer && !(allowPanels && s.keepsField)) return false;
+    return !this.console.open && !this.chat.open && !this.dead && !this.creating && !(this.debug?.holdsPointer ?? false);
   }
 
   /** A screen that keeps the field is open. */
@@ -352,16 +356,22 @@ export class GameUi {
   }
 
   /** A press on the world itself, where no node took it: the debug bar's drawer gives the pointer back to the game. */
-  clickWorld(): void {
-    this.fieldPress(0);
+  clickWorld(u?: number, v?: number): void {
+    this.fieldPress(0, u, v);
     this.debug?.clickWorld();
   }
 
-  /** A press on the world by `finger` (0 for the mouse), told to each open screen that keeps the field. True if one took it. */
-  fieldPress(finger: number): boolean {
+  /** Open screens get first refusal before a world press at (u, v) in shares of the view. */
+  fieldPress(finger: number, u = -1, v = -1): boolean {
     let took = false;
-    for (const s of this.screens) if (s.isOpen() && s.pressWorld?.(this.at(this.ctx.session), finger)) took = true;
-    return took;
+    const session = this.ctx.session;
+    for (const s of this.screens) if (s.isOpen() && s.pressWorld?.(this.at(session), finger)) took = true;
+    if (took || !session?.ee || u < 0 || !this.fieldReady(false)) return took;
+    if (!LED.pick?.(session, u, v, finger ? this.frame.height * this.frame.unit : 0)) return false;
+    this.inspect = false;
+    this.screen("ee").show?.(this.at(session));
+    this.sound("click");
+    return true;
   }
 
   /** The window lost focus: every screen lets go of a press in progress. */

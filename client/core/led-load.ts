@@ -38,6 +38,7 @@ ownKinds.add({
 export const LED: {
   step: ((f: AppFrame, d: Director) => void) | null;
   chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build" | "press"> & { frame(f: UiFrame, m: EeModel): void } | null;
+  pick?(s: ClientSession, u: number, v: number, touchHeight: number): boolean;
   speech: ((m: OverheadModel, session: ClientSession, cam: Camera) => void) | null;
 } = { step: null, chip: null, speech: null };
 

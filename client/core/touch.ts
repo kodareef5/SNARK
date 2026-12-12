@@ -6,7 +6,7 @@ export interface TouchTarget {
   mouse(button: number, down: boolean): void;
   cancelPrimary?(): void;
   /** A quiet tap outside a field panel can dismiss it before it reaches the world. */
-  tapWorld?(finger: number): boolean;
+  tapWorld?(finger: number, x: number, y: number): boolean;
   /** -1..1 each: right, forward. */
   move(x: number, z: number): void;
   /** In CSS pixels, as a mouse moves. */
@@ -160,7 +160,7 @@ export class TouchPlay {
         if (Math.hypot(x - this.moveStartX, y - this.moveStartY) * unit > STICK_DEAD) this.stickMoved = true;
         if (kind === 2 && this.moveOnPad) this.push(x, y, t, unit);
         if (kind === 1 || kind === 3) {
-          if (kind === 1 && !this.stickMoved && nowMs - this.moveSince < TAP_MS) t.tapWorld?.(finger);
+          if (kind === 1 && !this.stickMoved && nowMs - this.moveSince < TAP_MS) t.tapWorld?.(finger, x, y);
           this.letGo(t);
         }
       }
@@ -180,7 +180,7 @@ export class TouchPlay {
         this.lookFinger = 0;
         const inside = x >= 0 && x < this.width && y >= 0 && y < this.height;
         if (kind === 1 && inside && !this.looking && !this.lookLong && nowMs - this.lookSince < TAP_MS &&
-          !t.tapWorld?.(finger) && this.worldAction && !this.held(T_ATTACK) && !this.primaryPulse) {
+          !t.tapWorld?.(finger, x, y) && this.worldAction && !this.held(T_ATTACK) && !this.primaryPulse) {
           this.primaryPulse = true;
           t.mouse(0, true);
         }
