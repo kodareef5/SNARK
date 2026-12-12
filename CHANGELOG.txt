@@ -1,3 +1,26 @@
+v0.1.4 — 2026-12-12
+
+Sir. EE
+- Tap the drone or press F2, then 2. Queue up to eight jobs. Move to take over.
+- Gather, craft, repair tools and sort tribe storage.
+- Build wood or stone homes. Travel to map pins, landmarks and obelisks.
+
+Flyers
+- Updated the Griffin model, wing animations, dives and rider camera.
+- Added Fire, Ice, Lightning and Poison Wyverns to jungles.
+- Ride standard and Crystal Wyverns bareback. Alphas and Queens stay wild.
+
+Performance
+- Prioritized nearby terrain during loading. Deferred audio startup.
+- Reduced tree and distant building detail costs. Cut rebuilds while panning a scope.
+- Reduced memory use for idle creatures and repeated HUD updates.
+
+Fixes
+- Fixed shop recovery after a server crash.
+- Hid closed rooms on distant and tactical maps. Fixed stale roofs after demolition.
+- Fixed Tek shield damage in PvE, cooldowns and Vacuum waterlines.
+- Refitted Tek Anky and Tek Parasaur armor.
+
 v0.1.3 — 2026-12-11
 
 Greatsword
