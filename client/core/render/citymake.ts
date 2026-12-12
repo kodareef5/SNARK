@@ -298,6 +298,8 @@ export class LevelMaking {
       first[r] = (v / 4) * 6;
       count[r] = part.faces * 6;
       const { pos, color, edges } = part;
+      // Bit 7 is free above the corner and edge bits on static city faces.
+      const simplified = job.least > 0 || job.cell > 0 ? 128 : 0;
       for (let f = 0; f < part.faces; f++, v += 4) {
         for (let e = 0; e < 4; e++) {
           const o = (v + e) * VERTEX_BYTES;
@@ -306,7 +308,7 @@ export class LevelMaking {
           view.setInt16(o + 2, q(pos[p + 1]! - job.oy, 1), true);
           view.setInt16(o + 4, q(pos[p + 2]! + dz, 2), true);
           data[o + 6] = color[f]!;
-          data[o + 7] = cornerByte(e, edges[f]!);
+          data[o + 7] = cornerByte(e, edges[f]!) | simplified;
         }
       }
     });

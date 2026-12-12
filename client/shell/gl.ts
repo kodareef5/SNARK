@@ -1860,8 +1860,12 @@ export class GlRenderer {
     c.material = this.materials[m];
     c.skinned = lod.skin;
     // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
-    const chosen = drawProgram(p, d, c.material);
-    const far = chosen === PROGRAM.flat && s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR;
+    let chosen = drawProgram(p, d, c.material);
+    if (s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR) {
+      const city = this.cityFar && p.drawBuffer[d] === CITY_BUFFER;
+      if (chosen === PROGRAM.flat) chosen = city ? PROGRAM.cityFar : PROGRAM.flatFar;
+      else if (city && chosen === PROGRAM.far && p.frame[FAR_LOOK_AT + 2] === FAR_LOOK_ON) chosen = PROGRAM.cityFade;
+    }
     let grain: Program | undefined;
     if (this.serial > 1 && p.rockNear && (chosen === PROGRAM.surfaceUndyed || chosen === PROGRAM.surfaceUndyedWhole) && p.tier.finish === "full" && c.material!.mask >= 0 && c.material!.id.startsWith("core:rocks/")) {
       if (!this.rocks) this.rockLoad ??= import("./rock-grain.ts").then(module => {
@@ -1869,7 +1873,7 @@ export class GlRenderer {
       }).catch(() => { setTimeout(() => { this.rockLoad = undefined; }, 5000); });
       else grain = this.rocks.choose(c.material!, this.textures, this.made[chosen] ?? this.program(chosen), chosen, p.rockNear);
     }
-    const prog = this.use(!far ? chosen : this.cityFar && p.drawBuffer[d] === CITY_BUFFER ? PROGRAM.cityFar : PROGRAM.flatFar, p, grain);
+    const prog = this.use(chosen, p, grain);
     if (grain) this.rocks!.span(prog, c.material!);
     const fire = (flags & DRAW_FIRE) !== 0;
     this.set(blend, (textured || !blend || fire) && (flags & DRAW_TWO_SIDED) === 0, (flags & DRAW_CUTOUT) !== 0, false, fire);
