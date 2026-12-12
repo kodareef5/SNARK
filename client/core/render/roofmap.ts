@@ -93,10 +93,16 @@ export function* roofSteps(city: CityStatics, hf: Heightfield, gone: (chunk: num
       yield;
     }
   }
-  // The underside's height spread past a roof's edge, so a point's test against it holds across the filter.
-  const height = Float32Array.from(under, (u) => (u === Infinity ? 0 : u));
-  for (let pass = 0; pass < SPREAD; pass++) {
-    const from = Float32Array.from(height);
+  // The ground colours are set. Reuse their scratch heights to spread roof edges across the filter.
+  const height = lying;
+  let covered = false;
+  for (let c = 0; c < height.length; c++) {
+    const h = under[c]!;
+    height[c] = h === Infinity ? 0 : h;
+    if (h !== Infinity) covered = true;
+  }
+  for (let pass = 0; covered && pass < SPREAD; pass++) {
+    const from = height.slice();
     for (let c = 0; c < side * side; c++) {
       if (under[c] !== Infinity) continue;
       const x = c % side, z = (c - x) / side;
@@ -113,6 +119,10 @@ export function* roofSteps(city: CityStatics, hf: Heightfield, gone: (chunk: num
     out[c * ROOF_BYTES + 1] = 255;
     out[c * ROOF_BYTES + 2] = SIDE_ZERO;
     out[c * ROOF_BYTES + 3] = SIDE_ZERO;
+  }
+  if (!covered) {
+    yield* sunSteps(tops, side, sun, out);
+    return;
   }
   const got = new Uint8Array(WAYS * HEIGHTS);
   let cells = 0;
