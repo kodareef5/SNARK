@@ -1,9 +1,116 @@
 import { expect, test } from "bun:test";
 import { Homestead, validSite, type HomeSite } from "../../server/ee/homestead.ts";
+import { RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { house, raise } from "../fixtures/plans.ts";
-import { camp, id } from "../kit/kit.ts";
+import { camp, id, put, survivor } from "../kit/kit.ts";
+
+test("a starter spends one thatch floor and one box before the wooden room", () => {
+  const { h, ada, me, at } = camp({ level: 4 });
+  const c = h.client(ada)!, { items, fixtures } = h.host;
+  const builder = new Homestead(h.host);
+  const site: HomeSite = { starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const floor = id("piece_foundation_thatch"), box = id("piece_storage_box");
+  expect([...builder.bill(c, site)]).toEqual([[floor, 1], [box, 1]]);
+  expect(builder.ready(c, site)).toBe(false);
+  me.engrams.push(id("engram-piece_foundation_thatch"), id("engram-piece_storage_box"));
+  expect(builder.ready(c, site)).toBe(true);
+  expect(items.mint(me, floor, 1)).toBe(1);
+  expect(builder.next(c, site)).toMatchObject({ kind: "wait" });
+  expect(site.parts).toHaveLength(1);
+  expect(fixtures.find(h.host.build.last)?.pid).toBe(site.parts![0]);
+  expect([...builder.bill(c, site)]).toEqual([[box, 1]]);
+  expect(items.mint(me, box, 1)).toBe(1);
+  expect(builder.next(c, site)).toMatchObject({ kind: "box" });
+  expect(site.starter).toBeUndefined();
+  expect(site.finished).toBeUndefined();
+  expect(site.boxes).toHaveLength(1);
+  expect(site.corner).toBe(true);
+  expect(validSite(site)).toBe(true);
+  expect(validSite({ ...site, parts: [0] })).toBe(false);
+  expect(validSite({ ...site, finished: "hide" })).toBe(false);
+  expect(builder.bill(c, site).get(id("piece_foundation_wood"))).toBe(4);
+  expect(builder.ready(c, site)).toBe(false);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a starter borrows a clear tribe floor without claiming it for upgrades", () => {
+  const { h, ada, at, me } = camp({});
+  const builder = new Homestead(h.host), c = h.client(ada)!;
+  const site: HomeSite = { starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const old = raise(h, house(h.reg, 2, 2, 1).slice(0, 1), me.team, at.x, at.z + 4);
+  const box = id("piece_storage_box");
+  expect([...builder.bill(c, site)]).toEqual([[box, 1]]);
+  expect(h.host.items.mint(me, box, 1)).toBe(1);
+  expect(builder.next(c, site)).toMatchObject({ kind: "box" });
+  expect(site.starter).toBeUndefined();
+  expect(site.fr).toBeUndefined();
+  expect(site.parts).toBeUndefined();
+  expect(site.boxes).toHaveLength(1);
+  expect(h.host.fixtures.find(old.refs[0]!)).toBeNull();
+  expect(h.host.records.byPid.get(site.boxes[0]!)).toMatchObject({ x: at.x, z: at.z + 4 });
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("an upgrade pays for the same shape and obeys reach, ownership and damage", () => {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+  const bob = survivor(h, "bob", { at: { x: at.x + 2, z: at.z } });
+  const { build, fixtures, items } = h.host, { structs } = h.world, c = h.client(ada)!;
+  const old = raise(h, house(h.reg, 2, 2, 1).slice(0, 1), me.team, at.x, at.z + 4);
+  const ref = old.refs[0]!, pid = fixtures.ensure(ref).pid;
+  const stone = id("foundation_stone"), item = id("piece_foundation_stone");
+  expect(build.upgrade(c, pid, stone)).toBe(RESULT_SHORT);
+  expect(items.mint(me, item, 1)).toBe(1);
+  expect(build.upgrade(h.client(bob)!, pid, stone)).toBe(RESULT_NOT_YOURS);
+  expect(build.upgrade(c, pid, id("wall_stone"))).toBe(RESULT_INVALID);
+  put(h, ada, { x: at.x - 40, z: at.z });
+  expect(build.upgrade(c, pid, stone)).toBe(RESULT_FAR);
+  put(h, ada, at);
+  const hp = h.reg.maxHp[id("foundation_wood")]!;
+  structs.mend(ref, hp - 1);
+  expect(build.upgrade(c, pid, stone)).toBe(RESULT_DAMAGED);
+  structs.mend(ref, hp);
+  let veto = "No building here";
+  build.keepClear.on(() => veto);
+  expect(build.upgrade(c, pid, stone)).toBe(RESULT_DENIED);
+  veto = "";
+  expect(items.inv(me).total(item)).toBe(1);
+  expect(build.upgrade(c, pid, stone)).toBe(RESULT_OK);
+  expect(items.inv(me).total(item)).toBe(0);
+  expect(fixtures.find(ref)).toMatchObject({ pid, kind: stone });
+  expect(build.upgrade(c, pid, id("foundation_wood"))).toBe(RESULT_INVALID);
+  expect(structs.chunks[ref >>> 16]!.hp[ref & 65535]).toBe(h.reg.maxHp[stone]);
+  h.run(500);
+  for (const s of [ada, bob]) {
+    expect(s.world!.structs.chunks[ref >>> 16]!.kind[ref & 65535]).toBe(stone);
+    expect(s.world!.structs.frameAt(ref)).toBe(old.fr);
+  }
+  expect(items.audit()).toEqual([]);
+});
+
+test("a tribemate's replacement in the same cell stays theirs", () => {
+  const { h, ada, at, me } = camp({});
+  const builder = new Homestead(h.host), c = h.client(ada)!;
+  const { items, fixtures, build } = h.host, { structs } = h.world;
+  const site: HomeSite = { tier: "wood", x: at.x, z: at.z, boxes: [] };
+  items.mint(me, id("piece_foundation_wood"), 2);
+  expect(builder.next(c, site).kind).toBe("wait");
+  const old = build.last, key = { fr: 0, k0: 0, k1: 0 };
+  structs.keyAt(old, key);
+  expect(builder.next(c, site).kind).toBe("wait");
+  expect(structs.remove(old)).toBe(true);
+  const kind = id("foundation_wood");
+  const ref = structs.place(kind, key.fr, key.k0, key.k1, me.team, h.reg.maxHp[kind]!);
+  expect(ref).toBe(old);
+  expect(site.parts).not.toContain(fixtures.ensure(ref).pid);
+  site.tier = "stone";
+  items.mint(me, id("piece_foundation_stone"), 1);
+  expect(builder.next(c, site).kind).toBe("blocked");
+  expect(items.inv(me).total(id("piece_foundation_stone"))).toBe(1);
+  expect(structs.chunks[ref >>> 16]!.kind[ref & 65535]).toBe(kind);
+  expect(items.audit()).toEqual([]);
+});
 
 test("a stone house pays for the shell before its first indoor box", () => {
   const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
