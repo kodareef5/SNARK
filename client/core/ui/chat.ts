@@ -310,7 +310,7 @@ export class ChatState {
     if (touch && controls) {
       const { toolsX, toolsY, toolSize } = touch;
       const hit = f.add(KEY_CHAT_OPEN, K_BUTTON, toolsX, toolsY, toolSize, toolSize, S_HUD_HIT);
-      hit.label = "Open radio chat";
+      hit.label = "Open chat";
       hit.interactive = true;
       const size = 24 / f.unit;
       const margin = (toolSize - size) / 2;

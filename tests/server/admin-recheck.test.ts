@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ClientSession } from "../../client/core/session.ts";
+import { builtinShop } from "../../content/shop.ts";
 import { refused, type AdminGate } from "../../server/admin/gate.ts";
 import { TickMeter } from "../../server/admin/meter.ts";
 import { AdminPages } from "../../server/admin/routes.ts";
@@ -214,6 +215,8 @@ test("every admin POST the front passes is judged again once its body is in", as
     "/admin/loadouts/book": { body: JSON.stringify({ expected: 0, book: {} }) },
     "/admin/loadouts/reset": { body: "{}" },
     "/admin/loadouts/apply": { body: JSON.stringify({ loadout: "naked", pid: 1 }) },
+    "/admin/shop/book": { body: JSON.stringify({ expected: 0, book: builtinShop() }) },
+    "/admin/shop/points": { body: JSON.stringify({ id: "ada", amount: 10 }) },
     "/admin/supply/book": { body: JSON.stringify({ revision: 0, book: {} }) },
     "/admin/supply/reset": { body: JSON.stringify({ revision: 0 }) },
     "/admin/supply/restore": { body: JSON.stringify({ revision: 0, to: 0 }) },
@@ -258,6 +261,7 @@ test("every admin POST the front passes is judged again once its body is in", as
       const files = ["media", "tmp"].flatMap((f) => readdirSync(join(m.cluster.dir, "pages", f))).filter((f) => !f.endsWith(".json"));
       expect([pages.lib.view().doc.clips.length, pages.lib.allPending(), files, m.b.h.host.stopLeft]).toEqual([0, [], [], -1]);
       expect([m.b.h.host.eventBook.book.revision, m.b.h.host.mapEvents.calls]).toEqual([0, 0]);
+      expect([m.b.h.host.shopStore.bookRevision(), m.b.h.host.shopStore.ledger(id, 1)]).toEqual([0, []]);
       // No edition or outfit was made and no print kept.
       const people = m.b.h.host.people;
       expect([people.view().editions, people.view().records.outfit.size, readdirSync(people.media).filter((f) => f.startsWith("print."))]).toEqual([[], 0, []]);

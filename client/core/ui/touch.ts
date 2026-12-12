@@ -334,6 +334,10 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
 
   }
 
+  const station = driving || (situation === "foot" && !sword && !t.more);
+  if (station && !(shown & (1 << T_RELOAD)) && touchDock.tunesRadio(m))
+    at(T_RELOAD, 6, BUTTON, I_ROTATE, "Station", false, true);
+
   // What the world offers, as a pill by the thumb: the prompt without its key.
   const offer = usePrompt(m.prompt);
   if (offer !== "") {

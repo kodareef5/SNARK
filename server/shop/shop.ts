@@ -23,6 +23,7 @@ import type { Rules } from "../settings/rules.ts";
 import { idText } from "../survivor-ids.ts";
 import type { ServerWorld } from "../world.ts";
 import type { Points } from "./points.ts";
+import type { TradeReceipts } from "./receipts.ts";
 import type { ShopStore } from "./store.ts";
 
 /** Minutes after a survivor is made or rises in which a kit for the spawn may be taken. */
@@ -40,6 +41,7 @@ export function minutesText(m: number): string {
 
 export interface ShopContext {
   readonly store: ShopStore;
+  readonly receipts: TradeReceipts | null;
   readonly points: Points;
   readonly rules: Rules;
   readonly world: ServerWorld;
@@ -176,22 +178,31 @@ export class Shop {
     const day = dayOf(this.ctx.store.now());
     if (o.dayLimit > 0 && this.ctx.store.boughtOn(b.id, o.id, day) + n > o.dayLimit) return no(`You may buy ${o.label} ${o.dayLimit} ${o.dayLimit === 1 ? "time" : "times"} a day.`);
     const price = this.priceOf(c, o.price) * n;
-    const store = this.ctx.store;
+    const { store, points } = this.ctx;
+    const receipts = o.kind === "items" ? this.ctx.receipts : null;
+    const reason = `bought ${o.id}${n > 1 ? ` x${n}` : ""}`;
     const paid = store.transaction(() => {
       const was = store.account(b.id);
-      const a = this.ctx.points.spend(b.id, price, `bought ${o.id}${n > 1 ? ` x${n}` : ""}`);
-      if (a && o.dayLimit > 0) store.addBought(b.id, o.id, day, n);
-      if (a && o.kind === "kit") store.addKitUses(b.id, o.kit!, n);
-      return a ? { wallet: was.wallet - a.wallet, bank: was.bank - a.bank } : null;
+      const a = store.spend(b.id, price, points.bankOn(), reason, "");
+      if (!a) return null;
+      if (o.dayLimit > 0) store.addBought(b.id, o.id, day, n);
+      if (o.kind === "kit") store.addKitUses(b.id, o.kit!, n);
+      const wallet = a.wallet - was.wallet, bank = a.bank - was.bank;
+      const seq = receipts?.issue(b.id, wallet, bank, o.id, day, o.dayLimit > 0 ? n : 0) ?? 0;
+      return { a, wallet, bank, seq };
     });
-    if (!paid) return no(`${o.label} costs ${this.ctx.points.amount(price)}. ${this.ctx.points.words(this.ctx.points.account(b.id))}`);
+    if (!paid) return no(`${o.label} costs ${points.amount(price)}. ${points.words(points.account(b.id))}`);
+    points.after(b.id, paid.a, reason, -price);
     const given = o.kind === "kit" ? "" : this.hand(b, o, n);
     if (given === null) {
-      // Back to the wallet and the bank as each paid.
-      this.ctx.points.back(b.id, paid.wallet, paid.bank, `refund ${o.id}`);
-      if (o.dayLimit > 0) store.addBought(b.id, o.id, day, -n);
+      store.transaction(() => {
+        receipts?.drop(paid.seq);
+        points.back(b.id, -paid.wallet, -paid.bank, `refund ${o.id}`);
+        if (o.dayLimit > 0) store.addBought(b.id, o.id, day, -n);
+      });
       return no(`${o.label} could not be given, so you were paid back.`);
     }
+    receipts?.mark(paid.seq);
     const left = this.ctx.points.account(b.id);
     return yes(`You bought ${n > 1 ? `${n} x ` : ""}${o.label} for ${this.ctx.points.amount(price)}.${given ? ` ${given}` : ""} ${this.ctx.points.words(left)}`);
   }
@@ -248,13 +259,24 @@ export class Shop {
     const lots = Math.min(n, Math.floor(have / s.count));
     if (lots < 1) return no(`You need ${s.count} ${this.label(s.item)} to sell one lot; you carry ${have}.`);
     const reason = `sold ${s.id}${lots > 1 ? ` x${lots}` : ""}`;
-    const got = this.ctx.points.give(b.id, s.price * lots, reason, "");
-    if (!got) return no("Your wallet is full.");
+    const { store, points, receipts } = this.ctx;
+    const amount = s.price * lots;
+    const paid = store.transaction(() => {
+      const got = store.change(b.id, amount, 0, reason, "");
+      return got ? { got, seq: receipts?.issue(b.id, amount, 0) ?? 0 } : null;
+    });
+    if (!paid) return no("Your wallet is full.");
+    const { got, seq } = paid;
+    points.after(b.id, got, reason, amount);
     if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) {
-      this.ctx.points.give(b.id, -s.price * lots, `undone: ${reason}`, "");
+      store.transaction(() => {
+        receipts?.drop(seq);
+        points.give(b.id, -amount, `undone: ${reason}`, "");
+      });
       return no("Those could not be taken from you.");
     }
-    return yes(`You sold ${s.count * lots} ${this.label(s.item)} for ${this.ctx.points.amount(s.price * lots)}. ${this.ctx.points.words(got)}`);
+    receipts?.mark(seq);
+    return yes(`You sold ${s.count * lots} ${this.label(s.item)} for ${points.amount(amount)}. ${points.words(got)}`);
   }
 
   /** Uses a survivor has left of a kit. */
@@ -363,6 +385,7 @@ export class Shop {
 
   /** Each minute, survivors who reached the hours of a rank by play join its group. */
   step(tick: number): void {
+    if (tick % TICK_RATE === 0) this.ctx.receipts?.release();
     if (tick % MINUTE !== 30 * TICK_RATE || !this.ctx.points.enabled()) return;
     try {
       this.rank();

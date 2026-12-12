@@ -2,6 +2,7 @@
 // They move as the interface study's did: a thumb turns a wheel under it, and each opens and settles on a spring.
 // Lengths here are CSS pixels inside the device's safe area; `put` turns them into the frame's units.
 
+import type { HudModel } from "../hud.ts";
 import { HOTBAR_SLOTS } from "../../../shared/sim/items.ts";
 import { KEY_HOTBAR, KEY_HOTBAR_LIT, KEY_HOTBAR_RAIL, type HotbarModel } from "../hud/hotbar.ts";
 import { K_BUTTON, K_HOLD, K_IMAGE, K_PANEL, fitText, textWidth, type UiFrame, type UiNode } from "./nodes.ts";
@@ -103,6 +104,12 @@ export function drawBelt(f: UiFrame, m: HotbarModel): void {
 function dash(f: UiFrame, key: number, x: number, y: number, w: number, h: number, tint: number, alpha: number): void {
   const n = f.add(key, K_PANEL, x / f.unit, y / f.unit, w / f.unit, h / f.unit, S_ICE);
   n.tint = tint; n.alpha = alpha;
+}
+
+/** The same key tunes a car, a boat or a radio in hand. */
+export function tunesRadio(m: HudModel): boolean {
+  const v = m.vehicle;
+  return v?.active ? !v.board && !v.rotor && !v.jet : m.hotbar[m.held]?.id === "core:radio";
 }
 
 /** `art` is "ui:glass-" and a name, or "glyph-" and a glyph of the touch sheet. `hold` is the key it stands for under a finger. */

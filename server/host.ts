@@ -106,6 +106,7 @@ import { PermissionStore } from "./permissions/store.ts";
 import { Points } from "./shop/points.ts";
 import { ShopFeed } from "./shop/feed.ts";
 import { Shop } from "./shop/shop.ts";
+import { TradeReceipts } from "./shop/receipts.ts";
 import { ShopStore } from "./shop/store.ts";
 import { Permissions, UNWRITTEN, type Acting, type PermissionSubject } from "./permissions/permissions.ts";
 import { CHANGED_MEANWHILE, type PermissionOp } from "../shared/permissions/model.ts";
@@ -916,6 +917,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const shopStore = new ShopStore(cluster ? join(cluster.folder.root, "shop.sqlite") : opts.dbPath ? `${opts.dbPath}.shop.sqlite` : ":memory:", records.worldId, opts.survivorLog?.wall ?? Date.now);
   shopStore.patience(250);
   opened.push(shopStore);
+  const receipts = persistence ? new TradeReceipts(shopStore, persistence, say) : null;
   // The cluster's people, shared by its worlds as its permission groups are; prints and manifests go with its screens' media.
   const root = cluster?.folder.root;
   const people = new PeopleStore(root ? { db: join(root, "people.sqlite"), media: join(root, "media"), tmp: join(root, "tmp") } : opts.dbPath ? { db: `${opts.dbPath}.people.sqlite`, media: `${opts.dbPath}.media` } : { db: ":memory:" });
@@ -950,6 +952,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       game,
       bus,
       mayLeave: (c, rec) => (rec.out ? "you are unconscious" : riding.riding(c) ? "get off your mount first: it stays here" : urban.riding(c) ? "get out of the vehicle first: it stays here" : carry.holding(c) >= 0 ? "put down what is in your arms first" : ""),
+      beforeSeal: () => receipts!.beforeSeal(),
       suspend: (rec, off) => { if (off) activity.checkpoint(rec.pid); survival.suspend(rec, off); },
       adopt: (rec) => {
         if (ids.take(rec)) register.made(rec);
@@ -2574,7 +2577,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // What the shop does in a survivor's name is the shop's act; the round brackets keep it from being any survivor's name.
   const shopActor: Actor = Object.freeze({ name: "(shop)", id: "", pid: 0, rank: RANK_ADMIN, via: "module", from: "", baseRank: RANK_ADMIN, open: false });
   const shop = new Shop({
-    store: shopStore, points, rules, world, records, items, game, progression, fought, say,
+    store: shopStore, receipts, points, rules, world, records, items, game, progression, fought, say,
     groupsOf: (c) => {
       const subject = subjectOf(c);
       return subject ? permissions.groupsOf(subject).map((g) => g.name) : [];
@@ -3759,7 +3762,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       discordStore.close();
       people.close();
       castHost.log.close();
-      if (!persistence) return;
+      if (!persistence) return shopStore.close();
       // A creature in someone's arms is saved standing where it is set down, not where the arms had it, and so is whoever
       // sits in a car or on a creature.
       carry.releaseAll();
@@ -3772,6 +3775,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         if (pid !== 0) records.dirty.add(pid);
       }
       persistence.commit(true);
+      shopStore.close();
       persistence.close();
       cluster?.stop();
     },

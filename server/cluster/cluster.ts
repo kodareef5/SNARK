@@ -71,6 +71,8 @@ export interface ClusterContext {
   readonly bus: Bus;
   /** Why the session's survivor cannot leave as it is now, or "". */
   mayLeave(c: Client, rec: EntityRecord): string;
+  /** Goods in a parcel can outlive a crash before the save that sends it. */
+  beforeSeal(): boolean;
   /** Stops a survivor's clock, or starts it again (Survival.suspend). */
   suspend(rec: EntityRecord, off: boolean): void;
   /** Puts a survivor that came while the world runs in it, out of the world as a save's survivor is loaded. */
@@ -396,6 +398,7 @@ export class Cluster {
     const refused = ctx.bus.before(TRANSFER_OUT_EVENT, { op: "survivor", pid: rec.pid, what: rec.name });
     if (refused !== "") return refused;
 
+    if (!ctx.beforeSeal()) return "this server cannot save just now, so nobody may leave it";
     const ticket = crypto.getRandomValues(new Uint8Array(TICKET_BYTES));
     const id = hex(ticket.subarray(0, 16));
     const tribe = tribes.of(rec);
