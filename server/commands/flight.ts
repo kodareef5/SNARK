@@ -82,7 +82,8 @@ function near(ctx: CommandContext): Flown[] {
   for (let e = 0; e < ents.cap; e++) {
     if ((ents.flags[e]! & F_ALIVE) === 0) continue;
     const f = host.flight.get(e);
-    if (!f) continue;
+    // A led player's flight is its trip's (server/led-suit.ts): no cheat steers it or takes its body away.
+    if (!f || f.led) continue;
     const d = Math.hypot(ents.x[e]! - c.body.x, ents.z[e]! - c.body.z);
     if (d <= NEAR) out.push({ f, d });
   }
