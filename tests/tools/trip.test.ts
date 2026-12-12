@@ -4,6 +4,7 @@
 
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
+import { STEP_PROBE } from "../../tools/first-wait.ts";
 import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
 import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
@@ -152,4 +153,18 @@ test("frame costs count pulled atlas rows, visible tiles and shadow cascades", (
   const bill = groupCosts(runInNewContext(READ_FRAME, { snarkTrip: { app: { scene } } }));
   expect(bill.groups["far nodes"]).toBe(160);
   expect(bill.missing).toEqual({ colour: 0, shadow: 0 });
+});
+
+test("the movement clock starts on the first draw without late imports", () => {
+  const probe = runInNewContext(STEP_PROBE.replace("export ", "") + ";TripProbe", { performance: { now: () => 120 } });
+  const app = { count: 0, drawn(inc: number) { return this.count += inc; } };
+  const global: { snarkTrip?: { app: typeof app; marks: { at: number }[] } } = {};
+  const original = app.drawn;
+  probe.watch(app, null, global);
+  expect(global.snarkTrip).toBeUndefined();
+  expect(app.drawn(2)).toBe(2);
+  expect(app.drawn).toBe(original);
+  expect(global.snarkTrip?.app).toBe(app);
+  expect(global.snarkTrip?.marks[0]?.at).toBe(120);
+  expect(app.drawn(3)).toBe(5);
 });
