@@ -374,3 +374,16 @@ test("A harvest multiplier cannot turn a swing into an immovable load", () => {
   expect([h.host.harvest!.hits, me.inv!.total(id("wood")), h.host.items.audit()]).toEqual([0, 0, []]);
   h.host.shutdown();
 });
+
+test("A gathering circle starts at the closest local tree", () => {
+  const { h, c, site } = woods(), jobs = h.host.jobs;
+  try {
+    expect(jobs.begin(c, jobs.kind("all")!, site.x, site.z)).toBe("");
+    const job = jobs.of(c)!;
+    expect(job.node).toBe(h.host.harvest!.nearest(site.x, site.z, 16, "wood"));
+    expect(job.target.name).toBe("wood");
+    expect(job.options.sweep).toEqual({ ring: 0, mask: 0 });
+  } finally {
+    h.host.shutdown();
+  }
+});

@@ -127,7 +127,7 @@ saved({
     if (work) {
       w.uint53(st.carrier);
       const orders = st.queue.map((a, i) => {
-        if (!i && st.job && !st.job.options.bag) a = { ...a, cargo: [...pending(st.job)] };
+        if (!i && st.job && (!st.job.options.bag || st.job.options.sweep)) a = { ...a, cargo: [...pending(st.job)] };
         return remap(a, to.toSaved);
       });
       w.string(JSON.stringify(orders));

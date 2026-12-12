@@ -1,4 +1,5 @@
 // The server may read a queue from an older release. Reject incomplete jobs before they can take control.
+import { validSweep } from "./foraging.ts";
 import type { ProductionTask } from "./production.ts";
 import type { Assignment } from "./work.ts";
 
@@ -25,7 +26,7 @@ export function validOrder(value: unknown): value is Assignment {
   if (!point(a) || !modes.has(a.mode) || typeof a.label !== "string") return false;
   if (a.y != null && !Number.isFinite(a.y) || a.reach !== undefined && (!Number.isFinite(a.reach) || a.reach <= 0)) return false;
   if ([a.amount, a.done, a.plan, a.carrier, a.deposit].some(n => n !== undefined && !amount(n))) return false;
-  if ([a.fly, a.started, a.preparing].some(b => b !== undefined && typeof b !== "boolean")) return false;
+  if ([a.fly, a.landmark, a.started, a.preparing].some(b => b !== undefined && typeof b !== "boolean")) return false;
   if (a.amount !== undefined && (!a.amount || a.amount > 10000 && a.mode !== "build")) return false;
   if (a.material !== undefined && typeof a.material !== "string" || a.item !== undefined && typeof a.item !== "string") return false;
   if (["gather", "pack", "clear"].includes(a.mode) && !a.material) return false;
@@ -34,6 +35,8 @@ export function validOrder(value: unknown): value is Assignment {
   if (a.mode === "settle" && a.tier !== "wood" && a.tier !== "stone") return false;
   if (a.task !== undefined && !task(a.task) || a.house !== undefined && (!task(a.house) || a.house.mode !== "build")) return false;
   if (a.tools !== undefined && (!Array.isArray(a.tools) || a.tools.length > 2 || !a.tools.every(t => task(t) && t.mode === "make"))) return false;
+  if (a.material === "all" && (a.mode !== "gather" || a.amount !== undefined)) return false;
+  if (a.sweep !== undefined && (a.material !== "all" || !validSweep(a.sweep))) return false;
   if (a.cargo !== undefined && !stacks(a.cargo)) return false;
   const relay = a.relay;
   return relay === undefined || !!relay && amount(relay.pid) && stacks(relay.stacks) &&

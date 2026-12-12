@@ -14,7 +14,9 @@ import { JOB_HOME, JOB_WORK } from "../../server/ee/jobs.ts";
 import { EE_END_OWN, EE_END_STOPPED } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import { wood } from "../fixtures/gather.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { walledIn } from "../fixtures/led-suit.ts";
 import { ballast, boxOf, grovePlace, homeBox, hut, kindAt, said, told, woods, type Woods } from "../fixtures/wood-run.ts";
@@ -476,4 +478,142 @@ test("the last hatchet earns its repair with a free pick and real flint", () => 
   expect(inv.dur[inv.item.indexOf(id("hatchet"))]).toBeGreaterThan(3);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("Gather all widens around home and stores all seven resources", () => {
+  const { h, ada, at } = camp({ place: field, items: { hatchet: 1, pick: 1, wood: 9, berry: 4 } });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+    const c = h.client(ada)!, st = h.host.ee.state(c)!;
+    expect(h.say(ada, "ee gather all home")[0]).toContain("Gather all");
+    const nodes = new Set<number>(), rings = new Set<number>();
+    const stored = (): boolean => {
+      if (st.job?.step === JOB_WORK) {
+        nodes.add(st.job.node & 255);
+        rings.add(st.job.options.sweep!.ring);
+      }
+      return !st.leading || st.doing.startsWith("Waiting for resources");
+    };
+    expect(until(h, stored, 180)).toBe(true);
+    expect([st.leading, st.trips > 0, rings.size > 1, nodes.size]).toEqual([true, true, true, 5]);
+    const got = boxOf(h, box);
+    for (const item of ["wood", "thatch", "stone", "flint", "fiber", "berry", "ore"]) expect(got[item]).toBeGreaterThan(0);
+    const total = Object.values(got).reduce((n, v) => n + v, 0);
+    expect([st.queue[0]?.done, st.stored, st.queue[0]?.sweep]).toEqual([total, total, { ring: 0, mask: 0 }]);
+    expect([count(h, ada, "wood"), count(h, ada, "berry"), c.open]).toEqual([9, 4, 0]);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Gather all fills the pack and delivers new supplies when a box is set", () => {
+  const { h, ada, me, at } = camp({ place: grovePlace(), items: { hatchet: 1, pick: 1, wood: 5 } });
+  try {
+    const c = h.client(ada)!;
+    expect(h.say(ada, "ee gather all here")[0]).toContain("Gather all");
+    expect(until(h, () => !h.host.led.has(c), 90)).toBe(true);
+    const st = h.host.ee.state(c)!;
+    expect(st.jobWhy).toContain("your pack is full");
+    expect(count(h, ada, "wood")).toBeGreaterThan(0);
+    expect(me.carryWeight![0]).toBeLessThan(me.carryWeight![1] * 0.85);
+    const wood = count(h, ada, "wood") - 5;
+    expect(wood).toBeGreaterThan(0);
+    h.run(300);
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+    h.say(ada, "ee resume");
+    expect(until(h, () => st.trips > 0 || !st.leading, 10)).toBe(true);
+    expect([boxOf(h, box).wood, count(h, ada, "wood")]).toEqual([wood, 5]);
+    expect(st.queue[0]?.done).toBe(st.stored);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A restarted sweep reaches scarce metal before a second tree", () => {
+  const place = {
+    map: wood([
+      { kind: "core:tree", x: 160, z: 153 },
+      { kind: "core:tree", x: 164, z: 153 },
+      { kind: "core:metal_rock", x: 150, z: 153 },
+    ]),
+    at: (h: Woods["h"]) => h.world.spawn,
+  };
+  const { h, ada, at } = camp({ place, save: true, items: { hatchet: 1, pick: 1 } });
+  const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+  const st = h.host.ee.state(h.client(ada)!)!;
+  h.say(ada, "ee gather all");
+  expect(until(h, () => !!st.queue[0]?.sweep?.mask, 15)).toBe(true);
+  expect(st.job!.node & 255).toBe(0);
+  const sweep = { ...st.queue[0]!.sweep! };
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
+    const state = again.host.ee.state(c)!;
+    expect(state.queue[0]?.sweep).toEqual(sweep);
+    expect(again.say(back, "ee resume")[0]).toContain("resumed");
+    expect(until(again, () => state.job?.step === JOB_WORK, 35)).toBe(true);
+    expect(state.job!.node & 255).toBe(2);
+    expect(boxOf(again, again.host.records.byPid.get(box.pid)!).wood).toBeGreaterThan(0);
+    expect(again.host.items.audit()).toEqual([]);
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("A wounded worker without tools sticks to plants during a mixed sweep", () => {
+  const { h, ada, at, me } = camp({ place: field });
+  try {
+    const jobs = h.host.jobs, c = h.client(ada)!;
+    h.host.survival.add(me, V_HEALTH, -72);
+    let end: string | undefined;
+    const why = jobs.begin(c, jobs.kind("all")!, at.x, at.z, { bag: true, onDone: reason => end = reason });
+    expect(why).toBe("");
+    expect(until(h, () => end !== undefined, 45)).toBe(true);
+    expect([count(h, ada, "wood"), count(h, ada, "stone"), count(h, ada, "berry") > 0]).toEqual([0, 0, true]);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A healthy sweep can collect stone even without wood to make a pick", () => {
+  const place = {
+    map: wood([{ kind: "core:rock", x: 160, z: 149 }]),
+    at: (h: Woods["h"]) => h.world.spawn,
+  };
+  const { h, ada, at } = camp({ place });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+    const st = h.host.ee.state(h.client(ada)!)!;
+    h.say(ada, "ee gather all");
+    expect(until(h, () => !st.leading || st.stored > 0, 60)).toBe(true);
+    expect([st.leading, (boxOf(h, box).stone ?? 0) > 0]).toEqual([true, true]);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A mixed sweep repairs the active pick and stores the load on a tame", () => {
+  const { h, ada, me } = camp({ place: field, items: { hatchet: 1, pick: 1, stone: 1, wood: 1, thatch: 5 } });
+  try {
+    const target = tame(h, ada, "trike"), c = h.client(ada)!;
+    const items = h.host.items, inv = items.inv(me);
+    items.setDur(me, inv.item.indexOf(id("pick")), 2);
+    h.say(ada, "ee gather all here");
+    const st = h.host.ee.state(c)!;
+    expect(until(h, () => st.queue[0]?.tools?.[0]?.item === id("pick"), 20)).toBe(true);
+    expect(until(h, () => !st.leading || st.doing.startsWith("Waiting for resources"), 180)).toBe(true);
+    expect(st.leading).toBe(true);
+    expect(inv.dur[inv.item.indexOf(id("pick"))]).toBeGreaterThan(1);
+    const got = boxOf(h, target.rec);
+    expect(got.ore).toBeGreaterThan(0);
+    expect(got.wood).toBeGreaterThan(0);
+    expect(got.fiber).toBeGreaterThan(0);
+    expect([st.queue[0]?.done, st.stored, c.open, items.audit()]).toEqual([st.stored, Object.values(got).reduce((n, v) => n + v, 0), 0, []]);
+  } finally {
+    h.host.shutdown();
+  }
 });

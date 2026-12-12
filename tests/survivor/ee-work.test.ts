@@ -150,3 +150,59 @@ test("a saved order needs a destination, a valid count and complete tasks", () =
   expect(validOrder({ ...job, tools: [{}] })).toBe(false);
   expect(validOrder({ ...job, relay: { pid: 1, stacks: [[1, 10]], reserve: [] } })).toBe(false);
 });
+
+test("The server resolves map sites and keeps their proper names out of orders", () => {
+  const { h, ada, at, me } = camp();
+  try {
+    const c = h.client(ada)!;
+    h.world.tideEyes = [{ name: "Private site", color: "red", x: at.x + 12, y: at.y, z: at.z, radius: 30, yaw: 0 }];
+    const ask = (text: string) => send(h, ada, CMD_EE, w => {
+      w.bits(EE_OP_ORDER, 4);
+      w.string(text);
+    });
+    expect(ask("go @blue")).toBe(RESULT_DENIED);
+    expect(ask("go @site-999")).toBe(RESULT_DENIED);
+    expect(ask("go Private site")).toBe(RESULT_DENIED);
+    h.host.pins.place(me.team, me.pid, at.x, at.z + 25, 0, false, "Red Obelisk");
+    expect(ask("walk @red")).toBe(RESULT_OK);
+    const st = h.host.ee.state(c)!;
+    expect(st.queue[0]).toMatchObject({ x: at.x + 12, z: at.z, label: "Red Obelisk", fly: false });
+    expect(st.doing).toContain("Red Obelisk");
+    expect(h.say(ada, "ee queue fly to @red")[0]).toContain("Queued Red Obelisk");
+    expect(st.queue[1]?.fly).toBe(true);
+    expect(h.say(ada, "ee queue walk red obelisk")[0]).toContain("Queued");
+    expect(st.queue[2]?.z).toBeCloseTo(at.z + 25);
+    expect(JSON.stringify(told(ada).work)).not.toContain("Private site");
+    expect(h.say(ada, "ee cancel")[0]).toContain("cleared");
+    expect(h.say(ada, "ee go blue obelisk")[0]).toContain("No such landmark");
+    expect(st.leading).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Gather all fixes its centre at home, here or the chosen pin", () => {
+  const { h, ada, site, box, st, me } = woods();
+  try {
+    h.host.pins.place(me.team, me.pid, 101, 102, 0, false, "North");
+    const order = (text: string) => h.host.eeOrders.request(h.client(ada)!, text);
+    expect(order("gather 10 all").ok).toBe(false);
+    expect(order("clear all").ok).toBe(false);
+    expect(order("keep 10 all").ok).toBe(false);
+    expect(order("gather all").ok).toBe(true);
+    expect(st.queue[0]).toMatchObject({ mode: "gather", material: "all", x: box.x, z: box.z });
+    expect(order("queue gather all resources here").ok).toBe(true);
+    expect(st.queue[1]).toMatchObject({ x: site.x, z: site.z });
+    expect(order("queue gather all at North").ok).toBe(true);
+    expect(st.queue[2]).toMatchObject({ x: 101, z: 102 });
+    expect(order("queue gather all home at North").ok).toBe(false);
+    const first = st.queue[0]!;
+    expect(validOrder({ ...first, sweep: { ring: 2, mask: 7 } })).toBe(true);
+    expect(validOrder({ ...first, sweep: { ring: -1, mask: 7 } })).toBe(false);
+    expect(validOrder({ ...first, sweep: { ring: 99, mask: 0 } })).toBe(false);
+    expect(validOrder({ ...first, sweep: { ring: 1, mask: Infinity } })).toBe(false);
+    expect(validOrder({ ...first, amount: 1 })).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});

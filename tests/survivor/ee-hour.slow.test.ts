@@ -7,7 +7,7 @@ import { GROVE_CHUNK } from "../fixtures/gather.ts";
 import { boxOf, hut, woods } from "../fixtures/wood-run.ts";
 import { creature, id, pos } from "../kit/kit.ts";
 
-test("an hour of logging survives a roaming raptor, worn tools and a bare grove", () => {
+test.each(["wood", "gather all"])("Sir. EE handles a raptor and worn tools during an hour of /ee %s", order => {
   const { h, ada, me, box, c, st } = woods({ off: 12, items: {
     hatchet: 1, waterskin: 4, meat_cooked: 12,
   } });
@@ -23,7 +23,7 @@ test("an hour of logging survives a roaming raptor, worn tools and a bare grove"
   hut(h, me.team, box);
   const full = survival.value(me, V_HEALTH), field = h.world.nodeField!;
   const wood = () => [...new Set([box.pid, ...st.boxes])].reduce((n, pid) => n + (boxOf(h, records.byPid.get(pid)!).wood ?? 0), 0);
-  h.say(ada, "ee wood");
+  h.say(ada, `ee ${order}`);
   const at = pos(h, ada);
   const raptor = creature(h, "raptor", { x: at.x + 4, z: at.z - 5 });
   let pauses = 0, minHealth = full, cleared = false, maxLoad = 0, running = true;
@@ -51,6 +51,7 @@ test("an hour of logging survives a roaming raptor, worn tools and a bare grove"
   expect(minHealth).toBeGreaterThan(full / 2);
   expect(maxLoad).toBeGreaterThan(1);
   expect(wood()).toBeGreaterThan(1000);
+  if (order === "gather all") expect(st.stored).toBeGreaterThan(wood());
   expect(cleared).toBe(true);
   expect(survival.value(me, V_FOOD)).toBeGreaterThan(0);
   expect(survival.value(me, V_WATER)).toBeGreaterThan(0);

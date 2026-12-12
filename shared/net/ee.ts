@@ -15,7 +15,7 @@ export const EE_OP_CALL = 0, EE_OP_DISMISS = 1, EE_OP_STOP = 2, EE_OP_GO_LOOK = 
 export const EE_ORDER_BYTES = 128, EE_QUEUE_MAX = 8, EE_LABEL_BYTES = 96;
 
 /** A job's kind (server/ee/jobs.ts), in OWN_EE's four bits and in a save. */
-export const EE_JOB_NONE = 0, EE_JOB_WOOD = 1, EE_JOB_THATCH = 2, EE_JOB_STONE = 3, EE_JOB_FLINT = 4, EE_JOB_FIBER = 5, EE_JOB_BERRIES = 6, EE_JOB_METAL = 7;
+export const EE_JOB_NONE = 0, EE_JOB_WOOD = 1, EE_JOB_THATCH = 2, EE_JOB_STONE = 3, EE_JOB_FLINT = 4, EE_JOB_FIBER = 5, EE_JOB_BERRIES = 6, EE_JOB_METAL = 7, EE_JOB_ALL = 8;
 
 /** The job he has or last had: its kind, whether it runs, trips made, items stored, and for one over, the seconds since as it was sent and why. */
 export interface EeJob {

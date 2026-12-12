@@ -34,7 +34,7 @@ export function available(job: Job, item: number): number {
 /** Save only what still needs to move. A partial transfer already credited its accepted units. */
 export function pending(job: Job): Map<number, number> {
   const cargo = new Map<number, number>();
-  if (!job.options.bag) for (const item of job.keep) {
+  if (!job.options.bag || job.options.sweep) for (const item of job.keep) {
     const n = available(job, item);
     if (n > 0) cargo.set(item, n);
   }

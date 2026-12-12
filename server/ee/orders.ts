@@ -6,6 +6,9 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitReader } from "../../shared/net/codec.ts";
 import { EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { eeChart, eePlaces } from "../../shared/world/ee-places.ts";
+import type { MapLandmark } from "../../shared/world/mapfile.ts";
+import { destination } from "./destination.ts";
 import type { Client, GameServer } from "../game.ts";
 import { LED_REACH, LED_STATES, type Led } from "../led.ts";
 import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
@@ -41,6 +44,7 @@ export interface OrdersContext {
   readonly jobs: Jobs;
   readonly work: Work;
   readonly plans: Plans;
+  readonly landmarks?: readonly MapLandmark[];
 }
 
 /** How long ago, in words: "40 seconds", "14 minutes", "2 hours". */
@@ -78,7 +82,7 @@ export class Orders {
   status(c: Client): string {
     const { led, ee, world } = this.ctx, st = ee.state(c), s = led.state(c);
     const home = st && st.home !== 0 ? ` His home box is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : "";
-    if (st?.queue.length && st.queue[0]!.mode !== "trip" && (st.queue[0]!.mode !== "gather" || st.queue[0]!.amount)) {
+    if (st?.queue.length && st.queue[0]!.mode !== "trip" && (st.queue[0]!.mode !== "gather" || st.queue[0]!.amount || st.queue[0]!.material === "all")) {
       return `${st.leading ? st.doing : st.note}. ${st.queue.map(describe).join(" → ")}.${home}`;
     }
     if (st?.note && !st.queue.length && !st.leading) return st.note + "." + home;
@@ -202,10 +206,10 @@ export class Orders {
     const replace = words[0] === "replace";
     if (add || replace) words.shift();
     if (!add && !replace && !confirmed && st?.queue.length) return no(QUEUE_WARNING);
-    const verb = words.shift();
+    const action = words.shift(), verb = action === "fly" ? "go" : action;
     let x = ents.x[c.ent]!, z = ents.z[c.ent]!;
     const at = words.indexOf("at");
-    if (at !== -1) {
+    if (at !== -1 && verb !== "go" && verb !== "walk") {
       const place = words.splice(at).slice(1).join(" ");
       const pin = /^#\d+$/.test(place) ? this.pin(c, Number(place.slice(1))) : this.pinCalled(c, place);
       if (!pin) return no("You have no such pin");
@@ -214,14 +218,21 @@ export class Orders {
     }
     const submit = (a: Assignment) => answer(work.order(c, a, add), (add && st?.queue.length ? "Queued " : "Starting ") + describe(a));
     if (replace && verb === "home" && !words.length) return this.goHome(c, false);
-    const repeat = replace && verb && jobs.kind(verb);
+    const repeat = replace && verb && verb !== "all" && jobs.kind(verb);
     if (repeat) return this.work(c, repeat, words.length ? this.pinCalled(c, words.join(" ")) : undefined);
     if (verb === "go" || verb === "walk") {
       if (replace && words.length === 2 && words.every(w => Number.isFinite(Number(w)))) return this.goPlace(c, Number(words[0]), Number(words[1]), verb === "walk");
       if (replace && words.join(" ") === "look") return this.goLook(c, verb === "walk");
-      const pin = this.pinCalled(c, words.join(" "));
-      if (!pin) return no("You have no such pin");
-      return submit({ mode: "trip", x: pin.x, z: pin.z, reach: Math.max(pin.radius, LED_REACH), fly: verb === "go", label: pin.label || "Your pin" });
+      if (words[0] === "to" && words.length > 1 && !this.pinCalled(c, words.join(" "))) words.shift();
+      const label = words.join(" "), fly = verb === "go";
+      const pin = label.startsWith("@") ? null : this.pinCalled(c, label);
+      if (pin) return submit({ mode: "trip", x: pin.x, z: pin.z, reach: Math.max(pin.radius, LED_REACH), fly, label: pin.label || "Your pin" });
+      const places = eePlaces({ tideEyes: world.tideEyes, orbs: world.orbs, landmarks: this.ctx.landmarks });
+      places.push(...eeChart(world, world.spawns));
+      const site = places.find(p => p.key === label || p.label.toLowerCase() === label);
+      if (!site) return no(label.startsWith("@") || label.endsWith("obelisk") ? "No such landmark on this map" : `you have no pin called "${label}"`);
+      const trip = destination(world, c, site, fly);
+      return trip ? submit(trip) : no("No safe approach to " + site.label);
     }
     if (verb === "settle" || verb === "build" && (words[0] === "wood" || words[0] === "stone")) {
       const tier = words.join(" ") || "wood";
@@ -242,9 +253,18 @@ export class Orders {
       return no("Try ee gather 50 wood, ee make 2 picks, ee keep 100 stone or ee queue");
     }
     if (words[0] === "me") words.shift();
+    if (mode === "gather" && words[0] === "all") {
+      const area = words.slice(words[1] === "resources" ? 2 : 1).join(" ");
+      if (area && (at !== -1 || area !== "home" && area !== "here")) return no("Choose gather all home, here or at a pin");
+      const home = at === -1 && area !== "here" && (area === "home" || !!st?.home);
+      if (home && !st?.home) return no("Set your home box first or choose gather all here");
+      return submit({ mode: "gather", material: "all", label: home ? "Gather all near home" : "Gather all",
+        x: home ? st!.homeX : x, z: home ? st!.homeZ : z });
+    }
     const quantity = /^\d+$/.test(words[0] ?? "") ? words.shift() : /^\d+$/.test(words.at(-1) ?? "") ? words.pop() : undefined;
     const asked = words.join(" ");
     const material = jobs.kind(asked === "berry" ? "berries" : asked === "fibre" ? "fiber" : asked === "ore" ? "metal" : asked);
+    if (material?.name === "all") return no("Use gather all without a quantity");
     const item = material ? jobs.material(material.id) : this.item(asked);
     if (mode === "pack" && (!quantity || !material)) return no("Try ee pack 10 berries");
     if (mode === "gather" || mode === "clear") {

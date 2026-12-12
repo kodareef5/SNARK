@@ -3145,7 +3145,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     beds: (rec) => beds.places(rec, CHOOSE_TRAVEL).filter((p) => p.ref >= 0),
   });
   ee.care = care;
-  const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs, work, plans });
+  const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs, work, plans, landmarks: parsed?.content?.landmarks });
   tribes.tell(game, pid => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false,
     id => id === records.worldId ? rules.text("SessionName") || mapLabel(world.reg, world.mapId) : cluster?.serverName(id) ?? `world ${id}`);
   tellStation(game, records);

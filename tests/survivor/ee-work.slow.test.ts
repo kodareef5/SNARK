@@ -1,4 +1,9 @@
 import { expect, test } from "bun:test";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { obeliskStatics } from "../../shared/world/obelisks.ts";
+import { suitedCamp } from "../fixtures/led-suit.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { coreRegistry } from "../fixtures/world.ts";
 import { boxOf, woods } from "../fixtures/wood-run.ts";
 import { count, id, look, restart, survivor, tame, until } from "../kit/kit.ts";
 
@@ -157,4 +162,59 @@ test("a field repair with carried supplies keeps filling the same load", () => {
   expect(st.trips).toBe(1);
   expect(count(h, ada, "flint")).toBe(0);
   expect(items.audit()).toEqual([]);
+});
+
+test("The next order starts after Gather all stores one complete load", () => {
+  const { h, ada, c, st, box, site, me } = woods({ off: 12, items: { hatchet: 1, pick: 1 } });
+  try {
+    const pin = h.host.pins.place(me.team, me.pid, site.x + 18, site.z, 0, false, "Camp");
+    h.say(ada, "ee gather all here");
+    h.say(ada, "ee queue walk camp");
+    expect(until(h, () => !st.leading, 120)).toBe(true);
+    expect(st.queue).toEqual([]);
+    expect(st.trips).toBe(1);
+    expect(boxOf(h, box).wood).toBeGreaterThan(0);
+    expect(Math.hypot(c.body.x - pin.x, c.body.z - pin.z)).toBeLessThanOrEqual(pin.radius);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Walking then flying to coloured obelisks ends at the terminals", () => {
+  const eyes = [
+    { name: "Hidden A", color: "green" as const, radius: 28, x: 416, y: 0, z: 70, yaw: 0 },
+    { name: "Hidden B", color: "blue" as const, radius: 28, x: 80, y: 0, z: 380, yaw: 0 },
+  ];
+  const statics = eyes.flatMap(p => obeliskStatics(coreRegistry(), p, () => 0));
+  const map = writeMap(flatMap(8, { tideEyes: eyes, statics }));
+  const { h, ada } = suitedCamp({ place: { map, at: () => ({ x: 60, z: 70 }) } });
+  try {
+    const c = h.client(ada)!, { led, ee } = h.host;
+    expect(h.say(ada, "ee walk green obelisk")[0]).toContain("Green Obelisk");
+    const st = ee.state(c)!;
+    h.say(ada, "ee queue go blue obelisk");
+    h.run(3000);
+    expect(st.doing).toMatch(/^Green Obelisk · \d+ m$/);
+    expect(led.flying(c)).toBe(false);
+    h.say(ada, "ee stop");
+    expect(st.queue).toHaveLength(2);
+    h.say(ada, "ee resume");
+    let flewOnWalk = false;
+    const walked = () => {
+      if (st.queue.length < 2) return true;
+      if (led.flying(c)) flewOnWalk = true;
+      return !st.leading;
+    };
+    expect(until(h, walked, 90)).toBe(true);
+    expect(flewOnWalk).toBe(false);
+    expect(Math.hypot(c.body.x - 416, c.body.z - 70)).toBeLessThan(4);
+    expect(until(h, () => led.flying(c), 20)).toBe(true);
+    expect(until(h, () => !st.leading, 100)).toBe(true);
+    expect([st.queue, st.why]).toEqual([[], ""]);
+    expect(Math.hypot(c.body.x - 80, c.body.z - 380)).toBeLessThan(3);
+    expect(c.open).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
 });

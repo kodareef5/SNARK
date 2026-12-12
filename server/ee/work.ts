@@ -7,6 +7,7 @@ import { EE_END_ARRIVED, EE_WHY_BYTES } from "../../shared/net/protocol.ts";
 import type { Client } from "../game.ts";
 import { EE, type EeState } from "./ee.ts";
 import type { GatherOptions, JobKind, Jobs, JobsContext, Relay } from "./jobs.ts";
+import type { Sweep } from "./foraging.ts";
 import type { HomeSite } from "./homestead.ts";
 import { SAY_OFF_TO } from "./lines.ts";
 import type { Production, ProductionStep, ProductionTask } from "./production.ts";
@@ -23,7 +24,9 @@ export interface Assignment {
   y?: number;
   reach?: number;
   fly?: boolean;
+  landmark?: boolean;
   material?: string;
+  sweep?: Sweep;
   item?: string;
   plan?: number;
   amount?: number;
@@ -96,7 +99,9 @@ export class Work {
       if (st.queue.length >= EE_QUEUE_MAX) return "The work queue is full";
       st.queue.push(a);
       const r = this.running.get(c);
-      if (r && !r.depleted && r.phase === "ready" && r.wake > this.ctx.world.tick + TICK_RATE) {
+      if (r?.depleted && st.queue[0]?.sweep && r.phase === "ready") {
+        r.wake = 0;
+      } else if (r && !r.depleted && r.phase === "ready" && r.wake > this.ctx.world.tick + TICK_RATE) {
         st.queue.push(st.queue.shift()!);
         r.wake = 0;
       }
@@ -114,9 +119,10 @@ export class Work {
   }
 
   private start(c: Client, st: EeState): void {
-    const label = st.queue[0]!.label;
+    const a = st.queue[0]!;
     this.run(c, st, "ready");
-    this.ctx.ee.works(c, label, SAY_OFF_TO, "work");
+    if (a.mode === "trip") this.ctx.ee.leads(c, a.label, a.landmark ? a.label : "your destination");
+    else this.ctx.ee.works(c, a.label, SAY_OFF_TO, "work");
   }
 
   restart(c: Client): string {
@@ -144,7 +150,7 @@ export class Work {
   private leave(c: Client, st: EeState): void {
     const a = st.queue[0];
     for (const task of [a?.task, a?.house, ...a?.tools ?? []]) if (task) this.production.interrupt(c, task);
-    if (a && st.job && !st.job.options.bag) a.cargo = [...this.ctx.jobs.pending(c)];
+    if (a && st.job && (!st.job.options.bag || st.job.options.sweep)) a.cargo = [...this.ctx.jobs.pending(c)];
   }
 
   suspend(c: Client): void {
@@ -220,7 +226,16 @@ export class Work {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
       }
-      if (r.phase !== "ready" || tick < r.wake || this.ctx.ee.care?.busy(c)) continue;
+      if (tick < r.wake || this.ctx.ee.care?.busy(c)) continue;
+      if (r.phase === "trip") {
+        const left = this.ctx.led.progress(c);
+        if (left !== null && (a.landmark || left >= 100 || tick - r.last >= 5 * TICK_RATE)) {
+          const distance = left < 1000 ? Math.round(left) + " m" : (left / 1000).toFixed(1) + " km";
+          this.ctx.ee.doing(c, a.label + " · " + distance);
+        }
+        r.wake = tick + 2 * TICK_RATE;
+      }
+      if (r.phase !== "ready") continue;
       r.wake = tick + Math.ceil(TICK_RATE / 4);
       const why = this.advance(c, r, a);
       if (why) this.ctx.led.release(c, why, true);
@@ -335,23 +350,24 @@ export class Work {
 
   private supervise(c: Client, r: Run, a: Assignment, kind: JobKind, o: GatherOptions): void {
     if (!o.bag) o.relay = a.relay ??= { pid: 0, stacks: [] };
-    o.intervene = (what, why, cargo) => {
+    if (!o.bag && a.material === "all") o.sweep = a.sweep ??= { ring: 0, mask: 0 };
+    o.intervene = (what, why, cargo, source) => {
       if (this.running.get(c) !== r) return false;
       if (what === "blocked") {
         if (!/reach|route|blocked|stuck|path|walk|way|approach/i.test(why) || !this.retry(c, r, why)) return false;
       } else if (what === "depleted") {
-        if (a.mode === "clear" || !a.amount && !r.st.stored && a.mode === "gather") return false;
+        if (a.mode === "clear" || !o.sweep && !a.amount && !r.st.stored && a.mode === "gather") return false;
         r.depleted = { kind, scans: 0 };
         r.phase = "ready";
         r.st.note = why;
         r.wake = this.ctx.world.tick + 1;
       } else {
-        if (what === "tool" && !this.tool(c, r.st, a, kind)) return false;
+        if (what === "tool" && !this.tool(c, r.st, a, source ?? kind)) return false;
         if (what === "storage" && !this.expand(c, r.st, a)) return false;
         r.phase = "ready";
         r.wake = this.ctx.world.tick + 1;
       }
-      if (!o.bag) a.cargo = [...cargo];
+      if (!o.bag || o.sweep) a.cargo = [...cargo];
       return true;
     };
   }
@@ -359,6 +375,11 @@ export class Work {
   private advance(c: Client, r: Run, a: Assignment): string {
     const { led, ee, jobs, world } = this.ctx;
     if (r.depleted) {
+      if (a.sweep && r.st.queue.length > 1 && (!a.cargo?.length || !r.st.home) && !a.relay?.stacks.length) {
+        delete r.depleted;
+        this.complete(c, r, "Finished gathering in this area");
+        return "";
+      }
       const watch = r.depleted;
       if (watch.scans < 5 && jobs.depleted(c, watch.kind, a.x, a.z)) {
         const box = jobs.home(c, r.st), { ents, reg } = world;
@@ -527,19 +548,19 @@ export class Work {
       repaired: r.repaired,
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
-        if (!bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
+        if (!options.bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
         this.progress(c, r);
       },
       onDone: (reason, pending?: Map<number, number>) => {
         if (this.running.get(c) !== r) return;
         r.phase = "ready";
         r.wake = this.ctx.world.tick + 1;
-        if (!bag && pending) a.cargo = [...pending];
+        if ((!options.bag || options.sweep) && pending) a.cargo = [...pending];
         if (reason) led.release(c, reason, true);
         else if (pack || (!bag && !stock)) this.complete(c, r, describe(a) + " complete");
       },
     };
-    if (!bag && a.mode === "gather" && !a.amount) delete options.onDone;
+    if (!bag && a.mode === "gather" && !a.amount && a.material !== "all") delete options.onDone;
     this.supervise(c, r, a, kind, options);
     r.repaired = false;
     const why = jobs.begin(c, kind, a.x, a.z, options);
@@ -547,7 +568,14 @@ export class Work {
     if (!bag) a.cargo = [...cargo];
     r.phase = "ready";
     if (why.includes("no tool") && this.tool(c, r.st, a, kind)) return "";
-    if (why.includes("no home box") && this.expand(c, r.st, a)) return "";
+    if (why.includes("no home box")) {
+      if (this.expand(c, r.st, a)) return "";
+      if (options.sweep) {
+        options.bag = true;
+        r.phase = "job";
+        return jobs.begin(c, kind, a.x, a.z, options);
+      }
+    }
     return why;
   }
 }
