@@ -3,11 +3,11 @@
 
 import { expect, test } from "bun:test";
 import { ownArms } from "../../client/core/render/own-arms.ts";
-import { Pose } from "../../shared/anim/clip.ts";
+import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { B_HAND_L, B_HAND_R, B_PROP_L, B_PROP_R, B_SHOULDER_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, PITCH_STEPS, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, boneToModel, solve } from "../../shared/anim/skeleton.ts";
-import { MOVES, SAMPLE, S_AT, S_LEFT, S_RIGHT, sampleMove, strikeClips } from "../../shared/anim/strikes.ts";
+import { MOVES, SAMPLE, S_AT, S_EDGE, S_LEFT, S_RIGHT, sampleMove, strikeClips } from "../../shared/anim/strikes.ts";
 import { BALL_TICKS } from "../../shared/sim/balls.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
 import { ACT_NONE, ACT_SWING, HOLD_HANDS, HOLD_PICK, HOLD_SPEAR, HOLD_TOOL, SWING_TICKS } from "../../shared/sim/weapon.ts";
@@ -121,6 +121,24 @@ artTest("a pick is swung as a pick and a hatchet chops", () => {
     return solved.pos[B_HAND_L * 3 + 1]!;
   };
   expect(left(HOLD_TOOL | HOLD_PICK)).toBeGreaterThan(left(HOLD_TOOL) + 0.2);
+});
+
+test("a tool turns to its cutting edge without folding the wrist into the cuff", () => {
+  const key = new Float64Array(SAMPLE), tip = [0, 0, 0];
+  for (const id of ["human/chop_a", "human/pick_a"]) {
+    const move = MOVES.get(id)!, clip = strikeClips().find(c => c.id === id)!;
+    for (const tick of [5, 6]) {
+      sampleMove(move, tick, key);
+      sampleClip(clip, tick * (clip.frames - 1) / move.length, pose);
+      solve(HUMAN, pose, solved);
+      const wrist = 2 * Math.acos(Math.abs(pose.rot[B_HAND_R * 4 + 3]!));
+      expect(wrist).toBeLessThan(80 * Math.PI / 180);
+      boneToModel(solved, B_PROP_R, 0, 1, 0, tip);
+      const edge = key.subarray(S_EDGE, S_EDGE + 3);
+      const along = tip.reduce((dot, v, i) => dot + (v - solved.pos[B_PROP_R * 3 + i]!) * edge[i]!, 0);
+      expect(along / Math.hypot(...edge)).toBeGreaterThan(.98);
+    }
+  }
 });
 
 test("a pick's swing travels in the pose word as the act no body has", () => {
