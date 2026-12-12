@@ -187,8 +187,8 @@ export class Points {
     this.after(id, done.victim, "death", -done.taken);
     this.tell(id, `You lost ${this.amount(done.taken)} as you died. ${this.words(done.victim)}`);
     if (done.to && by.credit) {
-      this.after(done.to.id, done.to, "kill", done.taken);
-      this.tell(done.to.id, `You took ${this.amount(done.taken)} from ${rec.name}. ${this.words(done.to)}`);
+      this.after(done.to.id, done.to, "kill", done.credited);
+      this.tell(done.to.id, `You took ${this.amount(done.credited)} from ${rec.name}. ${this.words(done.to)}`);
     }
   }
 

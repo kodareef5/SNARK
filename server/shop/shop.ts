@@ -179,7 +179,7 @@ export class Shop {
     if (o.dayLimit > 0 && this.ctx.store.boughtOn(b.id, o.id, day) + n > o.dayLimit) return no(`You may buy ${o.label} ${o.dayLimit} ${o.dayLimit === 1 ? "time" : "times"} a day.`);
     const price = this.priceOf(c, o.price) * n;
     const { store, points } = this.ctx;
-    const receipts = o.kind === "items" ? this.ctx.receipts : null;
+    const receipts = o.kind === "items" || o.kind === "xp" || o.kind === "engram" ? this.ctx.receipts : null;
     const reason = `bought ${o.id}${n > 1 ? ` x${n}` : ""}`;
     const paid = store.transaction(() => {
       const was = store.account(b.id);
@@ -192,8 +192,12 @@ export class Shop {
       return { a, wallet, bank, seq };
     });
     if (!paid) return no(`${o.label} costs ${points.amount(price)}. ${points.words(points.account(b.id))}`);
-    points.after(b.id, paid.a, reason, -price);
+    // A command can change the balance again, so it must see the payment first.
+    const report = () => points.after(b.id, paid.a, reason, -price);
+    if (!receipts) report();
     const given = o.kind === "kit" ? "" : this.hand(b, o, n);
+    if (given !== null) receipts?.mark(paid.seq);
+    if (receipts) report();
     if (given === null) {
       store.transaction(() => {
         receipts?.drop(paid.seq);
@@ -202,7 +206,6 @@ export class Shop {
       });
       return no(`${o.label} could not be given, so you were paid back.`);
     }
-    receipts?.mark(paid.seq);
     const left = this.ctx.points.account(b.id);
     return yes(`You bought ${n > 1 ? `${n} x ` : ""}${o.label} for ${this.ctx.points.amount(price)}.${given ? ` ${given}` : ""} ${this.ctx.points.words(left)}`);
   }
@@ -267,15 +270,16 @@ export class Shop {
     });
     if (!paid) return no("Your wallet is full.");
     const { got, seq } = paid;
+    const taken = this.ctx.items.burnItem(b.rec, item, s.count * lots);
+    if (taken) receipts?.mark(seq);
     points.after(b.id, got, reason, amount);
-    if (!this.ctx.items.burnItem(b.rec, item, s.count * lots)) {
+    if (!taken) {
       store.transaction(() => {
         receipts?.drop(seq);
         points.give(b.id, -amount, `undone: ${reason}`, "");
       });
       return no("Those could not be taken from you.");
     }
-    receipts?.mark(seq);
     return yes(`You sold ${s.count * lots} ${this.label(s.item)} for ${points.amount(amount)}. ${points.words(got)}`);
   }
 

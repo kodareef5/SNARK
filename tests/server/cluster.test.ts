@@ -22,6 +22,7 @@ import { POINTS_MOST } from "../../shared/shop/rules.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { TestCluster, beat, commit, crash, from, keyAt, places, rec, rise, shift, terminal, travel } from "../fixtures/cluster.ts";
 import { koruMap } from "../fixtures/koru.ts";
+import { listener } from "../fixtures/module.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { sampleShop } from "../fixtures/shop.ts";
 
@@ -267,6 +268,102 @@ for (const action of ["buy", "sell"] as const) {
   test(`shop ${action} keeps the goods and points consistent after a save`, () => restart(true));
   test(`shop ${action} recovers both sides of a trade interrupted before a save`, () => restart(false));
 }
+
+function restartRewards(saved: boolean): void {
+  const clock = { ms: Date.now() }, folder = `rewards-${saved}`;
+  const opts = { argv: ["?ShopEnabled=True", "?ShopBank=True"] };
+  const watch = listener("watch", ["level.up", "points.changed"]);
+  const a = server("Island", folder, clock, { ...opts, host: { modules: [watch.def] } });
+  const { session, me } = survivor(a, "ada");
+  const { shop, shopStore, progression, persistence, bus } = a.h.host;
+  const owner = idText(me), client = a.h.client(session)!;
+  const book = sampleShop();
+  book.offers.find(o => o.id === "soul-ball")!.dayLimit = 1;
+  expect(shop.saveBook(book, 0)).toBe("");
+  progression.addXp(me, progression.xpFor(me, 20));
+  const before = me.xp;
+  shopStore.change(owner, 300, 900, "grant", "");
+  commit(a);
+  const commits = persistence!.commits, day = dayOf(shopStore.now());
+  bus.flush();
+  const events: string[] = [];
+  watch.heard.each = e => events.push(e.name);
+  expect(shop.buy(client, "xp", 2).ok).toBe(true);
+  expect(shop.buy(client, "soul-ball", 1).ok).toBe(true);
+  bus.flush();
+  expect(events).toEqual(["level.up", "points.changed", "points.changed"]);
+  expect(me.xp).toBe(before + 2000);
+  expect(me.engrams).toContain(id("engram-soul_ball"));
+  expect(persistence!.commits).toBe(commits);
+  if (saved) commit(a);
+  crash(a);
+  shopStore.close();
+  const b = server("Island", folder, clock, opts);
+  try {
+    const restored = rec(b, "ada")!, store = b.h.host.shopStore;
+    expect(restored.xp).toBe(saved ? before + 2000 : before);
+    expect(restored.engrams.includes(id("engram-soul_ball"))).toBe(saved);
+    expect(store.account(owner)).toMatchObject(saved ? { wallet: 0, bank: 0 } : { wallet: 300, bank: 900 });
+    expect([store.boughtOn(owner, "xp", day), store.boughtOn(owner, "soul-ball", day)]).toEqual(saved ? [2, 1] : [0, 0]);
+  } finally {
+    b.h.host.shutdown();
+  }
+}
+
+test("a crash before saving returns XP and engram payments and daily uses", () => restartRewards(false));
+test("a saved XP and engram purchase keeps its payment and daily uses", () => restartRewards(true));
+
+test("the XP cap returns the wallet, bank and daily use and reports both changes", () => {
+  const watch = listener("watch", ["points.changed"]);
+  const a = server("Island", "xp-cap", { ms: Date.now() }, {
+    argv: ["?ShopEnabled=True", "?ShopBank=True"], host: { modules: [watch.def] },
+  });
+  try {
+    const { session, me } = survivor(a, "ada");
+    const { shop, shopStore, progression, bus, points } = a.h.host;
+    const owner = idText(me);
+    expect(shop.saveBook(sampleShop(), 0)).toBe("");
+    progression.addXp(me, progression.most(me));
+    shopStore.change(owner, 30, 170, "grant", "");
+    commit(a);
+    const changes: unknown[] = [];
+    watch.heard.each = e => changes.push([e.data.delta, e.data.balance]);
+    expect(shop.buy(a.h.client(session)!, "xp", 1).text).toContain("paid back");
+    bus.flush();
+    expect(changes).toEqual([[-200, 0], [200, 200]]);
+    expect(points.account(owner)).toMatchObject({ wallet: 30, bank: 170 });
+    expect(shopStore.boughtOn(owner, "xp", dayOf(shopStore.now()))).toBe(0);
+    expect(shopStore.set(owner, 30, 170, "check", "")).not.toBeNull();
+  } finally {
+    a.h.host.shutdown();
+  }
+});
+
+test("death loss excludes pending sales and reports only the points received", () => {
+  const watch = listener("watch", ["points.changed"]);
+  const a = server("Island", "pending-death", { ms: Date.now() }, {
+    argv: ["?ShopEnabled=True", "?ShopDeathLoss=any", "?ShopDeathLossLeast=0.5", "?ShopDeathLossMost=0.5"],
+    host: { modules: [watch.def] },
+  });
+  try {
+    const ada = survivor(a, "ada"), bob = survivor(a, "bob");
+    const { shop, shopStore, items, bus, points } = a.h.host;
+    expect(shop.saveBook(sampleShop(), 0)).toBe("");
+    shopStore.change(idText(ada.me), 20, 0, "grant", "");
+    shopStore.change(idText(bob.me), POINTS_MOST - 4, 0, "grant", "");
+    items.mint(ada.me, id("wood"), 100);
+    commit(a);
+    const changes: unknown[] = [];
+    watch.heard.each = e => changes.push([e.data.delta, e.data.balance]);
+    expect(shop.sell(a.h.client(ada.session)!, "wood", 1).ok).toBe(true);
+    expect(shop.buy(a.h.client(bob.session)!, "wood", 1).ok).toBe(true);
+    points.died(ada.me, { team: bob.me.team, credit: bob.me });
+    bus.flush();
+    expect(changes).toEqual([[10, 30], [-50, POINTS_MOST - 54], [-10, 20], [4, POINTS_MOST - 50]]);
+  } finally {
+    a.h.host.shutdown();
+  }
+});
 
 test("a refund restores the split and daily limit once, keeping a peer's gift", () => {
   const clock = { ms: Date.now() };
