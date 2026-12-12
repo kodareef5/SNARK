@@ -11,7 +11,7 @@ import type { OpticFacet } from "../../shared/content/defs.ts";
 import { GamepadInput, type PadSample, type PadTarget } from "./gamepad.ts";
 import type { AssetPort } from "./assets/port.ts";
 import { canvasRatio, forTouch, ownRatio, tierOf, type Tier } from "./assets/tiers.ts";
-import { EYE_DRAWN, Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
+import { DETAILS_DRAWN, EYE_DRAWN, Governor, PHONE_MS, TARGET_MS, ladder, workMs } from "./governor.ts";
 import { Pacer } from "./pacer.ts";
 import type { FrameRing } from "./assets/frames.ts";
 import type { Effect } from "./passes.ts";
@@ -53,7 +53,7 @@ import type { Mark } from "./stress.ts";
 import { Chart } from "./tactical.ts";
 import { Camera } from "./render/camera.ts";
 import { SQUEEZE_MOST } from "./render/budget.ts";
-import type { FramePacket } from "./render/packet.ts";
+import { FRAME, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./render/packet.ts";
 import { Scene, type OwnBody } from "./render/scene.ts";
 import type { ScreenPlayer, VideoHost } from "./video/player.ts";
 import type { FaceScreens } from "./video/faces.ts";
@@ -892,7 +892,8 @@ export class GameApp {
     this.pacer.hz = this.ui.settings.frameRate;
     this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
     this.governor.shares = true;
-    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0));
+    const detail = packet.detailCount || packet.frame[WATER_MARK_COUNT] || packet.frame[WATER_HIT_COUNT] || packet.frame[FRAME.reflection + 3];
+    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0) | (detail ? DETAILS_DRAWN : 0));
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
 

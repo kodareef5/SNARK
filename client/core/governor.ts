@@ -143,6 +143,8 @@ export const SCREENS_UPLOADING = 1, SCREENS_DECODING = 2, SCREENS_MANY = 4, SCRE
 export const PRINTS_DRAWN = 16;
 /** The same for the view from the sky (sky-view.ts): the scene drawn from its eye. */
 export const EYE_DRAWN = 32;
+/** Effects or water that the last detail step can reduce. */
+export const DETAILS_DRAWN = 64;
 /** The least ground in the sky view's picture once its closest rung is raised, metres: two blocks, where it casts no shadow. */
 export const EYE_RAISED = 160;
 /** The screens a step keeps. */
@@ -247,18 +249,18 @@ const same = (a: Tier, b: Tier): boolean => JSON.stringify(a) === JSON.stringify
  * A tier's levels: the tier, then each step that changes something on it, with its name and whether it is a leaves
  * step or the far city's (its levels nearer, or the view). One list a tier and screen.
  */
-type Level = { name: string; tier: Tier; leaves: boolean; city: boolean; screens: number };
+type Level = { name: string; tier: Tier; leaves: boolean; city: boolean; details: boolean; screens: number };
 const ladders = new Map<Tier, Map<number, Level[]>>();
 export function ladder(base: Tier, dpr: number): readonly Level[] {
   const mine = ladders.get(base) ?? ladders.set(base, new Map()).get(base)!;
   let out = mine.get(dpr);
   if (out) return out;
-  out = [{ name: "the tier", tier: base, leaves: false, city: false, screens: 0 }];
+  out = [{ name: "the tier", tier: base, leaves: false, city: false, details: false, screens: 0 }];
   let knobs: Knobs = {};
   for (const step of STEPS) {
     knobs = { ...knobs, ...step.knobs };
     const tier = governed(base, knobs, dpr);
-    if (!same(tier, out.at(-1)!.tier)) out.push({ name: step.name, tier, leaves: step.knobs.leaves !== undefined, city: step.knobs.city !== undefined || step.knobs.view !== undefined, screens: step.screens ?? 0 });
+    if (!same(tier, out.at(-1)!.tier)) out.push({ name: step.name, tier, leaves: step.knobs.leaves !== undefined, city: step.knobs.city !== undefined || step.knobs.view !== undefined, details: step.knobs.details !== undefined, screens: step.screens ?? 0 });
   }
   mine.set(dpr, out);
   return out;
@@ -524,6 +526,7 @@ export class Governor {
     const levels = ladder(this.base!, this.dpr);
     for (let to = from + 1; to <= this.top; to++) {
       const l = levels[to]!;
+      if (l.details && (this.screensSeen & DETAILS_DRAWN) === 0) continue;
       if ((this.passed[to] ?? 0) <= now && (!l.leaves || this.crownShare >= CROWNS) && (!l.city || this.cityShare >= CITY) && (l.screens === 0 || (this.screensSeen & l.screens) !== 0)) return to;
     }
     return -1;
