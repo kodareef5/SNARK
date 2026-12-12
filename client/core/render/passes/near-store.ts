@@ -1135,7 +1135,10 @@ export class NearStore implements Pass {
       // Trees whose cells change level by a swap (swapOf).
       const swaps = tree && swapMs > 0;
       const near = this.assets.choose(errors, (dist * cover) / reach, b.level[q]!);
-      const crown = cut ? Math.max(near, coarse) : tree ? this.assets.choose(errors, (dist * scale) / reach, b.crown[q]!) : near;
+      // A flat crown replaces the whole tree, including a trunk the desktop budget kept textured.
+      const textured = tree && rule && scale > 1 ? this.texturedTop(mesh) : -1;
+      let crown = cut ? Math.max(near, coarse) : tree ? this.assets.choose(errors, (dist * scale) / reach, b.crown[q]!) : near;
+      if (near <= textured) crown = Math.min(crown, textured);
       // A mesh whose instances here weigh less than a draw at the level the nearest asks for is drawn whole at it.
       const light = far <= from && !tree && b.ranges[r + 2]! * this.trisOfMesh[mesh]![near]! <= RUN_TRIANGLES;
       const alike = far <= from && near === this.assets.choose(errors, (far * cover) / reach, b.level[q]!) && (!tree || crown === this.assets.choose(errors, (far * scale) / reach, b.crown[q]!));
@@ -1224,6 +1227,7 @@ export class NearStore implements Pass {
               level = Math.max(wholeLevel, Math.min(level, Math.max(top, this.assets.choose(errors, seen * cover, -1))));
               crown = Math.max(wholeCrown, Math.min(crown, Math.max(top, this.assets.choose(errors, seen * scale, -1))));
             }
+            if (level <= textured) crown = Math.min(crown, textured);
           }
           levels[qc] = level;
           crowns[qc] = crown;
