@@ -1,3 +1,4 @@
+import { grayzerLock } from "../../shared/anim/grayzer.ts";
 import { expect, test } from "bun:test";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { inBase } from "../../server/base-rooms.ts";
@@ -243,6 +244,18 @@ function loweredDriveway() {
   expect(row(structs, ramp).kind).toBe(id("grayzer_driveway"));
   return { h, ada, e, rec, p, f, ramp, structs, ents };
 }
+
+test("the tail stays lowered when only rear panels across a chunk edge remain", () => {
+  const { h, structs, f } = loweredDriveway();
+  expect(structs.moveFrame(f.gid, 160 * U, f.oy, 193 * U, 0)).toBe(true);
+  for (const i of [-1, 1]) for (const j of [-5, -3, -1, 1]) {
+    const ref = structs.refAt(f.gid, ...keyOf("foundation_metal", i, j, 0, 0));
+    expect(structs.remove(ref, GONE_DESTROYED, h.world.tick)).toBe(true);
+  }
+  expect(f.mount & 1).toBe(1);
+  expect(grayzerLock(structs, 160, 193)).toBe(1);
+  h.host.shutdown();
+});
 
 test("losing a rear panel drops the driveway and releases the brake", () => {
   const { h, ada, f, p, ramp, structs } = loweredDriveway();

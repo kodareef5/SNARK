@@ -17,9 +17,9 @@ import { LAYER_SHELL, SHELL_ACTION, SHELL_SPECIES, SHELL_TICKS, shellFrame } fro
 import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
-import { lockGrayzer } from "./grayzer.ts";
-import { chunkAt, STRUCT_UNITS, TICK_RATE } from "../coords.ts";
-import { PI, TAU, len2, detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { grayzerLock, lockGrayzer } from "./grayzer.ts";
+import { TICK_RATE } from "../coords.ts";
+import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
@@ -1354,13 +1354,9 @@ export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, wor
   creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw, drag !== 0);
   // A drawing's own turns before the pose is solved (client/core/render/impact-springs.ts); the server passes none.
   adjust?.(rig.a);
-  if(world && rig.sockets.has("deck") && rig.sockets.has("collector")){
-    const store=world.structs;
-    for(const f of store.frames.listed(chunkAt(store.dims,x,z))){
-      if(!f.mount || len2(x-f.ox/STRUCT_UNITS,z-f.oz/STRUCT_UNITS)>2)continue;
-      lockGrayzer(rig,rig.a,f.mount&1,!!(f.mount&2));
-      break;
-    }
+  if (world && rig.sockets.has("deck") && rig.sockets.has("collector")) {
+    const lock = grayzerLock(world.structs, x, z);
+    if (lock) lockGrayzer(rig, rig.a, lock & 1, !!(lock & 2));
   }
   solve(rig, rig.a, solved);
   conformCreature(rig, st, rig.a, solved, world, x, y, z, yaw, size);
