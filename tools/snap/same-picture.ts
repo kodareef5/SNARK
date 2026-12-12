@@ -12,6 +12,7 @@ export interface Apart { name: string; pixels: number; off1: number; off2: numbe
 /** How far each picture in `b` is from the one of the same name in `a`. A picture missing from either is an error. */
 export function compare(a: string, b: string): { rows: Apart[]; missing: string[] } {
   const names = new Set([...readdirSync(a), ...readdirSync(b)].filter((n) => n.endsWith(".rgba")));
+  if (!names.size) throw new Error("No .rgba pictures to compare");
   const rows: Apart[] = [], missing: string[] = [];
   for (const name of [...names].sort()) {
     if (!existsSync(join(a, name)) || !existsSync(join(b, name))) {
@@ -19,6 +20,13 @@ export function compare(a: string, b: string): { rows: Apart[]; missing: string[
       continue;
     }
     const x = readFileSync(join(a, name)), y = readFileSync(join(b, name));
+    const size = /-(\d+)x(\d+)\.rgba$/.exec(name);
+    if (!x.length || x.length % 4 || y.length !== x.length) {
+      throw new Error(`${name} needs equal, whole RGBA pixels, got ${x.length} and ${y.length} bytes`);
+    }
+    if (size && x.length !== Number(size[1]) * Number(size[2]) * 4) {
+      throw new Error(`${name} needs ${size[1]} by ${size[2]} RGBA pixels, got ${x.length / 4}`);
+    }
     let off1 = 0, off2 = 0, most = 0;
     for (let i = 0; i < x.length; i += 4) {
       let d = 0;
@@ -50,17 +58,20 @@ function probeRun(keep: string, extra: string[]): void {
   rmSync(keep, { recursive: true, force: true });
   const run = Bun.spawnSync(["bun", "tools/probe.ts", "--lit", "--keep", keep, ...extra], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
   const out = run.stdout.toString() + run.stderr.toString();
-  const failed = out.split("\n").filter((l) => /FAIL|page error/.test(l));
-  console.log(`probe ${extra.join(" ") || "as it is"}: ${failed.length ? failed.join("; ") : "every check passed"}`);
+  if (!run.success) throw new Error(`Lit probe failed (${run.exitCode})\n${out}`);
+  console.log(`probe ${extra.join(" ") || "as it is"} passed`);
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
   const at = (name: string) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined);
   const probes = at("probes");
-  if (!probes && args.length === 2) process.exit(report(...Object.values(compare(args[0]!, args[1]!)) as [Apart[], string[]]) ? 0 : 1);
+  if (!probes && args.length === 2) {
+    const { rows, missing } = compare(args[0]!, args[1]!);
+    process.exit(report(rows, missing) ? 0 : 1);
+  }
   if (!probes) throw new Error("usage: --probes a,b [--checks words], or two directories");
-  const checks = at("checks") ? ["--checks", at("checks")!] : [];
+  const checks = args.includes("--checks") ? ["--checks", at("checks") ?? ""] : [];
   const dir = join(ROOT, ".cache/same-picture");
   probeRun(join(dir, "as-is"), checks);
   probeRun(join(dir, "probed"), [...checks, "--probes", probes]);

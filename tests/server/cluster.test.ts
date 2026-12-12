@@ -21,6 +21,7 @@ import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { TestCluster, beat, commit, crash, from, keyAt, places, rec, rise, shift, terminal, travel } from "../fixtures/cluster.ts";
 import { koruMap } from "../fixtures/koru.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
+import { sampleShop } from "../fixtures/shop.ts";
 
 const t = new TestCluster();
 afterAll(() => t.cleanup());
@@ -191,6 +192,77 @@ test("a survivor goes from one map to another and back with its level, engrams, 
   a.h.host.shutdown();
   b.h.host.shutdown();
 });
+
+test("a survivor pays once from wallet and bank on a round trip between maps", () => {
+  const clock = { ms: Date.now() };
+  const argv = ["?ShopEnabled=True", "?ShopBank=True"];
+  const a = server("Island", "points", clock, { argv });
+  const b = server("Miami", "points", clock, { argv, host: { map: writeMap(koruMap()) } });
+  try {
+    beat(a, b);
+    expect(b.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+    const { session, me } = survivor(a, "ada");
+    const owner = idText(me);
+    a.h.host.points.give(owner, 70, "AddPoints", "admin");
+    a.h.say(session, "deposit 40");
+    const away = travel(a, session, b.world);
+    expect(away).toBeInstanceOf(Uint8Array);
+    const there = b.h.join("ada", {}, { key: keyAt("ada", b.world), ticket: away as Uint8Array });
+    rise(b, there);
+    expect(idText(rec(b, "ada")!)).toBe(owner);
+    expect(b.h.host.points.account(owner)).toMatchObject({ wallet: 30, bank: 40 });
+    expect(b.h.host.shop.buy(b.h.client(there)!, "wood", 1).ok).toBe(true);
+    beat(a, b);
+    const back = travel(b, there, a.world);
+    expect(back).toBeInstanceOf(Uint8Array);
+    const home = a.h.join("ada", {}, { key: keyAt("ada", a.world), ticket: back as Uint8Array });
+    rise(a, home);
+    expect(idText(rec(a, "ada")!)).toBe(owner);
+    expect(a.h.host.points.account(owner)).toMatchObject({ wallet: 0, bank: 20 });
+    expect(a.h.host.shop.buy(a.h.client(home)!, "wood", 1).ok).toBe(false);
+    expect(a.h.host.items.held(rec(a, "ada")!).get(id("wood"))).toBe(100);
+    expect(a.h.host.shopStore.ledger(owner, 10).map((r) => [r.world, r.wallet, r.bank])).toEqual([
+      [b.world, -30, -20], [a.world, -40, 40], [a.world, 70, 0],
+    ]);
+    expect(audit(a, b)).toEqual([]);
+  } finally {
+    b.h.host.shutdown();
+    a.h.host.shutdown();
+  }
+});
+
+for (const action of ["buy", "sell"] as const) {
+  const restart = (saved: boolean) => {
+    const clock = { ms: Date.now() };
+    const opts = { argv: ["?ShopEnabled=True"] };
+    const folder = `shop-${action}-${saved}`;
+    const a = server("Island", folder, clock, opts);
+    const { session, me } = survivor(a, "ada");
+    const owner = idText(me);
+    expect(a.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+    if (action === "buy") a.h.host.points.give(owner, 50, "AddPoints", "admin");
+    else a.h.host.items.mint(me, id("wood"), 100);
+    commit(a);
+    expect(a.h.host.shop[action](a.h.client(session)!, "wood", 1).ok).toBe(true);
+    if (saved) commit(a);
+    crash(a);
+    a.h.host.shopStore.close();
+    const b = server("Island", folder, clock, opts);
+    try {
+      const restored = rec(b, "ada")!;
+      expect(idText(restored)).toBe(owner);
+      const wallet = b.h.host.shopStore.account(owner).wallet;
+      const wood = b.h.host.items.held(restored).get(id("wood")) ?? 0;
+      const before = action === "buy" ? [50, 0] : [0, 100];
+      const after = action === "buy" ? [0, 100] : [10, 0];
+      expect(saved ? [after] : [before, after]).toContainEqual([wallet, wood]);
+    } finally {
+      b.h.host.shutdown();
+    }
+  };
+  test(`shop ${action} keeps the goods and points consistent after a save`, () => restart(true));
+  test.todo(`shop ${action} recovers both sides of a trade interrupted before a save`, () => restart(false));
+}
 
 test("a tame and a car kept in soul balls travel in their survivor's bag and come out on the other map as they went in", () => {
   const clock = { ms: Date.now() };

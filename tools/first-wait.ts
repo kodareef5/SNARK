@@ -4,7 +4,7 @@
 // an empty cache. The run "cold" opens the game page straight; the run "known" does too, on a device that kept where it
 // last saw the survivor (client/shell/main.ts nearGuess); the run "root" starts a cluster of two worlds behind its
 // front, opens the host's root title on an empty profile, stays --title seconds, then clicks Play, types a name, clicks
-// the first place and so enters as a new player does; the run "title" opens the world's title, stays --title
+// the first map and place and so enters as a new player does; the run "title" opens the world's title, stays --title
 // seconds, and then opens the game page in the same tab, as Enter does. Each run prints its requests until the
 // `snark-first-world-frame` mark (client/shell/main.ts), with the bytes each took on the line, whether it came from the
 // cache or a 304, and its kind:
@@ -243,17 +243,19 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
       titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
     }
     if (root) {
-      // A first visit to the host's address: the title, then Play, a name, the first place, as a player clicks them.
+      // The cluster serves both maps, but the bytes below are counted for /miami/.
       await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/` });
       await Bun.sleep(opts.title * 1000);
       await click(page, '[data-action="begin"]');
       await click(page, "#name");
       await page.send("Input.insertText", { text: "wait" });
-      await click(page, '[data-action="spawn"]');
-      await shows(page, '[data-action="place"]');
+      await click(page, '[data-action="spawn"]:enabled');
+      await click(page, '[data-action="start-map"][data-world$="/miami/"]:enabled');
+      const place = '[data-action="place"]:enabled';
+      if (!(await shows(page, place))) throw new Error("Miami showed no spawn point");
       titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
       stage = 1;
-      await click(page, '[data-action="place"]');
+      await click(page, place);
     } else {
       stage = 1;
       await page.send("Page.navigate", { url: game });

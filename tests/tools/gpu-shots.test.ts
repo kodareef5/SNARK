@@ -1,5 +1,43 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { litProbe } from "../../tools/probe-lit.ts";
 import { compare, sheet, type Kept } from "../../tools/snap/gpu-shots.ts";
+import { compare as comparePixels } from "../../tools/snap/same-picture.ts";
+
+test("the lit probe refuses an empty selection before launching Chrome", async () => {
+  await expect(litProbe("", [])).rejects.toThrow("No lighting checks selected");
+});
+
+test("a pixel comparison needs complete frames on both sides", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-pixels-"));
+  const a = join(dir, "before"), b = join(dir, "after");
+  const name = "street-0-2x1.rgba";
+  try {
+    mkdirSync(a);
+    mkdirSync(b);
+    expect(() => comparePixels(a, b)).toThrow("No .rgba");
+    writeFileSync(join(a, name), new Uint8Array());
+    writeFileSync(join(b, name), new Uint8Array());
+    expect(() => comparePixels(a, b)).toThrow(name);
+    rmSync(join(b, name));
+    writeFileSync(join(a, name), new Uint8Array(4));
+    expect(comparePixels(a, b).missing).toEqual([name]);
+    writeFileSync(join(b, name), new Uint8Array(4));
+    expect(() => comparePixels(a, b)).toThrow(name);
+    writeFileSync(join(a, name), new Uint8Array(8));
+    expect(() => comparePixels(a, b)).toThrow(name);
+    const pixels = new Uint8Array(8);
+    writeFileSync(join(b, name), pixels);
+    expect(comparePixels(a, b).rows[0]).toMatchObject({ pixels: 2, off1: 0 });
+    pixels[7] = 3;
+    writeFileSync(join(b, name), pixels);
+    expect(comparePixels(a, b).rows[0]).toMatchObject({ off1: 1, off2: 1, most: 3 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 /** A set's pictures for `source` in one view and column, every moment at the wall and the ground, with no files behind them. */
 function taken(source: string, view: string, col: string, skip = ""): Kept[] {

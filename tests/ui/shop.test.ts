@@ -162,6 +162,23 @@ test("Enter buys the chosen card with its amount, and a double press buys too", 
   expect(p.nodes().some((n) => n.label === "You cannot buy 20 polymer. It needs level 20.")).toBe(true);
 });
 
+test.todo("one tap on each of Buy and Sell for the same item places no order", () => {
+  const p = player();
+  p.open();
+  p.serve();
+  p.sent.length = 0;
+  let now = 1000;
+  p.shop().clock = () => now;
+  p.click(KEY_SHOP_CARD);
+  p.click(KEY_SHOP_TAB + 2);
+  now += 200;
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([]);
+  now += 200;
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([{ op: SHOP_SELL, id: "wood", n: 1 }]);
+});
+
 test("arrows move the choice, up from the top reaches the search, and it filters", () => {
   const p = player();
   p.open();
