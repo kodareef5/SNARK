@@ -199,6 +199,10 @@ export class Enclosure {
 
   /** A flood under way: 0 not begun, 1 finding cells face by face, 2 joining them cell by cell. */
   private phase = 0;
+  /** Whether the next slice must start over instead of continuing the previous one. */
+  get atStart(): boolean {
+    return this.phase === 0;
+  }
   private cursor = 0;
   private parent = new Int32Array(0);
   private roomOf = new Int32Array(0);

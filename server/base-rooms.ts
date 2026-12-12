@@ -11,7 +11,7 @@ import type { StructureStore } from "../shared/world/structures.ts";
 
 /** Milliseconds a tick floods bases for, once one has been stepped. */
 export const ROOMS_MS = 0.5;
-/** Faces and cells of flood a step of a base does. */
+/** Faces and cells in a base's first flood slice. */
 const STEP_WORK = 2048;
 /** A floor corner lies within one lattice side of its piece. */
 const FLOOR_REACH = 2 * HALF_SIDE * CLASS_STRETCH_MOST / STRUCT_UNITS;
@@ -29,7 +29,8 @@ export class BaseRooms {
   private readonly reg: Registry;
   private readonly bases = new Map<number, BaseRegions>();
   private readonly dirty = new Set<number>();
-  private readonly flooding = new Set<number>();
+  /** Work of the last unfinished slice, or zero for a base just queued. */
+  private readonly flooding = new Map<number, number>();
   /** Last change to a room that could reach each chunk, including across a floor edge. */
   readonly changedAt: Uint32Array;
   version = 0;
@@ -55,7 +56,7 @@ export class BaseRooms {
     b = new BaseRegions(frame, { forms: this.reg.forms, halfX: this.reg.halfX, halfY: this.reg.halfY, halfZ: this.reg.halfZ });
     b.sync(this.structs);
     this.bases.set(gid, b);
-    this.flooding.add(gid);
+    this.flooding.set(gid, 0);
     return b;
   }
 
@@ -67,7 +68,7 @@ export class BaseRooms {
       for (const f of this.structs.frames.listed(chunk)) {
         const b = this.bases.get(f.gid);
         if (!b) this.found(f.gid);
-        else if (b.syncChunk(this.structs, chunk)) this.flooding.add(f.gid);
+        else if (b.syncChunk(this.structs, chunk) && !this.flooding.has(f.gid)) this.flooding.set(f.gid, 0);
       }
       // A base that has left the chunk is told so: its rows there went.
       for (const [gid, b] of this.bases) {
@@ -76,33 +77,40 @@ export class BaseRooms {
           this.flooding.delete(gid);
           for (const old of this.dirty) if (b.holds(old)) this.change(old);
         } else if (b.holds(chunk) && b.syncChunk(this.structs, chunk)) {
-          this.flooding.add(gid);
+          if (!this.flooding.has(gid)) this.flooding.set(gid, 0);
           this.change(chunk);
         }
       }
       stats.chunks++;
     }
     this.dirty.clear();
-    for (const gid of this.flooding) {
+    for (const [gid, previous] of this.flooding) {
       if (stats.steps > 0 && clock() - began >= ROOMS_MS) break;
-      const b = this.bases.get(gid);
+      const b = this.bases.get(gid)!;
       stats.steps++;
-      if (b && !b.step(STEP_WORK)) continue;
+      // Repeated building can interrupt every pass. Grow only when a pending pass lost its progress.
+      const work = previous === 0 ? STEP_WORK : b.enc.atStart ? previous * 2 : previous;
+      if (!b.step(work)) {
+        this.flooding.set(gid, work);
+        continue;
+      }
       this.flooding.delete(gid);
-      if (b) for (const chunk of b.frame.chunks) this.change(chunk);
+      // A portal can change sight without changing which pieces the public maps may show.
+      const exterior = b.enc.changed || b.frame.poseVersion !== 0;
+      for (const chunk of b.frame.chunks) this.change(chunk, exterior);
     }
     stats.bases = this.bases.size;
     stats.ms = clock() - began;
   }
 
-  private change(chunk: number): void {
+  private change(chunk: number, exterior = true): void {
     const d = this.structs.dims, cx = chunkCx(d, chunk), cz = chunkCz(d, chunk);
     this.version++;
     for (let z = Math.max(0, cz - 1); z <= Math.min(d.chunksZ - 1, cz + 1); z++) {
       for (let x = Math.max(0, cx - 1); x <= Math.min(d.chunksX - 1, cx + 1); x++) {
         const c = z * d.chunksX + x;
         this.changedAt[c] = this.version;
-        this.changed?.(c);
+        if (exterior) this.changed?.(c);
       }
     }
   }
@@ -136,7 +144,7 @@ export class BaseRooms {
 
   /** A public map cell needs the settled room tags before including a piece. */
   settling(chunk: number): boolean {
-    for (const gid of this.flooding) if (this.reaches(this.bases.get(gid)!, chunk)) return true;
+    for (const gid of this.flooding.keys()) if (this.reaches(this.bases.get(gid)!, chunk)) return true;
     return false;
   }
 

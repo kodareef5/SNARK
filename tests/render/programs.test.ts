@@ -8,14 +8,23 @@ import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTE
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
 import { digitFragment } from "../../client/core/render/digitize.ts";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, texturedFlags, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT } from "../../client/core/render/packet.ts";
-import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
+import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, texturedFlags, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_ON } from "../../client/core/render/packet.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, farProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
 // The orb's program is a tier's once its late text has come, as it has here.
 import "../../client/core/render/orb-late.ts";
 import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+
+test("zoom keeps full facades sharp and simplified towers banded while fading", () => {
+  for (const [draw, city] of [[PROGRAM.flat, PROGRAM.cityFar], [PROGRAM.far, PROGRAM.cityFade]] as const) {
+    expect(farProgram(draw, FAR_LOOK_NEAR, true, false)).toBe(draw);
+    expect(farProgram(draw, FAR_LOOK_NEAR, false, true)).toBe(draw);
+    expect(farProgram(draw, FAR_LOOK_NEAR, true, true)).toBe(city);
+    expect(farProgram(draw, FAR_LOOK_ON, true, true)).toBe(city);
+  }
+});
 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;

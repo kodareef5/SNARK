@@ -702,7 +702,7 @@ export const CITY_FRAGMENT = swap(swap(LIT_FRAGMENT, "flat in int vSurface;", "f
   float footprint = max(0.01, fwidth(storey));
   if (vSimplified > 0.0 && over < 1e5 && over > 6.0 && abs(geometric.y) < 0.1) {
     float strength = smoothstep(6.0, 14.0, over) * smoothstep(fView.z, fView.z + 42.0, 1.0 / gl_FragCoord.w);
-    strength *= (1.0 - smoothstep(0.28, 0.52, footprint)) * (1.0 - smoothstep(1150.0, 1700.0, length(vRel)));
+    strength *= (1.0 - smoothstep(0.28, 0.52, footprint)) * (1.0 - smoothstep(1150.0, 1700.0, length(vRel) * fFarLook.w));
     float pane = smoothstep(0.18 - 0.5 * footprint, 0.18 + 0.5 * footprint, abs(fract(storey) - 0.5));
     albedo *= 1.0 + strength * (pane - 0.64) * 0.66;
   }`);

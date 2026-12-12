@@ -691,6 +691,19 @@ function replacing() {
   return { shadow, p, card, look, frame, want };
 }
 
+test("changing the lamp layer restores the whole far shadow texture", () => {
+  const { shadow, p, card, look, frame, want } = replacing();
+  const before = shadow.stats.sweeps;
+  p.tier = { ...p.tier, shadows: { ...p.tier.shadows, lamp: false } };
+  card.layers.clear();
+  frame.loose();
+  expect([p.farRow, p.farRows, card.shown]).toEqual([0, 100, -1]);
+  frame.loose();
+  frame.loose();
+  expect(shadow.stats.sweeps).toBe(before + 1);
+  expect(card.layer(card.shown)).toEqual(want(look.sun));
+});
+
 test("a new map goes up in the layer not shown, and is looked up once it is all there", () => {
   const { shadow, p, card, look, frame, want } = replacing();
   const first = card.shown;

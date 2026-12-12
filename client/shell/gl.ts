@@ -8,7 +8,6 @@ import {
   SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, STEP_NEAR, STEP_NEAR_SEE, STREET_SIDE, STREET_TILE_BYTES, STREET_TILE_SIDE, TILE_CASTS, TRANSIENT_BUFFER, boneRows,
   MIRAGE_AT, quadIndices, stepOf, type TextureUpload,
   FAR_LOOK_AT,
-  FAR_LOOK_NEAR,
   FAR_LOOK_ON,
 } from "../core/render/packet.ts";
 import { MASK_LAYER, MASK_MATERIALS, SURFACE_NAMES, SURFACE_PREFIX } from "../../content/surfaces.ts";
@@ -16,7 +15,7 @@ import { SKY_MATERIAL } from "../core/render/atmosphere.ts";
 import { DetailAtlas, type ReadAtlas } from "./detail-atlas.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "../core/render/pieces.ts";
 import { CITY_BUFFER } from "../core/render/far.ts";
-import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
+import { LATE, PROGRAM, PROGRAMS, UNIFORMS, UNIT, WARM_AIM, WARM_DRAWS, WARM_FORM, drawProgram, farProgram, tierPrograms, type ProgramText } from "../core/render/programs.ts";
 import { MIRAGE_NONE } from "../core/render/mirage.ts";
 import { PictureArray } from "./picture-array.ts";
 import {
@@ -116,6 +115,7 @@ const NO_FLOATS = new Float64Array(0);
 const NO_ROWS: readonly UniformRow[] = [];
 
 interface MeshLod {
+  simplified: boolean;
   vao: WebGLVertexArrayObject;
   buffers: WebGLBuffer[];
   indexCount: number;
@@ -743,6 +743,7 @@ export class GlRenderer {
         indexBytes: u.indexBytes,
         bounds: u.bounds ?? null,
         surface: null,
+        simplified: false,
         skin: false,
         buffer: null,
         entityIds: false,
@@ -777,6 +778,8 @@ export class GlRenderer {
       }
     } else if (!lod) return;
     this.vertexArray(lod.vao);
+    // Every corner of a simplified city level carries the same mark, even on a split upload.
+    if (u.quads && at <= 7 && end > 7) lod.simplified = (u.data[7 - at]! & 128) !== 0;
     if (at < indexBytes) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, at, u.data, 0, Math.min(end, indexBytes) - at);
     if (end <= from) return;
     this.array(lod.buffers[0]!);
@@ -1861,10 +1864,8 @@ export class GlRenderer {
     c.skinned = lod.skin;
     // In the far depth range a building's pixel is past what lights only near the eye (programs.ts flatFar).
     let chosen = drawProgram(p, d, c.material);
-    if (s === STEP_FAR && p.split > 0 && this.farFlat && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NEAR) {
-      const city = this.cityFar && p.drawBuffer[d] === CITY_BUFFER;
-      if (chosen === PROGRAM.flat) chosen = city ? PROGRAM.cityFar : PROGRAM.flatFar;
-      else if (city && chosen === PROGRAM.far && p.frame[FAR_LOOK_AT + 2] === FAR_LOOK_ON) chosen = PROGRAM.cityFade;
+    if (s === STEP_FAR && p.split > 0 && this.farFlat) {
+      chosen = farProgram(chosen, p.frame[FAR_LOOK_AT + 2]!, this.cityFar && p.drawBuffer[d] === CITY_BUFFER, lod.simplified);
     }
     let grain: Program | undefined;
     if (this.serial > 1 && p.rockNear && (chosen === PROGRAM.surfaceUndyed || chosen === PROGRAM.surfaceUndyedWhole) && p.tier.finish === "full" && c.material!.mask >= 0 && c.material!.id.startsWith("core:rocks/")) {

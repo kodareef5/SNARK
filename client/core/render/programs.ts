@@ -15,7 +15,7 @@ import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
 import { CITY_FRAGMENT, CITY_VERTEX, FAR_FADE, FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
-import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
+import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FAR_LOOK_NEAR, FAR_LOOK_ON, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { flatRoadBeams } from "./road-beams.ts";
 import { BLOOM_DOWN, BLOOM_UP, FAR_UP, FAR_UP_VERTEX, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
 import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
@@ -520,6 +520,13 @@ export const CHOICE: readonly Choice[] = [
 ];
 /** The rows as numbers, four a row, which the walk below reads. */
 const PICKS = Int32Array.from(CHOICE.flatMap((c) => [c.all, c.any, c.none, c.program]));
+
+/** Zoom keeps the near finish on real facades. A simplified wall still needs its floor bands. */
+export function farProgram(chosen: number, look: number, city: boolean, simplified: boolean): number {
+  if (look === FAR_LOOK_NEAR && !(city && simplified)) return chosen;
+  if (chosen === PROGRAM.flat) return city ? PROGRAM.cityFar : PROGRAM.flatFar;
+  return city && chosen === PROGRAM.far && (look === FAR_LOOK_ON || look === FAR_LOOK_NEAR) ? PROGRAM.cityFade : chosen;
+}
 
 /** The program draw `d` of a frame is drawn with (CHOICE), `material` its material where it has one. */
 export function drawProgram(p: FramePacket, d: number, material: PackMaterial | undefined): number {

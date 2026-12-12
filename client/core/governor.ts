@@ -18,6 +18,7 @@
 // twice as long the next time. Nothing counts in the first seconds after a join, a lost context, a tier the player
 // chose, or a long gap.
 
+import type { Camera } from "./render/camera.ts";
 import { nearer, type Tier } from "./assets/tiers.ts";
 
 /** The frame the governor holds, in ms: 60 a second. */
@@ -93,6 +94,7 @@ export const SHARE_LEAST = 0.8;
 const SHARE_STEP_MS = 4000;
 const SHARE_LATE = 0.05;
 const LATE = 1.25;
+const TURN_MS = 1500;
 const SHARE_WAIT_MS = 10000;
 const SHARE_WAIT_MOST = 160000;
 const SHARE_PROBE_MS = 8000;
@@ -298,9 +300,13 @@ export class Governor {
   target = TARGET_MS;
   /** Whether it may give room by the scene's share (SHARE_STEP) where a light target is drawn; the app turns it on. */
   shares = false;
-  /** The share of the scene's share a side it leaves, SHARE_LEAST to 1 (Scene.governed). */
+  /** The sustained share of the scene per side, before the adjustment for a fast turn. */
   share = 1;
   private shareOn = false;
+  private turnUntil = 0;
+  private turnAt = -Infinity;
+  private yaw = 0;
+  private pitch = 0;
   private shareAt = 0;
   private shareWait = SHARE_WAIT_MS;
   private shareRose = -Infinity;
@@ -362,6 +368,24 @@ export class Governor {
     return levels[on ? this.level : 0]!.tier;
   }
 
+  /** A fast pan can spend fewer pixels while frames run late. The camera and the mesh levels stay untouched. */
+  turnShare(now: number, cam: Pick<Camera, "yaw" | "pitch" | "zoom" | "windowed" | "fovY">, auto: boolean): number {
+    if (!auto || !this.shareOn || this.held !== null || cam.zoom > 1 || cam.windowed) {
+      this.turnAt = -Infinity;
+      return this.share;
+    }
+    const dt = now - this.turnAt, yaw = cam.yaw - this.yaw, pitch = cam.pitch - this.pitch;
+    this.yaw = cam.yaw;
+    this.pitch = cam.pitch;
+    this.turnAt = now;
+    if (now >= this.turnUntil || dt <= 0 || dt > 80 || (yaw === 0 && pitch === 0)) return this.share;
+    const step = Math.hypot(2 * Math.sin(yaw / 2) * Math.cos(cam.pitch), pitch);
+    if (step > 0.45) return this.share;
+    // Ramp from half to one screen height per second.
+    const speed = 1000 * step / (cam.fovY * dt);
+    return Math.min(this.share, Math.max(0.75, 1.25 - 0.5 * speed));
+  }
+
   /** The name of the step the level last took, or "" at the tier. */
   get name(): string {
     return this.base && this.level > 0 ? ladder(this.base, this.dpr)[this.level]!.name : "";
@@ -369,6 +393,7 @@ export class Governor {
 
   /** Nothing counts for `ms` from `now`: a lost context and the uploads that follow it. */
   pause(now: number, ms = JOIN_MS): void {
+    this.turnUntil = 0;
     this.quietUntil = Math.max(this.quietUntil, now + ms);
     this.clear();
   }
@@ -386,7 +411,10 @@ export class Governor {
     if (this.windowAt < 0) this.windowAt = now;
     this.counted++;
     if (!busy && interval > 0) {
-      if (interval > this.target * LATE) this.late++;
+      if (interval > this.target * LATE) {
+        this.late++;
+        if (this.shareOn) this.turnUntil = now + TURN_MS;
+      }
       this.intervals.push(interval);
       this.ours.push(ours);
       this.work = Math.max(this.work, work);
