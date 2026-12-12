@@ -35,6 +35,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | `bun run source` | The code as it may be shown outside, as one commit |
 | `bun run cluster-trip`, `bed-trip`, `agent-trip` | An agent plays a cluster trip, beds, or its whole loop on a throwaway server. Too slow for the check |
 | `bun run map-trip` | How a built map arrives for a player on a limited link |
+| `bun tools/map/arrival.ts --tier high` | Jump from the shop to the waterfront in Miami at 1080p. Repeat with `--tier medium`. Add `--profile` to time individual renderer passes and save a Chrome CPU profile |
 | `bun run title:retake` | Takes the title screen's scenes again from a running world |
 | `bun tools/title/film.ts` | Films the title's opening shot from the built client as the loop behind the lobby site, with its still ([the site's notes](../site/README.md)) |
 
