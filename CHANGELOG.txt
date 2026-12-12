@@ -12,12 +12,12 @@ Flyers
 
 Performance
 - Prioritized nearby terrain during loading. Deferred audio startup.
-- Reduced tree and distant building detail costs. Cut rebuilds while panning a scope.
-- Reduced memory use for idle creatures and repeated HUD updates.
+- Reduced tree and distant building geometry. Cut rebuilds while panning a scope.
+- Reduced idle creature memory use and skipped unchanged HUD updates.
 
 Fixes
 - Fixed shop recovery after a server crash.
-- Hid closed rooms on distant and tactical maps. Fixed stale roofs after demolition.
+- Hid closed room contents on distant and tactical maps. Fixed stale roofs after demolition.
 - Fixed Tek shield damage in PvE, cooldowns and Vacuum waterlines.
 - Refitted Tek Anky and Tek Parasaur armor.
 
