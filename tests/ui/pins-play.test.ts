@@ -10,7 +10,7 @@ import { PIN_TINT, PIN_WORDS } from "../../client/core/pins.ts";
 import { KEY_COMPASS } from "../../client/core/ui/compass.ts";
 import { KEY_MARKER } from "../../client/core/ui/hud.ts";
 import type { UiNode } from "../../client/core/ui/nodes.ts";
-import { KEY_PIN_KIND, KEY_PIN_LABEL, KEY_PIN_REMOVE, KEY_PIN_ROW, KEY_PIN_SHARE } from "../../client/core/ui/pins-panel.ts";
+import { KEY_PIN_KIND, KEY_PIN_LABEL, KEY_PIN_REMOVE, KEY_PIN_ROW, KEY_PIN_SEND, KEY_PIN_SHARE, KEY_PIN_TAKE } from "../../client/core/ui/pins-panel.ts";
 import { KEY_MAP_MARK, KEY_MAP_MARK_TOOL, KEY_MAP_SAVE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { WAYPOINT_KINDS } from "../../shared/world/course.ts";
@@ -191,4 +191,26 @@ test("a pin outlasts the server's restart and is in the list again", () => {
     expect(p.at(ada, KEY_PIN_ROW)?.text.startsWith("Go  home  you")).toBe(true);
     p.h.host.shutdown();
   }
+});
+
+test("Sir. EE closes the map and leads the survivor to the selected pin", () => {
+  const p = play(["ada"]);
+  const [ada] = p.apps as [App];
+  p.run(1000);
+  openPins(p, ada);
+  ada.ui.input(KEY_PIN_LABEL, "camp");
+  p.click(ada, KEY_MAP_SURFACE, 0.3, 0.3);
+  p.click(ada, KEY_MAP_SAVE);
+  p.run(400);
+  const c = p.h.client(ada.session)!, f = ada.ui.frame;
+  const [words, take, send, remove] = [KEY_PIN_ROW, KEY_PIN_TAKE, KEY_PIN_SEND, KEY_PIN_REMOVE].map((k) => p.at(ada, k)!) as [UiNode, UiNode, UiNode, UiNode];
+  expect([take.text, take.label, take.interactive]).toEqual(["EE", "Sir. EE · Take me to camp", true]);
+  // The words end before it, and the three buttons are a thumb's size and do not meet.
+  expect(words.x + words.w <= take.x && take.x + take.w <= send.x && send.x + send.w <= remove.x).toBe(true);
+  expect(Math.min(take.w, take.h) * f.unit).toBeGreaterThanOrEqual(44 - 1e-6);
+  expect(p.h.host.led.has(c)).toBe(false);
+  p.click(ada, KEY_PIN_TAKE);
+  p.run(300);
+  expect([p.h.host.led.has(c), p.h.host.ee.state(c)?.doing, ada.ui.opened("map")]).toEqual([true, "To camp", false]);
+  p.h.host.shutdown();
 });

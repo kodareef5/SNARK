@@ -538,6 +538,41 @@ export function selectSlot(ctx: OwnContext, c: Client, slot: number): number {
   return RESULT_OK;
 }
 
+/** Sir. EE and CMD_USE share item checks and effects. */
+export function useSlot(ctx: OwnContext, c: Client, slot: number, expect: number): number {
+  const rec = ctx.records.byPid.get(c.pid);
+  if (!rec || c.ent < 0) return RESULT_DENIED;
+  const inv = ctx.items.inv(rec);
+  if (slot >= inv.cap) return RESULT_INVALID;
+  const item = inv.item[slot]!;
+  if (item !== expect || item === 0) return RESULT_STALE;
+  // A blueprint is crafted from (CMD_CRAFT_BLUEPRINT), never eaten, used or worn.
+  if ((inv.flags[slot]! & FLAG_BLUEPRINT) !== 0) return RESULT_INVALID;
+  // Using a wearable item puts it on, or takes it off.
+  const worn = ctx.world.reg.wearSlot[item]!, garment = ctx.world.reg.garmentSlot[item]!;
+  if ((worn >= 0 || garment >= 0) && inv.armor >= 0) {
+    const to = worn >= 0 ? (slot >= inv.armor ? inv.free() : inv.armor + worn) : slot >= inv.wardrobe ? inv.free() : inv.wardrobe + garment;
+    if (to < 0) return RESULT_FULL;
+    return ctx.items.move(rec, slot, rec, to, 0) > 0 ? RESULT_OK : RESULT_INVALID;
+  }
+  // Scissors used from the bag cut one stage shorter; a dye colours the survivor's own hair.
+  if (ctx.world.reg.groomCut[item] === 1 || ctx.world.reg.groomHair[item]! >= 0) return ctx.relook.groom(c, slot, item, 0, -1, -1);
+  const def = ctx.world.reg.defs[item] as ItemDef;
+  const eat = def.eat;
+  const use = def.use;
+  if (!eat && !use) return RESULT_INVALID;
+  if (!asked(ctx, c, ITEM_USE, { byPid: c.pid, item: ctx.world.reg.ids[item]! })) return RESULT_DENIED;
+  // A vessel is drunk from or filled, and kept.
+  if (use?.holds) return ctx.use.vessel(c, rec, slot, def);
+  if (!ctx.items.burn(rec, slot, 1)) return RESULT_STALE;
+  if (eat?.food) ctx.survival.add(rec, V_FOOD, eat.food);
+  if (eat?.water) ctx.survival.add(rec, V_WATER, eat.water);
+  if (eat?.health) ctx.mend(rec, eat.health);
+  if (use) ctx.use.apply(rec, use);
+  ctx.dose(rec, item, c.pid);
+  return RESULT_OK;
+}
+
 export function addOwnCommands(ctx: OwnContext): void {
   ctx.game.handle(CMD_MOVE, (c: Client, r: BitReader) => {
     const fromBox = r.bits(1);
@@ -706,37 +741,6 @@ export function addOwnCommands(ctx: OwnContext): void {
   ctx.game.handle(CMD_USE, (c: Client, r: BitReader) => {
     const slot = r.varint();
     const expect = r.u16();
-    if (r.overflow) return RESULT_INVALID;
-    const rec = ctx.records.byPid.get(c.pid);
-    if (!rec || c.ent < 0) return RESULT_DENIED;
-    const inv = ctx.items.inv(rec);
-    if (slot >= inv.cap) return RESULT_INVALID;
-    const item = inv.item[slot]!;
-    if (item !== expect || item === 0) return RESULT_STALE;
-    // A blueprint is crafted from (CMD_CRAFT_BLUEPRINT), never eaten, used or worn.
-    if ((inv.flags[slot]! & FLAG_BLUEPRINT) !== 0) return RESULT_INVALID;
-    // Using a wearable item puts it on, or takes it off.
-    const worn = ctx.world.reg.wearSlot[item]!, garment = ctx.world.reg.garmentSlot[item]!;
-    if ((worn >= 0 || garment >= 0) && inv.armor >= 0) {
-      const to = worn >= 0 ? (slot >= inv.armor ? inv.free() : inv.armor + worn) : slot >= inv.wardrobe ? inv.free() : inv.wardrobe + garment;
-      if (to < 0) return RESULT_FULL;
-      return ctx.items.move(rec, slot, rec, to, 0) > 0 ? RESULT_OK : RESULT_INVALID;
-    }
-    // Scissors used from the bag cut one stage shorter; a dye colours the survivor's own hair.
-    if (ctx.world.reg.groomCut[item] === 1 || ctx.world.reg.groomHair[item]! >= 0) return ctx.relook.groom(c, slot, item, 0, -1, -1);
-    const def = ctx.world.reg.defs[item] as ItemDef;
-    const eat = def.eat;
-    const use = def.use;
-    if (!eat && !use) return RESULT_INVALID;
-    if (!asked(ctx, c, ITEM_USE, { byPid: c.pid, item: ctx.world.reg.ids[item]! })) return RESULT_DENIED;
-    // A vessel is drunk from or filled, and kept.
-    if (use?.holds) return ctx.use.vessel(c, rec, slot, def);
-    if (!ctx.items.burn(rec, slot, 1)) return RESULT_STALE;
-    if (eat?.food) ctx.survival.add(rec, V_FOOD, eat.food);
-    if (eat?.water) ctx.survival.add(rec, V_WATER, eat.water);
-    if (eat?.health) ctx.mend(rec, eat.health);
-    if (use) ctx.use.apply(rec, use);
-    ctx.dose(rec, item, c.pid);
-    return RESULT_OK;
+    return r.overflow ? RESULT_INVALID : useSlot(ctx, c, slot, expect);
   });
 }

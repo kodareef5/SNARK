@@ -1,7 +1,7 @@
 // Sir. EE himself, for each player (planning/workstreams/sir-ee.md): whether he is out, what he says, and what his own
 // player's page is told of him. He is no entity. Two cue bits on the survivor say he is out and that he leads, and each
 // page draws him from those. All of it happens on a change; a tick costs one compare, which hears the setting change,
-// and his jobs' own turn where any runs (server/ee/jobs.ts).
+// and the jobs and care of active leads.
 
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -16,7 +16,7 @@ import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
 import type { Job, JobEnd } from "./jobs.ts";
-import { SAY_ARRIVED, SAY_BLOCKED, SAY_CALLED, SAY_DISMISSED, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick } from "./lines.ts";
+import { SAY_ARRIVED, SAY_BLOCKED, SAY_CALLED, SAY_DISMISSED, SAY_DOOR, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick } from "./lines.ts";
 
 export const EE_NAME = "Sir. EE";
 /** Metres from the survivor within which others see his line over him. The owner hears every line. */
@@ -27,6 +27,8 @@ export const EE_QUIET_TICKS = 20 * TICK_RATE;
 const WHY_TICKS = 10 * TICK_RATE;
 /** Characters of what he is doing, at the most. */
 const DOING_MOST = 40;
+/** Ticks the border is red after trouble he goes on leading through. */
+export const ALARM_TICKS = TICK_RATE;
 /** Why a lead ended when its player told him to stop, and when they sent him away. */
 export const EE_TOLD = "you told him to stop";
 export const EE_SENT = "you dismissed him";
@@ -60,6 +62,8 @@ export interface EeState {
   endedAt: number;
   /** How the lead he is about to end himself ends, or -1. */
   ending: number;
+  /** The tick trouble came that he leads on through: the border is red for ALARM_TICKS from it. */
+  alarmAt: number;
   /** Changes with what the owner is told (OWN_EE). */
   rev: number;
   /** Lines he has said, and the tick of the last. */
@@ -69,7 +73,7 @@ export interface EeState {
 
 export const EE = part<EeState>(() => ({
   out: false, home: 0, homeX: 0, homeZ: 0, job: null, jobKind: EE_JOB_NONE, trips: 0, stored: 0, jobWhy: "", jobAt: 0,
-  leading: false, doing: "", ended: EE_END_OWN, why: "", endedAt: 0, ending: -1, rev: 0, said: 0, saidAt: -EE_QUIET_TICKS,
+  leading: false, doing: "", ended: EE_END_OWN, why: "", endedAt: 0, ending: -1, alarmAt: -ALARM_TICKS, rev: 0, said: 0, saidAt: -EE_QUIET_TICKS,
 }));
 
 const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4;
@@ -91,8 +95,9 @@ saved({
     }
     if (st.jobKind !== EE_JOB_NONE) {
       w.u8(st.jobKind);
-      w.varint(st.trips);
-      w.varint(st.stored);
+      const unloading = st.job?.moved ?? 0;
+      w.varint(st.trips + (unloading > 0 ? 1 : 0));
+      w.varint(st.stored + unloading);
       w.uint53(st.jobAt);
       w.string(st.jobWhy);
     }
@@ -132,6 +137,20 @@ export interface EeJobs {
   over(c: Client, why: string): JobEnd | null;
 }
 
+/** His care for a survivor he leads (server/ee/care.ts), set once it is made. */
+export interface EeCare {
+  /** Its turn in the tick. */
+  step(tick: number): void;
+  /** He leads `c` from now, or on a new order. */
+  began(c: Client): void;
+  /** A trip of `c`'s ended. Whether it was one he took it to safety by, whose lead then ends. */
+  tripped(c: Client, arrived: boolean, why: string): boolean;
+  /** A retreat may have a final report. */
+  over(c: Client, why: string): JobEnd | null;
+  /** A door he opened for `c` is left open, and why in his words. Whether he should say so. */
+  doorLeft(c: Client): boolean;
+}
+
 export interface EeContext {
   readonly world: ServerWorld;
   readonly game: GameServer;
@@ -149,14 +168,18 @@ export class Ee {
   private readonly who: Client[] = [];
   private readonly what: string[] = [];
   private seen: number;
-  /** His jobs, once the host has made them. */
+  /** His jobs, and his care for whom he leads, once the host has made them. */
   jobs: EeJobs | null = null;
+  care: EeCare | null = null;
 
   constructor(ctx: EeContext) {
     this.ctx = ctx;
     this.seen = ctx.settings();
     ctx.led.onTrip.on((c, arrived, why) => this.tripped(c, arrived, why));
     ctx.led.onEnd.on((c, why) => this.ended(c, why));
+    ctx.led.onDoorLeft.on((c, why) => {
+      if (this.care?.doorLeft(c)) this.speak(c, SAY_DOOR, why);
+    });
     ctx.game.own.add<number>({
       kind: OWN_EE,
       unsent: 0,
@@ -192,12 +215,12 @@ export class Ee {
   }
 
   /** A trip to `place` that `c` asked of him has begun: he is out, he leads, and he says where to. */
-  leads(c: Client, place: string): void {
+  leads(c: Client, place: string, spoken = place): void {
     const rec = this.ctx.records.byPid.get(c.pid);
     if (!rec) return;
     const st = rec.own(EE);
     this.sets(c, rec, st, `To ${place}`);
-    this.say(c, st, SAY_OFF_TO, place);
+    this.say(c, st, SAY_OFF_TO, spoken);
   }
 
   /** A job of his for `c` has begun: he is out, he leads, the chip has `words`, and he says `occasion`'s line. */
@@ -217,10 +240,27 @@ export class Ee {
     st.rev++;
   }
 
-  /** He says one of `occasion`'s lines to `c`, `word` in its place, unless it can wait and he spoke too lately. */
-  speak(c: Client, occasion: number, word = ""): void {
+  /** Trouble he leads `c` on through: the chip has `words`, and the border is red for a moment. */
+  alarm(c: Client, words: string): void {
     const st = this.state(c);
-    if (st) this.say(c, st, occasion, word);
+    if (!st) return;
+    st.doing = fit(words);
+    st.alarmAt = this.ctx.world.tick;
+    st.rev++;
+  }
+
+  /** The red moment is over: the owner is told again. */
+  calm(c: Client): void {
+    const st = this.state(c);
+    if (!st) return;
+    st.alarmAt = -ALARM_TICKS;
+    st.rev++;
+  }
+
+  /** Urgent reports skip the usual pause between remarks. */
+  speak(c: Client, occasion: number, word = "", tail = ""): void {
+    const st = this.state(c);
+    if (st) this.say(c, st, occasion, word, tail);
   }
 
   /** Something the owner is told of him changed, and it is kept: his home box, a trip counted. */
@@ -233,11 +273,13 @@ export class Ee {
 
   private sets(c: Client, rec: EntityRecord, st: EeState, words: string): void {
     st.leading = true;
+    st.alarmAt = -ALARM_TICKS;
     st.ending = -1;
     st.doing = fit(words);
     st.ended = EE_END_OWN;
     st.why = "";
     this.show(c, rec, st, true);
+    this.care?.began(c);
   }
 
   /** Ends a lead because its player said so. */
@@ -254,12 +296,13 @@ export class Ee {
       else this.jobs?.settings();
     }
     this.jobs?.step(tick);
+    this.care?.step(tick);
     if (this.who.length > 0) this.flush();
   }
 
-  /** A trip ended. A job's goes on by it. Of any other he says so, and its lead ends with it. */
+  /** Jobs and retreats handle their own arrivals. */
   private tripped(c: Client, arrived: boolean, why: string): void {
-    if (this.jobs?.tripped(c, arrived, why)) return;
+    if (this.jobs?.tripped(c, arrived, why) || this.care?.tripped(c, arrived, why)) return;
     const st = this.state(c);
     if (st?.leading) {
       st.ending = arrived ? EE_END_ARRIVED : EE_END_STOPPED;
@@ -272,8 +315,8 @@ export class Ee {
   private ended(c: Client, why: string): void {
     const rec = this.ctx.records.byPid.get(c.pid), st = rec?.part(EE);
     if (!rec || !st?.leading) return;
-    // A job that ran is over with the lead: what he says then tells what it did.
-    const job = this.jobs?.over(c, why) ?? null;
+    // A retreat keeps the report for the job it interrupted.
+    const job = this.care?.over(c, why) ?? this.jobs?.over(c, why) ?? null;
     const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
     st.ended = st.ending >= 0 ? st.ending : own ? EE_END_OWN : EE_END_STOPPED;
     st.why = st.ended === EE_END_STOPPED ? fitBytes(why, EE_WHY_BYTES) : "";
@@ -334,7 +377,7 @@ export class Ee {
     const line = lineOf(occasion, pick(occasion, c.pid, st.said), word);
     this.who.push(c);
     // A chat line has a longest: his words are cut for the tail, not the tail for his words.
-    this.what.push(tail === "" ? line : `${line.slice(0, MAX_CHAT_CHARS - tail.length - 1).trimEnd()} ${tail}`);
+    this.what.push(tail === "" ? line : `${line.slice(0, Math.max(0, MAX_CHAT_CHARS - tail.length - 1)).trimEnd()} ${tail}`.trimStart());
     st.said++;
     st.saidAt = tick;
     return true;
@@ -354,7 +397,9 @@ export class Ee {
 
   private write(w: BitWriter, st: EeState): void {
     const tick = this.ctx.world.tick, told = st.ended !== EE_END_OWN && tick - st.endedAt < WHY_TICKS;
-    w.bits((st.out ? 1 : 0) | (st.leading ? 2 : 0) | ((told ? st.ended : 0) << 2), 4);
+    // An alarm shares the stop signal while the lead stays active.
+    const alarm = st.leading && tick - st.alarmAt < ALARM_TICKS;
+    w.bits((st.out ? 1 : 0) | (st.leading ? 2 : 0) | ((alarm ? EE_END_STOPPED : told ? st.ended : 0) << 2), 4);
     w.bits(st.jobKind, 4);
     w.string(st.doing);
     w.string(told ? st.why : "");

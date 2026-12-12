@@ -1,0 +1,388 @@
+// Sir. EE’s field menu sends the same orders as chat.
+
+import { expect, test } from "bun:test";
+import { CORE_CONTENT } from "../../content/core.ts";
+import { HudModel } from "../../client/core/hud.ts";
+import type { EeTold } from "../../client/core/led-load.ts";
+import type { PinView } from "../../client/core/pins.ts";
+import type { ClientSession } from "../../client/core/session.ts";
+import { EE_ROW_BOX, EE_ROW_CALL, EE_ROW_GO, EE_ROW_STOP, EE_ROW_WALK, EE_ROW_WOOD, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
+import { KEY_FIELD_LEAF, type FieldDock } from "../../client/core/ui/field-dock.ts";
+import { installFieldIcons } from "../../client/core/ui/field-icons.ts";
+import { canvasHeight, type UiNode } from "../../client/core/ui/nodes.ts";
+import { buildPins, pressPins } from "../../client/core/ui/pins-panel.ts";
+import "../../client/core/ui/play-screens.ts";
+import type { MapScreen } from "../../client/core/ui/screens.ts";
+import { playScreens } from "../../client/core/ui/screens-load.ts";
+import { Ui } from "../../client/core/ui/ui.ts";
+import { compileContent } from "../../shared/content/registry.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { EE_JOB_NONE, EE_JOB_WOOD, EE_OP_BOX, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN, writeEeNews, type EeJob } from "../../shared/net/ee.ts";
+import * as P from "../../shared/net/protocol.ts";
+import { emptyAirSupport } from "../../shared/sim/air-support.ts";
+import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+
+const reg = compileContent(CORE_CONTENT).registry!;
+
+/** An order as the server reads it (server/ee/orders.ts). */
+interface Order { op: number; walk?: boolean; pin?: number }
+
+function readOrder(r: BitReader): Order {
+  const op = r.bits(4), go = op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME;
+  const walk = go ? r.bool() : undefined, pin = op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN ? r.varint() : undefined;
+  expect(r.overflow).toBe(false);
+  return { op, ...(walk === undefined ? {} : { walk }), ...(pin === undefined ? {} : { pin }) };
+}
+
+const pin = (id: number, x: number, z: number, label: string, kind = 0): PinView => ({ id, kind, shared: true, mine: true, author: "", x, z, radius: 3, priority: 0, pull: 0, at: 0, expires: 0, label });
+
+/** A survivor at (100, 100), the interface, and the orders its screen sends. */
+function player(size: { width: number; height: number } | null = null, touch = false) {
+  const ui = new Ui(), hud = new HudModel(), sent: Order[] = [], heard: string[] = [];
+  const session = {
+    state: "active", sessionState: P.SESSION_ALIVE, name: "Ada", log: [] as { channel: number; text: string }[], logVersion: 0, markers: [], tamed: [], pins: [] as PinView[],
+    own: { x: 100, y: 0, z: 100, mflags: 0 }, airSupport: emptyAirSupport(), ownKind: reg.index.get("core:survivor")!, serverTick: 1000, tickClock: 1000, play: { on: false, armed: false },
+    tribe: { team: 0, name: "", rank: 0 }, ee: null as EeTold | null,
+    command: (kind: number, body: (w: BitWriter) => void) => {
+      expect(kind).toBe(P.CMD_EE);
+      const w = new BitWriter(64);
+      body(w);
+      sent.push(readOrder(new BitReader(w.buf.slice(0, w.byteLength))));
+      return sent.length;
+    },
+  };
+  ui.registry = reg;
+  ui.inputDevice = touch ? 2 : 0;
+  ui.hear = (cue) => heard.push(cue);
+  for (let i = 0; i < HOTBAR_SLOTS; i++) hud.hotbar.push({ label: "", tint: -1, number: "" });
+  let aspect = 16 / 9;
+  if (size) {
+    ui.canvasHeight = canvasHeight(size.width, size.height);
+    ui.frame.unit = size.height / ui.canvasHeight;
+    aspect = size.width / size.height;
+  }
+  const s = session as unknown as ClientSession;
+  const draw = () => ui.build(aspect, hud, s);
+  draw();
+  const ee = () => ui.screen<EeScreen>("ee");
+  const nodes = () => ui.frame.nodes.slice(0, ui.frame.count).filter((n) => n.owner === ui.screens.indexOf(ee()));
+  const node = (k: number): UiNode | undefined => nodes().find((n) => n.key === k);
+  const key = (code: string) => { ui.key(code, true, false, s); ui.key(code, false, false, s); draw(); };
+  const click = (k: number) => { ui.pointer(0, k, 0, 0, 0, s, touch ? 1 : 0); draw(); };
+  /** What OWN_EE tells: out 1, leading 2, how the last lead ended in the next two bits. */
+  const tell = (bits: number, doing = "", why = "", job: EeJob | null = null, home: { x: number; z: number } | null = null) => {
+    const w = new BitWriter(256);
+    writeEeNews(w, job, home);
+    session.ee = { bits, doing, why, at: session.tickClock, kind: job?.kind ?? EE_JOB_NONE, more: w.buf.slice(0, w.byteLength) };
+    draw();
+  };
+  /** The server's notice, then its answer to the last order. */
+  const answer = (code: number, words = "") => {
+    if (words !== "") { session.log.push({ channel: P.TEXT_NOTICE, text: words }); session.logVersion++; }
+    ui.results(sent.length, code);
+    draw();
+  };
+  const says = () => [node(KEY_EE_SAYS)!.text, node(KEY_EE_SAYS + 1)!.text];
+  /** The head's two lines as one. */
+  const said = () => says().join(" ").trim();
+  const rows = (from = KEY_EE_ROW) => nodes().filter((n) => n.key >= from && n.key < from + 20).map((n) => n.label);
+  const open = () => { key("Comma"); key("Digit2"); };
+  return { ui, session, sent, heard, draw, ee, nodes, node, key, click, tell, answer, says, said, rows, open };
+}
+
+test("The second field menu entry opens Sir. EE and leaves movement keys free", () => {
+  const p = player();
+  installFieldIcons(p.ui.frame, { icons: "field-icons.webp", equipment: "field-equipment.webp", parts: "field-parts.webp", touch: "field-touch.webp" });
+  p.key("Comma");
+  const dock = p.ui.screen<FieldDock>("dock"), f = p.ui.frame;
+  expect(dock.page).toBe("emblem");
+  expect([f.find(KEY_FIELD_LEAF)!.label.startsWith("Build"), f.find(KEY_FIELD_LEAF + 1)!.label, f.find(KEY_FIELD_LEAF + 1 + 600)!.text, f.find(KEY_FIELD_LEAF + 2)!.label]).toEqual([true, "Sir. EE · Autopilot", "2", "Inventory"]);
+  // His orb appears even before the art sheets arrive.
+  expect([f.find(KEY_FIELD_LEAF + 2 + 300) !== null, f.find(KEY_FIELD_LEAF + 1 + 300)?.panelClass, f.find(KEY_FIELD_LEAF + 1 + 400)!.text]).toEqual([true, "ee-orb", "Sir. EE"]);
+  p.key("Digit2");
+  expect([dock.isOpen(), p.ee().isOpen(), p.node(KEY_EE_TITLE)!.text]).toEqual([false, true, "Sir. EE"]);
+  // The body is still played behind it, and only the mouse is freed.
+  expect([p.ui.playingField, p.ui.wantsPointerLock, p.ui.captureKeyboard]).toEqual([true, false, false]);
+  expect(p.ui.frame.panelPage).toMatchObject({ id: "ee", nonmodal: true });
+  p.key("Escape");
+  expect(p.ee().isOpen()).toBe(false);
+  // A press on the world shuts it too, and takes the press.
+  p.open();
+  expect([p.ui.fieldPress(0), p.ee().isOpen()]).toEqual([true, false]);
+  expect(p.sent).toEqual([]);
+});
+
+test("Numbers and arrows choose orders and trip mode survives the next visit", () => {
+  const p = player();
+  p.open();
+  expect(p.rows()).toEqual(["Call him · Companion only", "Take me to… · Where I look", "Chop wood here · Set a box first", "Stop · You’re in control", "Set home box · Aim at storage", "Suit flight on trips · Automatic"]);
+  expect(p.says()).toEqual(["Choose a trip or a wood run to start", "Press WASD or Space to take over"]);
+  p.key("Digit1");
+  expect(p.sent).toEqual([{ op: EE_OP_CALL }]);
+  p.answer(P.RESULT_OK);
+  p.tell(1);
+  expect([p.rows()[EE_ROW_CALL], p.says()[0]]).toEqual(["Dismiss him · Send away", "At your service"]);
+  // Without a home box the wood row sends nothing: it says to set one, and the focus goes to that row.
+  p.key("Digit3");
+  expect([p.sent.length, p.ee().row, p.said()]).toEqual([1, EE_ROW_BOX, "Aim at nearby storage and choose Set home box. Bring a hatchet."]);
+  expect(p.node(KEY_EE_ROW + EE_ROW_BOX)!.panelClass).toContain("panel-selected");
+  p.key("Enter");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_BOX });
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, { x: 130, z: 140 });
+  expect(p.rows()[EE_ROW_BOX]).toBe("Set home box · 50 m · 130, 140");
+  // Stop cannot be chosen until he leads: its digit does nothing, and the arrows pass over it.
+  p.key("Digit4");
+  expect(p.sent.length).toBe(2);
+  expect(p.node(KEY_EE_ROW + EE_ROW_STOP)!.interactive).toBe(false);
+  p.key("ArrowUp");
+  expect(p.ee().row).toBe(EE_ROW_WOOD);
+  p.key("ArrowDown");
+  expect(p.ee().row).toBe(EE_ROW_BOX);
+  p.key("ArrowDown");
+  p.key("ArrowDown");
+  expect(p.ee().row).toBe(EE_ROW_CALL);
+  p.key("ArrowUp");
+  expect(p.ee().row).toBe(EE_ROW_WALK);
+  // The switch is the page's own setting, kept, and sends nothing.
+  p.key("Enter");
+  expect([p.ui.settings.eeWalk, p.rows()[EE_ROW_WALK], p.sent.length, p.ui.settings.interfacePreferences().includes('"eeWalk":true')]).toEqual([true, "Suit flight on trips · Off · Walk only", 2, true]);
+  const next = player();
+  next.ui.settings.restoreInterface(p.ui.settings.interfacePreferences());
+  expect(next.ui.settings.eeWalk).toBe(true);
+  // A row that starts him shuts the screen once the server says yes.
+  p.key("Digit3");
+  expect([p.sent.at(-1), p.ee().isOpen()]).toEqual([{ op: EE_OP_WOOD }, true]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+  // While he leads, the head says what he is doing, Stop is a row, and Dismiss sends him away.
+  p.open();
+  p.tell(3, "Chopping wood · trip 3", "", { kind: EE_JOB_WOOD, runs: true, trips: 2, stored: 469, ago: 0, why: "" }, { x: 130, z: 140 });
+  expect(p.says()).toEqual(["Chopping wood · trip 3", "469 stored · Press WASD or Space to take over"]);
+  p.key("Digit4");
+  expect([p.sent.at(-1), p.ee().isOpen()]).toEqual([{ op: EE_OP_STOP }, true]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(true);
+  p.key("Digit1");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_DISMISS });
+  // A digit past his rows is his too, and picks no hotbar slot.
+  expect(p.ui.key("Digit9", true, false, p.session as unknown as ClientSession)).toBe(true);
+  // Space stays the body's: it takes over from him.
+  expect(p.ui.key("Space", true, false, p.session as unknown as ClientSession)).toBe(false);
+});
+
+test("The most recent trip or job supplies the status and tally", () => {
+  const p = player();
+  p.open();
+  p.tell(3, "To Camp");
+  expect(p.says()).toEqual(["Leading you to Camp", "Press WASD or Space to take over"]);
+  p.tell(1 | (P.EE_END_STOPPED << 2), "", "he found no way there");
+  p.session.tickClock += 40 * TICK_RATE;
+  p.draw();
+  expect(p.says()).toEqual(["Stopped 40 s ago · he found no way there", "You’re in control"]);
+  // A job that is over says what it did; the seconds since are the server's and the page's own.
+  p.tell(1, "", "", { kind: EE_JOB_WOOD, runs: false, trips: 6, stored: 2140, ago: 100, why: "the box is full" });
+  p.session.tickClock += 80 * TICK_RATE;
+  p.draw();
+  expect(p.says()).toEqual(["Stopped 3 min ago · the box is full", "6 trips, 2,140 stored"]);
+  // A trip that stopped since is the newer news.
+  p.tell(1 | (P.EE_END_STOPPED << 2), "", "you are seated", { kind: EE_JOB_WOOD, runs: false, trips: 6, stored: 2140, ago: 900, why: "the box is full" });
+  expect(p.says()[0]).toBe("Stopped 0 s ago · you are seated");
+});
+
+test("Trip pages keep the home box and aim around pins in distance order", () => {
+  const p = player();
+  p.session.pins.push(pin(1, 100, 400, "Far grove", 3), pin(2, 110, 100, "Camp"), pin(3, 100, 160, "", 1), pin(4, 1300, 100, "Ridge", 4));
+  p.tell(1, "", "", null, { x: 130, z: 140 });
+  p.open();
+  expect(p.rows()[EE_ROW_GO]).toBe("Take me to… · 4 pins · Home · Where I look");
+  p.key("Digit2");
+  expect([p.ee().list, p.node(KEY_EE_TITLE)!.text]).toEqual([0, "Take me to…"]);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Home box · 50 m", "Camp · Go · 10 m", "Danger pin · 60 m", "Far grove · Supply · 300 m", "Ridge · Meet · 1.2 km", "Where I look · Within 300 m"]);
+  // Each row sends its place with the walk switch as it stands; the server's yes shuts the screen.
+  p.key("Digit1");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_GO_HOME, walk: false });
+  p.answer(P.RESULT_DENIED);
+  p.ui.settings.eeWalk = true;
+  p.key("Digit4");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_GO_PIN, walk: true, pin: 1 });
+  p.answer(P.RESULT_DENIED);
+  p.key("ArrowUp");
+  p.key("Enter");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_GO_PIN, walk: true, pin: 3 });
+  p.answer(P.RESULT_DENIED);
+  p.click(KEY_EE_PLACE + 5);
+  expect([p.sent.at(-1), p.ee().isOpen()]).toEqual([{ op: EE_OP_GO_LOOK, walk: true }, true]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+  // Escape in the list goes back to his rows, on the row that opened it; again, it shuts.
+  p.open();
+  p.key("Digit2");
+  p.key("Escape");
+  expect([p.ee().isOpen(), p.ee().list, p.ee().row]).toEqual([true, -1, EE_ROW_GO]);
+  // More pins than a page holds: the arrows and the buttons turn the page, and the fixed rows stay.
+  for (let i = 0; i < 20; i++) p.session.pins.push(pin(10 + i, 100, 500 + i * 10, `Post ${i}`));
+  p.key("Enter");
+  const first = p.rows(KEY_EE_PLACE), per = first.length - 2;
+  expect(per).toBeGreaterThan(1);
+  expect(per).toBeLessThan(8);
+  expect([first[0], first[1], first.at(-1), p.node(KEY_EE_BACK + 2)!.text]).toEqual(["Home box · 50 m", "Camp · Go · 10 m", "Where I look · Within 300 m", `1 / ${Math.ceil(24 / per)}`]);
+  p.key("ArrowRight");
+  const second = p.rows(KEY_EE_PLACE);
+  expect([p.ee().list, second[0], second.at(-1), second.includes("Camp · Go · 10 m")]).toEqual([1, "Home box · 50 m", "Where I look · Within 300 m", false]);
+  p.click(KEY_EE_BACK + 1);
+  expect(p.ee().list).toBe(0);
+  p.click(KEY_EE_BACK + 3);
+  p.click(KEY_EE_BACK + 3);
+  expect(p.ee().list).toBe(2);
+  // The second pin of the third page, by its digit.
+  p.key("Digit3");
+  const nearest = [2, 3, 1, ...Array.from({ length: 20 }, (_, i) => 10 + i), 4];
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_GO_PIN, walk: true, pin: nearest[2 * per + 1]! });
+  p.click(KEY_EE_BACK);
+  expect(p.ee().list).toBe(-1);
+});
+
+test("The menu stays open and explains a refusal in the server’s words", () => {
+  const p = player();
+  p.tell(1, "", "", null, { x: 130, z: 140 });
+  p.open();
+  p.key("Digit3");
+  p.answer(P.RESULT_DENIED, "Sir. EE cannot lead you: you are seated");
+  expect([p.ee().isOpen(), p.says()[0], p.node(KEY_EE_SAYS)!.panelClass, p.heard.includes("error")]).toEqual([true, "Sir. EE cannot lead you: you are seated", "panel-label station-short ee-info", true]);
+  p.session.tickClock += EE_SAID_TICKS - 1;
+  p.draw();
+  expect(p.says()[0]).toBe("Sir. EE cannot lead you: you are seated");
+  p.session.tickClock += 2;
+  p.draw();
+  expect(p.says()[0]).toBe("At your service");
+  // The answer may come before its words do: the head has them once they have come.
+  p.key("Digit5");
+  p.ui.results(p.sent.length, P.RESULT_DENIED);
+  p.draw();
+  expect(p.says()[0]).toBe("Sir. EE cannot do that now");
+  p.session.log.push({ channel: P.TEXT_GLOBAL, text: "Bo: hello" }, { channel: P.TEXT_NOTICE, text: "that is no storage box" });
+  p.session.logVersion += 2;
+  p.draw();
+  expect(p.says()[0]).toBe("that is no storage box");
+  // A notice from before the order is not its answer, and another command's answer is not his.
+  p.session.tickClock += EE_SAID_TICKS + 1;
+  p.key("Digit5");
+  p.ui.results(p.sent.length + 7, P.RESULT_DENIED);
+  p.draw();
+  expect(p.says()[0]).toBe("Waiting for Sir. EE…");
+});
+
+test("Sir. EE keeps focus while the menu loads", async () => {
+  const code = playScreens.code!;
+  try {
+    playScreens.code = null;
+    const p = player();
+    p.open();
+    expect([p.ee().isOpen(), p.node(KEY_EE_SCREEN + 1)!.text, p.ee() instanceof code.EeScreen]).toEqual([true, "Opening Sir. EE…", false]);
+    // The stand-in holds the focus the screen will show.
+    p.ee().row = EE_ROW_BOX;
+    await Bun.sleep(0);
+    p.draw();
+    expect([p.ee() instanceof code.EeScreen, p.ee().isOpen(), p.node(KEY_EE_TITLE)!.text, p.node(KEY_EE_ROW + EE_ROW_BOX)!.panelClass]).toEqual([true, true, "Sir. EE", "panel-action panel-selected panel-menu-row"]);
+    // Escape shuts the card too.
+    playScreens.code = null;
+    const q = player();
+    q.open();
+    q.key("Escape");
+    expect(q.ee().isOpen()).toBe(false);
+  } finally {
+    playScreens.code = code;
+  }
+});
+
+test("Every row fits a thumb and keeps its note clear of its label", () => {
+  for (const [width, height, touch] of [[1440, 900, false], [390, 844, true]] as const) {
+    for (const listed of [false, true]) {
+      const p = player({ width, height }, touch), where = `${width} by ${height}${listed ? ", places" : ""}`;
+      for (let i = 0; i < 5; i++) p.session.pins.push(pin(1 + i, 100, 150 + i * 40, ["Camp", "North gate of the old harbour wall", "Grove", "", "Dock"][i]!, i));
+      p.tell(3, "Carrying 1,240 wood home", "", { kind: EE_JOB_WOOD, runs: true, trips: 2, stored: 469, ago: 0, why: "" }, { x: 2130, z: 1140 });
+      p.ee().show();
+      p.draw();
+      if (listed) p.click(KEY_EE_ROW + EE_ROW_GO);
+      const f = p.ui.frame, from = listed ? KEY_EE_PLACE : KEY_EE_ROW;
+      const buttons = p.nodes().filter((n) => n.key >= from && n.key < from + 20);
+      expect(buttons.length, where).toBe(listed ? 7 : 6);
+      for (const b of buttons) {
+        expect(b.h * f.unit, where).toBeGreaterThanOrEqual(44);
+        // A digit by keys, none by touch.
+        expect(/^\d   /.test(b.text), `${where} ${b.text}`).toBe(!touch);
+        const note = p.node(b.key + 20);
+        if (note) expect(note.x >= b.x && note.x + note.w <= b.x + b.w && note.y >= b.y && note.y + note.h <= b.y + b.h, `${where} ${note.text}`).toBe(true);
+      }
+      for (const n of p.nodes()) expect(n.x >= f.left && n.x + n.w <= f.width - f.right + 0.01 && n.y >= 0, `${where} key ${n.key}`).toBe(true);
+      // By touch nothing is lit as the keys' focus.
+      expect(buttons.some((b) => b.panelClass!.includes("panel-selected")), where).toBe(!touch);
+    }
+  }
+});
+
+test("Wood runs use the current site or a pin without sending duplicate orders", () => {
+  const p = player();
+  p.session.pins.push(pin(37, 100, 170, "Grove"), pin(41, 110, 100, "Dock"));
+  p.tell(1, "", "", null, { x: 100, z: 103 });
+  p.open();
+  p.key("Digit3");
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Chop wood");
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Here · Store and repeat", "Dock · Go · 10 m", "Grove · Go · 70 m"]);
+  p.key("Escape");
+  expect(p.ee().row).toBe(EE_ROW_WOOD);
+  p.key("Enter");
+  p.key("Digit1");
+  expect(p.sent).toEqual([{ op: EE_OP_WOOD }]);
+  p.answer(P.RESULT_DENIED);
+  p.session.pins.pop();
+  p.draw();
+  expect(p.node(KEY_EE_PLACE + 1)?.interactive).toBe(false);
+  p.key("Digit2");
+  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 2);
+  expect(p.sent).toEqual([{ op: EE_OP_WOOD }, { op: EE_OP_WOOD_PIN, pin: 37 }]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+});
+
+test("A late reply leaves a reopened menu on Stop while Sir. EE leads", () => {
+  const p = player();
+  p.open();
+  p.key("Digit2");
+  p.key("Digit1");
+  p.click(KEY_EE_CLOSE);
+  expect(p.ee().isOpen()).toBe(false);
+  p.tell(3, "To camp");
+  p.open();
+  p.answer(P.RESULT_OK);
+  expect([p.ee().isOpen(), p.ee().row]).toEqual([true, EE_ROW_STOP]);
+  p.key("Enter");
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_STOP });
+});
+
+test("An arrival takes precedence over the previous job", () => {
+  const p = player();
+  p.open();
+  p.tell(1 | (P.EE_END_ARRIVED << 2), "", "", { kind: EE_JOB_WOOD, runs: false, trips: 2, stored: 345, ago: 60, why: "the box is full" });
+  expect(p.says()).toEqual(["You’ve arrived", "You’re in control"]);
+});
+
+test("A later map pin respects walk mode and a refusal keeps the map open", () => {
+  const p = player(), s = p.session as unknown as ClientSession;
+  const map = p.ui.screen<MapScreen>("map"), f = p.ui.frame;
+  for (let i = 1; i <= 9; i++) p.session.pins.push(pin(i, 100, 110 + i, `Camp ${i}`));
+  map.show();
+  map.mode = "mark";
+  buildPins(f, s, map.pins, 10, 10, 400, "");
+  const controls = f.nodes.slice(0, f.count);
+  const take = controls.find((n) => n.label === "Sir. EE · Take me to Camp 1")!;
+  expect(controls.filter((n) => n.key === take.key)).toHaveLength(1);
+  expect(pressPins(take.key, s, map.pins, true)).toBe(true);
+  expect(p.sent).toEqual([{ op: EE_OP_GO_PIN, walk: true, pin: 1 }]);
+  p.answer(P.RESULT_DENIED);
+  expect(map.isOpen()).toBe(true);
+  expect(map.pins.note).toContain("Sir. EE");
+});

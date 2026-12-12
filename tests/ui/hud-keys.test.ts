@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { EE_LIGHTS, EE_LIGHTS_TOUCH, KEY_EE_WASH } from "../../client/core/hud/ee-late.ts";
+import { KEY_EE_STOP, KEY_EE_FRAME } from "../../client/core/hud/ee-late.ts";
 import { KEY_MINIMAP } from "../../client/core/hud/minimap.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
 import { KEY_EE } from "../../client/core/led-load.ts";
@@ -26,15 +26,16 @@ test("Every HUD state draws each key once, and each widget inside its bands", ()
   walkHudStates((app, state) => {
     states++;
     const nodes = app.ui.frame.nodes.slice(0, app.ui.frame.count);
-    // While Sir. EE leads, the border is a wash and its lights: sixteen nodes at the most, and fewer lights by touch.
-    const border = nodes.filter((n) => n.key >= KEY_EE_WASH && n.key < KEY_EE + 24).length;
+    // His border keeps to its budget even when the view changes shape.
+    const border = nodes.filter((n) => n.key >= KEY_EE_FRAME && n.key < KEY_EE_STOP).length;
     if (state.startsWith("led")) {
       led++;
-      if (border !== 1 + (state.endsWith("by touch") ? EE_LIGHTS_TOUCH : EE_LIGHTS) || border > 16) problems.push(`${state}: the border is ${border} nodes`);
+      if (!border || border > (state.endsWith("by touch") ? 7 : 16)) problems.push(`${state}: the border is ${border} nodes`);
       // The chip's words are on the canvas and clear of the minimap beside them.
-      const chip = app.ui.frame.find(KEY_EE + 1), map = app.ui.frame.find(KEY_MINIMAP);
+      const chip = app.ui.frame.find(KEY_EE), map = app.ui.frame.find(KEY_MINIMAP);
       if (!chip || chip.x < 0 || chip.x + chip.w > app.ui.frame.width) problems.push(`${state}: the chip is off the canvas`);
       else if (map && chip.y < map.y + map.h && chip.x + chip.w > map.x) problems.push(`${state}: the chip is over the minimap`);
+      if (!app.ui.frame.find(KEY_EE_STOP)?.interactive) problems.push(`${state}: the chip's button`);
     } else if (border > 0) problems.push(`${state}: a border of ${border} nodes with nobody led`);
     for (const c of clashes(app, nodes)) problems.push(`${state}: ${c}`);
     for (const n of nodes) {

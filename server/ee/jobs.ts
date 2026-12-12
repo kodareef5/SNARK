@@ -9,7 +9,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
 import { EE_JOB_WOOD } from "../../shared/net/ee.ts";
 import { BOX_OPEN, BOX_SELF, EE_WHY_BYTES, MOVE_AUTO, RESULT_FULL, RESULT_OK } from "../../shared/net/protocol.ts";
-import { BTN_PRIMARY, BTN_USE, stanceEye } from "../../shared/sim/character.ts";
+import { BTN_PRIMARY, stanceEye } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { HIT_NODE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import type { Client } from "../game.ts";
@@ -18,10 +18,9 @@ import type { Items } from "../items.ts";
 import { LED_TOOK, type Led } from "../led.ts";
 import { DID_STRIKE } from "../players.ts";
 import type { EntityRecord, Records } from "../records.ts";
-import type { Signal } from "../signal.ts";
 import type { ServerWorld } from "../world.ts";
 import { EE, EE_SENT, EE_TOLD, type Ee, type EeJobs, type EeState } from "./ee.ts";
-import { SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
+import { SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
 
 /** A kind of job. Stone or fiber is another row here, and no other code. */
 export interface JobKind {
@@ -64,6 +63,9 @@ export const SITE_RADIUS = 45;
 export const LOAD_SHARE = 0.8;
 /** Stacks moved into the box in a tick, at the most. */
 export const MOVES_A_TICK = 4;
+/** An unload takes one second, including a pause before and after the moves. */
+export const BOX_BEAT_TICKS = 6;
+export const BOX_MOVE_TICKS = 18;
 /** Looks that find no node, running, before the job ends, and the ticks between them. */
 const NONE_MOST = 3;
 const RETRY_TICKS = 3 * TICK_RATE;
@@ -92,7 +94,6 @@ const RUN_OVER = 8;
 const USE_TRIES = 3;
 const USE_TICKS = 10;
 
-const HURT = "you were hurt";
 const BOX_FULL = "the box is full";
 const NO_JOBS = "he takes no jobs on this server";
 const REPLACED = "you gave him another order";
@@ -135,6 +136,10 @@ export interface Job {
   moved: number;
   stuck: boolean;
   refused: boolean;
+  /** Track when unloading started and how many stacks are due. */
+  opened: number;
+  stacks: number;
+  tried: number;
   /** His line for why it stopped (SAY_), -1 until it has, and the reason in words. */
   occasion: number;
   why: string;
@@ -155,8 +160,6 @@ export interface JobsContext {
   readonly harvest: Harvest | null;
   readonly led: Led;
   readonly ee: Ee;
-  /** A body was harmed (Combat.onHarm). */
-  readonly harm: Signal<[victim: EntityRecord, points: number]>;
   /** The setting (SirEEJobs). */
   allowed(): boolean;
   /** The built piece `c`'s use key would act on by a look, or -1 (Containers.builtAhead). */
@@ -177,16 +180,11 @@ export class Jobs implements EeJobs {
   private readonly ctx: JobsContext;
   private readonly list: Job[] = [];
   private readonly byClient = new Map<Client, Job>();
-  private readonly byPid = new Map<number, Job>();
   /** Per node, who works it or walks to it and the tick he last said so: another's Sir. EE passes over it. */
   private readonly claims = new Map<number, { pid: number; t: number }>();
 
   constructor(ctx: JobsContext) {
     this.ctx = ctx;
-    ctx.harm.on((victim, points) => {
-      const job = points > 0 && this.byPid.size > 0 ? this.byPid.get(victim.pid) : undefined;
-      if (job) this.stop(job, SAY_HURT, HURT);
-    });
   }
 
   /** Jobs that run. */
@@ -222,11 +220,10 @@ export class Jobs implements EeJobs {
     const keep = kind.keeps.map((id) => world.reg.index.get(id) ?? 0).filter((k) => k !== 0);
     const job: Job = {
       kind, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
-      hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: [], none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, occasion: -1, why: "",
+      hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: [], none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: 0, tried: 0, occasion: -1, why: "",
     };
     this.list.push(job);
     this.byClient.set(c, job);
-    this.byPid.set(rec.pid, job);
     st.job = job;
     st.jobKind = kind.id;
     st.trips = st.stored = 0;
@@ -324,9 +321,11 @@ export class Jobs implements EeJobs {
     if (i < 0) return;
     this.list.splice(i, 1);
     this.byClient.delete(job.c);
-    this.byPid.delete(job.rec.pid);
     this.unclaim(job);
-    if (job.step === JOB_STORE && job.c.open !== 0 && job.c.open === st.home) this.ctx.close(job.c);
+    if (job.step === JOB_STORE) {
+      if (job.c.open !== 0 && job.c.open === st.home) this.ctx.close(job.c);
+      this.countLoad(job);
+    }
     st.job = null;
     st.jobWhy = fitBytes(why, EE_WHY_BYTES);
     st.jobAt = this.ctx.world.tick;
@@ -444,7 +443,12 @@ export class Jobs implements EeJobs {
     job.idle = 0;
     job.swungAt = world.tick;
     job.wake = world.tick + LOOK_TICKS;
-    led.press(c, BTN_PRIMARY, HOLD_TICKS);
+    led.press(c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
+  }
+
+  /** The harvest store packs a node into fewer bits than the world ray. */
+  private treeRef(job: Job): number {
+    return (job.node >> 8) * 65536 + (job.node & 255);
   }
 
   /** Whether a swing from where the body stands, looking at (x, ay, z), meets the node: the swing's own ray (server/combat.ts). */
@@ -454,7 +458,7 @@ export class Jobs implements EeJobs {
     const dx = x - ex, dy = job.ay - ey, dz = z - ez, l = Math.hypot(dx, dy, dz);
     if (l < 1e-3) return true;
     const reach = reg.reach[job.rec.held >= 0 ? inv.item[inv.hotbar + job.rec.held]! : ents.kind[e]!]!;
-    return castWorld(world, ex, ey, ez, dx / l, dy / l, dz / l, reach) === HIT_NODE && rayHit.ref === (job.node >> 8) * 65536 + (job.node & 255);
+    return castWorld(world, ex, ey, ez, dx / l, dy / l, dz / l, reach) === HIT_NODE && rayHit.ref === this.treeRef(job);
   }
 
   /** A swing of his landed this tick, and combat has resolved it: what it gained says what he does next. */
@@ -474,7 +478,7 @@ export class Jobs implements EeJobs {
       if (!this.arm(job)) return;
     }
     if (job.idle >= IDLE_SWINGS) return this.missed(job);
-    led.press(c, BTN_PRIMARY, HOLD_TICKS);
+    led.press(c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
   }
 
   /** Swings that gained nothing: he steps in and tries once more, then gives the node up. */
@@ -498,7 +502,7 @@ export class Jobs implements EeJobs {
     if (this.hitsLeft(job) === 0) return this.pick(job);
     if (job.step !== JOB_WORK) return;
     if (tick - job.swungAt >= IDLE_TICKS) return this.missed(job);
-    this.ctx.led.press(job.c, BTN_PRIMARY, HOLD_TICKS);
+    this.ctx.led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
   }
 
   /** Sets off for the home box with what he gathered. */
@@ -518,7 +522,7 @@ export class Jobs implements EeJobs {
     const box = this.home(job.c, job.st);
     if (typeof box === "string") return this.stop(job, SAY_NO_BOX, box);
     this.enter(job, JOB_STORE);
-    job.tries = job.slot = job.moved = 0;
+    job.tries = job.slot = job.moved = job.opened = job.stacks = job.tried = 0;
     job.stuck = job.refused = false;
     // Pressed on a box that is open already, the use key would shut it.
     if (job.c.open === 0 || job.c.open !== job.st.home) this.knock(job, box);
@@ -527,12 +531,25 @@ export class Jobs implements EeJobs {
   private knock(job: Job, box: EntityRecord): void {
     const led = this.ctx.led;
     led.face(job.c, box.x, box.y, box.z);
-    led.press(job.c, BTN_USE, 1);
+    led.use(job.c, box.at, box.kind);
     job.tries++;
     job.wake = this.ctx.world.tick + USE_TICKS;
   }
 
-  /** Each tick at the box: once it is open, up to MOVES_A_TICK kept stacks go across, then it is shut and the trip counted. */
+  /** An interruption can leave part of the load in the box. */
+  private countLoad(job: Job): number {
+    const moved = job.moved;
+    if (moved > 0) {
+      job.st.trips++;
+      job.st.stored += moved;
+      job.st.jobAt = this.ctx.world.tick;
+      job.moved = 0;
+      this.ctx.ee.touch(job.c);
+    }
+    return moved;
+  }
+
+  /** The box stays open for one second. At most MOVES_A_TICK stacks move in one tick. */
   private storing(job: Job, tick: number): void {
     const { items, ee } = this.ctx, c = job.c, st = job.st, rec = job.rec;
     if (c.open === 0 || c.open !== st.home) {
@@ -543,12 +560,21 @@ export class Jobs implements EeJobs {
       if (job.tries >= USE_TRIES) return this.stop(job, SAY_NO_BOX, "he could not reach the home box");
       return this.knock(job, box);
     }
-    const inv = items.inv(rec);
+    const inv = items.inv(rec), kept = (s: number): boolean => inv.item[s] !== 0 && (inv.flags[s]! & FLAG_BLUEPRINT) === 0 && job.keep.includes(inv.item[s]!);
+    if (job.opened === 0) {
+      job.opened = tick;
+      for (let s = 0; s < inv.bag; s++) if (kept(s)) job.stacks++;
+    }
+    const since = tick - job.opened - BOX_BEAT_TICKS;
+    if (since < 0) return;
+    // So many of the load's stacks are due by now.
+    const due = since >= BOX_MOVE_TICKS ? Infinity : Math.ceil((job.stacks * (since + 1)) / BOX_MOVE_TICKS);
     for (let moves = 0; job.slot < inv.bag; job.slot++) {
       const s = job.slot, item = inv.item[s]!;
-      if (item === 0 || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0 || !job.keep.includes(item)) continue;
-      // The rest go next tick.
-      if (moves++ === MOVES_A_TICK) return;
+      if (!kept(s)) continue;
+      // The rest go in their turn.
+      if (job.tried >= due || moves++ === MOVES_A_TICK) return;
+      job.tried++;
       const had = inv.count[s]!;
       const code = this.ctx.move(c, BOX_SELF, s, BOX_OPEN, MOVE_AUTO, 0, item);
       const left = inv.item[s] === item ? inv.count[s]! : 0;
@@ -557,14 +583,9 @@ export class Jobs implements EeJobs {
       if (left > 0) job.stuck = true;
       if (code !== RESULT_OK && code !== RESULT_FULL) job.refused = true;
     }
+    if (since < BOX_MOVE_TICKS + BOX_BEAT_TICKS) return;
     this.ctx.close(c);
-    const moved = job.moved;
-    if (moved > 0) {
-      st.trips++;
-      st.stored += moved;
-      st.jobAt = tick;
-      ee.touch(c);
-    }
+    const moved = this.countLoad(job);
     if (job.refused) return this.stop(job, SAY_NO_BOX, "the home box would not take the load");
     if (job.stuck) return this.stop(job, SAY_BOX_FULL, BOX_FULL);
     if (moved > 0) ee.speak(c, SAY_STORED, moved.toLocaleString("en-US"));

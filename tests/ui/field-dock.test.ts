@@ -233,8 +233,8 @@ test("The field menu lists each screen that names a way in, in rank order", () =
     for (let i = 0; i < 20; i++) { const n = app.ui.frame.find(KEY_FIELD_LEAF + i); if (n) out.push(n.label); }
     return out;
   };
-  expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings"]);
-  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Chat", "Settings", "Menu"]);
+  expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Sir. EE · Autopilot", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings"]);
+  expect(labels(true)).toEqual(["Build (unavailable)", "Sir. EE", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Chat", "Settings", "Menu"]);
 });
 
 test("A press on the world shuts the dock, by mouse and by finger", () => {
@@ -553,7 +553,7 @@ test("; then 2 opens the field kit, a digit picks a tray's leaf, and one past th
   key("Semicolon"); key("Digit1"); key("Digit7");
   expect(dock.isOpen()).toBe(false);
   expect(selects).toEqual([6]);
-  key("Comma"); key("Digit3");
+  key("Comma"); key("Digit4");
   expect(app.ui.opened("character")).toBe(true);
   expect(app.ui.screen<CharacterScreen>("character").tab).toBe(TAB_MAKE);
 });

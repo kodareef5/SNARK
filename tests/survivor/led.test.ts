@@ -51,6 +51,25 @@ test("a trip with no way to its end is given up, and the player is told", () => 
   expect(pos(h, ada).z).toBeLessThan(at.z + 3);
 });
 
+test("A new movement on the first led tick takes over immediately", () => {
+  const { h, ada } = camp({ cheats: false });
+  const c = h.client(ada)!, lead = h.host.led;
+  const step = (forward: number): void => {
+    c.inputs.set(h.world.tick + 1, 0, forward, 0, 0, 0);
+    h.server.tick();
+  };
+  step(0);
+  expect(lead.take(c)).toBe("");
+  step(127);
+  expect([lead.has(c), c.heldZ]).toEqual([false, 127]);
+  expect(lead.take(c)).toBe("");
+  step(127);
+  expect(lead.has(c)).toBe(true);
+  step(0);
+  step(127);
+  expect(lead.has(c)).toBe(false);
+});
+
 test("a led body told to face a tree and press attack swings, and the blow lands", () => {
   const { h, ada } = camp({ place: { map: harvestRange(), at: () => MIDDLE } });
   const tree = nodesOf(h, "core:tree", MIDDLE.x, MIDDLE.z)[0]!;

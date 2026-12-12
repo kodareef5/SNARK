@@ -4,7 +4,8 @@
 
 import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
-import { LINES, SAY_BLOCKED, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_TOOL, SAY_NO_TREE, SAY_SETTING, lineOf, tally } from "../../server/ee/lines.ts";
+import { LINES, SAY_BLOCKED, SAY_DISMISSED, SAY_BROUGHT, SAY_JOB_YOURS, SAY_NO_TOOL, SAY_NO_TREE, SAY_SETTING, lineOf, tally } from "../../server/ee/lines.ts";
+import { ago } from "../../server/ee/orders.ts";
 import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { EE_END_OWN, EE_END_STOPPED } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
@@ -50,7 +51,7 @@ const STOPS: readonly Stop[] = [
     },
   },
   {
-    name: "she is struck", why: "you were hurt", occasion: SAY_HURT,
+    name: "she is struck", why: "you were attacked", occasion: SAY_BROUGHT, word: "your home box, because you were attacked",
     during: ({ h, ada }) => {
       // Bob walks up behind her and punches her.
       const bob = survivor(h, "bob", { at: { x: pos(h, ada).x, z: pos(h, ada).z + 1.2 } });
@@ -76,7 +77,7 @@ const STOPS: readonly Stop[] = [
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
 
 for (const s of STOPS) {
-  test(`a job stops when ${s.name}: he says why and what it did, and so do the chip and the console`, () => {
+  test(`He reports the job when ${s.name}`, () => {
     const w = woods({ god: s.name !== "she is struck" && s.name !== "she dies", ...s.camp });
     const { h, ada, c, st } = w;
     try {
@@ -95,7 +96,7 @@ for (const s of STOPS) {
       if (s.then !== undefined) expect(ways(s.then)).toContain(lines.at(-1)!);
       expect(told(ada)).toMatchObject({ doing: "", why: s.own ? "" : s.why, job: { runs: false, trips: st.trips, stored: st.stored, why: s.why } });
       expect((ada.ee!.bits >> 2) & 3).toBe(s.own ? EE_END_OWN : EE_END_STOPPED);
-      expect(h.say(ada, "ee")[0]).toStartWith(`Sir. EE stopped 0 seconds ago: ${s.why}. ${did}`);
+      expect(h.say(ada, "ee")[0]).toStartWith(`Sir. EE stopped ${ago(h.world.tick - st.jobAt)} ago: ${s.why}. ${did}`);
     } finally {
       h.host.shutdown();
     }

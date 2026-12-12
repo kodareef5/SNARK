@@ -2,7 +2,7 @@
 // the body's eye. The bags and caches themselves, and their time, are Death's (server/death.ts).
 
 import { shellAhead } from "./place.ts";
-import { TEXT_NOTICE } from "../shared/net/protocol.ts";
+import { RESULT_OK, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { BTN_USE, stanceEye } from "../shared/sim/character.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
 import { useVehicle } from "../shared/sim/vehicle-frame.ts";
@@ -240,6 +240,14 @@ export class Containers {
       return;
     }
     const hit = this.target(c, REACH);
+    if (c.led) {
+      // Another player can shut the door or walk into the ray between the look and the press.
+      const target = c.led.use;
+      if (!target || hit >= 0 || this.struck !== target.ref) return;
+      const piece = this.ctx.world.structs.chunks[target.ref >>> 16];
+      if (piece?.kind[target.ref & 0xffff] === target.kind && this.onUseBuilt?.(c, target.ref) === RESULT_OK) target.done?.();
+      return;
+    }
     if (hit >= 0 && this.ctx.world.reg.sportItem[ents.kind[hit]!] !== 0) return;
     if (hit >= 0 && this.onHeavy) {
       const code = this.onHeavy(c, hit);

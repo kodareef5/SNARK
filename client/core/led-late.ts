@@ -7,6 +7,7 @@ import { predictedStride } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { TAU } from "../../shared/math/scalar.ts";
 import { JET_BOOST, MF_LED, glidePhase, suitCoasting } from "../../shared/sim/character.ts";
+import { LED_REST_PITCH } from "../../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT, type SuitStep } from "../../shared/sim/suit-params.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../shared/sim/weapon.ts";
 import type { AppFrame } from "./frame.ts";
@@ -39,7 +40,7 @@ const GATHER_MS = 400;
 /** Milliseconds in which the camera closes about two thirds of its way there: behind the heading in about a second. */
 const BEHIND_MS = 280;
 /** Radians the camera then looks down on the body from, so the way ahead and his drone are seen over its head. */
-export const BEHIND_PITCH = -0.2;
+export const BEHIND_PITCH = LED_REST_PITCH;
 
 const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 

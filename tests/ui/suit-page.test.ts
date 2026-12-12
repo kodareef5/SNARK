@@ -77,6 +77,19 @@ test("the gauge says Gliding, and shows a punch's charge as it winds", () => {
   expect(status()).toBe("Punch charged · let go");
 });
 
+test("The suit shows manual controls only while the player has control", () => {
+  const p = page();
+  const status = () => p.app.ui.frame.find(KEY_JET_FUEL + 3)?.text;
+  expect(status()).toContain("Space");
+  p.session.text("ee walk 245 285");
+  p.run(400);
+  expect(status()).toBe("Ready");
+  expect(p.app.ui.frame.find(KEY_JET_FUEL + 1)?.text).toContain("Jet fuel");
+  p.hold("KeyW", true);
+  p.run(400);
+  expect(status()).toContain("Space");
+});
+
 test("C and X pressed in the air in the suit leave the body standing after it lands", () => {
   const p = page();
   p.hold("Space", true);

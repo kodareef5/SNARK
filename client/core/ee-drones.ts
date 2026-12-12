@@ -1,10 +1,4 @@
-// Sir. EE as each page draws him (planning/workstreams/sir-ee.md). He is no entity: a survivor's cue says he is out and
-// whether he leads (shared/anim/pose.ts CUE_EE_OUT), and his place comes from that body as it is drawn. Beside the right
-// shoulder he lags and settles on a spring; leading, he goes ahead and looks back now and then; called or sent away he
-// drifts in or out. He is drawn with the details' cards and no model: a dark pod with a lit rim, one round lens, a ring
-// that tilts as he moves, his glow, and by night a little light on the ground under him. The pod, the lens and the ring
-// are cards that hide what is behind them, so he is seen against a bright day; the glows are added light, for the night.
-// It comes with the led body's code (led-late.ts).
+// Each drone follows its survivor's cue. Its pose, lights and speech live in the late client.
 
 import { CUE_DEAD, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -13,7 +7,7 @@ import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
 import type { AppFrame } from "./frame.ts";
 import { MAX_BUBBLES, SPEECH_RANGE, type OverheadModel } from "./hud.ts";
 import type { Camera } from "./render/camera.ts";
-import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LAMP, DETAIL_ROTOR, DETAIL_TIRE, DRAW_BLEND, GLOW_STEPS, MAX_DETAILS } from "./render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LAMP, DETAIL_ROTOR, DETAIL_TIRE, DRAW_BLEND, GLOW_STEPS, MAX_DETAILS, type FramePacket } from "./render/packet.ts";
 import type { Frame } from "./render/pass.ts";
 import { indexOfId } from "./render/scene.ts";
 import type { ClientSession } from "./session.ts";
@@ -24,9 +18,8 @@ export const DRONES_MOST = 8;
 export const DRONE_RANGE = 60;
 /** Ones still drifting out may be drawn beside the eight. */
 const POOL = DRONES_MOST + 4;
-/** Lengths his ring is drawn in, and cards a drone is drawn with at the most: the ground's light, the pod's shade, its shell, its core, its glint and his glow, the lens, its pupil and its light, the ring. */
-const LENGTHS = 12;
-export const DRONE_CARDS = 9 + LENGTHS;
+// Six fin cards, five shell layers, up to five lens cards and two glows.
+export const DRONE_CARDS = 18;
 /** Seconds he takes to drift in or out, and to go between the shoulder and his place ahead. */
 const DRIFT = 1, AHEAD_SECONDS = 0.7;
 /** Beside the shoulder: metres to the body's right, over its head and before it. Ahead: metres before it, to its right and over its head. */
@@ -39,20 +32,14 @@ const EYE_BEFORE = 2, EYE_SIDE = 1, EYE_OVER = -0.12;
 const SPRING = 38;
 /** Metres from his place past which he is set there at once: the body was moved, not walked. */
 const SNAP = 12;
-/** The radius of the pod, of its lens and of its ring, in metres. A football is 0.22 across. */
-const POD = 0.11, LENS = 0.055, RING = 0.21;
-/** A length of the ring is a strip of light (packet.ts DETAIL_LAMP): its card's half length, so that eight meet, and half width. */
-const RING_LONG = (RING * Math.tan(Math.PI / LENGTHS)) / 0.39, RING_WIDE = 0.05;
+const POD = 0.11, LENS = 0.052;
 /** Seconds between his looks back while he leads, and how long one lasts. */
 const LOOK_EVERY = 6.5, LOOK_FOR = 1.6;
-/** His colours as the cards' words: cyan, violet, gold, the pod's shell and its shade, and the white of what is hottest. */
-const CYAN = 0xffffd635, VIOLET = 0xffff6b9a, GOLD = 0xff4dc2ff, SHELL = 0xff40301f, DARK = 0xff1c1410, WHITE = 0xffffffff;
-/** The ring's two colours where a length is hottest: paler violet and paler gold. */
-const PALE_VIOLET = 0xffffc4d2, PALE_GOLD = 0xffa8e6ff;
+const CYAN = 0xffffd635, VIOLET = 0xffff6b9a, GOLD = 0xff37bbff, SHELL = 0xff733d20, DARK = 0xff231009, ICE = 0xffffece1, WHITE = 0xffffffff;
 /** Metres from the eye within which he fades, so a camera that passes through him is not blinded. */
 const NEAR_FROM = 0.35, NEAR_TO = 1.05;
 const PROP = 8;
-const TAU = Math.PI * 2;
+const TAU = 2 * Math.PI;
 
 const smooth = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
 
@@ -71,10 +58,10 @@ class Drone {
   /** How much of him is here, 0 to 1, and whether he is wanted this frame. */
   shown = 0;
   out = false;
-  /** How far he has gone from the shoulder to his place ahead, 0 to 1, and how far his lens has turned to look back. */
+  row = -1;
+  /** How far he has gone from the shoulder to his place ahead, 0 to 1. */
   ahead = 0;
-  back = 0;
-  /** The way his lens looks, radians, and how his ring leans, as a slope each way. */
+  /** The way his lens looks, radians, and how his fins lean, as a slope each way. */
   yaw = 0;
   leanX = 0;
   leanZ = 0;
@@ -93,8 +80,6 @@ export class Drones {
   /** How many drones are here: for a test or a tool. */
   here = 0;
   readonly list: Drone[] = Array.from({ length: POOL }, () => new Drone());
-  private readonly cards = new Float32Array(POOL * DRONE_CARDS * DETAIL_FLOATS);
-  private readonly words = new Uint32Array(this.cards.buffer);
   /** The nearest bodies whose companion is out: their rows among the frame's bodies (-1 for the own body), and how far each is. */
   private readonly rows = new Int32Array(DRONES_MOST);
   private readonly fars = new Float32Array(DRONES_MOST);
@@ -125,8 +110,8 @@ export class Drones {
     for (let i = 0; i < r.count; i++) {
       const cue = r.cue[i]!;
       if ((cue & CUE_EE_OUT) === 0 || r.kind[i] !== person || (cue & CUE_DEAD) !== 0 || (r.flags[i]! & PROP) !== 0) continue;
-      const far = Math.hypot(r.x[i]! - cam.x, r.y[i]! - cam.y, r.z[i]! - cam.z);
-      if (far > DRONE_RANGE || (n === DRONES_MOST && far >= fars[n - 1]!)) continue;
+      const x = r.x[i]! - cam.x, y = r.y[i]! - cam.y, z = r.z[i]! - cam.z, far = x * x + y * y + z * z;
+      if (far > DRONE_RANGE * DRONE_RANGE || (n === DRONES_MOST && far >= fars[n - 1]!)) continue;
       let k = n < DRONES_MOST ? n++ : n - 1;
       for (; k > 0 && fars[k - 1]! > far; k--) {
         rows[k] = rows[k - 1]!;
@@ -141,18 +126,18 @@ export class Drones {
     for (let k = 0; k < n; k++) {
       const i = rows[k]!, id = i < 0 ? ownId : r.id[i]!, gen = i < 0 ? ownGen : r.gen[i]!;
       let d = this.of(id);
-      if (d && d.gen !== gen) d = null;
-      if (!d) {
-        d = this.of(-1);
+      if (!d || d.gen !== gen) {
+        d ??= this.of(-1);
         if (!d) continue;
         d.owner = id;
         d.gen = gen;
-        d.shown = d.ahead = d.back = d.speaks = 0;
+        d.shown = d.ahead = d.speaks = 0;
         d.left = false;
         d.vx = d.vy = d.vz = d.leanX = d.leanZ = 0;
         d.x = NaN;
       }
       d.out = true;
+      d.row = i;
     }
     let here = 0;
     const tick = s.tickClock, speech = s.speech;
@@ -160,7 +145,8 @@ export class Drones {
       const d = list[k]!;
       if (d.owner < 0) continue;
       // The body he is beside: the own one as it is drawn, or another's among the frame's bodies. With none he goes at once.
-      const mine = d.owner === ownId && s.driving < 0, i = mine ? -1 : indexOfId(r, d.owner);
+      const mine = d.owner === ownId && d.gen === ownGen && s.driving < 0;
+      const i = d.out ? d.row : mine ? -1 : indexOfId(r, d.owner);
       const said = speech.get(d.owner + COMPANION), speaking = said !== undefined && said.gen === d.gen && (tick - said.at) / TICK_RATE < said.seconds - SPEECH_FADE;
       const gone = mine ? !f.alive : i < 0 || r.gen[i] !== d.gen;
       // Sent away, he stays to finish what he is saying.
@@ -186,7 +172,8 @@ export class Drones {
       const side = (eye ? EYE_SIDE : d.left ? -SIDE : SIDE) * (1 - a) + AHEAD_SIDE * a + 0.5 * come;
       const over = tall + (eye ? EYE_OVER : OVER) * (1 - a) + AHEAD_OVER * a + 1.5 * come + 0.045 * Math.sin(this.seconds * 1.9 + d.owner);
       const tx = bx + fx * before - fz * side, ty = by + over, tz = bz + fz * before + fx * side;
-      if (!(Math.hypot(tx - d.x, ty - d.y, tz - d.z) < SNAP)) {
+      const dx = tx - d.x, dy = ty - d.y, dz = tz - d.z;
+      if (!(dx * dx + dy * dy + dz * dz < SNAP * SNAP)) {
         d.x = tx;
         d.y = ty;
         d.z = tz;
@@ -195,21 +182,21 @@ export class Drones {
       } else {
         // A damped spring: he lags the body and settles where it stops.
         const damp = 2 * Math.sqrt(SPRING);
-        d.vx += (SPRING * (tx - d.x) - damp * d.vx) * dt;
-        d.vy += (SPRING * (ty - d.y) - damp * d.vy) * dt;
-        d.vz += (SPRING * (tz - d.z) - damp * d.vz) * dt;
+        d.vx += (SPRING * dx - damp * d.vx) * dt;
+        d.vy += (SPRING * dy - damp * d.vy) * dt;
+        d.vz += (SPRING * dz - damp * d.vz) * dt;
         d.x += d.vx * dt;
         d.y += d.vy * dt;
         d.z += d.vz * dt;
       }
       d.floor = by;
-      // His lens looks the way the body faces, and back at it for a moment now and then while he leads. Speaking, he
-      // looks at whom he speaks to: his own player's eye, or another's survivor.
-      const cycle = (this.seconds + d.owner * 1.7) % LOOK_EVERY, looking = leads && d.ahead >= 1 && cycle < LOOK_FOR;
-      d.back = looking ? Math.min(1, d.back + dt * 3) : Math.max(0, d.back - dt * 3);
-      const want = speaking ? Math.atan2((mine ? cam.x : bx) - d.x, (mine ? cam.z : bz) - d.z) : facing + Math.PI * smooth(d.back);
-      d.yaw += Math.atan2(Math.sin(want - d.yaw), Math.cos(want - d.yaw)) * Math.min(1, dt * 9);
-      // The ring leans into the way he goes.
+      // At rest he watches his owner. While leading he looks back every few seconds and when he speaks.
+      const cycle = (this.seconds + d.owner * 1.7) % LOOK_EVERY;
+      const looking = !leads || speaking || (d.ahead >= 1 && cycle < LOOK_FOR);
+      const want = looking ? Math.atan2((mine ? cam.x : bx) - d.x, (mine ? cam.z : bz) - d.z) : facing;
+      const turn = want - d.yaw;
+      d.yaw += (turn - Math.round(turn / TAU) * TAU) * Math.min(1, dt * 8);
+      // The fins bank into motion.
       const ease = Math.min(1, dt * 5);
       d.leanX += (Math.max(-0.6, Math.min(0.6, d.vx * 0.16)) - d.leanX) * ease;
       d.leanZ += (Math.max(-0.6, Math.min(0.6, d.vz * 0.16)) - d.leanZ) * ease;
@@ -221,90 +208,103 @@ export class Drones {
     if (f.scene.drones !== this) f.scene.drones = this;
   }
 
-  /** Cards written this frame, and the camera's right and up, which a card that faces the eye lies along. */
-  private n = 0;
+  // Write into the frame's reserved space without a scratch buffer or a per-frame view.
+  private packet: FramePacket | null = null;
   private rx = 0;
   private rz = 0;
   private ux = 0;
   private uy = 0;
   private uz = 0;
 
-  /** A card about (x, y, z) from the camera, its half axes along (ax, ay, az) and across (bx, by, bz), in `colour` and, where its kind has two, `other`. */
   private card(x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, colour: number, other: number, kind: number, grey: number, shows: number): void {
-    const cards = this.cards, words = this.words, o = this.n++ * DETAIL_FLOATS;
+    if (shows < 0.002) return;
+    const p = this.packet!, cards = p.details, words = p.detailWords, o = p.detailCount++ * DETAIL_FLOATS;
     cards[o] = x; cards[o + 1] = y; cards[o + 2] = z;
     cards[o + DETAIL.along] = ax; cards[o + DETAIL.along + 1] = ay; cards[o + DETAIL.along + 2] = az;
     cards[o + DETAIL.across] = bx; cards[o + DETAIL.across + 1] = by; cards[o + DETAIL.across + 2] = bz;
     cards[o + DETAIL.floor] = 0;
     words[o + DETAIL.colourA] = colour;
     words[o + DETAIL.colourB] = other;
-    words[o + DETAIL.misc] = ((Math.max(1, Math.min(255, Math.round(grey))) << 24) | (Math.max(0, Math.min(255, Math.round(shows * 255))) << 16) | (kind << 8)) >>> 0;
+    words[o + DETAIL.misc] = (Math.round(grey) << 24) | (Math.min(255, Math.round(shows * 255)) << 16) | (kind << 8);
   }
 
-  /** A card of `radius` that faces the eye. */
-  private dot(x: number, y: number, z: number, radius: number, colour: number, other: number, kind: number, grey: number, shows: number): void {
-    this.card(x, y, z, this.ux * radius, this.uy * radius, this.uz * radius, this.rx * radius, 0, this.rz * radius, colour, other, kind, grey, shows);
+  private oval(x: number, y: number, z: number, wide: number, tall: number, colour: number, other: number, shows: number, kind = DETAIL_ROTOR, grey = 255): void {
+    this.card(x, y, z, this.ux * tall, this.uy * tall, this.uz * tall, this.rx * wide, 0, this.rz * wide, colour, other, kind, grey, shows);
   }
 
-  /** The lengths of the ring of drone `d` at (x, y, z) from the camera that are on the far side of his pod, or on the near one. */
-  private ring(d: Drone, x: number, y: number, z: number, far: number, near: boolean, shows: number): void {
-    // The ring's plane leans as he moves and rocks slowly; its normal is (nx, 1, nz), and (ax, ay, 0) and (bx, by, bz) lie across it.
-    const t = this.seconds, nx = d.leanX + 0.28 * Math.sin(t * 0.8 + d.owner), nz = d.leanZ + 0.28 * Math.cos(t * 0.8 + d.owner);
-    const ex = 1 / Math.hypot(1, nx), inv = ex / Math.hypot(nx, 1, nz), ax = ex, ay = -nx * ex, bx = inv * nx * nz, by = inv * nz, bz = -inv * (1 + nx * nx);
-    for (let k = 0; k < LENGTHS; k++) {
-      const w = t * 0.9 + (k * TAU) / LENGTHS, c = Math.cos(w), sn = Math.sin(w);
-      // Out from his middle to the length's own, and along it.
-      const ox = ax * c + bx * sn, oy = ay * c + by * sn, oz = bz * sn, tx = bx * c - ax * sn, ty = by * c - ay * sn, tz = bz * c;
-      const behind = (ox * x + oy * y + oz * z) / far;
-      if (behind > 0 === near) continue;
-      this.card(x + ox * RING, y + oy * RING, z + oz * RING, ox * RING_WIDE, oy * RING_WIDE, oz * RING_WIDE, tx * RING_LONG, ty * RING_LONG, tz * RING_LONG, k & 1 ? GOLD : VIOLET, k & 1 ? PALE_GOLD : PALE_VIOLET, DETAIL_LAMP, 255, shows * (0.8 - 0.25 * behind));
+  // The two thrusters bank with the turn. Each has a dark housing, a bright inset and a jet underneath.
+  private fin(x: number, y: number, z: number, lean: number, shows: number, close: number, jet: number): void {
+    const dx = this.ux + this.rx * lean, dy = this.uy, dz = this.uz + this.rz * lean;
+    const hx = this.rx - this.ux * lean, hy = -this.uy * lean, hz = this.rz - this.uz * lean;
+    this.card(x, y, z, dx * 0.096, dy * 0.096, dz * 0.096, hx * 0.037, hy * 0.037, hz * 0.037, DARK, VIOLET, DETAIL_ROTOR, 255, shows);
+    this.card(x, y, z, hx * 0.065, hy * 0.065, hz * 0.065, dx * 0.15, dy * 0.15, dz * 0.15, VIOLET, ICE, DETAIL_LAMP, 255, shows);
+    this.oval(x - dx * 0.09, y - dy * 0.09, z - dz * 0.09, 0.045, jet, CYAN, CYAN, close, DETAIL_GLOW, 2 * GLOW_STEPS);
+  }
+
+  // A gold iris closes briefly over its pupil. The blue running lights show on the back.
+  private face(d: Drone, x: number, y: number, z: number, lx: number, lz: number, facing: number, shows: number, close: number, pulse: number): void {
+    const side = facing < 0 ? -1 : 1;
+    const cx = x + lx * POD * 0.77 * side, cz = z + lz * POD * 0.77 * side;
+    const seen = smooth(Math.abs(facing) * 3);
+    if (facing < 0) {
+      for (let i = -1; i <= 1; i++) {
+        const size = i === 0 ? 0.1 : 0.065;
+        this.card(cx + i * 0.036 * lz, y, cz - i * 0.036 * lx, lz * 0.032, 0, -lx * 0.032, 0, size, 0, CYAN, ICE, DETAIL_LAMP, 255, seen * (i === 0 ? shows : close));
+      }
+      return;
     }
+    const blink = smooth(Math.abs((this.seconds + d.owner * 1.7) % 4.7 - 2.4) * 9);
+    const open = LENS * (0.08 + 0.92 * blink);
+    this.card(cx, y, cz, 0, open, 0, lz * LENS, 0, -lx * LENS, GOLD, WHITE, DETAIL_ROTOR, 255, shows * seen);
+    this.card(cx, y, cz, 0, open * 0.8, 0, lz * LENS * 0.8, 0, -lx * LENS * 0.8, GOLD, GOLD, DETAIL_ROTOR, 255, close * seen);
+    this.card(cx, y, cz, 0, open * 0.68, 0, lz * LENS * 0.68, 0, -lx * LENS * 0.68, DARK, DARK, DETAIL_TIRE, 255, close * seen);
+    this.oval(cx - lz * 0.017, y + open * 0.36, cz + lx * 0.017, 0.022, 0.035, WHITE, WHITE, close * seen * blink, DETAIL_LAMP);
+    this.oval(cx, y, cz, LENS * 1.8, open * 1.8, GOLD, GOLD, close * facing * pulse * 0.3, DETAIL_GLOW, 1.3 * GLOW_STEPS);
   }
 
-  /** Writes the cards of every drone that is here into the room the frame kept, and draws them. */
   draw(f: Frame): void {
     if (this.here === 0) return;
     const p = f.packet, cam = f.cam, first = p.detailCount, t = this.seconds;
     if (first + this.count > MAX_DETAILS) return;
+    this.packet = p;
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     this.rx = -cy; this.rz = sy; this.ux = -sy * sp; this.uy = cp; this.uz = -cy * sp;
-    this.n = 0;
+    const scale = f.viewHeight * POD * 0.5 / Math.tan(cam.fovY * 0.5);
     let from = Infinity, to = -Infinity;
     for (let k = 0; k < POOL; k++) {
       const d = this.list[k]!;
       if (d.owner < 0 || d.shown <= 0) continue;
-      const x = d.x - cam.x, y = d.y - cam.y, z = d.z - cam.z, far = Math.hypot(x, y, z) || 1;
+      const x = d.x - cam.x, y = d.y - cam.y, z = d.z - cam.z;
+      if (!cam.boxVisible(x - 0.4, y - 0.4, z - 0.4, x + 0.4, y + 0.4, z + 0.4)) continue;
+      const far = Math.sqrt(x * x + y * y + z * z);
       const here = smooth(d.shown) * smooth((far - NEAR_FROM) / (NEAR_TO - NEAR_FROM));
       if (here <= 0) continue;
       const depth = cam.depth(x, y, z);
       if (depth - 2 < from) from = depth - 2;
       if (depth + 2 > to) to = depth + 2;
-      // His glows are added light: whole by night, and a third by day, when a tier with no finishing pass shows them too bright.
-      const pulse = 1 + 0.5 * d.speaks * (0.5 + 0.5 * Math.sin(t * 11)), glow = here * (0.3 + 0.7 * this.night);
-      // A little of his light on what is under him, by night.
-      this.card(x, d.floor + 0.04 - cam.y, z, 0, 0, 0.9, 0.9, 0, 0, CYAN, CYAN, DETAIL_GLOW, 0.3 * GLOW_STEPS, 0.5 * here * this.night * Math.max(0, 1 - (d.y - d.floor) / 4));
-      this.ring(d, x, y, z, far, false, here);
-      // The pod: its dark, its shell with a lit rim, the glow of what is in it and about it, and a glint high on one side.
-      this.dot(x, y, z, POD * 1.15, DARK, DARK, DETAIL_TIRE, 255, here);
-      this.dot(x, y, z, POD, SHELL, CYAN, DETAIL_ROTOR, 255, here);
-      this.dot(x, y, z, POD * 0.9, CYAN, CYAN, DETAIL_GLOW, 2.2 * GLOW_STEPS * pulse, 0.9 * glow);
-      this.dot(x, y, z, POD * 3 * pulse, VIOLET, VIOLET, DETAIL_GLOW, 0.6 * GLOW_STEPS, 0.7 * glow * pulse);
-      this.dot(x + (this.ux - this.rx) * POD * 0.42, y + this.uy * POD * 0.42, z + (this.uz - this.rz) * POD * 0.42, POD * 0.3, WHITE, WHITE, DETAIL_LAMP, 255, 0.7 * here);
-      // The lens, on the side he looks from: a disc on the pod's skin, so it narrows as he turns and is gone from behind.
+      // The fine lights fade as the pod shrinks from twelve pixels across to six.
+      const close = here * smooth((scale / depth - 3) / 3);
+      if (close > 0 && this.night > 0) this.card(x, d.floor + 0.04 - cam.y, z, 0, 0, 0.9, 0.9, 0, 0, CYAN, CYAN, DETAIL_GLOW, 0.3 * GLOW_STEPS, 0.5 * close * this.night * Math.max(0, 1 - (d.y - d.floor) / 4));
+      const pulse = d.speaks > 0.001 ? 1 + d.speaks * (0.25 + 0.25 * Math.sin(t * 11)) : 1;
+      this.oval(x, y, z, 0.36, 0.26, VIOLET, VIOLET, close * pulse * (0.25 + 0.5 * this.night), DETAIL_GLOW, GLOW_STEPS);
       const lx = Math.sin(d.yaw), lz = Math.cos(d.yaw), facing = -(lx * x + lz * z) / far;
-      if (facing > 0.04) {
-        const cx = x + lx * POD * 0.86, cz = z + lz * POD * 0.86, seen = Math.min(1, facing * 4);
-        this.card(cx, y, cz, 0, LENS, 0, lz * LENS, 0, -lx * LENS, GOLD, WHITE, DETAIL_ROTOR, 255, here * seen);
-        this.card(cx, y, cz, 0, LENS * 0.5, 0, lz * LENS * 0.5, 0, -lx * LENS * 0.5, DARK, DARK, DETAIL_TIRE, 255, here * seen);
-        this.dot(cx, y, cz, LENS * 1.5, GOLD, GOLD, DETAIL_GLOW, 1.4 * GLOW_STEPS * pulse, 0.8 * glow * seen * facing);
-      }
-      this.ring(d, x, y, z, far, true, here);
+      const bank = 0.45 * (this.rx * d.leanX + this.rz * d.leanZ);
+      // Draw the farther fin behind the shell and the nearer one in front.
+      const sign = lz * x - lx * z < 0 ? 1 : -1;
+      const dx = 0.16 * sign * lz, dz = -0.16 * sign * lx, dy = -bank * (this.rx * dx + this.rz * dz);
+      const lean = (facing * sign) * (0.23 + 0.13 * d.ahead + 0.06 * Math.sin(t * 2.4 + d.owner));
+      const jet = 0.08 * pulse + d.ahead * 0.04;
+      this.fin(x - dx, y - dy, z - dz, bank - lean, here, close, jet);
+      this.oval(x, y, z, 0.15, 0.14, DARK, DARK, here, DETAIL_TIRE);
+      this.oval(x, y, z, 0.126, POD, SHELL, CYAN, here);
+      this.oval(x, y + 0.016, z, 0.118, 0.094, ICE, WHITE, close);
+      this.oval(x, y - 0.007, z, 0.115, 0.078, DARK, VIOLET, here);
+      this.oval(x, y - 0.008, z, 0.12, 0.084, DARK, DARK, close, DETAIL_TIRE);
+      this.face(d, x, y, z, lx, lz, facing, here, close, pulse);
+      this.fin(x + dx, y + dy, z + dz, bank + lean, here, close, jet);
     }
-    const n = this.n;
-    if (n === 0) return;
-    p.detailWords.set(this.words.subarray(0, n * DETAIL_FLOATS), first * DETAIL_FLOATS);
-    p.detailCount = first + n;
-    f.put.drawDetails(first, n, DRAW_BLEND, cam.passesOf(from, to));
+    this.packet = null;
+    if (p.detailCount > first) f.put.drawDetails(first, p.detailCount - first, DRAW_BLEND, cam.passesOf(from, to));
   }
 
   /** Where the drone of survivor `owner` is, into `out`: for a test or a tool. False where it has none. */

@@ -6,14 +6,16 @@
 
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
-import { SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
+import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { course } from "../shared/world/course.ts";
 import { GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from "./behavior.ts";
 import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
+import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { LedSuit, SUIT_OUT, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -31,6 +33,17 @@ export const LED_HEIGHT = 1.5;
 /** A trip that gets no nearer by STALL_METRES in STALL_TICKS is blocked. */
 export const STALL_TICKS = 20 * TICK_RATE;
 const STALL_METRES = 1;
+/** A stalled walk checks for doors at most once every four seconds. */
+export const DOOR_LOOK_TICKS = 4 * TICK_RATE;
+/** A walk that moves under this many metres in a second stands: it looks for a door at once. */
+const STAND_METRES = 0.3;
+/** An open door delays the next leg until he can shut it. */
+const AFTER_NONE = 0, AFTER_STAND = 1, AFTER_GO = 2;
+/** Input after a pause can mean the player returned to a hidden tab. */
+const SILENT_TICKS = 2 * TICK_RATE;
+/** The pitch a led body's camera rests at, in the input's units. */
+const REST_PITCH = Math.round((LED_REST_PITCH / (Math.PI / 2)) * PITCH_LIMIT);
+const BARRED = "a door on the way is not yours to open";
 const TAU = Math.PI * 2;
 
 /** What chooses a led body's keys while it is on a trip: the walker here, or the suit pilot (server/led-suit.ts). */
@@ -64,9 +77,22 @@ export class Lead {
   suit: SuitTrip | null = null;
   /** Why the trip's flight ended short of its landing, or "": a trip blocked on foot after it says so. */
   flew = "";
-  /** On foot, the nearest it has been on the flat to where it walks, and the tick it last got STALL_METRES nearer. */
+  /** The trip may be flown, where the suit is ready. */
+  fly = false;
+  /** Walking progress is measured against the current leg. */
+  wx = 0;
+  wz = 0;
   best = 0;
   bestAt = 0;
+  /** Where the body was at the walk's last look, NaN before one. */
+  px = NaN;
+  pz = NaN;
+  /** Count attempts per door to avoid a loop. */
+  door: Passage | null = null;
+  readonly doorUses = new Map<number, number>();
+  /** The last search tick and the action to take after crossing. */
+  doorAt = 0;
+  after = AFTER_NONE;
   /** Standing, the look it holds. */
   yaw = 0;
   pitch = 0;
@@ -75,6 +101,11 @@ export class Lead {
   until = 0;
   /** A tick of the player's input with no movement key and no Space has come: the next press takes the body back. */
   armed = false;
+  /** Keep the last player input apart from the keys Sir. EE presses. */
+  ownAt = 0;
+  ownButtons = -1;
+  ownPitch = NaN;
+  hand = 0;
 
   constructor(c: Client, e: number, gen: number) {
     this.c = c;
@@ -89,6 +120,8 @@ export interface LedContext {
   readonly courses: Courses;
   /** The server's flyers (server/flight.ts). Without them every trip is walked. */
   readonly flight?: Flight;
+  /** Doors stay shut unless the host supplies the player's rights. */
+  readonly doors?: DoorRights;
   /** The setting (SirEE). */
   allowed(): boolean;
   /** Whether the session's eye is away from its body: a drone flown, a view from the sky. */
@@ -111,6 +144,8 @@ export class Led implements CourseOwner {
   readonly onEnd = new Signal<[c: Client, why: string]>();
   /** A trip ended: arrived, or blocked and why. The lead goes on, standing. */
   readonly onTrip = new Signal<[c: Client, arrived: boolean, why: string]>();
+  /** A door the led body opened is left open, and why in his words. */
+  readonly onDoorLeft = new Signal<[c: Client, why: string]>();
   private readonly ctx: LedContext;
   private readonly list: Lead[] = [];
   private readonly byClient = new Map<Client, Lead>();
@@ -119,11 +154,25 @@ export class Led implements CourseOwner {
   private readonly walk: KeySource;
   /** Trips in the suit, where the server has flyers. */
   private readonly suits: LedSuit | null;
+  /** Ways through shut doors, where the host says which a player may swing. */
+  private readonly doors: LedDoors | null;
 
   constructor(ctx: LedContext) {
     this.ctx = ctx;
     const { world, mind, courses } = ctx, ents = world.ents;
     this.suits = ctx.flight ? new LedSuit(world, ctx.flight) : null;
+    this.doors = ctx.doors
+      ? new LedDoors(world, ctx.doors, {
+          walk: (l, x, z) => this.walkTo(l, x, z, REACH_LEAST),
+          look: (l, x, y, z) => {
+            this.stand(l);
+            this.face(l.c, x, y, z);
+          },
+          use: (c, ref, kind, done) => this.use(c, ref, kind, done),
+          done: (l) => this.passed(l),
+          left: (l, why) => this.onDoorLeft.emit(l.c, why),
+        })
+      : null;
     this.walk = {
       keys(l, tick, keys) {
         const e = l.e;
@@ -182,6 +231,9 @@ export class Led implements CourseOwner {
     if (why !== "") return why;
     const ents = this.ctx.world.ents, e = c.ent;
     const l = new Lead(c, e, ents.gen[e]!);
+    l.hand = l.ownAt = this.ctx.world.tick;
+    // A fresh key on the very next tick counts. A key held through the order must come up first.
+    l.armed = c.heldX === 0 && c.heldZ === 0 && (c.heldButtons & BTN_JUMP) === 0;
     this.list.push(l);
     this.byClient.set(c, l);
     this.byEnt.set(e, l);
@@ -211,12 +263,26 @@ export class Led implements CourseOwner {
     l.gz = z;
     l.pace = o.run ? GOAL_RUN : GOAL_WALK;
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
-    l.suit = o.fly && this.suits ? this.suits.plan(l) : null;
+    l.fly = !!o.fly;
     l.flew = "";
-    const why = this.part(l);
-    if (why === "") l.state = LED_GOING;
-    else l.suit = null;
-    return why;
+    l.doorUses.clear();
+    // A door he opened is shut first, and the trip sets off from there.
+    if (l.door?.open) {
+      l.after = AFTER_GO;
+      l.state = LED_GOING;
+      return "";
+    }
+    return this.setOff(l);
+  }
+
+  /** Last sign of player input during a lead, or -1. */
+  hand(c: Client): number {
+    return this.byClient.get(c)?.hand ?? -1;
+  }
+
+  /** The door `c`'s led body is on its way through, or null: for a test or a tool. */
+  passage(c: Client): Passage | null {
+    return this.byClient.get(c)?.door ?? null;
   }
 
   /** Whether `c`'s trip is one in the suit that has not landed yet. */
@@ -240,11 +306,19 @@ export class Led implements CourseOwner {
   }
 
   /** Holds `buttons` (BTN_) down on the led body for `ticks` ticks from the next. */
-  press(c: Client, buttons: number, ticks: number): void {
+  press(c: Client, buttons: number, ticks: number, gatherRef?: number): void {
     const l = this.byClient.get(c);
     if (!l) return;
+    l.keys.gatherRef = gatherRef;
     l.held = buttons;
     l.until = this.ctx.world.tick + ticks;
+  }
+
+  /** Presses use only if the player's ray still meets this piece in the expected state. */
+  use(c: Client, ref: number, kind: number, done?: () => void): void {
+    if (!c.led) return;
+    c.led.use = { ref, kind, done };
+    this.press(c, BTN_USE, 1);
   }
 
   /** Ends the led body's trip where it is, and lets go of any button. It stays led, idle. */
@@ -252,6 +326,14 @@ export class Led implements CourseOwner {
     const l = this.byClient.get(c);
     if (!l) return;
     l.held = 0;
+    l.keys.gatherRef = undefined;
+    l.keys.use = undefined;
+    // A door he opened is shut first, and he stands from there.
+    if (l.door?.open) {
+      l.after = AFTER_STAND;
+      return;
+    }
+    l.door = null;
     this.stand(l);
     l.state = LED_IDLE;
     l.why = "";
@@ -269,20 +351,34 @@ export class Led implements CourseOwner {
         continue;
       }
       // What it refuses is checked every tick but for the words: a body in none of these states is the common case.
-      if (c.closed || c.drive >= 0 || c.state !== SESSION_ALIVE || (ents.flags[e]! & F_ALIVE) === 0 || (ents.mflags[e]! & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0 || ents.seat[e] !== 0 || chainedEmote(ents.emote[e]!) || this.ctx.eyeAway(c)) {
+      // A disconnected body lingers long enough to finish crossing a doorway.
+      if ((c.closed && !l.door?.open) || c.drive >= 0 || c.state !== SESSION_ALIVE || (ents.flags[e]! & F_ALIVE) === 0 || (ents.mflags[e]! & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0 || ents.seat[e] !== 0 || chainedEmote(ents.emote[e]!) || this.ctx.eyeAway(c)) {
         this.end(l, this.refuse(c), !c.closed);
         continue;
       }
       // The player's own input for this tick. One that comes after its tick is not read.
       const inputs = c.inputs;
       if (inputs.has(T)) {
-        const k = T & inputs.mask;
-        const quiet = inputs.moveX[k] === 0 && inputs.moveZ[k] === 0 && (inputs.buttons[k]! & BTN_JUMP) === 0;
+        const k = T & inputs.mask, buttons = inputs.buttons[k]!, pitch = inputs.pitch[k]!;
+        const quiet = inputs.moveX[k] === 0 && inputs.moveZ[k] === 0 && (buttons & BTN_JUMP) === 0;
         if (quiet) l.armed = true;
         else if (l.armed) {
           this.end(l, LED_TOOK, false);
           continue;
         }
+        // The camera can only ease toward its resting pitch.
+        if (buttons !== l.ownButtons || Math.abs(pitch - REST_PITCH) > Math.abs(l.ownPitch - REST_PITCH)) {
+          if (l.ownButtons >= 0) c.activeAt = T;
+          l.hand = T;
+        } else if (T - l.ownAt > SILENT_TICKS) l.hand = T;
+        l.ownButtons = buttons;
+        l.ownPitch = pitch;
+        l.ownAt = T;
+      }
+      // Closing the door may end the trip.
+      if (l.door) {
+        this.doors!.turn(l, T);
+        if (c.led === null) continue;
       }
       // A flight that is down, or over, goes on foot from here; a trip that ends there may end the lead.
       const over = l.suit && l.suit.part !== SUIT_OUT ? this.suits!.flies(l, T) : null;
@@ -310,6 +406,7 @@ export class Led implements CourseOwner {
   arrived(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
+    if (l.door) return this.doors!.arrived(l);
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
     const y = this.ctx.world.ents.y[e]!;
@@ -320,23 +417,67 @@ export class Led implements CourseOwner {
   failed(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
+    if (l.door) return this.doors!.stuck(l);
+    if (this.doors?.begin(l)) return;
     // No way out from under the roof: the whole trip on foot.
     if (l.suit) this.afoot(l);
-    else this.tripEnd(l, false, "he found no way there in the time a walk there takes");
+    else this.tripEnd(l, false, this.barred("he found no way there in the time a walk there takes"));
   }
 
   /** Once a second on foot: a walk that gets no nearer for long is blocked. */
   watch(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
-    const world = this.ctx.world, ents = world.ents, t = l.suit;
-    const d = t ? Math.hypot(t.ox - ents.x[e]!, t.oz - ents.z[e]!) : Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!);
+    const world = this.ctx.world, ents = world.ents, tick = world.tick, x = ents.x[e]!, z = ents.z[e]!;
+    const d = Math.hypot(l.wx - x, l.wz - z), stands = Math.hypot(x - l.px, z - l.pz) < STAND_METRES;
+    l.px = x;
+    l.pz = z;
     if (d <= l.best - STALL_METRES) {
       l.best = d;
-      l.bestAt = world.tick;
-    } else if (world.tick - l.bestAt < STALL_TICKS) return;
-    else if (t) this.afoot(l);
-    else this.tripEnd(l, false, "he found no way there");
+      l.bestAt = tick;
+      return;
+    }
+    const still = tick - l.bestAt;
+    if (l.door) {
+      if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
+      return;
+    }
+    // Look for a door once more before giving up.
+    if (this.doors && (stands || still >= DOOR_LOOK_TICKS) && (tick - l.doorAt >= DOOR_LOOK_TICKS || still >= STALL_TICKS)) {
+      l.doorAt = tick;
+      if (this.doors.begin(l)) return;
+    }
+    if (still < STALL_TICKS) return;
+    if (l.suit) this.afoot(l);
+    else this.tripEnd(l, false, this.barred("he found no way there"));
+  }
+
+  /** A locked door explains why the walk failed. */
+  private barred(why: string): string {
+    return this.doors?.barred ? `${why}: ${BARRED}` : why;
+  }
+
+  /** Recheck the suit before each new leg. */
+  private setOff(l: Lead): string {
+    l.suit = l.fly && this.suits ? this.suits.plan(l) : null;
+    const why = this.part(l);
+    if (why === "") l.state = LED_GOING;
+    else l.suit = null;
+    return why;
+  }
+
+  /** Resume the trip after a crossing unless told to halt. */
+  private passed(l: Lead): void {
+    const after = l.after;
+    l.after = AFTER_NONE;
+    if (after === AFTER_STAND) {
+      this.stand(l);
+      l.state = LED_IDLE;
+      l.why = "";
+      return;
+    }
+    const why = this.setOff(l);
+    if (why !== "") this.tripEnd(l, false, why);
   }
 
   /** Starts the part of the trip `l` is on: out from under a roof, into the air, or on foot to its end. "" or why not. */
@@ -359,6 +500,9 @@ export class Led implements CourseOwner {
     const why = this.ctx.courses.give(e, course([{ x, z, radius: reach, kind: 0, priority: 0, pull: 0 }]), this, l.pace);
     if (why !== "") return why;
     l.source = this.walk;
+    l.wx = x;
+    l.wz = z;
+    l.px = l.pz = NaN;
     l.best = Math.hypot(x - ents.x[e]!, z - ents.z[e]!);
     l.bestAt = world.tick;
     return "";
@@ -411,8 +555,9 @@ export class Led implements CourseOwner {
     this.byClient.delete(c);
     this.byEnt.delete(e);
     c.led = null;
+    this.doors?.ended(l);
     // The last keys pressed for it are let go: with no input of its own, as from a hidden tab, the body stands.
-    c.heldX = c.heldZ = c.heldButtons = 0;
+    c.heldX = c.heldZ = c.heldButtons = c.pressed = 0;
     if (ents.gen[e] === l.gen) {
       l.source?.stop(l);
       this.calm(e);

@@ -222,6 +222,7 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/ui/tame-wheel.ts",
     "client/core/ui/touch-glass.ts",
     "client/core/ui/emotes.ts",
+    "client/core/ui/ee-screen.ts",
     "client/core/ui/travel.ts",
     "client/core/ui/naming.ts",
     "client/core/effects-late.ts",
@@ -484,4 +485,11 @@ test("voice tokens connect while muted and a gesture opens one playback device",
   await Bun.sleep(0);
   expect(contexts).toBe(1);
   expect(messages).toEqual(["open", "open", "playback"]);
+});
+
+test("Sir. EE's screen and orders load after the first frame", () => {
+  const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
+  for (const file of ["client/core/led-load.ts", "client/core/ui/ee-base.ts"]) expect(files, file).toContain(file);
+  const late = ["client/core/ui/ee-screen.ts", "client/core/hud/ee-late.ts", "client/core/hud/ee-glass.ts", "client/core/led-late.ts", "client/core/ee-drones.ts", "shared/net/ee.ts"];
+  expect(late.filter((f) => files.includes(f))).toEqual([]);
 });

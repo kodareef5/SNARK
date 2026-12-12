@@ -83,3 +83,35 @@ export function woods(o: CampOptions & { off?: number } = {}): Woods {
   h.run(200);
   return { ...made, c: h.client(ada)!, st: me.own(EE), box, ref, site };
 }
+
+/** A hut: its door's ref, and the kinds its door has shut and open. */
+export interface Hut {
+  door: number;
+  shut: number;
+  open: number;
+}
+
+/** A six metre hut with a shut wooden door toward the grove or on the far side. */
+export function hut(h: Harness, team: number, at: Spot, far = false): Hut {
+  const y = h.world.hf.heightAt(at.x, at.z), structs = h.world.structs, side = far ? 3 : -3;
+  const add = (kind: string, x: number, up: number, z: number, yaw: number): number => {
+    const ref = structs.add(id(kind), x, y + up, z, yaw, team, 1000);
+    if (ref < 0) throw new Error(`no room for a ${kind} at ${x}, ${z}`);
+    return ref;
+  };
+  for (const o of [-1.5, 1.5]) {
+    add("wall_wood", at.x + o, 1.5, at.z - side, 0);
+    add("wall_wood", at.x - 3, 1.5, at.z + o, 16384);
+    add("wall_wood", at.x + 3, 1.5, at.z + o, 16384);
+  }
+  add("wall_wood", at.x + 1.5, 1.5, at.z + side, 0);
+  add("doorframe_wood", at.x - 1.5, 1.5, at.z + side, 0);
+  const shut = id("door_wood"), door = add("door_wood", at.x - 1.5, h.reg.halfY[shut]!, at.z + side, 0);
+  h.run(100);
+  return { door, shut, open: h.reg.opens[shut]! };
+}
+
+/** The kind of the piece at `ref` now. */
+export function kindAt(h: Harness, ref: number): number {
+  return h.world.structs.chunks[ref >>> 16]!.kind[ref & 0xffff]!;
+}

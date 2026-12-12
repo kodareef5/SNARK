@@ -5,8 +5,9 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { DRONES_MOST, DRONE_AHEAD, DRONE_CARDS, DRONE_RANGE, Drones } from "../../client/core/ee-drones.ts";
 import type { AppFrame } from "../../client/core/frame.ts";
-import { DETAIL, DETAIL_FLOATS, DETAIL_TIRE, DRAW_DETAILS, type FramePacket } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_GLOW, DETAIL_LAMP, DETAIL_TIRE, DRAW_DETAILS, MAX_DETAILS, type FramePacket } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
+import { COMPANION } from "../../client/core/speech.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT, CUE_MATING_SHIFT } from "../../shared/anim/pose.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { provingView } from "../../tools/snap.ts";
@@ -65,7 +66,7 @@ test("no survivor's cue says he is out: nothing is kept, nothing is drawn", () =
   expect(pods(view.scene.build(view.cam, view.remote), view.cam)).toEqual([]);
 });
 
-test("the own body's drone settles beside its right shoulder, goes ahead when he leads, and its cards are where it is", () => {
+test("the drone follows the owner's shoulder and flies ahead on a trip", () => {
   const { drones, step, f, session, body, tall } = stage();
   session.ee = { bits: 1 };
   const at = [0, 0, 0];
@@ -127,7 +128,7 @@ test("the own body's drone settles beside its right shoulder, goes ahead when he
   expect([drones.here, drones.count, pods(view.scene.build(view.cam, view.remote), view.cam)]).toEqual([0, 0, []]);
 });
 
-test("another survivor's drone is beside that body as it faces, and ahead of it while its cue says he leads", () => {
+test("other survivors' drones follow their bearing and their lead cue", () => {
   const { view, drones, step, stand, f, tall } = stage();
   // Facing east, toward +x: its right is toward +z.
   stand(31, f.bx - 4, f.bz + 2, Math.PI / 2, CUE_EE_OUT);
@@ -146,7 +147,7 @@ test("another survivor's drone is beside that body as it faces, and ahead of it 
   expect(drones.here).toBe(0);
 });
 
-test("the nearest eight within sixty metres have drones, and a frame of them makes nothing", () => {
+test("the nearest drones stay within budget and leave no objects behind", () => {
   const { view, drones, step, stand, f, session } = stage();
   session.ee = { bits: 1 };
   // Eleven others in a row going away from the camera, and one past the range.
@@ -160,7 +161,7 @@ test("the nearest eight within sixty metres have drones, and a frame of them mak
   expect(pods(p, view.cam)).toHaveLength(DRONES_MOST);
   // Their turn and their cards alone, written as the scene has them written: a hundred frames leave nothing behind.
   let cards = 0;
-  const frame = { packet: p, cam: view.cam, put: { drawDetails: (_first: number, count: number) => void (cards += count) } } as unknown as Frame;
+  const frame = { packet: p, cam: view.cam, viewHeight: 900, put: { drawDetails: (_first: number, count: number) => void (cards += count) } } as unknown as Frame;
   const run = (): void => {
     for (let k = 0; k < 100; k++) {
       step(1);
@@ -174,7 +175,82 @@ test("the nearest eight within sixty metres have drones, and a frame of them mak
   run();
   Bun.gc(true);
   expect(heapStats().objectCount - before).toBeLessThan(10);
-  // A drone seen from behind shows no lens, which is three of its cards.
-  expect(cards).toBeGreaterThanOrEqual(200 * DRONES_MOST * (DRONE_CARDS - 3));
-  expect(cards).toBeLessThanOrEqual(200 * DRONES_MOST * DRONE_CARDS);
+  expect(cards).toBeGreaterThan(200 * DRONES_MOST);
+  expect(cards).toBeLessThan(200 * DRONES_MOST * DRONE_CARDS);
+});
+
+test("Sir. EE watches the player, faces the route and turns back to speak", () => {
+  const { view, drones, step, f, session } = stage();
+  const { cam, scene } = view;
+  session.ee = { bits: 1 };
+  f.dt = 50;
+  step(24);
+  const drone = drones.of(OWN)!;
+  const p = scene.build(cam, view.remote);
+  const frame = { packet: p, cam, viewHeight: 1080, put: { drawDetails() {} } } as unknown as Frame;
+  const lamps = (): number => {
+    p.detailCount = 0;
+    drones.draw(frame);
+    let n = 0;
+    for (let i = 0; i < p.detailCount; i++) {
+      const misc = p.detailWords[i * DETAIL_FLOATS + DETAIL.misc]!;
+      if (((misc >> 8) & 255) === DETAIL_LAMP) n++;
+    }
+    return n;
+  };
+  expect(Math.cos(drone.yaw)).toBeLessThan(-0.9);
+  const idle = lamps();
+  session.ee.bits = 3;
+  step(12);
+  expect(Math.cos(drone.yaw)).toBeGreaterThan(0.9);
+  expect(lamps()).toBeGreaterThan(idle);
+  session.speech.set(OWN + COMPANION, { at: 0, seconds: 2, gen: 1 });
+  step(12);
+  expect(Math.cos(drone.yaw)).toBeLessThan(-0.9);
+  expect(lamps()).toBe(idle);
+  expect(drone.speaks).toBeGreaterThan(0.9);
+});
+
+test("the drone loses fine lights at distance and no cards go behind the camera", () => {
+  const { view, drones, step, f, session } = stage();
+  session.ee = { bits: 1 };
+  f.dt = 50;
+  step(24);
+  const { cam } = view;
+  const p = view.scene.build(cam, view.remote);
+  const frame = { packet: p, cam, viewHeight: 1080, put: { drawDetails() {} } } as unknown as Frame;
+  const z = cam.z;
+  const draw = (distance: number): number => {
+    cam.z = z - distance;
+    p.detailCount = 0;
+    drones.draw(frame);
+    return p.detailCount;
+  };
+  try {
+    const near = draw(0), far = draw(42);
+    expect(near).toBeLessThanOrEqual(DRONE_CARDS);
+    expect(far).toBeGreaterThan(0);
+    expect(far).toBeLessThan(near);
+    for (let i = 0; i < far; i++) expect((p.detailWords[i * DETAIL_FLOATS + DETAIL.misc]! >> 8) & 255).not.toBe(DETAIL_GLOW);
+    expect(draw(-20)).toBe(0);
+    expect(draw(0)).toBe(near);
+    p.detailCount = MAX_DETAILS - 1;
+    drones.draw(frame);
+    expect(p.detailCount).toBe(MAX_DETAILS - 1);
+  } finally {
+    cam.z = z;
+    p.detailCount = 0;
+  }
+});
+
+test("a new survivor in the same slot starts with one fresh drone", () => {
+  const { drones, session, step } = stage();
+  session.ee = { bits: 3 };
+  step(10);
+  const first = drones.of(OWN)!.shown;
+  session.ownHandle = makeHandle(OWN, 2);
+  step(1);
+  expect(drones.here).toBe(1);
+  expect(drones.of(OWN)!.gen).toBe(2);
+  expect(drones.of(OWN)!.shown).toBeLessThan(first);
 });

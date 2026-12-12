@@ -9,6 +9,7 @@ import type { HudWidget } from "./hud/widget.ts";
 import { ownKinds } from "./readers.ts";
 import type { Camera } from "./render/camera.ts";
 import type { ClientSession } from "./session.ts";
+import type { UiFrame } from "./ui/nodes.ts";
 import type { Director } from "./view/director.ts";
 
 export const KEY_EE = 3660;
@@ -33,10 +34,10 @@ ownKinds.add({
   },
 });
 
-/** What the late file gives: its turn in the frame, the border and chip, and the lines over the drones. */
+/** What the late file gives: its turn in the frame, the border and chip with a thumb's press on it, and the lines over the drones. */
 export const LED: {
   step: ((f: AppFrame, d: Director) => void) | null;
-  chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build"> | null;
+  chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build" | "press"> & { frame(f: UiFrame, m: EeModel): void } | null;
   speech: ((m: OverheadModel, session: ClientSession, cam: Camera) => void) | null;
 } = { step: null, chip: null, speech: null };
 

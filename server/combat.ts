@@ -309,7 +309,8 @@ export class Combat {
   playerOf: ((tame: EntityRecord) => Client | null) | null = null;
   /** `points` is the health taken. Not called for a blow that kills. */
   readonly onPanelHit = new Signal<[target: number, panel: number, damage: number]>();
-  readonly onHarm = new Signal<[victim: EntityRecord, points: number]>();
+  /** A nonfatal hit gives the victim and the source of the blow. */
+  readonly onHarm = new Signal<[victim: EntityRecord, points: number, by?: EntityRecord | null, x?: number, z?: number]>();
   /** Called for a structure that was harmed and still stands. */
   readonly onStructureHurt = new Signal<[ref: number]>();
   /** The bodies of dead creatures, which a survivor's swing harvests. */
@@ -715,6 +716,8 @@ export class Combat {
     const gathers = rider ? (reg.defs[kind] as SpeciesDef).bite?.harvest : undefined;
     const corpses = this.corpses;
     const body = corpses && (c || gathers === "carrion") ? corpses.cast(ox, oy, oz, d[0]!, d[1]!, d[2]!, target >= 0 ? this.t : what === HIT_NONE && field < 0 ? reach : worldT) : -1;
+    // A bystander or a change of orders cancels this chop without hitting anything.
+    if (c?.gatherRef !== undefined && (c.led?.gatherRef !== c.gatherRef || what !== HIT_NODE || ref !== c.gatherRef || target >= 0 || body >= 0)) return;
     const src = this.src;
     src.by = rec;
     src.x = ox;
@@ -1515,7 +1518,7 @@ export class Combat {
     }
     if (taken > 0 && !killed) {
       if (panel >= 0) this.onPanelHit.emit(target, panel, taken);
-      this.onHarm.emit(victim, taken);
+      this.onHarm.emit(victim, taken, by, ax, az);
     }
     this.hits++;
     if (this.onFought && by && !self && hit.rule !== 0 && (!src.sport || taken > 0) && (by.team !== 0 || victim.team !== 0) && world.trust.isTarget(by.team, victim.team)) this.onFought(by.pid, by.team, victim.pid, victim.team);

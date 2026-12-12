@@ -28,7 +28,7 @@ test("a client 200 ms from the server sees its led body run smoothly and has it 
   // No drawn step is over what its speed covers in a frame and a half, and none turns back.
   expect(r.most).toBeLessThan((r.speed * 1.5) / 60);
   expect([r.back, r.corrections]).toEqual([0, 0]);
-  expect([r.chip, r.orbit]).toEqual([["Sir. EE is leading · W A S D or Space takes over", null], [true, false]]);
+  expect([r.chip, r.orbit]).toEqual([["Sir. EE in control", null], [true, false]]);
   // W reaches the server, its tick is stepped, and the snapshot comes back: a round trip, the input's margin and a frame.
   expect(r.led).toBe(false);
   expect(r.resumed).toBeGreaterThan(0);

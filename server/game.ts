@@ -101,6 +101,10 @@ export interface LedKeys {
   yaw: number;
   pitch: number;
   buttons: number;
+  /** A gathering order can only reach the selected resource. */
+  gatherRef?: number;
+  /** Use only the intended piece in the state the lead saw it in. */
+  use?: { ref: number; kind: number; done?: () => void };
 }
 
 /** One survivor's session, made when its hello is accepted. It outlives its connection by lingerTicks, and a reconnect with the same name and key takes it over. */
@@ -195,6 +199,8 @@ export class Client {
   /** DID_ bits for this tick, and how far a shot was drawn. */
   did = 0;
   drawn = 0;
+  /** The resource targeted when this swing began, even if the player takes over. */
+  gatherRef: number | undefined;
   /** The charge, 0 to 1, of the last flying punch to leave, and the tick it left (stepOut.punch), for its blow's damage. */
   punch = 0;
   punchAt = -1e9;

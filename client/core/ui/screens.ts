@@ -1,4 +1,4 @@
-import { MARKER_DEATH } from "../../../shared/net/protocol.ts";
+import { MARKER_DEATH, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { latLonText, latOf, lonOf, mapU, mapV, xOfU, zOfV } from "../../../shared/world/coords.ts";
 import { pinAt } from "../pins.ts";
 import { MAX_MARKERS, type HudModel } from "../hud.ts";
@@ -32,6 +32,16 @@ const MAP_PIXELS = 1024;
 
 /** The map screen as a row of SCREENS. M opens it; its picture and zoom live on the HUD's chart. */
 export class MapScreen extends MapBase {
+  override result(seq: number, code: number): void {
+    if (this.pins.trip && seq && seq === this.pins.asked && this.mode === "mark") {
+      if (code === RESULT_OK) return this.close();
+      this.pins.asked = 0;
+      this.pins.note = "Sir. EE couldn’t start this trip. Check chat.";
+      return;
+    }
+    super.result(seq, code);
+  }
+
   text(key: number, value: string): boolean {
     if (key !== KEY_PIN_LABEL) return false;
     this.pins.edit(value);
@@ -101,7 +111,7 @@ export class MapScreen extends MapBase {
       if (key === KEY_MAP_ATLAS && this.mode === "tools") { this.cancel(); this.mode = "atlas"; return true; }
       if (key === KEY_MAP_MARK_TOOL && this.mode === "tools") { this.cancel(); this.mode = "mark"; return true; }
       if (key === KEY_MAP_SAVE && this.mode === "mark" && this.pendingU >= 0) { this.save(c); return true; }
-      if (this.mode === "mark" && c.session && pressPins(key, c.session, this.pins)) return true;
+      if (this.mode === "mark" && c.session && pressPins(key, c.session, this.pins, c.settings.eeWalk)) return true;
       this.pins.typing = false;
     }
     if (this.mode === "peek") return surface;
@@ -257,7 +267,7 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
   } else if (corner.mode === "mark") {
     control(KEY_MAP_SAVE, 1, "save", "✓", "Save the pin here", corner.pendingU >= 0);
     // The panel stands left of the chart, or under it where the canvas has no room to its left.
-    const width = Math.min(354 * u, f.width - f.left - f.right - 16 * u);
+    const width = Math.min(400 * u, f.width - f.left - f.right - 16 * u);
     const beside = x - width - 8 * u >= f.left + 4 * u, py = beside ? top : top + size + 8 * u;
     const position = corner.pendingU < 0 ? "" : latLonText(latOf(hf.dims, zOfV(hf, corner.pendingV)), lonOf(hf.dims, xOfU(hf, corner.pendingU)));
     const height = buildPins(f, session, corner.pins, beside ? x - width - 8 * u : Math.max(f.left + 8 * u, x + size - width), py, width, position);

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { CharacterScreen } from "../../client/core/ui/character.ts";
+import type { EeScreen } from "../../client/core/ui/ee-screen.ts";
 import { KEY_EMOTE_BUTTON, type EmoteMenu } from "../../client/core/ui/emotes.ts";
 import type { Screen, ScreenCtx, ScreenPart } from "../../client/core/ui/screen.ts";
 import { S_BUTTON } from "../../client/core/ui/style.ts";
@@ -148,6 +149,7 @@ const opens: Record<string, (ui: Ui, session: ClientSession) => { s: Screen; shu
   // A point to spend, so the Stats tab has buttons: the tab rail, not the screen, draws the tabs.
   character: (ui, session) => { session.progress.statPoints = 1; const s = ui.screen<CharacterScreen>("character"); s.open = true; return { s, shut: () => s.close() }; },
   emotes: (ui) => { const s = ui.screen<EmoteMenu>("emotes"); s.open = true; return { s, shut: () => s.close() }; },
+  ee: (ui, session) => { Object.assign(session, { pins: [], ee: null, tickClock: 0 }); const s = ui.screen<EeScreen>("ee"); s.show(); return { s, shut: () => s.close() }; },
   map: (ui) => { const s = ui.screen<MapScreen>("map"); s.open = true; return { s, shut: () => s.close() }; },
   structure: (ui, session) => {
     const world = flatWorld(2);

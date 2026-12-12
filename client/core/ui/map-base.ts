@@ -19,8 +19,8 @@ export const KEY_MAP_LINE = 980;
 export const KEY_MAP_MARK = 4300;
 /** The pins panel's keys (pins-panel.ts), and its list's past the first rows. */
 export const KEY_PIN_PANEL = 4600;
-export const PIN_BAND = { from: KEY_PIN_PANEL, count: 60 };
-export const PIN_LIST_BAND = { from: 14800000, count: 4 * 256 };
+export const PIN_BAND = { from: KEY_PIN_PANEL, count: 70 };
+export const PIN_LIST_BAND = { from: 14800000, count: 5 * 256 };
 
 /** The fingers on the map: the one that drags it, where it was last and whether it has moved, and a second that pinches with it. */
 export const mapGrip = () => ({ first: 0, x: 0, y: 0, moved: false, second: 0, x2: 0, y2: 0, apart: 0 });
@@ -36,6 +36,7 @@ export class PinChoice {
   note = "";
   /** The sequence number of the last pin command sent, whose answer is awaited. */
   asked = 0;
+  trip = false;
   /** The pin each row of the list shows, -1 for none. */
   readonly rows: number[] = [];
   /** The Go pins a patrol would walk, as the panel was last built. */
@@ -46,9 +47,9 @@ export class PinChoice {
     this.label = fitBytes(value, PIN_LABEL_BYTES);
   }
 
-  /** A pin was asked for or removed by command `seq`; its answer is told in `note`. */
-  sent(seq: number): void {
-    if (seq !== 0) this.asked = seq;
+  sent(seq: number, trip = false): void {
+    this.asked = seq;
+    this.trip = trip;
     this.note = seq === 0 ? "not sent" : "";
   }
 
@@ -60,6 +61,7 @@ export class PinChoice {
   }
 
   reset(): void {
+    this.asked = 0;
     this.typing = false;
     this.note = "";
   }

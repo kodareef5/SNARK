@@ -9,6 +9,7 @@ import { PANEL_BANDS, PANEL_CODE } from "../device-panel-load.ts";
 import { SKY_BANDS, SKY_CODE } from "../sky-load.ts";
 import { TERMINAL_BANDS, TERMINAL_CODE, terminalWanted } from "../terminal-load.ts";
 import { WHEEL_BANDS, WHEEL_CODE } from "../tame-wheel-load.ts";
+import { EeBase } from "./ee-base.ts";
 import { EmoteBase } from "./emote-base.ts";
 import { FieldDock } from "./field-dock.ts";
 import { HammerBase } from "./hammer-base.ts";
@@ -33,6 +34,7 @@ export function screenRows(character: ScreenRow, inventory: ScreenRow): readonly
     () => new ChoosingBase(),
     character,
     () => new EmoteBase(),
+    () => new EeBase(),
     () => new TalkPanel(),
     () => new MapBase(),
     () => new TravelBase(),

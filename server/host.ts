@@ -19,7 +19,7 @@ import { Guards, tellCrescent, tellFell } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, REJECT_SIGNIN, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, REJECT_SIGNIN, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -145,9 +145,10 @@ import { Items } from "./items.ts";
 import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
 import { Ee } from "./ee/ee.ts";
+import { Care } from "./ee/care.ts";
 import { Jobs } from "./ee/jobs.ts";
 import { Orders } from "./ee/orders.ts";
-import { addOwnCommands, addOwnState, moveStack, selectSlot, syncOwn, type OwnContext } from "./own.ts";
+import { addOwnCommands, addOwnState, moveStack, selectSlot, syncOwn, useSlot, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
 import { wireSportAim } from "./sport-aim.ts";
@@ -336,8 +337,9 @@ export interface Host {
   readonly led: Led;
   /** Sir. EE for each player: whether he is out, and what he says (server/ee/ee.ts). */
   readonly ee: Ee;
-  /** His jobs (server/ee/jobs.ts), and what a player asks of him (server/ee/orders.ts). */
+  /** Work, care and orders for Sir. EE. */
   readonly jobs: Jobs;
+  readonly care: Care;
   readonly eeOrders: Orders;
   /** Boards the server rides with a player's keys (server/flight-skate.ts). */
   readonly skating: Skating;
@@ -1646,6 +1648,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A player's own survivor walked by the server, with the keys a player has (server/led.ts).
   const led = new Led({
     world, mind: creatures.mind, courses, flight,
+    // Only doors the player can open without a PIN qualify.
+    doors: { mayPass: (c, ref) => build.mayPass(c, ref) },
     allowed: () => rules.on("SirEE"),
     eyeAway: (c) => game.eyes.holder(c) !== null,
     // With the setting off he says so himself (server/ee/ee.ts).
@@ -3097,7 +3101,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // Sir. EE's jobs press the keys a player has: the use key opens the box, and a stack moves by CMD_MOVE's own rule.
   const jobs = new Jobs({
     world, records, items, harvest, led, ee,
-    harm: combat.onHarm,
     allowed: () => rules.on("SirEEJobs"),
     builtAhead: (c, yaw, pitch) => containers.builtAhead(c, yaw, pitch),
     mayOpen: (c, ref) => build.keeps(c, ref),
@@ -3108,6 +3111,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     load: (rec) => inventoryEffectiveWeight(world.reg, rec, items.table),
   });
   ee.jobs = jobs;
+  // Meals and drinks follow the same rules as player actions.
+  const care = new Care({
+    world, records, items, led, ee, jobs,
+    harm: combat.onHarm,
+    use: (c, slot, expect) => useSlot(own, c, slot, expect),
+    drink: (c) => use.drink(c),
+    beds: (rec) => beds.places(rec, CHOOSE_TRAVEL).filter((p) => p.ref >= 0),
+  });
+  ee.care = care;
   const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs });
   tribes.tell(game, pid => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false,
     id => id === records.worldId ? rules.text("SessionName") || mapLabel(world.reg, world.mapId) : cluster?.serverName(id) ?? `world ${id}`);
@@ -3765,6 +3777,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     led,
     ee,
     jobs,
+    care,
     eeOrders,
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),

@@ -120,7 +120,8 @@ export class Orders {
 
   goPin(c: Client, pin: Pin | null, walk: boolean): Said {
     if (!pin) return no("you have no such pin");
-    return this.trip(c, pin.x, NaN, pin.z, Math.max(LED_REACH, pin.radius), walk, pin.label);
+    const label = pin.label || `${Math.round(pin.x)}, ${Math.round(pin.z)}`;
+    return this.trip(c, pin.x, NaN, pin.z, Math.max(LED_REACH, pin.radius), walk, label, label, pin.shared && pin.label ? pin.label : "your pin");
   }
 
   /** To a place by the map's metres. */
@@ -146,7 +147,8 @@ export class Orders {
     const ents = this.ctx.world.ents, x = pin ? pin.x : ents.x[c.ent]!, z = pin ? pin.z : ents.z[c.ent]!;
     const refused = this.ctx.jobs.begin(c, kind, x, z);
     if (refused !== "") return no(refused);
-    return yes(`Sir. EE is ${lower(kind.doing)} for you ${pin ? `at ${pin.label}` : "here"}; a movement key or Space takes over`);
+    const where = pin ? `at ${pin.label || "your pin"}` : "here";
+    return yes(`Sir. EE is ${lower(kind.doing)} for you ${where}; a movement key or Space takes over`);
   }
 
   /** The storage box `c` looks at becomes its home box. */
@@ -156,8 +158,8 @@ export class Orders {
     return yes(`Sir. EE will store what he gathers in this ${box.name || "box"}, at ${Math.round(box.x)}, ${Math.round(box.z)}`);
   }
 
-  /** A trip `c` asked for: `where` as the console says the place, `said` as he says it where that differs. */
-  private trip(c: Client, x: number, y: number, z: number, reach: number, walk: boolean, where: string, said = where): Said {
+  /** The nearby players hear the spoken destination. The full name stays on the owner's page. */
+  private trip(c: Client, x: number, y: number, z: number, reach: number, walk: boolean, where: string, chip = where, spoken = chip): Said {
     const { led, ee, jobs } = this.ctx;
     jobs.drop(c, SENT_OFF);
     const refused = led.take(c) || led.go(c, x, y, z, { run: true, reach, fly: !walk });
@@ -165,7 +167,7 @@ export class Orders {
       led.release(c, refused);
       return no(`Sir. EE cannot lead you: ${refused}`);
     }
-    ee.leads(c, said);
+    ee.leads(c, chip, spoken);
     return yes(`Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}; a movement key or Space takes over`);
   }
 }

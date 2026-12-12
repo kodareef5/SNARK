@@ -538,6 +538,14 @@ export class Build {
     return RESULT_OK;
   }
 
+  /** The use key can open this door without a PIN. */
+  mayPass(c: Client, ref: number): boolean {
+    const { world, records, fixtures } = this.ctx;
+    const t = world.structs.chunks[Math.floor(ref / 65536)], slot = ref & 0xffff, rec = records.byPid.get(c.pid);
+    if (!t || slot >= t.high || !rec || world.reg.opens[t.kind[slot]!] === 0) return false;
+    return world.trust.mayUse(rec.team, t.owner[slot]!, (fixtures.find(ref)?.pin ?? -1) >= 0) || !fixtures.locked(ref);
+  }
+
   /** Tribe members, allies and vehicles can hold a door open. */
   private heldBy(ref: number, kind: number, parts: PartTable, slack: number): boolean {
     const { ents, reg, structs, dims, trust } = this.ctx.world;

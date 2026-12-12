@@ -1,8 +1,7 @@
-// The pins panel beside the corner chart while a pin is being placed: the kind and the sharing of the next one, its
-// label, and the team's pins, newest first, each with its kind, label, author and age, a send for the creatures in range,
-// and a remove where the reader may. Its patrol sends those creatures round the tribe's Go pins.
+// A pin can guide the survivor with Sir. EE or send the tribe’s nearby creatures.
 
-import { ORDER_ALL } from "../../../shared/net/protocol.ts";
+import { EE_OP_GO_PIN } from "../../../shared/net/ee.ts";
+import { CMD_EE, ORDER_ALL } from "../../../shared/net/protocol.ts";
 import { goPins, orderMove, orderPatrol } from "../courses.ts";
 import { PIN_TINT, PIN_WORDS, mayUnpin, pinAge, unpin, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
@@ -28,9 +27,11 @@ export const KEY_PIN_SWATCH = 4630;
 export const KEY_PIN_REMOVE = 4640;
 /** Per row: sends the tribe's creatures in range to its pin. */
 export const KEY_PIN_SEND = 4650;
+/** Sir. EE takes the survivor to this pin. */
+export const KEY_PIN_TAKE = 4660;
 const FIRST_ROWS = 8;
-const FIRST_KEYS = [KEY_PIN_ROW, KEY_PIN_SWATCH, KEY_PIN_REMOVE, KEY_PIN_SEND];
-const rowKey = (i: number, part: number) => i < FIRST_ROWS ? FIRST_KEYS[part]! + i : PIN_LIST_BAND.from + i * 4 + part;
+const FIRST_KEYS = [KEY_PIN_ROW, KEY_PIN_SWATCH, KEY_PIN_REMOVE, KEY_PIN_SEND, KEY_PIN_TAKE];
+const rowKey = (i: number, part: number) => i < FIRST_ROWS ? FIRST_KEYS[part]! + i : PIN_LIST_BAND.from + i * FIRST_KEYS.length + part;
 
 /** Pins newest first, as the list shows them. */
 function nth(pins: readonly PinView[], i: number): PinView | undefined {
@@ -68,13 +69,16 @@ export function buildPins(f: UiFrame, session: ClientSession, p: PinChoice, x: n
   for (let i = 0; i < pins.length; i++) {
     const pin = nth(pins, i)!, left = x + pad, at = top + i * row;
     p.rows[i] = pin.id;
-    const removable = mayUnpin(pin, session.tribe.rank), room = inner - (removable ? 108 : 65) * u;
+    const removable = mayUnpin(pin, session.tribe.rank), room = inner - (removable ? 155 : 112) * u;
     const who = pin.mine ? "you" : pin.author;
     const words = [PIN_WORDS[pin.kind] ?? "?", pin.label, who, pinAge(session.serverTick, pin.at)].filter(Boolean).join("  ");
     f.add(rowKey(i, 1), K_PANEL, left, at + 14 * u, 4 * u, 17 * u, S_MARK_SELF).tint = PIN_TINT[pin.kind] ?? -1;
     const text = panelWords(f, rowKey(i, 0), left + 10 * u, at + 9 * u, room, fitText(words, room, S_LABEL));
     text.label = words + (pin.shared ? " · Tribe" : " · Only me");
     const end = x + w - pad;
+    const take = panelButton(f, rowKey(i, 4), end - (removable ? 138 : 92) * u, at, 44 * u, 44 * u, "EE");
+    take.label = "Sir. EE · Take me to " + (pin.label || "this pin");
+    take.panelClass += " ee-info";
     const send = panelButton(f, rowKey(i, 3), end - (removable ? 91 : 45) * u, at, 44 * u, 44 * u, "→");
     send.label = "Send your creatures in range here";
     if (removable) panelButton(f, rowKey(i, 2), end - 44 * u, at, 44 * u, 44 * u, "×").label = "Remove this pin";
@@ -82,8 +86,8 @@ export function buildPins(f: UiFrame, session: ClientSession, p: PinChoice, x: n
   return h;
 }
 
-/** A press on the panel's node `key`. True if it was one of the panel's. */
-export function pressPins(key: number, session: ClientSession, p: PinChoice): boolean {
+/** The map respects the same flight preference as the trip menu. */
+export function pressPins(key: number, session: ClientSession, p: PinChoice, walk = false): boolean {
   const more = key >= PIN_LIST_BAND.from && key < PIN_LIST_BAND.from + PIN_LIST_BAND.count;
   if (!more && (key < KEY_PIN_PANEL || key >= KEY_PIN_PANEL + PIN_BAND.count)) return false;
   p.typing = key === KEY_PIN_LABEL;
@@ -91,10 +95,13 @@ export function pressPins(key: number, session: ClientSession, p: PinChoice): bo
   else if (key === KEY_PIN_SHARE) p.shared = !p.shared;
   else if (key === KEY_PIN_PATROL) p.sent(orderPatrol(session, ORDER_ALL, goPins(session.pins, p.go), false));
   else {
-    const row = more ? Math.floor((key - PIN_LIST_BAND.from) / 4) : key >= KEY_PIN_SEND ? key - KEY_PIN_SEND : key - KEY_PIN_REMOVE;
+    const row = more ? Math.floor((key - PIN_LIST_BAND.from) / FIRST_KEYS.length) : (key - KEY_PIN_ROW) % 10;
     const id = p.rows[row];
     if (id !== undefined && key === rowKey(row, 2)) p.sent(unpin(session, id));
     if (id !== undefined && key === rowKey(row, 3)) p.sent(orderMove(session, ORDER_ALL, id));
+    if (id !== undefined && key === rowKey(row, 4) && !(p.asked && p.trip)) {
+      p.sent(session.command(CMD_EE, (w) => (w.bits(EE_OP_GO_PIN, 4), w.bool(walk), w.varint(id))), true);
+    }
   }
   return true;
 }

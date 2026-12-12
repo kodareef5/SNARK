@@ -23,7 +23,7 @@ for (const [name, link, rtt] of LINKS) {
       expect(r.moved).toBeGreaterThan(way === "straight" ? 25 : 8);
       expect(r.most).toBeLessThan((r.speed * 1.5) / 60);
       expect([r.back, r.corrections, r.led]).toEqual([0, 0, false]);
-      expect([r.chip, r.orbit]).toEqual([["Sir. EE is leading · W A S D or Space takes over", null], [true, false]]);
+      expect([r.chip, r.orbit]).toEqual([["Sir. EE in control", null], [true, false]]);
       expect(r.resumed).toBeGreaterThan(0);
       expect(r.resumed).toBeLessThanOrEqual(ticks + 4);
       expect(r.offset).toBeLessThan((r.speed * (ticks + 5)) / TICK_RATE);

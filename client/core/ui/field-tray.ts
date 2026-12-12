@@ -13,6 +13,7 @@ interface Choice { id: string; label: string; art: string }
 
 export function fieldHint(id: string, enabled: boolean): string {
   switch (id) {
+    case "ee": return "Autopilot";
     case "drink": return enabled ? "Filled vessel" : "Needs a filled vessel";
     case "eat": return enabled ? "Berries in pack" : "Needs berries";
     case "spyglass": return enabled ? "On your hotbar" : "Needs a hotbar spyglass";
@@ -54,7 +55,8 @@ export function fieldTray(f: UiFrame, page: keyof typeof titles, entries: readon
     box.interactive = true;
     box.alpha = enabled ? 1 : .64;
     const glyph = choice.art.startsWith("glyph-");
-    if (!glyph) f.picture(k + 300, left + 5 * u, top + 5 * u, 34 * u, 34 * u, S_LABEL, "ui:glass-" + choice.art);
+    if (choice.art === "ee") f.add(k + 300, K_PANEL, left + 5 * u, top + 5 * u, 34 * u, 34 * u, S_LABEL).panelClass = "ee-orb";
+    else if (!glyph) f.picture(k + 300, left + 5 * u, top + 5 * u, 34 * u, 34 * u, S_LABEL, "ui:glass-" + choice.art);
     const key = badges ? bindings[choice.id] ?? (i < 10 ? String((i + 1) % 10) : "") : "";
     const pad = glyph ? 7 * u : 43 * u, text = cw - pad - 7 * u;
     const words = text - (key ? badge(f, k, left + cw - 6 * u, top + 3 * u, key) : 0);

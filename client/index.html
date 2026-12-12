@@ -137,6 +137,23 @@
   .hud-page-content .station-drawing {border:1px solid #acd8f072;background:linear-gradient(#b2deff10 1px,transparent 1px),linear-gradient(90deg,#b2deff10 1px,transparent 1px),linear-gradient(136deg,#285a7d8c,#102c449c) !important;background-size:20px 20px,20px 20px,auto !important}
   .hud-page-content .wreck-art {filter:drop-shadow(0 3px 3px #061b3880)}
 
+  #ui .ee-orb {
+    background: radial-gradient(circle at 45% 46%,white 3%,transparent 5%),
+      radial-gradient(circle,#351b06 3%,#ffac34 10%,#fff1a7 12%,transparent 14%),
+      radial-gradient(ellipse 27% 19% at 50% 52%,#101224 70%,#745dc3 96%,transparent),
+      radial-gradient(ellipse 30% 27%,#a1bde3 84%,#87f2ff 92%,transparent) !important;
+    filter:drop-shadow(0 0 3px #31cffe82);
+  }
+  #ui .ee-orb::before, #ui .ee-orb::after {
+    content:""; position:absolute; inset:26% 80% 26% 3%; border-radius:50%; transform:rotate(-15deg);
+    background:radial-gradient(ellipse,#e2ebff 14%,#9274ff 33%,transparent 65%),linear-gradient(#ad8fff,#47278b 50%,#66faff);
+  }
+  #ui .ee-orb::after {inset-inline:80% 3%; transform:rotate(15deg)}
+  #ui .hud-page-content .ee-panel {background:linear-gradient(112deg,#133654ed,#111d3af2 68%,#2b2250f2) !important}
+  #ui .ee-panel.panel-header {border-bottom:2px solid #77e8ff}
+  #ui .hud-page-content .ee-info {font-size:14px !important}
+  #ui .hud-page-content .ee-note {font-size:13px !important}
+  #ui .hud-page-content .ee-stop {background:linear-gradient(90deg,#ab562658,#92336642) !important; color:#ffe4aa !important}
   #ui .instrument-glass {
     background: linear-gradient(128deg,#7bb7d369,#17466bc7 25%,#1f5576b0 56%,#0e2e4bc9 77%,#6096ae99) !important;
     border: 1px solid #b8d4e2; box-shadow: inset 0 0 0 2px #163951,inset 0 0 0 3px #97c6da6b;

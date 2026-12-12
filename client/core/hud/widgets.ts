@@ -55,10 +55,11 @@ const FEED = lateWidget(FEED_SLICE, (c) => c.widgets.feed, (m) => { m.feed = fal
 // Sir. EE's chip (ee-late.ts), which comes with the led body's code: until then nothing is drawn.
 const EE: HudWidget<EeModel> = {
   name: "ee",
-  bands: [band(KEY_EE, 24)],
+  bands: [band(KEY_EE, 2), band(KEY_EE + 20, 4)],
   make: () => ({ ee: "" }),
   fill: (m, c) => LED.chip?.fill(m, c),
   build: (f, m, at) => LED.chip?.build(f, m, at),
+  press: (key, m, s) => LED.chip?.press(key, m, s) ?? false,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,6 +73,7 @@ export const HUD_WIDGETS: readonly HudWidget<any>[] = [
   MARKS,
   TRACKS,
   FEED,
+  { name: "ee-frame", bands: [band(KEY_EE + 2, 18)], build: (f, m) => LED.chip?.frame(f, m) },
   READOUT,
   VOICE,
   MINIMAP,

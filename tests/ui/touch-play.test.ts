@@ -35,6 +35,11 @@ import { swordRider } from "../fixtures/sword-hud.ts";
 import { movesRegistry } from "../fixtures/sword-moves.ts";
 // The touch layer's layout, which a page fetches when a finger is first used; here it is at hand.
 import * as layout from "../../client/core/ui/touch.ts";
+// Sir. EE's screen and his chip come in late files too.
+import "../../client/core/ui/play-screens.ts";
+import "../../client/core/led-late.ts";
+import { KEY_RAIL_CLOSE } from "../../client/core/ui/screen-rail.ts";
+import { KEY_EE_SAYS } from "../../client/core/ui/ee-screen.ts";
 
 const pack = corePack();
 
@@ -213,7 +218,8 @@ test("two thumbs play: the stick walks and sprints, a drag turns, Attack strikes
       if (!f.panelPage) app.key(key, true, false, 2);
       h.run(50, (now) => app.frame(now, w, hh));
       expect(f.panelPage?.id, name).toBe(id);
-      expect(f.nodes.slice(0, f.count).some(n => n.interactive && n.text === "×"), name).toBe(false);
+      // The rail uses a text button until its close icon is available.
+      expect(f.nodes.slice(0, f.count).filter(n => n.interactive && n.text === "×").map(n => n.key), name).toEqual([KEY_RAIL_CLOSE]);
       app.ui.dismissPanel(id);
       app.key(key, false, false, 2);
       run(50);
@@ -720,5 +726,39 @@ test("a finger holds the guard, and holds, drags and lets go a sweep at the heig
     finger(1, T_PULSE, 2, 60);
     expect(until(h, () => ents.act[rex.e] === ACT_RELOAD, 2)).toBe(true);
     expect((ents.creaturePower[rex.e]! >> POWER_HEIGHT_SHIFT) & 3).toBe(HEIGHT_HIGH);
+  } finally { h.host.shutdown(); }
+});
+
+test("A thumb starts Sir. EE from the wheel and stops him from the HUD", () => {
+  const h = new Harness({}, 1, 60, { dev: true });
+  try {
+    const app = phone(h, "thumb"), run = (ms: number): void => h.run(ms, (now) => app.frame(now, 390, 844));
+    run(500);
+    const c = h.client(app.session)!, host = h.host;
+    tapLabel(app, "Field menus", run);
+    run(600);
+    tapLabel(app, "Sir. EE", run);
+    run(300);
+    expect(app.ui.opened("ee")).toBe(true);
+    tapLabel(app, "Call him · Companion only", run);
+    run(200);
+    expect(host.ee.state(c)?.out).toBe(true);
+    // Looking at the sky, there is nowhere to take the body: the server says so, the head shows it and the screen stays.
+    app.controls.pitch = 1.2;
+    run(200);
+    tapLabel(app, "Take me to… · Where I look", run);
+    tapLabel(app, "Where I look · Within 300 m", run);
+    run(200);
+    expect([app.ui.opened("ee"), host.led.has(c), app.ui.frame.find(KEY_EE_SAYS)?.text]).toEqual([true, false, "look at somewhere within 300 m"]);
+    // Looking at the ground he takes the body there, and the screen shuts so the player sees him go.
+    app.controls.pitch = -0.3;
+    run(200);
+    tapLabel(app, "Where I look · Within 300 m", run);
+    run(200);
+    expect([app.ui.opened("ee"), host.led.has(c)]).toEqual([false, true]);
+    // His chip is the thumb's way to stop him.
+    tapLabel(app, "Stop Sir. EE", run);
+    run(200);
+    expect(host.led.has(c)).toBe(false);
   } finally { h.host.shutdown(); }
 });

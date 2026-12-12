@@ -24,6 +24,10 @@ test("a chat line that begins with a slash is a command: /help says the keys the
   expect(chat.lines.some((l) => l.text.includes("/"))).toBe(true);
   const keys = ["I opens the inventory", "Shift+I Craft", "P Survivor", "Shift+P Engrams", "\\ Tribe", "[ and ] step through the tabs", "; the actions: 1 whistles, 2 kit", "a digit picks", "Shift+R back", "G makes one", "Backspace stops"];
   expect(keys.filter((k) => !chat.lines.some((l) => l.text.includes(k)))).toEqual([]);
+  // One line of Sir. EE: what he does, the keys to his screen, and the console's words.
+  const ee = chat.lines.filter((l) => l.text.includes("Sir. EE")).map((l) => l.text);
+  expect(ee.length).toBe(1);
+  expect(["F2 then 2 opens Sir. EE", "/ee call", "/ee go <pin>", "/ee home", "/ee box", "/ee wood [pin]", "/ee stop", "WASD or Space"].filter((k) => !ee[0]!.includes(k))).toEqual([]);
   const guide = chat.lines.length;
 
   // Any other is the console's line without the slash, and what the console answers shows in the box, a line a row.

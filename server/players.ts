@@ -345,6 +345,7 @@ export class Players {
           if (punch >= 0) { c.punch = punch; c.punchAt = T; }
           const acts = stowed ? 0 : suitButtons(b, c.heldButtons, punch);
           stepAction(b, acts, c.pressed & acts, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS);
+          if (b.act === ACT_SWING && b.actTicks === 0) c.gatherRef = led?.gatherRef;
           c.did = (actionOut.strike ? DID_STRIKE : 0) | (actionOut.fire ? DID_FIRE : 0) | (actionOut.reloaded ? DID_RELOAD : 0);
           c.drawn = actionOut.draw;
           stepAim(b, stowed ? FISTS : world.reg.weapon[b.held] ?? FISTS, T);

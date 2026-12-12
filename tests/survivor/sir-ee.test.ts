@@ -8,7 +8,7 @@ import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { EE, EE_QUIET_TICKS } from "../../server/ee/ee.ts";
-import { LINES, SAY_ARRIVED, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_CHOP, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
+import { LINES, SAY_ARRIVED, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_CHOP, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
 import { SAVED } from "../../server/saved.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { BitReader } from "../../shared/net/codec.ts";
@@ -97,7 +97,7 @@ test("what he says is one of its occasion's lines, goes down the list, and diffe
     expect(new Set([0, 1, 2].map((turn) => pick(occasion, 77, turn))).size).toBe(3);
   }
   // A job that stops is never held back: he says why, and what it did.
-  expect(URGENT.flatMap((u, occasion) => (u ? [occasion] : []))).toEqual([SAY_DISMISSED, SAY_BLOCKED, SAY_SETTING, SAY_BOX_FULL, SAY_NO_TOOL, SAY_NO_TREE, SAY_NO_BOX, SAY_HURT, SAY_NO_JOBS, SAY_JOB_YOURS]);
+  expect(URGENT.flatMap((u, occasion) => (u ? [occasion] : []))).toEqual([SAY_DISMISSED, SAY_BLOCKED, SAY_SETTING, SAY_BOX_FULL, SAY_NO_TOOL, SAY_NO_TREE, SAY_NO_BOX, SAY_HURT, SAY_NO_JOBS, SAY_JOB_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER]);
   expect([URGENT.length, tally(0, 0), tally(1, 5), tally(6, 2140)]).toEqual([LINES.length, "Nothing stored.", "1 trip, 5 stored.", "6 trips, 2,140 stored."]);
   expect(LINES[SAY_YOURS]!.every((l) => l.split(" ").length <= 2)).toBe(true);
   expect(inHisWords("the place is above where he could walk")).toBe("the place is above where I could walk");
@@ -335,6 +335,11 @@ test("each order over CMD_EE does what the console's word does, and a bad op or 
   expect([order(EE_OP_GO_PIN, { walk: false, pin: his.id }), notices(ada).at(-1), order(EE_OP_WOOD_PIN, { pin: 9999 }), led()]).toEqual([RESULT_DENIED, "you have no such pin", RESULT_DENIED, false]);
   expect([order(EE_OP_GO_PIN, { walk: true, pin: camp1.id }), led(), st.doing, st.out]).toEqual([RESULT_OK, true, "To Camp", true]);
   expect([order(EE_OP_STOP), led(), order(EE_OP_STOP), notices(ada).at(-1)]).toEqual([RESULT_OK, false, RESULT_DENIED, "Sir. EE is not leading you"]);
+  // The chip can name a private pin without the public bubble giving its location away.
+  rested(h, ada);
+  const blank = h.host.pins.place(me.team, me.pid, site.x + 35, site.z, 0, false, "");
+  expect([order(EE_OP_GO_PIN, { walk: true, pin: blank.id }), st.doing]).toEqual([RESULT_OK, `To ${blank.x}, ${blank.z}`]);
+  expect(ways(SAY_OFF_TO, "your pin")).toContain(said(ada).at(-1)!);
   // Where she looks, and home.
   Object.assign(pilot(h, ada), { yaw: 0, pitch: -0.3 });
   h.run(300);
