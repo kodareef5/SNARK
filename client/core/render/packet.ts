@@ -958,6 +958,8 @@ export class FramePacket {
   share = 1;
   /** Whether the far range is drawn at half a side into a target of its own and put under the near (scene.ts farHalf). */
   farHalf = false;
+  /** Share of a city model's reach to blend into its replacement, or zero for the usual far fade. */
+  cityFade = 0;
   /**
    * A sight's window (Camera.window), as shares of the scene drawn (x0, y0, x1, y1, y up), outside which the shell's
    * scissor shades nothing; all zero for the whole view (D1077).
@@ -1193,6 +1195,7 @@ export class FramePacket {
 
   beginFrame(): void {
     this.street = this.previousStreet = null;
+    this.cityFade = 0;
     this.frame.fill(0, FRAME.tireContacts, FRAME.exhaustPhase);
     this.frame[WATER_MARK_COUNT] = 0;
     this.frame[WATER_HIT_COUNT] = 0;
