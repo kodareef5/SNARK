@@ -193,6 +193,17 @@ test("a shell's radius is told to a 4096th of a metre, up to 4096 m", () => {
   }
 });
 
+test("a visible dome keeps its ground contact when two nearer ones are behind", () => {
+  const t = table(), { view } = scene(t);
+  stranger(t, X, Z, 9);
+  stranger(t, X - 13, Z - 48, 5);
+  stranger(t, X + 13, Z - 48, 5);
+  const p = frames(view, 2);
+  expect(shells(p)).toHaveLength(1);
+  expect([p.frame[FIELDS_AT + 3], p.frame[FIELDS_AT + 7]]).toEqual([9, 0]);
+  view.scene.fieldsSeen = null;
+});
+
 test("each Vacuum shell draws only the waterline it touches", () => {
   const t = table(), { view } = scene(t), { hf, cam } = view;
   const old = hf.water;
@@ -444,7 +455,7 @@ test("idle and offscreen domes leave both ripple sets for visible hits", () => {
   sight.blast(X - 16, 0, Z + 3, 3, 1000);
   const p = frames(view, 1, 1125);
   expect(shells(p).map((s) => s.strikes)).toEqual([2, 1, 0]);
-  expect([p.frame[FIELDS_AT + 3], p.frame[FIELDS_AT + 7]]).toEqual([4, 5]);
+  expect([p.frame[FIELDS_AT + 3], p.frame[FIELDS_AT + 7]]).toEqual([5, 6]);
   expect(p.frame[FIELDS_AT + 15]).toBeCloseTo(STRIKE_STEP + 0.125);
   expect(p.frame[FIELDS_AT + 31]).toBeCloseTo(STRIKE_STEP * BLAST_STRENGTH + 0.125);
   expect(shells(frames(view, 1, 1950)).map((s) => s.strikes)).toEqual([1, 0, 0]);
