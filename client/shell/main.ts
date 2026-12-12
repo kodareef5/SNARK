@@ -425,6 +425,7 @@ async function boot(): Promise<void> {
     if (bench) app.autopilot(params.has("still") ? -1 : bench.since(now), bench.clock(now));
     drivingCheck?.step(app, now);
     voice.sync(session.voice);
+    if (firstFrame && (!app.ui.settings.muted || voiceCheck || voiceListen)) voice.enable();
     if (voiceCheck && voice.report.status === "listening") voice.talk(true);
     if (app.scene) app.scene.assets.format = renderer.format;
     marks[1] = performance.now();

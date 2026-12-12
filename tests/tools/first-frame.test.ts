@@ -4,6 +4,7 @@
 // (tools/page-script.ts, D1106), and the check's "script" step and the build's weighing hold the script to that shape.
 
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { SERVER_CHECKED } from "../../tools/page-script.ts";
@@ -450,4 +451,37 @@ test("the details' first frame is their effects' table and a stand-in; the parti
   const late = ["client/core/details/details-late.ts", "client/core/details/pool.ts", "client/core/details/ground.ts", "client/core/occasions.ts", "shared/anim/moments.ts"];
   expect(late.filter((f) => files.includes(f))).toEqual([]);
   expect(valueImports(join(CLIENT, "core/effects-late.ts")).map((f) => relative(ROOT, f))).toContain("client/core/details/details-late.ts");
+});
+
+test("voice tokens connect while muted and a gesture opens one playback device", async () => {
+  const bundle = await Bun.build({ entrypoints: [join(CLIENT, "voice/voice.ts")], target: "browser", format: "cjs" });
+  const messages: string[] = [];
+  let contexts = 0;
+  class Worker {
+    postMessage(m: { t: string }) { messages.push(m.t); }
+  }
+  class Output {
+    port = { postMessage() {} };
+    connect() {}
+  }
+  const port = () => ({});
+  const api = runInNewContext((await bundle.outputs[0]!.text()) + "\nmodule.exports", {
+    module: {}, Worker, AudioEncoder: class {}, AudioDecoder: class {}, AudioWorkletNode: Output,
+    MessageChannel: class { port1 = port(); port2 = port(); },
+  });
+  const io = new api.VoiceIo("local", () => {
+    contexts++;
+    return { audioWorklet: { addModule: async () => {} } };
+  });
+  const token = { version: 1, token: new Uint8Array(), slot: 0 };
+  io.sync(token);
+  io.sync({ ...token, version: 2 });
+  expect(messages).toEqual(["open", "open"]);
+  expect(contexts).toBe(0);
+  io.unlock();
+  io.enable();
+  io.unlock();
+  await Bun.sleep(0);
+  expect(contexts).toBe(1);
+  expect(messages).toEqual(["open", "open", "playback"]);
 });
