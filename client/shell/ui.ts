@@ -17,6 +17,7 @@ interface Bound {
   /** The filled part of a bar. */
   fill: HTMLElement | null;
   kind: number;
+  scale: number;
   x: number;
   y: number;
   w: number;
@@ -169,7 +170,7 @@ export class UiView {
   /** Scales so the canvas is `heightPx` tall. Writes only what changed. */
   apply(f: UiFrame, heightPx: number): void {
     const scale = heightPx / f.height;
-    const rescaled = scale !== this.scale;
+    let unseen = this.bound.size - this.kept;
     this.scale = scale;
     const pass = ++this.pass;
     if (f.shelfCount) this.askShelves();
@@ -192,7 +193,7 @@ export class UiView {
         b.hidden = false;
         this.kept--;
         b.el.style.display = "";
-      }
+      } else if (b && b.seen !== pass) unseen--;
       if (b && b.kind !== n.kind) {
         b.el.remove();
         b = undefined;
@@ -213,15 +214,20 @@ export class UiView {
         else b.el.removeAttribute("aria-pressed");
       }
       const s = b.el.style;
-      if (rescaled || b.x !== x || b.y !== y || b.w !== n.w || b.h !== n.h) {
+      const rescaled = b.scale !== scale;
+      b.scale = scale;
+      if (rescaled || b.x !== x || b.y !== y) {
         b.x = x;
         b.y = y;
-        b.w = n.w;
-        b.h = n.h;
         s.transform = `translate(${x * scale}px,${y * scale}px)`;
+      }
+      if (rescaled || b.w !== n.w) {
+        b.w = n.w;
         s.width = `${n.w * scale}px`;
-        s.height = `${n.h * scale}px`;
-        s.lineHeight = `${n.h * scale}px`;
+      }
+      if (rescaled || b.h !== n.h) {
+        b.h = n.h;
+        s.height = s.lineHeight = `${n.h * scale}px`;
       }
       if (rescaled || b.style !== n.style || b.tint !== n.tint) {
         b.style = n.style;
@@ -317,7 +323,7 @@ export class UiView {
       }
       if (n.focus && document.activeElement !== b.el) b.el.focus();
     }
-    this.kept = keepHidden(this.bound, pass, this.kept, KEEP_HIDDEN, this.hideKept, this.dropKept);
+    if (unseen) this.kept = keepHidden(this.bound, pass, this.kept, KEEP_HIDDEN, this.hideKept, this.dropKept);
   }
 
   /** For the self-check. Counts elements that are not where core placed them, to the pixel. */
@@ -355,7 +361,7 @@ export class UiView {
     el.dataset.k = String(n.key);
     el.style.pointerEvents = "none";
     this.root.append(el);
-    const b: Bound = { el, fill, kind: n.kind, x: NaN, y: NaN, w: NaN, h: NaN, style: -1, text: "", runs: null, label: "", value: NaN, version: 0, sx: -1, sy: -1, sw: 0, sh: 0, interactive: false, tint: -2, alpha: 1, round: false, order: -1, seen: 0, hidden: false, grab: false, shelf: 0 };
+    const b: Bound = { el, fill, kind: n.kind, scale: 0, x: NaN, y: NaN, w: NaN, h: NaN, style: -1, text: "", runs: null, label: "", value: NaN, version: 0, sx: -1, sy: -1, sw: 0, sh: 0, interactive: false, tint: -2, alpha: 1, round: false, order: -1, seen: 0, hidden: false, grab: false, shelf: 0 };
     this.bound.set(n.key, b);
     return b;
   }
