@@ -42,7 +42,7 @@ test("an ink costs 25 bits and a run with none one bit beside its text", () => {
   expect(plain).toBe(8 + 4 + 2 * (1 + 8) + 8 * "ada: hi".length + 1);
 });
 
-test("a line said aloud carries its speaker's handle in 32 more bits; others carry none", () => {
+test("a line said aloud carries its speaker's handle and a bit for its companion; others carry neither", () => {
   const runs = [{ text: "Scout" }, { text: ": anyone about?" }];
   const w = new BitWriter(256);
   writeChat(w, TEXT_LOCAL, runs, makeHandle(4242, 7));
@@ -50,8 +50,16 @@ test("a line said aloud carries its speaker's handle in 32 more bits; others car
   expect(readChat(new BitReader(w.bytes()))).toEqual({ channel: TEXT_LOCAL, text: "Scout: anyone about?", runs, speaker: makeHandle(4242, 7) });
   const plain = new BitWriter(256);
   writeChat(plain, TEXT_LOCAL, runs);
-  expect(said - plain.pos).toBe(32);
+  expect(said - plain.pos).toBe(32 + 1);
   expect("speaker" in readChat(new BitReader(plain.bytes()))!).toBe(false);
+  // The speaker's companion said it: the same bits, with the one set.
+  const beside = new BitWriter(256);
+  writeChat(beside, TEXT_LOCAL, runs, makeHandle(4242, 7), true);
+  expect([beside.pos, readChat(new BitReader(beside.bytes()))]).toEqual([said, { channel: TEXT_LOCAL, text: "Scout: anyone about?", runs, speaker: makeHandle(4242, 7), companion: true }]);
+  // A line with no speaker has no companion, whatever is asked.
+  const none = new BitWriter(256);
+  writeChat(none, TEXT_LOCAL, runs, undefined, true);
+  expect([none.pos, "companion" in readChat(new BitReader(none.bytes()))!]).toEqual([plain.pos, false]);
 });
 
 test("a message with too many runs, none, or too many bytes is refused", () => {

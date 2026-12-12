@@ -28,6 +28,10 @@ export const LENS_SCAN = 3;
 export const LENS_VIGNETTE = 4;
 /** Not a lens: the fill only on a ring two pixels wide just inside the box's edge, as tall as the box: a dish's reach seen from the sky. */
 export const LENS_RING = 5;
+/** Not a lens: a soft light, the fill whole in the middle of the box's ellipse and none at its rim, by GLOW_FALL between. */
+export const LENS_GLOW = 6;
+/** How much of a soft light's fill shows at each quarter of the way from its middle to its rim, in fifteenths. */
+export const GLOW_FALL: readonly number[] = [15, 11, 5, 1, 0];
 
 /** Advance of one character and height of one line, as multiples of the font size. */
 export const CHAR_ADVANCE = 0.6;

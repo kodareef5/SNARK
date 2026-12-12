@@ -456,13 +456,13 @@ export class GameServer {
     }
   }
 
-  /** A chat line in runs (S_CHAT). `speaker` is the handle of the body that said it aloud, or NULL_HANDLE. */
-  sendChat(c: Client, channel: number, runs: readonly TextRun[], speaker = NULL_HANDLE): void {
+  /** A chat line in runs (S_CHAT). `speaker` is the handle of the body that said it aloud, or NULL_HANDLE; `companion`, that its companion said it. */
+  sendChat(c: Client, channel: number, runs: readonly TextRun[], speaker = NULL_HANDLE, companion = false): void {
     if (c.closed) return;
     const w = this.w;
     w.reset();
     w.u8(S_CHAT);
-    writeChat(w, channel, runs, speaker);
+    writeChat(w, channel, runs, speaker, companion);
     c.conn.send(CH_RELIABLE, w.bytes());
   }
 

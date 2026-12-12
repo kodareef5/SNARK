@@ -1,24 +1,25 @@
-// Sir. EE's command (planning/workstreams/sir-ee.md): a player sends their own survivor to a place on foot, stops it, or
-// asks what he is doing. The body is led by the server (server/led.ts); a movement key or Space takes it back.
+// Sir. EE's command (planning/workstreams/sir-ee.md): a player calls him or sends him away, sends their own survivor to
+// a place on foot, stops it, or asks what he is doing. The body is led by the server (server/led.ts); a movement key or
+// Space takes it back. What he says of it is his own (server/ee/ee.ts).
 
 import { parseNumber } from "../../shared/console.ts";
 import type { Console } from "../console.ts";
 import { LED_REACH, LED_STATES } from "../led.ts";
 import { PIN_REACH, lookPlace } from "../pins.ts";
 
-const USAGE = "say ee go <pin label>, ee go <x> <z>, ee go look, or ee stop";
+const USAGE = "say ee call, ee dismiss, ee go <pin label>, ee go <x> <z>, ee go look, or ee stop";
 
 export function addEeCommands(con: Console): void {
   con.add({
     name: "ee",
-    usage: "[go <pin label> | go <x> <z> | go look | stop]",
-    examples: ["ee go camp", "ee go 1200 840", "ee go look", "ee stop", "ee"],
-    help: "Sir. EE walks your survivor for you. go sends it to one of your pins by its label, to a place on the map by its metres, or to where you look. stop ends it, as any movement key or Space does. Alone, it says what he is doing.",
+    usage: "[call | dismiss | go <pin label> | go <x> <z> | go look | stop]",
+    examples: ["ee call", "ee go camp", "ee go 1200 840", "ee go look", "ee stop", "ee dismiss", "ee"],
+    help: "Sir. EE walks your survivor for you. call brings him out beside you, and dismiss sends him away. go sends your survivor to one of your pins by its label, to a place on the map by its metres, or to where you look, and calls him if he is not out. stop ends it, as any movement key or Space does. Alone, it says what he is doing.",
     admin: false,
     run(ctx, args) {
       const c = ctx.client;
       if (!c) return "this needs a body; the operator has none";
-      const host = ctx.host, led = host.led, w = host.world;
+      const host = ctx.host, led = host.led, ee = host.ee, w = host.world;
       const what = args[0]?.toLowerCase();
       if (what === undefined) {
         const s = led.state(c);
@@ -26,12 +27,15 @@ export function addEeCommands(con: Console): void {
       }
       if (what === "stop") {
         if (!led.has(c)) return "Sir. EE is not leading you";
-        led.release(c, "you told him to stop");
+        ee.stop(c);
         return "Sir. EE has stopped";
       }
+      if (what === "call" && args.length === 1) return ee.call(c);
+      if (what === "dismiss" && args.length === 1) return ee.dismiss(c);
       if (what !== "go" || args.length < 2) return USAGE;
       const to = { x: 0, y: NaN, z: 0 };
-      let reach = LED_REACH, where: string;
+      // `said` is the place as he says it, where that is not the console's word for it.
+      let reach = LED_REACH, where: string, said = "";
       const x = parseNumber(args[1]!), z = parseNumber(args[2] ?? "");
       if (args.length === 3 && x === x && z === z) {
         if (!(x >= 0 && x <= w.hf.sizeX && z >= 0 && z <= w.hf.sizeZ)) return `the map is ${w.hf.sizeX} by ${w.hf.sizeZ} metres`;
@@ -45,6 +49,7 @@ export function addEeCommands(con: Console): void {
         to.y = 0;
         if (!(own ? lookPlace(w, c.ent, PIN_REACH, to, c.inputs.yaw[k]!, c.inputs.pitch[k]!) : lookPlace(w, c.ent, PIN_REACH, to))) return `look at somewhere within ${PIN_REACH} m`;
         where = "where you look";
+        said = "where you pointed";
       } else {
         const label = args.slice(1).join(" ").toLowerCase(), me = host.records.byPid.get(c.pid);
         const pin = me && host.pins.of(me.team).find((p) => (p.shared || p.author === me.pid) && p.label.toLowerCase() === label);
@@ -59,6 +64,7 @@ export function addEeCommands(con: Console): void {
         led.release(c, refused);
         return `Sir. EE cannot lead you: ${refused}`;
       }
+      ee.leads(c, said || where);
       return `Sir. EE is taking you to ${where}; a movement key or Space takes over`;
     },
   });

@@ -19,7 +19,7 @@ import type { BuffsModel } from "./hud/buffs.ts";
 import type { CompassModel } from "./hud/compass.ts";
 import type { CrosshairModel } from "./hud/crosshair.ts";
 import type { DotsModel } from "./hud/dots.ts";
-import type { EeModel } from "./led-load.ts";
+import { LED, type EeModel } from "./led-load.ts";
 import type { FallenModel } from "./hud/fallen.ts";
 import type { FighterModel } from "./hud/fighter.ts";
 import type { HotbarModel } from "./hud/hotbar.ts";
@@ -297,11 +297,11 @@ export function fillOverhead(m: OverheadModel, session: ClientSession, remote: R
     }
   }
 
-  // Hearts, nearest first.
+  // Hearts, nearest first. A survivor never mates: on one the bits say other things (shared/anim/pose.ts CUE_DOWN).
   const keys = over.keys;
   let n = 0;
   for (let i = 0; i < remote.count; i++) {
-    if (((remote.cue[i]! >>> CUE_MATING_SHIFT) & 7) === 0 || (remote.flags[i]! & VIEW_FLAG_PROP) !== 0 || (remote.cue[i]! & CUE_DEAD) !== 0) continue;
+    if (((remote.cue[i]! >>> CUE_MATING_SHIFT) & 7) === 0 || (remote.flags[i]! & VIEW_FLAG_PROP) !== 0 || (remote.cue[i]! & CUE_DEAD) !== 0 || remote.kind[i] === session.ownKind) continue;
     const dx = remote.x[i]! - cam.x;
     const dy = remote.y[i]! - cam.y;
     const dz = remote.z[i]! - cam.z;
@@ -336,7 +336,7 @@ export function fillOverhead(m: OverheadModel, session: ClientSession, remote: R
 /**
  * Fills the lines said aloud over the heads that said them, after fillOverhead, and lets go of lines whose time is up. A
  * line shows within SPEECH_RANGE of the camera, on screen and not behind the world. Over the viewer's own body it shows
- * only where `ownShown`, as when the camera is behind it.
+ * only where `ownShown`, as when the camera is behind it. A companion's line is kept apart (speech.ts COMPANION).
  */
 export function fillSpeech(m: OverheadModel, session: ClientSession, remote: RemoteSample, cam: Camera, heads: Heads, ownShown: boolean): void {
   m.bubbleCount = 0;
@@ -379,6 +379,8 @@ export function fillSpeech(m: OverheadModel, session: ClientSession, remote: Rem
     b.alpha = Math.max(0, Math.min(1, (s.seconds - (tick - s.at) / TICK_RATE) / SPEECH_FADE));
     b.looked = m.look && m.lookedId === remote.id[i];
   }
+  // A companion's line stands over him, once his code has come.
+  LED.speech?.(m, session, cam);
 }
 
 /** A top-down RGBA picture of the whole terrain, north up, with relief shading: the one tile of the map's far zoom, the map at its middle. */

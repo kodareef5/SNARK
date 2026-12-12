@@ -192,9 +192,10 @@ export class Chat {
   /**
    * A line said aloud by one of the world's people (Cast's), heard in local chat by survivors within `range` of where it
    * stands, as a survivor's would be; a survivor who muted the name hears nothing. `ent` is the body that says it, for its
-   * bubble; by default the body of that name standing there. Returns how many heard it.
+   * bubble; by default the body of that name standing there. `companion` says that body's companion said it (server/ee/ee.ts).
+   * Returns how many heard it.
    */
-  npcSay(name: string, x: number, y: number, z: number, text: string, range = LOCAL_RANGE, ent = this.bodyAt(name, x, y, z)): number {
+  npcSay(name: string, x: number, y: number, z: number, text: string, range = LOCAL_RANGE, ent = this.bodyAt(name, x, y, z), companion = false): number {
     const line = cleanChat(text);
     if (line === "") return 0;
     const out = this.format(name, TEXT_LOCAL, line);
@@ -204,7 +205,7 @@ export class Chat {
       if (!to?.active || to.closed || this.muted(to.name, name)) continue;
       const dx = to.body.x - x, dy = to.body.y - y, dz = to.body.z - z;
       if (dx * dx + dy * dy + dz * dz > range * range) continue;
-      this.ctx.game.sendChat(to, TEXT_LOCAL, out, speaker);
+      this.ctx.game.sendChat(to, TEXT_LOCAL, out, speaker, companion);
       this.delivered++;
       n++;
     }

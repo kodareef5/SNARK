@@ -6,7 +6,7 @@ import { KEY_CROSS, KEY_PROMPT, KEY_READOUT } from "../../client/core/ui/hud.ts"
 import { K_IMAGE, K_TEXT, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import { IMAGE_HEART, KEY_HEART, KEY_OVER_NOTE, KEY_OVER_PANEL, KEY_OVER_TITLE, heartImage, heartSize } from "../../client/core/ui/tame.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
-import { CUE_MATING_SHIFT, MATING_STEPS } from "../../shared/anim/pose.ts";
+import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT, CUE_MATING_SHIFT, MATING_STEPS } from "../../shared/anim/pose.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const ASPECTS: [string, number][] = [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]];
@@ -156,6 +156,22 @@ test("a heart behind a wall is not drawn, nor one out of range; the look stops a
   r.count = 3;
   fillOverhead(m, session, r, cam, NO_HEADS, 1.62, 0, Math.atan2(0.3 - 1.62, 6));
   expect(m.look).toBe(false);
+});
+
+test("a survivor wears no heart, whatever its cue says: knocked down, or with Sir. EE out and leading it", () => {
+  // Three survivors and a dodo 6 m ahead, each with bits a mating creature has.
+  const { r, session, cam } = crowd(4, () => 0, (i) => [47 + i * 2, 46]);
+  const person = session.registry.index.get("core:survivor")!;
+  (session as { ownKind: number }).ownKind = person;
+  r.kind[0] = r.kind[1] = r.kind[2] = person;
+  r.cue[0] = CUE_DOWN;
+  r.cue[1] = CUE_EE_OUT;
+  r.cue[2] = (CUE_EE_OUT | CUE_EE_LEADS | CUE_DOWN) >>> 0;
+  r.cue[3] = CUE_EE_OUT;
+  const m = new OverheadModel();
+  fillOverhead(m, session, r, cam, NO_HEADS, -1, 0, 0);
+  // The dodo's is a mating at its second step, and the one heart.
+  expect([m.heartCount, m.hearts[0]!.step, Math.abs(m.hearts[0]!.u - 0.5) > 0.05]).toEqual([1, 2, true]);
 });
 
 test("a base of 550 creatures in view, half of them mating: at most MAX_HEARTS hearts and HEART_RAYS rays a frame, the nearest kept, the rest counted dropped", () => {

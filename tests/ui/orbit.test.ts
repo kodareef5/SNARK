@@ -4,6 +4,10 @@ import { CHASE_DOWN, CHASE_UP, EASE_MS, ORBIT_BACK, Viewpoint } from "../../clie
 import { Camera } from "../../client/core/render/camera.ts";
 import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
 import { flatWorld } from "../fixtures/world.ts";
+import "../../client/core/led-late.ts";
+import { BEHIND_PITCH, STILL_MS, TAKE_CLEAR } from "../../client/core/led-late.ts";
+import { MF_LED } from "../../shared/sim/character.ts";
+import { camp, screen, tap as press } from "../kit/kit.ts";
 
 const at = (yaw: number, pitch: number, back = 0, side = 0, rise = 0): OrbitRig => ({ yaw, pitch, back, side, rise });
 const same = (a: OrbitRig, b: OrbitRig): void => {
@@ -183,4 +187,68 @@ test("a cut orbit turns the camera back with the position ease between views, an
   // Getting off without an orbit cut keeps today's ease: the position eases, the bearing is the look's at once.
   vp.place(cam, null, 12, 1.62, 10, 1, 0, 16);
   expect(cam.yaw).toBe(1);
+});
+
+test("a start told to begin clear of the eye is that far back on its first frame, and one from further back is as it was", () => {
+  // From the eye: the camera would ease out through the head. Begun 1.2 m back, its first frame is there, and it eases on.
+  const o = new Orbit();
+  o.set(true, 0, 1.2);
+  const first = { ...o.place(at(0.3, -0.1), ORBIT_BACK, 16)! };
+  same(first, at(0.3, -0.1, 1.2));
+  expect(o.place(at(0.3, -0.1), ORBIT_BACK, 16)!.back).toBeGreaterThan(1.2);
+  for (let k = 0; k < 40; k++) o.place(at(0.3, -0.1), ORBIT_BACK, 16);
+  expect(o.shown.back).toBeCloseTo(ORBIT_BACK, 9);
+  // From over the shoulder, further back than that already, the start is where the camera is.
+  const behind = new Orbit();
+  behind.set(true, 0, 1.2);
+  expect(behind.place(at(0.3, -0.1, ORBIT_BACK, 0.55, 0.25), ORBIT_BACK, 16)!.back).toBe(ORBIT_BACK);
+});
+
+test("led, the camera starts clear of the body, comes behind its heading while the mouse is still, and is the mouse's when it moves", () => {
+  const { h, ada, at: from } = camp({ screen: true, cheats: false });
+  try {
+    const view = screen(h, ada), app = view.app, c = app.controls, orbit = app.orbit, own = () => app.scene!.own!;
+    const off = (): number => Math.abs(Math.atan2(Math.sin(orbit.yaw - own().yaw), Math.cos(orbit.yaw - own().yaw)));
+    // From the eye, looking north; sent a hundred metres east, a quarter turn from the look.
+    press(h, view, "KeyV");
+    c.yaw = 0; c.pitch = 0;
+    h.run(600);
+    expect([app.view.thirdPerson, own().firstPerson, orbit.on]).toEqual([false, true, false]);
+    ada.text(`ee go ${from.x + 100} ${from.z}`);
+    // From the first frame the orbit has the camera it is outside the body, which is drawn whole: no frame looks through it.
+    let frames = 0, near = Infinity;
+    h.run(500, () => {
+      if (!orbit.on) return;
+      frames++;
+      near = Math.min(near, Math.hypot(app.cam.x - own().x, app.cam.z - own().z));
+      expect(own().firstPerson).toBe(false);
+    });
+    expect(frames).toBeGreaterThan(10);
+    expect(near).toBeGreaterThan(TAKE_CLEAR - 0.2);
+    // The mouse is still: in about a second the camera is behind the way the body heads, looking a little down on it.
+    h.run(1500);
+    expect((ada.own.mflags & MF_LED) !== 0).toBe(true);
+    expect(off()).toBeLessThan(0.12);
+    expect(Math.abs(orbit.pitch - BEHIND_PITCH)).toBeLessThan(0.03);
+    // The input carries the camera's look, so a key that takes over goes into the screen.
+    expect([c.yaw, c.pitch]).toEqual([orbit.yaw, orbit.pitch]);
+    // The mouse moves: the camera is where it put it, and stays there while it has not been still long.
+    app.look(-900, 0);
+    h.run(100);
+    const left = orbit.yaw;
+    expect(off()).toBeGreaterThan(0.5);
+    h.run(STILL_MS - 300);
+    expect(orbit.yaw).toBe(left);
+    // Still again for two seconds, it goes back behind.
+    h.run(300 + 1500);
+    expect(off()).toBeLessThan(0.12);
+    // Taken back with W, the view is from the eye again at once, and the orbit is over.
+    app.key("KeyW", true);
+    h.run(500);
+    app.key("KeyW", false);
+    expect([(ada.own.mflags & MF_LED) !== 0, orbit.on, orbit.inUse, own().firstPerson]).toEqual([false, false, false, true]);
+    expect(Math.hypot(app.cam.x - own().x, app.cam.z - own().z)).toBeLessThan(0.5);
+  } finally {
+    h.host.shutdown();
+  }
 });

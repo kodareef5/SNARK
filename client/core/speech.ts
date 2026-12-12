@@ -28,9 +28,12 @@ export function speechSeconds(words: string): number {
   return Math.min(SPEECH_MOST, SPEECH_BASE + SPEECH_PER_WORD * count);
 }
 
-/** Keeps `line` as the newest said by the body of handle `speaker`, at session tick `tick`. A body's new line replaces its old. */
-export function hear(speech: Map<number, Speech>, speaker: number, line: string, tick: number): void {
+/** A companion's line is kept at its survivor's index and this, past every index: both may speak at once (ee-drones.ts shows it over him). */
+export const COMPANION = 1 << 20;
+
+/** Keeps `line` as the newest said by the body of handle `speaker`, or by its companion, at session tick `tick`. A body's new line replaces its old. */
+export function hear(speech: Map<number, Speech>, speaker: number, line: string, tick: number, companion = false): void {
   const text = spokenWords(line);
   if (text === "") return;
-  speech.set(handleIndex(speaker), { gen: handleGen(speaker), text, at: tick, seconds: speechSeconds(text) });
+  speech.set(handleIndex(speaker) + (companion ? COMPANION : 0), { gen: handleGen(speaker), text, at: tick, seconds: speechSeconds(text) });
 }

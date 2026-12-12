@@ -9,6 +9,7 @@ import { TAU } from "../../shared/math/scalar.ts";
 import { MF_LED } from "../../shared/sim/character.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../shared/sim/weapon.ts";
 import type { AppFrame } from "./frame.ts";
+import { dronesOf } from "./ee-drones.ts";
 import { EE_CHIP } from "./hud/ee-late.ts";
 import { LED } from "./led-load.ts";
 import type { ClientSession } from "./session.ts";
@@ -28,6 +29,15 @@ const PACE_LEAST = 0.5;
 const PACE_MOST = 1.4;
 /** Ticks its clock may be from the tick other bodies are drawn at before it is set there at once. */
 const OFF = 8;
+/** Metres behind the eye the camera starts at the take: clear of the head, which it would else be seen going out through. */
+export const TAKE_CLEAR = 1.2;
+/** Milliseconds the mouse is still before the camera goes behind the body's heading, and over which it then gathers pace. */
+export const STILL_MS = 2000;
+const GATHER_MS = 400;
+/** Milliseconds in which the camera closes about two thirds of its way there: behind the heading in about a second. */
+const BEHIND_MS = 280;
+/** Radians the camera then looks down on the body from, so the way ahead and his drone are seen over its head. */
+export const BEHIND_PITCH = -0.2;
 
 const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -71,6 +81,10 @@ export class LedBody {
   offset = 0;
   /** This part turned the orbit camera on, and turns it off at the hand-back. */
   private orbited = false;
+  /** Where the camera was left at the last frame (NaN before one), and the milliseconds since the mouse moved it. */
+  private camYaw = NaN;
+  private camPitch = NaN;
+  private still = 0;
   /** The body sampled: its place, its facing in radians, its speed, and the kept body at or before the moment. */
   private sx = 0;
   private sy = 0;
@@ -151,19 +165,36 @@ export class LedBody {
       this.oz = this.pz + this.qz - (led ? this.sz : f.bz);
       this.oyaw = turn(this.pyaw - (led ? this.syaw : body.yaw));
       this.left = this.span = Math.hypot(this.ox, this.oy, this.oz) > FAR ? 0 : led ? TAKE_MS : BACK_MS;
-      // Led, the camera goes round the body where the view lets it, starting behind it. Handed back, the view is the player's own.
+      // Led, the camera goes round the body where the view lets it, starting behind it and clear of its head. Handed
+      // back, the view is the player's own: one from the eye at once, as the way there goes through the head.
       if (led && !d.orbit.on && d.orbitFree) {
         this.orbited = true;
-        d.orbit.set(true, 0);
+        d.orbit.set(true, 0, TAKE_CLEAR);
       } else if (!led && this.orbited) {
         this.orbited = false;
-        d.orbit.set(false);
+        if (d.view.thirdPerson && !d.view.atEye) d.orbit.set(false);
+        else d.orbit.cut();
       }
+      // It goes behind the heading from the take, unless the mouse says otherwise.
+      this.camYaw = NaN;
+      this.still = STILL_MS;
     } else if (led) {
-      // The input carries the camera's look, so a key that takes the body back goes into the screen; with no orbit, the body's facing.
-      if (d.orbit.on) {
-        c.yaw = d.orbit.yaw;
-        c.pitch = d.orbit.pitch;
+      const o = d.orbit;
+      if (o.on) {
+        // A mouse that moved has the camera, and keeps it where it left it until it has been still a while. Then the
+        // camera eases round behind the way the body is heading, and a little above it.
+        if (this.camYaw === this.camYaw && (o.yaw !== this.camYaw || o.pitch !== this.camPitch)) this.still = 0;
+        else this.still += f.dt;
+        if (this.still > STILL_MS) {
+          const k = Math.min(1, (this.still - STILL_MS) / GATHER_MS) * (1 - Math.exp(-f.dt / BEHIND_MS));
+          o.yaw += turn(this.syaw - o.yaw) * k;
+          o.pitch += (BEHIND_PITCH - o.pitch) * k;
+        }
+        this.camYaw = o.yaw;
+        this.camPitch = o.pitch;
+        // The input carries the camera's look, so a key that takes the body back goes into the screen.
+        c.yaw = o.yaw;
+        c.pitch = o.pitch;
       } else c.yaw = this.syaw;
     }
     this.led = led;
@@ -217,4 +248,9 @@ export function ledBody(d: Director): LedBody {
 }
 
 LED.chip = EE_CHIP;
-LED.step = (f, d) => ledBody(d).step(f, d);
+// The body first: the own drone keeps beside it as it is drawn.
+LED.step = (f, d) => {
+  ledBody(d).step(f, d);
+  dronesOf(f.session).step(f, d.orbit.inUse);
+};
+LED.speech = (m, session, cam) => dronesOf(session).speech(m, session, cam);

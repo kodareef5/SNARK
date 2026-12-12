@@ -157,6 +157,9 @@ export const ANIM_COAST = 1 << 11;
 export const CUE_MATING_SHIFT = 28;
 /** On a living survivor, the first mating bit: knocked off its feet, it lies as its ragdoll does (shared/anim/human-fall.ts). */
 export const CUE_DOWN = 1 << CUE_MATING_SHIFT;
+/** On a living survivor, the other two mating bits: Sir. EE is out beside it, and he leads it (server/ee/ee.ts). */
+export const CUE_EE_OUT = 1 << (CUE_MATING_SHIFT + 1);
+export const CUE_EE_LEADS = 1 << (CUE_MATING_SHIFT + 2);
 
 /** A living body switches its entity origin from feet to hips for a physical fall. Creatures reuse the survivor cue bit for mating. */
 export function fallFrameChanged(survivor: boolean, cueA: number, reactA: number, cueB: number, reactB: number): boolean {

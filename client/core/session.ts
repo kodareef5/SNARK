@@ -36,6 +36,7 @@ import type { VehiclePrediction } from "./vehicle-prediction.ts";
 import { CORRECTION_FADE_MS, VehicleCorrection } from "./vehicle-correction.ts";
 import { FallCheckpoints, type FallOrigin } from "./fall-checkpoints.ts";
 import { hear, type Speech } from "./speech.ts";
+import type { EeTold } from "./led-load.ts";
 import { readCorpseMotion } from "../../shared/net/corpse.ts";
 import { CMD_CORPSE, IMPACT_MELEE, S_CORPSE } from "../../shared/net/protocol.ts";
 import {
@@ -879,6 +880,8 @@ export class ClientSession {
   logVersion = 0;
   /** The newest line each body said aloud, by entity index, until the HUD lets it go (client/core/speech.ts). */
   readonly speech = new Map<number, Speech>();
+  /** Sir. EE as the server last told of him (OWN_EE, led-load.ts); null until it has. */
+  ee: EeTold | null = null;
   /** The last secret the server sent this session alone (S_SECRET), until the console has shown it and closed; "" for none. Never in `log`. */
   secret = "";
   /** Values at a tick and their rates, as the server last sent them. Evaluate with `vitals.at(i, serverTick)`. */
@@ -2191,7 +2194,9 @@ export class ClientSession {
       read(s, r) {
         const line = readChat(r);
         if (!line) return;
-        if (line.speaker !== undefined && line.channel === TEXT_LOCAL) hear(s.speech, line.speaker, line.text, s.tickClock);
+        if (line.speaker !== undefined && line.channel === TEXT_LOCAL) hear(s.speech, line.speaker, line.text, s.tickClock, line.companion);
+        // Another survivor's companion is heard as its bubble alone.
+        if (line.companion && line.speaker !== s.ownHandle) return;
         s.log.push(line);
         if (s.log.length > LOG_LINES) s.log.shift();
         s.logVersion++;

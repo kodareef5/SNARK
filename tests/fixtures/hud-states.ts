@@ -60,6 +60,12 @@ export function walkHudStates(look: (app: App, state: string) => void): void {
   both("led");
   h.host.led.release(h.client(app.session)!, "the walk is over");
   run(300);
+  // Led on a trip asked of him: the chip says where to, and he is out beside the body.
+  say("ee go 300 300");
+  both("led by Sir. EE");
+  [w, ht] = [390, 844]; app.ui.inputDevice = 2; run(); run(); look(app, "led by Sir. EE, upright by touch");
+  app.ui.inputDevice = 0; [w, ht] = [1440, 810]; run();
+  say("ee dismiss");
   const rec = h.host.records.byPid.get(h.client(app.session)!.pid)!;
   h.host.survival.add(rec, V_TORPOR, 40);
   h.host.survival.add(rec, V_OXYGEN, -30);

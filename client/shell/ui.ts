@@ -9,7 +9,8 @@ import { STYLES } from "../core/ui/style.ts";
 import type { TextRun } from "../../shared/net/chat.ts";
 const LENS = ["none", "radial-gradient(closest-side,#0000 99%,#000 100%)", "radial-gradient(circle closest-side at 28.4% 50%,#0000 99%,#000 100%),radial-gradient(circle closest-side at 71.6% 50%,#0000 99%,#000 100%)",
   "repeating-linear-gradient(#0000 0 2px,#000 2px 3px)", "radial-gradient(farthest-corner,#0000 45%,#000 100%)",
-  "radial-gradient(closest-side,#0000 calc(100% - 2.5px),#000 calc(100% - 2px),#000 calc(100% - 0.5px),#0000 100%)"];
+  "radial-gradient(closest-side,#0000 calc(100% - 2.5px),#000 calc(100% - 2px),#000 calc(100% - 0.5px),#0000 100%)",
+  "radial-gradient(closest-side,#000,#000b 25%,#0005 50%,#0001 75%,#0000)"];
 
 interface Bound {
   el: HTMLElement;

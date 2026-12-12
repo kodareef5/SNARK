@@ -12,6 +12,13 @@ import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
 import { camp, direct, screen, until, vehicle } from "../kit/kit.ts";
+import "../../client/core/led-late.ts";
+import { EE_CHIP, EE_FADE_MS, EE_LIGHTS, EE_LIGHTS_TOUCH, EE_RED_MS, KEY_EE_WASH, borderShown } from "../../client/core/hud/ee-late.ts";
+import type { HudFill } from "../../client/core/hud/widget.ts";
+import { KEY_EE } from "../../client/core/led-load.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { EE_END_ARRIVED, EE_END_STOPPED, SESSION_ALIVE } from "../../shared/net/protocol.ts";
+import { MF_LED } from "../../shared/sim/character.ts";
 import { App } from "../../client/core/app.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
@@ -269,4 +276,128 @@ test("the sword's panel marks the rules' ticks on a desktop and a phone", () => 
     f = r.draw(screen);
     expect(Math.abs(r.span(f.find(SWORD_SPAN)!, sweep.most)[0] - (wound - 1))).toBeLessThan(1 / 6);
   }
+});
+
+/** An interface whose survivor Sir. EE may lead: `fill` frames the chip and border at `ms`, with what was last played with. */
+function ledView(width: number, height: number, finger = false) {
+  const view = direct(width, height, [0, 0, 0, 0], { finger, bare: true });
+  const s = view.session as unknown as { sessionState: number; own: { mflags: number }; ee: { bits: number; doing: string; why: string; at: number } | null; tickClock: number };
+  s.sessionState = SESSION_ALIVE;
+  let now = 1000;
+  const fill = (ms: number, device = finger ? 2 : 0): void => {
+    for (const end = now + ms; now < end; ) {
+      now += Math.min(16, end - now);
+      EE_CHIP.fill(view.hud as never, { session: view.session, nowMs: now, frame: { device } } as unknown as HudFill);
+    }
+  };
+  const lead = (on: boolean): void => void (s.own.mflags = on ? s.own.mflags | MF_LED : s.own.mflags & ~MF_LED);
+  const border = () => view.build().nodes.slice(0, view.build().count).filter((n) => n.key >= KEY_EE_WASH && n.key < KEY_EE + 24).map((n) => ({ ...n }));
+  return { view, s, fill, lead, border };
+}
+
+test("Sir. EE's chip says what he is doing and how to take over, by keys or not, and for ten seconds why he stopped", () => {
+  const { view, s, fill, lead } = ledView(1440, 900);
+  fill(100);
+  expect(view.hud.ee).toBe("");
+  // A body led with no word of him, as before his own page is told: the chip has no middle.
+  lead(true);
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE is leading · W A S D or Space takes over");
+  s.ee = { bits: 3, doing: "To Camp", why: "", at: 1 };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE is leading · To Camp · W A S D or Space takes over");
+  fill(16, 1);
+  expect(view.hud.ee).toBe("Sir. EE is leading · To Camp · move or jump takes over");
+  // The chip is on its glass, top centre, on the canvas.
+  const f = view.build(), words = f.find(KEY_EE + 1)!;
+  expect([words.text, Math.abs(words.x + words.w / 2 - f.width / 2) < 1, words.y > 0 && words.y < f.height / 4]).toEqual([view.hud.ee, true, true]);
+  // The player took the body back: nothing is said of it.
+  lead(false);
+  s.ee = { bits: 1, doing: "", why: "", at: 2 };
+  fill(16);
+  expect(view.hud.ee).toBe("");
+  // He stopped for a reason of his own, or arrived: that is said for ten seconds.
+  s.ee = { bits: 1 | (EE_END_STOPPED << 2), doing: "", why: "he found no way there", at: 3 };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE stopped: he found no way there");
+  s.ee = { bits: 1 | (EE_END_ARRIVED << 2), doing: "", why: "", at: 4 };
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE has arrived");
+  s.tickClock = 4 + 9.5 * TICK_RATE;
+  fill(16);
+  expect(view.hud.ee).toBe("Sir. EE has arrived");
+  s.tickClock = 4 + 10.5 * TICK_RATE;
+  fill(16);
+  expect(view.hud.ee).toBe("");
+});
+
+test("the border comes in 300 ms as he takes the body, lies on the view's edges and leaves its middle clear, and moves", () => {
+  for (const [width, height, finger] of [[1440, 900, false], [844, 390, true], [390, 844, true]] as const) {
+    const { view, fill, lead, border } = ledView(width, height, finger), where = `${width} by ${height}`;
+    fill(100);
+    expect(border(), where).toEqual([]);
+    lead(true);
+    fill(EE_FADE_MS / 2);
+    const half = borderShown(view.hud).level;
+    expect(half, where).toBeGreaterThan(0.3);
+    expect(half, where).toBeLessThan(0.7);
+    fill(EE_FADE_MS);
+    expect(borderShown(view.hud), where).toEqual({ level: 1, red: false });
+    const nodes = border(), f = view.build(), W = f.width, H = f.height, [wash, ...lights] = nodes;
+    expect(lights.length, where).toBe(finger ? EE_LIGHTS_TOUCH : EE_LIGHTS);
+    expect(nodes.length, where).toBeLessThanOrEqual(16);
+    // The wash is the whole view, at two to three parts in a hundred.
+    expect([wash!.x, wash!.y, wash!.w, wash!.h], where).toEqual([0, 0, W, H]);
+    expect(wash!.alpha, where).toBeGreaterThanOrEqual(0.02);
+    expect(wash!.alpha, where).toBeLessThanOrEqual(0.03);
+    for (const n of lights) {
+      // Each light's middle is on an edge of the view, and it reaches no further in than a fifth of the shorter side.
+      const cx = n.x + n.w / 2, cy = n.y + n.h / 2, onSide = Math.abs(cx) < 0.01 || Math.abs(cx - W) < 0.01, onEnd = Math.abs(cy) < 0.01 || Math.abs(cy - H) < 0.01;
+      expect(onSide || onEnd, `${where} key ${n.key}`).toBe(true);
+      const reach = onSide && onEnd ? Math.max(n.w, n.h) / 2 : onSide ? n.w / 2 : n.h / 2;
+      expect(reach, `${where} key ${n.key}`).toBeLessThanOrEqual(0.2 * Math.min(W, H) + 0.01);
+      expect(n.alpha > 0 && n.alpha < 1 && n.tint >= 0, `${where} key ${n.key}`).toBe(true);
+    }
+    // Every edge has a light on it.
+    const on = (edge: (cx: number, cy: number) => boolean): boolean => lights.some((n) => edge(n.x + n.w / 2, n.y + n.h / 2));
+    expect([on((_x, y) => y < 0.01), on((x) => x > W - 0.01), on((_x, y) => y > H - 0.01), on((x) => x < 0.01)], where).toEqual([true, true, true, true]);
+    // A second on, they have moved, and breathed.
+    fill(1000);
+    const later = border().slice(1);
+    expect(later.filter((n, k) => Math.hypot(n.x - lights[k]!.x, n.y - lights[k]!.y) > 0.5).length, where).toBe(lights.length);
+    expect(later.some((n, k) => Math.abs(n.alpha - lights[k]!.alpha) > 0.005), where).toBe(true);
+    // Handed back by the player's own key, it goes in 300 ms.
+    lead(false);
+    fill(EE_FADE_MS + 20);
+    expect(border(), where).toEqual([]);
+  }
+});
+
+test("the border turns red for a second when he stops for trouble, then goes", () => {
+  const { view, s, fill, lead, border } = ledView(1440, 900);
+  lead(true);
+  s.ee = { bits: 3, doing: "To Camp", why: "", at: 1 };
+  fill(600);
+  const calm = new Set(border().map((n) => n.tint));
+  expect(calm.size).toBeGreaterThan(2);
+  // The word that he stopped comes a frame before the body's flag: the red second starts at the hand-back.
+  s.ee = { bits: 1 | (EE_END_STOPPED << 2), doing: "", why: "he found no way there", at: 2 };
+  fill(16);
+  lead(false);
+  fill(EE_RED_MS / 2);
+  const red = new Set(border().map((n) => n.tint));
+  expect([red.size, borderShown(view.hud)]).toEqual([1, { level: 1, red: true }]);
+  expect(calm.has([...red][0]!)).toBe(false);
+  fill(EE_RED_MS / 2 + 40);
+  expect(border()).toEqual([]);
+  // Arriving is no trouble: the border goes as it does at a take-back.
+  lead(true);
+  s.ee = { bits: 3, doing: "To Camp", why: "", at: 3 };
+  fill(600);
+  s.ee = { bits: 1 | (EE_END_ARRIVED << 2), doing: "", why: "", at: 4 };
+  lead(false);
+  fill(EE_FADE_MS / 2);
+  expect(borderShown(view.hud).red).toBe(false);
+  fill(EE_FADE_MS);
+  expect(border()).toEqual([]);
 });

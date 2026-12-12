@@ -9,13 +9,14 @@ import { builtWire, serverWire, sourceWire, wireFiles } from "../../server/wire.
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { EntityView, readViewDelta } from "../../shared/net/view.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
-import { ANIM_ACTION_BITS } from "../../shared/anim/pose.ts";
+import { ANIM_ACTION_BITS, CUE_BITS, CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, S_SNAPSHOT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
 import { JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
 import { Body } from "../../shared/sim/character.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { wireOf } from "../../shared/net/wire.ts";
+import { RemoteSample } from "../../client/core/session.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
 import { yard } from "../kit/places.ts";
 
@@ -61,9 +62,10 @@ type Keys = [x: number, z: number, yaw: number, pitch: number, buttons: number];
 
 /**
  * Ada walks round the yard's wall while bob watches from the side: led by the server, or with `keys` given her as her own
- * input for each tick. Returns every snapshot bob was sent, the keys each tick stepped her with, and how far she went.
+ * input for each tick. `shown` has Sir. EE lead her, as a trip asked of him does. Returns every snapshot bob was sent, the
+ * keys each tick stepped her with, and how far she went.
  */
-function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]; stepped: Map<number, Keys>; went: number } {
+function watchedWalk(keys: ReadonlyMap<number, Keys> | null, shown = false): { sent: number[][]; stepped: Map<number, Keys>; went: number } {
   const h = new Harness({}, 1, 60, { dev: true, wild: false, map: yard().map! });
   try {
     const ada = h.join("ada"), bob = h.join("bob");
@@ -97,6 +99,7 @@ function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]
     if (!keys) {
       expect(h.host.led.take(c)).toBe("");
       expect(h.host.led.go(c, 128, NaN, 142, { run: true })).toBe("");
+      if (shown) h.host.ee.leads(c, "the far side");
     }
     h.run(4000);
     return { sent, stepped, went: ents.z[e]! - from };
@@ -105,13 +108,55 @@ function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]
   }
 }
 
-test("a watcher is sent the same bytes of a led body as of one played by its keys", () => {
+test("a watcher is sent the same bytes of a led body as of one played by its keys, and with Sir. EE shown the cue word more", () => {
   const led = watchedWalk(null);
   expect(led.went).toBeGreaterThan(12);
   const played = watchedWalk(led.stepped);
   expect(played.went).toBe(led.went);
   expect(played.sent.length).toBeGreaterThan(100);
   expect(played.sent).toEqual(led.sent);
+  // His two bits change as he takes the body and as he gives it back. A snapshot sent before the watcher has acknowledged
+  // a change carries the cue word, the action beside it, and the row of a body standing, which is else left out: at the
+  // most as much again as the word. Every other snapshot is the same bytes.
+  const shown = watchedWalk(null, true);
+  expect([shown.went, shown.sent.length]).toEqual([led.went, led.sent.length]);
+  const word = 2 * Math.ceil(CUE_BITS / 8) + Math.ceil(ANIM_ACTION_BITS / 8);
+  let longer = 0;
+  for (const [k, bytes] of shown.sent.entries()) {
+    const plain = led.sent[k]!;
+    if (bytes.length === plain.length && bytes.every((b, i) => b === plain[i])) continue;
+    longer++;
+    expect(bytes.length - plain.length, `snapshot ${k}`).toBeGreaterThanOrEqual(0);
+    expect(bytes.length - plain.length, `snapshot ${k}`).toBeLessThanOrEqual(word);
+  }
+  expect(longer).toBeGreaterThan(0);
+  expect(longer).toBeLessThan(shown.sent.length / 10);
+});
+
+test("a watcher who comes later is sent a survivor's companion bits with the body, and they are not read as a mating", () => {
+  const h = new Harness({}, 1, 60, { dev: true, wild: false });
+  try {
+    const ada = h.join("ada");
+    h.run(500);
+    expect(h.say(ada, "ee call")).toHaveLength(1);
+    const e = h.ent(ada), ents = h.world.ents;
+    expect(ents.cue[e]! & CUE_EE_OUT).toBe(CUE_EE_OUT);
+    // Bob is of no tribe of hers: another tribe's mating is shown him as begun, which on a survivor is CUE_DOWN.
+    const bob = h.join("bob");
+    h.run(500);
+    const view = new RemoteSample();
+    const seen = (): number => {
+      bob.sampleRemote(view);
+      const i = view.id.subarray(0, view.count).indexOf(e);
+      return i < 0 ? -1 : view.cue[i]! & (CUE_EE_OUT | CUE_EE_LEADS | CUE_DOWN);
+    };
+    expect(seen()).toBe(CUE_EE_OUT);
+    h.host.ee.dismiss(h.client(ada)!);
+    h.run(300);
+    expect(seen()).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("the wire version changes with any source that lays out the wire", () => {

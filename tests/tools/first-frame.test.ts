@@ -186,6 +186,7 @@ test("code a page needs only after its first frame is not in the script the firs
     "client/core/shot-strikes-late.ts",
     "client/core/led-late.ts",
     "client/core/hud/ee-late.ts",
+    "client/core/ee-drones.ts",
     "client/core/ragdoll-late.ts",
     "client/core/ragdoll.ts",
     "client/core/view/fallen.ts",

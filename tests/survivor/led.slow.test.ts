@@ -91,7 +91,8 @@ test("a led survivor shut in a room climbs the stuck ladder and is given up", ()
     let rung = 0;
     expect(until(h, () => ((rung = Math.max(rung, mind.rung[e]!)), !h.host.led.has(c)), 45)).toBe(true);
     h.run(300);
-    expect([rung, mind.rung[e], notices(ada).at(-1)]).toEqual([3, 0, "Sir. EE stopped: he found no way there."]);
+    // He says why himself (server/ee/lines.ts), in one of his ways.
+    expect([rung, mind.rung[e], ada.log.at(-1)!.text.startsWith("Sir. EE: ") && ada.log.at(-1)!.text.includes("I found no way there")]).toEqual([3, 0, true]);
     expect(Math.abs(pos(h, ada).z - at.z)).toBeLessThan(3);
   } finally {
     h.host.shutdown();

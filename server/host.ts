@@ -143,6 +143,7 @@ import { walk, type System } from "./system.ts";
 import { Items } from "./items.ts";
 import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
+import { Ee } from "./ee/ee.ts";
 import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
@@ -330,6 +331,8 @@ export interface Host {
   readonly flight: Flight;
   /** Players' own survivors the server walks with a player's keys (server/led.ts). */
   readonly led: Led;
+  /** Sir. EE for each player: whether he is out, and what he says (server/ee/ee.ts). */
+  readonly ee: Ee;
   /** Boards the server rides with a player's keys (server/flight-skate.ts). */
   readonly skating: Skating;
   readonly impale: CreatureImpale;
@@ -1637,15 +1640,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     world, mind: creatures.mind, courses,
     allowed: () => rules.on("SirEE"),
     eyeAway: (c) => game.eyes.holder(c) !== null,
-    tell: (c, text) => void (c.conn.open && game.sendText(c, TEXT_NOTICE, text)),
+    // With the setting off he says so himself (server/ee/ee.ts).
+    tell: (c, text) => void (c.conn.open && rules.on("SirEE") && game.sendText(c, TEXT_NOTICE, text)),
   });
   game.players.ledStepped = (c, dx, dz, moves) => led.stepped(c, dx, dz, moves);
   game.sessions.onBodyGone.on((c) => led.release(c, "you have no living body", true));
-  // A trip asked for at the console ends the lead as it ends, until Sir. EE has jobs of his own to go on with.
-  led.onTrip.on((c, arrived, why) => {
-    game.sendText(c, TEXT_NOTICE, arrived ? "Sir. EE: here we are." : `Sir. EE stopped: ${why}.`);
-    led.release(c, arrived ? "arrived" : why);
-  });
+  // He hears a trip end and a lead end, and a trip asked for at the console ends its lead as it ends.
+  const ee = new Ee({ world, game, records, chat, led, allowed: () => rules.on("SirEE"), settings: () => rules.version });
   if (persistence) {
     if (!loaded!.fresh) plans.load(persistence.store.loadPlans());
     persistence.plans = plans;
@@ -2376,6 +2377,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // A session that was in the creator has its survivor only now, and with it its groups.
     if (c.entered) joined(c);
     if (c.entered && had !== rec.pid) creative.stand(c);
+    // Now that the body is its record's: one whose companion is out wears his bit.
+    ee.embody(c);
   });
   game.sessions.onBodyGone.on((c) => {
     impale.release(c.pid);
@@ -3465,6 +3468,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     flight,
     mark(PART.flight),
     courses,
+    // After the courses, which say a trip arrived: his line for it goes out in its tick.
+    ee,
     rescue,
     pitbull,
     creatures,
@@ -3735,6 +3740,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     refreshBody,
     flight,
     led,
+    ee,
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {

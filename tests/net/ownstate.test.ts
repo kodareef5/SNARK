@@ -6,7 +6,7 @@ import { Readers } from "../../client/core/readers.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { newScreenState, writeScreens, SHOW_VIDEO, NO_CHANNEL } from "../../shared/video/screen.ts";
-import { CMD_TRIBE, TRIBE_LOG, OWN_TRIBE_LOG, OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_RIDE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { CMD_TRIBE, TRIBE_LOG, OWN_TRIBE_LOG, OWN_EE, OWN_BUFFS, OWN_HELD, OWN_LOOK, OWN_MARKERS, OWN_PROGRESSION, OWN_RULES, OWN_SCREEN, OWN_SESSION, OWN_SLOTS, OWN_TRIBE, OWN_VITALS, OWN_VOICE, OWN_RIDE, OWN_WEIGHT, OWN_XP, S_OWN, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
@@ -263,5 +263,40 @@ test("the tribe roster shows a traveller's world and connection there", () => {
     island.h.host.shutdown();
     valley.h.host.shutdown();
     cluster.cleanup();
+  }
+});
+
+test("Sir. EE is told to his own player when something of him changes, and not otherwise", () => {
+  const h = new Harness({}, 1, 30, { dev: true, wild: false });
+  try {
+    const ada = h.join("ada");
+    const sent = ownSent(h, 0);
+    const told = (): number => sent.filter((m) => m[0] === OWN_EE).length;
+    h.run(2000);
+    // A survivor who never called him is sent nothing of him.
+    expect(told()).toBe(0);
+    h.say(ada, "ee call");
+    expect(told()).toBe(1);
+    h.run(3000);
+    expect(told()).toBe(1);
+    // Sent off: he leads, and what he is doing is told once. Stopped: once more.
+    const at = h.world.ents, e = h.ent(ada);
+    h.say(ada, `ee go ${at.x[e]! + 40} ${at.z[e]!}`);
+    expect(told()).toBe(2);
+    h.run(2000);
+    expect(told()).toBe(2);
+    h.say(ada, "ee stop");
+    const stopped = told();
+    expect(stopped).toBeGreaterThan(2);
+    // Why a lead ended is not taken back ten seconds on: the page lets it go itself.
+    h.run(12000);
+    expect(told()).toBe(stopped);
+    // A new connection of the same survivor is told how he stands.
+    h.join("ada");
+    const again = ownSent(h, 1);
+    h.run(600);
+    expect(again.filter((m) => m[0] === OWN_EE)).toHaveLength(1);
+  } finally {
+    h.host.shutdown();
   }
 });

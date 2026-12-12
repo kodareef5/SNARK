@@ -929,6 +929,15 @@ export const OWN_TRIBE_LOG = ownKind();
 export const OWN_RIDE = ownKind();
 /** The shop's screen while it is watched: its head, a page of its rows, or its answer to a command (shared/net/shop.ts). */
 export const OWN_SHOP = ownKind();
+/**
+ * Sir. EE as his own player is told of him (server/ee/ee.ts), whole on each change: out 1 bit, leading 1 bit, how his last
+ * lead ended 2 bits (EE_END_), what he is doing as a string, and why a lead stopped as a string, "" once ten seconds old.
+ */
+export const OWN_EE = ownKind();
+/** How a lead ended: by the player's own doing, by arriving, or stopped for a reason. */
+export const EE_END_OWN = 0, EE_END_ARRIVED = 1, EE_END_STOPPED = 2;
+/** Bytes of what he is doing and of why he stopped, at the most. */
+export const EE_DOING_BYTES = 160, EE_WHY_BYTES = 160;
 
 export const MARKER_DEATH = 1;
 

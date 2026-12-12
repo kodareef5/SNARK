@@ -1,19 +1,40 @@
-// A led body's drawing and Sir. EE's chip (led-late.ts, hud/ee-late.ts) come after the first frame. Until they have
-// come, a body the server leads is drawn as each snapshot has it, and no chip is shown.
+// A led body's drawing and all that is seen of Sir. EE (led-late.ts and what it brings) come after the first frame.
+// Until they have come, a body the server leads is drawn as each snapshot has it, and he is not shown. What the server
+// tells of him is read here, so none of it is missed.
 
+import { EE_DOING_BYTES, EE_WHY_BYTES, OWN_EE } from "../../shared/net/protocol.ts";
 import type { AppFrame } from "./frame.ts";
+import type { OverheadModel } from "./hud.ts";
 import type { HudWidget } from "./hud/widget.ts";
+import { ownKinds } from "./readers.ts";
+import type { Camera } from "./render/camera.ts";
+import type { ClientSession } from "./session.ts";
 import type { Director } from "./view/director.ts";
 
 export const KEY_EE = 3660;
 
 export interface EeModel {
-  /** The chip's words, or "" while the body is the player's own. */
+  /** The chip's words, or "" while there is nothing to say of him. */
   ee: string;
 }
 
-/** What the late file gives: its turn in the frame, and the chip. */
-export const LED: { step: ((f: AppFrame, d: Director) => void) | null; chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build"> | null } = { step: null, chip: null };
+/** OWN_EE as it came: out 1, leading 2, how his last lead ended in the next two bits; his words; and the session tick it came on. */
+export interface EeTold { bits: number; doing: string; why: string; at: number }
+
+ownKinds.add({
+  kind: OWN_EE,
+  read(s, r) {
+    const bits = r.bits(4), doing = r.string(EE_DOING_BYTES), why = r.string(EE_WHY_BYTES);
+    if (!r.overflow) s.ee = { bits, doing, why, at: s.tickClock };
+  },
+});
+
+/** What the late file gives: its turn in the frame, the border and chip, and the lines over the drones. */
+export const LED: {
+  step: ((f: AppFrame, d: Director) => void) | null;
+  chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build"> | null;
+  speech: ((m: OverheadModel, session: ClientSession, cam: Camera) => void) | null;
+} = { step: null, chip: null, speech: null };
 
 let frames = 0;
 

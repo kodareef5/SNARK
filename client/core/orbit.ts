@@ -35,6 +35,8 @@ export class Orbit {
   private fromShown = false;
   /** Radians a start swings the camera round the body: half a turn to face it, or 0 to stay behind it. */
   private swing = Math.PI;
+  /** Metres back a start begins at the least: from the eye it would else be seen going out through the head. */
+  private clear = 0;
   /** The view at a start or end less the one it went to, eased away over EASE_MS, so looking stays one to one throughout. */
   private readonly gap = rig();
   /** The rig the camera was last given. */
@@ -44,12 +46,13 @@ export class Orbit {
   /** The orbit places the camera: on, or easing back. */
   get inUse(): boolean { return this.on || this.left > 0; }
 
-  /** Starts or ends the orbit. It eases from where the camera is, so nothing changes at once. A start swings round by `swing`. */
-  set(on: boolean, swing = Math.PI): void {
+  /** Starts or ends the orbit. It eases from where the camera is, or from `clear` metres back if it is nearer. A start swings round by `swing`. */
+  set(on: boolean, swing = Math.PI, clear = 0): void {
     if (on === this.on) return;
     if (!this.fresh) this.fromShown = this.inUse;
     this.on = on;
     this.swing = swing;
+    this.clear = clear;
     this.left = EASE_MS;
     this.fresh = true;
   }
@@ -98,7 +101,7 @@ export class Orbit {
       const to = this.target(view, natural);
       this.gap.yaw = this.on ? -this.swing : angle(from.yaw - to.yaw);
       this.gap.pitch = from.pitch - to.pitch;
-      this.gap.back = from.back - to.back;
+      this.gap.back = Math.max(from.back, this.clear) - to.back;
       this.gap.side = from.side - to.side;
       this.gap.rise = from.rise - to.rise;
       this.fresh = false;

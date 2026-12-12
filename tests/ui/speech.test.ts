@@ -12,6 +12,10 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { flatWorld } from "../fixtures/world.ts";
+import "../../client/core/led-late.ts";
+import { dronesOf } from "../../client/core/ee-drones.ts";
+import { handleIndex } from "../../shared/ids.ts";
+import { camp, screen, tap } from "../kit/kit.ts";
 
 const NO_HEADS: Heads = { overhead: () => false };
 const isSpeech = (key: number): boolean => key >= KEY_SPEECH && key < KEY_SPEECH + MAX_BUBBLES * (SPEECH_ROWS + 1);
@@ -149,4 +153,40 @@ test("the looked-at speaker's bubble stands on the mark over it, and fades with 
   expect(bubble.y + bubble.h).toBeLessThanOrEqual(mark.y + 0.01);
   expect(f.nodes.indexOf(bubble)).toBeLessThan(f.nodes.indexOf(mark));
   expect([bubble.alpha, f.find(KEY_SPEECH + 1)!.alpha, f.find(KEY_SPEECH + 1)!.text]).toEqual([0.4, 0.4, "anyone about?"]);
+});
+
+test("a companion's line stands over his drone, beside the survivor's head and not on it, and from the eye too", () => {
+  const { h, ada } = camp({ screen: true, cheats: false });
+  try {
+    const view = screen(h, ada), app = view.app, o = app.hud.overhead, own = handleIndex(ada.ownHandle);
+    const at = [0, 0, 0], on = [0, 0, 0], head = [0, 0, 0];
+    /** Where the one bubble is from where the drone is on the screen, and from the survivor's head, in shares of the view. */
+    const off = (): number[] => {
+      expect([dronesOf(ada).place(own, at), o.bubbleCount]).toEqual([true, 1]);
+      // The line is a pod's height over his middle.
+      app.cam.project(at[0]!, at[1]! + 0.24, at[2]!, on);
+      const body = app.scene!.own!;
+      app.cam.project(body.x, body.y + h.reg.bodyHeight[body.kind]!, body.z, head);
+      return [Math.hypot(o.bubbles[0]!.u - on[0]!, o.bubbles[0]!.v - on[1]!), Math.hypot(o.bubbles[0]!.u - head[0]!, o.bubbles[0]!.v - head[1]!)];
+    };
+    const called = h.say(ada, "ee call")[0]!.slice(9);
+    h.run(1500);
+    // From behind the body: the line is at the drone, which is off to the side of the head.
+    expect(app.scene!.own!.firstPerson).toBe(false);
+    const [near, far] = off();
+    expect(o.bubbles[0]!.text).toBe(called);
+    expect(near).toBeLessThan(0.02);
+    expect(far).toBeGreaterThan(0.05);
+    // Its own survivor said nothing: no line is kept for the body itself.
+    expect(ada.speech.has(own)).toBe(false);
+    // From the eye the body's own line would not show; his does, where he keeps before the eye.
+    tap(h, view, "KeyV");
+    h.say(ada, "ee dismiss");
+    h.run(900);
+    expect(app.scene!.own!.firstPerson).toBe(true);
+    expect(off()[0]).toBeLessThan(0.02);
+    expect([o.bubbles[0]!.u > 0.5, o.bubbles[0]!.u < 1]).toEqual([true, true]);
+  } finally {
+    h.host.shutdown();
+  }
 });
