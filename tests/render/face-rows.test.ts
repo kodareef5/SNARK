@@ -119,7 +119,11 @@ test("after a made mesh is refused the card's budget still lets go of what is le
   for (let f = 0; f < 5; f++) step();
   expect(Number.isFinite(r.ledger)).toBe(true);
   const evicted = r.stats.evicted;
-  scene.assets.tier = { ...scene.assets.tier, gpuBytes: r.ledger * 0.25 };
+  // Leave the crowd behind. All the levels in an unchanged view are protected from eviction.
+  remote.count = 0;
+  const held = r.ledger;
+  scene.assets.tier = { ...scene.assets.tier, gpuBytes: r.reserved + held * 0.25 };
   for (let f = 0; f < 5; f++) step();
   expect(r.stats.evicted).toBeGreaterThan(evicted);
+  expect(r.ledger).toBeLessThan(held);
 });

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeviceProbe, RUNGS, newReport, spread, type DeviceReport, type RungReport } from "../../client/core/device.ts";
 import { deviceTable } from "../../client/core/devicetext.ts";
-import { DRAW_PULLED, DRAW_SIZED, FRAME } from "../../client/core/render/packet.ts";
+import { DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_TWO_SIDED, FRAME } from "../../client/core/render/packet.ts";
 import { decodeTexture, sample } from "../../client/core/render/cpu-texture.ts";
 import { selfcheckReport } from "../../client/core/selfcheck-report.ts";
 import { MAX_RUNS, MAX_WRONG, REPORT_BYTES, deviceRoutes, filesChanged, lacking, servedFiles } from "../../tools/device.ts";
@@ -76,7 +76,8 @@ test("a page shows which device it is on and the tests, starts nothing until one
   expect(["lit", "lit world near", "lit world far"].map((n) => q.passes.find((p) => p.name === n)?.slope)).toEqual([0.135, 0.135, 0.135]);
   // The executor took 0.1 ms a draw, a caster each: 100 µs, through packets of the frame's own draws of each kind.
   expect(q.passes.filter((p) => p.per === "draw" && p.note === "").map((p) => [p.name, p.slope, p.k])).toEqual([["draw far", 100, 128], ["draw flat", 100, 128], ["draw caster", 100, 128]]);
-  expect([...card.kinds].sort((a, b) => a - b)).toEqual([DRAW_SIZED, DRAW_PULLED]);
+  // Flat trees split into one-sided wood and canopy runs and two-sided leaf runs.
+  expect(card.kinds).toEqual(new Set([DRAW_SIZED, DRAW_PULLED, DRAW_SIZED | DRAW_RANGED, DRAW_SIZED | DRAW_RANGED | DRAW_TWO_SIDED]));
   expect([r.again?.tier, r.again?.scene]).toEqual(["lowpoly", "plain"]);
   expect(hitReads).toEqual(["hashes"]);
   expect(r.hashes!.every((x) => x.got === x.want)).toBe(true);
