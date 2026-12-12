@@ -834,6 +834,7 @@ export class Rasterizer {
   private openHeight = 0;
   /** What stands overhead as the card holds it (packet.ts `roofMap`), and its cells a side, 0 for none. */
   private roof = new Uint8Array(0);
+  private roofCurrent: FramePacket["roofCurrent"] = null;
   private roofSide = 0;
   private scratch = new Float32Array(3 * 1024);
   // Clip scratch: a triangle, then up to 5 vertices of (camera-relative x, y, z, screen x, y, 1/w, NDC depth), and room between clips.
@@ -1011,7 +1012,13 @@ export class Rasterizer {
       this.open = new Uint8Array(this.openWidth * this.openHeight * OPEN_BYTES);
     }
     if (packet.openRows > 0) this.open.set(packet.openMap, packet.openRow * this.openWidth * OPEN_BYTES);
-    if (packet.roofMap.length > 0) this.roof = Uint8Array.from(packet.roofMap);
+    const roof = packet.roofUpload(this.roofCurrent);
+    if (roof.length > 0) {
+      const bytes = packet.roofCurrent!.map.length;
+      if (this.roof.length !== bytes) this.roof = new Uint8Array(bytes);
+      this.roof.set(roof, bytes - roof.length);
+      this.roofCurrent = packet.roofCurrent;
+    }
     this.roofSide = packet.roofSide;
     if (packet.atlasRows > 0) {
       const rows = packet.atlas.subarray(0, packet.atlasRows * ATLAS_WIDTH * 4);

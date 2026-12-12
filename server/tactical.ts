@@ -16,6 +16,7 @@ import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import type { MapExtent } from "../shared/world/coords.ts";
 import { NONE_GONE, fellIn, goneSlots, writeGone, type Fell } from "../shared/world/gone.ts";
 import { FarCells, MARK_MATE, MARK_OTHER, MARK_SPOT, MARK_TAME, MAX_MARKS, PLAYERS_ALL, PLAYERS_OFF, PLAYERS_VIEW, Summary, bakeChunk, levelFor, onlyTeam, pieceShapes, writeCells, writeFar, writeMark, writeMarksHead, type PieceShapes } from "../shared/world/tactical.ts";
+import { inBase, type BaseRooms } from "./base-rooms.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
@@ -151,6 +152,8 @@ export class Tactical {
   /** The chunks that hold each team's cells. */
   private readonly ofTeam = new Map<number, number[]>();
   private readonly fresh = new Summary();
+  private readonly rooms: BaseRooms;
+  private readonly where = inBase();
   private readonly part = new Summary();
   private steppedAt = -1;
   /** Chunk offsets within `ringFor` metres and a chunk more, nearest first. */
@@ -232,12 +235,17 @@ export class Tactical {
     this.selfAt = selfAt;
   }
 
-  constructor(world: ServerWorld, game: GameServer, records: Records, rules: Rules) {
+  constructor(world: ServerWorld, game: GameServer, records: Records, rules: Rules, rooms: BaseRooms) {
     this.world = world;
     this.game = game;
     this.records = records;
     this.rules = rules;
     this.shapes = pieceShapes(world.reg);
+    this.rooms = rooms;
+    rooms.changed = (chunk) => {
+      const t = world.structs.chunks[chunk];
+      if (t && t.high > t.mapped) this.seen[chunk] = 0;
+    };
     const chunks = chunkCount(world.dims);
     this.summaries = new Array<Summary | null>(chunks).fill(null);
     this.held = new Array<Held | null>(game.clients.length).fill(null);
@@ -406,7 +414,7 @@ export class Tactical {
     let baked = 0;
     for (let n = Math.min(this.queue.length, LOOKS_PER_TICK); n > 0 && baked < BAKES_PER_TICK; n--) {
       const chunk = this.queue.shift()!;
-      if (this.bakedAt[chunk] !== 0 && T - this.bakedAt[chunk]! < BAKE_EVERY) {
+      if ((this.bakedAt[chunk] !== 0 && T - this.bakedAt[chunk]! < BAKE_EVERY) || this.rooms.settling(chunk)) {
         this.queue.push(chunk);
         continue;
       }
@@ -432,7 +440,10 @@ export class Tactical {
   private bake(chunk: number, T: number): void {
     const dims = this.world.dims;
     const fresh = this.fresh;
-    bakeChunk(this.world.structs.chunks[chunk] ?? null, chunkCx(dims, chunk) * CHUNK_SIZE, chunkCz(dims, chunk) * CHUNK_SIZE, this.shapes, this.world.hf, fresh);
+    const t = this.world.structs.chunks[chunk] ?? null;
+    // The map and the horizon share one public bake. Only near replication may reveal a room.
+    const inside = t && t.high > t.mapped ? (s: number) => this.rooms.pieceIn(chunk * 65536 + s, this.where).rooms.length > 0 : undefined;
+    bakeChunk(t, chunkCx(dims, chunk) * CHUNK_SIZE, chunkCz(dims, chunk) * CHUNK_SIZE, this.shapes, this.world.hf, fresh, inside);
     this.queued[chunk] = 0;
     this.bakedAt[chunk] = T;
     this.stats.bakes++;

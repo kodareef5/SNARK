@@ -897,12 +897,17 @@ export class FramePacket {
   openMap: Uint8Array = NO_OPEN;
   openRow = 0;
   openRows = 0;
-  /**
-   * What stands overhead round the camera (roof.ts), on its own unit: its cells a side while one is on the card, 0 for
-   * none, and the whole map to put on it the frame it is made, else empty. The scene owns the map.
-   */
+  /** The roof map's width, the bytes sent this frame and the latest upload, kept for a missed draw. */
   roofSide = 0;
   roofMap: Uint8Array = NO_OPEN;
+  roofCurrent: { readonly map: Uint8Array; readonly rows: Uint8Array } | null = null;
+
+  /** A relight replaces the bottom half. A renderer without this bake needs both halves. */
+  roofUpload(previous: FramePacket["roofCurrent"]): Uint8Array {
+    const current = this.roofCurrent;
+    if (!current || current === previous) return NO_OPEN;
+    return previous?.map === current.map ? current.rows : current.map;
+  }
   /**
    * The picture an orb's screen shows (video/player.ts), which the shell puts on UNIT.screen: a video or an image the
    * shell knows how to upload, its size, whether it has a new frame this frame, and whether its mip levels are made after.
@@ -1232,6 +1237,7 @@ export class FramePacket {
     this.openMap = NO_OPEN;
     this.openRows = this.openWidth = this.openHeight = 0;
     this.roofMap = NO_OPEN;
+    this.roofCurrent = null;
     this.roofSide = 0;
     this.screenSource = null;
     this.screenFresh = this.screenMips = false;

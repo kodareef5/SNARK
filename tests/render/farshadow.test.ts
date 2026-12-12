@@ -14,9 +14,10 @@ import { ThreadedCityMaker, type CityMaker, type CityThread } from "../../client
 import { FAR_SPAN, FarShadow as ClockedFarShadow, SOLID_CHUNKS, STALE_DEGREES, SWEEP_QUIET, SWEEP_WAIT, TOP_CELL, turned, chunkSolid, doSweep, farBeyondLookup, farCell, farLookup, makeSolid, nearLead, sweep, sweepBuffers, tipMoves, type Standing, type SweepJob, type SweepMade } from "../../client/core/render/farshadow.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { CAST_AT, FAR_LAYER_AT, FAR_OLD_AT, FRAME, FramePacket, MAX_CASCADES } from "../../client/core/render/packet.ts";
+import { ROOF_EVERY, RoofMap } from "../../client/core/render/roofmap.ts";
 import { MAX_REACH } from "../../client/core/render/shadow.ts";
 import { shadowLayer, shadowLayers } from "../../client/core/render/shadowtext.ts";
-import { OPEN_BYTES, openMeasure } from "../../client/core/render/skyopen.ts";
+import { OPEN_BYTES, OPEN_EVERY, openMeasure } from "../../client/core/render/skyopen.ts";
 import { CHUNK_SIZE, chunkAt, chunkCount, chunkCx, chunkCz, type MapDims } from "../../shared/coords.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { CitySquare, CityStatics, cityTops, floatingKinds, landmarkKinds, type ChunkSquare, type Gone } from "../../shared/world/city.ts";
@@ -416,6 +417,103 @@ test("tops and ground that come later make their chunks again", () => {
   }
 });
 
+test("unchanged pooled heights leave both maps alone when a sector arrives", () => {
+  const { dims, hf, city } = twoTowers();
+  const { maker, jobs } = capture();
+  const shadow = new FarShadow(dims, hf, null, maker, () => false);
+  shadow.hand(city, standingOf(city, hf));
+  const p = litPacket(64), sun = sunAt(40, 30);
+  nextJob(shadow, jobs, p);
+  const before = shadow.stats.chunks;
+  const frame = (now: number): void => {
+    p.beginFrame();
+    shadow.update(p, allowance(1e9), 160, 700, 160, sun, now);
+  };
+  hf.hold(0, 0, 1, 1);
+  hf.hold(7, 7, 8, 8);
+  frame(2000);
+  frame(2000 + OPEN_EVERY);
+  expect(shadow.stats.chunks - before).toBe(2);
+  expect([jobs.length, p.farRows, p.openRows]).toEqual([1, 0, 0]);
+  // One sample in a pooled 8 m cell drops. The mean falls while its highest point stays put.
+  hf.setSample(1, 1, -1);
+  hf.hold(0, 0, 1, 1);
+  frame(3000 + OPEN_EVERY);
+  frame(3000 + OPEN_EVERY + SWEEP_QUIET);
+  expect(jobs.length).toBe(2);
+  expect([jobs[1]!.sun, jobs[1]!.open]).toEqual([null, true]);
+  expect(jobs[1]!.solid).toEqual(jobs[0]!.solid);
+  expect(jobs[1]!.ground[0]!).toBeLessThan(jobs[0]!.ground[0]!);
+});
+
+test("a landmark removed changes the sun alone and sends no sky overrides", () => {
+  const { dims, hf, city, chunkA } = twoTowers();
+  const gone = new Map<number, Uint8Array>(), standing = standingOf(city, hf, gone);
+  const { maker, jobs } = capture();
+  const shadow = new FarShadow(dims, hf, null, maker, () => false, new Uint8Array(city.halfX.length).fill(1));
+  shadow.hand(city, standing);
+  const p = litPacket(64);
+  const first = nextJob(shadow, jobs, p);
+  expect(first.bareAt!.length).toBeGreaterThan(0);
+  gone.set(chunkA, new Uint8Array(city.in(chunkA)).fill(1));
+  standing.goneVersion[chunkA]!++;
+  const frame = (now: number): void => {
+    p.beginFrame();
+    shadow.update(p, allowance(1e9), 160, 700, 160, sunAt(40, 30), now);
+  };
+  frame(2000);
+  frame(2000 + OPEN_EVERY);
+  expect(jobs.length).toBe(2);
+  expect([jobs[1]!.open, jobs[1]!.bareAt, jobs[1]!.bareTo]).toEqual([false, null, null]);
+  expect(jobs[1]!.solid).not.toEqual(first.solid);
+  expect([p.farRows, p.openRows]).toEqual([64, 0]);
+});
+
+test("a late sector and local edits refresh the roof, distant changes leave it", () => {
+  const { dims, hf, reg, statics, chunkA, chunkB } = twoTowers();
+  const table = MapStatics.of(dims, statics);
+  const city = CityStatics.held(dims, 2, table.kinds, reg);
+  const gone = new Map<number, Uint8Array>(), standing = standingOf(city, hf, gone);
+  const shadow = new FarShadow(dims, hf, held(dims, bakedTops(reg, dims, hf, statics)), null, () => false);
+  const roof = (shadow.roof = new RoofMap());
+  shadow.hand(city, standing);
+  const p = litPacket(64);
+  let now = 0;
+  const bake = (): Uint8Array => {
+    now += ROOF_EVERY;
+    for (let n = 0; n < 8; n++) {
+      p.beginFrame();
+      shadow.update(p, allowance(1e9), 64, 700, 64, null, now);
+      if (roof.whole) break;
+    }
+    expect(roof.whole).toBe(true);
+    return p.roofMap;
+  };
+  const empty = bake();
+  expect(empty.length).toBeGreaterThan(0);
+  const local = squareOf(dims, table, { cx0: 0, cz0: 0, cx1: 4, cz1: 8 }, city);
+  city.set(0, local);
+  const present = bake();
+  expect(present.length).toBe(empty.length);
+  expect(present).not.toEqual(empty);
+  city.set(1, squareOf(dims, table, { cx0: 5, cz0: 0, cx1: 8, cz1: 8 }, city));
+  gone.set(chunkB, new Uint8Array(city.in(chunkB)).fill(1));
+  standing.goneVersion[chunkB]!++;
+  hf.hold(5, 5, 8, 8);
+  expect(bake().length).toBe(0);
+  hf.hold(2, 2, 3, 3);
+  expect(bake()).toEqual(present);
+  gone.set(chunkA, new Uint8Array(city.in(chunkA)).fill(1));
+  standing.goneVersion[chunkA]!++;
+  expect(bake()).toEqual(empty);
+  // Reloading the raw sector with a known deletion must keep the tower out of the light map.
+  city.drop(0);
+  expect(bake()).toEqual(empty);
+  city.set(0, local);
+  expect(bake()).toEqual(empty);
+  expect(roof.stats.made).toBe(6);
+});
+
 /** A frame's allowance, counting what it spends. */
 function allowance(bytes: number) {
   return {
@@ -497,7 +595,7 @@ test("the scene's part sweeps when the statics come and again when the tallest t
   expect(shadow.stats.sweeps).toBe(3);
   // Pieces that keep going, one every second and a half, are swept for ten seconds after the first of them.
   for (let at = 4000; at <= 4000 + SWEEP_WAIT + 500; at += 1500) {
-    goes(at, (at / 1500) & 1);
+    goes(at, 1 - (((at - 4000) / 1500) & 1));
     expect(shadow.stats.sweeps).toBe(at < 4000 + SWEEP_WAIT ? 3 : 4);
   }
   const swept = shadow.stats.sweeps;
@@ -1048,7 +1146,12 @@ test("a floating piece casts nothing from the map's tops, nor once its statics c
   expect([before.solid[cell] === before.ground[cell], before.solid[towerCell]! > before.ground[towerCell]!]).toEqual([true, true]);
   // Its statics come: its chunk is made of them, the spar left out, as a map made of statics alone has it.
   shadow.hand(city, standingOf(city, hf));
-  const after = nextJob(shadow, jobs, p, at);
+  const chunks = shadow.stats.chunks;
+  p.beginFrame();
+  shadow.update(p, allowance(1e9), 0, 0, 0, sunAt(40, 30), (at.now += 1000));
+  expect(shadow.stats.chunks).toBeGreaterThan(chunks);
+  // No heights changed. A new sun still gets the refreshed grid.
+  const after = nextJob(shadow, jobs, p, at, sunAt(20, 15));
   expect(after.solid[cell]).toBe(after.ground[cell]!);
   const alone = capture();
   const own = new FarShadow(dims, hf, null, alone.maker, () => false, landmarkKinds(reg), floatingKinds(reg));

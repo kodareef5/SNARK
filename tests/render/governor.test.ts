@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { TIERS, canvasRatio, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
-import { Governor, JOIN_MS, PHONE_MS, TARGET_MS, ladder, middleMean, workMs } from "../../client/core/governor.ts";
+import { DETAILS_DRAWN, Governor, JOIN_MS, PHONE_MS, TARGET_MS, ladder, middleMean, workMs } from "../../client/core/governor.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { levels, replay, sceneOf } from "../../tools/bench/governor.ts";
 import { phoneSoaks, run } from "../fixtures/frames.ts";
@@ -38,7 +38,13 @@ test("a tier's levels are its steps that change something, on a desktop's high t
   // The far city's step draws the same forms nearer, so nothing made of them is made again.
   const form = ({ to: _, ...f }: { to: number }) => f;
   const [atTier, nearer] = [ladder(tierOf("medium"), 3)[S + 1]!.tier.city.levels, ladder(tierOf("medium"), 3)[S + 2]!.tier.city.levels];
-  expect([nearer.map(form), nearer.map((l) => l.to)]).toEqual([atTier.map(form), atTier.map((l) => l.to * 0.7)]);
+  expect(nearer.map(form)).toEqual(atTier.map(form));
+  expect(nearer[0]!.to / 1.08).toBeGreaterThan(362);
+  expect(nearer[2]!.to).toBeLessThan(atTier[2]!.to);
+  for (const [i, level] of nearer.entries()) {
+    expect(level.to).toBeGreaterThan(i ? nearer[i - 1]!.to : 0);
+    expect(level.to).toBeLessThanOrEqual(atTier[i]!.to);
+  }
   for (const t of TIERS) {
     for (const { tier } of ladder(t, 3)) {
       expect([tier.nodes, tier.reach.bases, tier.split, tier.view, tier.texture, tier.name, tier.shadows.distance, tier.shadows.size]).toEqual([t.nodes, t.reach.bases, t.split, t.view, t.texture, t.name, t.shadows.distance, t.shadows.size]);
@@ -200,7 +206,7 @@ test("leaves give where crowns near can and the far city's step where it draws m
 
 test("a scene too heavy for good goes to the last step and stays there, trying the level above rarely", () => {
   // Only the last of high's levels brings it within the frame.
-  const { minutes, governor } = run(40, (_, level) => ({ gpu: 160 * leave(level) }));
+  const { minutes, governor } = run(40, (_, level) => ({ gpu: 160 * leave(level), screens: DETAILS_DRAWN }));
   expect(minutes.at(-1)!.level).toBe(ladder(tierOf("high"), 3).length - 1);
   const tries = governor.steps.filter((s) => s.why.includes("with no missed frame")).length;
   expect(tries).toBeLessThanOrEqual(5);
@@ -237,7 +243,7 @@ test("a display at half rate, saving power, is told from a slow GPU by stepping 
     const { minutes, governor } = run(20, () => ({ gpu: 5, display: 1000 / 30 }), { quantized });
     // Every level but the leaves' and the far city's, passed by with no crowns near to give and no city, and then back to
     // the tier.
-    const every = ladder(tierOf("high"), 3).flatMap((l, k) => (k > 0 && !l.leaves && !l.city && !l.screens ? [k] : []));
+    const every = ladder(tierOf("high"), 3).flatMap((l, k) => (k > 0 && !l.leaves && !l.city && !l.screens && !l.details ? [k] : []));
     expect(governor.steps.map((s) => s.level)).toEqual([...every, 0]);
     expect(governor.steps.at(-1)!.why).toBe("frames stayed at 33 ms at every level: the display's rate");
     expect([governor.level, Math.round(governor.paced)]).toEqual([0, 33]);
@@ -268,4 +274,10 @@ test("a held level never moves, as the pages that pin pictures and hashes have i
   // Turned off by the player, the tier is drawn as it is.
   const on = run(1, (_, level) => ({ gpu: 30 * leave(level) })).governor;
   expect(on.tier(tierOf("high"), false, 3, 70000)).toBe(tierOf("high"));
+});
+
+test("the last step needs effects in the current view", () => {
+  const tried = (screens: number) => run(2, () => ({ gpu: 33, screens }), { tier: "high", dpr: 3, quantized: true })
+    .governor.steps.some(s => s.name.startsWith("small details:"));
+  expect([tried(0), tried(DETAILS_DRAWN)]).toEqual([false, true]);
 });

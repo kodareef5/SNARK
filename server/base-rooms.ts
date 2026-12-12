@@ -30,13 +30,19 @@ export class BaseRooms {
   private readonly bases = new Map<number, BaseRegions>();
   private readonly dirty = new Set<number>();
   private readonly flooding = new Set<number>();
+  /** Last change to a room that could reach each chunk, including across a floor edge. */
+  readonly changedAt: Uint32Array;
+  version = 0;
+  changed?: (chunk: number) => void;
   /** Last tick's work, for the admin's parts and the bench. */
   readonly stats = { ms: 0, chunks: 0, steps: 0, bases: 0 };
 
   constructor(structs: StructureStore, reg: Registry) {
     this.structs = structs;
     this.reg = reg;
+    this.changedAt = new Uint32Array(structs.chunks.length);
     for (const f of structs.frames.all()) this.found(f.gid)?.step();
+    this.flooding.clear();
     structs.onShape.push((chunk) => void this.dirty.add(chunk));
   }
 
@@ -68,7 +74,11 @@ export class BaseRooms {
         if (!this.structs.frames.get(gid)) {
           this.bases.delete(gid);
           this.flooding.delete(gid);
-        } else if (b.holds(chunk) && b.syncChunk(this.structs, chunk)) this.flooding.add(gid);
+          for (const old of this.dirty) if (b.holds(old)) this.change(old);
+        } else if (b.holds(chunk) && b.syncChunk(this.structs, chunk)) {
+          this.flooding.add(gid);
+          this.change(chunk);
+        }
       }
       stats.chunks++;
     }
@@ -77,10 +87,24 @@ export class BaseRooms {
       if (stats.steps > 0 && clock() - began >= ROOMS_MS) break;
       const b = this.bases.get(gid);
       stats.steps++;
-      if (!b || b.step(STEP_WORK)) this.flooding.delete(gid);
+      if (b && !b.step(STEP_WORK)) continue;
+      this.flooding.delete(gid);
+      if (b) for (const chunk of b.frame.chunks) this.change(chunk);
     }
     stats.bases = this.bases.size;
     stats.ms = clock() - began;
+  }
+
+  private change(chunk: number): void {
+    const d = this.structs.dims, cx = chunkCx(d, chunk), cz = chunkCz(d, chunk);
+    this.version++;
+    for (let z = Math.max(0, cz - 1); z <= Math.min(d.chunksZ - 1, cz + 1); z++) {
+      for (let x = Math.max(0, cx - 1); x <= Math.min(d.chunksX - 1, cx + 1); x++) {
+        const c = z * d.chunksX + x;
+        this.changedAt[c] = this.version;
+        this.changed?.(c);
+      }
+    }
   }
 
   /** The base of frame `gid`, or undefined. */
@@ -96,6 +120,24 @@ export class BaseRooms {
   /** Whether base `gid` has changes not yet flooded. */
   pending(gid: number): boolean {
     return this.flooding.has(gid);
+  }
+
+  /** A floor can cover a furnishing in a neighbouring chunk with no keyed row of its own. */
+  reaches(b: BaseRegions, chunk: number): boolean {
+    if (b.holds(chunk)) return true;
+    const d = this.structs.dims, cx = chunkCx(d, chunk), cz = chunkCz(d, chunk);
+    for (let z = Math.max(0, cz - 1); z <= Math.min(d.chunksZ - 1, cz + 1); z++) {
+      for (let x = Math.max(0, cx - 1); x <= Math.min(d.chunksX - 1, cx + 1); x++) {
+        if (b.holds(z * d.chunksX + x)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** A public map cell needs the settled room tags before including a piece. */
+  settling(chunk: number): boolean {
+    for (const gid of this.flooding) if (this.reaches(this.bases.get(gid)!, chunk)) return true;
+    return false;
   }
 
   /**

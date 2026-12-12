@@ -1427,13 +1427,13 @@ let keys = new Int32Array(5 * 1024);
 let order: number[] = [];
 
 /** The frames of the standing pieces of chunk `c`: their turns short of a quarter, in the order first met. */
-function framesOf(city: CityStatics, chunk: number, g: Gone): number[] {
+function framesOf(city: CityStatics, chunk: number, g: Gone, far: boolean): number[] {
   const frames: number[] = [];
   const t = city.rows(chunk);
   if (!t) return frames;
   const from = t.from(chunk);
   for (let i = from; i < t.to(chunk); i++) {
-    if (g && g[i - from] === 1) continue;
+    if ((g && g[i - from] === 1) || (far && city.near[t.kind[i]!] === 1)) continue;
     const f = t.yaw[i]! % QUARTER;
     if (!frames.includes(f)) frames.push(f);
   }
@@ -1540,7 +1540,7 @@ export function mergedPart(city: CityStatics, chunk: number, hf: Ground, gone: (
   gather(city, chunk, gone, gap < 0 && least <= 0, form, least > 0, labels, keyed ? keys : undefined);
   if (gap >= 0 || least > 0) {
     const g = gone(chunk);
-    for (const f of framesOf(city, chunk, g)) {
+    for (const f of framesOf(city, chunk, g, least > 0)) {
       const a = (f / YAW_UNITS) * TAU;
       const c = detCos(a);
       const s = detSin(a);
@@ -1557,7 +1557,7 @@ export function mergedPart(city: CityStatics, chunk: number, hf: Ground, gone: (
     }
     const { color, plain } = city, { kind, yaw, x, y, z } = t, from = t.from(chunk);
     for (let i = from; i < t.to(chunk); i++) {
-      if ((g && g[i - from] === 1) || plain[kind[i]!] === 1) continue;
+      if ((g && g[i - from] === 1) || plain[kind[i]!] === 1 || (least > 0 && city.near[kind[i]!] === 1)) continue;
       const a = (yaw[i]! / YAW_UNITS) * TAU;
       const k = kind[i]!;
       const worn = t.dye?.[i] || k;
@@ -2175,7 +2175,7 @@ export function cellPart(city: CityStatics, chunk: number, hf: Ground, gone: Gon
   const z0 = chunkCz(city.dims, chunk) * CHUNK_SIZE;
   out.reset(x0, z0);
   const step = [size, tall, size];
-  for (const f of framesOf(city, chunk, gone)) {
+  for (const f of framesOf(city, chunk, gone, true)) {
     const a = (f / YAW_UNITS) * TAU;
     const c = detCos(a);
     const s = detSin(a);

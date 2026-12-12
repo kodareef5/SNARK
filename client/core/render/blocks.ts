@@ -9,7 +9,7 @@
 import { CHUNK_SIZE, chunkCount, type MapDims } from "../../../shared/coords.ts";
 import { VERTEX_BYTES } from "../../../shared/pack/pack.ts";
 import type { MapTops } from "../../../shared/world/mapfile.ts";
-import { TACTICAL_CELL, farTopMetres } from "../../../shared/world/tactical.ts";
+import { TACTICAL_CELL, farTopByte, farTopMetres } from "../../../shared/world/tactical.ts";
 import { quadBytes } from "./packet.ts";
 
 /**
@@ -19,7 +19,7 @@ import { quadBytes } from "./packet.ts";
  */
 export const BLOCK = 8;
 export const FAR_BLOCK = 16;
-/** Past about three miles, where the haze has most of it, a block is 32 m across (cityblocks.ts COARSEST_FROM). */
+/** The largest block across a distant cluster of low buildings. */
 export const FARTHEST_BLOCK = 32;
 /** Chunks along a tile of blocks' side, and its side in metres. */
 export const BLOCK_TILE = 16;
@@ -29,6 +29,8 @@ export const BLOCK_TILE_METRES = BLOCK_TILE * CHUNK_SIZE;
  * stands this tall: no tower is lost from the skyline.
  */
 const LONE = 16;
+/** Keep towers apart even in the coarsest tiles. */
+const TOWER = farTopByte(64);
 /** Tops of touching blocks of one colour this close are one roof, at their mean. */
 const CLOSE = 2;
 /**
@@ -298,12 +300,39 @@ const tops = new Float64Array(N * N);
 const feet = new Float64Array(N * N);
 const tint = new Uint8Array(N * N);
 const close = new Float64Array(N * N).fill(CLOSE);
+const chosen = new Uint8Array(N * N);
+
+/** Pick each block's tallest cell. A sparse chunk keeps the finest detail it needs to stay visible. */
+function chooseBlocks(top: Uint8Array, size: number): number {
+  const per = size / TACTICAL_CELL, n = CHUNK_SIZE / size;
+  let any = false, kept = false;
+  filled.fill(0);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      let count = 0, most = -1;
+      for (let b = 0; b < per; b++) {
+        for (let a = 0; a < per; a++) {
+          const c = (j * per + b) * SIDE + i * per + a;
+          if (top[c] === 0) continue;
+          count++;
+          if (most < 0 || top[c]! > top[most]!) most = c;
+        }
+      }
+      if (count === 0) continue;
+      any = true;
+      if (size === FARTHEST_BLOCK && top[most]! >= TOWER) return chooseBlocks(top, FAR_BLOCK);
+      if (count < per && farTopMetres(top[most]!) < LONE) continue;
+      kept = true;
+      filled[j * n + i] = 1;
+      chosen[j * n + i] = most;
+    }
+  }
+  return any && !kept && size > BLOCK ? chooseBlocks(top, size / 2) : size;
+}
 
 /** The tile of blocks `job` asks for: each chunk's columns, its vertices stored within the tile's square and from its base. */
 export function makeBlocks(job: BlocksJob): BlocksMade {
-  const { chunks, w, heights, minY, stepY, size } = job;
-  // Cells a block takes along a side, blocks a chunk's side, and samples of the ground every BLOCK a block's side.
-  const per = size / TACTICAL_CELL, n = CHUNK_SIZE / size, s0 = size / BLOCK;
+  const { chunks, w, heights, minY, stepY } = job;
   const rows = heights.length / w;
   const at = (i: number, j: number): number => minY + heights[Math.min(rows - 1, Math.max(0, j - job.j0)) * w + Math.min(w - 1, Math.max(0, i - job.i0))]! * stepY;
   const out: Columns = { pos: [], color: [], box: [] };
@@ -314,22 +343,12 @@ export function makeBlocks(job: BlocksJob): BlocksMade {
     const cx = chunks[k]! % job.chunksX, cz = Math.floor(chunks[k]! / job.chunksX);
     const ci = cx * N, cj = cz * N;
     const top = job.top.subarray(k * TOP_CELLS, (k + 1) * TOP_CELLS);
-    filled.fill(0);
+    const size = chooseBlocks(top, job.size), n = CHUNK_SIZE / size, s0 = size / BLOCK;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        // The block's 4 m cells: how many are filled, and the tallest, whose colour it takes.
-        let count = 0;
-        let most = -1;
-        for (let b = 0; b < per; b++) {
-          for (let a = 0; a < per; a++) {
-            const c = (j * per + b) * SIDE + i * per + a;
-            if (top[c] === 0) continue;
-            count++;
-            if (most < 0 || top[c]! > top[most]!) most = c;
-          }
-        }
-        if (count === 0 || (count < per && farTopMetres(top[most]!) < LONE)) continue;
         const o = j * n + i;
+        if (!filled[o]) continue;
+        const most = chosen[o]!;
         const I = ci + i * s0, J = cj + j * s0;
         // The ground at a block's middle as the terrain's quad over it has it: halfway along the diagonal its two triangles share.
         tops[o] = (at(I, J) + at(I + s0, J + s0)) / 2 + farTopMetres(top[most]!);
@@ -341,7 +360,6 @@ export function makeBlocks(job: BlocksJob): BlocksMade {
         }
         feet[o] = foot - FOOT;
         tint[o] = job.tint[k * TOP_CELLS + most]!;
-        filled[o] = 1;
       }
     }
     out.box.length = 0;

@@ -55,6 +55,10 @@ function grownTo(a: Uint8Array, n: number): Uint8Array {
 interface Watch {
   readonly bases: Map<number, Seen>;
   readonly owed: Map<number, Set<number>>;
+  /** A bit per built slot. Only rows actually sent to a stranger may be withdrawn. */
+  readonly shown: Map<number, Uint32Array>;
+  readonly check: Set<number>;
+  version: number;
   /** Chunks with owed rows it may now be sent. */
   readonly reveal: Set<number>;
   /** Its eye was away when last synced: what it was owed then is looked at again once its eye is home. */
@@ -63,9 +67,9 @@ interface Watch {
   skyAt: number;
 }
 
-/** Whether base `b` holds a chunk of `owed`. */
-function holdsAny(b: BaseRegions, owed: Map<number, Set<number>>): boolean {
-  for (const chunk of owed.keys()) if (b.holds(chunk)) return true;
+/** Whether a floor of base `b` could reach a chunk of `owed`. */
+function holdsAny(rooms: BaseRooms, b: BaseRegions, owed: Map<number, Set<number>>): boolean {
+  for (const chunk of owed.keys()) if (rooms.reaches(b, chunk)) return true;
   return false;
 }
 
@@ -121,7 +125,10 @@ export class SightFeed {
 
   private watch(c: Client): Watch {
     let w = this.watches.get(c);
-    if (!w) this.watches.set(c, (w = { bases: new Map(), owed: new Map(), reveal: new Set(), away: false, skyAt: 0 }));
+    if (!w) this.watches.set(c, (w = {
+      bases: new Map(), owed: new Map(), reveal: new Set(), away: false, skyAt: 0,
+      shown: new Map(), check: new Set(), version: this.rooms.version,
+    }));
     return w;
   }
 
@@ -165,7 +172,8 @@ export class SightFeed {
     s.pose = b.frame.poseVersion;
     [s.version, s.x, s.y, s.z, s.rooms] = [b.version, body.x, body.y, body.z, rooms];
     // A room come into sight, or a base flooded again, may free rows it is owed.
-    if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (b.holds(chunk)) w.reveal.add(chunk);
+    if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (this.rooms.reaches(b, chunk)) w.reveal.add(chunk);
+    if (was?.some((v, k) => v === 1 && rooms[k] !== 1)) for (const chunk of w.shown.keys()) if (this.rooms.reaches(b, chunk)) w.check.add(chunk);
     return rooms;
   }
 
@@ -263,12 +271,64 @@ export class SightFeed {
   }
 
   /** Notes that `c` was not sent the row of `slot` in `chunk`. */
-  owe(c: Client, chunk: number, slot: number): void {
-    const owed = this.watch(c).owed;
+  owe(c: Client, chunk: number, slot: number, retry = false): void {
+    const w = this.watch(c), owed = w.owed;
     let set = owed.get(chunk);
     if (!set) owed.set(chunk, (set = new Set()));
     set.add(slot);
+    if (retry) w.reveal.add(chunk);
     this.stats.withheld++;
+  }
+
+  /** An outdoor piece can become an interior one when the last wall goes up. */
+  sent(c: Client, chunk: number, slot: number): void {
+    const t = this.structs.chunks[chunk]!;
+    if (slot < t.mapped) return;
+    const index = slot - t.mapped, word = index >>> 5, bit = 1 << (index & 31);
+    if (!t.kind[slot] || this.trusts(c, t.owner[slot]!)) {
+      const bits = this.watches.get(c)?.shown.get(chunk);
+      if (bits && word < bits.length) bits[word]! &= ~bit;
+      return;
+    }
+    const w = this.watch(c);
+    let bits = w.shown.get(chunk);
+    if (!bits || word >= bits.length) {
+      const next = new Uint32Array(Math.max((bits?.length ?? 0) * 2, Math.ceil((t.high - t.mapped) / 32)));
+      if (bits) next.set(bits);
+      w.shown.set(chunk, (bits = next));
+    }
+    bits[word]! |= bit;
+  }
+
+  /** A partial view cannot be restored from just the chunk version after a trip away. */
+  partial(c: Client, chunk: number): boolean {
+    const w = this.watches.get(c);
+    return !!w && (w.owed.has(chunk) || w.shown.has(chunk));
+  }
+
+  /** Withdraw what has left sight, making its next appearance a full reveal. */
+  withdrawn(c: Client, budget: number, out: Map<number, number[]>): Map<number, number[]> {
+    out.clear();
+    const w = this.watches.get(c);
+    if (!w || !w.check.size || budget <= 0) return out;
+    for (const chunk of w.check) {
+      const t = this.structs.chunks[chunk], shown = w.shown.get(chunk);
+      if (t && shown) for (let k = 0; k < shown.length; k++) {
+        for (let bits = shown[k]!; bits; bits &= bits - 1) {
+          const bit = bits & -bits, slot = t.mapped + k * 32 + 31 - Math.clz32(bit);
+          if (t.kind[slot] && !this.withhold(c, chunk, slot)) continue;
+          shown[k]! &= ~bit;
+          if (!t.kind[slot]) continue;
+          let slots = out.get(chunk);
+          if (!slots) out.set(chunk, (slots = []));
+          slots.push(slot);
+          this.owe(c, chunk, slot);
+          if (--budget === 0) return out;
+        }
+      }
+      w.check.delete(chunk);
+    }
+    return out;
   }
 
   /** Whether `slot` of `chunk` was owed `c`; it is not from now. */
@@ -284,6 +344,14 @@ export class SightFeed {
     const w = this.watches.get(c);
     w?.owed.delete(chunk);
     w?.reveal.delete(chunk);
+    w?.shown.delete(chunk);
+    w?.check.delete(chunk);
+  }
+
+  /** A new tribe may see into rooms even when neither the base nor the eye moved. */
+  recheck(c: Client): void {
+    const w = this.watches.get(c);
+    if (w) for (const chunk of w.owed.keys()) w.reveal.add(chunk);
   }
 
   /**
@@ -293,31 +361,41 @@ export class SightFeed {
   sync(c: Client): void {
     const w = this.watches.get(c);
     if (!w) return;
-    if (this.away(c)) {
+    const away = this.away(c);
+    if (w.version !== this.rooms.version || away !== w.away) {
+      for (const chunk of w.shown.keys()) if (away !== w.away || this.rooms.changedAt[chunk]! > w.version) w.check.add(chunk);
+      for (const chunk of w.owed.keys()) if (this.rooms.changedAt[chunk]! > w.version) w.reveal.add(chunk);
+      w.version = this.rooms.version;
+    }
+    if (away) {
       w.away = true;
       if (this.fromSky(c)) this.skyRecheck(w);
       return;
     }
     if (w.away) {
       w.away = false;
-      for (const chunk of w.owed.keys()) w.reveal.add(chunk);
+      this.recheck(c);
     }
     if (w.owed.size === 0 && w.bases.size === 0) return;
     const body = c.body;
     const reach = SIGHT_REACH * 2;
-    for (const gid of w.bases.keys()) {
+    for (const [gid, s] of w.bases) {
       const b = this.rooms.of(gid);
-      if (!b || Math.hypot(b.frame.ox / STRUCT_UNITS - body.x, b.frame.oz / STRUCT_UNITS - body.z) > reach) w.bases.delete(gid);
+      if (b && Math.hypot(b.frame.ox / STRUCT_UNITS - body.x, b.frame.oz / STRUCT_UNITS - body.z) <= reach) continue;
+      // The scope may keep the chunk longer than we keep a room's sight.
+      if (b && s.rooms.includes(1)) for (const chunk of w.shown.keys()) if (this.rooms.reaches(b, chunk)) w.check.add(chunk);
+      w.bases.delete(gid);
     }
     let asked = 0;
     const owed = w.owed.size > 0;
     for (const b of this.rooms.all()) {
       if (asked >= SIGHT_BASES || !this.linesLeft()) break;
       const s = w.bases.get(b.frame.gid);
-      if (s === undefined && !(owed && holdsAny(b, w.owed))) continue;
+      if (s === undefined && !owed) continue;
       if (s !== undefined && this.fresh(c, b, s)) continue;
       const f = b.frame;
       if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > reach) continue;
+      if (s === undefined && !holdsAny(this.rooms, b, w.owed)) continue;
       this.seen(c, b, w, true);
       asked++;
     }

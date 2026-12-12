@@ -132,6 +132,16 @@ export interface Leaves {
 }
 
 export class ChunkTable {
+  /** Client rows kept for collision but no longer in sight. */
+  concealed?: Set<number>;
+
+  conceal(slot: number): void {
+    if (slot >= this.high || !this.kind[slot] || this.concealed?.has(slot)) return;
+    (this.concealed ??= new Set()).add(slot);
+    this.shape++;
+    this.placed++;
+  }
+
   /** A tuned or switched-off screen, by slot. */
   screenSource?: Map<number, number>;
 
@@ -1312,6 +1322,11 @@ export class StructureStore {
    */
   put(chunk: number, slot: number, kind: number, x: number, y: number, z: number, yaw: number, owner: number, hp: number, mod: number, fr = PUT_AS_IS, k0 = 0, k1 = 0): void {
     const t = this.tableOf(chunk);
+    if (t.concealed?.delete(slot)) {
+      if (!t.concealed.size) t.concealed = undefined;
+      t.shape++;
+      t.placed++;
+    }
     const there = slot < t.high && t.x[slot] === Math.fround(x) && t.y[slot] === Math.fround(y) && t.z[slot] === Math.fround(z) && t.yaw[slot] === yaw;
     if (kind !== 0 && slot < t.mapped && !there) throw new Error(`chunk ${chunk}: slot ${slot} is the map's and keeps its place`);
     if (kind !== 0 && there && t.kind[slot] === kind) {

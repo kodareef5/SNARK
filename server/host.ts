@@ -1622,7 +1622,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   tribes.onLeft = (rec, from, last) => {
     pins.left(from, rec.team, rec.pid, last);
     coverage.changed();
-    refillAlliedSight(sessionOf(rec.pid), from);
+    const c = sessionOf(rec.pid);
+    if (c) game.replication.refillAll(c);
   };
   // Courses walk a body by its goal; a tame keeps its move or patrol on its record and takes it up with each new body.
   const courses = new Courses({ world, mind: creatures.mind });
@@ -2571,7 +2572,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     const c = sessionOf(rec.pid);
     if (c) {
       creative.stand(c);
-      refillAlliedSight(c, rec.team);
+      if (world.trust.alliances.alliesOf(rec.team).size > 0) game.replication.refillAll(c);
+      else sight.recheck(c);
     }
   };
   // A loadout's vehicle is set down beside its owner and kept at once, as a soul ball keeps one in play.
@@ -3023,11 +3025,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // An egg is set down as an egg where it lies.
     drop: (rec, slot, n) => sportsBalls.drop(rec, slot, n) ?? eggs.put(rec, slot, n) ?? death.drop(rec, slot, n),
   };
-  const tactical = new Tactical(world, game, records, rules);
   const baseRooms = new BaseRooms(world.structs, world.reg);
-  function refillAlliedSight(c: Client | null, team: number): void {
-    if (c && world.trust.alliances.alliesOf(team).size > 0) game.replication.refillAll(c);
-  }
+  const tactical = new Tactical(world, game, records, rules, baseRooms);
   const teamOf = (c: Client): number => records.byPid.get(c.pid)?.team ?? 0;
   const sight = new SightFeed(world, baseRooms, teamOf);
   // An eye away from its body is held to the far rule (server/may-see.ts) in its view and the feeds that skip sight.

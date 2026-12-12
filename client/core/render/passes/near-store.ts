@@ -1725,7 +1725,7 @@ export class NearStore implements Pass {
     const at = b.at, kinds = b.kinds, places = b.places, data = b.data;
     for (let s = 0; s < t.high; s++) {
       const kind = t.kind[s]!, i = s < at.length ? at[s]! : -1;
-      if (kind === 0 || meshOf[kind] === HIDDEN || (s < drawn.length && drawn[s] === 1)) {
+      if (kind === 0 || meshOf[kind] === HIDDEN || t.concealed?.has(s) || (s < drawn.length && drawn[s] === 1)) {
         if (i >= 0) return false;
         continue;
       }
@@ -1810,7 +1810,7 @@ export class NearStore implements Pass {
     for (let s = 0; s < t.high; s++) {
       const kind = t.kind[s]!;
       const choice = tek ? tek.mesh(chunk, s, meshOf[kind]!) : meshOf[kind]!;
-      if (kind === 0 || choice === HIDDEN || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
+      if (kind === 0 || choice === HIDDEN || t.concealed?.has(s) || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
       if (!sizeOf) {
         bent += this.bentKind[kind]!;
         if (t.owner[s]) {
@@ -1980,7 +1980,7 @@ export class NearStore implements Pass {
     for (let s = 0; s < t.high; s++) {
       const kind = t.kind[s]!;
       const choice = tek ? tek.mesh(chunk, s, meshOf[kind]!) : meshOf[kind]!;
-      if (kind === 0 || choice === HIDDEN || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
+      if (kind === 0 || choice === HIDDEN || t.concealed?.has(s) || (skip && skip[s] === 1) || (sizeOf && this.hiddenNodes.has(chunk * 65536 + s))) continue;
       const mesh = choice;
       const x = t.x[s]!;
       const y = t.y[s]!;

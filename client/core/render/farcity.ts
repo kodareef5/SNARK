@@ -142,6 +142,8 @@ interface Tile {
   readonly height: number;
   /** The level its nearest point asks for, kept a little past where it ends; -1 before it is first asked. */
   primary: number;
+  /** Chunks past the first boundary in a tile that straddles it, one bit each. */
+  lattice: number;
   /** Its levels on the card, by their form. */
   readonly held: (Held | null)[];
   /** Frames in a row it has been in view and reach with nothing made to draw. */
@@ -220,6 +222,7 @@ export class FarCity {
   /** Tiles to make again from the squares set in or let go, taken in at the next update. */
   private readonly regrow = new Set<number>();
   /** Per chunk: which of its pieces are gone, as last seen near and as the far feed shows; and a count of changes to that. */
+  private readonly empty = new Set<number>();
   private readonly gone = new Map<number, Uint8Array>();
   private readonly seenNear = new Map<number, Uint8Array>();
   private readonly seenShape: Int32Array;
@@ -258,6 +261,7 @@ export class FarCity {
   /** The share of a reach a far draw fades over (the tier's `fade`). */
   private share = 0.1;
   private next = 0;
+  private nextEpoch = 0;
   private sent = false;
   private on = false;
   /** This frame's levels to make, in order, how many of them the maker has been asked for, and how many it is making. */
@@ -347,6 +351,7 @@ export class FarCity {
         // Made of what stood for the city before: any change this one finds makes them again.
         for (const h of tile.held) if (h) h.version = -1;
         tile.primary = was.primary;
+        tile.lattice = was.lattice;
         return;
       }
       for (const h of was?.held ?? []) if (h && h.slot >= 0) this.dropping.push(h.slot);
@@ -410,7 +415,7 @@ export class FarCity {
     const base = Math.floor(box[1]!);
     const height = box[4]! - base > FAR_HEIGHT ? Math.ceil(box[4]! - base) : 0;
     for (const c of list) this.tileOfChunk[c] = t;
-    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
+    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, lattice: 0, held: [], unseen: 0, wants: 0, making: 0, epoch: ++this.nextEpoch, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
   }
 
   /** Scratch: one chunk's reach. */
@@ -617,11 +622,12 @@ export class FarCity {
       }
       tile.unseen = 0;
       const drawn = this.chosen(tile, cam, near), other = this.other;
+      const split = (drawn & 3) === 3 && !this.blends(1);
       if (this.coarser) stats.coarse++;
       // Each chunk drawn far, and its pieces' box from the camera.
       for (let r = 0; r < tile.chunks.length; r++) {
         const c = tile.chunks[r]!;
-        far[r] = this.source.complete(c) ? 0 : 1;
+        far[r] = this.source.complete(c) || this.empty.has(c) ? 0 : 1;
         for (let a = 0; a < 6; a++) from[r * 6 + a] = cb[r * 6 + a]! - (a % 3 === 0 ? cam.x : a % 3 === 1 ? cam.y : cam.z);
       }
       const tx = this.cornerX(tile.t), tz = this.cornerZ(tile.t);
@@ -657,7 +663,8 @@ export class FarCity {
           const x1 = from[o + 3]! + across, y1 = from[o + 4]! + up, z1 = from[o + 5]! + across;
           const nearest = len3(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
           const farthest = len3(Math.max(-x0, x1), Math.max(-y0, y1), Math.max(-z0, z1));
-          const left = far[r] === 0 || (out && nearest >= end) || (into && farthest < start) || !cam.boxVisible(x0, y0, z0, x1, y1, z1) || (hides !== undefined && hides.hides(x0, y0, z0, x1, y1, z1));
+          const wrong = split && ((tile.lattice >>> r) & 1) !== l;
+          const left = wrong || far[r] === 0 || (out && nearest >= end) || (into && farthest < start) || !cam.boxVisible(x0, y0, z0, x1, y1, z1) || (hides !== undefined && hides.hides(x0, y0, z0, x1, y1, z1));
           kept[r] = left ? 0 : cam.passes(x0, y0, z0, x1, y1, z1);
           nears[r] = nearest;
           band[r] = (out || into) && farthest >= start && nearest < end ? 1 : 0;
@@ -692,6 +699,7 @@ export class FarCity {
    * or having nothing made.
    */
   shows(chunk: number): number {
+    if (this.empty.has(chunk)) return -1;
     const n = this.tileOfChunk[chunk]!;
     if (!this.on || n < 0 || this.shownAt[n] !== this.drawCount) return 0;
     return this.shownAs[n] === 1 ? -1 : this.shownAs[n] === 2 ? this.tiles[n]?.shownReach ?? 0 : 0;
@@ -732,8 +740,16 @@ export class FarCity {
   private chosen(tile: Tile, cam: Camera, near: number): number {
     const levels = this.levels;
     const needed = this.needed(tile, cam, near, this.share, cam.zoom);
-    let drawn = 0;
-    for (let l = 0; l < levels.length; l++) if ((needed & (1 << l)) !== 0 && tile.held[this.formOf[l]!]) drawn |= 1 << l;
+    let drawn = 0, fresh = 0;
+    for (let l = 0; l < levels.length; l++) {
+      if ((needed & (1 << l)) === 0) continue;
+      const h = tile.held[this.formOf[l]!];
+      if (!h) continue;
+      drawn |= 1 << l;
+      if (h.version === tile.version) fresh |= 1 << l;
+    }
+    // A late mesh from before an edit must not fade back over its replacement.
+    if (fresh) drawn = fresh;
     this.other = -1;
     this.coarser = false;
     if (drawn === 0) {
@@ -753,12 +769,13 @@ export class FarCity {
    */
   exactly(chunk: number, cam: Camera, reach: number): boolean {
     const n = this.tileOfChunk[chunk]!;
-    if (!this.on || n < 0 || this.listed[n] !== 1 || this.source.complete(chunk)) return false;
+    if (!this.on || n < 0 || this.listed[n] !== 1 || this.source.complete(chunk) || this.empty.has(chunk)) return false;
     const tile = this.tiles[n]!, b = tile.box;
     const ax = b[0]! - cam.x, ay = b[1]! - cam.y, az = b[2]! - cam.z, bx = b[3]! - cam.x, by = b[4]! - cam.y, bz = b[5]! - cam.z;
     const near = len3(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
     if (near >= reach || len3(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) >= reach * (1 - this.share) || !anyHeld(tile.held)) return false;
     const drawn = this.chosen(tile, cam, near);
+    if ((drawn & 3) === 3 && !this.blends(1) && (tile.lattice & (1 << tile.chunks.indexOf(chunk))) !== 0) return false;
     const exact = (f: number): boolean => {
       const { gap, least, cell, thin = 0 } = this.forms[f]!;
       return gap <= 0.01 && least === 0 && cell === 0 && thin === 0 && tile.held[f] !== null && tile.held[f] !== undefined;
@@ -789,12 +806,28 @@ export class FarCity {
         break;
       }
     }
-    if (keep) tile.primary = l;
     let bits = 1 << l;
     const b = tile.box;
     const most = len3(Math.max(cam.x - b[0]!, b[3]! - cam.x), Math.max(cam.y - b[1]!, b[4]! - cam.y), Math.max(cam.z - b[2]!, b[5]! - cam.z)) / zoom;
-    if (this.blends(l + 1) && most > levels[l]!.to * (1 - share)) bits |= 1 << (l + 1);
+    // The nearest building should not buy full detail for the other fifteen chunks.
+    if (l === 0 && levels.length > 3 && levels[1]?.cell === 0 && most >= levels[0]!.to / HYSTERESIS) {
+      const boxes = tile.boxes, end = levels[0]!.to * zoom;
+      let lattice = 0;
+      for (let r = 0; r < tile.chunks.length; r++) {
+        const a = r * 6;
+        const x = Math.max(boxes[a]! - cam.x, cam.x - boxes[a + 3]!, 0);
+        const y = Math.max(boxes[a + 1]! - cam.y, cam.y - boxes[a + 4]!, 0);
+        const z = Math.max(boxes[a + 2]! - cam.z, cam.z - boxes[a + 5]!, 0);
+        const stop = tile.primary < 0 ? end : (tile.lattice & (1 << r)) !== 0 ? end / HYSTERESIS : end * HYSTERESIS;
+        if (x * x + y * y + z * z >= stop * stop) lattice |= 1 << r;
+      }
+      if (keep) tile.lattice = lattice;
+      if (lattice) bits = lattice === (1 << tile.chunks.length) - 1 ? 2 : 3;
+    } else if (keep) tile.lattice = l === 0 ? 0 : -1;
+    // A tile can span two bands. The middle mesh can carry only one fade at a time.
     if (this.blends(l) && at < levels[l - 1]!.to) bits |= 1 << (l - 1);
+    else if (this.blends(l + 1) && most > levels[l]!.to * (1 - share)) bits |= 1 << (l + 1);
+    if (keep) tile.primary = l;
     return bits;
   }
 
@@ -954,7 +987,7 @@ export class FarCity {
       const tile = this.tiles[a.tile];
       if (!tile || a.epoch !== tile.epoch) continue;
       const bit = 1 << a.form;
-      if ((tile.wants & bit) === 0) {
+      if ((tile.wants & bit) === 0 || (a.version !== tile.version && tile.changedFrom < 0)) {
         tile.making &= ~bit;
         continue;
       }
@@ -972,7 +1005,7 @@ export class FarCity {
     this.arrived.length = 0;
     budget.spend(this.sender.step(p, (s) => {
       const tile = this.tiles[s.a.tile], bit = 1 << s.a.form;
-      if (tile && s.a.epoch === tile.epoch && (tile.wants & bit) !== 0) {
+      if (tile && s.a.epoch === tile.epoch && (tile.wants & bit) !== 0 && (s.a.version === tile.version || tile.changedFrom >= 0)) {
         this.hold(p, tile, s.a, s.made, s.slot);
         n++;
         return;
@@ -989,8 +1022,8 @@ export class FarCity {
     tile.making &= ~(1 << a.form);
     const old = tile.held[a.form];
     if (old && old.slot >= 0) p.assetDrops.push(old.slot);
-    // One asked for before a change the tile still waits on is drawn until the wait ends, and is made again then.
-    tile.held[a.form] = { bytes: made.data.length, first: made.first, count: made.count, slot, version: a.version, stale: a.version !== tile.version && tile.changedFrom < 0 };
+    // Work from before a burst of edits lasts until the burst has settled.
+    tile.held[a.form] = { bytes: made.data.length, first: made.first, count: made.count, slot, version: a.version, stale: false };
   }
 
   /** Brings what stands up to date: chunks the near store holds whole, and of the rest the lists of pieces gone and the far feed's cells. */
@@ -1107,6 +1140,8 @@ export class FarCity {
     if (none ? !was : was && was.every((g, i) => g === gone[i])) return;
     if (none) this.gone.delete(chunk);
     else this.gone.set(chunk, gone);
+    if (none || gone.includes(0)) this.empty.delete(chunk);
+    else this.empty.add(chunk);
     this.tops.delete(chunk);
     this.goneVersion[chunk]!++;
     this.goneChanges++;

@@ -113,6 +113,7 @@ import {
   SESSION_DEAD,
   S_CHUNK,
   S_CHUNK_SEEN,
+  S_CHUNK_HIDDEN,
   S_CHUNK_DROP,
   S_EVENT,
   S_NODES, NODES_CHANGES, TOLD_CRUSHED, TOLD_CUT, TOLD_STANDS,
@@ -2116,6 +2117,7 @@ export class ClientSession {
     });
     messages.add({ kind: S_CHUNK, read: (s, r) => s.chunkOrKeep(r) });
     messages.add({ kind: S_CHUNK_SEEN, read: (s, r) => s.chunkSeen(r) });
+    messages.add({ kind: S_CHUNK_HIDDEN, read: (s, r) => s.chunkHidden(r) });
     messages.add({
       kind: S_CHUNK_DROP,
       read(s, r) {
@@ -3571,6 +3573,24 @@ export class ClientSession {
    * sector is held (readWaiting). No other message waits for them. Rows sent for a chunk kept aside mean it comes whole,
    * so that is let go at once.
    */
+  /** A withdrawal follows the rows it hides, even while their sector is waiting. */
+  private chunkHidden(r: BitReader, kept = false): void {
+    const start = r.pos, chunk = r.u16();
+    if (!kept && this.waitingOf.has(chunk)) {
+      r.pos = start;
+      this.keep(chunk, r.rest(), null, true);
+      if (this.waitingRows.length > this.waitingMost) this.readWaiting();
+      return;
+    }
+    const t = this.world?.structs.chunks[chunk];
+    if (!t) return;
+    for (let n = r.u16(); n > 0; n--) {
+      const slot = r.u16();
+      if (r.overflow) return;
+      t.conceal(slot);
+    }
+  }
+
   /** Rows long in a chunk that came into sight (S_CHUNK_SEEN): read as a chunk's, but heard as nothing new. One kept to read later is heard. */
   private chunkSeen(r: BitReader): void {
     this.quietRows = true;
@@ -3601,8 +3621,8 @@ export class ClientSession {
   }
 
   /** Keeps a chunk message's bytes, or for a drop null, to be read after those kept of its chunk and of its frames. */
-  private keep(chunk: number, bytes: Uint8Array | null, frames: ReadonlyMap<number, FrameDef> | null): void {
-    this.waitingRows.push({ chunk, at: -1, bytes, frames, read: false });
+  private keep(chunk: number, bytes: Uint8Array | null, frames: ReadonlyMap<number, FrameDef> | null, hidden = false): void {
+    this.waitingRows.push({ chunk, at: -1, bytes, frames, read: false, hidden });
     this.waitingOf.set(chunk, (this.waitingOf.get(chunk) ?? 0) + 1);
     for (const gid of frames?.keys() ?? []) this.waitingFrames.set(gid, (this.waitingFrames.get(gid) ?? 0) + 1);
   }
@@ -3676,7 +3696,7 @@ export class ClientSession {
       for (let k = 0; k < n; k++) {
         const m = q[k]!, chunk = m.chunk;
         let waits = stuck.has(chunk) || namesAny(m.frames, stuckFrames);
-        if (!waits && m.bytes && this.world) {
+        if (!waits && m.bytes && !m.hidden && this.world) {
           r.reset(m.bytes);
           if (this.waitsFor(r) >= 0) {
             const over = n - k > this.waitingMost;
@@ -3701,7 +3721,8 @@ export class ClientSession {
         if (!m.bytes) this.park(chunk);
         else {
           r.reset(m.bytes);
-          this.readKept(r, m.frames);
+          if (m.hidden) this.chunkHidden(r, true);
+          else this.readKept(r, m.frames);
         }
       }
     } finally {
@@ -3723,7 +3744,8 @@ export class ClientSession {
     const was = this.whole[chunk];
     this.whole[chunk] = 0;
     if (this.forget(chunk)) return;
-    const t = was !== 0 && this.parkMost > 0 && (structs.chunks[chunk]?.version ?? 0) !== 0 ? structs.detach(chunk) : null;
+    const rows = structs.chunks[chunk];
+    const t = was !== 0 && this.parkMost > 0 && rows?.version && !rows.concealed ? structs.detach(chunk) : null;
     if (!t) return structs.dropChunk(chunk);
     this.parked.set(chunk, t);
     this.parkedBytes += t.cap * SLOT_BYTES;
@@ -3961,6 +3983,7 @@ export class ClientSession {
  */
 interface KeptMessage {
   readonly chunk: number;
+  readonly hidden: boolean;
   at: number;
   readonly bytes: Uint8Array | null;
   readonly frames: ReadonlyMap<number, FrameDef> | null;

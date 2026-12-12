@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { BLOCK, BLOCK_TILE_METRES, FAR_BLOCK, FARTHEST_BLOCK, TOP_CELLS, blocksBounds, makeBlocks, type BlocksJob, type BlocksMade } from "../../client/core/render/blocks.ts";
-import { BLOCK_SLOTS, COARSER_FROM, COARSEST_FROM, CityBlocks } from "../../client/core/render/cityblocks.ts";
+import { BLOCK_SLOTS, CityBlocks } from "../../client/core/render/cityblocks.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { HeldTops } from "../../client/core/render/blocks.ts";
 import { FramePacket } from "../../client/core/render/packet.ts";
@@ -90,6 +90,39 @@ const grid = (chunks: number, storeys: number) => {
   for (let cz = 1; cz < chunks; cz += 2) for (let cx = 1; cx < chunks; cx += 2) statics.push(...building(cx * CHUNK_SIZE + 32, cz * CHUNK_SIZE + 32, 0, storeys));
   return statics;
 };
+
+test("coarser blocks use fewer faces for low roofs and keep the highest one", () => {
+  const top = Uint8Array.from({ length: TOP_CELLS }, (_, i) => farTopByte(4 + 4 * ((i >> 1) % 4)));
+  const make = (size: number) => makeBlocks({
+    id: 1, chunksX: 1, ox: 0, oz: 0, chunks: Int32Array.of(0), size, top,
+    tint: new Uint8Array(top.length).fill(5), i0: 0, j0: 0, w: 9, heights: new Uint16Array(81), minY: 0, stepY: 1,
+  });
+  const near = make(BLOCK), middle = make(FAR_BLOCK), far = make(FARTHEST_BLOCK);
+  expect(middle.count[0]!).toBeLessThan(near.count[0]!);
+  expect(far.count[0]!).toBeLessThan(middle.count[0]!);
+  expect(far.data.byteLength).toBeLessThan(near.data.byteLength);
+  expect(far.base + far.high[0]!).toBe(16);
+});
+
+test("coarse blocks keep towers apart and a sparse chunk visible until it falls", () => {
+  const top = new Uint8Array(TOP_CELLS * 2);
+  top[0] = top[8] = farTopByte(64);
+  top[TOP_CELLS] = top[TOP_CELLS + 1] = farTopByte(4);
+  const make = (size: number) => makeBlocks({
+    id: 1, chunksX: 2, ox: 0, oz: 0, chunks: Int32Array.of(0, 1), size, top,
+    tint: new Uint8Array(top.length).fill(5), i0: 0, j0: 0, w: 17, heights: new Uint16Array(17 * 9), minY: 0, stepY: 1,
+  });
+  const far = make(FARTHEST_BLOCK);
+  expect(far.data).toEqual(make(FAR_BLOCK).data);
+  expect(far.count[0]).toBe(2 * 5 * 6);
+  expect(far.count[1]).toBeGreaterThan(0);
+  expect(far.base + far.high[0]!).toBe(64);
+  expect(far.base + far.high[1]!).toBe(4);
+  top.fill(0, TOP_CELLS);
+  const fallen = make(FARTHEST_BLOCK);
+  expect([...fallen.count]).toEqual([far.count[0]!, 0]);
+  expect(fallen.data).toEqual(far.data.slice(0, fallen.data.length));
+});
 
 test("a 352 m tower stands its height in the blocks and the far shadow, not 318 m", () => {
   // Eighty-eight storeys of frame on flat ground at 0, its roof's top 352.6 m up.
@@ -274,7 +307,7 @@ test("on the far city's threads a tile of blocks is made apart from the levels, 
   expect([maker.built(), maker.built(), maker.take(levels), made]).toEqual([back, null, 0, 0]);
 });
 
-test("a tile of blocks past 4 km is made of coarser blocks, 32 m past 4.8 km, and made again of 8 m ones as the camera comes near it, with no tile let go of meanwhile", () => {
+test("lit views use coarser blocks and a sight refines only tiles in view", () => {
   const dims = { chunksX: 128, chunksZ: 16 };
   const hf = new Heightfield(dims, TERRAIN_CELL, -64, 1 / 64);
   hf.heights.fill(64 * 64);
@@ -301,14 +334,28 @@ test("a tile of blocks past 4 km is made of coarser blocks, 32 m past 4.8 km, an
   frames(10, 4);
   const sizes = (): [number, number][] => jobs.map((j) => [j.chunks[0]!, j.size]);
   expect(sizes()).toEqual([[16, BLOCK], [112, FARTHEST_BLOCK]]);
-  expect([COARSER_FROM, COARSEST_FROM]).toEqual([4000, 4800]);
-  // Nearer the far tile, past the turn back: it is made again of 8 m blocks, and the near one, its edge now 4.95 km off,
-  // of 16 m ones: past 4 km but short of 4.8 km and the margin that keeps a tile from flickering between sizes.
+  // The low-poly view keeps the finer skyline as the camera crosses the map.
   jobs.length = 0;
   p.beginFrame();
   frames(7000, 4);
   expect(sizes().sort((a, b) => a[0] - b[0])).toEqual([[16, FAR_BLOCK], [112, BLOCK]]);
   expect(p.assetDrops.length).toBe(0);
+  cam.split = 384;
+  jobs.length = 0;
+  frames(7000, 4);
+  expect(sizes()).toEqual([[16, FARTHEST_BLOCK]]);
+  jobs.length = 0;
+  frames(4600, 4);
+  expect(sizes().sort((a, b) => a[0] - b[0])).toEqual([[16, FAR_BLOCK], [112, FAR_BLOCK]]);
+  jobs.length = 0;
+  cam.zoom = 2;
+  frames(4600, 4);
+  expect(sizes()).toEqual([[112, BLOCK]]);
+  jobs.length = 0;
+  cam.zoom = 1;
+  blocks.eye = 1400;
+  frames(4600, 4);
+  expect(sizes()).toEqual([[16, BLOCK]]);
 });
 
 test("before the map's statics, a chunk the far feed has told of as emptied is drawn as nothing within the far blocks' reach, not as the map's blocks of it", () => {

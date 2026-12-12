@@ -42,20 +42,17 @@ const ACROSS = BLOCK_TILE / GROUP;
 const GROUPS = ACROSS * ACROSS;
 /** Samples of the ground every COARSE-th along a tile's side, its far edge among them. */
 const GROUND = BLOCK_TILE_METRES / BLOCK + 1;
-/**
- * Metres from the camera to a tile's square past which its blocks are FAR_BLOCK across: past 4 km an 8 m block is a pixel
- * or less at 1080p, and the city's blocks to 8 km took 1.6 M triangles a frame from 300 m over downtown Miami on ultra.
- * A tile changes back this share nearer, and out this share farther.
- */
-export const COARSER_FROM = 4000;
-/** Metres past which the blocks are FARTHEST_BLOCK across: about three miles, where the view starts to fade out. */
-export const COARSEST_FROM = 4800;
+/** Metres to the closest edge of a kilometre tile before its blocks double in width. */
+export const COARSER_FROM = 2200;
+export const COARSEST_FROM = 3000;
 const HYSTERESIS = 1.1;
 /** The block sizes, nearest first, and the distance each after the first starts at. */
 const SIZES = [BLOCK, FAR_BLOCK, FARTHEST_BLOCK];
 /** Milliseconds from a tile's first piece gone to its being made again without those gone since. */
 export const GONE_EVERY = 5000;
 const FROM = [COARSER_FROM, COARSEST_FROM];
+/** The orbital and low-poly views keep their finer skyline. */
+const FULL_FROM = [4000, 4800];
 
 /** What the blocks are drawn from: the map's tops as they come, and where tiles are made (here, without a maker that makes them). */
 export interface BlocksSource {
@@ -211,7 +208,7 @@ export class CityBlocks {
       }
       if (off > view) continue;
       if (tile.goneAt >= 0 && now - tile.goneAt >= GONE_EVERY) tile.dirty = true;
-      if (tile.size !== 0 && this.size(tile, this.looks(off, cam)) !== tile.size) tile.dirty = true;
+      if (tile.size !== 0 && this.size(t, off, cam) !== tile.size) tile.dirty = true;
       if (!tile.dirty) continue;
       if (tile.asked < 0) order.push(t);
       if (!tile.held && this.seen(t, cam)) this.stats.missing++;
@@ -220,7 +217,8 @@ export class CityBlocks {
     order.sort((a, b) => rank(a) - rank(b));
     const most = maker ? AHEAD - this.asked.size - this.sender.waiting : this.here;
     for (let k = 0, n = 0; k < order.length && n < most; k++) {
-      const job = this.job(order[k]!, this.size(this.tiles[order[k]!]!, this.looks(this.off(order[k]!, cam.x, cam.z), cam)));
+      const t = order[k]!;
+      const job = this.job(t, this.size(t, this.off(t, cam.x, cam.z), cam));
       if (!job) continue;
       n++;
       if (maker) maker.blocks!(job);
@@ -391,16 +389,14 @@ export class CityBlocks {
     return h >>> 0 || 1;
   }
 
-  /** How far off a tile `off` metres from under the camera looks: as far, or from the eye, its distance over the zoom. */
-  private looks(off: number, cam: Camera): number {
-    return this.eye > 0 ? Math.hypot(off, this.eye) / cam.zoom : off;
-  }
-
-  /** The side of the blocks `tile`, `off` metres from the camera, is made of. */
-  private size(tile: Tile, off: number): number {
-    // A tile changes size a little past each line going out and a little short of it coming back, so it does not flicker.
+  /** A sight brings only the tiles in its window closer. */
+  private size(t: number, off: number, cam: Camera): number {
+    const tile = this.tiles[t]!;
+    const from = this.eye > 0 || cam.split === 0 ? FULL_FROM : FROM;
+    if (this.eye > 0) off = len2(off, this.eye) / cam.zoom;
+    else if (cam.zoom > 1 && this.seen(t, cam)) off /= cam.zoom;
     let k = 0;
-    for (let i = 0; i < FROM.length; i++) if (off > FROM[i]! * (tile.size > SIZES[i]! ? 1 / HYSTERESIS : HYSTERESIS)) k = i + 1;
+    for (let i = 0; i < from.length; i++) if (off > from[i]! * (tile.size > SIZES[i]! ? 1 / HYSTERESIS : HYSTERESIS)) k = i + 1;
     return SIZES[k]!;
   }
 
