@@ -10,7 +10,7 @@ import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_SLOT, KEY_INV_USE, KEY_OPEN_UNSAD
 import { TAB_ENGRAMS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { FIGURE_DIAL, FIGURE_KEY } from "../../client/core/ui/figure-box.ts";
 import { FIGURE_SURVIVOR, FIGURE_TAME } from "../../client/core/ui/nodes.ts";
-import { SHEET_BAG, SHEET_PLUS, SHEET_SLOT } from "../../client/core/ui/stat-sheet.ts";
+import { SHEET_BAG, SHEET_PLUS, SHEET_SLOT, armorText, statText } from "../../client/core/ui/stat-sheet.ts";
 import { PACK_BAR, PACK_GEAR, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL } from "../../client/core/ui/survivor-pack.ts";
 import { S_FOOD, S_HEALTH, S_OXYGEN } from "../../client/core/ui/style.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
@@ -78,6 +78,13 @@ test("a wide window puts the bag left of the box, each scrolling apart; a narrow
   expect(f.sidePage!.foot).toBe(f.panelPage!.foot!);
   ui.build(4 / 3, new HudModel(), session);
   expect([ui.frame.panelPage?.id, ui.frame.sidePage]).toEqual(["storage", null]);
+});
+
+test("stat rows round large values and keep tenths for smaller ones", () => {
+  const row = { stat: 0, now: 1240.45, max: 10000.5, split: "", plus: false, gain: "" };
+  expect(statText(row)).toBe("1,240.5 / 10,001");
+  expect(statText({ ...row, now: 1.125, max: -1 })).toBe("112.5%");
+  expect([armorText(9999.99), armorText(10000), armorText(NaN)]).toEqual(["10,000.0", "10,000", "0.0"]);
 });
 
 test("I alone on a wide window puts the survivor's sheet beside the bag; a + spends a point, and the last one opens Engrams", () => {

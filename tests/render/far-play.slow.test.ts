@@ -60,11 +60,11 @@ function construction(builders: number): void {
       expect(store.cellAt(304, 304)).toBeGreaterThan(0);
     }
     const start = h.world.tick;
-    let placed = 0, seal = -1, inside = -1, pending = 0, leaks = 0, breached = false;
-    h.run(30000, () => {
+    let placed = 0, seal = -1, inside = -1, settled = 0, longest = 0, leaks = 0, breached = false;
+    const frame = () => {
       ask();
       const tick = h.world.tick - start;
-      if (placed < 30 * builders && tick >= placed * TICK_RATE / builders) {
+      if (placed < 30 * builders && tick === Math.ceil(placed * TICK_RATE / builders)) {
         const other = placed % builders, second = Math.floor(placed / builders);
         if (other) place(4 * other, 4, 2 * second + 1, 9);
         else if (second === 1 || second === 15) {
@@ -82,7 +82,8 @@ function construction(builders: number): void {
         expect(structs.remove(seal)).toBe(true);
         breached = true;
       }
-      if (rooms.pending(fr)) pending++;
+      longest = Math.max(longest, tick - settled);
+      if (!rooms.pending(fr)) settled = tick;
       for (const feed of feeds) {
         const now = front(feed.store);
         if (now !== feed.last) {
@@ -92,8 +93,11 @@ function construction(builders: number): void {
         feed.last = now;
         if (feed.store.cellAt(x, x)) leaks++;
       }
-    });
-    expect(pending).toBeGreaterThan(0);
+    };
+    frame();
+    h.run(30000, frame);
+    expect(longest).toBeGreaterThan(1);
+    expect(longest).toBeLessThanOrEqual(TICK_RATE);
     expect([placed, leaks]).toEqual([30 * builders, 0]);
     expect([region.pieces, region.breachCount]).toEqual([20000 + placed - 1, 0]);
     expect(region.roomAt(x, floor + 0.2, x)).not.toBe(OUTSIDE);
@@ -115,6 +119,7 @@ function construction(builders: number): void {
 test("both public maps keep up with building on a 20,000-piece base", () => construction(1));
 test("five builders raise one shared roof while a private room stays hidden", () => construction(5));
 test("ten builders keep a changing roof visible on both maps", () => construction(10));
+test("a wall every tick keeps both public maps current and private rooms hidden", () => construction(TICK_RATE));
 
 test("the far roof keeps shrinking through a raid without exposing a shut room", () => {
   const map = writeMap(flatMap(8, { spawns: [{ name: "West", x: 40, z: 40, yaw: 0 }] }));

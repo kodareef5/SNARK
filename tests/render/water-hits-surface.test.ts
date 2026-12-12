@@ -128,6 +128,19 @@ test("drops land round a plunge for a second or so, inside 3 sizes, and stop aft
   expect(differ).toBeGreaterThan(20);
 });
 
+test("a reused splash slot draws the outline of its new hit", () => {
+  const rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
+  const eye = { x: 0, y: 2, z: 0 };
+  for (const seed of [51, 97]) {
+    rings.keep("plunge", 0, 0, 0, 0, 1, 6, seed);
+    for (const age of [100, 200]) {
+      expect(rings.write(f, eye, age, 4)).toBe(1);
+      expect(f.slice(WATER_HITS_AT + 12, WATER_HITS_AT + 16)).toEqual(Float32Array.from(foamLobes(seed)));
+    }
+    rings.take(null, 100000, 4);
+  }
+});
+
 test("the hits written are the nearest that matter, each in its own lanes, and the twin reads them where they are", () => {
   const ring = new WaterHitRing(), rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
   rings.take(ring, 0, 8);
@@ -154,6 +167,32 @@ test("the hits written are the nearest that matter, each in its own lanes, and t
   expect(rings.write(f, eye, 500, 99)).toBe(MAX_WATER_HITS);
   rings.take(ring, 60000, 8);
   expect([rings.kept, rings.write(f, eye, 60000, 8)]).toEqual([0, 0]);
+});
+
+test("the water shader's bounds cover all active hits as they drift and fade", () => {
+  const ring = new WaterHitRing(), rings = new WaterRings(), f = new Float32Array(FRAME_FLOATS);
+  const eye = { x: 8041.25, y: 4, z: -6913.75 };
+  rings.take(ring, 0, 8);
+  for (const [x, z] of [[-7, 21], [34, -5], [-3, -16], [4, 6]] as const) {
+    const hit = ring.push("plunge", eye.x + x, eye.z + z, 2, 0, 0, 1.3, 8, 0, 0, 7, 1);
+    hit.contactAspect = 2;
+    hit.contactLead = 1;
+  }
+  for (const now of [100, 600, 3500, 60000]) {
+    rings.take(ring, now, 8);
+    const n = rings.write(f, eye, now, 8);
+    expect(n).toBe(now === 60000 ? 0 : 4);
+    for (let axis = 0; axis < 2; axis++) {
+      let far = 0;
+      for (let k = 0; k < n; k++) {
+        const a = WATER_HITS_AT + k * WATER_HIT_LANES * 4;
+        far = Math.max(far, Math.abs(f[a + axis]! - f[WATER_HITS_AT + axis]!) + f[a + 11]!);
+      }
+      const bound = f[WATER_HIT_COUNT + 2 + axis]!;
+      expect(bound).toBeGreaterThanOrEqual(far);
+      expect(bound).toBeLessThan(far + 0.02);
+    }
+  }
 });
 
 test("with no slots no hit is kept, and a hit read while none drew still shows when the water draws again", () => {

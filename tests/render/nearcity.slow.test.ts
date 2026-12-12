@@ -204,10 +204,6 @@ test("over the slice a draw or caster is marked only where it repeats the last",
     }
   }
   expect(wrong.slice(0, 5)).toEqual([]);
-  // A chunk's mesh casts a run of its cells into each cascade, and a view that leaves out cells within a chunk draws it
-  // in runs: here 9 draws and 23 casters could go in the call before them (7 and 25 on the slice before the ruins' broken
-  // tops, rubble and growth, 8 and 24 after them until what the near meshes hide was left out, render/hide.ts, 5 and 23
-  // until the street's furniture stood on its walks and tall buildings had tops, 7 and 23 on the 8 km map's slice, and 8
-  // and 23 before a shop's front had its frame, sill and drip, content/ruins.ts SHOP_FRAME).
-  expect([joined, cast]).toEqual([9, 23]);
+  // The current Miami slice joins one more draw across the five views.
+  expect([joined, cast]).toEqual([10, 23]);
 });

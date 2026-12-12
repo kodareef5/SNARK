@@ -163,13 +163,13 @@ export class GameUi {
   /** A text field is wanted: the shell of a touch device raises its keyboard within the press that asked. */
   get typing(): boolean {
     if (this.console.open || this.chat.open) return true;
-    for (const s of this.screens) if (s.isOpen() && s.typing?.()) return true;
+    for (const s of this.screens) if (s.typing && s.isOpen() && s.typing()) return true;
     return false;
   }
 
   /** True when the mouse should steer the camera, with the shell holding pointer lock. */
   get wantsPointerLock(): boolean {
-    return !this.inspect && this.fieldReady(false);
+    return this.canPlay(true);
   }
 
   /** The shell asks for the mouse's raw movement with the lock: the player's choice, where the browser has not refused it. */
@@ -179,12 +179,13 @@ export class GameUi {
 
   /** The body is played: no screen is open but those that keep the field (Screen.keepsField), and nothing types. */
   get playingField(): boolean {
-    return !this.inspect && this.fieldReady(true);
+    return this.canPlay(false);
   }
 
-  private fieldReady(allowPanels: boolean): boolean {
-    for (const s of this.screens) if (s.isOpen() && !s.keepsPointer && !(allowPanels && s.keepsField)) return false;
-    return !this.console.open && !this.chat.open && !this.dead && !this.creating && !(this.debug?.holdsPointer ?? false);
+  private canPlay(lock: boolean, inspecting = false): boolean {
+    if (this.inspect && !inspecting || this.console.open || this.chat.open || this.dead || this.creating || this.debug?.holdsPointer) return false;
+    for (const s of this.screens) if (!s.keepsPointer && (lock || !s.keepsField) && s.isOpen()) return false;
+    return true;
   }
 
   /** A screen that keeps the field is open. */
@@ -290,7 +291,7 @@ export class GameUi {
 
   /** The open screen of the list that takes every key and press first, if any. */
   private takingAll(): Screen | null {
-    for (const s of this.screens) if (s.isOpen() && s.takesAll?.()) return s;
+    for (const s of this.screens) if (s.takesAll && s.isOpen() && s.takesAll()) return s;
     return null;
   }
 
@@ -303,7 +304,7 @@ export class GameUi {
   /** In the creator, or under a screen that hides it, the HUD is not drawn. */
   private hudHidden(): boolean {
     if (this.creating) return true;
-    for (const s of this.screens) if (s.isOpen() && s.hidesHud?.()) return true;
+    for (const s of this.screens) if (s.hidesHud && s.isOpen() && s.hidesHud()) return true;
     return false;
   }
 
@@ -366,7 +367,7 @@ export class GameUi {
     let took = false;
     const session = this.ctx.session;
     for (const s of this.screens) if (s.isOpen() && s.pressWorld?.(this.at(session), finger)) took = true;
-    if (took || !session?.ee || u < 0 || !this.fieldReady(false)) return took;
+    if (took || !session?.ee || u < 0 || !this.canPlay(true, true)) return took;
     if (!LED.pick?.(session, u, v, finger ? this.frame.height * this.frame.unit : 0)) return false;
     this.inspect = false;
     this.screen("ee").show?.(this.at(session));
@@ -660,9 +661,9 @@ export class GameUi {
     if (session && (this.creating || this.dead)) this.chat.wait(session.serverTick);
     if (this.hudHidden()) this.closeField();
     if (!this.hudHidden()) {
-      const controls = (this.playingField || this.inspect) && !session?.open;
+      const playing = this.playingField, controls = (playing || this.inspect) && !session?.open;
       // A finger's zones lie under the whole HUD while the body is being played.
-      const play = plan !== null && this.touchPlay !== null && session !== null && controls && this.playingField;
+      const play = plan !== null && this.touchPlay !== null && session !== null && controls && playing;
       this.ctx.touchHelp = play && !this.openedField() && !this.settings.playControls && !hud.prompt &&
         !this.placing && !this.building && !this.flyer && !this.swimmer && !hud.vehicle?.active && !session?.airSupport.flight &&
         !this.touchPlay!.stick && !this.touchPlay!.action;
@@ -687,7 +688,7 @@ export class GameUi {
         this.touchBoard = board;
         this.touchPlay.more = false;
       }
-      hud.skateFeed.list = board && this.playingField && (this.skateList || !!(plan && this.touchPlay?.more));
+      hud.skateFeed.list = board && playing && (this.skateList || !!(plan && this.touchPlay?.more));
       buildHud(f, hud, this.settings, controls, this.inspect, plan, session ? screenRail.code?.band(this, f) : 0);
       buildCombat(f, hud.combat);
       let radioTop = Infinity;
@@ -712,8 +713,10 @@ export class GameUi {
     this.rail = session && built && screenRail.code?.build(f, built, this.ctx) ? built : null;
     // The screens over the rest, such as the name prompt, go over every other screen but under the console.
     if (!this.creating && !this.console.open && !this.takingAll()) this.buildOver(f, session, hud);
-    if (!this.touch && this.settings.muted && !this.console.open)
-      unmuteButton(f, this.hudHidden() ? 0 : hud.compassBottom, this.hudHidden() ? null : hud);
+    if (!this.touch && this.settings.muted && !this.console.open) {
+      const hidden = this.hudHidden();
+      unmuteButton(f, hidden ? 0 : hud.compassBottom, hidden ? null : hud);
+    }
     if (this.settings.debug) this.debug?.build(f);
     if (session) this.console.absorb(session);
     this.console.build(f);

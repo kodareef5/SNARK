@@ -4,7 +4,9 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { GROUND_WATER as DUST_WATER, groundAt as dustGround } from "../../client/core/details/ground.ts";
 import { Camera } from "../../client/core/render/camera.ts";
+import { DRY_BREAKS, DRY_COUNT, DRY_LEVEL, dryHolds } from "../../client/core/render/dry-path.ts";
 import { FAR_MESH } from "../../client/core/render/far.ts";
+import { FieldSight } from "../../client/core/render/field-sight.ts";
 import { LAKE_SLOTS, Lakes } from "../../client/core/render/lakes.ts";
 import { DRAW_BLEND, DRAW_WATER, FRAME, FramePacket, PASS_FAR, PASS_NEAR } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
@@ -17,6 +19,8 @@ import { WORLD_LOOPS, WorldSounds } from "../../client/core/sound/world.ts";
 import { paintRelief } from "../../client/core/tactical.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
+import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
+import { FIELD_UP, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import type { Heightfield } from "../../shared/world/heightfield.ts";
 import { mapHeightfield } from "../../shared/world/mapfile.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
@@ -257,6 +261,36 @@ test("lit, from above a body: its tiles are WATER draws, the frame block's sea p
     expect(p.drawFlags[d]! & DRAW_WATER).toBe(DRAW_WATER);
     for (let i = p.drawFirst[d]!; i < p.drawFirst[d]! + p.drawInstances[d]!; i++) expect([Math.round(pos[i * 5]! + w.cam.x), Math.round(pos[i * 5 + 2]! + w.cam.z)]).not.toEqual([WATER_TILE / 2, WATER_TILE / 2]);
   }
+});
+
+test("a vacuum generator on dry land cuts the edge of a raised lake", () => {
+  const { scene, hf, cam, frame } = lakes({ tier: "medium" });
+  const { x, z, r, surface } = LAKES.high;
+  const t = new Fields(hf.dims.chunksX, hf.dims.chunksZ), sight = new FieldSight();
+  [sight.table, sight.tick] = [t, 100];
+  scene.fieldsSeen = sight;
+  [cam.x, cam.y, cam.z, cam.pitch] = [x, surface - 1, z, 0.1];
+  const bank = z + r + 4, edge = z + r - 3;
+  expect(hf.waterAt(x, bank)).toBe(LAKES.sea);
+  expect(hf.waterAt(x, edge)).toBe(surface);
+  expect(hf.heightAt(x, edge)).toBeLessThan(surface);
+  const add = (x: number, z: number, radius: number) => t.add(x, surface + 1, z, radius, 7, RULE_TEAM, FIELD_DRY, -1000, FIELD_UP);
+  // The corner of the pond's bounding box is dry.
+  const land = add(x + r, z + r, 6);
+  expect(frame().frame[DRY_COUNT]).toBe(0);
+  t.free(land);
+  const lake = add(x, edge, 6);
+  expect(frame().frame[DRY_COUNT]).toBe(1);
+  t.free(lake);
+  add(x, bank, 10);
+  expect(t.waterTop(x, surface, edge, surface, sight.tick)).toBeLessThan(surface);
+  const f = frame().frame;
+  expect([f[DRY_COUNT], f[DRY_LEVEL], f[DRY_BREAKS]]).toEqual([1, 1, 1]);
+  expect(dryHolds(f, 0, surface - cam.y, edge - cam.z)).toBe(true);
+  [cam.y, cam.z] = [surface + 2, bank];
+  expect(frame().frame[DRY_LEVEL]).toBe(-2);
+  hf.seaLevel = -Infinity;
+  expect(frame().frame[DRY_LEVEL]).toBe(-2);
 });
 
 test("under a body the view is short and the fog the water's, on low poly and lit, every water drawn flat, and the rasterizer's dome is the fog", () => {

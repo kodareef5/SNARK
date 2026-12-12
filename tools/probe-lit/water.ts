@@ -732,7 +732,10 @@ async function timeWater(chrome: string): Promise<Record<string, number | string
     TIMED_HITS.slice(0, hits).forEach(([kind, x, z, size, speed, age], i) => ring.push(kind, x, z, 0, now - age * 1000, 0, size, speed, 0, 0, i, 1));
     rings.take(ring, now, hits);
     rings.write(f, { x: 0, y: 10, z: 0 }, now, hits);
-    if (worst) for (let i = 0; i < hits; i++) f[WATER_HITS_AT + i * WATER_HIT_LANES * 4 + 11] = 100;
+    if (worst) {
+      f[WATER_HIT_COUNT + 2] = f[WATER_HIT_COUNT + 3] = 200;
+      for (let i = 0; i < hits; i++) f[WATER_HITS_AT + i * WATER_HIT_LANES * 4 + 11] = 100;
+    }
     return [...f];
   };
   const wakes = water.fragment.replace("#version 300 es", "#version 300 es\n#define LOCAL_WAKES");

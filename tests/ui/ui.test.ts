@@ -1058,6 +1058,11 @@ test("the engram grid answers to a search, the arrows, Enter and E; the recipe g
   for (let i = 0; i < 5 && screen.engrams.chosen !== hatchet; i++) press("ArrowRight");
   press("Enter");
   expect(sent.map((c) => [c.op, new BitReader(c.bytes).u16()])).toEqual([[CMD_LEARN, hatchet]]);
+  session.progress.engrams.push(hatchet);
+  session.progress.version++;
+  build();
+  expect(f.find(KEY_CHAR_SHOW + 2)?.text).toContain("Learned");
+  expect(f.find(KEY_CHAR_SHOW + 3)).toBeNull();
   // E learns the tile under the mouse before the chosen one; nothing is sent for one out of reach.
   ui.input(KEY_CHAR_SEARCH, "");
   build();
@@ -1091,12 +1096,24 @@ test("the engram grid answers to a search, the arrows, Enter and E; the recipe g
   press("KeyA");
   const r = new BitReader(sent[1]!.bytes);
   expect([sent[1]!.op, r.u16(), r.u8()]).toEqual([CMD_CRAFT, reg.index.get("core:pick")!, 3]);
+  expect(f.find(pickTile.key + 3)).toBeNull();
+  ui.results(2, RESULT_DENIED);
+  build();
+  expect(f.find(pickTile.key + 3)?.text).toBe("×3");
+  press("KeyA");
+  ui.results(3, RESULT_OK);
+  build();
+  expect(f.find(pickTile.key + 3)).toBeNull();
+  session.progress.jobs = [{ item: reg.index.get("core:pick")!, left: 3, doneAt: 1100 }];
+  session.progress.version++;
+  build();
+  expect(f.find(pickTile.key + 3)?.text).toBe("×1");
   inv.set(2, 0, 0, 0, 0, 0);
   build();
   expect([pickTile.key, f.find(pickTile.key)!.alpha, f.find(pickTile.key + 3)]).toEqual([pickTile.key, 0.45, null]);
   expect(f.find(KEY_CHAR_SHOW + 5 + 2 * 3 + 2)!.panelClass).toContain("station-short");
   press("KeyA");
-  expect(sent.length).toBe(2);
+  expect(sent.length).toBe(3);
 });
 
 test("with hundreds of engrams and things to make, each tile of the character screen still does what it says", () => {

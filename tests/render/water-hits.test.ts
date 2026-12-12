@@ -19,6 +19,7 @@ import { MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { FIELD_DRY, OWNER_WORLD } from "../../shared/sim/field-flags.ts";
 import { FIELD_UP, Fields, RULE_ALL } from "../../shared/sim/fields.ts";
 import { vehicleRotation } from "../../shared/sim/vehicle-frame.ts";
+import { MapWater } from "../../shared/world/water.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const G = 9.8;
@@ -62,6 +63,43 @@ function bay(sea = 3) {
   };
   return { reg, hf, ring, part, r, seen, step };
 }
+
+test("a stationary splash track samples again when the lake or sea changes", () => {
+  const { hf, step } = bay();
+  const b = { id: 1, kind: "core:survivor", x: 40, y: 7, z: 40 };
+  const samples: number[] = [], read = hf.waterAt.bind(hf);
+  hf.waterAt = (x, z) => {
+    const level = read(x, z);
+    samples.push(level);
+    return level;
+  };
+  step(0, [b]);
+  b.y = 6.9;
+  step(1, [b]);
+  expect(samples).toEqual([3]);
+  hf.seaLevel = 2;
+  step(2, [b]);
+  const grid = new Uint16Array(hf.dims.chunksX * hf.dims.chunksZ * 16).fill(1);
+  hf.water = MapWater.fromGrid(hf.dims, 0, 1, 64, [{ name: "pond", level: 5 }], grid);
+  step(3, [b]);
+  step(4, [b]);
+  b.x += 1;
+  step(5, [b]);
+  expect(samples).toEqual([3, 2, 5, 5]);
+});
+
+test("a new vacuum interrupts a fall in the same water column", () => {
+  const { hf, step, seen } = bay();
+  const b = { id: 1, kind: "core:survivor", x: 40, y: 3.6, z: 40 };
+  step(0, [b]);
+  b.y = 3.3;
+  step(1, [b]);
+  const fields = hf.dry = new Fields(4, 4);
+  fields.add(40, 3, 40, 10, 10, RULE_ALL, FIELD_DRY, -1000, FIELD_UP);
+  b.y = 2.9;
+  step(2, [b]);
+  expect(seen).toHaveLength(0);
+});
 
 /** Drops `b` from rest, with `vx` across, until it lies on the bed: a frame each sixtieth of a second. */
 function drop(b: Body, step: (n: number, bodies: Body[]) => void, vx = 0, from = 0, bed = 0): number {
@@ -375,6 +413,16 @@ test("inside a dry shell under the sea a body makes no splash, step or wake", ()
   };
   expect(wake(40)).toBe(0);
   expect(wake(70)).toBeGreaterThan(0);
+});
+
+test("falling through a floating vacuum shell splashes only at the open surface", () => {
+  const { hf, seen, step } = bay(18);
+  const t = new Fields(4, 4);
+  t.add(40, 8, 34, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, -100, FIELD_UP);
+  [hf.dry, hf.dryTick] = [t, 100];
+  expect(hf.waterTop(40, 8, 34)).toBe(3);
+  drop({ id: 7, kind: "core:dodo", x: 40, y: 25, z: 34 }, step);
+  expect(seen.map(h => [h.kind, h.level])).toEqual([["plunge", 18]]);
 });
 
 test("a round crossing the surface is a shot hit; over dry land or far off, none", () => {
