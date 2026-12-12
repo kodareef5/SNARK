@@ -138,6 +138,7 @@ export class Shot {
   /** Its pack's bytes, until the probe takes them to send the page once (tools/probe-lit.ts). */
   pack: Uint8Array | null;
   private readonly out = new Bytes();
+  private roof: FramePacket["roofCurrent"] = null;
   private readonly images = new WeakMap<NonNullable<FramePacket["street"]>, NonNullable<Frame["street"]>>();
 
   constructor(key: string, width: number, height: number, ground: Heightfield, pack: Uint8Array) {
@@ -150,7 +151,11 @@ export class Shot {
     const ref = (data: Uint8Array): [number, number] => [out.add(data), data.length];
     const scalars: Frame["scalars"] = { tier: p.tier.name };
     const arrays: Frame["arrays"] = [];
-    for (const [name, value] of Object.entries(p)) {
+    // A shot can start after the full bake, or miss a relight between two recorded frames.
+    const rows = p.roofUpload(this.frames.length === this.loseAt ? null : this.roof);
+    this.roof = p.roofCurrent;
+    for (const [name, field] of Object.entries(p)) {
+      const value = name === "roofMap" ? rows : field;
       // A print's picture goes on its own, below.
       if (name === "printSource") continue;
       if (typeof value === "number" || typeof value === "boolean") scalars[name] = value;
