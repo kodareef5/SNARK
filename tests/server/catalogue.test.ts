@@ -31,6 +31,7 @@ import { compilePacks, type ContentPack } from "../../shared/content/packs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { FEATURES } from "../../shared/features.ts";
 import { CORE_PACK } from "../../content/core.ts";
+import { GRAYZER_DRIVE } from "../../content/grayzer-drive.ts";
 import { CREATURES } from "../../content/creatures/index.ts";
 import { WYVERNS } from "../../content/creatures/wyvern.ts";
 import { CORPSES } from "../../content/corpses.ts";
@@ -48,7 +49,7 @@ import { artTest } from "../fixtures/needs-art.ts";
 // the creature features and of the item and weapons programs (content/items) bring, so that those built side by side do
 // not each move the same numbers.
 const tekBuildings = BUILDING_CONTENT.filter((d) => d.id.endsWith("_tek") || d.id === "core:shape_phase_wall_open");
-const FEATURES_CONTENT = [...KNOCKOUT, ...CORPSES, ...EGGS, ...FOODS, ...ITEMS, ...SKATE_PARK, ...tekBuildings, ...POPULATIONS];
+const FEATURES_CONTENT = [...KNOCKOUT, ...CORPSES, ...EGGS, ...FOODS, ...ITEMS, ...SKATE_PARK, ...GRAYZER_DRIVE, ...tekBuildings, ...POPULATIONS];
 const ofCreatures = new Set([...CREATURES, ...FEATURES_CONTENT].map((d) => `${d.type} ${d.id}`));
 // The building pieces past the first nine forms, with their items and engrams, are held by the building tests
 // (tests/build), so a form that goes live moves no number here.
