@@ -14,7 +14,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { writeBones } from "../../client/core/render/characters.ts";
-import { GRIFFIN_SIZE } from "../../content/creatures/griffin.ts";
+import { GRIFFIN, GRIFFIN_SIZE } from "../../content/creatures/griffin.ts";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { defaultLook, lookColors, lookScales } from "../../shared/anim/look.ts";
@@ -80,7 +80,7 @@ put("seat", contacts.seat);
 put("seat_2", contacts.seat_2, 1, rig.names.indexOf(contacts.bone_2));
 for (const [side, sign] of [["l", 1], ["r", -1]] as const) for (const part of ["grip", "knee", "rest", "sole"] as const) put(`${part}_${side}`, contacts[part], sign);
 const seated: Rig = { ...rig, sockets };
-const rider: Seat["rider"] = { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] };
+const seats = GRIFFIN.find(d => d.type === "species")!.seats!;
 
 function deform(mesh: SourceMesh, mat: Float32Array, place?: Float64Array, size = 1): SourceMesh {
   const a = mesh.lods[0]!, positions = new Float32Array(a.positions.length), normals = a.normals ? new Float32Array(a.normals.length) : undefined;
@@ -121,14 +121,12 @@ const JOINTS = { hips: 0, head: 5, elbow: 8, hand: 9, knee: 15, foot: 16 } as co
  */
 function sit(socket: string, size: number, driver: boolean): { meshes: SourceMesh[]; residual: number; at: Float64Array; joints: string } {
   const small = BUILT / size;
-  const seat: Seat = { id: socket, socket, anchor: [0, 0, 0], entry: [0, 0, 0], ...(driver ? { rider } : {}) };
+  const seat: Seat = seats[driver ? 0 : 1]!;
   const targets = new Float64Array(RIDER_TARGET_FLOATS), origin = new Float64Array(12);
   const fitted = riderTargets(seated, rig.solved, seat, targets);
   seatFrame(rig.solved, sockets.get(socket)!, 0, 0, 0, 0, origin, SEAT_DROP * small);
   // riderTargets measures from an origin a full drop under the socket. Measure from the smaller rider's own.
-  if (fitted) {
-    const full = new Float64Array(12);
-    seatFrame(rig.solved, sockets.get(socket)!, 0, 0, 0, 0, full);
+  if (fitted && !seat.lap) {
     for (let i = 0; i < 6; i++) targets[2 + i * 3] = (targets[2 + i * 3]! - SEAT_DROP * (1 - small)) / small, targets[1 + i * 3]! /= small, targets[3 + i * 3]! /= small;
   }
   const pose = new Pose(HUMAN_BONES), solved = new Solved(HUMAN_BONES), scales = new Float32Array(HUMAN_BONES * 3), look = defaultLook();
@@ -159,7 +157,7 @@ const body = creatures.map((m) => deform(m, cr));
 const zoom = BUILT / 0.8;
 for (const size of (value("sizes") ?? `${BUILT}`).split(",").map(Number)) {
   const one = sit("seat", size, true), two = sit("seat_2", size, false);
-  console.log(`griffin at ${size}: rider's limbs miss their contacts by ${(one.residual * 100).toFixed(1)} cm`);
+  console.log(`griffin at ${size}: rider's limbs miss their contacts by ${(one.residual * 100).toFixed(1)} cm, passenger's by ${(two.residual * 100).toFixed(1)} cm`);
   console.log(`  rider (x to the griffin's left, up, ahead): ${one.joints}\n  passenger: ${two.joints}`);
   for (const [label, riders] of [["rider", one.meshes], ["two", [...one.meshes, ...two.meshes]]] as const) {
     const pack = parsePack(buildPack([...body, ...riders], palette)), view = new ModelView(pack, 1400, 1000, [0.8, 0.83, 0.86]);

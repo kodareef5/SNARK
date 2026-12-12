@@ -129,8 +129,8 @@ export const GRIFFIN: readonly Def[] = [
     // size whatever the griffin's, so these are fitted at 0.56 and not the kit's: after a change of size, fit them again
     // (assets/source/core/creatures/griffin/ref/rider.json).
     seats: [
-      { id: "rider", driver: true, socket: "seat", anchor: [0, 2.03, 0.08], entry: [1.55, 0, 0.08], rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] } },
-      { id: "passenger", socket: "seat_2", anchor: [0, 1.455, -0.62], entry: [-1.55, 0, -0.62] },
+      { id: "rider", driver: true, socket: "seat", anchor: [0, 2.03, 0.08], entry: [1.55, 0, 0.08], rider: { headRoom: .90, hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"] } },
+      { id: "passenger", socket: "seat_2", lap: [.18, .15, .20], anchor: [0, 1.455, -0.62], entry: [-1.55, 0, -0.62] },
     ],
     // Aggressive. Chosen: how far it sees.
     temper: "hunts", sight: 30, takes: { bullet: 0.7 },
