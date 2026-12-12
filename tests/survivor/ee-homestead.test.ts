@@ -3,6 +3,7 @@ import { Homestead, validSite, type HomeSite } from "../../server/ee/homestead.t
 import { RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
+import { listener } from "../fixtures/module.ts";
 import { house, raise } from "../fixtures/plans.ts";
 import { camp, id, put, survivor } from "../kit/kit.ts";
 
@@ -204,5 +205,52 @@ test("a pin on a tribe floor makes room for one box in a hand-built base", () =>
   expect(st.queue).toEqual([]);
   expect(h.host.records.byPid.get(st.home)).toMatchObject({ x, z, team: me.team });
   expect(items.inv(me).total(id("piece_storage_box"))).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a forge spends one paid item after reach, ownership and veto checks", () => {
+  const module = listener("forgecheck", ["build.place"]);
+  module.heard.each = e => e.refuse("No hot work");
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0, modules: [module.def] } });
+  const builder = new Homestead(h.host), c = h.client(ada)!, { build, items, fixtures } = h.host;
+  const { fr } = raise(h, house(h.reg, 2, 2, 1), me.team, at.x, at.z + 6, 16384);
+  const site: HomeSite = { tier: "wood", fr, x: at.x, z: at.z, boxes: [] };
+  const item = id("piece_forge"), kind = id("forge");
+  expect(builder.station(c, site, kind)).toMatchObject({ kind: "need", item, amount: 1, bill: [{ item, count: 1 }] });
+  expect(items.mint(me, item, 1)).toBe(1);
+  expect(builder.station(c, site, id("storage_box")).kind).toBe("blocked");
+  const other = survivor(h, "bob", { at: { x: at.x - 4, z: at.z } });
+  expect(builder.station(h.client(other)!, site, kind).kind).toBe("blocked");
+  put(h, ada, { x: at.x - 40, z: at.z });
+  expect(builder.station(c, site, kind).kind).toBe("go");
+  put(h, ada, at);
+  expect(builder.station(c, site, kind).kind).toBe("blocked");
+  expect(module.heard.lines).toHaveLength(1);
+  expect(items.inv(me).total(item)).toBe(1);
+  module.heard.each = null;
+  expect(builder.station(c, site, kind).kind).toBe("wait");
+  expect(items.inv(me).total(item)).toBe(0);
+  expect(fixtures.find(build.last)).toMatchObject({ kind, team: me.team });
+  expect(h.world.structs.deck.at(build.last)?.fr).toBe(fr);
+  const forge = fixtures.find(build.last)!;
+  expect(builder.approach(c, site, forge)).toBeDefined();
+  expect(builder.approach(h.client(other)!, site, forge)).toBeUndefined();
+  expect(builder.approach(c, { ...site, fr: fr + 1 }, forge)).toBeUndefined();
+  expect(site.boxes).toEqual([]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a new metal plot leaves room for the shell after setting up a smithy", () => {
+  const { h, ada, at, me } = camp({ items: { piece_smithy: 1 } });
+  const builder = new Homestead(h.host), c = h.client(ada)!, { build, items, fixtures } = h.host;
+  const site: HomeSite = { tier: "metal", x: at.x, z: at.z, boxes: [] };
+  const before = builder.bill(c, site);
+  expect(builder.station(c, site, id("smithy")).kind).toBe("wait");
+  expect(fixtures.find(build.last)).toMatchObject({ kind: id("smithy"), team: me.team });
+  expect(h.world.structs.deck.at(build.last)).toBeUndefined();
+  expect(items.inv(me).total(id("piece_smithy"))).toBe(0);
+  expect(site.fr).toBeUndefined();
+  expect(builder.bill(c, site)).toEqual(before);
+  expect(builder.next(c, site)).toMatchObject({ kind: "need", item: id("piece_foundation_metal"), amount: 4 });
   expect(items.audit()).toEqual([]);
 });
