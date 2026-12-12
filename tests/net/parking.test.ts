@@ -138,6 +138,24 @@ test("joining while away reveals one box and leaving invalidates that copy", () 
   h.host.shutdown();
 });
 
+test("a moving deck clears the parked room and its sight record together", () => {
+  const { h, c, structs, b, go, initial, rows, seen } = enemy();
+  const dropped = spyOn(h.host.sight, "dropped");
+  try {
+    const f = structs.frames.get(b.frame())!;
+    expect(c.parked.has(BASE)).toBe(true);
+    expect(structs.slideFrame(f.gid, f.ox + 1, f.oy, f.oz, f.yaw)).toBe(true);
+    expect(c.parked.has(BASE)).toBe(false);
+    expect(dropped.mock.calls.some(([who, chunk]) => who === c && chunk === BASE)).toBe(true);
+    go(4);
+    go(0);
+    expect([seen(), rows()]).toEqual([false, initial]);
+  } finally {
+    dropped.mockRestore();
+    h.host.shutdown();
+  }
+});
+
 test("server eviction forgets a parked enemy room before accepting more claims", () => {
   const { h, s, c, structs, go, initial, rows, seen } = enemy();
   s.parkMost = 40;

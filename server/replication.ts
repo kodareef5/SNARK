@@ -198,7 +198,7 @@ export class Replication {
       if (!c?.active || c.closed) continue;
       let send = false;
       for (const chunk of frame.chunks) {
-        c.parked.delete(chunk);
+        this.forgetParked(c, chunk);
         if (c.syncChunk === chunk || c.subscribed.includes(chunk)) send = true;
       }
       if (send) c.conn.send(CH_RELIABLE, bytes);
