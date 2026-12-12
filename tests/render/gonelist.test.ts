@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { BLOCK_SLOTS, GONE_EVERY } from "../../client/core/render/cityblocks.ts";
 import { CITY_BUFFER, CITY_SLOTS, FIRST_WAIT, QUIET_FAR, QUIET_NEAR, WAIT_NEAR } from "../../client/core/render/farcity.ts";
+import { InlineCityMaker, type CityMaker } from "../../client/core/render/citymake.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { WALL, building, cityWorld, type CityWorld } from "../fixtures/cityworld.ts";
@@ -114,7 +115,7 @@ test("rows of a chunk held near outrank its list, and a list told after it is le
   expect(city()).toBe(1);
 });
 
-test("a client 3 km away loses a levelled chunk from the far blocks, five seconds after its first piece went", () => {
+test("a tower 3 km away waits for partial edits but disappears at once when levelled", () => {
   const [x, z] = mid(50, 50);
   // A tower of 20 storeys and 32 m a side, past the far city's reach.
   const tier = { ...tierOf("medium"), reach: { ...tierOf("medium").reach, city: 700, bases: 0 } };
@@ -128,16 +129,26 @@ test("a client 3 km away loses a levelled chunk from the far blocks, five second
   const had = indices(p, blockDraws(p));
   expect(had).toBeGreaterThan(0);
   const tall = w.raster.color.slice();
-  // Levelled: every piece of its chunk is on the list. The blocks stand until their wait is over, then are made without it.
-  w.list(chunk, [...Array(w.statics.in(chunk)).keys()]);
+  const slots = [...Array(w.statics.in(chunk)).keys()];
+  const t = w.server.chunks[chunk]!;
+  w.list(chunk, slots.filter(s => t.y[s]! > 30));
   p = w.frame();
   expect(w.scene.city!.goneOf(chunk)).not.toBeNull();
   p = w.frame(false, GONE_EVERY - 100);
   expect([indices(p, blockDraws(p)), moved(w, tall)]).toEqual([had, 0]);
-  p = w.frame(false, 200);
+  w.frame(false, 200);
   p = w.frame();
-  expect(indices(p, blockDraws(p))).toBeLessThan(had);
+  expect(moved(w, tall)).toBeGreaterThan(0);
+  expect(indices(p, blockDraws(p))).toBeGreaterThan(0);
+  w.list(chunk, slots);
+  p = w.frame();
+  expect(indices(p, blockDraws(p))).toBe(0);
   expect(moved(w, tall)).toBeGreaterThan(5);
+  w.list(chunk, []);
+  w.frame(false, GONE_EVERY + 100);
+  w.frame(false, GONE_EVERY + 100);
+  p = w.frame();
+  expect(indices(p, blockDraws(p))).toBe(had);
 });
 
 /** A world whose far city makes its levels a frame's budget at a time, as a page's does, brought to rest. */
@@ -252,4 +263,64 @@ test("a chunk let go by the near store while its tile waits is drawn far without
   w.drop(chunk);
   w.frame(false, 50);
   expect(city.stats.behind + city.stats.made).toBeGreaterThan(0);
+});
+
+test("a demolished tower stops drawing before its replacement mesh arrives", () => {
+  const { w, chunk, slots, city, rest } = paced(400);
+  const submitted = () => {
+    const p = w.frame(false, 50);
+    let n = 0;
+    for (let d = 0; d < p.drawCount; d++) if (p.drawBuffer[d] === CITY_BUFFER) n += p.drawIndexCount[d]!;
+    return n;
+  };
+  const whole = submitted();
+  expect(whole).toBeGreaterThan(0);
+  w.list(chunk, slots);
+  expect([submitted(), city.stats.made]).toEqual([0, 0]);
+  rest(QUIET_NEAR + 100);
+  expect(submitted()).toBe(0);
+  w.list(chunk, []);
+  rest(QUIET_NEAR + 100);
+  expect(submitted()).toBe(whole);
+});
+
+test("a late worker reply cannot bring a lost roof back after near release", () => {
+  const inline = new InlineCityMaker();
+  let ready = false, requests = 0;
+  const maker: CityMaker = {
+    onMade: null,
+    start: kinds => inline.start(kinds),
+    make(job) {
+      requests++;
+      inline.make(job);
+      inline.run(Infinity);
+    },
+    take: out => ready ? inline.take(out) : 0,
+  };
+  const [x, z] = mid(6, 6);
+  const statics = building(x, z, 0, 10, 2);
+  const w = cityWorld({ chunks: 16, statics, maker, tops: true });
+  const chunk = w.chunkOf(x, z);
+  w.look(x, 6, z, 300, 0, 2);
+  const far = () => {
+    const p = w.frame();
+    let n = 0;
+    for (let d = 0; d < p.drawCount; d++) if (p.drawBuffer[d] === CITY_BUFFER && p.drawSlot[d]! >= CITY_SLOTS) n += p.drawIndexCount[d]!;
+    return n;
+  };
+  expect(far()).toBe(0);
+  expect(requests).toBe(1);
+  const t = w.server.chunks[chunk]!;
+  for (let s = 0; s < t.high; s++) if (t.y[s]! > 12) w.server.remove(chunk * 65536 + s);
+  w.rows(chunk);
+  expect(far()).toBe(0);
+  w.drop(chunk);
+  ready = true;
+  expect(far()).toBe(0);
+  expect(requests).toBe(2);
+  const withoutRoof = far();
+  expect(withoutRoof).toBeGreaterThan(0);
+  w.list(chunk, []);
+  far();
+  expect(far()).toBeGreaterThan(withoutRoof);
 });

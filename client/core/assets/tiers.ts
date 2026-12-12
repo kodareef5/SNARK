@@ -231,9 +231,7 @@ const HIGH_CITY = [boxes(410), lattice(680), bare(1060), mass(1500, 6), mass(Inf
 // offered it. iOS ends a tab short of memory without the card saying so (D123 never hears of it): the device page's
 // memory step lost the iPhone's tab between 1.5 and 2 GB of textures, where high's card may hold 1.9 GB with its
 // overflow. High's card on a phone is a first guess, 1.25 GB with the overflow, for the phone to confirm. A phone is
-// bound by triangles (D423), and downtown the far city is most of a frame and gives nothing: on a phone its levels are
-// drawn PHONE_CITY as far, which takes 26 to 29% of its triangles on medium and 18 to 29% on high at the iPhone's view
-// in the census's views of downtown Miami (tools/bench/census.ts).
+// bound by triangles. Move the distant levels closer while protecting the near handoff.
 const PHONE_HIGH_CARD = 1024 * MB;
 const PHONE_CITY = 0.7;
 // The view's end: 4 km as every tier saw before, and farther on high and ultra, where from the air the city then runs to

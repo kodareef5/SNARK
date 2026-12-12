@@ -67,6 +67,19 @@ test("the eye splits the depth ranges at half its height and never draws the far
   expect(w.frame().farHalf).toBe(true);
 });
 
+test("flight softens only the distant range and a zoom restores it", () => {
+  const w = overhead(16000, false, "high");
+  w.cam.zoom = 1;
+  w.cam.y = 140;
+  expect(w.frame().farHalf).toBe(true);
+  w.cam.y = 95;
+  expect(w.frame().farHalf).toBe(true);
+  w.cam.zoom = 2;
+  expect(w.frame().farHalf).toBe(false);
+  w.cam.zoom = 1;
+  expect(w.frame().farHalf).toBe(false);
+});
+
 test("the eye draws far bases from 30 km, which a camera without it leaves out", () => {
   const w = overhead(16000);
   for (let k = 0; k < 4; k++) w.frame();
