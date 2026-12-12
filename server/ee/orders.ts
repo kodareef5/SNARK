@@ -26,6 +26,7 @@ export interface Said {
 const yes = (text: string): Said => ({ ok: true, text });
 const no = (text: string): Said => ({ ok: false, text });
 
+export const QUEUE_WARNING = "Your queue is unchanged. Use ee queue to add an order or ee replace to start over.";
 const NO_BODY = "this needs a body; you have none right now";
 /** Why a job is over when its player sent him somewhere. */
 const SENT_OFF = "you sent him elsewhere";
@@ -65,7 +66,7 @@ export class Orders {
     const order = op === EE_OP_ORDER ? r.string(EE_ORDER_BYTES) : "";
     if (r.overflow || op > EE_OP_ORDER) return RESULT_INVALID;
     const said =
-      op === EE_OP_ORDER ? this.request(c, order) : op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c) : op === EE_OP_STOP ? this.stop(c) : op === EE_OP_GO_LOOK ? this.goLook(c, walk) :
+      op === EE_OP_ORDER ? this.request(c, order, true) : op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c) : op === EE_OP_STOP ? this.stop(c) : op === EE_OP_GO_LOOK ? this.goLook(c, walk) :
       op === EE_OP_GO_PIN ? this.goPin(c, this.pin(c, pin), walk) : op === EE_OP_GO_HOME ? this.goHome(c, walk) : op === EE_OP_WOOD ? this.work(c, JOB_KINDS[0]!) :
       op === EE_OP_WOOD_PIN ? this.work(c, JOB_KINDS[0]!, this.pin(c, pin)) : this.box(c);
     if (said.ok) return RESULT_OK;
@@ -156,14 +157,15 @@ export class Orders {
     if (pin === null) return no("you have no such pin");
     const ents = this.ctx.world.ents, x = pin ? pin.x : ents.x[c.ent]!, z = pin ? pin.z : ents.z[c.ent]!;
     const refused = this.ctx.jobs.begin(c, kind, x, z);
-    if (refused !== "") return no(refused);
-    this.ctx.work.track(c, { mode: "gather", started: true, label: kind.doing, material: kind.name, x, z });
+    const a: Assignment = { mode: "gather", started: true, label: kind.doing, material: kind.name, x, z };
+    if (refused && !this.ctx.work.bootstrap(c, a, kind, refused)) return no(refused);
+    if (!refused) this.ctx.work.track(c, a);
     const where = pin ? `at ${pin.label || "your pin"}` : "here";
     return yes(`Sir. EE is ${lower(kind.doing)} for you ${where}; a movement key or Space takes over`);
   }
 
   /** Both the menu and typed requests use this small grammar. No request runs a console command. */
-  request(c: Client, input: string): Said {
+  request(c: Client, input: string, confirmed = false): Said {
     const { work, ee, led, jobs, records, plans, world } = this.ctx, { reg, ents } = world;
     const st = ee.state(c);
     const answer = (why: string, ok: string): Said => why ? no(why) : yes(ok);
@@ -197,7 +199,9 @@ export class Orders {
       return typeof target === "string" ? no(target) : yes(`Assigned ${target.name || "carrier"} for storage`);
     }
     const add = words[0] === "queue" || words[0] === "then";
-    if (add) words.shift();
+    const replace = words[0] === "replace";
+    if (add || replace) words.shift();
+    if (!add && !replace && !confirmed && st?.queue.length) return no(QUEUE_WARNING);
     const verb = words.shift();
     let x = ents.x[c.ent]!, z = ents.z[c.ent]!;
     const at = words.indexOf("at");
@@ -209,10 +213,20 @@ export class Orders {
       z = pin.z;
     }
     const submit = (a: Assignment) => answer(work.order(c, a, add), (add && st?.queue.length ? "Queued " : "Starting ") + describe(a));
+    if (replace && verb === "home" && !words.length) return this.goHome(c, false);
+    const repeat = replace && verb && jobs.kind(verb);
+    if (repeat) return this.work(c, repeat, words.length ? this.pinCalled(c, words.join(" ")) : undefined);
     if (verb === "go" || verb === "walk") {
+      if (replace && words.length === 2 && words.every(w => Number.isFinite(Number(w)))) return this.goPlace(c, Number(words[0]), Number(words[1]), verb === "walk");
+      if (replace && words.join(" ") === "look") return this.goLook(c, verb === "walk");
       const pin = this.pinCalled(c, words.join(" "));
       if (!pin) return no("You have no such pin");
       return submit({ mode: "trip", x: pin.x, z: pin.z, reach: Math.max(pin.radius, LED_REACH), fly: verb === "go", label: pin.label || "Your pin" });
+    }
+    if (verb === "settle" || verb === "build" && (words[0] === "wood" || words[0] === "stone")) {
+      const tier = words.join(" ") || "wood";
+      if (tier !== "wood" && tier !== "stone") return no("Choose ee settle wood or ee settle stone");
+      return submit({ mode: "settle", tier, label: "Build a 2×2 " + tier + " home", x, z });
     }
     if (verb === "build") {
       const plan = plans.byId.get(Number(words.join(" ")));
@@ -277,6 +291,11 @@ export class Orders {
   box(c: Client): Said {
     const [yaw, pitch] = this.look(c), box = this.ctx.jobs.setHome(c, yaw, pitch);
     if (typeof box === "string") return no(box);
+    const st = this.ctx.ee.state(c);
+    if (st?.site && !st.boxes.includes(box.pid)) {
+      delete st.site;
+      st.boxes = [];
+    }
     return yes(`Sir. EE will store what he gathers in this ${box.name || "box"}, at ${Math.round(box.x)}, ${Math.round(box.z)}`);
   }
 

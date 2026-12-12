@@ -1,0 +1,41 @@
+// The server may read a queue from an older release. Reject incomplete jobs before they can take control.
+import type { ProductionTask } from "./production.ts";
+import type { Assignment } from "./work.ts";
+
+const modes = new Set(["trip", "gather", "pack", "clear", "make", "build", "stock", "keep", "haul", "repair", "settle"]);
+const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+const point = (v: { x: number; z: number }) => !!v && Number.isFinite(v.x) && Number.isFinite(v.z);
+const stacks = (v: unknown) => Array.isArray(v) && v.every(row =>
+  Array.isArray(row) && row.length === 2 && amount(row[0]) && row[0] > 0 && amount(row[1]));
+
+function task(t: ProductionTask): boolean {
+  if (!t || !["make", "build", "repair"].includes(t.mode) || !amount(t.item) || !amount(t.plan) || !amount(t.amount)) return false;
+  if (t.anchor !== undefined && !point(t.anchor)) return false;
+  if ([t.made, t.home, t.slot, t.cursor, t.retry, t.deferred, t.fire].some(n => n !== undefined && !amount(n))) return false;
+  if (t.retried !== undefined && typeof t.retried !== "boolean") return false;
+  const p = t.pending;
+  return p === undefined || !!p && amount(p.pid) && p.pid > 0 && amount(p.item) && p.item > 0 && amount(p.count)
+    && p.count > 0 && amount(p.total) && p.count <= p.total && amount(p.before) && amount(p.until)
+    && typeof p.fired === "boolean" && typeof p.lit === "boolean" && !!p.prior && typeof p.prior === "object"
+    && !Array.isArray(p.prior) && Object.values(p.prior).every(amount);
+}
+
+export function validOrder(value: unknown): value is Assignment {
+  const a = value as Assignment;
+  if (!point(a) || !modes.has(a.mode) || typeof a.label !== "string") return false;
+  if (a.y != null && !Number.isFinite(a.y) || a.reach !== undefined && (!Number.isFinite(a.reach) || a.reach <= 0)) return false;
+  if ([a.amount, a.done, a.plan, a.carrier, a.deposit].some(n => n !== undefined && !amount(n))) return false;
+  if ([a.fly, a.started, a.preparing].some(b => b !== undefined && typeof b !== "boolean")) return false;
+  if (a.amount !== undefined && (!a.amount || a.amount > 10000 && a.mode !== "build")) return false;
+  if (a.material !== undefined && typeof a.material !== "string" || a.item !== undefined && typeof a.item !== "string") return false;
+  if (["gather", "pack", "clear"].includes(a.mode) && !a.material) return false;
+  if (["make", "stock", "keep", "haul"].includes(a.mode) && (!a.item || !a.amount)) return false;
+  if (a.mode === "build" && !a.plan || a.mode === "pack" && !a.amount) return false;
+  if (a.mode === "settle" && a.tier !== "wood" && a.tier !== "stone") return false;
+  if (a.task !== undefined && !task(a.task) || a.house !== undefined && (!task(a.house) || a.house.mode !== "build")) return false;
+  if (a.tools !== undefined && (!Array.isArray(a.tools) || a.tools.length > 2 || !a.tools.every(t => task(t) && t.mode === "make"))) return false;
+  if (a.cargo !== undefined && !stacks(a.cargo)) return false;
+  const relay = a.relay;
+  return relay === undefined || !!relay && amount(relay.pid) && stacks(relay.stacks) &&
+    (relay.reserve === undefined || Array.isArray(relay.reserve) && relay.reserve.length === relay.stacks.length && relay.reserve.every(amount));
+}

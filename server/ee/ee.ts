@@ -15,7 +15,10 @@ import { LED_TOOK, type Led } from "../led.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
+import { validOrder } from "./saved-work.ts";
 import { pending } from "./loads.ts";
+import { validSite, type HomeSite } from "./homestead.ts";
+import type { ProductionTask } from "./production.ts";
 import type { Assignment, Work } from "./work.ts";
 import type { Job, JobEnd } from "./jobs.ts";
 import { SAY_ARRIVED, SAY_BLOCKED, SAY_CALLED, SAY_DISMISSED, SAY_DOOR, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick } from "./lines.ts";
@@ -43,6 +46,8 @@ export interface EeState {
   out: boolean;
   /** The home box: its record's id, 0 for none, and where it stands. Saved. */
   carrier: number;
+  boxes: number[];
+  site?: HomeSite;
   queue: Assignment[];
   note: string;
   home: number;
@@ -77,29 +82,35 @@ export interface EeState {
 }
 
 export const EE = part<EeState>(() => ({
-  out: false, queue: [], note: "", carrier: 0, home: 0, homeX: 0, homeZ: 0, job: null, jobKind: EE_JOB_NONE, trips: 0, stored: 0, jobWhy: "", jobAt: 0,
+  out: false, queue: [], note: "", carrier: 0, boxes: [], home: 0, homeX: 0, homeZ: 0, job: null, jobKind: EE_JOB_NONE, trips: 0, stored: 0, jobWhy: "", jobAt: 0,
   leading: false, doing: "", ended: EE_END_OWN, why: "", endedAt: 0, ending: -1, alarmAt: -ALARM_TICKS, rev: 0, said: 0, saidAt: -EE_QUIET_TICKS,
 }));
 
-const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8;
+const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8, SAVED_SITE = 16;
 
 // References into the content registry change with the save's dictionary.
 function remap(a: Assignment, table: Uint16Array): Assignment {
-  const task = a.task ? { ...a.task, opened: undefined, item: table[a.task.item] ?? 0 } : undefined;
-  if (task?.pending) task.pending = { ...task.pending, item: table[task.pending.item] ?? 0 };
-  const cargo = a.cargo?.map(([item, units]): [number, number] => [table[item] ?? 0, units]).filter(([item]) => item !== 0);
-  return { ...a, task, cargo };
+  function convert(t: ProductionTask): ProductionTask {
+    const task = { ...t, stores: undefined, opened: undefined, item: table[t.item] ?? 0 };
+    if (task.pending) task.pending = { ...task.pending, item: table[task.pending.item] ?? 0 };
+    return task;
+  }
+  const stack = ([item, n]: [number, number]): [number, number] => [table[item] ?? 0, n];
+  const cargo = a.cargo?.map(stack).filter(([item]) => item !== 0);
+  const relay = a.relay && { ...a.relay, stacks: a.relay.stacks.map(stack) };
+  return { ...a, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay };
 }
+
 saved({
   name: "sir_ee",
   has: (rec) => {
     const st = rec.part(EE);
-    return !!st && (st.out || st.queue.length > 0 || st.carrier !== 0 || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
+    return !!st && (st.out || !!st.site || st.queue.length > 0 || st.carrier !== 0 || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
   },
   write(rec, w, to) {
     const st = rec.part(EE)!;
     const work = st.queue.length > 0 || st.carrier !== 0;
-    w.u8((work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (st.home !== 0 ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
+    w.u8((st.site ? SAVED_SITE : 0) | (work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (st.home !== 0 ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
     if (st.home !== 0) {
       w.uint53(st.home);
       w.f32(st.homeX);
@@ -121,6 +132,7 @@ saved({
       });
       w.string(JSON.stringify(orders));
     }
+    if (st.site) w.string(JSON.stringify(st.site));
   },
   read(rec, r, from) {
     const st = rec.own(EE), has = r.u8();
@@ -143,7 +155,7 @@ saved({
       if (r.overflow) return;
       try {
         const queue: Assignment[] = JSON.parse(raw);
-        if (!Array.isArray(queue) || queue.length > EE_QUEUE_MAX) {
+        if (!Array.isArray(queue) || queue.length > EE_QUEUE_MAX || !queue.every(validOrder)) {
           from.refused = true;
           return;
         }
@@ -154,6 +166,21 @@ saved({
       }
       if (st.queue.length) st.note = "Paused after restart";
     }
+    if ((has & SAVED_SITE) !== 0) {
+      try {
+        const site: unknown = JSON.parse(r.string(16384));
+        if (!validSite(site)) {
+          from.refused = true;
+          return;
+        }
+        st.site = site;
+        st.boxes = site.boxes;
+      } catch {
+        from.refused = true;
+        return;
+      }
+    }
+    if (st.queue.some(a => a.house) && !st.site) from.refused = true;
     st.rev = 1;
   },
   rebase(rec, delta) {
@@ -161,8 +188,9 @@ saved({
     if (!st) return;
     st.jobAt = moved(st.jobAt, delta);
     for (const a of st.queue) {
-      const wait = a.task?.pending;
-      if (wait) wait.until = moved(wait.until, delta);
+      for (const task of [a.task, a.house, ...a.tools ?? []]) {
+        if (task?.pending) task.pending.until = moved(task.pending.until, delta);
+      }
     }
   },
 });
@@ -186,6 +214,8 @@ export interface EeCare {
   /** He leads `c` from now, or on a new order. */
   began(c: Client): void;
   busy(c: Client): boolean;
+  unsafe(c: Client, x: number, z: number): boolean;
+  guard(c: Client): void;
   /** A trip of `c`'s ended. Whether it was one he took it to safety by, whose lead then ends. */
   tripped(c: Client, arrived: boolean, why: string): boolean;
   /** A retreat may have a final report. */

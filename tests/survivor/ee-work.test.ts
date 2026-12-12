@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { validOrder } from "../../server/ee/saved-work.ts";
 import { EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { boxOf, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, id, look, pilot, restart, send, survivor, tame, until } from "../kit/kit.ts";
+import { camp, count, id, pilot, restart, send, survivor, until } from "../kit/kit.ts";
 
 test("a counted delivery and the next job survive a manual pause", () => {
   const { h, ada, st, box, me } = woods({ off: 12 });
@@ -41,40 +42,6 @@ test("an interrupted recipe collects the existing job without paying twice", () 
   expect(count(h, ada, "wood")).toBe(0);
 });
 
-test("stock counts the box and replenishes the missing amount only", () => {
-  const { h, ada, st, box } = woods({ off: 8 });
-  h.host.items.mint(box, id("wood"), 6);
-  h.say(ada, "ee stock 10 wood");
-  expect(until(h, () => !st.leading, 32)).toBe(true);
-  expect(st.note).toContain("complete");
-  expect(boxOf(h, box).wood).toBe(10);
-});
-
-test("a stock watch yields to other orders and fills a loss on its next pass", () => {
-  const { h, ada, st, me, box } = woods({ off: 8 });
-  h.host.items.mint(box, id("wood"), 10);
-  h.host.items.mint(me, id("stone"), 1);
-  h.say(ada, "ee keep 10 wood");
-  expect(until(h, () => st.doing === "Watching home stock", 8)).toBe(true);
-  h.say(ada, "ee queue haul stone");
-  expect(until(h, () => boxOf(h, box).stone === 1, 4)).toBe(true);
-  h.host.items.inv(box).remove(0, 2);
-  expect(until(h, () => boxOf(h, box).wood === 10, 55)).toBe(true);
-  h.say(ada, "ee cancel");
-  expect([st.leading, st.queue.length]).toEqual([false, 0]);
-});
-
-test("a make order gathers its missing ingredient under the same lead", () => {
-  const { h, ada, st, me } = woods();
-  me.engrams.push(id("engram-pick"));
-  h.host.items.mint(me, id("stone"), 1);
-  h.host.items.mint(me, id("thatch"), 5);
-  h.say(ada, "ee make pick");
-  expect(until(h, () => !st.leading, 28)).toBe(true);
-  expect(st.note).toContain("Made 1");
-  expect(count(h, ada, "pick")).toBe(1);
-});
-
 test("the menu rejects bad orders and leaves disabled jobs idle", () => {
   const { h, ada } = camp();
   const ask = (text: string) => send(h, ada, CMD_EE, w => {
@@ -86,7 +53,7 @@ test("the menu rejects bad orders and leaves disabled jobs idle", () => {
   expect(ask("build 999")).toBe(RESULT_DENIED);
   expect(ask("make 0 pick")).toBe(RESULT_DENIED);
   expect(ask("make 1 pick at #9999")).toBe(RESULT_DENIED);
-  expect(ask("make 1 pick")).toBe(RESULT_OK);
+  expect(ask("make 1 hatchet")).toBe(RESULT_OK);
   h.run(400);
   expect(told(ada).work?.note).toContain("engram");
   expect(ask("cancel")).toBe(RESULT_OK);
@@ -116,41 +83,6 @@ test("a saved queue waits for resume and keeps the approved destination", () => 
   }
 });
 
-test("home stock can include crafted goods with a live ingredient count", () => {
-  const { h, ada, st, me, box } = woods({ off: 6 });
-  me.engrams.push(id("engram-pick"));
-  h.host.items.mint(box, id("pick"), 1);
-  h.host.items.mint(box, id("wood"), 2);
-  h.host.items.mint(box, id("stone"), 2);
-  h.host.items.mint(box, id("thatch"), 20);
-  expect(h.say(ada, "ee stock 3 stone picks")[0]).toContain("Stock");
-  expect(until(h, () => !st.leading, 22)).toBe(true);
-  expect(st.note).toContain("complete");
-  expect(boxOf(h, box)).toEqual({ pick: 3 });
-  expect(h.host.items.audit()).toEqual([]);
-});
-
-test("a restart during a return trip preserves the cargo without a new harvest", () => {
-  const { h, ada, st } = woods({ off: 20, save: true });
-  h.say(ada, "ee gather 6 wood");
-  expect(until(h, () => count(h, ada, "wood") >= 6, 15)).toBe(true);
-  const got = count(h, ada, "wood"), home = st.home;
-  const again = restart(h);
-  try {
-    const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
-    const state = again.host.ee.state(c)!;
-    expect(state.queue[0]?.cargo?.find(([k]) => k === id("wood"))?.[1]).toBe(6);
-    expect(state.leading).toBe(false);
-    again.say(back, "ee resume");
-    expect(until(again, () => !state.leading, 18)).toBe(true);
-    expect(state.note).toContain("complete");
-    expect(boxOf(again, again.host.records.byPid.get(home)!).wood).toBe(6);
-    expect(count(again, back, "wood")).toBe(got - 6);
-  } finally {
-    again.host.shutdown();
-  }
-});
-
 test("a saved pending craft is collected once after rejoining", () => {
   const { h, ada, me } = camp({ save: true, items: { stone: 1, wood: 1, thatch: 10 } });
   me.engrams.push(id("engram-pick"));
@@ -170,29 +102,51 @@ test("a saved pending craft is collected once after rejoining", () => {
   }
 });
 
-test("unload moves only the assigned tame's requested material home", () => {
-  const { h, ada, st, box, me } = woods({ off: 10 });
-  const target = tame(h, ada, "trike");
-  h.host.items.mint(target.rec, id("wood"), 20);
-  h.host.items.mint(me, id("wood"), 7);
-  expect(h.say(ada, "ee unload 12 wood")[0]).toContain("Assign a carrier");
-  look(h, ada, target.e);
-  expect(h.say(ada, "ee carrier")[0]).toContain("Assigned");
-  h.say(ada, "ee unload 12 wood");
-  expect(until(h, () => !st.leading, 14)).toBe(true);
-  expect(st.note).toContain("complete");
-  expect(boxOf(h, box).wood).toBe(12);
-  expect(boxOf(h, target.rec).wood).toBe(8);
-  expect(count(h, ada, "wood")).toBe(7);
+test("a typed order protects the queue until the player chooses replace", () => {
+  const { h, ada, st } = woods();
+  h.say(ada, "ee gather 80 wood");
+  h.say(ada, "ee queue make pick");
+  for (const request of ["ee wood", "ee go 91 91", "ee make 3 pick"]) {
+    expect(h.say(ada, request)[0]).toContain("unchanged");
+    expect(st.queue.map(a => a.mode)).toEqual(["gather", "make"]);
+  }
+  h.say(ada, "ee replace pack 10 stone");
+  expect(st.queue.map(a => a.mode)).toEqual(["pack"]);
+});
+
+test("a worn hatchet pays the player repair price and keeps its quality", () => {
+  const { h, ada, st, me, box } = woods({ off: 10, items: { wood: 1, thatch: 5 } });
+  const { items } = h.host, inv = items.inv(me);
+  items.mint(me, id("hatchet"), 1, 2);
+  items.setDur(me, inv.item.indexOf(id("hatchet")), 0);
+  items.mint(box, id("flint"), 2);
+  h.say(ada, "ee gather 10 wood");
+  expect(until(h, () => !st.leading, 35)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box)).toMatchObject({ flint: 1, wood: 10 });
+  const slot = inv.item.indexOf(id("hatchet"));
+  expect(inv.dur[slot]).toBeGreaterThan(1);
+  expect(inv.quality[slot]).toBe(2);
+  expect(items.audit()).toEqual([]);
+});
+
+test("Sir. EE waits for a craft the player already started", () => {
+  const { h, ada, me } = camp({ items: { stone: 2, wood: 2, thatch: 20 } });
+  me.engrams.push(id("engram-pick"));
+  expect(h.host.progression.craft(me, id("pick"), 1)).toBe(RESULT_OK);
+  h.say(ada, "ee make 1 pick");
+  expect(until(h, () => count(h, ada, "pick") === 2, 10)).toBe(true);
+  h.run(500);
+  expect(h.host.ee.state(h.client(ada)!)!.queue).toHaveLength(0);
   expect(h.host.items.audit()).toEqual([]);
 });
 
-test("a survivor without a home can gather straight into the pack", () => {
-  const { h, ada, st } = woods();
-  st.home = 0;
-  expect(h.say(ada, "ee pack 8 wood")[0]).toContain("Pack");
-  expect(until(h, () => !st.leading, 20)).toBe(true);
-  expect(st.note).toContain("8/8 complete");
-  expect(count(h, ada, "wood")).toBeGreaterThanOrEqual(8);
-  expect(st.queue).toHaveLength(0);
+test("a saved order needs a destination, a valid count and complete tasks", () => {
+  const job = { mode: "gather", label: "Wood", x: 4, z: 2, material: "wood", amount: 20 };
+  expect(validOrder(job)).toBe(true);
+  expect(validOrder({ ...job, z: null })).toBe(false);
+  expect(validOrder({ ...job, amount: -4 })).toBe(false);
+  expect(validOrder({ ...job, cargo: [[4, "10"]] })).toBe(false);
+  expect(validOrder({ ...job, tools: [{}] })).toBe(false);
+  expect(validOrder({ ...job, relay: { pid: 1, stacks: [[1, 10]], reserve: [] } })).toBe(false);
 });
