@@ -84,7 +84,8 @@ export function readPacks(dir: string = SOURCE): SourceArt {
   for (const file of filesUnder(dir, ".snpk")) {
     // Retired assets can leave an installed pack in the checkout.
     if (dir === SOURCE && (file.startsWith(LANDMARKS + sep) || !existsSync(join(dirname(file), "asset.ts")))) continue;
-    const pack = parsePack(new Uint8Array(readFileSync(file)));
+    const trial = dir === SOURCE && file === join(SOURCE, "core/nodes/trees/trees.snpk") && process.env.SNARK_TREE_PACK;
+    const pack = parsePack(new Uint8Array(readFileSync(trial || file)));
     if (basename(file) === "rocks.snpk" && pack.header.materials?.some(m => m.id.startsWith("core:rocks/"))) {
       rockGrainHeader(pack.header);
       const grain = rockGrainMesh();

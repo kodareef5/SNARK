@@ -6,7 +6,7 @@
 import { CELL } from "../../../shared/pack/details.ts";
 import type { FinishTable } from "../../../shared/pack/finish.ts";
 import type { ManifestMesh } from "../../../shared/pack/manifest.ts";
-import type { Pack, PackMaterial } from "../../../shared/pack/pack.ts";
+import { MATERIAL_SPRAY, type Pack, type PackMaterial } from "../../../shared/pack/pack.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { ROAD_STEP, roadSamples } from "../../../shared/world/roadframe.ts";
 import { FELL, FELL_FLOATS } from "./fell-cut.ts";
@@ -254,6 +254,7 @@ export const MATERIAL_ROWS: readonly UniformRow[] = [
   one("uGrey", AT_DRAW, (c) => c.material!.grey),
   cutoff,
   one("uSheet", AT_DRAW, (c) => c.material!.sheet ?? 0),
+  one("uSpray", AT_DRAW, (c) => c.material!.flags & MATERIAL_SPRAY),
   one("uEmissive", AT_DRAW, (c) => materialEmission(c.material!, c.night, c.exposure)),
   one("uGlowRegion", AT_DRAW, (c) => c.material!.glowRegion ?? -1),
   one("uGlassRegion", AT_DRAW, (c) => c.material!.glassRegion ?? -1),

@@ -1,6 +1,27 @@
 import { expect, test } from "bun:test";
+import { DRAW_CUTOUT, DRAW_TWO_SIDED, texturedFlags } from "../../client/core/render/packet.ts";
+import { MATERIAL_CUTOUT, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
+import { measureSurface } from "../../tools/art/check.ts";
+import { sprayMaterial } from "../../tools/trees/variants.ts";
 import { boxMesh } from "../../tools/pack/write.ts";
 import { rankSprays } from "../../tools/pack/sprays.ts";
+
+test("only a two-sided leaf spray can be open next to a closed crown", () => {
+  const base = { id: "core:trees/oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial;
+  const leaf = sprayMaterial(base);
+  expect(leaf.id).not.toBe(base.id);
+  expect(base.flags).toBe(MATERIAL_CUTOUT);
+  const both = DRAW_CUTOUT | DRAW_TWO_SIDED;
+  expect(texturedFlags(leaf.flags) & both).toBe(both);
+  const head = boxMesh([1, 1, 1], 7);
+  const front = card(3, 0, 0, head.positions.length / 3);
+  const indices = Uint32Array.from([...head.indices, ...front.indices.slice(0, 6)]);
+  const lod = { ...head, positions: Float32Array.from([...head.positions, ...front.positions]), indices, sections: new Uint8Array(indices.length / 3).fill(1, -2) };
+  expect(measureSurface(lod, [base, leaf]).holes).toBe(0);
+  expect(measureSurface(lod, [base, { ...leaf, flags: leaf.flags & ~MATERIAL_TWO_SIDED }]).holes).toBe(1);
+  lod.sections[0] = 1;
+  expect(measureSurface(lod, [base, leaf]).holes).toBe(1);
+});
 
 /** A card a metre square at (x, y, z) facing +z, both sides, as four corners and four triangles from `first`. */
 function card(x: number, y: number, z: number, first: number): { positions: number[]; indices: number[] } {

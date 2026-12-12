@@ -109,6 +109,8 @@ export const MATERIAL_BLEND = 64;
 export const MATERIAL_SHADOWLESS = 128;
 /** A flash, a bolt or a flame: its glow may outshine the day and bloom (client/core/render/surface.ts `glowCap` holds every other). */
 export const MATERIAL_FLARE = 256;
+/** A single leaf spray keeps the crown's light on both faces. */
+export const MATERIAL_SPRAY = 512;
 
 export interface PackMaterial {
   id: string;

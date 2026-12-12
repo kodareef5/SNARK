@@ -1,6 +1,6 @@
 // Measures what the engine depends on in an asset's pack, and says nothing about taste. It prints numbers and counts
 // as a fault only what would draw wrong: a hole, a face turned inward, a vertex on no bone, a loop that jumps as it
-// wraps, a planted foot that slides, a level over its budget. A wanted opening in a mesh is two faces back to back.
+// wraps, a planted foot that slides, a level over its budget. Leaf sprays are open by design.
 
 import { HYSTERESIS } from "../../client/core/assets/assets.ts";
 import { TIERS, tierOf, type Tier } from "../../client/core/assets/tiers.ts";
@@ -14,7 +14,7 @@ import { GLIDER_ROOT_IN, GLIDER_ROOT_UP } from "../../shared/anim/glide-clips.ts
 import { HUMAN } from "../../shared/anim/human.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { quatRotate } from "../../shared/math/quat.ts";
-import type { Pack } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type Pack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { MAP_ROLES } from "../../shared/pack/texture.ts";
 import { dirname } from "node:path";
 import { extraMeshes } from "../pack/creature.ts";
@@ -190,7 +190,7 @@ export function bothWays(lod: SourceLod): number[] {
 }
 
 /** Counts what is wrong with the surface of one level. Points at one place are one point, whatever colour or bone they carry. */
-export function measureSurface(lod: SourceLod): Pick<LevelFacts, "parts" | "openEdges" | "holes" | "flipped" | "insideOut" | "crowded" | "collapsed"> {
+export function measureSurface(lod: SourceLod, materials?: readonly PackMaterial[]): Pick<LevelFacts, "parts" | "openEdges" | "holes" | "flipped" | "insideOut" | "crowded" | "collapsed"> {
   const p = lod.positions;
   // Points by x, then y, then z. A map counts 0 and -0 as one number, as their text is one.
   const ids = new Map<number, Map<number, Map<number, number>>>();
@@ -224,8 +224,12 @@ export function measureSurface(lod: SourceLod): Pick<LevelFacts, "parts" | "open
     else edges.set(key, u < v ? [1, 0] : [0, 1]);
   };
   const faces: number[] = [];
+  // A spray has no volume. Only its own run is exempt from the closed surface check.
+  const sheet = MATERIAL_SPRAY | MATERIAL_TWO_SIDED | MATERIAL_CUTOUT;
+  const sprays = materials?.map(m => (m.flags & sheet) === sheet);
   let collapsed = 0;
   for (let t = 0; t + 2 < lod.indices.length; t += 3) {
+    if (sprays?.[lod.sections?.[t / 3] ?? 0]) continue;
     const a = point[lod.indices[t]!]!, b = point[lod.indices[t + 1]!]!, c = point[lod.indices[t + 2]!]!;
     if (a === b || b === c || a === c) {
       collapsed++;
@@ -331,7 +335,7 @@ function measureMesh(mesh: SourceMesh, pack: Pack, budgets: readonly number[], f
       from: l === 0 ? 0 : (at[medium]?.from ?? Infinity),
       tall: l === 0 ? 0 : (at[medium]?.tall ?? 0),
       starts: at,
-      ...measureSurface(lod),
+      ...measureSurface(lod, mesh.materials),
     };
     const where = `${mesh.id} level ${l}`;
     if (l > 0 && stated?.[l - 1] !== undefined) {
