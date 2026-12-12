@@ -107,12 +107,13 @@ export class LedSuit {
   }
 
   /** The flight for `l`'s trip, where the suit is ready, the way is long and there is somewhere to come down; else null. */
-  plan(l: Lead): SuitTrip | null {
+  plan(l: Lead, blocked = false): SuitTrip | null {
+    const least = blocked ? 2 * LAND_ROUND : FLY_OVER;
     const world = this.world, ents = world.ents, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
-    if (!this.ready(e) || Math.hypot(l.gx - x, l.gz - z) <= FLY_OVER) return null;
+    if (!this.ready(e) || Math.hypot(l.gx - x, l.gz - z) <= least) return null;
     const p = world.reg.tamedMove[ents.kind[e]!]!, t = new SuitTrip();
     // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
-    if (!this.landing(p, x, z, l.gx, l.gy, l.gz, t) || Math.hypot(t.x - x, t.z - z) <= FLY_OVER) return null;
+    if (!this.landing(p, x, z, l.gx, l.gy, l.gz, t) || Math.hypot(t.x - x, t.z - z) <= least) return null;
     // Under a roof it cannot take off: it walks out to open sky first.
     if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.open(p, x, ents.y[e]!, z)) {
       const out = this.openGround(p, x, z, l.gx, l.gz);

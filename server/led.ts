@@ -98,6 +98,7 @@ export class Lead {
   flew = "";
   /** The trip may be flown, where the suit is ready. */
   fly = false;
+  tryFlight = false;
   /** Walking progress is measured against the current leg. */
   wx = 0;
   wz = 0;
@@ -293,6 +294,7 @@ export class Led implements CourseOwner {
     l.pace = o.run ? GOAL_RUN : GOAL_WALK;
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
     l.fly = !!o.fly;
+    l.tryFlight = o.fly !== false;
     l.flew = "";
     l.doorUses.clear();
     // A door he opened is shut first, and the trip sets off from there.
@@ -302,6 +304,10 @@ export class Led implements CourseOwner {
       return "";
     }
     return this.setOff(l);
+  }
+
+  mayPass(c: Client, ref: number): boolean {
+    return this.ctx.doors?.mayPass(c, ref) ?? false;
   }
 
   /** Last sign of player input during a lead, or -1. */
@@ -502,7 +508,7 @@ export class Led implements CourseOwner {
     const l = this.byClient.get(c);
     if (!l || l.door || l.source !== this.walk || l.charging || l.retries >= 2) return false;
     const { world, courses } = this.ctx, { ents } = world, e = l.e;
-    if (ents.mode[e] === MODE_SWIM || (ents.mflags[e]! & MF_LADEN) !== 0) return false;
+    if (ents.mode[e] === MODE_SWIM) return false;
     const x = ents.x[e]!, z = ents.z[e]!;
     const a = Math.atan2(l.wz - z, l.wx - x), sign = l.retries++ ? -1 : 1;
     for (const turn of [1.65, 2.25, -1.65, -2.25, 3.14]) {
@@ -553,6 +559,7 @@ export class Led implements CourseOwner {
     l.source = null;
     if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST);
     if (t && this.suits!.takeOff(l)) {
+      l.tryFlight = false;
       l.source = this.suits!.source;
       return "";
     }
@@ -608,6 +615,11 @@ export class Led implements CourseOwner {
   }
 
   private tripEnd(l: Lead, arrived: boolean, why: string): void {
+    if (!arrived && l.tryFlight && !l.door && !l.suit && !l.flew && this.suits) {
+      l.tryFlight = false;
+      l.suit = this.suits.plan(l, true);
+      if (l.suit && !this.part(l)) return;
+    }
     if (!arrived && l.flew !== "") why = `${why}, after ${l.flew}`;
     this.stand(l);
     l.state = arrived ? LED_ARRIVED : LED_BLOCKED;

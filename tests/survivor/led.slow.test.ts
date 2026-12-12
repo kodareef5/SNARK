@@ -8,7 +8,7 @@ import type { Client } from "../../server/game.ts";
 import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { JET_CAPACITY } from "../../shared/sim/character.ts";
 import { V_TORPOR } from "../../shared/sim/vitals.ts";
-import { suitedCamp } from "../fixtures/led-suit.ts";
+import { suitedCamp, walledIn } from "../fixtures/led-suit.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, id, pond, pos, put, record, ride, room, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
@@ -163,5 +163,26 @@ test("a led trip with the suit's reserve spent is walked", () => {
     expect([lead.go(c, at.x, NaN, at.z + 60, { fly: true }), lead.flying(c)]).toEqual(["", true]);
   } finally {
     h.host.shutdown();
+  }
+});
+
+test("a failed short walk uses the suit to cross a fence unless told to walk", () => {
+  for (const verb of ["go", "walk"]) {
+    const { h, ada } = suitedCamp({ place: walledIn(88, 12, 1) });
+    const c = h.client(ada)!;
+    try {
+      h.say(ada, "ee " + verb + " 128 88");
+      expect(h.host.led.flying(c)).toBe(false);
+      let flew = false;
+      const over = () => {
+        if (h.host.led.flying(c)) flew = true;
+        return !h.host.led.has(c);
+      };
+      expect(until(h, over, 65)).toBe(true);
+      expect(flew).toBe(verb === "go");
+      if (flew) expect(Math.hypot(pos(h, ada).z - 88, pos(h, ada).x - 128)).toBeLessThan(1.6);
+    } finally {
+      h.host.shutdown();
+    }
   }
 });
