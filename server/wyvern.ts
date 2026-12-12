@@ -7,23 +7,26 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { EVENT_BREATH, S_EVENT } from "../shared/net/protocol.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
+import { DMG_ENERGY, DMG_FIRE } from "../shared/sim/damage.ts";
 import { breathPoint, CONTACT, FORK, LAUNCH, MIST_TICKS, STREAM, STREAM_HIT, breathVelocity, fireball, type Breath, type Point } from "../shared/sim/wyvern.ts";
 import { castWorld, HIT_NONE, rayHit } from "../shared/world/ray.ts";
 import type { CreatureContactContext } from "./creature-combat.ts";
-import type { GameServer } from "./game.ts";
+import type { Client, GameServer } from "./game.ts";
 import type { EntityRecord } from "./records.ts";
 
-export type BreathEvent = (phase: number, species: number, serial: number, p: Point, v: Point) => void;
+export type BreathEvent = (caster: number, phase: number, species: number, serial: number, p: Point, v: Point, target?: number, forkFrom?: number) => void;
 interface Shot {
   owner: EntityRecord; gen: number; b: Breath; attack: CreatureAttackDef;
   id: number; from: Point; velocity: Point; age: number; mist: number;
 }
 const zero: Point = [0, 0, 0];
 
-export function broadcastBreath(game: GameServer): BreathEvent {
-  return (phase, species, serial, p, v) => {
+export function broadcastBreath(game: GameServer, visible: (c: Client, e: number) => boolean): BreathEvent {
+  return (caster, phase, species, serial, p, v, target = -1, forkFrom = -1) => {
     for (const c of game.clients) {
       if (!c?.active || c.closed || c.ent < 0 || Math.hypot(c.body.x - p[0], c.body.y - p[1], c.body.z - p[2]) > 115) continue;
+      // Both ends of a fork can give away hidden bodies.
+      if (!visible(c, caster) || (target >= 0 && !visible(c, target)) || (forkFrom >= 0 && !visible(c, forkFrom))) continue;
       const w = game.begin(S_EVENT);
       w.u8(EVENT_BREATH); w.u8(phase); w.u16(species); w.u32(serial);
       for (const n of p) w.f32(n);
@@ -77,18 +80,18 @@ export class WyvernFlights {
     boneToModel(anim.rig.solved, mouth.bone, mouth.x, mouth.y, mouth.z, this.local);
     const [a, h, c] = this.local, co = Math.cos(yaw), si = Math.sin(yaw);
     const from: Point = [x + size * (co * a! + si * c!), y + size * h!, z + size * (co * c! - si * a!)];
-    if (!this.clear([x, y + 1.8 * size, z], from)) return;
+    const chest: Point = [x, y + 1.8 * size, z];
+    if (!this.clear(chest, from) || this.barrier(actor, chest, from) < Infinity) return;
     const attack = attackOf(b);
     const stream = b.count > 1;
     const velocity = breathVelocity(b, yaw, pitch);
-    // A stream reports one continuous connection by entity. Projectiles
-    // keep independent serials, ballistic flight times and impact events.
+    // Only projectiles need separate serials. A stream follows its caster.
     const id = stream ? e : this.serial = (this.serial + 1) >>> 0;
     const shot = { owner: actor, gen: ents.gen[e]!, b, attack, id, from, velocity, age: 0, mist: 0 };
     if (stream) this.move(e, shot, true);
     else {
       this.live.push(shot);
-      this.ctx.breath?.(LAUNCH, actor.kind, id, from, velocity);
+      this.ctx.breath?.(e, LAUNCH, actor.kind, id, from, velocity);
     }
   }
 
@@ -120,6 +123,14 @@ export class WyvernFlights {
     this.ctx.hit(shot.owner, v, shot.attack, undefined, p, zone, multiplier, true);
   }
 
+  private barrier(by: EntityRecord, a: Point, b: Point): number {
+    const { shells, tick } = this.ctx.world;
+    if (!shells?.rows) return Infinity;
+    const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], len = Math.hypot(x, y, z);
+    if (len < 1e-7) return Infinity;
+    return shells.ray(this.ctx.breathFields?.passOf(by) ?? by.team, ...a, x / len, y / len, z / len, len, tick);
+  }
+
   private move(e: number, shot: Shot, stream = false): boolean {
     const { b, from, velocity, owner, id } = shot;
     const limit = b.reach / b.speed;
@@ -128,11 +139,17 @@ export class WyvernFlights {
     const end = breathPoint(from, velocity, b.gravity, time);
     const dx = end[0]-a[0], dy = end[1]-a[1], dz = end[2]-a[2], len = Math.hypot(dx,dy,dz);
     if (len < 1e-7) return false;
-    const blocked = castWorld(this.ctx.world, ...a, dx/len, dy/len, dz/len, len) !== HIT_NONE;
-    let dist = blocked ? rayHit.t : len, victim = -1, zone = ZONE_TORSO;
+    const wall = castWorld(this.ctx.world, ...a, dx/len, dy/len, dz/len, len) !== HIT_NONE ? rayHit.t : Infinity;
+    const shell = this.barrier(owner, a, end);
+    // Save the row before checking each target, which reuses the same ray result.
+    const field = shell <= len && shell <= wall ? this.ctx.world.shells!.hit : -1;
+    const blocked = wall <= len || field >= 0;
+    let dist = Math.min(wall, shell, len), victim = -1, zone = ZONE_TORSO;
     for (const v of this.targets(e, a, end, b.radius)) {
       const hit = this.ctx.test(v, a, end, b.radius);
-      if (!hit || hit.distance > dist || !this.clear(a, this.centre(v))) continue;
+      if (!hit || hit.distance > dist) continue;
+      const at = this.centre(v);
+      if (!this.clear(a, at) || this.barrier(owner, a, at) < Infinity) continue;
       victim = v; dist = hit.distance; zone = hit.zone;
     }
     if (victim < 0 && !blocked && time < limit) return true;
@@ -141,10 +158,16 @@ export class WyvernFlights {
     const p: Point = [a[0]+dx*w, a[1]+dy*w, a[2]+dz*w];
     if (stream) {
       const hit = victim >= 0 || blocked;
-      this.ctx.breath?.(hit ? STREAM_HIT : STREAM, owner.kind, id, from, p);
+      this.ctx.breath?.(e, hit ? STREAM_HIT : STREAM, owner.kind, id, from, p, victim);
       if (!hit) return false;
-    } else this.ctx.breath?.(CONTACT, owner.kind, id, p, zero);
+    } else this.ctx.breath?.(e, CONTACT, owner.kind, id, p, zero, victim);
     if (victim >= 0) this.hit(shot, victim, p, zone, 1);
+    else if (field >= 0) {
+      this.ctx.breathFields?.strikeField(field, {
+        by: owner, x: from[0], z: from[2], item: 0, base: b.damage, type: b.element === "fire" ? DMG_FIRE : DMG_ENERGY,
+        quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0,
+      }, 1, false, ...p);
+    }
     if (b.element === "lightning" && victim >= 0) this.splash(e, shot, p, victim, .5);
     if (b.element === "fire") this.splash(e, shot, p, victim, .45);
     if (b.element !== "poison") return false;
@@ -162,11 +185,11 @@ export class WyvernFlights {
       // A large animal can have its head in the cloud with its centre outside.
       // Test the posed hit volumes for overlap. Arcs jump to the centre itself.
       if (d > shot.b.splash && (arc || !this.ctx.test(v, p, p, shot.b.splash))) continue;
-      if (this.clear(p, at)) sites.push({ v, at, distance: d });
+      if (this.clear(p, at) && this.barrier(shot.owner, p, at) === Infinity) sites.push({ v, at, distance: d });
     }
     if (arc) sites.sort((a,b) => a.distance - b.distance);
     for (const { v, at } of arc ? sites.slice(0,2) : sites) {
-      if (arc) this.ctx.breath?.(FORK, shot.owner.kind, shot.id, p, at);
+      if (arc) this.ctx.breath?.(e, FORK, shot.owner.kind, shot.id, p, at, v, exclude);
       this.hit(shot, v, at, ZONE_TORSO, power);
     }
   }
