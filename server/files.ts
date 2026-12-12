@@ -5,7 +5,7 @@
 // main.js beside new late files for those hours. `private` keeps the file out of the CDN, and the header is left alone.
 // A front serves a map's parts from their folder in the same way, its copies alone (server/front.ts fromDisk).
 
-import { PART_HEADER, PART_QUERY, RANGE_BYTES, RANGES_PER_GET } from "../shared/pack/ranges.ts";
+import { PART_HEADER, PART_QUERY, RANGE_ASSET, RANGE_BYTES, RANGES_PER_GET } from "../shared/pack/ranges.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
 
@@ -92,7 +92,7 @@ export async function serveFile(dir: string, req: Request, pathname = new URL(re
     headers.etag = `"${size.toString(16)}-${Math.floor(file.lastModified).toString(16)}"`;
     if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
   }
-  const asset = req.method === "GET" && /\.[0-9a-f]{16}\.(?:sntx|snpt)$/.test(path);
+  const asset = req.method === "GET" && RANGE_ASSET.test(path);
   if (asset) {
     const search = new URL(req.url).search;
     if (search.startsWith(PART_QUERY)) return partsOf(file, search.slice(PART_QUERY.length));

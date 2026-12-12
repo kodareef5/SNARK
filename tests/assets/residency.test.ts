@@ -2,11 +2,12 @@
 // within its budget, and what cannot be had is given up on without the scene going bare.
 import { expect, test } from "bun:test";
 import { Assets } from "../../client/core/assets/assets.ts";
-import { IN_FLIGHT, IN_FLIGHT_HELD, IN_FLIGHT_SHARED, OVERFLOW, SMALL_LANES, SMALL_LANES_SHARED, SMALL_PART } from "../../client/core/assets/residency.ts";
+import { IN_FLIGHT, IN_FLIGHT_BATCHED, IN_FLIGHT_HELD, IN_FLIGHT_SHARED, OVERFLOW, SMALL_LANES, SMALL_LANES_SHARED, SMALL_PART } from "../../client/core/assets/residency.ts";
 import { tierOf, type Tier } from "../../client/core/assets/tiers.ts";
 import { FramePacket } from "../../client/core/render/packet.ts";
 import { meshKnown, parseManifest } from "../../shared/pack/manifest.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { RANGE_BYTES } from "../../shared/pack/ranges.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { bootManifest, splitPack } from "../../tools/pack/split.ts";
@@ -85,8 +86,24 @@ test("a server joining small ranges can feed more slots unless held back", () =>
   w.r.holdBack = false;
   w.run(8, 0);
   expect(w.port.mostAtOnce).toBeGreaterThan(IN_FLIGHT);
-  expect(w.port.mostAtOnce).toBeLessThanOrEqual(IN_FLIGHT_SHARED);
+  expect(w.port.mostAtOnce).toBeLessThanOrEqual(IN_FLIGHT_BATCHED);
   expect(w.settled()).toBe(true);
+});
+
+test("a group of small runs leaves room for the next larger level", () => {
+  const w = world({ protocol: "http/1.1" });
+  Object.assign(w.port.cache, { batches: true });
+  w.r.begin(0);
+  for (const { mesh } of ROCKS.slice(0, IN_FLIGHT)) {
+    expect(SET.manifest.meshes[mesh]!.levels[1]!.parts[0]!.bytes).toBeLessThanOrEqual(RANGE_BYTES);
+    w.r.want(mesh, 1, 10);
+  }
+  const plate = meshOf("stress:plate");
+  expect(SET.manifest.meshes[plate]!.levels[0]!.parts[0]!.bytes).toBeGreaterThan(RANGE_BYTES);
+  w.r.want(plate, 0, 1);
+  w.r.end([], [], [], [], 0);
+  expect(w.r.flying).toBe(IN_FLIGHT + 1);
+  expect(w.port.log.at(-1)?.split(" ")[2]).toBe(String(w.r.slot(plate, 0)));
 });
 
 test("paged, a rock is drawn only once its page has come: pages are asked for first and at once, and then every rock is drawn from them", () => {

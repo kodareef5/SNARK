@@ -68,7 +68,7 @@ test("the worker splits a busy file into bounded requests the server answers", a
       return reply;
     },
   });
-  queue.offer();
+  queue.offer(path);
   const starts = Array.from({ length: RANGES_PER_GET + 2 }, (_, i) => (i * 37) % 990);
   const signal = new AbortController().signal;
   const parts = await Promise.all(starts.map((from) => queue.ask(path, from, 4, signal)));

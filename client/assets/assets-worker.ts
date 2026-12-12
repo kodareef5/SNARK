@@ -381,7 +381,7 @@ async function fetchRun(url: string, parts: readonly AssetPart[], signal: AbortS
     }
     if (!res.ok) return { data: null, fail: FAIL_NET, fetched: 0, status };
     data = new Uint8Array(await res.arrayBuffer());
-    if (status === 206 && data.length === length && protocol === "http/1.1" && res.headers.get(PART_HEADER) === "1") batches.offer();
+    if (status === 206 && data.length === length && protocol === "http/1.1" && res.headers.get(PART_HEADER) === "1") batches.offer(url);
   }
   if (rate > 0) await wait(data.length / rate);
   if (data.length !== length) return { data: null, fail: FAIL_NET, fetched: data.length, status };
