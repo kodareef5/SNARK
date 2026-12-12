@@ -25,7 +25,7 @@ import { Rng } from "../../../shared/rng.ts";
 import { FinishMaps } from "../render/finish-maps.ts";
 import { tierOf, type Tier } from "./tiers.ts";
 import type { TextureUpload } from "../render/packet.ts";
-import { RANGE_BYTES } from "../../../shared/pack/ranges.ts";
+import { RANGE_BYTES, RANGES_PER_GET } from "../../../shared/pack/ranges.ts";
 import { FAIL_HASH, FAIL_PICTURE, FAIL_RANGE, levelParts, textureParts, wholePart, type AssetArrival, type AssetPart, type AssetPort } from "./port.ts";
 import type { StorageInfo } from "./storage.ts";
 
@@ -65,6 +65,8 @@ export interface AssetUpload {
  */
 export const IN_FLIGHT = 6;
 export const SMALL_LANES = 2;
+/** Six requests of small ranges fit in the same bytes as six SMALL_PARTs. */
+export const IN_FLIGHT_BATCHED = IN_FLIGHT * RANGES_PER_GET;
 export const IN_FLIGHT_SHARED = 24;
 export const SMALL_LANES_SHARED = 20;
 export const SMALL_PART = 256 * 1024;
@@ -305,6 +307,8 @@ export class Residency {
   private spent = 0;
   /** Requests under way for more than SMALL_PART. */
   flyingLarge = 0;
+  /** Requests too big to share a round trip. */
+  private singles = 0;
   /** How many requests may be under way, and how many of them are kept for small parts: more where the port's files come over HTTP/2 or 3. */
   private inFlight = IN_FLIGHT;
   private smallLanes = SMALL_LANES;
@@ -603,7 +607,9 @@ export class Residency {
   /** A request has ended, however it ended. */
   private land(slot: number): void {
     this.flying--;
-    if (this.asked(slot, this.wireSize) > SMALL_PART) this.flyingLarge--;
+    const wire = this.asked(slot, this.wireSize);
+    if (wire > RANGE_BYTES) this.singles--;
+    if (wire > SMALL_PART) this.flyingLarge--;
   }
 
   /** What a slot was waiting on will not come, or what came for it is thrown away. */
@@ -648,9 +654,9 @@ export class Residency {
     for (const slot of this.recopy) this.dropUncopied(slot);
     this.recopy.length = 0;
     if (!this.port) return;
-    const shared = this.port.cache.batches || this.port.protocol === "h2" || this.port.protocol.startsWith("h3");
-    this.inFlight = this.holdBack ? IN_FLIGHT_HELD : shared ? IN_FLIGHT_SHARED : IN_FLIGHT;
-    this.smallLanes = this.holdBack ? SMALL_LANES_HELD : shared ? SMALL_LANES_SHARED : SMALL_LANES;
+    const shared = this.port.protocol === "h2" || this.port.protocol.startsWith("h3");
+    this.inFlight = this.holdBack ? IN_FLIGHT_HELD : shared ? IN_FLIGHT_SHARED : this.port.cache.batches ? IN_FLIGHT_BATCHED : IN_FLIGHT;
+    this.smallLanes = this.holdBack ? SMALL_LANES_HELD : shared ? SMALL_LANES_SHARED : this.inFlight - (IN_FLIGHT - SMALL_LANES);
     const n = this.port.take(this.arrivals);
     for (let i = 0; i < n; i++) {
       const a = this.arrivals[i]!;
@@ -1427,9 +1433,13 @@ export class Residency {
           wire += this.wireSize[s]!;
         }
       }
-      if (this.flying >= IN_FLIGHT && wire > RANGE_BYTES && this.port.cache.batches) {
-        this.why[slot] = WHY_LANES;
-        continue;
+      if (this.port.cache.batches) {
+        // Count a single range as one whole request, and a run that can travel with others as its share.
+        const used = this.flying + this.singles * (RANGES_PER_GET - 1);
+        if (used + (wire > RANGE_BYTES ? RANGES_PER_GET : 1) > IN_FLIGHT_BATCHED) {
+          this.why[slot] = WHY_LANES;
+          continue;
+        }
       }
       if (wire > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes) {
         this.why[slot] = WHY_LARGE;
@@ -1501,7 +1511,9 @@ export class Residency {
     this.port!.request({ slot, generation: this.generation[slot], file, parts, priority: this.urgency[slot]!, fresh: this.rehashed[slot] === 1 });
     this.state[slot] = LOADING;
     this.flying++;
-    if (this.asked(slot, this.wireSize) > SMALL_PART) this.flyingLarge++;
+    const wire = this.asked(slot, this.wireSize);
+    if (wire > RANGE_BYTES) this.singles++;
+    if (wire > SMALL_PART) this.flyingLarge++;
     this.under.push(slot);
     this.stats.requests++;
     this.log?.asked(this, slot, rider, goal, this.now);
