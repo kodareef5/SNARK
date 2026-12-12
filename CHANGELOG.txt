@@ -1,100 +1,68 @@
 v0.1.3 — 2026-12-11
 
 Greatsword
-- The Rex's greatsword cuts trees. A trunk is cut along the blade's plane and keeps a slanted stump.
-- The top slides off, falls and burns away in cold light. A cut tree gives no wood.
-- Every cut of the sword fells: the slices, the finisher, the sweep and the crescent.
-- Everyone sees the same stump until the tree grows back. Banyans are too broad to cut.
+- All Rex greatsword attacks fell trees except banyans. Cuts yield no wood.
+- Added falling treetops. All players see the same angled stump until regrowth.
 
-Radio
-- Six stations play in cars and boats and from a carried radio: songs, DJs, callers and ads.
-- R tunes to the next station, and after the last, off. The Audio settings have a slider for it.
-
-Music
-- A score of twelve tracks follows where you are and what you do: the wilds, the city by day and night, a drive, a flight, a camp, a fight.
-- Short stingers mark a tame, a kill, a supply drop and a discovery.
-- The title plays the theme.
+Radio & music
+- Added six stations for cars, boats and portable radios. Press R to tune or turn off.
+- Added radio volume control, a title theme and 12 tracks that change with location and activity.
+- Added cues for tames, kills, supply drops and discoveries.
 
 Sounds
-- Vehicles have engines by family: sports cars, small cars, vans, electric cars, police cars, the jet, the heavy lifter and the drone. H sounds the horn.
-- Each gun has its own shot and reload. The bow and the slingshot have their own.
-- The city sounds like the place you stand in, by day and by night.
-- People are heard: efforts, pain, a crowd's murmur, and a line for each of 25 emotes.
-- New calls for the pit bull, spino, parasaur, brachio, dodo, grazer, great white and trilobite.
-- Own sounds for the interface, crafting, turrets, shields, teleporters, the orb, the soul ball, the UFO and supply drops.
-- A whistle is heard by players near.
+- Added engine sounds, horns (H), weapon effects and city ambience by time of day.
+- Added creature calls, survivor voices and 25 voiced emotes. Nearby players hear whistles.
+- Added sounds for menus, crafting, turrets, shields, teleporters, orbs, soul balls, UFOs and drops.
 
 Shop
-- For servers that turn it on: survivors earn points for time played, by permission group.
-- Points are traded between survivors and kept in a bank that a death cannot take.
-- Kits by rank, and a shop that sells and buys back. Shift+O opens the Shop screen, with tabs and search.
-- Admins set prices, kits and rewards on the shop's admin page.
+- Added an optional shop (Shift+O) with search, buyback and rank kits.
+- Added playtime rewards by permission group and point transfers. Banked points survive death.
+- Added admin controls for prices, kits and rewards.
 
 v0.1.2 — 2026-12-10
 
 Griffin
-- New: the griffin, ridden with no saddle by a rider and a passenger. An admin spawns one with spawn griffin.
-- It walks, gallops and flies. Hold Space to rise. Sprint with the look well down to fold its wings into a stoop.
-- It fights with its beak at three heights, its talons, a pounce and a rake.
-- Six dye regions, a voice and sounds of its own.
+- Added a two-seat griffin with six dye regions and new sounds. Admins use spawn griffin.
+- Ride without a saddle. Hold Space to climb. Sprint while looking steeply down to dive.
+- Added beak strikes at three heights, talon attacks, pouncing and raking.
 
 Greatsword
-- An 8.5 m sword that lies in the world. An admin lays one with spawn greatsword. Survivors and ridden creatures drag it by the hilt.
-- A ridden Rex lifts it in its jaws. Space cuts, and three timed presses chain into a finisher.
-- Hold Q to wind up a sweep, high, level or low by where you look. Let go on the glint to throw a crescent of energy.
-- R tosses the blade to its other side. C guards, and a guard raised just before a blow parries it.
+- Added an 8.5 m sword. Admins use spawn greatsword. Survivors and mounts can drag it.
+- Ride a Rex to wield it. Press Space three times in rhythm for a finisher.
+- Hold Q to aim a sweep. Release on the glint to launch a crescent.
+- R switches sides. Hold C to guard or press it just before impact to parry.
 
-Tames
-- Stats follow ARK's formula. The survivor and each tame have a stat sheet with a live figure.
-- Hold E on a tame for its wheel of orders.
-- A claimed baby asks for care as it grows. Each want met adds imprinting: better stats, and a bonus for its imprinter as rider.
-- A saddle keeps its quality. Worn gear shows its armour.
-- The Tek Parasaur is rebuilt on a skeleton of its own.
-
-Menus
-- The bag and an open box or tame show side by side. Move stacks by drag, double-click or keys.
-- Store all, sort, search and filters. Wear gear from the bag with E.
-- While building, a strip of the pieces you carry sits over the hotbar. Place from the bag without the hotbar.
-- HUD buttons show their keys.
+Tames & inventory
+- Added ARK stat formulas, survivor and tame stat sheets and a tame order wheel (hold E).
+- Added baby care. Imprinting boosts stats and gives the imprinter a riding bonus.
+- Preserved saddle quality, displayed equipped armor and rebuilt the Tek Parasaur rig.
+- Added side-by-side inventories, stack transfers, search, sorting, filters and Store all.
+- Equip with E or build from the bag. Added a building strip and HUD key labels.
 
 Hosting
-- Discord sign-in: let in only signed-in players, or only members of your server with a role or a channel.
-- With Discord sign-in, survivors belong to the account and a cluster shows as one world.
-- Server feeds send a world's news to Discord channels.
+- Added Discord sign-in with optional server, role and channel checks.
+- Linked survivors to Discord accounts. Each cluster appears as one world on sign-in.
+- Added server news feeds for Discord channels.
 
 v0.1.1 — 2026-12-07
 
-Tek creatures
-- The Tek Stego carries two full rows of crystal plates, with a throne strapped between them.
-- The Tek Trike is rebuilt on a skeleton of its own, with its model's longer legs and a whole frill.
-- Tek armour is satin metal. Its crystal glows from inside and catches the sky.
+Creatures & lighting
+- Rebuilt the Tek Stego plates and saddle, Tek Trike rig and frill, and Tek armor materials.
+- Reduced glare on High and Ultra without dimming flashes, bolts or flames.
+- Updated the Carbonemys model, rig, animations and saddle. F toggles shell protection.
 
-Lights
-- Glowing parts no longer glare on High and Ultra. Flashes, bolts and flames keep their full light.
+Gathering & survival
+- Press E to pick plants. Stone sickles gather 3× the fiber and metal sickles gather 5×.
+- Added aimed tool hits and harvest counts at the crosshair. Excess items drop at your feet.
+- Displayed weight in the HUD and bag. Meridian greaves increase carry capacity by 50%.
+- Failed crafts now list missing engrams, levels or materials.
 
-Carbonemys
-- Rebuilt, with a new body, rig and moves. It walks at its old 1.05 m/s.
-- F orders it into its shell and out again. Tucked, its weak spots are covered.
-- Its saddle straps fit the shell.
-
-Gathering
-- Sickles gather fiber: three times as much with stone, five times with metal.
-- E picks plants. A tool hits where you aim: trees fall, rock chips, plants bend.
-- What you gather shows by the crosshair. A full bag drops the rest at your feet.
-
-Tribes
-- One tribe across a cluster: its name, owner, size cap and alliances hold on every world.
-- A tribe panel on \ or the field menu: members, alliances and the log.
-- Tribe owners can form alliances. An ally's door opens on every world.
-- Send the tribe log to a Discord channel with tribe discord <url>.
-
-Survival
-- Carried weight shows in the HUD and the pack. Meridian greaves carry half as much again.
-- A refused craft says what is missing: the engram, the level or the parts.
-
-Hosting
-- Tames and vehicles in a full soul ball travel with you between servers of a cluster. Transfer limits are in the ini.
-- FLAGS=-UseDynamicConfig changes rates on every city without a restart.
+Tribes & hosting
+- Shared tribe names, owners and size limits across a cluster.
+- Added alliances and allied door access across all worlds in the cluster.
+- Added the tribe panel (\ or field menu) and Discord log forwarding with tribe discord <url>.
+- Added cluster transfers for tames and vehicles in soul balls, with INI limits.
+- Added live rate changes across cities with FLAGS=-UseDynamicConfig.
 
 v0.1.0 — 2026-12-06
 
