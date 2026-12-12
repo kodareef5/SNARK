@@ -1,10 +1,12 @@
-# Grayzer | SNARK engineering review
+# Grayzer
 
-Grayzer is a 46.1 m, four-legged mining platform with a 6 × 15 m building deck. The prototype is available by admin summon on the local `grayzer` branch. It uses a separate species ID, `core:grayzer`. SNARK's existing Grazer is unchanged. There are no automatic wild spawns in this branch.
+These tools import the Grayzer model and build a local viewer. The viewer shows a scripted drive. The vehicle tests use the game simulation. Only the tools use Three.js and meshoptimizer.
 
-## Quick review
+Grayzer is a 46.1 m mining mount with a 6 × 15 m deck. An admin can summon `core:grayzer`. It has no wild spawns. The existing Grazer keeps its own ID.
 
-In the unpacked handoff directory run `bash serve.sh`. Open http://127.0.0.1:8796 in a browser on that machine. From a workstation with SSH access, forward the port with `ssh -N -L 8796:127.0.0.1:8796 user@server` and open the same address. The viewer binds to loopback.
+## Local viewer
+
+Run the build commands below, then open http://127.0.0.1:8796 in a browser on the same machine.
 
 Select **Harvest beam** and then **Ore** for the contact patch. Try **Jump** and **Power down** with a building fitted and watch the back edge. **X** deploys or retracts the driveway. Choose **Tail** to see the ground transition, **Garage** to set one through ten floors, or **Ramp** and **Test drive** for the head launch. The example buildings, scripted jeep, lighting and dissolving ore show the design in the yard. The yard reads the actual model, survivor fit and piece meshes. The game and viewer share the collector shader and tail pose. Players decide what to build on the server. No example building spawns there.
 
@@ -43,7 +45,7 @@ Park on dry, level ground. Leave the two rear panels in place and 21 m of clear 
 
 **Garage.** Build from the rear foundations, leaving the 6 m opening and the driver bay clear. Use ordinary walls and ceilings at three-metre intervals. To span over the head, fit the post before building above the mast. Its top meets ceiling level three, 9 m above the deck and 12 m forward of its origin.
 
-**Example launch.** Allow at least four storeys. Fit the head pillar, then two metal ceilings, one on each side of the centreline immediately forward of that pillar. Keep the rear two rows of foundations. Exchange the forward three rows for slopes, since a low edge and a foundation would occupy the same cell. The six pairs of ordinary square metal roof panels rise toward the head by 1.5 m per 3 m run. Extend four pairs from the rear and two back from the head landing. The braced ends of sloping panels cost one support point per link on a carrier. Side overhangs and flat ceilings keep the usual rules. The script in tests/creatures/grayzer.test.ts assembles this lattice, checks the limits and stability, and drives a simulated compact past the lip. Placement by a player from every camera angle still needs a live test.
+**Example launch.** Allow at least four storeys. Fit the head pillar, then two metal ceilings, one on each side of the centreline immediately forward of that pillar. Keep the rear two rows of foundations. Exchange the forward three rows for slopes, since a low edge and a foundation would occupy the same cell. The six pairs of ordinary square metal roof panels rise toward the head by 1.5 m per 3 m run. Extend four pairs from the rear and two back from the head landing. The braced ends of sloping panels cost one support point per link on a carrier. Side overhangs and flat ceilings keep the usual rules. The test in `tests/creatures/grayzer.slow.test.ts` assembles this lattice, checks the limits and stability, and drives a simulated compact past the lip. Placement by a player from every camera angle still needs a live test.
 
 ## Server settings
 
@@ -78,35 +80,28 @@ The host fits one team-owned frame at the level of the deck, keyed by the carrie
 
 The 512-piece test covers frame motion and replication. Large powered bases, concurrent carriers and actual multiplayer parking need further playtesting.
 
-## Local installation
-
-Start with an existing clone that contains the handoff's base commit, `c0a583eeb`. Set PKG to the absolute path of the unpacked directory. Skip these steps on the prepared Grayzer worktree.
-
-    git bundle verify "$PKG/grayzer.bundle"
-    git fetch "$PKG/grayzer.bundle" refs/heads/grayzer:refs/heads/grayzer
-    git worktree add ../SNARK-grayzer grayzer
-    cd ../SNARK-grayzer
-    bash tools/grayzer/install.sh "$PKG/review"
-
-The equivalent patch is supplied for teams that prefer `git apply --index`. Pick one installation path. When upgrading the earlier Grayzer worktree, keep a backup of the old grayzer.snpk and move that binary aside before installing. The installer verifies every binary checksum and refuses to overwrite local edits. The eight generated binaries are separate from Git. The development branch lists those files in `distribution/source-files.txt` and includes the new art directory in the bundled set. The existing release manifest stays pinned. A candidate archive and manifest diff for the exact base are supplied for the release team. Regenerate the candidate against the eventual combined tree before release. The supplied GLB remains in the shared directory on the owner's server.
-
 ## Build and verify
 
-Use the repo's Bun environment with the usual dependencies and matching core art installed. These commands operate from the root of the Grayzer checkout.
+Run `bun run media art` in the checkout. To install from a local review copy instead, run `bash tools/grayzer/install.sh /path/to/review` with the other art in place. The script checks all eight files before copying any of them and leaves changed files alone.
 
     bun run art -- core:grayzer --check
     mkdir -p .cache
     export SNARK_CORE_PACK="$PWD/.cache/grayzer-core.snpk"
     bun -e 'import {buildCorePack} from "./tools/pack/build.ts"; await Bun.write(process.env.SNARK_CORE_PACK, buildCorePack())'
-    bun test --timeout 140000 tests/creatures/grayzer.test.ts tests/build/platform-limits.test.ts tests/net/keyed.test.ts tests/render/base-mesh.test.ts
+    bun test tests/creatures/grayzer.test.ts tests/creatures/grayzer.slow.test.ts tests/render/grayzer-deck.test.ts
     bun tools/grayzer/bench.ts
 
-The asset import is optional. It reads the exact supplied GLB, uses a new working directory and writes generated media in the checkout. Use Python 3.13 with `tools/grayzer/requirements.txt`, Node 22 and the pinned Bun dependencies in `tools/grayzer`. Viewer and simplifier dependencies are development tools. The runtime uses the existing SNARK engine.
+Build and serve the viewer with the same core pack.
 
     (cd tools/grayzer && bun install --frozen-lockfile)
-    bash tools/grayzer/build.sh /mnt/host/grayzer_tencentcloudapi_2m.glb
     bash tools/grayzer/preview.sh "$PWD/.cache/grayzer-yard"
     bash tools/grayzer/serve.sh "$PWD/.cache/grayzer-yard"
+
+## Reimport the original model
+
+Use Python 3.13 with `tools/grayzer/requirements.txt`, Node 22 and the pinned Bun dependencies above. The importer writes generated media to the checkout. Keep a copy of local edits first.
+
+    bash tools/grayzer/build.sh /path/to/grayzer.glb
 
 The source SHA-256 is `a1d3a71fadd4325d68a1c1603f4c360a14db387ef44ac3ad08ec5651d337293d`. Preserve this original. Its single unrigged primitive has 1,997,296 triangles. The importer welds the surface, simplifies with feature weights, unwraps a new atlas, transfers the source maps, fits the hydraulic leg chains and serial neck and tail joints, recesses the antennae, and builds a chamfered seat, controls, steps and independent bearing seals. Each triangle belongs to one rigid joint. The leg solver aims the moving segments at the planted foot.
 

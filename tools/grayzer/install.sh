@@ -13,6 +13,9 @@ while read -r hash name; do
     fi
 done < "$sums"
 while read -r hash name; do
-    if [[ ! -e "$dest/$name" ]]; then install -D -m 644 "$src/$name" "$dest/$name"; fi
+    if [[ ! -e "$dest/$name" ]]; then
+        mkdir -p "$(dirname "$dest/$name")"
+        install -m 644 "$src/$name" "$dest/$name"
+    fi
 done < "$sums"
-(cd "$dest" && sha256sum -c "$sums" --quiet)
+(cd "$dest" && sha256sum --quiet -c "$sums")

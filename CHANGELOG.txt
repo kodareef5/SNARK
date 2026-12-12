@@ -10,6 +10,10 @@ Flyers
 - Added Fire, Ice, Lightning and Poison Wyverns to jungles.
 - Ride standard and Crystal Wyverns bareback. Alphas and Queens stay wild.
 
+Grayzer
+- Summon a mining mount with a buildable deck and retractable driveway.
+- Load Element shards to harvest stone, wood and plants.
+
 Performance
 - Prioritized nearby terrain during loading. Deferred audio startup.
 - Reduced tree and distant building geometry. Cut rebuilds while panning a scope.
