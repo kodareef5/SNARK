@@ -63,6 +63,26 @@ test("a wall blown out leaves a breach into the room, which stays a room; a wall
   expect(open.regions().rooms).toBe(0);
 });
 
+test("a closing wall finishes its flood while roof pieces keep falling", () => {
+  const b = base();
+  b.room(0, 0, 4, { s: (i) => i === 0 ? "-" : null });
+  const r = b.regions();
+  expect(r.rooms).toBe(0);
+  b.put("wall_stone", 1, 0, 0, 0);
+  r.sync(b.structs);
+  // Sixteen faces and sixteen cells, in four slices with a new breach before each.
+  for (let i = 0; i < 4; i++) {
+    b.structs.remove(b.at("ceiling_stone", 2 * i + 1, 1, 4, 0));
+    r.sync(b.structs);
+    expect(r.step(8)).toBe(i === 3);
+  }
+  expect([r.rooms, r.breachCount, r.openToSky()[0]]).toEqual([1, 4, 1]);
+  for (let i = 0; i < 4; i++) b.put("ceiling_stone", 2 * i + 1, 1, 4, 0);
+  r.sync(b.structs);
+  r.step();
+  expect([r.rooms, r.breachCount, r.openToSky()[0]]).toEqual([1, 0, 0]);
+});
+
 test("two rooms through an inner door: the wall between belongs to both, the door is a portal between them", () => {
   const b = base();
   b.room(0, 0, 2, { e: (c) => (c === 0 ? "doorframe_stone" : null) });
