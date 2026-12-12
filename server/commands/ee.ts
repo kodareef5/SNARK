@@ -1,19 +1,20 @@
-// Sir. EE's command (planning/workstreams/sir-ee.md): a player sends their own survivor to a place on foot, stops it, or
-// asks what he is doing. The body is led by the server (server/led.ts); a movement key or Space takes it back.
+// Sir. EE's command (planning/workstreams/sir-ee.md): a player sends their own survivor to a place, in the flight suit
+// where it is ready or on foot, stops it, or asks what he is doing. The body is led by the server (server/led.ts); a
+// movement key or Space takes it back.
 
 import { parseNumber } from "../../shared/console.ts";
 import type { Console } from "../console.ts";
 import { LED_REACH, LED_STATES } from "../led.ts";
 import { PIN_REACH, lookPlace } from "../pins.ts";
 
-const USAGE = "say ee go <pin label>, ee go <x> <z>, ee go look, or ee stop";
+const USAGE = "say ee go <pin label>, ee go <x> <z>, ee go look, ee walk with the same, or ee stop";
 
 export function addEeCommands(con: Console): void {
   con.add({
     name: "ee",
-    usage: "[go <pin label> | go <x> <z> | go look | stop]",
-    examples: ["ee go camp", "ee go 1200 840", "ee go look", "ee stop", "ee"],
-    help: "Sir. EE walks your survivor for you. go sends it to one of your pins by its label, to a place on the map by its metres, or to where you look. stop ends it, as any movement key or Space does. Alone, it says what he is doing.",
+    usage: "[go|walk <pin label> | go|walk <x> <z> | go|walk look | stop]",
+    examples: ["ee go camp", "ee go 1200 840", "ee go look", "ee walk camp", "ee stop", "ee"],
+    help: "Sir. EE takes your survivor somewhere for you. go sends it to one of your pins by its label, to a place on the map by its metres, or to where you look: in a working flight suit he flies a way of over 40 m, and else he walks. walk takes the same words and never flies. stop ends it, as any movement key or Space does. Alone, it says what he is doing.",
     admin: false,
     run(ctx, args) {
       const c = ctx.client;
@@ -29,7 +30,7 @@ export function addEeCommands(con: Console): void {
         led.release(c, "you told him to stop");
         return "Sir. EE has stopped";
       }
-      if (what !== "go" || args.length < 2) return USAGE;
+      if ((what !== "go" && what !== "walk") || args.length < 2) return USAGE;
       const to = { x: 0, y: NaN, z: 0 };
       let reach = LED_REACH, where: string;
       const x = parseNumber(args[1]!), z = parseNumber(args[2] ?? "");
@@ -54,12 +55,12 @@ export function addEeCommands(con: Console): void {
         reach = Math.max(reach, pin.radius);
         where = pin.label;
       }
-      const refused = led.take(c) || led.go(c, to.x, to.y, to.z, { run: true, reach });
+      const refused = led.take(c) || led.go(c, to.x, to.y, to.z, { run: true, reach, fly: what === "go" });
       if (refused !== "") {
         led.release(c, refused);
         return `Sir. EE cannot lead you: ${refused}`;
       }
-      return `Sir. EE is taking you to ${where}; a movement key or Space takes over`;
+      return `Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}; a movement key or Space takes over`;
     },
   });
 }
