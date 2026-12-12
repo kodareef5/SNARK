@@ -315,7 +315,7 @@ export class Viewpoint {
       } else this.returningFromCrest = false;
       this.last[0] = cam.x; this.last[1] = cam.y; this.last[2] = cam.z;
     } else this.returningFromCrest = false;
-    if (breaching) {
+    if (motion?.focusY !== undefined) {
       const centre = Math.atan2(motion.focusY - cam.y, Math.hypot(ex - cam.x, ez - cam.z));
       const room = .09 * cam.fovY;
       cam.pitch = Math.max(centre - room, Math.min(centre + room, cam.pitch));
