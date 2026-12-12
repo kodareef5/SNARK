@@ -409,9 +409,13 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     await Bun.sleep(3000);
     seen = await look();
     await shot("end", seen.now);
+    const delivery = await page.value(`(() => {
+      const r = snarkTrip.app.scene.assets.residency;
+      return { stats:r.stats, textures:r.textureState().filter(t => t.fetched || t.wanted) };
+    })()`);
     const whole = await page.value<{ ground: boolean; pieces: number }>("globalThis.snarkTrip?.whole() ?? {ground: false, pieces: 0}");
     const drawn = await page.value<string>("globalThis.snarkTrip?.app?.scene?.assets.tier.name ?? 'none'");
-    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ protocol, marks: seen.marks, parts: seen.parts, samples, up: upAt, jump: jumpAt }));
+    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ protocol, delivery, marks: seen.marks, parts: seen.parts, samples, up: upAt, jump: jumpAt }));
     const statics = head.counts.reduce((n, c) => n + c, 0);
     const far = seen.marks.find((m) => m.what === "far");
     const sent = (names: readonly string[]): string => (names.reduce((n, name) => n + statSync(join(partsFolder(opts.map), `${name}.br`)).size, 0) / 1e6).toFixed(2);
