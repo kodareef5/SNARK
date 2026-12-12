@@ -295,6 +295,78 @@ test("a tile of blocks is made again when the ground its blocks stand on changes
   expect(made()).toBe(0);
 });
 
+test("a skyline job reads its ground once and never borrows an older check", () => {
+  const dims = { chunksX: 16, chunksZ: 16 }, tops = new HeldTops(dims);
+  const top = new Uint8Array(TOP_CELLS).fill(farTopByte(20));
+  tops.take({ chunks: Uint32Array.of(0), top, tint: new Uint8Array(TOP_CELLS) });
+  const hf = new Heightfield(dims, TERRAIN_CELL, 0, 1 / 64);
+  const every = hf.every.bind(hf);
+  let reads = 0;
+  hf.every = (...args) => { reads++; every(...args); };
+  const jobs: BlocksJob[] = [], made: BlocksMade[] = [];
+  const maker = { onMade: null, start: () => {}, make: () => {}, take: () => 0, blocks: (job: BlocksJob) => void jobs.push(job), built: () => made.shift() ?? null };
+  const blocks = new CityBlocks({ tops, maker }, dims, hf, 0, new Uint8Array(256), new Uint8Array(0));
+  const cam = new Camera(), p = new FramePacket();
+  cam.update();
+  const frame = (): number => {
+    reads = 0;
+    p.beginFrame();
+    blocks.update(p, { spend() {}, reserve() {} }, cam, 2000, null, null);
+    return reads;
+  };
+  const ground = (height: number): void => {
+    hf.heights[0] = height;
+    hf.hold(0, 0, 1, 1);
+  };
+  expect(frame()).toBe(1);
+  made.push(makeBlocks(jobs[0]!));
+  expect(frame()).toBe(0);
+  ground(30);
+  expect(frame()).toBe(1);
+  // Check new ground while the worker still owns the last job.
+  ground(60);
+  expect(frame()).toBe(1);
+  expect(jobs[1]!.heights[0]).toBe(30);
+  made.push(makeBlocks(jobs[1]!));
+  ground(90);
+  expect(frame()).toBe(1);
+  expect(jobs[2]!.heights[0]).toBe(90);
+  made.push(makeBlocks(jobs[2]!));
+  ground(90);
+  expect(frame()).toBe(1);
+  expect(jobs.length).toBe(3);
+  expect(frame()).toBe(0);
+});
+
+test("a skyline rebuild clears a pending terrain check on its tile", () => {
+  const dims = { chunksX: 48, chunksZ: 16 }, tops = new HeldTops(dims);
+  const take = (...chunks: number[]): void => {
+    const top = new Uint8Array(TOP_CELLS * chunks.length).fill(farTopByte(20));
+    tops.take({ chunks: Uint32Array.from(chunks), top, tint: new Uint8Array(top.length) });
+  };
+  take(0, 16, 32);
+  const hf = new Heightfield(dims, TERRAIN_CELL, 0, 1 / 64);
+  const every = hf.every.bind(hf), starts: number[] = [];
+  hf.every = (...args) => { starts.push(args[0]); every(...args); };
+  const blocks = new CityBlocks({ tops }, dims, hf, 0, new Uint8Array(256), new Uint8Array(0));
+  blocks.here = Infinity;
+  const cam = new Camera(), p = new FramePacket();
+  cam.update();
+  const frame = (): number[] => {
+    p.beginFrame();
+    blocks.update(p, { spend() {}, reserve() {} }, cam, 5000, null, null);
+    return starts.splice(0).sort((a, b) => a - b);
+  };
+  const width = BLOCK_TILE_METRES / hf.cell;
+  expect(frame()).toEqual([0, width, width * 2]);
+  // The third tile gets new tops while its ground waits behind two other checks.
+  hf.hold(0, 0, 48, 16);
+  take(32);
+  expect(frame()).toEqual([0, width, width * 2]);
+  expect(blocks.stats.made).toBe(1);
+  expect(frame()).toEqual([]);
+});
+
 test("on the far city's threads a tile of blocks is made apart from the levels, before the city's kinds have come, and goes back to the blocks alone", () => {
   const posted: { m: unknown; thread: CityThread }[] = [];
   const open = (): CityThread => {

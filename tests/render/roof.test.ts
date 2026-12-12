@@ -63,6 +63,24 @@ test("a slab over open ground roofs the cells under it, a face up keeps more at 
   expect(cell(60, 60, 0)).toBe(0);
 });
 
+test("a roofless window clears old cover but keeps ground colour and shade", () => {
+  const bare = new CityStatics(dims, [
+    { kind: FLOOR, x: 60, y: 0.2, z: 60, yaw: 0 },
+    { kind: FLOOR, x: 72, y: 1, z: 72, yaw: 0 },
+  ], farRegistry());
+  const out = map.slice();
+  const steps = roofSteps(bare, hf, none, 0, 0, ROOF_SIDE, out, palette, undefined, [0, 1, 0]);
+  while (!steps.next().done);
+  const read = (x: number, layer: number): number[] => {
+    const start = ((layer * ROOF_SIDE + x) * ROOF_SIDE + x) * ROOF_BYTES;
+    return Array.from(out.subarray(start, start + ROOF_BYTES));
+  };
+  expect(read(128, 0)).toEqual([0, 255, 128, 128]);
+  expect(read(60, 1)).toEqual([180, 180, 180, 255]);
+  expect(read(72, 0)).toEqual([0, 255, 128, 128]);
+  expect(read(72, 1)[3]).toBe(0);
+});
+
 test("the share a point keeps: by its face under the slab, all of it over the slab, past the window and off the card", () => {
   const frame = new Float32Array(ROOF_AT + 4);
   // The camera at (100, 1.6, 100), the window's corner at the world's.
