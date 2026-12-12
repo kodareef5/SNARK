@@ -97,7 +97,7 @@ test("the passenger rests both hands on their lap until they use them", () => {
   body.saddle(coreAnim(), st, 9, frame, seat, 0, body.rest("human"), targets);
   const active = body.solved.pos.slice();
   body.saddle(coreAnim(), st, 9, frame, seat, 0, body.rest("human"));
-  expect(active).toEqual(body.solved.pos);
+  expect(active).toEqual(body.solved.pos.slice());
 });
 
 test("with a rider on it, it plays none of the idles that would trouble one", () => {
