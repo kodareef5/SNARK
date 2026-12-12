@@ -7,7 +7,7 @@
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
@@ -19,6 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
+import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -40,6 +41,8 @@ const STALL_METRES = 1;
 export const DOOR_LOOK_TICKS = 4 * TICK_RATE;
 /** A walk that moves under this many metres in a second stands: it looks for a door at once. */
 const STAND_METRES = 0.3;
+/** Ease off at a fifth of a bar. Keep walking until four fifths are back. */
+const LOW_RESERVE = 0.2, RESTED = 0.8;
 /** An open door delays the next leg until he can shut it. */
 const AFTER_NONE = 0, AFTER_STAND = 1, AFTER_GO = 2;
 /** Input after a pause can mean the player returned to a hidden tab. */
@@ -110,6 +113,8 @@ export class Lead {
   retries = 0;
   sideStep = false;
   charging = false;
+  recovering = false;
+  urgent = false;
   /** Where the body was at the walk's last look, NaN before one. */
   px = NaN;
   pz = NaN;
@@ -163,6 +168,8 @@ export interface LedContext {
 export interface TripOptions {
   /** Sprint held, as a player in a hurry would. */
   run?: boolean;
+  /** Escape with whatever stamina is left. */
+  urgent?: boolean;
   /** Metres from the place that count as there. */
   reach?: number;
   /** In the flight suit, where it is ready and the way is over FLY_OVER metres (server/led-suit.ts). */
@@ -228,10 +235,15 @@ export class Led implements CourseOwner {
         if ((ents.mflags[e]! & MF_LADEN) !== 0) {
           const suit = world.reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
           const spent = ents.jetSpent[e]!;
-          l.charging = l.charging ? spent > JET_CAPACITY / 2 : spent + suit.haulCost > JET_CAPACITY;
+          l.charging = l.charging ? JET_CAPACITY - spent < JET_CAPACITY * (l.urgent ? LOW_RESERVE : RESTED) : spent + suit.haulCost > JET_CAPACITY;
           if (l.charging) keys.moveZ = 0;
           buttons = keys.moveZ ? BTN_SPRINT : 0;
-        } else l.charging = false;
+        } else {
+          l.charging = false;
+          const cap = ents.staminaMax[e]! * STAMINA_UNITS;
+          l.recovering = !l.urgent && ents.stamina[e]! < cap * (l.recovering ? RESTED : LOW_RESERVE);
+          if (l.recovering) buttons &= ~BTN_SPRINT;
+        }
         keys.buttons = buttons;
       },
       stepped(l, dx, dz, p) {
@@ -307,6 +319,7 @@ export class Led implements CourseOwner {
     l.gy = y;
     l.gz = z;
     l.pace = o.run ? GOAL_RUN : GOAL_WALK;
+    l.urgent = !!o.urgent;
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
     l.fly = !!o.fly;
     l.tryFlight = o.fly !== false;
@@ -322,6 +335,11 @@ export class Led implements CourseOwner {
       return "";
     }
     return this.setOff(l);
+  }
+
+  /** Nearby upper landings with a clear way to climb from here. */
+  stairs(c: Client, radius: number): readonly Stair[] {
+    return c.ent < 0 ? [] : landings(this.ctx.world, c.ent, radius);
   }
 
   mayPass(c: Client, ref: number): boolean {
@@ -442,7 +460,10 @@ export class Led implements CourseOwner {
         this.doors!.turn(l, T);
         if (c.led === null) continue;
       }
-      if (l.suit?.part === SUIT_REST) {
+      if (l.source instanceof StairWalk) {
+        const done = l.source.advance(l, T);
+        if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+      } else if (l.suit?.part === SUIT_REST) {
         if (this.suits!.rested(l)) this.next(l);
       } else if (l.suit && l.suit.part !== SUIT_OUT) {
         const over = this.suits!.flies(l, T);
@@ -516,6 +537,8 @@ export class Led implements CourseOwner {
       return;
     }
     const still = tick - l.bestAt;
+    const retry = l.urgent ? TICK_RATE : DOOR_LOOK_TICKS;
+    const stall = l.urgent ? 4 * TICK_RATE : STALL_TICKS;
     if (l.door) {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
@@ -528,8 +551,8 @@ export class Led implements CourseOwner {
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
-    if (still < STALL_TICKS) {
-      if (stands && still >= (l.retries + 1) * DOOR_LOOK_TICKS && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
+    if (still < stall) {
+      if (stands && still >= (l.retries + 1) * retry && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
       return;
     }
     if (l.suit) this.afoot(l);
@@ -606,7 +629,11 @@ export class Led implements CourseOwner {
       return "";
     }
     l.suit = null;
-    const hop = l.route?.hop;
+    const hop = l.route?.hop, { world } = this.ctx;
+    if (!hop && !l.atHeight(world.ents.y[l.e]!) && Math.hypot(l.gx - world.ents.x[l.e]!, l.gz - world.ents.z[l.e]!) <= 32) {
+      l.source = StairWalk.plan(world, l);
+      if (l.source) return "";
+    }
     return hop ? this.walkTo(l, hop.x, hop.z, 3) : this.walkTo(l, l.gx, l.gz, l.reach);
   }
 
