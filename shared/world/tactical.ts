@@ -193,7 +193,7 @@ function keep(c: number, h: number, s: number, far: number): void {
  * machine. A piece is counted in its own chunk only, so a wide one is cut at the chunk's edge. `out.version` is left alone.
  * `out.built` is the far cells of the pieces in slots past the map's (ChunkTable.mapped).
  */
-export function bakeChunk(t: ChunkTable | null, x0: number, z0: number, shapes: PieceShapes, hf: Heightfield, out: Summary): void {
+export function bakeChunk(t: ChunkTable | null, x0: number, z0: number, shapes: PieceShapes, hf: Heightfield, out: Summary, inside?: (slot: number) => boolean): void {
   who.fill(-1);
   farWho.fill(-1);
   builtWho.fill(-1);
@@ -204,7 +204,7 @@ export function bakeChunk(t: ChunkTable | null, x0: number, z0: number, shapes: 
     const inv = 1 / TACTICAL_CELL;
     for (let s = 0, high = t.high; s < high; s++) {
       const k = kind[s]!;
-      if (k === 0) continue;
+      if (k === 0 || (s >= mapped && inside?.(s))) continue;
       const h = y[s]! + halfY[k]!;
       const hx = halfX[k]!;
       const hz = halfZ[k]!;

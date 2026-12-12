@@ -63,9 +63,9 @@ interface Watch {
   skyAt: number;
 }
 
-/** Whether base `b` holds a chunk of `owed`. */
-function holdsAny(b: BaseRegions, owed: Map<number, Set<number>>): boolean {
-  for (const chunk of owed.keys()) if (b.holds(chunk)) return true;
+/** Whether a floor of base `b` could reach a chunk of `owed`. */
+function holdsAny(rooms: BaseRooms, b: BaseRegions, owed: Map<number, Set<number>>): boolean {
+  for (const chunk of owed.keys()) if (rooms.reaches(b, chunk)) return true;
   return false;
 }
 
@@ -165,7 +165,7 @@ export class SightFeed {
     s.pose = b.frame.poseVersion;
     [s.version, s.x, s.y, s.z, s.rooms] = [b.version, body.x, body.y, body.z, rooms];
     // A room come into sight, or a base flooded again, may free rows it is owed.
-    if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (b.holds(chunk)) w.reveal.add(chunk);
+    if (!was || rooms.some((v, k) => v === 1 && was[k] !== 1)) for (const chunk of w.owed.keys()) if (this.rooms.reaches(b, chunk)) w.reveal.add(chunk);
     return rooms;
   }
 
@@ -263,11 +263,12 @@ export class SightFeed {
   }
 
   /** Notes that `c` was not sent the row of `slot` in `chunk`. */
-  owe(c: Client, chunk: number, slot: number): void {
-    const owed = this.watch(c).owed;
+  owe(c: Client, chunk: number, slot: number, retry = false): void {
+    const w = this.watch(c), owed = w.owed;
     let set = owed.get(chunk);
     if (!set) owed.set(chunk, (set = new Set()));
     set.add(slot);
+    if (retry) w.reveal.add(chunk);
     this.stats.withheld++;
   }
 
@@ -286,6 +287,12 @@ export class SightFeed {
     w?.reveal.delete(chunk);
   }
 
+  /** A new tribe may see into rooms even when neither the base nor the eye moved. */
+  recheck(c: Client): void {
+    const w = this.watches.get(c);
+    if (w) for (const chunk of w.owed.keys()) w.reveal.add(chunk);
+  }
+
   /**
    * Before `c`'s chunks are sent: asks again what it sees of the bases it has asked of or is owed rows of, a few a tick,
    * and forgets the bases its body went out of reach of. Nothing is asked while its eye is away.
@@ -300,7 +307,7 @@ export class SightFeed {
     }
     if (w.away) {
       w.away = false;
-      for (const chunk of w.owed.keys()) w.reveal.add(chunk);
+      this.recheck(c);
     }
     if (w.owed.size === 0 && w.bases.size === 0) return;
     const body = c.body;
@@ -314,10 +321,11 @@ export class SightFeed {
     for (const b of this.rooms.all()) {
       if (asked >= SIGHT_BASES || !this.linesLeft()) break;
       const s = w.bases.get(b.frame.gid);
-      if (s === undefined && !(owed && holdsAny(b, w.owed))) continue;
+      if (s === undefined && !owed) continue;
       if (s !== undefined && this.fresh(c, b, s)) continue;
       const f = b.frame;
       if (Math.hypot(f.ox / STRUCT_UNITS - body.x, f.oz / STRUCT_UNITS - body.z) > reach) continue;
+      if (s === undefined && !holdsAny(this.rooms, b, w.owed)) continue;
       this.seen(c, b, w, true);
       asked++;
     }
