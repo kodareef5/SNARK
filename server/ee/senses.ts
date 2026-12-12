@@ -158,14 +158,14 @@ export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source
   let known: Source | null = null, mapped: Source | null = null;
   if (remembered && Math.hypot(remembered.x - origin.x, remembered.z - origin.z) <= 250 && !skip(remembered.x, remembered.z)) {
     const { x, z } = remembered, y = hf.heightAt(x, z);
-    if (hf.waterAt(x, z) > y) known = { kind: "shore", x, y, z, key: -1 };
+    if (hf.waterTop(x, y, z) > y) known = { kind: "shore", x, y, z, key: -1 };
   }
   for (let r = 2; r <= 128; r += r < 24 ? 1 : 2) {
     for (let i = 0; i < 32; i++) {
       const a = i * TAU / 32, x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
       if (x < 1 || z < 1 || x > hf.sizeX - 1 || z > hf.sizeZ - 1) continue;
-      const y = hf.heightAt(x, z), top = hf.waterAt(x, z), depth = top - y;
-      if (depth < 0.35 || depth > 0.8 || skip(x, z)) continue;
+      const y = hf.heightAt(x, z), top = hf.waterTop(x, y, z), depth = top - y;
+      if (depth < 0.1 || depth > 0.8 || skip(x, z)) continue;
       const source: Source = { kind: "shore", key: -1, x, y, z };
       if (r <= SIGHT && sees(world, e, x, top + 0.8, z)) return source;
       mapped ??= source;

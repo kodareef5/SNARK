@@ -433,3 +433,50 @@ test("Sir. EE's walking and swinging do not prevent an idle kick", () => {
   h.run(5000);
   expect([ada.closeReason, h.host.led.has(c), h.host.jobs.count, h.host.care.count]).toEqual([REJECT_KICKED, false, 0, 0]);
 });
+
+test("A hungry traveller picks a meal off route before the last third", () => {
+  const { h, ada, at } = camp({ place: { map: harvestRange(), at: h => h.world.spawn } });
+  const c = h.client(ada)!;
+  setShare(h, ada, V_FOOD, 0.46);
+  h.say(ada, `ee go ${at.x} ${at.z - 55}`);
+  expect(until(h, () => h.host.care.busy(c), 3)).toBe(true);
+  expect(until(h, () => count(h, ada, "fiber") > 0, 20)).toBe(true);
+  expect(until(h, () => share(h, ada, V_FOOD) > 0.46, 5)).toBe(true);
+  expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z + 55)).toBeLessThan(2.5);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He steps into ankle-deep water to drink and returns to his route", () => {
+  const { h, ada, at } = camp({ place: pond() });
+  const c = h.client(ada)!, hf = h.world.hf;
+  for (let j = 0; j < hf.nz; j++) {
+    if (j * hf.cell <= at.z + 8) continue;
+    for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, -0.18);
+  }
+  setShare(h, ada, V_WATER, 0.25);
+  h.say(ada, `ee go ${at.x + 35} ${at.z}`);
+  expect(until(h, () => share(h, ada, V_WATER) > 0.6, 30)).toBe(true);
+  const drank = pos(h, ada);
+  expect(drank.y).toBeLessThan(hf.waterTop(drank.x, drank.y, drank.z));
+  expect(until(h, () => !h.host.led.has(c), 25)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x - 35, pos(h, ada).z - at.z)).toBeLessThan(2.5);
+  h.host.shutdown();
+});
+
+test("Taking the controls stops a detour before Sir. EE reaches the water", () => {
+  const { h, ada, at } = camp({ place: pond() });
+  const c = h.client(ada)!;
+  setShare(h, ada, V_WATER, 0.45);
+  h.say(ada, `ee go ${at.x + 35} ${at.z}`);
+  expect(until(h, () => h.host.care.busy(c), 1)).toBe(true);
+  pilot(h, ada).moveX = 1;
+  h.run(250);
+  pilot(h, ada).moveX = 0;
+  h.run(4000);
+  expect([h.host.led.has(c), h.host.care.count]).toEqual([false, 0]);
+  expect(pos(h, ada).z - at.z).toBeLessThan(5);
+  expect(share(h, ada, V_WATER)).toBeLessThan(0.46);
+  h.host.shutdown();
+});

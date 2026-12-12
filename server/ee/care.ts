@@ -26,7 +26,7 @@ export { safeFood } from "./senses.ts";
 
 /** Fractions of full food or water that trigger feeding, end it, or call for home. */
 export const HUNGRY = 0.5, FED = 0.6, SPENT = 0.1;
-const DETOUR = 0.3;
+const ENOUGH = 0.3;
 const RETRY_TICKS = 20 * TICK_RATE;
 export const CLEAR_TICKS = 30 * TICK_RATE;
 const REPLAN_TICKS = 60 * TICK_RATE;
@@ -54,6 +54,7 @@ interface Need {
   on: boolean;
   at: number;
   searchAt: number;
+  refused?: Map<number, number>;
   told: boolean;
 }
 
@@ -277,8 +278,8 @@ export class Care implements EeCare {
     }
     if (t) {
       const recovered = this.share(w, t.need);
-      if (recovered >= FED || ((t.source.kind === "plant" || t.meal) && recovered >= DETOUR)) return this.resume(w);
-      if (tick - t.started > SEARCH_TICKS) return this.stop(w, "he ran out of time looking for supplies");
+      if (recovered >= FED || ((t.source.kind === "plant" || t.meal) && t.need.at >= t.started && recovered >= ENOUGH)) return this.resume(w);
+      if (tick - t.started > SEARCH_TICKS) return this.empty(w, t.need);
       if (missing && t.need !== missing && this.share(w, missing) <= SPENT && recovered > SPENT) {
         this.close(w);
         return this.search(w, missing);
@@ -287,9 +288,15 @@ export class Care implements EeCare {
       return;
     }
     if (!missing) return;
-    const low = this.share(w, missing);
-    if (low < DETOUR && (tick >= missing.searchAt || low <= SPENT)) this.search(w, missing);
+    const other = missing === w.food ? w.water : w.food;
+    if (this.due(w, missing, tick)) this.search(w, missing);
+    else if (!food && !water && this.due(w, other, tick)) this.search(w, other);
     else this.warn(w, missing);
+  }
+
+  private due(w: Ward, need: Need, tick: number): boolean {
+    const low = this.share(w, need);
+    return low <= SPENT || (low < (need === w.food ? HUNGRY : FED) && tick >= need.searchAt);
   }
 
   private at(w: Ward): Spot {
@@ -316,38 +323,40 @@ export class Care implements EeCare {
     if (!need.on || tick - need.at < MEAL_TICKS) return true;
     if (!food && this.ctx.drink(w.c)) {
       if (this.ctx.world.ents.mode[w.c.ent] !== MODE_SWIM) {
-        const t = w.task;
-        this.drinks.set(w.c, t?.kind === "search" && t.source.kind === "shore" && t.arrived ? t.source : this.at(w));
+        this.drinks.set(w.c, this.at(w));
       }
       this.fill(w);
     } else {
-      let s = this.portion(w.rec, food);
+      let s = this.portion(w.rec, need, w.c);
       if (s < 0 && !w.task && w.c.open) {
         const box = this.ctx.jobs.stores.box(w.c, w.c.open);
-        if (box && this.serve(w, box, food)) s = this.portion(w.rec, food);
+        if (box && this.serve(w, box, need)) s = this.portion(w.rec, need, w.c);
       }
-      if (s < 0 || this.ctx.use(w.c, s, this.ctx.items.inv(w.rec).item[s]!) !== RESULT_OK) return false;
+      if (s < 0) return false;
     }
     if (this.share(w, need) <= share) return false;
     need.at = tick;
     return true;
   }
 
-  /** Prefer the bag to the hotbar. A blueprint never counts as a serving. */
-  private portion(rec: EntityRecord, food: boolean): number {
+  /** Check the bag before the hotbar. When eating, a veto rules out only that item. */
+  private portion(rec: EntityRecord, need: Need, eat?: Client): number {
     const inv = this.ctx.items.inv(rec), defs = this.ctx.world.reg.defs;
     const slots = inv.bag + (inv.hotbar >= 0 ? HOTBAR_SLOTS : 0);
     for (let k = 0; k < slots; k++) {
       const s = k < inv.bag ? k : inv.hotbar + k - inv.bag, item = inv.item[s]!;
       if (item === 0 || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0) continue;
       const def = defs[item] as ItemDef;
-      if (food ? safeFood(def) : inv.dur[s]! > 0 && def.use?.holds) return s;
+      if (need.vital === V_FOOD ? !safeFood(def) : !inv.dur[s] || !def.use?.holds) continue;
+      if ((need.refused?.get(item) ?? 0) > this.ctx.world.tick) continue;
+      if (!eat || this.ctx.use(eat, s, item) === RESULT_OK) return s;
+      (need.refused ??= new Map()).set(item, this.ctx.world.tick + RETRY_TICKS);
     }
     return -1;
   }
 
-  private serve(w: Ward, box: EntityRecord, food: boolean): boolean {
-    const slot = this.portion(box, food);
+  private serve(w: Ward, box: EntityRecord, need: Need): boolean {
+    const slot = this.portion(box, need);
     return slot >= 0 && this.ctx.jobs.stores.move(w.c, box, slot, box.inv!.item[slot]!, 1, true) === RESULT_OK;
   }
 
@@ -379,8 +388,8 @@ export class Care implements EeCare {
     const { world, jobs } = this.ctx, { stores } = jobs, c = w.c;
     t.stockAt = world.tick + RETRY_TICKS;
     for (const box of stores.list(c)) {
-      if (!box.inv || !stores.reached(c, box) || this.portion(box, need === w.food) < 0 || stores.open(c, t, box)) continue;
-      const served = this.serve(w, box, need === w.food);
+      if (!box.inv || !stores.reached(c, box) || this.portion(box, need) < 0 || stores.open(c, t, box)) continue;
+      const served = this.serve(w, box, need);
       if (c.open === box.pid) this.ctx.close(c);
       if (served) {
         t.stockAt = world.tick + MEAL_TICKS;
@@ -397,7 +406,7 @@ export class Care implements EeCare {
       if (water) return water;
     }
     for (const box of this.ctx.jobs.stores.list(w.c, origin)) {
-      if (!box.inv || this.portion(box, need === w.food) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > 45 ||
+      if (!box.inv || this.portion(box, need) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > 45 ||
           tried.some(t => t.kind === "box" && t.key === box.pid) || unsafe(box.x, box.z)) continue;
       return { kind: "box", x: box.x, y: box.y - this.ctx.world.reg.halfY[box.kind]!, z: box.z, key: box.pid };
     }
@@ -457,13 +466,16 @@ export class Care implements EeCare {
     if (this.share(w, t.need) <= SPENT) ee.alarm(w.c, words);
     else ee.doing(w.c, words);
     const y = s.kind === "box" ? s.y : NaN;
-    const why = led.go(w.c, s.x, y, s.z, { run: true, reach: s.kind === "box" && s.key ? this.ctx.jobs.stores.reach(w.c) : 1 });
+    // A walk ends a metre short. Aim beyond the wet spot so the survivor steps into water.
+    const from = this.at(w), dx = s.x - from.x, dz = s.z - from.z;
+    const step = s.kind === "shore" ? 1 / Math.max(1, Math.hypot(dx, dz)) : 0;
+    const why = led.go(w.c, s.x + dx * step, y, s.z + dz * step, { run: true, reach: s.kind === "box" && s.key ? this.ctx.jobs.stores.reach(w.c) : 1 });
     if (why) this.next(w, t);
   }
 
   private next(w: Ward, t: Search): void {
     this.close(w);
-    if (this.share(w, t.need) >= DETOUR) return this.resume(w);
+    if (t.need.at >= t.started && this.share(w, t.need) >= ENOUGH) return this.resume(w);
     const source = this.source(w, t.need, t.origin, t.tried);
     if (!source) return this.empty(w, t.need);
     t.source = source;
@@ -505,7 +517,7 @@ export class Care implements EeCare {
       if (t.attempts++ > 0) return this.next(w, t);
       return ee.doing(c, "Drinking and filling water");
     }
-    if (this.portion(w.rec, t.need === w.food) >= 0) {
+    if (this.portion(w.rec, t.need) >= 0) {
       if (t.attempts > 0) this.stop(w, "he could not use the supplies you carry");
       else t.attempts++;
       return;
@@ -529,7 +541,7 @@ export class Care implements EeCare {
       if (led.go(c, action.x, action.y, action.z, { run: true, reach: action.reach })) this.next(w, t);
       return;
     }
-    if (!this.serve(w, box, t.need === w.food)) return this.next(w, t);
+    if (!this.serve(w, box, t.need)) return this.next(w, t);
     ee.doing(c, t.need === w.food ? "Eating at home" : "Drinking at home");
   }
 
@@ -539,6 +551,7 @@ export class Care implements EeCare {
   }
 
   private resume(w: Ward): void {
+    if (w.task?.kind === "search") w.task.need.searchAt = this.ctx.world.tick + RETRY_TICKS;
     this.close(w);
     w.task = null;
     if (!this.ctx.resume(w.c)) this.stop(w, "he brought you to safety");
