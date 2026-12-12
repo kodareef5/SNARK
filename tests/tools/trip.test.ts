@@ -3,11 +3,13 @@
 // draws and sends what a page without it does, so a link to the game with ?trip does nothing to a player.
 
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
+import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
 import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { surfaceMaterial } from "../../content/surfaces.ts";
-import { arrivalStats } from "../../tools/map/arrival.ts";
+import { ARRIVAL_PROFILE, arrivalStats } from "../../tools/map/arrival.ts";
 import { streetWait } from "../../tools/map/trip.ts";
 import { TripProbe } from "../../client/core/trip.ts";
 import { chunkCount } from "../../shared/coords.ts";
@@ -91,4 +93,36 @@ test("the longest interval reports the work of the preceding frame", () => {
   expect(arrivalStats([slow, delayed])).toMatchObject({ worst: 133, preceding: slow });
   expect(arrivalStats([delayed], slow).preceding).toBe(slow);
   expect(() => arrivalStats([])).toThrow("No frames");
+});
+
+test("arrival profiling keeps pass times and existing GL waits with their draw", async () => {
+  let now = 102, checks = 0;
+  const cpu = { began: 100, ended: 136, start: new Float64Array(PASSES.length).fill(NaN), ms: new Float64Array(PASSES.length) };
+  cpu.start[PASS_CHECK] = 2;
+  cpu.ms[PASS_CHECK] = 30;
+  cpu.start[PASS_NEAR] = 32;
+  cpu.ms[PASS_NEAR] = 4;
+  const cold = ["old"], port = { passCpu: () => cpu, page: () => ({ cold }) };
+  const arrival: { cpu?: unknown }[] = [];
+  const app = { debugPort: async () => port, drawn: () => { arrival.push({}); } };
+  const gl = {
+    getError() { checks++; now += 30; return 42; },
+    linkProgram(id: number) { now += 0.1; return id; },
+  };
+  await runInNewContext(ARRIVAL_PROFILE, {
+    arrival, snarkTrip: { app }, performance: { now: () => now },
+    document: { querySelector: () => ({ getContext: () => gl }) },
+  });
+  expect(gl.getError()).toBe(42);
+  expect(gl.linkProgram(6)).toBe(6);
+  cold.push("new");
+  app.drawn();
+  cpu.ms.fill(0);
+  app.drawn();
+  expect(checks).toBe(1);
+  expect(arrival[0]!.cpu).toEqual({
+    began: 100, draw: 36, setup: 2, starts: { "memory check": 2, near: 32 },
+    passes: { "memory check": 30, near: 4 }, slowGl: [{ name: "getError", at: 102, ms: 30 }], cold: ["new"],
+  });
+  expect(arrival[1]!.cpu).toMatchObject({ slowGl: [], cold: [] });
 });

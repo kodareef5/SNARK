@@ -1,8 +1,9 @@
 // bun tools/map/arrival.ts [--tier high|medium] [--dist client/dist] [--out var/arrival] [--profile]
-// One page jumps from Miami's shop to the water at 1080p. --profile saves Chrome's CPU samples during the jump.
+// One page jumps from Miami's shop to the water at 1080p. --profile records the renderer's CPU time and saves Chrome's samples.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { PASSES } from "../../client/core/passes.ts";
 import { DEV_CONFIG, startServer } from "../../server/main.ts";
 import { loadConfigFolder } from "../../server/settings/config.ts";
 import { MODE_GHOST } from "../../shared/sim/character.ts";
@@ -14,7 +15,51 @@ interface Frame {
   at: number; interval: number; app: number; ui: number; upload: number; submit: number; total: number;
   draws: number; triangles: number; tier: string; width: number; height: number; share: number; level: number;
   x: number; y: number; z: number; yaw: number; pitch: number;
+  cpu?: {
+    began: number; setup: number; draw: number; passes: Record<string, number>; starts: Record<string, number>;
+    slowGl: { name: string; at: number; ms: number }[]; cold: string[];
+  };
 }
+
+// The page clock includes driver waits. Time the calls the renderer makes without issuing a query or a fence.
+export const ARRIVAL_PROFILE = `(async () => {
+  const app = snarkTrip.app, port = await app.debugPort(), cpu = port.passCpu(true);
+  const names = ${JSON.stringify(PASSES)}, cold = port.page().cold;
+  if (!cpu || names.length !== cpu.ms.length) throw new Error("The renderer has different passes");
+  const gl = document.querySelector("canvas").getContext("webgl2");
+  const slow = [];
+  for (const name of [
+    "getError", "getSyncParameter", "clientWaitSync", "waitSync", "readPixels", "fenceSync",
+    "compileShader", "linkProgram", "getProgramParameter", "getShaderParameter", "getUniformLocation",
+    "bufferData", "bufferSubData", "texImage2D", "texImage3D", "texSubImage2D", "texSubImage3D",
+    "compressedTexSubImage2D", "compressedTexSubImage3D", "generateMipmap", "blitFramebuffer"
+  ]) {
+    const call = gl[name];
+    if (!call) continue;
+    gl[name] = function() {
+      const at = performance.now(), result = call.apply(this, arguments), ms = performance.now() - at;
+      if (ms >= 1) slow.push({ name, at, ms });
+      return result;
+    };
+  }
+  const drawn = app.drawn;
+  let seen = cold.length;
+  app.drawn = function() {
+    drawn.apply(this, arguments);
+    const passes = {}, starts = {};
+    let setup = cpu.ended - cpu.began;
+    for (let k = 0; k < names.length; k++) {
+      if (!Number.isFinite(cpu.start[k])) continue;
+      passes[names[k]] = cpu.ms[k];
+      starts[names[k]] = cpu.start[k];
+      setup = Math.min(setup, cpu.start[k]);
+    }
+    arrival.at(-1).cpu = { began: cpu.began, setup, draw: cpu.ended - cpu.began, passes, starts,
+      slowGl: slow.splice(0), cold: cold.slice(seen) };
+    seen = cold.length;
+  };
+  return true;
+})()`;
 
 // The interval ends when this frame starts. The preceding frame did the work during it.
 export function arrivalStats<T extends Pick<Frame, "at" | "interval">>(frames: readonly T[], previous?: T) {
@@ -60,6 +105,10 @@ if (import.meta.main) {
       return gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
     })()`);
     console.log(renderer);
+    if (values.profile) {
+      const result = await tab.send("Runtime.evaluate", { expression: ARRIVAL_PROFILE, awaitPromise: true, returnByValue: true });
+      if (!result.result?.value) throw new Error(result.exceptionDetails?.exception?.description ?? "Could not start pass timing");
+    }
     await until(() => tab.value(`snarkTrip.app.session.admin && Math.abs(snarkTrip.app.sky.hour - ${route.hour}) < 0.05`), "daylight");
     const { world } = server.host, e = client.ent;
     const ground = (x: number, z: number) => Math.max(world.hf.heightAt(x, z), world.hf.seaLevel);
@@ -90,6 +139,7 @@ if (import.meta.main) {
       const entry = arrivalStats(frames.slice(start, mid), frames[start - 1]), settled = arrivalStats(tail, frames[mid - 1]);
       writeFileSync(file + ".json", JSON.stringify({ renderer, hour: route.hour, view, start, mid, entry, settled, frames }));
       console.log(name, { entry, settled });
+      if (values.profile) console.log(name + " before the longest entry interval", JSON.stringify(entry.preceding?.cpu));
       await tab.shot(file + ".png");
       if (name === "shop") await Bun.sleep(500);
     }
