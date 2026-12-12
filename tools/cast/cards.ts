@@ -116,15 +116,16 @@ export const EXAMPLE_2 = {
 export function kit(): string {
   const defs = registry();
   const out: string[] = ["# Cast idea cards: the kit", ""];
-  out.push("A card is a pitch, not a script: a situation among the city's people that the player can push somewhere unplanned.");
+  out.push("Pitch a city encounter the player can change.");
   out.push("One card a file: content/cast/cards/<pack>/<name>.json, id <pack>:<name>, lower snake case. Check: bun tools/cast/cards.ts check", "");
   out.push(wrap("place (spot tags)", SPOT_TAGS));
-  out.push(wrap("place (wished for, not on the map yet)", CARD_PLACES));
+  const spots = new Set<string>(SPOT_TAGS);
+  out.push(wrap("place (planned)", CARD_PLACES.filter((p) => !spots.has(p))));
   out.push(wrap("needs (work today)", CAPABILITIES));
-  out.push(wrap("needs (planned)", PLANNED_NEEDS));
+  out.push(wrap("needs (planned)", PLANNED_NEEDS.filter((n) => !needWorks(n))));
   out.push(wrap("tone", TONES), `size: ${SIZES.join(" | ")}    repeat: ${REPEATS.join(" | ")}    hours: [from, to), wraps past midnight`, "");
-  out.push("archetypes (name one in a role's who, or describe someone new):");
-  for (const a of CAST_CATALOGUE.archetypes.filter((x) => x.id !== BEAST_TEMPLATE)) out.push(`  ${a.id}: ${a.name.toLowerCase()}; wants ${a.wants.join(", ")}; struggles with ${a.struggles.join(", ")}`);
+  out.push("Archetypes for who (or describe someone new)\n  id | name | wants | struggles");
+  for (const a of CAST_CATALOGUE.archetypes.filter((x) => x.id !== BEAST_TEMPLATE)) out.push(`  ${a.id} | ${a.name.toLowerCase()} | ${a.wants.join(", ")} | ${a.struggles.join(", ")}`);
   // An emote with no name is one the game plays by itself (a teleport's), not one a person chooses.
   out.push("", wrap("emotes", EMOTES.filter((e) => e.name !== "").map((e) => e.id)));
   const species = (cls: string) => defs.filter((d) => d.type === "species" && (d as { class?: string }).class === cls).map((d) => d.id.replace(/^core:/, "")).filter((n) => !n.startsWith("zz"));
