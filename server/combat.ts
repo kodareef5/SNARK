@@ -411,6 +411,8 @@ export class Combat {
 
   /** `src` met the shell of field `id` at (x, y, z) at `share` of its strength: its pool takes what it takes, and a shooter whose blow it took is told. */
   strikeField(id: number, src: Source, share: number, heavy: boolean, x: number, y: number, z: number): SkyTaken {
+    const owner = this.fields.table.owner[id]!;
+    if (owner > 0 && !this.harms(src.by, owner, src.type)) return { taken: 0, blocked: true, killed: false };
     const got = this.fields.strike(id, src, share * (src.shieldDamage ?? 1), heavy, x, y, z);
     if (got.taken > 0 && !src.mount) this.skyHit(src.by, x, y, z, got);
     return got;
