@@ -20,7 +20,7 @@ const found = new Found(64);
 
 /** A clear approach on this floor, without a gap, a closed door or an enemy shield. */
 function crosses(world: ServerWorld, e: number, from: Point, to: Point): boolean {
-  const { radius, height } = world.reg.tamedMove[world.ents.kind[e]!]!;
+  const { radius, height, stepUp } = world.reg.tamedMove[world.ents.kind[e]!]!;
   if (reachBarredTo(world, e, from.x, from.y + height / 2, from.z, to.x, to.y + height / 2, to.z)) return false;
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
   const length = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(length / 0.45));
@@ -29,7 +29,7 @@ function crosses(world: ServerWorld, e: number, from: Point, to: Point): boolean
     const x = from.x + dx * i / steps, z = from.z + dz * i / steps;
     const t = flat ? Math.max(0, Math.min(1, (length * i / steps - flat) / (length - 2 * flat))) : i / steps;
     const y = from.y + dy * t;
-    if (!capsuleFree(world, x, y + 0.2, z, radius, height) || capsuleFree(world, x, y - 0.25, z, radius, height)) return false;
+    if (!capsuleFree(world, x, y + (flat ? stepUp : 0.2), z, radius, height) || capsuleFree(world, x, y - 0.25, z, radius, height)) return false;
   }
   return true;
 }

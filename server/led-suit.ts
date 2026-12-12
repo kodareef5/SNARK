@@ -133,11 +133,19 @@ export class LedSuit {
 
   /** The flight for `l`'s trip, where the suit is ready, the way is long and there is somewhere to come down; else null. */
   plan(l: Lead, blocked = false): SuitTrip | null {
-    const least = blocked ? 2 * LAND_ROUND : FLY_OVER;
     const world = this.world, ents = world.ents, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
     const hop = l.route?.hop, gx = hop?.x ?? l.gx, gz = hop?.z ?? l.gz;
-    if (!(l.route ? this.equipped(e) : this.ready(e)) || Math.hypot(gx - x, gz - z) <= least) return null;
-    const p = world.reg.tamedMove[ents.kind[e]!]!, t = new SuitTrip();
+    if (!(l.route ? this.equipped(e) : this.ready(e))) return null;
+    const p = world.reg.tamedMove[ents.kind[e]!]!, distance = Math.hypot(gx - x, gz - z);
+    if (l.urgent && !blocked && distance > 2 * LAND_ROUND && distance <= FLY_OVER) {
+      const eye = ents.y[e]! + p.height / 2;
+      if (this.open(p, x, ents.y[e]!, z) && !reachBarredTo(world, e, x, eye, z, gx, eye, gz)) {
+        blocked = castWorld(world, x, eye, z, (gx - x) / distance, 0, (gz - z) / distance, distance, true) !== HIT_NONE;
+      }
+    }
+    const least = blocked ? 2 * LAND_ROUND : FLY_OVER;
+    if (distance <= least) return null;
+    const t = new SuitTrip();
     // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
     if (!(hop && this.roof(l, p, gx, gz, t)) && !this.landing(p, x, z, gx, hop ? NaN : l.gy, gz, t, !!hop)) return null;
     if (Math.hypot(t.x - x, t.z - z) <= least) return null;

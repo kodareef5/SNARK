@@ -364,6 +364,43 @@ test("A suit skips a roof above its climb reserve and the floor under it", () =>
   }
 });
 
+test("An escape flies across a short blocked route with permission", () => {
+  const { h, ada } = suitedCamp({ place: ground(wall(128, 51, 42, 1)) });
+  const c = h.client(ada)!, lead = h.host.led;
+  try {
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, 143, 0, 40, { run: true, urgent: true, fly: true })).toBe("");
+    expect(lead.flying(c)).toBe(false);
+    expect(lead.go(c, 128, 0, 66, { run: true, urgent: true, fly: false })).toBe("");
+    expect(lead.flying(c)).toBe(false);
+    expect(lead.go(c, 128, 0, 66, { run: true, urgent: true, fly: true })).toBe("");
+    expect(lead.flying(c)).toBe(true);
+    let high = 0;
+    expect(until(h, () => ((high = Math.max(high, pos(h, ada).y)), !lead.has(c)), 16)).toBe(true);
+    expect(high).toBeGreaterThan(3);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 66)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A pinned escape hands back for a fresh route within six seconds", () => {
+  const { h, ada } = suitedCamp({ place: walledIn(60, 6, 1) });
+  const c = h.client(ada)!, lead = h.host.led, results: boolean[] = [];
+  try {
+    lead.onTrip.on((_, ok) => results.push(ok));
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, 128, 0, 85, { run: true, urgent: true, fly: false })).toBe("");
+    let aside = 0;
+    expect(until(h, () => ((aside = Math.max(aside, Math.abs(pos(h, ada).x - 128))), !lead.has(c)), 6)).toBe(true);
+    expect(aside).toBeGreaterThan(1);
+    expect(results).toEqual([false]);
+    expect(Math.abs(pos(h, ada).z - 60)).toBeLessThan(3);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a manual detour keeps the final destination and gives control back", () => {
   const { h, ada, at } = camp({ cheats: false });
   const c = h.client(ada)!, lead = h.host.led;
@@ -397,6 +434,24 @@ test("A distant walk reports distance to the destination across a detour", () =>
     lead.halt(c);
     expect(lead.progress(c)).toBeNull();
     expect(h.host.courses.has(c.ent)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A survivor follows the turn of a wooden stair to a raised deck", () => {
+  const place = ground([
+    { kind: "core:stairs_wood", x: 134, y: 1.5, z: 40, yaw: 16384 },
+    { kind: "core:ceiling", x: 137, y: 2.9, z: 40, yaw: 0 },
+  ]);
+  const { h, ada } = camp({ place });
+  const c = h.client(ada)!, lead = h.host.led;
+  try {
+    expect(lead.take(c)).toBe("");
+    expect(lead.stairs(c, 16)).toHaveLength(1);
+    expect(lead.go(c, 137, 3, 40, { fly: false })).toBe("");
+    expect(until(h, () => !lead.has(c), 8)).toBe(true);
+    expect(pos(h, ada).y).toBeCloseTo(3, 1);
   } finally {
     h.host.shutdown();
   }
