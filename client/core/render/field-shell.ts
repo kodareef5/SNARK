@@ -152,12 +152,13 @@ function strikesAt(out: number[], frame: ArrayLike<number>, set: number, nx: num
     if (!(w > 0)) continue;
     const k = Math.floor(w / STRIKE_STEP), age = w - STRIKE_STEP * k, life = strikeLife(k);
     if (age >= life) continue;
-    const d = r * Math.sqrt(Math.max(0, 2 - 2 * (nx * frame[o]! + ny * frame[o + 1]! + nz * frame[o + 2]!)));
+    // A rounded dot product can move a kilometre shell's flash off the point struck.
+    const d = r * Math.hypot(nx - frame[o]!, ny - frame[o + 1]!, nz - frame[o + 2]!);
     const ring = 0.3 + strikeSpeed(k) * age;
     let fade = 1 - age / life;
     fade *= fade;
     const crest = band(Math.abs(d - ring), 0.1 + 0.04 * ring, pixel);
-    const wash = d < ring ? smooth(ring, 0.4 * ring, d) : 0;
+    const wash = 1 - smooth(0.4 * ring, ring, d);
     const flash = Math.max(0, 1 - d / (0.6 + 0.5 * k)) * Math.max(0, 1 - age / 0.15);
     out[0] += (1.1 * crest + 0.3 * wash + 2 * flash) * fade * Math.min(k, 1.5);
     out[1] += (0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
@@ -299,12 +300,12 @@ vec2 shellStrikes(vec3 n, float r, float px, int base) {
     if (!(h.w <= 0.0)) {
       float k = floor(h.w / ${f(STRIKE_STEP)}), age = h.w - ${f(STRIKE_STEP)} * k, life = 0.6 + 0.3 * k;
       if (age < life) {
-        float d = r * sqrt(max(0.0, 2.0 - 2.0 * dot(n, h.xyz)));
+        float d = r * distance(n, h.xyz);
         float ring = 0.3 + (5.0 + 3.0 * k) * age;
         float fade = 1.0 - age / life;
         fade *= fade;
         float crest = shellBand(abs(d - ring), 0.1 + 0.04 * ring, px);
-        float wash = d < ring ? smoothstep(ring, 0.4 * ring, d) : 0.0;
+        float wash = 1.0 - smoothstep(0.4 * ring, ring, d);
         float flash = max(0.0, 1.0 - d / (0.6 + 0.5 * k)) * max(0.0, 1.0 - age / 0.15);
         sum += vec2((1.1 * crest + 0.3 * wash + 2.0 * flash) * min(k, 1.5), 0.35 * crest + 0.08 * wash + 0.4 * flash) * fade;
       }

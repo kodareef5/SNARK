@@ -537,6 +537,8 @@ export class Shots {
       t.ex = m.ex = x + dx * length;
       t.ey = m.ey = y + dy * length;
       t.ez = m.ez = z + dz * length;
+      // Water or a nearer body can stop a tracer short of the shell it would reach.
+      if (m.surface === STRIKE_SHELL || (rays === 0 && m.surface === SURFACE_AIR)) this.fieldsSeen?.ended(t.ex, t.ey, t.ez, nowMs);
       t.surface = m.surface;
       t.ref = m.ref;
       t.nx = m.nx;
@@ -658,10 +660,7 @@ export class Shots {
     const fields = this.fieldsSeen, shell = fields ? fields.stop(x, y, z, dx, dy, dz, HITSCAN_RANGE, own) : Infinity;
     const range = shell < HITSCAN_RANGE ? shell : HITSCAN_RANGE;
     if (castWorld(world, x, y, z, dx, dy, dz, range, false, skipStructure) === HIT_NONE) {
-      if (range < HITSCAN_RANGE) {
-        m.surface = STRIKE_SHELL;
-        if (this.bodyReach(own, !own, x, z, x, y, z, dx, dy, dz, range, remote) >= range) fields!.ended(x + dx * range, y + dy * range, z + dz * range, now);
-      }
+      if (range < HITSCAN_RANGE) m.surface = STRIKE_SHELL;
       return range;
     }
     this.metWorld();
@@ -686,10 +685,7 @@ export class Shots {
     m.ey = ey;
     m.ez = ez;
     const length = Math.hypot(ex - x, ey - y, ez - z);
-    if (length < 0.03) {
-      fields?.ended(ex, ey, ez, now);
-      return;
-    }
+    if (length < 0.03) return;
     const dx = (ex - x) / length, dy = (ey - y) / length, dz = (ez - z) / length;
     m.nx = -dx;
     m.ny = -dy;
@@ -701,22 +697,23 @@ export class Shots {
     if (fields) {
       const shell = fields.stop(ox, oy, oz, dx, dy, dz, reach, false);
       if (shell < reach) {
-        fields.ended(ox + dx * shell, oy + dy * shell, oz + dz * shell, now);
         m.surface = STRIKE_SHELL;
         at = shell;
-      } else fields.ended(ex, ey, ez, now);
+      }
     }
     const kind = castWorld(world, ox, oy, oz, dx, dy, dz, reach);
     if (kind !== HIT_NONE && rayHit.t <= at) {
       this.metWorld();
       at = rayHit.t;
+      if (kind === HIT_STRUCTURE && this.tekImpacts.kinds.solid && this.nearImpact(ex, ey, ez)) {
+        this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * at, oy + dy * at, oz + dz * at, rayHit.nx, rayHit.nz, dx, dy, dz, now);
+      }
     }
     if (at < reach) {
       m.ex = ox + dx * at;
       m.ey = oy + dy * at;
       m.ez = oz + dz * at;
     }
-    if (kind === HIT_STRUCTURE && this.tekImpacts.kinds.solid && this.nearImpact(ex, ey, ez)) this.tekImpacts.hit(world.structs, rayHit.ref, ox + dx * rayHit.t, oy + dy * rayHit.t, oz + dz * rayHit.t, rayHit.nx, rayHit.nz, dx, dy, dz, now);
   }
 
   /**
@@ -918,6 +915,8 @@ export class Shots {
         if (f.flown + piece.length >= ended) {
           const length = ended - f.flown;
           this.terminalContact(world, piece.x, piece.y, piece.z, piece.x + piece.dx * length, piece.y + piece.dy * length, piece.z + piece.dz * length, nowMs);
+          const m = this.met;
+          if (m.surface === STRIKE_SHELL || m.surface === SURFACE_AIR) this.fieldsSeen?.ended(m.ex, m.ey, m.ez, nowMs);
           this.end(f, piece.x, piece.y, piece.z, piece.dx, piece.dy, piece.dz, length, nowMs);
           return;
         }

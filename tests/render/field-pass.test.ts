@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { LOOK_RIM, RADIUS_STEPS, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
+import { LOOK_RIM, RADIUS_STEPS, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, STRIKE_STEP, putShell, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
 import { DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_SHELLS, DRY_SHOWN } from "../../client/core/render/dry-path.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
@@ -373,6 +373,83 @@ test("an own round stops at a shell it does not pass and goes through one it doe
   // Another's round is stopped by any shell that stops shots, its shooter unknown.
   expect(sight.stop(X, 1, Z - 30, 0, 0, 1, 500, false)).toBeCloseTo(30 - Math.sqrt(100 - 1), 4);
   expect(sight.stop(X, 1, Z - 30, 0, 0, 1, 15, false)).toBe(Infinity);
+});
+
+test("a predicted round reaches an enemy shell past eight friendly ones", () => {
+  const t = table(), sight = new FieldSight();
+  [sight.table, sight.standing, sight.tick] = [t, new FieldStanding(), TICK];
+  for (let k = 0; k < 8; k++) sight.standing!.bits[0]! |= 1 << stranger(t, X, Z + k * 18, 6);
+  stranger(t, X, Z + 144, 6);
+  expect(sight.stop(X, 0, Z - 10, 0, 0, 1, 200, true)).toBeCloseTo(148);
+});
+
+test("a local shot ripples a shield only if it reaches it before water", () => {
+  const world = flatWorld();
+  const conn: Connection = { open: true, send() {}, close() {}, onMessage: null, onClose: null };
+  const session = new ClientSession(conn, { name: "eve", key: new Uint8Array(16), registry: world.reg, resolveMap: () => null });
+  const fields = new ClientFields(session);
+  fields.table = table();
+  stranger(fields.table, X, Z, 6, FIELD_DRY | FIELD_STOP_IN);
+  session.fields = fields;
+  session.shown = TICK;
+  const shots = new Shots(world.reg), sight = FIELDS_SEEN.of!(session)!;
+  const splashes: number[] = [];
+  shots.onWater = (_x, y) => void splashes.push(y);
+  const fire = (sea: number) => {
+    world.hf.seaLevel = sea;
+    session.fired.push({ x: X, y: 10, z: Z, yaw: 0, pitch: -16384, cone: 0, seed: 1, draw: 1,
+      ammo: world.kind("core:round_pistol"), weapon: world.kind("core:pistol") });
+    shots.absorb(session, world, 500);
+  };
+  fire(8);
+  expect(splashes).toEqual([8]);
+  expect(sight.struck).toBe(0);
+  fire(4);
+  expect(splashes).toEqual([8]);
+  expect(sight.struck).toBe(1);
+  expect(sight.strikes[1]).toBeCloseTo(6);
+});
+
+test("idle and offscreen domes leave both ripple sets for visible hits", () => {
+  const t = table();
+  stranger(t, X, Z - 50, 4);
+  stranger(t, X - 8, Z - 14, 5);
+  stranger(t, X + 10, Z, 6);
+  stranger(t, X - 16, Z + 10, 7);
+  const { view, sight } = scene(t);
+  expect(shells(frames(view, 2)).map((s) => s.strikes)).toEqual([0, 0, 0]);
+  sight.ended(X, 0, Z - 46, 1000);
+  sight.ended(X + 10, 0, Z - 6, 1000);
+  sight.blast(X - 16, 0, Z + 3, 3, 1000);
+  const p = frames(view, 1, 1125);
+  expect(shells(p).map((s) => s.strikes)).toEqual([2, 1, 0]);
+  expect([p.frame[FIELDS_AT + 3], p.frame[FIELDS_AT + 7]]).toEqual([4, 5]);
+  expect(p.frame[FIELDS_AT + 15]).toBeCloseTo(STRIKE_STEP + 0.125);
+  expect(p.frame[FIELDS_AT + 31]).toBeCloseTo(STRIKE_STEP * BLAST_STRENGTH + 0.125);
+  expect(shells(frames(view, 1, 1950)).map((s) => s.strikes)).toEqual([1, 0, 0]);
+  expect(shells(frames(view, 1, 2300)).map((s) => s.strikes)).toEqual([0, 0, 0]);
+  view.scene.fieldsSeen = null;
+});
+
+test("a flash starts at its contact and spreads on a 4096 m shell", () => {
+  const frame = new Float32Array(FRAME_FLOATS);
+  const s: ShellInstance = { x: 0, y: 0, z: 4096, radius: 4096, flags: SHELL_WHOLE, strikes: 1, look: 0, blink: 1, phase: 0 };
+  const a = Math.SQRT1_2;
+  const light = (d: number): number => {
+    const out: number[] = [];
+    const angle = 2 * Math.asin(d / (2 * s.radius)), x = a * Math.cos(angle);
+    shellLight(out, frame, x, Math.sin(angle), -x, -a, 0, a, 0.005, s.radius, s, [1, 1, 1], false);
+    return out[0]!;
+  };
+  const idle = light(0), edge = light(2.3);
+  frame.set([a, 0, -a, STRIKE_STEP], FIELDS_AT + 12);
+  expect(light(0)).toBeGreaterThan(idle + 2);
+  expect(light(2.3)).toBe(edge);
+  frame[FIELDS_AT + 15] = STRIKE_STEP + 0.25;
+  expect(light(2.3)).toBeGreaterThan(edge + 0.45);
+  frame[FIELDS_AT + 15] = STRIKE_STEP + 1;
+  expect(light(0)).toBe(idle);
+  expect(light(2.3)).toBe(edge);
 });
 
 test("a round's end on a shell strikes it, one ten centimetres off does not, and a blast near it does", () => {

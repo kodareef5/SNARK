@@ -15,6 +15,8 @@ export interface FieldsSeen {
   /** The newest strikes, a ring of STRIKE_FLOATS each; `struck` counts every one made. */
   readonly strikes: Float64Array;
   readonly struck: number;
+  /** Latest expiry in ms per shell, so idle shells skip the strike ring. */
+  readonly strikeUntil: Float64Array;
   /** Once a frame, before the shots and the scene read it. */
   frame(s: ClientSession, now: number): void;
   /**
