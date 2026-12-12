@@ -34,6 +34,17 @@ function atFrame(clipName: string, frame: number, socketName: string): number[] 
   return position;
 }
 
+test("the Anky hull reaches the shoulders and clears the space above the seat", () => {
+  const { rig } = art, b = rig.names.indexOf("hull");
+  const radius = rig.capR[b]!;
+  const top = rig.rest[3 * b + 1]! + Math.max(rig.capA[3 * b + 1]!, rig.capB[3 * b + 1]!) + radius;
+  expect(top).toBeGreaterThan(1.89);
+  expect(top).toBeLessThan(2.15);
+  const z = rig.rest[3 * b + 2]!;
+  expect(z + Math.min(rig.capA[3 * b + 2]!, rig.capB[3 * b + 2]!) - radius).toBeLessThan(-1.5);
+  expect(z + Math.max(rig.capA[3 * b + 2]!, rig.capB[3 * b + 2]!) + radius).toBeGreaterThan(1.35);
+});
+
 test("the Anky rider meets the seat, footboards and round handgrips", () => {
   expect(gapAtSocket("seat")).toBeLessThan(.008);
   for (const side of ["l", "r"]) {

@@ -6,7 +6,7 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { canvasHeight, type UiNode } from "../../client/core/ui/nodes.ts";
 import "../../client/core/ui/play-screens.ts";
 import { KEY_RAIL_TAB } from "../../client/core/ui/screen-rail.ts";
-import { KEY_SHOP_ACT, KEY_SHOP_BANK_FIELD, KEY_SHOP_CARD, KEY_SHOP_DEPOSIT, KEY_SHOP_HEAD, KEY_SHOP_SEARCH, KEY_SHOP_TAB, KEY_SHOP_WALLET, shopFeedOf, type ShopScreen } from "../../client/core/ui/shop.ts";
+import { KEY_SHOP_ACT, KEY_SHOP_BANK_FIELD, KEY_SHOP_CARD, KEY_SHOP_DEPOSIT, KEY_SHOP_HEAD, KEY_SHOP_SAID, KEY_SHOP_SEARCH, KEY_SHOP_TAB, KEY_SHOP_WALLET, shopFeedOf, type ShopScreen } from "../../client/core/ui/shop.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -137,6 +137,30 @@ test("the shop is centred on a desktop and fits a phone either way up", () => {
   }
 });
 
+test("a sideways phone fits a full shop card under the controls and reply", () => {
+  const p = player({ width: 568, height: 320 });
+  p.open();
+  p.ui.inputDevice = 2;
+  p.serve();
+  const f = p.ui.frame;
+  expect((f.height - f.panelPage!.head!) * f.unit).toBeGreaterThanOrEqual(112);
+  p.click(KEY_SHOP_TAB + 2);
+  const before = p.node(KEY_SHOP_CARD)!.y;
+  const reply = "You sold 100 wood for 10 Points.";
+  p.feed((w) => writeSaid(w, 1, true, reply));
+  p.draw();
+  const card = p.node(KEY_SHOP_CARD)!, said = p.node(KEY_SHOP_SAID)!, act = p.node(KEY_SHOP_ACT)!;
+  expect(p.node(KEY_SHOP_WALLET)!.text).toBe("4,000 Points");
+  expect(act.h * f.unit).toBeCloseTo(44);
+  expect(said.text).toBe(reply);
+  expect(said.y).toBeGreaterThanOrEqual(act.y + act.h);
+  expect(said.y + said.h).toBeLessThanOrEqual(f.panelPage!.head!);
+  expect(card.h * f.unit).toBeCloseTo(112);
+  expect(card.y).toBe(before);
+  expect(card.y).toBeGreaterThanOrEqual(f.panelPage!.head!);
+  expect(card.y + card.h).toBeLessThanOrEqual(f.height);
+});
+
 test("Enter buys the chosen card with its amount, and a double press buys too", () => {
   const p = player();
   p.open();
@@ -160,6 +184,51 @@ test("Enter buys the chosen card with its amount, and a double press buys too", 
   p.feed((w) => writeSaid(w, 3, false, "You cannot buy 20 polymer. It needs level 20."));
   p.draw();
   expect(p.nodes().some((n) => n.label === "You cannot buy 20 polymer. It needs level 20.")).toBe(true);
+});
+
+test("one tap on each of Buy and Sell for the same item places no order", () => {
+  const p = player();
+  p.open();
+  p.serve();
+  p.sent.length = 0;
+  let now = 1000;
+  p.shop().clock = () => now;
+  p.click(KEY_SHOP_CARD);
+  p.click(KEY_SHOP_TAB + 2);
+  now += 200;
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([]);
+  now += 200;
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([{ op: SHOP_SELL, id: "wood", n: 1 }]);
+});
+
+test("leaving and returning to Buy cancels the first tap", () => {
+  const p = player();
+  p.open();
+  p.serve();
+  p.sent.length = 0;
+  p.shop().clock = () => 1000;
+  p.click(KEY_SHOP_CARD);
+  p.key("Digit3");
+  p.key("Digit1");
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([]);
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([{ op: SHOP_BUY, id: "wood", n: 1 }]);
+});
+
+test("reopening the shop cancels the first tap", () => {
+  const p = player();
+  p.open();
+  p.serve();
+  p.shop().clock = () => 1000;
+  p.click(KEY_SHOP_CARD);
+  p.key("Escape");
+  p.open();
+  p.sent.length = 0;
+  p.click(KEY_SHOP_CARD);
+  expect(p.sent).toEqual([]);
 });
 
 test("arrows move the choice, up from the top reaches the search, and it filters", () => {

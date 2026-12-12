@@ -10,10 +10,12 @@ import { fromArt } from "./needs-art.ts";
 
 const made = fromArt(() => {
   const pack = parsePack(new Uint8Array(readFileSync("assets/source/core/creatures/griffin/griffin.snpk")));
+  const levels = unpackMeshes(pack).find((m) => m.id === "core:griffin")!.lods;
   // The first flat level: a vertex follows one bone, which is enough to say where the wings are.
-  return { rig: buildRigs(pack.header.rigs, pack.clips).get("core:griffin")!, lod: unpackMeshes(pack).find((m) => m.id === "core:griffin")!.lods[2]! };
+  return { rig: buildRigs(pack.header.rigs, pack.clips).get("core:griffin")!, lod: levels[2]!, fine: levels[0]! };
 });
 export const rig: Rig = made?.rig;
+export const fine = made?.fine;
 
 /** The clips a standing griffin plays that start and end on the idle's first frame. */
 export const FROM_STANDING = ["idle_tilt", "idle_scent", "idle_sentry", "idle_mantle", "idle_preen_l", "idle_preen_r", "idle_sway", "attack", "call", "startled", "turn", "beak_high", "beak_mid", "beak_low", "talon_l", "talon_r", "pounce"];

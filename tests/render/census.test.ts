@@ -8,6 +8,7 @@ import { forTouch, tierOf } from "../../client/core/assets/tiers.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
 import { Camera } from "../../client/core/render/camera.ts";
+import { DRAW_RANGED, DRAW_SKINNED, FramePacket, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
@@ -59,6 +60,25 @@ function headings(scene: Scene, cam: Camera, yaws: number[]): Counted[] {
 }
 
 const most = (frames: Counted[], f: (c: Counted) => number): number => Math.max(...frames.map(f));
+
+artTest("the frame budget sees changes in body detail across draw orders", () => {
+  const { scene } = flat(() => {});
+  const p = new FramePacket();
+  p.drawCount = 2;
+  p.drawBuffer.fill(TRANSIENT_BUFFER, 0, 2);
+  p.drawFlags.fill(DRAW_SKINNED | DRAW_RANGED, 0, 2);
+  p.drawInstances.fill(1, 0, 2);
+  p.drawIndexCount.fill(3, 0, 2);
+  p.drawLod.set([0, 1]);
+  const original = count(scene, p).levels;
+  p.drawLod.set([1, 0]);
+  expect(count(scene, p).levels).toBe(original);
+  p.drawInstances[0] = 2;
+  expect(count(scene, p).levels).not.toBe(original);
+  p.drawInstances[0] = 1;
+  p.drawLod.set([1, 1]);
+  expect(count(scene, p).levels).not.toBe(original);
+});
 
 artTest("a frame on medium at the iPhone's view keeps within medium's draws and triangles, with what does not give within the governor's first step", () => {
   const { budget } = MEDIUM;

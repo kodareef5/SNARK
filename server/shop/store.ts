@@ -17,6 +17,11 @@ const SCHEMA = `
     reason TEXT NOT NULL, by TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS ledger_id ON ledger (id, seq);
+  CREATE TABLE IF NOT EXISTS pending_trade (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, save TEXT NOT NULL, id TEXT NOT NULL, wallet INTEGER NOT NULL,
+    bank INTEGER NOT NULL, offer TEXT NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS pending_id ON pending_trade (id);
   CREATE TABLE IF NOT EXISTS kit_use (
     id TEXT NOT NULL, kit TEXT NOT NULL, bought INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (id, kit)
@@ -150,6 +155,14 @@ export class ShopStore {
     return this.open().query<AccountSql, [number]>(ACCOUNT + " ORDER BY wallet + bank DESC, id LIMIT ?").all(n).map(accountOf);
   }
 
+  /** Keep sale proceeds unspent and room to refund purchases until the goods are saved. */
+  private limits(id: string): { floor: number; wallet: number; bank: number } {
+    const held = this.open().query<{ sales: number; wallet: number; bank: number }, [string]>(
+      "SELECT SUM(MAX(wallet, 0)) AS sales, SUM(MIN(wallet, 0)) AS wallet, SUM(bank) AS bank FROM pending_trade WHERE id = ? GROUP BY id",
+    ).get(id);
+    return { floor: held?.sales ?? 0, wallet: POINTS_MOST + (held?.wallet ?? 0), bank: POINTS_MOST + (held?.bank ?? 0) };
+  }
+
   /**
    * Adds `wallet` and `bank` (either may be negative) to an account, with a ledger row. Null, and nothing written, where
    * either would go below 0 or above POINTS_MOST.
@@ -157,12 +170,13 @@ export class ShopStore {
   change(id: string, wallet: number, bank: number, reason: string, by: string): Account | null {
     return this.transaction(() => {
       this.make(id);
+      const limit = this.limits(id);
       const row = this.open()
-        .query<AccountSql, [number, number, string, number]>(
-          "UPDATE account SET wallet = wallet + ?1, bank = bank + ?2 WHERE id = ?3 AND wallet + ?1 >= 0 AND bank + ?2 >= 0" +
-            " AND wallet + ?1 <= ?4 AND bank + ?2 <= ?4 RETURNING id, wallet, bank, played, lost_at",
+        .query<AccountSql, [number, number, string, number, number, number]>(
+          "UPDATE account SET wallet = wallet + ?1, bank = bank + ?2 WHERE id = ?3 AND wallet + ?1 >= ?4 AND bank + ?2 >= 0" +
+            " AND wallet + ?1 <= ?5 AND bank + ?2 <= ?6 RETURNING id, wallet, bank, played, lost_at",
         )
-        .get(wallet, bank, id, POINTS_MOST);
+        .get(wallet, bank, id, limit.floor, limit.wallet, limit.bank);
       if (!row) return null;
       const after = accountOf(row);
       if (wallet !== 0 || bank !== 0) this.note(id, wallet, bank, after, reason, by);
@@ -174,6 +188,7 @@ export class ShopStore {
   set(id: string, wallet: number, bank: number | null, reason: string, by: string): Account | null {
     if (!whole(wallet) || (bank !== null && !whole(bank))) return null;
     return this.transaction(() => {
+      if (this.open().query("SELECT 1 FROM pending_trade WHERE id = ?").get(id)) return null;
       const was = this.account(id);
       return this.change(id, wallet - was.wallet, bank === null ? 0 : bank - was.bank, reason, by);
     });
@@ -184,7 +199,7 @@ export class ShopStore {
     if (!whole(price)) return null;
     return this.transaction(() => {
       const was = this.account(id);
-      const split = splitSpend(was.wallet, bank ? was.bank : 0, price);
+      const split = splitSpend(was.wallet - this.limits(id).floor, bank ? was.bank : 0, price);
       return split ? this.change(id, -split.wallet, -split.bank, reason, by) : null;
     });
   }
@@ -210,7 +225,7 @@ export class ShopStore {
       for (const r of rows) {
         this.make(r.id, r.name);
         db.query("UPDATE account SET played = played + ?1, name = ?2 WHERE id = ?3").run(r.minutes, r.name, r.id);
-        const gives = Math.min(POINTS_MOST - this.account(r.id).wallet, r.pays);
+        const gives = Math.min(this.limits(r.id).wallet - this.account(r.id).wallet, r.pays);
         const account = gives > 0 ? this.change(r.id, gives, 0, "time played", "") : null;
         if (account) paid.push({ id: r.id, paid: gives, account });
       }
@@ -222,25 +237,28 @@ export class ShopStore {
    * A death takes `loss(wallet)` from the victim's wallet, unless it lost points less than `waitMs` ago. The points go to
    * `to` where one is named. Null where nothing was taken.
    */
-  lose(victim: string, to: string, waitMs: number, loss: (wallet: number) => number, reason: string): { taken: number; victim: Account; to: Account | null } | null {
+  lose(victim: string, to: string, waitMs: number, loss: (wallet: number) => number, reason: string): { taken: number; credited: number; victim: Account; to: Account | null } | null {
     return this.transaction(() => {
       const was = this.account(victim);
       const now = this.now();
       if (waitMs > 0 && was.lostAt > 0 && now - was.lostAt < waitMs) return null;
-      const taken = Math.min(was.wallet, Math.max(0, Math.floor(loss(was.wallet))));
+      const spendable = was.wallet - this.limits(victim).floor;
+      const taken = Math.min(spendable, Math.max(0, Math.floor(loss(spendable))));
       if (taken <= 0) return null;
       const after = this.change(victim, -taken, 0, reason, to);
       if (!after) return null;
       this.open().query("UPDATE account SET lost_at = ? WHERE id = ?").run(now, victim);
-      const room = to === "" ? 0 : POINTS_MOST - this.account(to).wallet;
-      const gained = to === "" ? null : this.change(to, Math.min(taken, room), 0, reason, victim);
-      return { taken, victim: { ...after, lostAt: now }, to: gained };
+      const room = to === "" ? 0 : this.limits(to).wallet - this.account(to).wallet;
+      const credited = Math.min(taken, room);
+      const gained = credited > 0 ? this.change(to, credited, 0, reason, victim) : null;
+      return { taken, credited, victim: { ...after, lostAt: now }, to: gained };
     });
   }
 
   /** Every wallet and bank to 0. Answers how many accounts held points. */
   reset(by: string): number {
     return this.transaction(() => {
+      if (this.open().query("SELECT 1 FROM pending_trade LIMIT 1").get()) throw new Error("wait for the shop trades to save before resetting points");
       const held = this.open().query<AccountSql, []>(ACCOUNT + " WHERE wallet != 0 OR bank != 0").all();
       for (const r of held) this.change(r.id, -r.wallet, -r.bank, "reset", by);
       return held.length;

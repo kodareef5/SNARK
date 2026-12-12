@@ -19,7 +19,7 @@ const TAU = Math.PI * 2;
 const LOOKS_KEPT = 4;
 const LOOKS_MOST = 65536;
 /** Metres: the side of a cell of the grid bodies are found in. */
-const BLOCK_CELL = 1;
+const BLOCK_CELL = 2;
 
 /** How far `e` goes this tick at the speed it set out with, as its client reckons it from the same body. */
 export function travel(ents: { vx: Float32Array; vy: Float32Array; vz: Float32Array }, e: number): number {
@@ -54,7 +54,6 @@ export class BodyBlocking {
 
   constructor(world: ServerWorld) {
     this.world = world;
-    // Cells a metre across: in a pack, a walker reads little more than the cells its own stadium and its neighbours' reach.
     this.grid = new BodyGrid(world.dims, BLOCK_CELL);
     const reg = world.reg;
     this.reachOf = new Float64Array(reg.footRadius.length);
@@ -132,7 +131,7 @@ export class BodyBlocking {
     // Its own travel this tick too, for a body that goes faster than its kind runs (a boost, a fall, a shove).
     const own = Math.max(r, this.reachOf[ents.kind[e]!]!) + Math.max(this.strideOf[ents.kind[e]!]!, travel(ents, e));
     const n = grid.touching(x, z, own);
-    if (n === 0) return null;
+    if (n === 0 || (n === 1 && grid.found[0] === e)) return null;
     const found = grid.found, reachOf = this.reachOf;
     // Those that may touch. The list keeps the nearest BLOCK_MOST (ties by id), so they are offered nearest first and the
     // rest are passed over before their shapes are made.

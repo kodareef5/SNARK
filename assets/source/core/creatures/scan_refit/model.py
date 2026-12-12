@@ -11,7 +11,8 @@ def blender(points):
     return points[..., [0, 2, 1]] * np.array([1, -1, 1], 'f4')
 
 
-def build(folder):
+def build(folder, surfaces=None):
+    surfaces = surfaces or folder
     family = json.loads((folder / 'landmarks.json').read_text())['family']
     native = folder.parent / family
     sys.path.insert(0, str(native))
@@ -35,7 +36,7 @@ def build(folder):
             bone.roll = roll
         bpy.ops.object.mode_set(mode='OBJECT')
     material = bpy.data.materials.new('body')
-    for level, path in enumerate(sorted(folder.glob('low[0-9].npz'))):
+    for level, path in enumerate(sorted(surfaces.glob('low[0-9].npz'))):
         if path.stem != f'low{level}':
             raise ValueError('Authored surface levels must be consecutive')
         with np.load(path) as low:
@@ -64,5 +65,5 @@ def build(folder):
                         groups[joint].add([i], weight, 'REPLACE')
             obj.parent = rig
             obj.modifiers.new('Family rig', 'ARMATURE').object = rig
-    if not (folder / 'low0.npz').is_file():
+    if not (surfaces / 'low0.npz').is_file():
         raise FileNotFoundError('Prepare the close mesh before building this asset')

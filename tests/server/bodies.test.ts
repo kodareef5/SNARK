@@ -2,6 +2,27 @@ import { expect, test } from "bun:test";
 import { BODY_CELL, BodyGrid } from "../../server/bodies.ts";
 import { Rng } from "../../shared/rng.ts";
 
+test("a body on a chunk edge reaches across it at full precision", () => {
+  const grid = new BodyGrid({ chunksX: 2, chunksZ: 1 }, 2);
+  grid.add(7, 64, 10, 1.00000004);
+  grid.add(8, 64, 10, 1);
+  const n = grid.touching(62.49999998, 10, 0.5);
+  expect(Array.from(grid.found.subarray(0, n))).toEqual([7]);
+});
+
+test("bodies touching across a chunk corner meet in both directions", () => {
+  const grid = new BodyGrid({ chunksX: 2, chunksZ: 2 }, 2);
+  grid.add(1, 64, 64, 4);
+  grid.add(2, 64, 64, 3.99999999);
+  expect(grid.touching(61, 60, 1)).toBe(1);
+  expect(grid.found[0]).toBe(1);
+  grid.clear();
+  grid.add(3, 61, 60, 1);
+  expect(grid.touching(64, 64, 4)).toBe(1);
+  expect(grid.found[0]).toBe(3);
+  expect(grid.touching(64, 64, 3.99999999)).toBe(0);
+});
+
 test("a body grid gives the bodies in the cells a square meets, in the same order for the same adds, and forgets them when cleared", () => {
   const grid = new BodyGrid({ chunksX: 4, chunksZ: 4 });
   const near = (x: number, z: number, r: number): number[] => {

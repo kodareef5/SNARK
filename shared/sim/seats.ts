@@ -32,9 +32,13 @@ export interface Seat {
     /** A steering-driven control rotates its grips and grasp about this authored pivot. */
     readonly turn?: { readonly pivot: readonly [number, number, number]; readonly axis: readonly [number, number, number]; readonly ratio: number };
   };
+  /** Rest idle palms on the lap, measured from the seat to the left palm and mirrored for the right. */
+  readonly lap?: readonly [number, number, number];
   /** A saddle's authored HUMAN palm grips, ankle positions and optional outward knee poles, named on the creature rig. */
   readonly rider?: {
     readonly posture?: "tuck";
+    /** Lean away when the mount's head comes closer than this far ahead of the seat, in metres. */
+    readonly headRoom?: number;
     readonly hands: readonly [string, string];
     readonly feet: readonly [string, string];
     readonly knees?: readonly [string, string];
@@ -93,6 +97,9 @@ export function validateSeats(seats: readonly Seat[], doors: number, what: strin
     if (seat.controls?.style !== undefined && seat.controls.style !== "helicopter" && seat.controls.style !== "helm" && seat.controls.style !== "handlebar") throw new Error(`invalid ${what} control style`);
     if (seat.rider && (what === "vehicle" || !seat.socket || !pair(seat.rider.hands) || !pair(seat.rider.feet) || (seat.rider.knees !== undefined && !pair(seat.rider.knees)))) throw new Error(`invalid ${what} rider sockets`);
     if (seat.rider?.posture !== undefined && (seat.rider.posture !== "tuck" || !seat.driver)) throw new Error(`invalid ${what} riding posture`);
+    if (seat.lap !== undefined && (seat.driver || seat.rider || !seat.socket || !vec(seat.lap))) throw new Error(`invalid ${what} lap`);
+    const room = seat.rider?.headRoom;
+    if (room !== undefined && (!seat.driver || !Number.isFinite(room) || room <= 0)) throw new Error(`invalid ${what} head room`);
     const soles = seat.rider?.soles;
     if (soles && (!pair(soles.sockets) || !Array.isArray(soles.half) || soles.half.length !== 2 || !soles.half.every((v: number) => Number.isFinite(v) && v > 0 && v <= 1))) throw new Error(`invalid ${what} sole supports`);
     const grips = seat.rider?.grips;

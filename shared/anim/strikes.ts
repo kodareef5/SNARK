@@ -243,18 +243,12 @@ function turned(s: Float64Array, i: number, eye: EyeFrame | null, d: number, haf
   dir[d + 2] = eye ? z * eye.cos - y * eye.sin : z;
 }
 
-/**
- * Turns `grip` to a hand closed on the haft along `dir` at 3, its knuckles leading the way its forearm points, as a
- * wrist holds a tool; `dir` at 6 is added to that way, to lean them.
- */
+/** Both hands line their knuckles up with the forearm, tipped slightly down and ahead around the haft. */
 function forearmGrip(b: PoseBuilder, side: Side, lower: number, hand: number): void {
   const e = b.joint(lower), w = b.joint(hand);
-  let fx = w[0] - e[0], fy = w[1] - e[1], fz = w[2] - e[2];
+  const fx = w[0] - e[0], fy = w[1] - e[1], fz = w[2] - e[2];
   const fl = Math.sqrt(fx * fx + fy * fy + fz * fz);
-  fx = fx / fl + dir[6]!;
-  fy = fy / fl + dir[7]!;
-  fz = fz / fl + dir[8]!;
-  gripRotation(side, dir[3]!, dir[4]!, dir[5]!, fx, fy, fz, grip);
+  gripRotation(side, dir[3]!, dir[4]!, dir[5]!, fx / fl, fy / fl - .1, fz / fl + .1, grip);
 }
 
 /** The collarbone follows a grip just far enough for the upper arm and forearm to reach it. */
@@ -327,7 +321,8 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
         reach(b, upper, lower, armLength, foreLength, [wx, wy, wz], pole, roll);
         if (!eye) forearmGrip(b, side, lower, hand);
       }
-    } else gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
+    } else if (!eye) forearmGrip(b, side, lower, hand);
+    else gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
     // The forearm takes its share of the hand's turn about its length, and the wrist the rest.
     b.rotation(lower, fore, 0);
     quatMulConj(rel, 0, fore, 0, grip, 0);
@@ -358,7 +353,14 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
   b.local(bones[0], 0, 0, -(75 - 15 * held) * curl);
   b.local(bones[3], 0, 0, -(95 + 20 * held) * curl);
   b.local(bones[1], 0, 0, 20 * curl).local(bones[1], 0, (70 - 5 * held) * curl, 0);
-  if (side < 0 && hafted) b.local(prop, 0, 0, -side * GRIP_ROLL);
+  if (side < 0 && hafted) {
+    // Turn the tool about the haft in the palm to keep its authored edge through the swing.
+    if (!eye) {
+      gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
+      b.rotate(prop, grip, 0);
+    }
+    b.local(prop, 0, 0, -side * GRIP_ROLL);
+  }
 }
 
 const sample = new Float64Array(SAMPLE);

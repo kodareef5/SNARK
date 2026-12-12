@@ -385,9 +385,10 @@ test("each situation has its own cluster on the same arcs, at every window", () 
     ["building", (d) => { d.ui.building = true; }, [T_ATTACK, T_RELOAD, T_FOLLOW_ONE, T_SNAP, T_RAISE, T_LOWER, T_CANCEL], [T_JUMP, T_STANCE, T_MORE, T_ROTATE]],
     ["placing a vehicle", (d) => { d.ui.placing = true; }, [T_ATTACK, T_ROTATE, T_SNAP, T_CANCEL], [T_JUMP, T_STANCE, T_MORE, T_RAISE]],
     ["a flyer", (d) => { d.ui.flyer = true; }, [T_ATTACK, T_JUMP, T_ROLL, T_HOLD, T_MORE], [T_STANCE, T_AIM]],
-    ["a car", helm(false, false, { lightMode: 0 }), [T_JUMP, T_VIEW, T_ORBIT], [T_ATTACK, T_STANCE, T_MORE]],
+    ["a car", helm(false, false, { lightMode: 0 }), [T_JUMP, T_VIEW, T_ORBIT, T_RELOAD], [T_ATTACK, T_STANCE, T_MORE]],
+    ["a thruster car", helm(false, false, { thrusters: true }), [T_JUMP, T_VIEW, T_SHIFT, T_SNAP, T_RELOAD], [T_ATTACK, T_MORE]],
     ["a skateboard", helm(false, false, { board: true }), [T_JUMP, T_RELOAD, T_MELEE, T_SHIFT, T_HOLD, T_ROLL, T_SNAP, T_MORE], [T_ATTACK, T_STANCE]],
-    ["a boat", helm(true, false), [T_JUMP, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
+    ["a boat", helm(true, false), [T_JUMP, T_SHIFT, T_VIEW, T_RELOAD], [T_ATTACK, T_STANCE, T_MORE]],
     ["a jet", helm(false, false, { jet: true }), [T_JUMP, T_ROLL, T_DOWN, T_HOLD, T_SHIFT, T_VIEW], [T_STANCE, T_ORBIT, T_MORE]],
     ["a helicopter", helm(false, true), [T_JUMP, T_DOWN, T_SNAP, T_RELOAD, T_ROLL, T_HOLD, T_SHIFT, T_VIEW], [T_ATTACK, T_STANCE, T_MORE]],
   ];
@@ -447,7 +448,7 @@ test("chat by touch: the welcome is a shut line; the box opens at the top", () =
     expect([chatLog(f), f.find(KEY_CHAT_PANEL)], name).toEqual([["Welcome to SNARK. Type /help"], null]);
     expect([d.ui.typing, f.find(KEY_CHAT_SEND)], name).toEqual([false, null]);
     const radio = f.find(KEY_CHAT_OPEN)!;
-    expect(radio.label).toBe("Open radio chat");
+    expect(radio.label).toBe("Open chat");
     d.ui.pointer(0, radio.key, radio.x + radio.w/2, radio.y + radio.h/2, 0, d.session, 1);
     d.build();
     expect([d.ui.chat.open, d.ui.typing], name).toEqual([true, true]);
@@ -472,7 +473,7 @@ test("a whole client's chat by touch: the welcome, the box, and Send says it", (
   expect([chatLog(f), f.find(KEY_CHAT_PANEL)], name).toEqual([["Welcome to SNARK. Type /help"], null]);
   expect([app.ui.typing, f.find(KEY_CHAT_SEND)], name).toEqual([false, null]);
   tapLabel(app, "Field menus", run);
-  tapLabel(app, "Radio", run);
+  tapLabel(app, "Chat", run);
   expect([app.ui.chat.open, app.ui.typing], name).toEqual([true, true]);
   chatBoxFits(f, window);
   app.textInput(KEY_CHAT_INPUT, "anyone near the docks?");
@@ -617,7 +618,8 @@ test("a driver's cluster in a whole client is the one its models build", () => {
   [view.width, view.height] = [w, hh];
   h.run(600);
   // A compact has no lights to switch, so its cluster has no button for them.
-  clusterFits(app.ui, window, [T_JUMP, T_VIEW], [T_ATTACK, T_STANCE, T_MORE, T_ORBIT], name);
+  clusterFits(app.ui, window, [T_JUMP, T_VIEW, T_RELOAD], [T_ATTACK, T_STANCE, T_MORE, T_ORBIT], name);
+  expect(app.ui.frame.find(KEY_TOUCH_BUTTON + T_RELOAD)!.text).toBe("Station");
   const d = touched(window, false, stood(app), app);
   [d.hud.vehicle, d.hud.prompt] = [app.hud.vehicle, app.hud.prompt];
   expect(nodes(d.build())).toEqual(nodes(app.ui.frame));

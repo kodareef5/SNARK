@@ -16,7 +16,7 @@ import { detAtan2, detCos, detSin, len3 } from "../math/scalar.ts";
 import { quatMul, quatNormalize, quatRotate, quatUnrotate } from "../math/quat.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import type { FieldSet } from "../sim/field-set.ts";
-import { capsuleHull, hullPush } from "../world/convex.ts";
+import { capsuleHull, hullFace, hullPush, rayHull } from "../world/convex.ts";
 import { frame, frameOf } from "../world/frame.ts";
 import type { Heightfield } from "../world/heightfield.ts";
 import { Found, type StructureStore } from "../world/structures.ts";
@@ -184,6 +184,7 @@ export class Ragdoll {
   /** Extra capsule centres and half segments, in the owning body's frame at handover. */
   private readonly contactBone: Int16Array;
   private readonly contactOwner: Int16Array;
+  private offsetPads = false;
   private readonly contactCentre: Float64Array;
   private readonly contactSegment: Float64Array;
   private readonly contactRadius: Float64Array;
@@ -379,6 +380,7 @@ export class Ragdoll {
           now.pos[b * 3 + 2]! - now.pos[p * 3 + 2]!, spans, b * 3);
       }
     }
+    this.offsetPads = false;
     let widest = 0;
     for (let i = 0; i < n; i++) {
       const b = def.bone[i]!;
@@ -414,6 +416,7 @@ export class Ragdoll {
       const mass = def.mass[i]! > 0 ? def.mass[i]! : 0.01;
       this.invM[i] = 1 / mass;
       const offset2 = offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ;
+      if (offset2 > 0 && this.parent[i]! >= 0 && this.contactOwner.includes(i)) this.offsetPads = true;
       this.invI[i] = 1 / (mass * (0.4 * r * r + (half * half) / 3 + offset2));
       // Where it is now and a tick before, which says how it moves.
       for (let k = 0; k < 2; k++) {
@@ -1119,6 +1122,16 @@ export class Ragdoll {
     this.velocities(h);
     if (pairs) this.stopPairs();
     for (let c = 0; c < this.nc; c++) this.slide(c, h);
+    // A foot that rocks between two pads also loses speed as its joints turn against the load.
+    if (this.offsetPads && this.nc > 0 && this.supported && !this.nAnchored && !this.carrier) {
+      for (let i = 0; i < n; i++) {
+        const o = i * 3;
+        const speed = len3(v[o]!, v[o + 1]!, v[o + 2]!);
+        const stop = JOINT_FRICTION * h * this.rad[i]!;
+        const drag = speed <= stop ? 0 : 1 - stop / speed;
+        v[o]! *= drag; v[o + 1]! *= drag; v[o + 2]! *= drag;
+      }
+    }
     // Each joint's spin against its parent damped, and stopped when slow. A drive damps its own joint besides.
     for (let i = 0; i < n; i++) {
       const p = this.parent[i]!;
@@ -1753,8 +1766,18 @@ export class Ragdoll {
         }
         const ay = ey + wy * tt;
         if (!capsuleHull(hulls, p, yaw, tw, ex + wx * tt, ez + wz * tt, ay, ay, r, r)) continue;
-        const deep = hullPush.depth;
-        const nx = hullPush.x / deep, ny = hullPush.y / deep, nz = hullPush.z / deep;
+        let deep = hullPush.depth;
+        let nx = hullPush.x / deep, ny = hullPush.y / deep, nz = hullPush.z / deep;
+        // A limb laid inside a ramp must come out on the side its body lies on.
+        if (deep >= r && ny < -.35 && !this.probing) {
+          const ax = this.x[0]! - t.x[slot]!, ay0 = this.x[1]! - t.y[slot]!, az = this.x[2]! - t.z[slot]!;
+          const dx = ex + wx * tt - ax, dy = ay - ay0, dz = ez + wz * tt - az;
+          const at = rayHull(hulls, p, yaw, tw, ax, ay0, az, dx, dy, dz, 0);
+          if (at > 0 && at <= 1 && hullFace.ny > .35) {
+            nx = hullFace.nx; ny = hullFace.ny; nz = hullFace.nz;
+            deep = r - (1 - at) * (nx * dx + ny * dy + nz * dz);
+          }
+        }
         this.contact(i, ox + wx * tt - nx * r, oy + wy * tt - ny * r, oz + wz * tt - nz * r, nx, ny, nz, deep);
       }
     }

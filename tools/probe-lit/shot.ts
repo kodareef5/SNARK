@@ -1,7 +1,7 @@
 // What a check of the lit probe (tools/probe-lit.ts) makes and is given back: shots of frames as core built them, and
 // the pixels the page read of them.
 
-import { ATLAS_WIDTH, BONE_FLOATS, DETAIL_FLOATS, LAMP_AT, MAX_CASTERS, MAX_DRAWS, MAX_TILES, type FramePacket } from "../../client/core/render/packet.ts";
+import { ATLAS_WIDTH, BONE_FLOATS, DETAIL_FLOATS, FRAME, LAMP_AT, MAX_CASTERS, MAX_DRAWS, MAX_TILES, type FramePacket } from "../../client/core/render/packet.ts";
 import { PIECE_KEYS, PIECE_ROWS } from "../../client/core/render/pieces.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
@@ -154,10 +154,16 @@ export class Shot {
       // A print's picture goes on its own, below.
       if (name === "printSource") continue;
       if (typeof value === "number" || typeof value === "boolean") scalars[name] = value;
-      // The cascades' arrays are views of the frame block, which goes whole: without shadows, its street lamp lights
-      // with no shadow map, as the rasterizer has it.
       else if (ArrayBuffer.isView(value) && (value.buffer !== p.frame.buffer || value === p.frame)) {
-        const a = (value === p.frame && !this.shadows ? p.frame.slice().fill(-1, LAMP_AT + 7, LAMP_AT + 8) : value) as Uint8Array;
+        if (value === p.frame && !this.shadows) {
+          const frame = p.frame.slice();
+          frame[LAMP_AT + 7] = -1;
+          // A negative scale turns off the far shadow and keeps the sky openness map at its size.
+          frame[FRAME.farScale] = -Math.abs(frame[FRAME.farScale]!);
+          arrays.push([name, out.add(frame), frame.length]);
+          continue;
+        }
+        const a = value as Uint8Array;
         const n = used(p, name, a.length);
         arrays.push([name, out.add(a.subarray(0, n)), n]);
       }

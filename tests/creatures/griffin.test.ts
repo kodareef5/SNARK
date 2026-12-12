@@ -3,18 +3,24 @@
 // attacks griffin-combat.test.ts.
 
 import { expect } from "bun:test";
+import { writeBones } from "../../client/core/render/characters.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { GRIFFIN_RUN, GRIFFIN_WALK } from "../../content/creatures/griffin.ts";
 import { SPAWNS } from "../../content/spawns.ts";
 import { Pose, sampleClip } from "../../shared/anim/clip.ts";
 import { CreatureAnim, creaturePose, idleOf } from "../../shared/anim/creature.ts";
+import { B_PROP_L, B_PROP_R } from "../../shared/anim/human.ts";
+import { OccupantBody } from "../../shared/anim/occupant.ts";
+import { RIDER_LEAN, RIDER_TARGET_FLOATS } from "../../shared/anim/rider-targets.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
-import { SEAT_DROP, mountSeats } from "../../shared/anim/seat.ts";
+import { SEAT_DROP, mountSeats, riderTargets, seatFrame } from "../../shared/anim/seat.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BTN_SPRINT } from "../../shared/sim/character.ts";
 import { GEAR_WORN } from "../../shared/sim/entities.ts";
-import { posed, rig, socketAt } from "../fixtures/griffin.ts";
+import { skin } from "../../tools/art/measure.ts";
+import { fine, posed, rig, socketAt } from "../fixtures/griffin.ts";
 import { test } from "../fixtures/needs-art.ts";
+import { coreAnim, corePack } from "../fixtures/pack.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { camp, find, id, pilot, pos, ride, survivor, tame, until } from "../kit/kit.ts";
 
@@ -42,6 +48,56 @@ test("each seat's anchor is where its socket is on the standing griffin", () => 
   // The rider's hands, knees and feet go to sockets it has.
   const rider = seats[0]!.rider!;
   for (const name of [...rider.hands, ...rider.feet, ...rider.knees!, "mouth", "head", "carry", "fore_sole_l", "hind_sole_r"]) expect([name, rig.sockets.has(name)]).toEqual([name, true]);
+});
+
+test("the driver clears the ruff on a low bite without letting go", () => {
+  const seat = mountSeats(reg, kind, 0)![0]!, body = new OccupantBody(corePack().header.rigs);
+  const frame = new Float64Array(12), targets = new Float64Array(RIDER_TARGET_FLOATS), eye = new Float64Array(3);
+  const bite = posed("beak_low", 12);
+  seatFrame(bite, rig.sockets.get(seat.socket!)!, 0, 0, 0, 0, frame);
+  expect(riderTargets(rig, bite, seat, targets)).toBe(true);
+  body.saddle(coreAnim(), new AnimState(), 12, frame, seat, 0, body.rest("human"), targets);
+  expectPalms(body, targets);
+  body.eye(eye);
+  const bones = new Float32Array(rig.bones * 12), vertices = new Float64Array(fine.positions.length);
+  writeBones(bones, 0, bite, rig.rest, null, 0, 0, 0, 0);
+  skin(fine, bones, vertices);
+  // Find the back of the ruff across the face, measured along the seat's forward axis.
+  let gap = Infinity;
+  for (let i = 0; i < vertices.length; i += 3) {
+    const x = vertices[i]! - eye[0]!, y = vertices[i + 1]! - eye[1]!, z = vertices[i + 2]! - eye[2]!;
+    if (Math.abs(frame[3]! * x + frame[6]! * y + frame[9]! * z) > .10) continue;
+    if (Math.abs(frame[4]! * x + frame[7]! * y + frame[10]! * z) > .08) continue;
+    gap = Math.min(gap, frame[5]! * x + frame[8]! * y + frame[11]! * z);
+  }
+  expect(Number.isFinite(gap)).toBe(true);
+  expect(gap).toBeGreaterThan(.03);
+  riderTargets(rig, posed("beak_low", 24), seat, targets);
+  expect(targets[RIDER_LEAN]).toBe(0);
+});
+
+function expectPalms(body: OccupantBody, targets: Float64Array): void {
+  for (const [hand, t] of [[B_PROP_L, 1], [B_PROP_R, 4]] as const) {
+    const p = body.solved.pos, i = hand * 3;
+    expect(Math.hypot(p[i]! - targets[t]!, p[i + 1]! - targets[t + 1]!, p[i + 2]! - targets[t + 2]!)).toBeLessThan(.005);
+  }
+}
+
+test("the passenger rests both hands on their lap until they use them", () => {
+  const seat = mountSeats(reg, kind, 0)![1]!, body = new OccupantBody(corePack().header.rigs);
+  const frame = new Float64Array(12), targets = new Float64Array(RIDER_TARGET_FLOATS), st = new AnimState();
+  for (const [clip, tick] of [["beak_low", 12], ["fly", 8]] as const) {
+    const mount = posed(clip, tick);
+    seatFrame(mount, rig.sockets.get(seat.socket!)!, 0, 0, 0, 0, frame);
+    expect(riderTargets(rig, mount, seat, targets)).toBe(true);
+    body.saddle(coreAnim(), st, tick, frame, seat, 0, body.rest("human"), targets);
+    expectPalms(body, targets);
+  }
+  st.emote = 1;
+  body.saddle(coreAnim(), st, 9, frame, seat, 0, body.rest("human"), targets);
+  const active = body.solved.pos.slice();
+  body.saddle(coreAnim(), st, 9, frame, seat, 0, body.rest("human"));
+  expect(active).toEqual(body.solved.pos.slice());
 });
 
 test("with a rider on it, it plays none of the idles that would trouble one", () => {

@@ -11,7 +11,7 @@ import { contentFor, createHost, type Host } from "../../server/host.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { ENTITY_START } from "../../server/world.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
-import { compileContent } from "../../shared/content/registry.ts";
+import { compileContent, type Registry } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { LoopbackNet } from "../../shared/net/loopback.ts";
 import { KEY_BYTES } from "../../shared/net/protocol.ts";
@@ -34,18 +34,39 @@ function columnBytes(of: object): number {
 /** A map's entry from a number to something, as Bun 1.4.3 keeps a million of them. */
 const MAP_ENTRY = 55;
 
-/**
- * What one slot takes: the store's columns, its vehicle rows among them, an entry for each name, look and gear a slot has,
- * and the columns kept beside the store by the creatures, their minds and the history (four bytes there).
- */
-function slotBytes(host: Host): number {
-  const ents = host.world.ents;
-  const beside = columnBytes(host.creatures.mind) + columnBytes(host.creatures) + ents.cap * 4;
-  const entries = (ents.names.size + ents.looks.size + ents.gears.size) * MAP_ENTRY;
-  return (columnBytes(ents) - ents.chunkHead.byteLength + entries + beside) / ents.cap;
+function entryBytes(host: Host): number {
+  const { names, looks, gears } = host.world.ents;
+  return (names.size + looks.size + gears.size) * MAP_ENTRY;
 }
 
-export function storeRows(section: Section, record: Row): void {
+/** Each slot pays for store and vehicle columns, map entries, creatures, behaviour and four bytes of history. */
+export function slotBytes(host: Host): number {
+  const ents = host.world.ents;
+  const beside = columnBytes(host.creatures.mind) + columnBytes(host.creatures) + ents.cap * 4;
+  return (columnBytes(ents) - ents.chunkHead.byteLength + entryBytes(host) + beside) / ents.cap;
+}
+
+/** Registry order changes with the catalogue. Only a fleet should allocate vehicle rows. */
+export function fillKind(reg: Registry, fleet: boolean): number {
+  const id = fleet ? "core:air_carrier" : "core:cache";
+  const kind = reg.index.get(id);
+  if (kind === undefined || !!reg.vehicle[kind] !== fleet) throw new Error(`Unexpected store fixture ${id}`);
+  return kind;
+}
+
+/** The first order pays for any steering columns a sleeping creature did not need. */
+export function firstOrder(host: Host): { slot: number; ms: number; bytes: number } {
+  const slot = host.spawnCreature("core:grazer", 88, 88, 1);
+  if (slot < 0) throw new Error("The sleeping grazer could not spawn");
+  const mind = host.creatures.mind;
+  const before = columnBytes(mind);
+  const start = performance.now();
+  mind.follow(slot, -1);
+  const ms = performance.now() - start;
+  return { slot, ms, bytes: columnBytes(mind) - before };
+}
+
+export function storeRows(section: Section, record: Row, fleet = false): void {
   section(`Entity store: a default server filled past its first ${ENTITY_START} slots, then to the most its settings allow`);
   const reg = contentFor(compileContent(CORE_CONTENT).registry!, new Rules());
   const dir = mkdtempSync(join(tmpdir(), "snark-bench-store-"));
@@ -67,6 +88,8 @@ export function storeRows(section: Section, record: Row): void {
   record("slots the store has after them", ents.cap, "");
   record("the slowest spawn with a doubling in it", Math.max(...doublings), "ms", 16);
   record("memory a slot takes, with the columns kept beside the store", slotBytes(host), "bytes", 200);
+  record("of that, creature behaviour", columnBytes(host.creatures.mind) / ents.cap, "bytes");
+  record("of that, names, looks and gear (estimated)", entryBytes(host) / ents.cap, "bytes");
 
   // A survivor joins the world that has outgrown its first slots.
   const hf = mapHeightfield(parseMap(host.mapFile!));
@@ -80,6 +103,7 @@ export function storeRows(section: Section, record: Row): void {
   }
   record("survivors turned away from it, of 1", session.state === "active" ? 0 : 1, "", 0);
   record("bodies the store refused", ents.refused, "", 0);
+  record("memory per slot after the survivor joins", slotBytes(host), "bytes");
   session.close();
   host.shutdown();
 
@@ -95,19 +119,31 @@ export function storeRows(section: Section, record: Row): void {
   // The rest of the way to the settings' limit, with things that have no record: what the largest doublings cost.
   const full = createHost(reg);
   const store = full.world.ents;
+  const kind = fillKind(reg, fleet);
+  section(`Full entity store with ${reg.ids[kind]}`);
   const rest: number[] = [];
+  let last = -1;
   t0 = performance.now();
   for (;;) {
     const cap = store.cap;
     const t = performance.now();
-    if (store.create(1, rng.range(8, 60), 0, rng.range(8, 60), F_PROP) < 0) break;
+    const e = store.create(kind, rng.range(8, 60), 0, rng.range(8, 60), F_PROP);
+    if (e < 0) break;
+    last = e;
     if (store.cap !== cap) rest.push(performance.now() - t);
   }
   record(`fill a store to MaxEntities, ${store.max} less the ${store.reserve} places kept for survivors`, performance.now() - t0, "ms");
   record("doublings on the way", rest.length, "");
   // Three ticks. It happens once, when the world's 262,145th body is made.
   record(`the last doubling, to ${store.cap} slots`, rest[rest.length - 1]!, "ms", 100);
-  record("memory the full store and the columns beside it take", (slotBytes(full) * store.cap) / 1048576, "MB", 128);
+  record("memory the full store and the columns beside it take", (slotBytes(full) * store.cap) / 1048576, "MiB", 128);
+  store.destroy(last);
+  const order = firstOrder(full);
+  record(`first order for a sleeping grazer in slot ${order.slot}`, order.ms, "ms");
+  record("extra steering columns after the order", order.bytes / 1048576, "MiB");
+  record("memory per slot after the order", slotBytes(full), "bytes");
+  record("memory the full store and its columns take after the order", (slotBytes(full) * store.cap) / 1048576, "MiB");
+  full.shutdown();
 }
 
 if (import.meta.main) {
@@ -119,6 +155,7 @@ if (import.meta.main) {
       if (verdict.includes("MISS")) missed = true;
       console.log(`  ${name.padEnd(58)} ${value.toFixed(value < 10 ? 3 : 1).padStart(12)} ${unit}${verdict}`);
     },
+    process.argv.includes("--fleet"),
   );
   if (missed) process.exit(1);
 }

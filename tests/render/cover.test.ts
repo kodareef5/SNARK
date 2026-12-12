@@ -3,6 +3,7 @@
 
 import { expect } from "bun:test";
 import { tierOf, type Tier } from "../../client/core/assets/tiers.ts";
+import { SQUEEZE_MOST } from "../../client/core/render/budget.ts";
 import { coverDistance } from "../../client/core/render/cover.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
@@ -111,6 +112,19 @@ function levels(w: NodeWorld): Map<string, number> {
   }
   return out;
 }
+
+test("a nearby oak keeps its bark and leaves when Medium runs out of room", () => {
+  const w = oaks([[120, 192]], tierOf("medium"));
+  const scene = w.scene;
+  scene.budget.on = scene.budget.held = true;
+  scene.budget.squeeze = SQUEEZE_MOST;
+  scene.now += 1000;
+  const level = levels(w).get("120,192");
+  expect(level).toBeDefined();
+  const sections = scene.assets.table.sections[w.mesh("core:oak_1")]!;
+  expect(sections[level!]!.length).toBeGreaterThan(0);
+  expect(sections[level! + 1]!.length).toBe(0);
+});
 
 test("an oak behind a wall of crowns is drawn coarser than with nothing in the way, and one in front of it no coarser", () => {
   // A wall of eight oaks 12 m apart across the view, an oak in front of it and one behind, all seen from crown height.

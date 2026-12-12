@@ -13,7 +13,7 @@ import { B_HAND_L, B_HAND_R, B_HEAD, B_NECK, B_SPINE, HUMAN, HUMAN_BONES, SOCKET
 import { createMountMotion, mountOrigin, mountPose, type MountMotionProfile } from "./mount.ts";
 import { AnimState, humanPose, PITCH_STEPS, type HumanAnim } from "./pose.ts";
 import { skateRig, type SkateBlend } from "./skate-rig.ts";
-import { fitRiderControls } from "./rider-controls.ts";
+import { fitRiderControls, riderHands } from "./rider-controls.ts";
 import { JACK_HAUL, JACK_WIND, jackSettleFrom, jackSettleShare, packSeatMove, reactAge, seatMoveOf } from "./reactions.ts";
 import { jackHeadDrop, jackStyle, seatApproach, fitSeatMove, seatMovePhase, seatMovePlace, seatMovePose } from "./seat-move.ts";
 import { fitSeatControls } from "./seat-controls.ts";
@@ -309,7 +309,7 @@ export class OccupantBody {
     this.frame.set(frame);
     occupantPose(anim, st, tick, this.pose, undefined, frame, 3, yaw, !!seat.driver, seat.rider?.posture);
     solve(HUMAN, this.pose, this.solved, rest);
-    if (targets && targets[0]) fitRiderControls(this.pose, this.solved, rest, null, targets, !!seat.driver, undefined, soles, grips);
+    if (targets && targets[0]) fitRiderControls(this.pose, this.solved, rest, null, targets, riderHands(!!seat.driver, targets, st), undefined, soles, grips);
     for (let axis = 0; axis < 3; axis++) this.anchor[axis] = frame[axis]! + frame[4 + axis * 3]! * SEAT_DROP;
   }
 

@@ -386,7 +386,7 @@ class Queue {
 }
 
 export class Behavior {
-  // Every column is by entity index, and is replaced when the entity store grows.
+  // Columns use entity indices. A sleeping herd needs its orders before it needs steering.
   /** A MIND_ value. */
   mind = new Uint8Array(0);
   /** The decided input. move is forward effort, -127 to 127. look and pitch are in wire units. pressed holds the buttons that go down this tick. */
@@ -538,7 +538,7 @@ export class Behavior {
     world.ents.onGrow.push((cap) => this.widen(cap));
   }
 
-  /** Gives every column room for `cap` entities. */
+  /** These columns can be read even for a creature that has never woken. */
   private widen(cap: number): void {
     this.mind = wider(this.mind, cap);
     this.move = wider(this.move, cap);
@@ -551,32 +551,36 @@ export class Behavior {
     this.wanders = wider(this.wanders, cap);
     this.stuck = wider(this.stuck, cap);
     this.pinned = wider(this.pinned, cap);
+    this.goalPace = wider(this.goalPace, cap);
+    this.temperOf = wider(this.temperOf, cap, TEMPER_SPECIES);
+    this.rung = wider(this.rung, cap);
+  }
+
+  /** Steering grows to the highest slot that wakes or takes an order. The indices stay the same. */
+  prepare(e: number): void {
+    if (e < this.way.length) return;
+    let cap = this.way.length || 128;
+    while (cap <= e) cap *= 2;
+    cap = Math.min(cap, this.world.ents.cap);
     this.wallYaw = wider(this.wallYaw, cap);
     this.leaving = wider(this.leaving, cap);
     this.goalX = wider(this.goalX, cap);
     this.goalZ = wider(this.goalZ, cap);
-    this.goalPace = wider(this.goalPace, cap);
-    this.temperOf = wider(this.temperOf, cap, TEMPER_SPECIES);
     this.leaderGen = wider(this.leaderGen, cap);
     this.target = wider(this.target, cap, -1);
     this.targetGen = wider(this.targetGen, cap);
     this.homeX = wider(this.homeX, cap);
     this.homeZ = wider(this.homeZ, cap);
-    this.fleeX = wider(this.fleeX, cap);
-    this.fleeZ = wider(this.fleeZ, cap);
     this.until = wider(this.until, cap);
     this.rested = wider(this.rested, cap);
     this.calm = wider(this.calm, cap);
     this.ordered = wider(this.ordered, cap);
     this.quarried = wider(this.quarried, cap);
     this.way = wider(this.way, cap);
-    this.routeOf = wider(this.routeOf, cap);
-    this.flightOf = wider(this.flightOf, cap);
     this.asked = wider(this.asked, cap);
     this.askAfter = wider(this.askAfter, cap);
-    this.rung = wider(this.rung, cap);
     this.snagLast = wider(this.snagLast, cap);
-    this.snagGain = wider(this.snagGain, cap);
+    this.snagGain = wider(this.snagGain, cap, GAIN_UNKNOWN * 0x01010101);
   }
 
   /** Starts its random numbers again from `seed`: the lab's replays (tools/decide) meet the same luck after a choice. */
@@ -584,30 +588,35 @@ export class Behavior {
     this.rng = new Rng(seed);
   }
 
-  reset(e: number): void {
+  reset(e: number, deferSteering = false): void {
     this.mind[e] = MIND_WANDER;
     this.move[e] = 0;
     this.buttons[e] = this.pressed[e] = 0;
     this.pitch[e] = 0;
     this.look[e] = this.world.ents.yaw[e]!;
-    if (this.reg.move[this.world.ents.kind[e]!]?.aquatic) {
+    this.stance[e] = STANCE_NEUTRAL;
+    this.leader[e] = -1;
+    this.wanders[e] = 0;
+    this.goalPace[e] = GOAL_NONE;
+    this.temperOf[e] = TEMPER_SPECIES;
+    this.owned.delete(e);
+    this.minded.delete(e);
+    const kind = this.world.ents.kind[e]!;
+    const aquatic = this.reg.move[kind]?.aquatic;
+    // A reused row must lose its old state. Swimmers and flyers need a home at spawn.
+    if (deferSteering && e >= this.way.length && !aquatic && !this.reg.flies[kind]) return;
+    this.prepare(e);
+    if (aquatic) {
       this.homeX[e] = this.world.ents.x[e]!;
       this.homeZ[e] = this.world.ents.z[e]!;
     }
     this.target[e] = -1;
     this.until[e] = 0;
     this.rested[e] = 0;
-    this.stance[e] = STANCE_NEUTRAL;
-    this.leader[e] = -1;
-    this.wanders[e] = 0;
     this.calm[e] = 0;
     this.ordered[e] = 0;
-    this.goalPace[e] = GOAL_NONE;
-    this.temperOf[e] = TEMPER_SPECIES;
-    this.owned.delete(e);
-    this.minded.delete(e);
     this.lose(e);
-    if (this.reg.flies[this.world.ents.kind[e]!]) this.ground(e);
+    if (this.reg.flies[kind]) this.ground(e);
   }
 
   /**
@@ -634,10 +643,11 @@ export class Behavior {
 
   /** `whom` is an entity index, or -1 to stay. Either way it no longer wanders, and a flyer told to land may fly again. */
   follow(e: number, whom: number): void {
+    this.prepare(e);
     if (whom !== this.leader[e] && this.mind[e] !== MIND_HUNT) this.lose(e);
     this.leader[e] = whom;
     this.wanders[e] = 0;
-    if (this.flightOf[e] !== 0) {
+    if (this.flightOf[e]) {
       const f = this.flight(e);
       f.down = false;
       f.parked = whom < 0 && this.world.ents.mode[e] === MODE_FLYER;
@@ -784,7 +794,8 @@ export class Behavior {
 
   /** Stands still until tick `until`, unless something hurts it first. A flyer in the air comes down to stand. */
   stay(e: number, until: number): void {
-    if (this.flightOf[e] !== 0) this.flight(e).still = until;
+    this.prepare(e);
+    if (this.flightOf[e]) this.flight(e).still = until;
     this.mind[e] = MIND_WANDER;
     this.target[e] = -1;
     this.move[e] = 0;
@@ -804,6 +815,7 @@ export class Behavior {
   /** Walks `e` to a point at a GOAL_ pace, finding its way round what is in it; GOAL_NONE stops it where it is. A hunt or
    * a fright comes first, and it goes on to the point after. */
   goTo(e: number, x: number, z: number, pace: number): void {
+    this.prepare(e);
     const moved = this.goalPace[e] === GOAL_NONE || Math.abs(this.goalX[e]! - x) + Math.abs(this.goalZ[e]! - z) > 2;
     this.goalX[e] = x;
     this.goalZ[e] = z;
@@ -1079,7 +1091,7 @@ export class Behavior {
     const p = this.walker(e);
     w.walk = p ? p.walkSpeed : 0;
     w.speed = p ? (p.walkSpeed * ((this.buttons[e]! & BTN_SPRINT) !== 0 ? p.sprintMul : 1) * Math.abs(this.move[e]!)) / 127 : 0;
-    w.way = this.way[e]!;
+    w.way = this.way[e] ?? WAY_STRAIGHT;
     if (w.way === WAY_ON) {
       const r = this.route(e);
       w.wx = r.x[Math.min(r.next, r.count - 1)]!;
@@ -1139,6 +1151,7 @@ export class Behavior {
   }
 
   private hunt(e: number, prey: number, tick: number): void {
+    this.prepare(e);
     const ents = this.world.ents;
     const aquatic = this.reg.move[ents.kind[e]!]?.aquatic;
     if (aquatic && !this.waterTarget(prey)) return;
@@ -1180,6 +1193,11 @@ export class Behavior {
    * slide under it, and then turns away.
    */
   private flee(e: number, x: number, z: number, tick: number, startle = false): void {
+    this.prepare(e);
+    if (e >= this.fleeX.length) {
+      this.fleeX = wider(this.fleeX, this.way.length);
+      this.fleeZ = wider(this.fleeZ, this.way.length);
+    }
     const ents = this.world.ents;
     const dx = ents.x[e]! - x;
     const dz = ents.z[e]! - z;
@@ -1241,6 +1259,7 @@ export class Behavior {
 
   /** The way of `e`, made the first time it needs one. */
   private route(e: number): Route {
+    if (e >= this.routeOf.length) this.routeOf = wider(this.routeOf, this.way.length);
     if (this.routeOf[e] === 0) {
       this.routes.push(new Route());
       this.routeOf[e] = this.routes.length;
@@ -1675,6 +1694,7 @@ export class Behavior {
 
   /** The flight state of `e`, made the first time it needs one. */
   private flight(e: number): Flight {
+    if (e >= this.flightOf.length) this.flightOf = wider(this.flightOf, this.way.length);
     if (this.flightOf[e] === 0) {
       this.flights.push(new Flight());
       this.flightOf[e] = this.flights.length;

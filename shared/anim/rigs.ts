@@ -83,6 +83,9 @@ export interface Rig extends Skeleton {
   readonly solved: Solved;
 }
 
+// The hull runs from rump to shoulders. Its side spikes and handholds lie outside it.
+export const ANKY_HULL = { a: [0, .15, -.47], b: [0, .15, 1], radius: .75 } as const;
+
 /** Returns null for a rig without bones of its own, which is only a body's proportions on a skeleton written in code. */
 export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
   if (!r.names || !r.parent || r.parent.length !== r.names.length || r.rest.length !== r.names.length * 3) return null;
@@ -103,6 +106,12 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
       capB[b * 3 + a] = caps[k + 5 + a]!;
     }
     capR[b] = caps[k + 8]!;
+    // The installed art still fits the hull across the spikes.
+    if (r.id === "core:tek_anky" && r.names[b] === "hull" && capR[b]! > 1) {
+      capA.set(ANKY_HULL.a, b * 3);
+      capB.set(ANKY_HULL.b, b * 3);
+      capR[b] = ANKY_HULL.radius;
+    }
     if (capR[b]! > wide) wide = capR[b]!;
   }
   const rest = Float32Array.from(r.rest);

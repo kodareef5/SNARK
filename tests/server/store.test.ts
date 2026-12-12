@@ -4,18 +4,86 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
+import { GOAL_WALK } from "../../server/behavior.ts";
 import { Past } from "../../server/history.ts";
 import { placeFree } from "../../server/place.ts";
 import { loadConfig } from "../../server/settings/config.ts";
 import { ENTITY_START } from "../../server/world.ts";
 import { CMD_RESPAWN, REJECT_FULL, RESULT_OK } from "../../shared/net/protocol.ts";
 import { Rng } from "../../shared/rng.ts";
-import { ENTITY_LIMIT, EntityStore, F_ALIVE } from "../../shared/sim/entities.ts";
+import { ENTITY_LIMIT, EntityStore, F_ALIVE, F_PROP } from "../../shared/sim/entities.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
+import { fillKind, firstOrder, slotBytes } from "../../tools/bench/store.ts";
 import { Harness } from "../fixtures/net.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-store-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test("the store bench allocates vehicle rows only for its fleet", () => {
+  const h = new Harness();
+  try {
+    const { ents, reg } = h.world;
+    const prop = ents.create(fillKind(reg, false), 8, 0, 8, F_PROP);
+    const vehicle = ents.create(fillKind(reg, true), 9, 0, 8, F_PROP);
+    expect(ents.vrow[prop]).toBe(0);
+    expect(ents.vrow[vehicle]).toBeGreaterThan(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("the first order near capacity counts every new steering column", () => {
+  const h = new Harness({}, 1, 60, { entityStart: 4 });
+  try {
+    const { ents, reg } = h.world;
+    ents.setMax(ents.cap);
+    ents.reserve = 1;
+    const kind = fillKind(reg, false);
+    const prop = ents.create(kind, 10, 0, 10, F_PROP);
+    ents.create(kind, 12, 0, 12, F_PROP);
+    ents.create(kind, 14, 0, 14, F_PROP);
+    expect(ents.room).toBe(0);
+    ents.destroy(prop);
+    const before = slotBytes(h.host);
+    const order = firstOrder(h.host);
+    expect(order.slot).toBe(ents.cap - 1);
+    expect(order.bytes).toBeGreaterThan(0);
+    expect(slotBytes(h.host)).toBe(before + order.bytes / ents.cap);
+    const mind = h.host.creatures.mind;
+    expect(mind.fleeX.length).toBeLessThanOrEqual(order.slot);
+    mind.provoke(order.slot, 91, 87, -1);
+    expect([mind.fleeX[order.slot], mind.fleeZ[order.slot]]).toEqual([91, 87]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("sleeping grazers get steering on first wake or an order before it", () => {
+  const h = new Harness({}, 1, 60, { entityStart: 4 });
+  try {
+    const { creatures } = h.host, { mind } = creatures;
+    const low = h.host.spawnCreature("core:grazer", 8, 8, 1);
+    expect(low).toBeGreaterThanOrEqual(0);
+    expect(mind.goalX.length).toBeLessThanOrEqual(low);
+    mind.goTo(low, 14, 9, GOAL_WALK);
+    const { ents, reg } = h.world;
+    const prop = fillKind(reg, false);
+    const next = mind.goalX.length;
+    for (let i = ents.count; i < next; i++) expect(ents.create(prop, 20, 0, 20, F_PROP)).toBeGreaterThanOrEqual(0);
+    const high = h.host.spawnCreature("core:grazer", 88, 88, 1);
+    expect(high).toBeGreaterThanOrEqual(next);
+    expect(mind.goalX.length).toBe(next);
+    const asleep = slotBytes(h.host);
+    creatures.watch(ents.chunk[high]!, 1);
+    expect(mind.goalX.length).toBeGreaterThan(high);
+    expect([mind.goalX[low], mind.goalZ[low], mind.goalPace[low]]).toEqual([14, 9, GOAL_WALK]);
+    expect(mind.targetOf(high)).toBe(-1);
+    expect(mind.leader[high]).toBe(-1);
+    expect(slotBytes(h.host)).toBeGreaterThan(asleep);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 /** Puts `n` creatures that stand still in a corner four chunks from the spawn point, where no tree or rock stands. Returns how many got a body. */
 function herd(h: Harness, n: number): number {

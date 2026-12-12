@@ -77,8 +77,7 @@ const ANIM_BITS = ANIM_MOTION_BITS + ANIM_LOOK_BITS + ANIM_ACTION_BITS;
 const VEHICLE_PART_BITS = [32, 16, 32, 32, 32, 32, 32, 32, 32, 19] as const;
 /** A create's vehicle: every part, each with its bit. */
 const VEHICLE_BITS = VEHICLE_PART_BITS.reduce((a, b) => a + b + 1, 0);
-const partsA = new Uint32Array(VEHICLE_PART_BITS.length);
-const partsB = new Uint32Array(VEHICLE_PART_BITS.length);
+const writeParts = new Uint32Array(VEHICLE_PART_BITS.length);
 const scratchParts: [number, number, number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 function vehicleParts(v: SentView, i: number, out: Uint32Array | number[]): void {
@@ -96,10 +95,17 @@ function vehicleParts(v: SentView, i: number, out: Uint32Array | number[]): void
 
 /** A bit for each vehicle part that differs between the base's entry and the true one, lowest bit the first part. */
 function vehicleChange(base: SentView, i: number, cur: SentView, j: number): number {
-  vehicleParts(base, i, partsA);
-  vehicleParts(cur, j, partsB);
   let changed = 0;
-  for (let p = 0; p < VEHICLE_PART_BITS.length; p++) if (partsA[p] !== partsB[p]) changed |= 1 << p;
+  if (base.vehiclePose[i] !== cur.vehiclePose[j]) changed |= 1 << 0;
+  if (base.vehicleWheel[i] !== cur.vehicleWheel[j]) changed |= 1 << 1;
+  if (base.vehicleRide[i] !== cur.vehicleRide[j]) changed |= 1 << 2;
+  if (base.vehicleDoors[i] !== cur.vehicleDoors[j]) changed |= 1 << 3;
+  if (base.vehicleDrive[i] !== cur.vehicleDrive[j]) changed |= 1 << 4;
+  if (base.vehicleRotor[i] !== cur.vehicleRotor[j]) changed |= 1 << 5;
+  if (base.vehicleSystems[i] !== cur.vehicleSystems[j]) changed |= 1 << 6;
+  if (base.vehicleAttitudeA[i] !== cur.vehicleAttitudeA[j]) changed |= 1 << 7;
+  if (base.vehicleAttitudeB[i] !== cur.vehicleAttitudeB[j]) changed |= 1 << 8;
+  if (base.vehicleWater[i] !== cur.vehicleWater[j]) changed |= 1 << 9;
   return changed;
 }
 
@@ -112,11 +118,11 @@ const VEHICLE_CHANGE_BITS = Uint16Array.from({ length: 1 << VEHICLE_PART_BITS.le
 
 /** Each part with its bit, the part only where `changed` (`vehicleChange`'s mask) has its bit; every part when it is all ones. */
 function writeVehicleParts(w: BitWriter, changed: number, cur: SentView, j: number): void {
-  vehicleParts(cur, j, partsB);
+  vehicleParts(cur, j, writeParts);
   for (let p = 0; p < VEHICLE_PART_BITS.length; p++) {
     const sent = ((changed >>> p) & 1) === 1;
     w.bool(sent);
-    if (sent) w.bits(partsB[p]!, VEHICLE_PART_BITS[p]!);
+    if (sent) w.bits(writeParts[p]!, VEHICLE_PART_BITS[p]!);
   }
 }
 /** `writeVehicleParts`'s mask for a create, which sends every part. */
@@ -739,7 +745,7 @@ function same(ring: ViewRing<SentView>, told: Told, s: number, v: SentView, j: n
   const was = ring.find(told.at[s]!);
   if (!was) return false;
   const i = told.ix[s]!;
-  return was.qx[i] === v.qx[j] && was.qz[i] === v.qz[j] && was.qy[i] === v.qy[j] && was.yaw[i] === v.yaw[j] && was.anim[i] === v.anim[j] && was.cue[i] === v.cue[j] && was.emote[i] === v.emote[j] && was.react[i] === v.react[j] && was.stride[i] === v.stride[j] && was.vehiclePose[i] === v.vehiclePose[j] && was.vehicleWheel[i] === v.vehicleWheel[j] && was.vehicleRide[i] === v.vehicleRide[j] && was.vehicleDrive[i] === v.vehicleDrive[j] && was.vehicleRotor[i] === v.vehicleRotor[j] && was.vehicleSystems[i] === v.vehicleSystems[j] && was.vehicleAttitudeA[i] === v.vehicleAttitudeA[j] && was.vehicleAttitudeB[i] === v.vehicleAttitudeB[j] && was.vehicleWater[i] === v.vehicleWater[j] && was.vehicleDoors[i] === v.vehicleDoors[j] && was.flags[i] === v.flags[j] && was.gen[i] === v.gen[j] && was.rev[i] === v.rev[j] && was.identityRev[i] === v.identityRev[j];
+  return was.qx[i] === v.qx[j] && was.qz[i] === v.qz[j] && was.qy[i] === v.qy[j] && was.yaw[i] === v.yaw[j] && was.anim[i] === v.anim[j] && was.cue[i] === v.cue[j] && was.emote[i] === v.emote[j] && was.react[i] === v.react[j] && was.stride[i] === v.stride[j] && vehicleChange(was, i, v, j) === 0 && was.flags[i] === v.flags[j] && was.gen[i] === v.gen[j] && was.rev[i] === v.rev[j] && was.identityRev[i] === v.identityRev[j];
 }
 
 /**

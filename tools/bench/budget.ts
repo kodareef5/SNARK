@@ -74,12 +74,13 @@ export function count(scene: Scene, p: FramePacket): Counted {
     if (buffer === TRANSIENT_BUFFER) part = (flags & DRAW_SKINNED) !== 0 ? "bodies" : "fight";
     else if (buffer >= NODE_BUFFERS) part = /rock/.test(id) ? "rocks" : /bush/.test(id) ? "bushes" : (flags & DRAW_TEXTURED) !== 0 && materials[p.drawMaterial[d]!]!.id.endsWith("bark") ? "trunks" : "crowns";
     parts[part] += n;
-    if (part === "bodies") levels.push(`${mesh}:${p.drawLod[d]}`);
+    if (part === "bodies") levels.push(`${mesh}:${p.drawLod[d]}:${p.drawInstances[d]}`);
   }
   parts["ground and far"] = p.triangles - PARTS.reduce((s, k) => s + parts[k], 0);
   const cast = perCascade(scene, p);
   const uploads = [...p.uploads, ...p.assetUploads, ...p.texUploads].reduce((s, u) => s + u.data.length, 0);
-  return { triangles: p.triangles, parts, draws: p.drawCount, squeeze: scene.budget.squeeze, levels: levels.join(" "), cast: cast.triangles.reduce((s, v) => s + v, 0), casterDraws: cast.draws.reduce((s, v) => s + v, 0), uploads };
+  // The same body draws can reach the card in a different order.
+  return { triangles: p.triangles, parts, draws: p.drawCount, squeeze: scene.budget.squeeze, levels: levels.sort().join(" "), cast: cast.triangles.reduce((s, v) => s + v, 0), casterDraws: cast.draws.reduce((s, v) => s + v, 0), uploads };
 }
 
 /** The wood at `spot` on the device page's map, a scene on medium over it, and the camera at eye height there. */

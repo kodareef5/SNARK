@@ -1,6 +1,44 @@
 // The lit probe's shadow truth: rays against the staged boxes, grown or shrunk by the filter's reach.
 import { expect, test } from "bun:test";
+import { FRAME, FramePacket, LAMP_AT } from "../../client/core/render/packet.ts";
+import { Heightfield } from "../../shared/world/heightfield.ts";
+import { citySamples } from "../../tools/probe-lit/city.ts";
 import { enter, surelyShaded } from "../../tools/probe-lit/shadow.ts";
+import { Shot } from "../../tools/probe-lit/shot.ts";
+
+test("a thin wall covers one city sample and leaves both projections intact", () => {
+  const p = new FramePacket();
+  p.viewProj[15] = 1;
+  p.farViewProj[15] = 2;
+  const near = p.viewProj.slice(), far = p.farViewProj.slice();
+  const color = citySamples(p, 1, 1, () => {
+    const x = p.viewProj[12]!, y = p.viewProj[13]!;
+    expect([p.farViewProj[12], p.farViewProj[13]]).toEqual([2 * x, 2 * y]);
+    return new Uint8ClampedArray([x > 0.5 ? 255 : 0, y < 0 ? 100 : 0, 0, 255]);
+  });
+  expect([...color]).toEqual([64, 50, 0, 255]);
+  expect(p.viewProj).toEqual(near);
+  expect(p.farViewProj).toEqual(far);
+});
+
+test("a shadowless shot keeps sky openness and leaves the next shot alone", async () => {
+  const ground = new Heightfield({ chunksX: 1, chunksZ: 1 }, 2, 0, 1 / 256);
+  const shot = new Shot("street", 1, 1, ground, new Uint8Array());
+  const p = new FramePacket();
+  p.cascadeCount = p.cascadesDrawn = 2;
+  p.frame[FRAME.farScale] = 0.5;
+  p.frame[LAMP_AT + 7] = 3;
+  shot.add(p);
+  shot.shadows = true;
+  shot.add(p);
+  const bytes = await shot.send().arrayBuffer();
+  const lights = shot.frames.map(({ arrays, scalars }) => {
+    const [, start, count] = arrays.find(([name]) => name === "frame")!;
+    const f = new Float32Array(bytes, start, count);
+    return [scalars.cascadeCount, scalars.cascadesDrawn, f[FRAME.farScale], f[LAMP_AT + 7]];
+  });
+  expect(lights).toEqual([[0, 0, -0.5, -1], [2, 2, 0.5, 3]]);
+});
 
 const up = [0, 1, 0];
 /** A wall 20 cm thick, 3 m tall, along x. */

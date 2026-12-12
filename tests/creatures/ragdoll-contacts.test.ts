@@ -84,6 +84,21 @@ test("rigid contact lever arms rotate the body onto terrain and convex ramps wit
   }
 });
 
+test("a pad inside a ramp comes out through the face under the body", () => {
+  const rig = buildRig(raw(), NO_CLIPS)!, w = flatWorld();
+  w.structs.add(w.kind(slopeKind("ramp")), 64, 1.5, 64, 0, 0, 1);
+  const d = drop(rig, 1.4);
+  expect(d.deepest(w)).toBeGreaterThan(.1);
+  expect(rest(d, w)).toBeGreaterThan(0);
+  expect(d.deepest(w)).toBeLessThan(.005);
+  const pose = new Solved(rig.bones);
+  d.pose(pose);
+  for (let b = 1; b < rig.bones; b++) {
+    const top = 1.7 + pose.pos[3 * b + 2]! / 3;
+    expect(1.4 + pose.pos[3 * b + 1]!).toBeGreaterThan(top);
+  }
+});
+
 test("rigid child capsule placement includes the handover pose rotation and scales its full lever arm", () => {
   const source = raw(); source.caps![12] = -.3; source.caps![15] = .3;
   const rig = buildRig(source, NO_CLIPS)!, pose = new Pose(rig.bones), solved = new Solved(rig.bones), out = new Solved(rig.bones);

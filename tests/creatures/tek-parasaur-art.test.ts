@@ -116,13 +116,20 @@ artTest("the mirrored scan is one textured draw within the close mesh budget", (
   expect(fine.indices.length / 3).toBeLessThanOrEqual(24000);
 });
 
+function boneShare(lod: SourceLod, vertex: number, bone: number): number {
+  if (!lod.joints && !lod.weights) return lod.bones![vertex] === bone ? 1 : 0;
+  let share = 0;
+  for (let k = vertex * 4; k < vertex * 4 + 4; k++) if (lod.joints![k] === bone) share += lod.weights![k]!;
+  return share;
+}
+
 artTest("the crest rides whole on its root bone down to the farthest body", () => {
   const { mesh, rig } = body, root = rig.names.indexOf("crest_root");
   const fine = mesh.lods[0]!;
   let rigid = 0;
   for (let v = 0; v < fine.bones!.length; v++) {
     if (fine.bones![v] !== root) continue;
-    expect(fine.weights![4 * v]).toBeCloseTo(1, 2);
+    expect(boneShare(fine, v, root)).toBeCloseTo(1, 2);
     rigid++;
   }
   expect(rigid).toBeGreaterThan(300);
@@ -135,8 +142,7 @@ artTest("the seat fin stands full height on a still bone of its own that a saddl
   const fine = mesh.lods[0]!;
   let riders = 0, top = -Infinity;
   for (let v = 0; v < fine.bones!.length; v++) {
-    let share = 0;
-    for (let k = 4 * v; k < 4 * v + 4; k++) if (fine.joints![k] === fin) share += fine.weights![k]!;
+    const share = boneShare(fine, v, fin);
     if (share === 0) continue;
     expect(share).toBeCloseTo(1, 2);
     riders++;

@@ -183,6 +183,23 @@ test("Sliding along the rim turns it to another move, and what the fan last did 
   expect(pressed).toEqual(["KeyC", "KeyU", "KeyU"]);
 });
 
+test("the action rim names the station key when a radio is in hand", () => {
+  const { app, run, point, pointer } = survivor(true);
+  const rim = KEY_FIELD_HUB + 3, at = point(rim), end = { x: at.x, y: at.y - 153 / app.ui.frame.unit };
+  pointer(0, rim, at);
+  pointer(2, rim, end);
+  pointer(1, rim, end);
+  run(500);
+  const label = () => app.ui.frame.find(rim)!.label;
+  expect(label()).toBe("Reload");
+  app.hud.held = 0;
+  app.hud.hotbar[0]!.id = "core:radio";
+  app.ui.build(844 / 390, app.hud, app.session);
+  expect(label()).toBe("Next station");
+  run();
+  expect(label()).toBe("Reload");
+});
+
 test("An empty slot on the phone's shelf shows a mark where a thing would stand", () => {
   const { app } = survivor(true);
   const f = app.ui.frame, slot = f.find(KEY_DOCK_SLOT)!;
@@ -217,7 +234,7 @@ test("The field menu lists each screen that names a way in, in rank order", () =
     return out;
   };
   expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings"]);
-  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings", "Menu"]);
+  expect(labels(true)).toEqual(["Build (unavailable)", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Chat", "Settings", "Menu"]);
 });
 
 test("A press on the world shuts the dock, by mouse and by finger", () => {

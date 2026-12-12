@@ -3,11 +3,11 @@
 import { quatAxis, quatIdentity, quatMul, quatMulConj, quatRotate } from "../math/quat.ts";
 import { PI, detCos, detSin } from "../math/scalar.ts";
 import type { Pose } from "./clip.ts";
-import { B_FINGERS_L, B_FINGERS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, B_THUMB_L, B_THUMB_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN } from "./human.ts";
+import { B_SPINE, B_FINGERS_L, B_FINGERS_R, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_LOWER_LEG_L, B_LOWER_LEG_R, B_PROP_L, B_PROP_R, B_THUMB_L, B_THUMB_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, B_UPPER_LEG_R, HUMAN } from "./human.ts";
 import { bend, square, toward, within } from "./ik.ts";
 import { GRIP_POSE_FLOATS } from "./rider-grips.ts";
 import { solve, type Solved } from "./skeleton.ts";
-import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_GRIPS, RIDER_KNEE_L, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_FOREARM_ALIGNMENT } from "./rider-targets.ts";
+import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_GRIPS, RIDER_KNEE_L, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_FOREARM_ALIGNMENT, RIDER_LEAN, RIDER_LAP } from "./rider-targets.ts";
 import { B_TOE_L, B_TOE_R, B_FINGERTIPS_L, B_FINGERTIPS_R } from "./human.ts";
 
 export * from "./rider-targets.ts";
@@ -28,7 +28,7 @@ function length3(x: number, y: number, z: number): number { return Math.sqrt(x *
 /**
  * `solved` must already be solve(HUMAN, pose, solved, rest, scale). Targets are in that HUMAN pose's local frame,
  * before its seat/world transform: index 0 is the RIDER_ bit mask; 1..6 B_PROP grips, 7..12 B_FOOT ankles,
- * 13..18 optional knee poles; 19..24 optional sole platform centres, each left then right; 25..26 platform half width/depth; 27..29 upright grip radius and signed lower/upper span; 30 optional maximum forearm alignment in degrees.
+ * 13..18 optional knee poles; 19..24 optional sole platform centres, each left then right; 25..26 platform half width/depth; 27..29 upright grip radius and signed lower/upper span; 30 optional maximum forearm alignment in degrees, 31 backward lean in radians.
  * A pole chooses the bend direction, not a forced joint position. Optional native `soles` offsets correct ankle Y only
  * when the actual lowest vertex lands inside its finite platform. Optional `grips` holds the cached native left/right marker corrections and finger/thumb angles. No contact moves the pelvis. Missing calibration
  * retains the authored ankle target; an invalid footprint also retains it but reports Infinity for that foot.
@@ -48,6 +48,12 @@ export function fitRiderControls(pose: Pose, solved: Solved, rest: Float32Array,
   if ((mask & RIDER_FEET) === 0 && (!hands || (mask & RIDER_HANDS) === 0)) {
     if (residuals) residuals.fill(0, 0, 4);
     return 0;
+  }
+  const lean = targets[RIDER_LEAN], lap = (mask & RIDER_LAP) !== 0;
+  if (lean && hands) {
+    quatAxis(q, 0, 1, 0, 0, -lean);
+    quatMul(pose.rot, B_SPINE * 4, q, 0, pose.rot, B_SPINE * 4);
+    solve(HUMAN, pose, solved, rest, scale);
   }
   for (let limb = 0; limb < 4; limb++) {
     const arm = limb < 2, at = limb * 3, rot = limb * 4;
@@ -75,9 +81,10 @@ export function fitRiderControls(pose: Pose, solved: Solved, rest: Float32Array,
     if (!Number.isFinite(gx) || !Number.isFinite(gy) || !Number.isFinite(gz)) continue;
     quatIdentity(rotations, rot);
     if (arm) {
-      // Palms face inward and fingers point forward around upright saddle grips.
+      // Fingers point forward with palms down on a lap or inward around upright grips.
       quatAxis(rotations, rot, 0, 1, 0, -sign * Math.PI / 2);
-      quatAxis(q, 0, 0, 0, 1, -sign * Math.PI / 2);
+      if (lap) quatAxis(q, 0, 1, 0, 0, .45);
+      else quatAxis(q, 0, 0, 0, 1, -sign * Math.PI / 2);
       quatMul(rotations, rot, q, 0, rotations, rot);
       quatRotate(rotations, rot, (rest[contact * 3]! - rest[end * 3]!) * scales[end * 3]!, (rest[contact * 3 + 1]! - rest[end * 3 + 1]!) * scales[end * 3 + 1]!, (rest[contact * 3 + 2]! - rest[end * 3 + 2]!) * scales[end * 3 + 2]!, v, 0);
     } else v.fill(0);
@@ -142,7 +149,7 @@ export function fitRiderControls(pose: Pose, solved: Solved, rest: Float32Array,
     quatMulConj(pose.rot, end * 4, solved.rot, lower * 4, rotations, limb * 4);
     if (limb < 2) {
       const calibrated = (mask & RIDER_GRIPS) !== 0 && grips !== null;
-      quatAxis(pose.rot, (limb === 0 ? B_FINGERS_L : B_FINGERS_R) * 4, 0, 0, 1, -sign * (calibrated ? grips![limb*6+2]! : 1.8));
+      quatAxis(pose.rot, (limb === 0 ? B_FINGERS_L : B_FINGERS_R) * 4, 0, 0, 1, -sign * (calibrated ? grips![limb*6+2]! : lap ? .15 : 1.8));
       const thumb = (limb === 0 ? B_THUMB_L : B_THUMB_R) * 4;
       quatAxis(pose.rot, thumb, 0, 0, 1, -sign * (calibrated ? grips![limb*6+4]! : .35));
       if (calibrated) {

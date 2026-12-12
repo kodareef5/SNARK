@@ -11,16 +11,23 @@ import { LIVE_MS } from "../../server/cluster/folder.ts";
 import { clusterList } from "../../server/main.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { REJECT_TRAVEL, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
+import { CMD_SHOP, nextCommandSeq, REJECT_TRAVEL, SESSION_ALIVE, SESSION_DEAD, writeCommand } from "../../shared/net/protocol.ts";
+import { SHOP_BUY, SHOP_SELL, writeAsk } from "../../shared/net/shop.ts";
+import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Rng } from "../../shared/rng.ts";
 import { rollWild } from "../../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { dayOf } from "../../shared/shop/book.ts";
+import { POINTS_MOST } from "../../shared/shop/rules.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { TestCluster, beat, commit, crash, from, keyAt, places, rec, rise, shift, terminal, travel } from "../fixtures/cluster.ts";
 import { koruMap } from "../fixtures/koru.ts";
+import { listener } from "../fixtures/module.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
+import { sampleShop } from "../fixtures/shop.ts";
 
 const t = new TestCluster();
 afterAll(() => t.cleanup());
@@ -189,6 +196,287 @@ test("a survivor goes from one map to another and back with its level, engrams, 
   expect(b.h.host.persistence!.transferRows.map((t) => t.dir)).toEqual([1, 0]);
   expect([items.sent[id("stone")], items.received[id("stone")], b.h.host.items.sent[id("stone")], b.h.host.items.received[id("stone")]]).toEqual([40, 40, 40, 40]);
   a.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
+test("a survivor pays once from wallet and bank on a round trip between maps", () => {
+  const clock = { ms: Date.now() };
+  const argv = ["?ShopEnabled=True", "?ShopBank=True"];
+  const a = server("Island", "points", clock, { argv });
+  const b = server("Miami", "points", clock, { argv, host: { map: writeMap(koruMap()) } });
+  try {
+    beat(a, b);
+    expect(b.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+    const { session, me } = survivor(a, "ada");
+    const owner = idText(me);
+    a.h.host.points.give(owner, 70, "AddPoints", "admin");
+    a.h.say(session, "deposit 40");
+    const away = travel(a, session, b.world);
+    expect(away).toBeInstanceOf(Uint8Array);
+    const there = b.h.join("ada", {}, { key: keyAt("ada", b.world), ticket: away as Uint8Array });
+    rise(b, there);
+    expect(idText(rec(b, "ada")!)).toBe(owner);
+    expect(b.h.host.points.account(owner)).toMatchObject({ wallet: 30, bank: 40 });
+    expect(b.h.host.shop.buy(b.h.client(there)!, "wood", 1).ok).toBe(true);
+    beat(a, b);
+    const back = travel(b, there, a.world);
+    expect(back).toBeInstanceOf(Uint8Array);
+    const home = a.h.join("ada", {}, { key: keyAt("ada", a.world), ticket: back as Uint8Array });
+    rise(a, home);
+    expect(idText(rec(a, "ada")!)).toBe(owner);
+    expect(a.h.host.points.account(owner)).toMatchObject({ wallet: 0, bank: 20 });
+    expect(a.h.host.shop.buy(a.h.client(home)!, "wood", 1).ok).toBe(false);
+    expect(a.h.host.items.held(rec(a, "ada")!).get(id("wood"))).toBe(100);
+    expect(a.h.host.shopStore.ledger(owner, 10).map((r) => [r.world, r.wallet, r.bank])).toEqual([
+      [b.world, -30, -20], [a.world, -40, 40], [a.world, 70, 0],
+    ]);
+    expect(audit(a, b)).toEqual([]);
+  } finally {
+    b.h.host.shutdown();
+    a.h.host.shutdown();
+  }
+});
+
+for (const action of ["buy", "sell"] as const) {
+  const restart = (saved: boolean) => {
+    const clock = { ms: Date.now() };
+    const opts = { argv: ["?ShopEnabled=True"] };
+    const folder = `shop-${action}-${saved}`;
+    const a = server("Island", folder, clock, opts);
+    const { session, me } = survivor(a, "ada");
+    const owner = idText(me);
+    expect(a.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+    if (action === "buy") a.h.host.points.give(owner, 100, "AddPoints", "admin");
+    else a.h.host.items.mint(me, id("wood"), 200);
+    commit(a);
+    const commits = a.h.host.persistence!.commits;
+    expect(a.h.host.shop[action](a.h.client(session)!, "wood", 1).ok).toBe(true);
+    expect(a.h.host.persistence!.commits).toBe(commits);
+    if (saved) commit(a);
+    crash(a);
+    a.h.host.shopStore.close();
+    const b = server("Island", folder, clock, opts);
+    try {
+      const restored = rec(b, "ada")!;
+      expect(idText(restored)).toBe(owner);
+      const wallet = b.h.host.shopStore.account(owner).wallet;
+      const wood = b.h.host.items.held(restored).get(id("wood")) ?? 0;
+      const before = action === "buy" ? [100, 0] : [0, 200];
+      const after = action === "buy" ? [50, 100] : [10, 100];
+      expect([wallet, wood]).toEqual(saved ? after : before);
+      if (saved) return;
+      const again = b.h.join("ada", {}, { key: keyAt("ada", b.world) });
+      b.h.run(400);
+      const w = new BitWriter(128);
+      writeCommand(w, nextCommandSeq(b.h.client(again)!.cmdSeq), CMD_SHOP);
+      writeAsk(w, { op: action === "buy" ? SHOP_BUY : SHOP_SELL, id: "wood", n: 1 });
+      // The account can afford two trades. Both copies carry the same command number.
+      b.h.ends[0]!.send(CH_RELIABLE, w.bytes());
+      b.h.ends[0]!.send(CH_RELIABLE, w.bytes());
+      b.h.run(400);
+      expect([b.h.host.shopStore.account(owner).wallet, b.h.host.items.held(restored).get(id("wood"))]).toEqual(after);
+    } finally {
+      b.h.host.shutdown();
+    }
+  };
+  test(`shop ${action} keeps the goods and points consistent after a save`, () => restart(true));
+  test(`shop ${action} recovers both sides of a trade interrupted before a save`, () => restart(false));
+}
+
+function restartRewards(saved: boolean): void {
+  const clock = { ms: Date.now() }, folder = `rewards-${saved}`;
+  const opts = { argv: ["?ShopEnabled=True", "?ShopBank=True"] };
+  const watch = listener("watch", ["level.up", "points.changed"]);
+  const a = server("Island", folder, clock, { ...opts, host: { modules: [watch.def] } });
+  const { session, me } = survivor(a, "ada");
+  const { shop, shopStore, progression, persistence, bus } = a.h.host;
+  const owner = idText(me), client = a.h.client(session)!;
+  const book = sampleShop();
+  book.offers.find(o => o.id === "soul-ball")!.dayLimit = 1;
+  expect(shop.saveBook(book, 0)).toBe("");
+  progression.addXp(me, progression.xpFor(me, 20));
+  const before = me.xp;
+  shopStore.change(owner, 300, 900, "grant", "");
+  commit(a);
+  const commits = persistence!.commits, day = dayOf(shopStore.now());
+  bus.flush();
+  const events: string[] = [];
+  watch.heard.each = e => events.push(e.name);
+  expect(shop.buy(client, "xp", 2).ok).toBe(true);
+  expect(shop.buy(client, "soul-ball", 1).ok).toBe(true);
+  bus.flush();
+  expect(events).toEqual(["level.up", "points.changed", "points.changed"]);
+  expect(me.xp).toBe(before + 2000);
+  expect(me.engrams).toContain(id("engram-soul_ball"));
+  expect(persistence!.commits).toBe(commits);
+  if (saved) commit(a);
+  crash(a);
+  shopStore.close();
+  const b = server("Island", folder, clock, opts);
+  try {
+    const restored = rec(b, "ada")!, store = b.h.host.shopStore;
+    expect(restored.xp).toBe(saved ? before + 2000 : before);
+    expect(restored.engrams.includes(id("engram-soul_ball"))).toBe(saved);
+    expect(store.account(owner)).toMatchObject(saved ? { wallet: 0, bank: 0 } : { wallet: 300, bank: 900 });
+    expect([store.boughtOn(owner, "xp", day), store.boughtOn(owner, "soul-ball", day)]).toEqual(saved ? [2, 1] : [0, 0]);
+  } finally {
+    b.h.host.shutdown();
+  }
+}
+
+test("a crash before saving returns XP and engram payments and daily uses", () => restartRewards(false));
+test("a saved XP and engram purchase keeps its payment and daily uses", () => restartRewards(true));
+
+test("the XP cap returns the wallet, bank and daily use and reports both changes", () => {
+  const watch = listener("watch", ["points.changed"]);
+  const a = server("Island", "xp-cap", { ms: Date.now() }, {
+    argv: ["?ShopEnabled=True", "?ShopBank=True"], host: { modules: [watch.def] },
+  });
+  try {
+    const { session, me } = survivor(a, "ada");
+    const { shop, shopStore, progression, bus, points } = a.h.host;
+    const owner = idText(me);
+    expect(shop.saveBook(sampleShop(), 0)).toBe("");
+    progression.addXp(me, progression.most(me));
+    shopStore.change(owner, 30, 170, "grant", "");
+    commit(a);
+    const changes: unknown[] = [];
+    watch.heard.each = e => changes.push([e.data.delta, e.data.balance]);
+    expect(shop.buy(a.h.client(session)!, "xp", 1).text).toContain("paid back");
+    bus.flush();
+    expect(changes).toEqual([[-200, 0], [200, 200]]);
+    expect(points.account(owner)).toMatchObject({ wallet: 30, bank: 170 });
+    expect(shopStore.boughtOn(owner, "xp", dayOf(shopStore.now()))).toBe(0);
+    expect(shopStore.set(owner, 30, 170, "check", "")).not.toBeNull();
+  } finally {
+    a.h.host.shutdown();
+  }
+});
+
+test("death loss excludes pending sales and reports only the points received", () => {
+  const watch = listener("watch", ["points.changed"]);
+  const a = server("Island", "pending-death", { ms: Date.now() }, {
+    argv: ["?ShopEnabled=True", "?ShopDeathLoss=any", "?ShopDeathLossLeast=0.5", "?ShopDeathLossMost=0.5"],
+    host: { modules: [watch.def] },
+  });
+  try {
+    const ada = survivor(a, "ada"), bob = survivor(a, "bob");
+    const { shop, shopStore, items, bus, points } = a.h.host;
+    expect(shop.saveBook(sampleShop(), 0)).toBe("");
+    shopStore.change(idText(ada.me), 20, 0, "grant", "");
+    shopStore.change(idText(bob.me), POINTS_MOST - 4, 0, "grant", "");
+    items.mint(ada.me, id("wood"), 100);
+    commit(a);
+    const changes: unknown[] = [];
+    watch.heard.each = e => changes.push([e.data.delta, e.data.balance]);
+    expect(shop.sell(a.h.client(ada.session)!, "wood", 1).ok).toBe(true);
+    expect(shop.buy(a.h.client(bob.session)!, "wood", 1).ok).toBe(true);
+    points.died(ada.me, { team: bob.me.team, credit: bob.me });
+    bus.flush();
+    expect(changes).toEqual([[10, 30], [-50, POINTS_MOST - 54], [-10, 20], [4, POINTS_MOST - 50]]);
+  } finally {
+    a.h.host.shutdown();
+  }
+});
+
+test("a refund restores the split and daily limit once, keeping a peer's gift", () => {
+  const clock = { ms: Date.now() };
+  const opts = { argv: ["?ShopEnabled=True", "?ShopBank=True"] };
+  const a = server("Island", "refund", clock, opts);
+  const b = server("Miami", "refund", clock, opts);
+  const { session, me } = survivor(a, "ada");
+  const owner = idText(me);
+  const book = sampleShop();
+  book.offers.find(o => o.id === "wood")!.dayLimit = 1;
+  expect(a.h.host.shop.saveBook(book, 0)).toBe("");
+  a.h.host.shopStore.change(owner, 30, 40, "grant", "");
+  commit(a);
+  const day = dayOf(a.h.host.shopStore.now());
+  expect(a.h.host.shop.buy(a.h.client(session)!, "wood", 1).ok).toBe(true);
+  const peer = b.h.host.shopStore;
+  const bob = survivor(b, "bob");
+  const other = idText(bob.me);
+  peer.change(other, 50, 0, "grant", "");
+  expect(b.h.host.shop.buy(b.h.client(bob.session)!, "wood", 1).ok).toBe(true);
+  expect(peer.boughtOn(owner, "wood", day)).toBe(1);
+  expect(peer.change(owner, POINTS_MOST, 0, "grant", "")).toBeNull();
+  expect(peer.change(owner, 0, POINTS_MOST - 20, "grant", "")).toBeNull();
+  expect(peer.change(owner, 7, 0, "grant", "")?.wallet).toBe(7);
+  crash(a);
+  a.h.host.shopStore.close();
+  const r = server("Island", "refund", clock, opts);
+  expect(peer.account(owner)).toMatchObject({ wallet: 37, bank: 40 });
+  expect(peer.account(other).wallet).toBe(0);
+  expect(peer.boughtOn(owner, "wood", day)).toBe(0);
+  r.h.host.shutdown();
+  const again = server("Island", "refund", clock, opts);
+  expect(peer.ledger(owner, 10).map(row => [row.wallet, row.bank])).toEqual([[30, 20], [7, 0], [-30, -20], [30, 40]]);
+  expect(audit(again, b)).toEqual([]);
+  again.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
+test("sale proceeds wait for the save and survive a crash during cleanup", () => {
+  const clock = { ms: Date.now() };
+  const opts = { argv: ["?ShopEnabled=True"] };
+  const a = server("Island", "proceeds", clock, opts);
+  const b = server("Miami", "proceeds", clock, opts);
+  const { session, me } = survivor(a, "ada");
+  const owner = idText(me);
+  const other = idText(survivor(b, "bob").me);
+  a.h.host.items.mint(me, id("wood"), 100);
+  commit(a, b);
+  const backup = t.backup(a, "before-sale.db");
+  expect(a.h.host.shop.sell(a.h.client(session)!, "wood", 1).ok).toBe(true);
+  const peer = b.h.host.shopStore;
+  expect(peer.move(owner, other, 10, 0, "trade")).toBeNull();
+  expect(peer.set(owner, 0, null, "reset", "")).toBeNull();
+  a.h.host.shopStore.patience(0);
+  peer.open().exec("BEGIN IMMEDIATE");
+  try {
+    commit(a);
+  } finally {
+    peer.open().exec("ROLLBACK");
+  }
+  expect(a.log.some(line => line.includes("retry clearing saved trades"))).toBe(true);
+  crash(a);
+  a.h.host.shopStore.close();
+  const saved = server("Island", "proceeds", clock, opts);
+  expect(saved.h.host.items.held(rec(saved, "ada")!).get(id("wood")) ?? 0).toBe(0);
+  expect(peer.move(owner, other, 10, 0, "trade")?.to.wallet).toBe(10);
+  const ledger = peer.ledger(owner, 10);
+  const restored = t.restore(saved, backup, clock, opts);
+  saved.h.host.shopStore.close();
+  expect(peer.ledger(owner, 10)).toEqual(ledger);
+  expect(peer.account(owner).wallet).toBe(0);
+  expect(peer.account(other).wallet).toBe(10);
+  restored.h.host.shutdown();
+  b.h.host.shutdown();
+});
+
+test("a parcel sealed before a crash takes the paid goods exactly once", () => {
+  const clock = { ms: Date.now() };
+  const opts = { argv: ["?ShopEnabled=True"] };
+  const a = server("Island", "goods", clock, opts);
+  const b = server("Miami", "goods", clock, opts);
+  beat(a, b);
+  const { session, me } = survivor(a, "ada");
+  const owner = idText(me);
+  expect(a.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
+  a.h.host.points.give(owner, 50, "grant", "");
+  commit(a, b);
+  const client = a.h.client(session)!;
+  expect(a.h.host.shop.buy(client, "wood", 1).ok).toBe(true);
+  expect(a.h.host.cluster!.leave(client, b.world)).toBe("");
+  crash(a);
+  a.h.host.shopStore.close();
+  const r = server("Island", "goods", clock, opts);
+  r.h.join("ada", {}, { key: keyAt("ada", r.world) });
+  r.h.run(400);
+  expect(r.h.host.items.held(rec(r, "ada")!).get(id("wood"))).toBe(100);
+  expect(b.h.host.shopStore.account(owner).wallet).toBe(0);
+  expect(audit(r, b)).toEqual([]);
+  r.h.host.shutdown();
   b.h.host.shutdown();
 });
 

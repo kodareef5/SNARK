@@ -6,6 +6,10 @@ import type { Registry } from "../../shared/content/registry.ts";
 import { soundsHeard } from "../../shared/sound/reach.ts";
 import { BLOCK_SECONDS, RADIO_OFF, RadioPlayer, itemAt, layoutBlock, stationPlayable, tuneNext, type RadioCatalog, type RadioData, type RadioItem, type RadioStation } from "../../client/core/sound/radio.ts";
 import { App } from "../../client/core/app.ts";
+import { fillHotbar } from "../../client/core/hud/hotbar.ts";
+import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
+import { KEY_TOUCH_BUTTON, T_RELOAD } from "../../client/core/touch.ts";
+import * as layout from "../../client/core/ui/touch.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -260,17 +264,33 @@ test("only the driver tunes a car and the holder a radio; R steps; others hear i
     expect([tune(passenger, 2), tune(walker, 2), tune(driver, 8)]).toEqual([RESULT_DENIED, RESULT_DENIED, RESULT_INVALID]);
     expect(tune(driver, 3)).toBe(RESULT_OK);
     expect([heard(driver, car), heard(passenger, car), heard(walker, car)]).toEqual([3, 3, 3]);
-    const press = (s: ClientSession, playable: boolean[]): void => {
+    const press = (s: ClientSession, playable: boolean[], touch = false): void => {
       const app = new App(s, h.reg, parsePack(buildPack([], defaultPalette())));
       (app as unknown as { sounds: unknown }).sounds = { radio: { playable } };
       s.sampleRemote(app.remote);
-      expect(app.key("KeyR", true)).toBe(true);
-      app.key("KeyR", false);
+      if (touch) {
+        app.ui.inputDevice = 2;
+        app.ui.layer = layout;
+        if (s.driving >= 0) app.hud.vehicle = Object.assign(new VehicleTelemetry(), { active: true, id: s.driving });
+        else fillHotbar(app.hud, s.inventory, s.held, h.reg, defaultPalette());
+        app.ui.build(844 / 390, app.hud, s);
+        const button = app.ui.frame.find(KEY_TOUCH_BUTTON + T_RELOAD)!;
+        expect(button.label).toBe("Station");
+        for (const kind of [0, 1]) app.pointer(kind, button.key, button.x + button.w / 2, button.y + button.h / 2, 0, 1);
+        expect(app.ui.chat.open).toBe(false);
+      } else {
+        expect(app.key("KeyR", true)).toBe(true);
+        app.key("KeyR", false);
+      }
       h.run(300);
     };
     const playable = [true, false, true, true];
     for (const station of [4, 0, 1]) {
       press(driver, playable);
+      expect(heard(walker, car)).toBe(station);
+    }
+    for (const station of [3, 4, 0, 1]) {
+      press(driver, playable, true);
       expect(heard(walker, car)).toBe(station);
     }
     // The walker takes a radio in hand: its station goes with its gear, and its own session reads it from OWN_HELD.
@@ -284,7 +304,7 @@ test("only the driver tunes a car and the holder a radio; R steps; others hear i
     expect([heard(driver, body), walker.ownRadio, tune(walker, 2)]).toEqual([0, 0, RESULT_DENIED]);
     walker.command(CMD_SELECT, (w) => w.u8(2)); h.run(300);
     expect([heard(driver, body), walker.ownRadio]).toEqual([5, 5]);
-    press(walker, playable);
+    press(walker, playable, true);
     press(walker, playable);
     expect([heard(driver, body), walker.ownRadio, heard(walker, car)]).toEqual([1, 1, 1]);
   } finally { h.host.shutdown(); }

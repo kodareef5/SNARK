@@ -21,6 +21,8 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | --- | --- |
 | `bun run ci` | Checks a commit on its own, in a fresh folder, from the lockfile |
 | `bun run bench` | Measurements against budgets. Writes `artifacts/bench.json` and fails on a miss. Record results in [performance](../planning/quality/performance.md) |
+| `bun tools/bench.ts --tick` | Runs the server sizing target alone and prints the slowest one percent of measured ticks with their CPU time and parts. Writes `artifacts/bench-tick.json` |
+| `bun tools/bench/store.ts` | Measures sleeping creatures and a full store of props. Add `--fleet` to fill it with air carriers and include vehicle storage |
 | `taskset -c 8-11 nice -n 5 bun run bench --carjack` | Times 16 occupied compacts through simultaneous pulls (`--active`) or at rest (`--quiet`). `--knockdowns` strikes the standing survivors and `--knockdown-quiet` times them standing. `--proof` measures three ticks. Pin each revision to the same cores |
 | `bun run probe` | Opens Chrome headless on the self-check page and passes or fails on its report |
 | `bun run device` | A throwaway server a phone opens, for measuring the phone. `--tunnel` gives it a public link |

@@ -23,8 +23,6 @@ export class BodyGrid {
   private readonly chunksX: number;
   /** Per chunk that has held a body, the last body added to each of its cells, or -1. */
   private readonly heads: (Int32Array | null)[];
-  /** Per chunk, the most any body added to each cell reaches from where it stands (`add`'s `reach`). */
-  private readonly reaches: (Float32Array | null)[];
   /** The most any body added since the last clear reaches. */
   private most = 0;
   /** The cells given a body since the last clear, each by its chunk and its place in the chunk, in the first `dirty`. */
@@ -40,16 +38,14 @@ export class BodyGrid {
     this.cols = dims.chunksX * this.per;
     this.rows = dims.chunksZ * this.per;
     this.heads = new Array(dims.chunksX * dims.chunksZ).fill(null);
-    this.reaches = new Array(dims.chunksX * dims.chunksZ).fill(null);
   }
 
   /** Empties only the cells given a body: a crowd over a thousand chunks fills few cells of each. */
   clear(): void {
-    const heads = this.heads, reaches = this.reaches, chunks = this.dirtyChunk, cells = this.dirtyCell;
+    const heads = this.heads, chunks = this.dirtyChunk, cells = this.dirtyCell;
     for (let k = 0; k < this.dirty; k++) {
       const c = chunks[k]!, cell = cells[k]!;
       heads[c]![cell] = -1;
-      reaches[c]![cell] = 0;
     }
     this.dirty = 0;
     this.count = 0;
@@ -65,7 +61,6 @@ export class BodyGrid {
     let heads = this.heads[chunk];
     if (!heads) {
       heads = this.heads[chunk] = new Int32Array(per * per).fill(-1);
-      this.reaches[chunk] = new Float32Array(per * per);
     }
     const cell = (cz % per) * per + (cx % per);
     if (heads[cell] === -1) {
@@ -80,8 +75,6 @@ export class BodyGrid {
       this.dirtyChunk[d] = chunk;
       this.dirtyCell[d] = cell;
     }
-    const reaches = this.reaches[chunk]!;
-    if (reach > reaches[cell]!) reaches[cell] = reach;
     if (reach > this.most) this.most = reach;
     const n = this.count++;
     if (n === this.ents.length) {
@@ -126,16 +119,11 @@ export class BodyGrid {
     const cz1 = Math.min(this.rows - 1, Math.floor((z + pad) / size));
     let n = 0;
     for (let cz = cz0; cz <= cz1; cz++) {
-      const gz = Math.max(cz * size - z, 0, z - (cz + 1) * size);
+      const row = Math.floor(cz / per) * this.chunksX, offset = (cz % per) * per;
       for (let cx = cx0; cx <= cx1; cx++) {
-        const chunk = Math.floor(cz / per) * this.chunksX + Math.floor(cx / per);
-        const heads = this.heads[chunk];
+        const heads = this.heads[row + Math.floor(cx / per)];
         if (!heads) continue;
-        const cell = (cz % per) * per + (cx % per);
-        if (reach) {
-          const gx = Math.max(cx * size - x, 0, x - (cx + 1) * size), most = r + this.reaches[chunk]![cell]!;
-          if (gx * gx + gz * gz > most * most) continue;
-        }
+        const cell = offset + (cx % per);
         for (let k = heads[cell]!; k >= 0; k = this.next[k]!) {
           if (reach) {
             const dx = this.xs[k]! - x, dz = this.zs[k]! - z, most = r + this.reachOf[k]!;

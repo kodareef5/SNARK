@@ -78,14 +78,19 @@ test("the sea 0.2 m deep, 1.5 km off and seen from 1 km up: at 24 bits one depth
   // Looking 45 degrees down at ground 1.5 km off, along a view 10 degrees high: every pixel is ground 1.4 to 1.7 km off.
   [cam.x, cam.y, cam.z, cam.pitch, cam.fovY] = [512, 1500 * Math.SQRT1_2, 100, -Math.PI / 4, (10 * Math.PI) / 180];
   raster.depthBits = 24;
-  const shot = (split: number, sea: number): Uint8ClampedArray => {
+  hf.tint.fill(12);
+  const shot = (split: number, sea: number, surface = true): Uint8ClampedArray => {
     scene.assets.tier = { ...tierOf("medium"), split };
     hf.seaLevel = sea;
-    raster.render(scene.build(cam, null));
+    const frame = scene.build(cam, null);
+    if (!surface) frame.drawCount = 0;
+    raster.render(frame);
     expect(raster.pickKind.every((k) => k === PICK_TERRAIN)).toBe(true);
     return raster.color.slice();
   };
-  const ground = shot(SPLIT, -Infinity);
+  const dry = shot(SPLIT, -Infinity, false);
+  const ground = shot(SPLIT, 0, false);
+  expect(ground[1]!).toBeLessThan(dry[1]!);
   // A pixel where the water lost to the ground under it shows the ground alone.
   const lost = (split: number): number => {
     const c = shot(split, 0);
