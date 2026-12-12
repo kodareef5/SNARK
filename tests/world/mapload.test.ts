@@ -608,7 +608,7 @@ test("the first frame waits for the head, the land, at most four sectors' ground
 });
 
 
-test("a place guessed before the welcome has its ground asked for as the head comes, and each part once", async () => {
+test("landmarks finish before guessed terrain starts ahead of the welcome", async () => {
   const s = heldServer(file);
   const body = { x: 1056, z: 448, vx: 0, vz: 0 };
   let loader: MapLoader | null = null;
@@ -616,7 +616,9 @@ test("a place guessed before the welcome has its ground asked for as the head co
   await settle();
   await s.answer();
   const near = firstFrameParts(head, body.x, body.z);
-  // The land and the guessed place's ground and overview, all at once.
+  expect(s.asked.slice(1)).toEqual(near.filter(p => p.kind === "land").map(nameOf));
+  await s.answer();
+  expect(loader).not.toBeNull();
   expect(s.asked.slice(1).sort()).toEqual(near.map(nameOf).sort());
   await s.drain();
   let drawn = false;

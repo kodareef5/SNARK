@@ -92,7 +92,7 @@ function remembered(): { x: number; z: number } | null {
 async function boot(): Promise<void> {
   // Every file the first frame needs is asked for before anything else runs, and index.html asked for most of them already.
   // The server names its map's head, which holds the whole map coarse. Its landmarks' definitions come first, then the ground
-  // round the body and the overview it lies in, as the head comes where the page can guess the place (nearGuess) and once
+  // round the body and the overview it lies in, as the page compiles those definitions if it has a guess and once
   // the welcome says where it is, and the rest while the world is drawn (client/core/mapload.ts).
   // Until the first frame the page's one line says what it waits for when a part has failed (client/core/mapload.ts).
   const named = fetchJson(fetch, "map.json") as Promise<{ head: string; spawn?: { x: number; z: number } }>;

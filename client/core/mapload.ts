@@ -358,7 +358,7 @@ export interface LoaderOptions {
   readonly every?: (ms: number) => Promise<void>;
   /**
    * Where the body is likely to be, from what the page knew before it joined: the ground and overviews its first frame
-   * would wait for there are asked for as soon as the head is in, and it stands for the body until the session has one.
+   * would wait for there start after the head and any landmarks. The guess stands until the session has a body.
    */
   readonly near?: (head: MapHead) => { readonly x: number; readonly z: number } | null;
 }
@@ -512,17 +512,18 @@ export class MapLoader {
     const head = got.value;
     const loader = new MapLoader(asker, opts, (p) => base + p.name, new StagedMap(head));
     const first = head.parts.filter((p) => everywhere(head, p));
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      for (let k = next++; k < first.length; k = next++) await loader.must(first[k]!);
+    };
+    await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, first.length) }, lane));
+    // Start speculative terrain while the page compiles the landmark definitions.
     const near = opts.near?.(head);
     if (near && Number.isFinite(near.x) && Number.isFinite(near.z)) {
       loader.guess = { x: near.x, z: near.z, vx: 0, vz: 0 };
       // Nothing waits for these yet: a part that fails is asked for again by whoever waits for it.
       for (const p of firstFrameParts(head, near.x, near.z)) if (!first.includes(p)) void loader.must(p).catch(() => {});
     }
-    let next = 0;
-    const lane = async (): Promise<void> => {
-      for (let k = next++; k < first.length; k = next++) await loader.must(first[k]!);
-    };
-    await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, first.length) }, lane));
     asker.say("");
     return loader;
   }
