@@ -19,7 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
-import { landings } from "./led-stairs.ts";
+import { StairWalk, landings } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -460,7 +460,10 @@ export class Led implements CourseOwner {
         this.doors!.turn(l, T);
         if (c.led === null) continue;
       }
-      if (l.suit?.part === SUIT_REST) {
+      if (l.source instanceof StairWalk) {
+        const done = l.source.advance(l, T);
+        if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+      } else if (l.suit?.part === SUIT_REST) {
         if (this.suits!.rested(l)) this.next(l);
       } else if (l.suit && l.suit.part !== SUIT_OUT) {
         const over = this.suits!.flies(l, T);
@@ -624,7 +627,11 @@ export class Led implements CourseOwner {
       return "";
     }
     l.suit = null;
-    const hop = l.route?.hop;
+    const hop = l.route?.hop, { world } = this.ctx;
+    if (!hop && !l.atHeight(world.ents.y[l.e]!) && Math.hypot(l.gx - world.ents.x[l.e]!, l.gz - world.ents.z[l.e]!) <= 32) {
+      l.source = StairWalk.plan(world, l);
+      if (l.source) return "";
+    }
     return hop ? this.walkTo(l, hop.x, hop.z, 3) : this.walkTo(l, l.gx, l.gz, l.reach);
   }
 

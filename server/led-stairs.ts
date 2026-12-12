@@ -1,7 +1,12 @@
 // A flight joins two real floors. The walking grid only knows the ground beneath them.
 
+import { TICK_RATE } from "../shared/coords.ts";
+import { BTN_SPRINT, MF_LADEN } from "../shared/sim/character.ts";
+import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { capsuleFree } from "../shared/world/collide.ts";
 import { Found } from "../shared/world/structures.ts";
+import type { LedKeys } from "./game.ts";
+import type { KeySource, Lead } from "./led.ts";
 import { reachBarredTo } from "./place.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -31,6 +36,7 @@ function crosses(world: ServerWorld, e: number, from: Point, to: Point): boolean
 
 export function landings(world: ServerWorld, e: number, radius: number, up = true): Stair[] {
   const { ents, structs, reg } = world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+  if (ents.mflags[e]! & MF_LADEN) return [];
   const out: Stair[] = [], dir = up ? 1 : -1;
   const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - 0.25, y + 0.25);
   for (let i = 0; i < n; i++) {
@@ -49,4 +55,61 @@ export function landings(world: ServerWorld, e: number, radius: number, up = tru
     if (crosses(world, e, { x, y, z }, entry) && crosses(world, e, entry, landing)) out.push(landing);
   }
   return out;
+}
+
+/** Walk squarely onto the flight before turning toward the landing. */
+export class StairWalk implements KeySource {
+  private at = 0;
+  private best = Infinity;
+  private last = 0;
+  private readonly world: ServerWorld;
+  private readonly path: Point[];
+
+  constructor(world: ServerWorld, stair: Stair, goal: Point) {
+    this.world = world;
+    this.path = [stair.entry, stair, goal];
+  }
+
+  static plan(world: ServerWorld, l: Lead): StairWalk | null {
+    const goal = { x: l.gx, y: l.gy, z: l.gz }, up = l.gy > world.ents.y[l.e]!;
+    let best = Infinity, choice: Stair | null = null;
+    for (const s of landings(world, l.e, 32, up)) {
+      if (Math.abs(s.y - l.gy) > 0.25 || !crosses(world, l.e, s, goal)) continue;
+      const d = Math.hypot(s.x - goal.x, s.z - goal.z) + Math.hypot(s.entry.x - world.ents.x[l.e]!, s.entry.z - world.ents.z[l.e]!);
+      if (d < best) {
+        choice = s;
+        best = d;
+      }
+    }
+    return choice ? new StairWalk(world, choice, goal) : null;
+  }
+
+  advance(l: Lead, tick: number): boolean | null {
+    const { ents } = this.world, e = l.e;
+    while (this.at < this.path.length) {
+      const p = this.path[this.at]!;
+      const d = Math.hypot(p.x - ents.x[e]!, p.z - ents.z[e]!, p.y - ents.y[e]!);
+      if (d > 0.25) {
+        if (d < this.best - 0.4) {
+          this.best = d;
+          this.last = tick;
+        }
+        return tick - this.last > 2 * TICK_RATE ? false : null;
+      }
+      this.best = Infinity;
+      this.at++;
+    }
+    return true;
+  }
+
+  keys(l: Lead, _tick: number, keys: LedKeys): void {
+    const { ents } = this.world, e = l.e, p = this.path[this.at]!;
+    const dx = p.x - ents.x[e]!, dz = p.z - ents.z[e]!, d = Math.hypot(dx, dz);
+    keys.moveX = keys.pitch = 0;
+    keys.moveZ = d < 0.1 ? 0 : d < 1 ? 75 : 127;
+    keys.yaw = Math.round(Math.atan2(dx, dz) * 32768 / Math.PI) & 0xffff;
+    keys.buttons = d > 2 && l.urgent && (ents.flags[e]! & F_GROUNDED) ? BTN_SPRINT : 0;
+  }
+
+  stop(): void {}
 }
