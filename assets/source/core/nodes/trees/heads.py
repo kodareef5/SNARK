@@ -28,6 +28,7 @@ LUMPS = 0.3
 # Each textured level's head: points round each ring, as so many to a scallop, and the rings' angles from the top. The
 # seam is always a ring.
 RINGS = {
+    "scalloped": (2, (0.65, 1.25, SEAM, 2.4)),
     0: (3, (0.36, 0.72, 1.08, 1.42, SEAM, 2.15, 2.6)),
     1: (2, (0.5, 0.95, 1.38, SEAM, 2.3)),
     1.5: (1, (0.55, 1.05, SEAM, 2.3)),

@@ -44,7 +44,7 @@ async function make(variant: string, tree: string): Promise<Uint8Array> {
 
 if (import.meta.main) {
   const [variant, tree, out] = process.argv.slice(2);
-  if (!out || !tree || !variant || !/^[AB]$/.test(variant)) throw new Error("bun tools/trees/variants.ts B oak_2|all var/trees/B.snpk");
+  if (!out || !tree || !variant || !/^[ABC]$/.test(variant)) throw new Error("bun tools/trees/variants.ts B oak_2|all var/trees/B.snpk");
   const bytes = await make(variant, tree);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes, { flag: "wx" });
