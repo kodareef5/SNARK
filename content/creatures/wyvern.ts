@@ -25,7 +25,7 @@ function wyvern(element: Element, crystal: boolean): SpeciesDef {
   const regions = wyvernRegions(element, crystal);
   const tag = (crystal ? "crystal_" : "") + "wyvern_" + element;
   return {
-    type: "species", class: "creature", id: "core:" + tag, tag, aliases: [element + (crystal ? "_crystal" : "") + "_wyvern"],
+    type: "species", class: "creature", id: "core:" + tag, tag: "wyvern_" + element, aliases: [element + (crystal ? "_crystal" : "") + "_wyvern"],
     mesh: "core:wyvern", skeleton: "wyvern", color: regions[0]!.colors[0][0], regions,
     ...(crystal && { family: { base: "core:wyvern_" + element, chance: .06, levelScale: 1.1 } }),
     playable: true, radius: .95, height: 3.28, eyeHeight: 2.97, mass: 620, drag: 310,
@@ -58,7 +58,7 @@ function wyvern(element: Element, crystal: boolean): SpeciesDef {
       } },
     seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0,2.065,.74], entry: [1.92,0,.74],
       rider: { hands: ["grip_l","grip_r"], feet: ["rest_l","rest_r"], knees: ["knee_l","knee_r"] } }],
-    temper: "hunts", sight: 38, zones: { head: 1.45, arms: .52 }, slots: 300, keeps: 4, killXp: 19,
+    temper: "hunts", sight: 38, takes: { bullet: 0.7 }, zones: { head: 1.45, arms: .52 }, slots: 300, keeps: 4, killXp: 19,
     torporDrain: 3, taming: { a0: 3100, a1: 116, foodBase: .0025, proneMult: 145, k: 3.125 },
     eats: [{ item: "core:meat_prime", food: 50, affinity: 150 }, { item: "core:meat", food: 50, affinity: 50 }],
     food: { max: 2100, perHour: .35 }, feces: "core:feces_small", size: "large",
@@ -81,7 +81,7 @@ function wild(element: Element, rank: keyof typeof ROYAL_SCALE): SpeciesDef {
   const travel = (t: TravelDef) => ({ every: t.every, up: t.up.map(x => x*scale), forward: t.forward.map(x => x*scale) });
   const footprint = body.footprint!, head = footprint.head!;
   return {
-    ...body, id: "core:" + tag, tag, aliases: [element + "_wyvern_" + rank], mesh: "core:wyvern_" + rank,
+    ...body, id: "core:" + tag, aliases: [element + "_wyvern_" + rank], mesh: "core:wyvern_" + rank,
     wildOnly: true, playable: false, knockable: false, regions, color: regions[2]!.colors[0][0],
     family: { base: base.id, chance: q ? .025 : .08, levelScale: q ? 1.4 : 1.2 },
     height: body.height*scale, eyeHeight: body.eyeHeight*scale, radius: body.radius*scale, mass: 620*scale**3,

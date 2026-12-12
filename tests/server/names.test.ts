@@ -56,7 +56,10 @@ test("only the family asked for is meant, and a name that fits several things me
 
 test("a variant shares its base's tag, and an alias is one definition's alone", () => {
   expect(REG.tags.get("raptor")!.map((k) => REG.ids[k])).toEqual(["core:raptor", "t:raptor_alpha"]);
-  expect([...REG.tags.keys()].sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "trike", "trilobite"]);
+  expect([...REG.tags.keys()].sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "trike", "trilobite", "wyvern_fire", "wyvern_ice", "wyvern_lightning", "wyvern_poison"]);
+  expect(REG.tags.get("wyvern_fire")!.map(k => REG.ids[k]).sort()).toEqual([
+    "core:alpha_wyvern_fire", "core:crystal_wyvern_fire", "core:queen_wyvern_fire", "core:wyvern_fire",
+  ]);
   expect([REG.ids[REG.aliases.get("pike")!], (REG.defs[REG.index.get("t:lance_long")!] as ItemDef).aliases]).toEqual(["t:lance", undefined]);
 
   const errors = (defs: DefPatch[]): string[] => packs(defs).errors;

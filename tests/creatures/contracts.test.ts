@@ -4,6 +4,7 @@ import { breachStep } from "../../shared/sim/breach-params.ts";
 import { expect, test } from "bun:test";
 import { CORE_CONTENT, TAME_XP } from "../../content/core.ts";
 import { DODO_EGG, DODO_EGG_FERTILE } from "../../content/creatures/dodo.ts";
+import { WYVERNS } from "../../content/creatures/wyvern.ts";
 import { ANIM_FLYING, AnimState, BANK_STEP, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CLIMB_LEVEL, CLIMB_UP, CUE_BITS, CUE_DEAD, CUE_HELD, CUE_LAND, CUE_NONE, CUE_OUT, CUE_ROLL, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_FLINCH, MATING_STEPS, SPEED_MAX, STAGE_WORST, hurtStage } from "../../shared/anim/pose.ts";
 import { RIG_CLIPS } from "../../shared/anim/rigs.ts";
 import { FIELDS, classRow, defFaults } from "../../shared/content/classes.ts";
@@ -20,6 +21,7 @@ import * as P from "../../shared/net/protocol.ts";
 import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
+const wyvernIds = new Set(WYVERNS.map(d => d.id));
 const at = (id: string): number => reg.index.get(id)!;
 
 test("the cue word keeps a knock-out where it was, and carries held, dead, hurt, decay and mating beside it", () => {
@@ -69,7 +71,9 @@ test("the new columns change nothing for content that does not use them", () => 
     // The pteranodon is carried as 149 of drag weight by what can lift it, its mass is 190, and its kind takes fright with
     // it within 15 m. A vehicle's mass is its curb mass.
     const dragged = d.type === "species" && d.vehicle ? [0, 0, Math.fround(d.vehicle.spec.mass ?? 1100), 0, 0] : ({ "core:trilobite": [12, 30, 30, 1, 0], "core:great_white_shark": [12, 300, 1100, 0, 0], "core:griffin": [0, 200, 400, 0, 0], "core:brachio": [0, 1100, 26000, 0, 0], "core:carbonemys": [12, 250, 800, 0, 0], "core:rex": [0, 550, 8300, 0, 0], "core:pteranodon": [15, 149, 190, 0, 0], "core:trike": [22, 300, 6000, 0, 0], "core:spino": [0, 550, 6200, 0, 0], "core:stego": [15, 250, 5000, 0, 0], "core:raptor": [0, 0, 150, 0, 0], "core:parasaur": [0, 0, 900, 0, 0], "core:grazer": [0, 0, 220, 0, 0], "core:pitbull": [0, 35, 34, 0, 0], "core:civilian": [0, 0, 80, 0, 0], "core:tek_anky": [0, 0, 2200, 0, 0] } as Record<string, number[]>)[d.type === "species" ? d.family?.base ?? d.id : d.id];
-    if (d.id !== "core:dodo") expect([reg.alarm[i], reg.drag[i], reg.mass[i], reg.carriable[i], reg.eggChance[i]]).toEqual(dragged ?? [0, 0, 0, 0, 0]);
+    const queen = d.id.startsWith("core:queen_"), alpha = d.id.startsWith("core:alpha_");
+    const wyvern = wyvernIds.has(d.id) ? [0, queen ? 1450 : alpha ? 890 : 310, Math.fround(620 * (queen ? 1.7 : alpha ? 1.35 : 1) ** 3), 0, 0] : undefined;
+    if (d.id !== "core:dodo") expect([reg.alarm[i], reg.drag[i], reg.mass[i], reg.carriable[i], reg.eggChance[i]]).toEqual(wyvern ?? dragged ?? [0, 0, 0, 0, 0]);
     expect(reg.drawSize[i]).toBe(1);
     // The blocked-out metal pick and electric prod have theirs (tests/items/blockouts.test.ts).
     if (!["core:survivor", "core:club", "core:pick", "core:pick_metal", "core:prod"].includes(d.id)) expect(reg.meleeTorpor[i]).toBe(0);
@@ -111,11 +115,12 @@ test("every species that lays an egg leaves feces, and its egg is an item, ferti
     expect(fertile.type === "item" && (fertile.eat?.food ?? 0) > 0).toBe(true);
     expect(reg.decomposeTicks[reg.propFertile[prop]!]).toBe(0);
   }
-  // Only an egg prop names items, and only a species leaves feces. The griffin lays no egg and leaves feces.
+  // Only an egg prop names items, and only a species leaves feces. Griffins and Wyverns leave feces without laying eggs.
   for (let i = 1; i < reg.defs.length; i++) {
     const d = reg.defs[i]!;
     if (!(d.type === "prop" && d.class === "egg")) expect([reg.propItem[i], reg.propFertile[i]]).toEqual([0, 0]);
-    if (!layers.includes(d.id) && d.id !== "core:griffin") expect(reg.feces[i]).toBe(0);
+    if (wyvernIds.has(d.id)) expect(ids(reg.feces, i)).toBe("core:feces_small");
+    else if (!layers.includes(d.id) && d.id !== "core:griffin") expect(reg.feces[i]).toBe(0);
   }
   // A fertilised egg is one of a kind.
   const egg = CORE_CONTENT.find((d) => d.id === "core:egg_dodo")!;
@@ -277,27 +282,25 @@ test("a flyer's clips are named among a rig's, each once, and asked for of a spe
   const row = classRow("species/creature")!;
   expect([row.slots.flight!.keys, row.slots.flight!.when, row.slots.saddled!.from, row.slots.saddled!.when, row.slots.saddled!.fallback]).toEqual([flight, "fly", "{mesh}/saddled", "skeleton", ["#body"]]);
   const uses = slotsOf(CORE_CONTENT);
-  // The two that fly ask for them: the pteranodon and the griffin.
-  const flyers = ["core:griffin", "core:pteranodon"];
+  const flyers = ["core:griffin", "core:pteranodon", ...wyvernIds].sort();
   expect([...new Set(uses.filter((u) => u.slot === "flight").map((u) => u.owner))].sort()).toEqual(flyers);
   for (const owner of flyers) expect(uses.filter((u) => u.slot === "flight" && u.owner === owner).length).toBe(flight.length);
-  expect(uses.filter((u) => u.slot === "saddled").map((u) => [u.owner, u.id]).sort()).toEqual([["core:brachio", "core:brachio/saddled"], ["core:carbonemys", "core:carbonemys/saddled"], ["core:dodo", "core:dodo/saddled"], ["core:great_white_shark", "core:great_white_shark/saddled"], ["core:griffin", "core:griffin/saddled"], ["core:parasaur", "core:parasaur/saddled"], ["core:pitbull", "core:pitbull/saddled"], ["core:pteranodon", "core:pteranodon/saddled"], ["core:raptor", "core:raptor/saddled"], ["core:rex", "core:rex/saddled"], ["core:spino", "core:spino/saddled"], ["core:stego", "core:stego/saddled"], ["core:tek_anky", "core:tek_anky/saddled"], ["core:tek_parasaur", "core:tek_parasaur/saddled"], ["core:tek_stego", "core:tek_stego/saddled"], ["core:tek_trike", "core:tek_trike/saddled"], ["core:trike", "core:trike/saddled"]]);
+  expect(uses.filter((u) => u.slot === "saddled").map((u) => [u.owner, u.id]).sort()).toEqual([["core:brachio", "core:brachio/saddled"], ["core:carbonemys", "core:carbonemys/saddled"], ["core:dodo", "core:dodo/saddled"], ["core:great_white_shark", "core:great_white_shark/saddled"], ["core:griffin", "core:griffin/saddled"], ["core:parasaur", "core:parasaur/saddled"], ["core:pitbull", "core:pitbull/saddled"], ["core:pteranodon", "core:pteranodon/saddled"], ["core:raptor", "core:raptor/saddled"], ["core:rex", "core:rex/saddled"], ["core:spino", "core:spino/saddled"], ["core:stego", "core:stego/saddled"], ["core:tek_anky", "core:tek_anky/saddled"], ["core:tek_parasaur", "core:tek_parasaur/saddled"], ["core:tek_stego", "core:tek_stego/saddled"], ["core:tek_trike", "core:tek_trike/saddled"], ["core:trike", "core:trike/saddled"], ...WYVERNS.map(d => [d.id, d.mesh + "/saddled"])].sort());
   expect(classRow("item/saddle")!.slots.worn!.from).toBe("{id}/worn");
 });
 
-test("only the pteranodon and the griffin fly; the Stego defends eggs and bites", () => {
+test("flyers have distinct abilities and the Stego defends eggs and bites", () => {
   const ptera = at("core:pteranodon");
   const m = reg.move[ptera]!;
   expect([m.flies, m.flySpeed, m.flySprintMul, reg.tamedMove[ptera]!.flySprintMul, m.accelFly, m.flyTurnRate, m.staminaFly, m.staminaFlySprint, m.staminaRoll, m.staminaGrab, m.regenWaitTicks, m.rollBurst, m.rollTicks]).toEqual([true, 6, 2.75, 3.1625, 12, 728, 11, 200, 90000, 40000, 300, 10, 210]);
   const none = { flies: false, flySpeed: 0, flySprintMul: 0, accelFly: 0, flyTurnRate: 0, staminaFly: 0, staminaFlySprint: 0, staminaRoll: 0, staminaGrab: 0, regenWaitTicks: 0, rollBurst: 0, rollTicks: 0 };
   for (let i = 1; i < reg.defs.length; i++) {
     if (i === ptera) continue;
-    // The griffin's flight is its own test's (griffin-flight.test.ts).
-    const flies = reg.ids[i] === "core:griffin";
+    const flies = reg.ids[i] === "core:griffin" || wyvernIds.has(reg.ids[i]!);
     if (reg.move[i] && !flies) expect([reg.ids[i], reg.move[i]!]).toMatchObject([reg.ids[i], none]);
     // A Tek variant bites and defends its eggs as its base species does; the Tek Anky has a bite of its own.
     const d = reg.defs[i], as = d?.type === "species" ? d.family?.base ?? d.id : reg.ids[i]!;
-    expect([reg.ids[i], reg.flies[i] === (flies ? 1 : 0) ? 0 : 1, reg.grabDrag[i], reg.grabReach[i], reg.defendsEgg[i], reg.riderWeight[i], reg.biteStamina[i], reg.rollDamage[i], reg.missileMul[i], reg.biteStructureMul[i]]).toEqual([reg.ids[i], 0, 0, 0, ["core:stego", "core:carbonemys"].includes(as) ? 1 : 0, 1, as === "core:carbonemys" ? 6000 : as === "core:great_white_shark" ? 8000 : as === "core:griffin" ? 5000 : ["core:stego", "core:rex", "core:spino", "core:brachio", "core:tek_anky"].includes(as) ? 12000 : 0, 0, 1, 1]);
+    expect([reg.ids[i], reg.flies[i] === (flies ? 1 : 0) ? 0 : 1, reg.grabDrag[i], reg.grabReach[i], reg.defendsEgg[i], reg.riderWeight[i], reg.biteStamina[i], reg.rollDamage[i], reg.missileMul[i], reg.biteStructureMul[i]]).toEqual([reg.ids[i], 0, 0, 0, ["core:stego", "core:carbonemys"].includes(as) ? 1 : 0, 1, as === "core:carbonemys" ? 6000 : as === "core:great_white_shark" || wyvernIds.has(as) ? 8000 : as === "core:griffin" ? 5000 : ["core:stego", "core:rex", "core:spino", "core:brachio", "core:tek_anky"].includes(as) ? 12000 : 0, 0, 1, 1]);
   }
   // ARK's roll does 50 to what it passes, and a rider weighs 0.85 on it (FL2).
   expect([reg.rollDamage[ptera], reg.riderWeight[ptera]]).toEqual([50, Math.fround(0.85)]);

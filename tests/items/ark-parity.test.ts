@@ -2,6 +2,7 @@
 // from each page's wikitext and its infobox. Each test names the pages it was read from.
 
 import { expect, test } from "bun:test";
+import { WYVERNS } from "../../content/creatures/wyvern.ts";
 import { Items } from "../../server/items.ts";
 import { Records } from "../../server/records.ts";
 import type { ServerWorld } from "../../server/world.ts";
@@ -16,11 +17,14 @@ const at = (name: string): number => reg.index.get(`core:${name}`)!;
 /** Seconds a piece keeps in a survivor's inventory. */
 const keeps = (name: string): number => reg.spoilTicks[at(name)]! / TICK_RATE;
 
-test("every creature takes 70% from guns, and a survivor all of it (Longneck Rifle)", () => {
+test("creatures take 70% from guns, Wyvern bosses less and survivors all", () => {
   const bullet = DAMAGE_TYPES.indexOf("bullet");
   const creatures = reg.defs.filter((d) => d?.type === "species" && d.class === "creature").map((d) => d!.id.slice(5));
-  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite"]);
-  for (const name of creatures) expect([name, reg.takes[at(name)]![bullet]]).toEqual([name, Math.fround(0.7)]);
+  expect(creatures.sort()).toEqual(["brachio", "carbonemys", "dodo", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "tek_parasaur", "tek_stego", "tek_trike", "trike", "trilobite", ...WYVERNS.map(d => d.id.slice(5))].sort());
+  for (const name of creatures) {
+    const fraction = name.startsWith("queen_wyvern_") ? 0.53 : name.startsWith("alpha_wyvern_") ? 0.69 : 0.7;
+    expect([name, reg.takes[at(name)]![bullet]]).toEqual([name, Math.fround(fraction)]);
+  }
   expect(reg.takes[at("survivor")]![bullet]).toBe(1);
 });
 

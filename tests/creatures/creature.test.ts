@@ -1,5 +1,6 @@
 // Every creature found under assets/source, held to what its asset.ts says of it. A new creature is tested without being named here.
 import { expect } from "bun:test";
+import { ROYAL_SCALE } from "../../content/creatures/wyvern.ts";
 import { sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { CreatureAnim, FADE, advanceCreature, creaturePose, rayCreature } from "../../shared/anim/creature.ts";
 import { Gait } from "../../shared/anim/gait.ts";
@@ -24,7 +25,13 @@ const reg = coreRegistry();
 
 test("the pack carries each creature as its asset describes it: a rig that is a whole skeleton, one mesh on it with every vertex on one bone, and its clips", () => {
   expect(RIG_OWNERS.length).toBeGreaterThan(0);
-  expect([...rigs.keys()].sort()).toEqual(RIG_OWNERS.map((a) => a.id).sort());
+  const bosses = Object.keys(ROYAL_SCALE).map(rank => "core:wyvern_" + rank);
+  expect([...rigs.keys()].sort()).toEqual([...RIG_OWNERS.map(a => a.id), ...bosses].sort());
+  for (const id of bosses) {
+    const boss = rigs.get(id)!;
+    expect(boss.names).toEqual(rigs.get("core:wyvern")!.names);
+    expect(boss.sockets.has("seat")).toBe(false);
+  }
   for (const { id, spec } of RIG_OWNERS) {
     const raw = pack.header.rigs.find((r) => r.id === id)!;
     const rig = rigs.get(id)!;
