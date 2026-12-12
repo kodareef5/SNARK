@@ -7,11 +7,19 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT, stackOf, type Inventory, type ItemTable } from "../../shared/sim/items.ts";
 import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
+import { PATH_FOUND, PATH_REACH, PathFinder } from "../../shared/world/path.ts";
+import type { StructureStore } from "../../shared/world/structures.ts";
+import { PATH_TICK_CELLS } from "../behavior.ts";
 import type { Harvest } from "../harvest.ts";
 import { clearWalk } from "../led.ts";
 import type { EntityRecord } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import type { Job } from "./jobs.ts";
+
+export function staged(job: Job, item: number): number {
+  if (job.options.bag) return 0;
+  return job.options.relay?.stacks.find(([id]) => id === item)?.[1] ?? 0;
+}
 
 /** Nothing in a hotbar or a blueprint slot is a load for the box. */
 export function available(job: Job, item: number): number {
@@ -20,7 +28,7 @@ export function available(job: Job, item: number): number {
   let count = 0;
   for (let s = 0; s < inv.bag; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) count += inv.count[s]!;
   const spare = Math.min(count, Math.max(0, inv.total(item) - (job.reserve.get(item) ?? 0)));
-  return item === job.keep[0] ? Math.min(job.remaining, spare) : spare;
+  return item === job.keep[0] ? Math.max(0, Math.min(job.remaining - staged(job, item), spare)) : spare;
 }
 
 /** Save only what still needs to move. A partial transfer already credited its accepted units. */
@@ -39,7 +47,7 @@ export function nextYield(world: ServerWorld, harvest: Harvest, node: number, to
   const def = world.reg.defs[field.standing(chunk, slot)], out = new Map<number, number>();
   if (def?.type !== "node") return out;
   const power = tool ? (world.reg.defs[tool] as ItemDef).tool!.power : 1;
-  const blows = tool ? Math.min(field.store.chunks[chunk]!.hp[slot]!, Math.ceil(harvest.rules?.num("PlayerHarvestingDamageMultiplier") ?? 1)) : 1;
+  const blows = def.material !== "plant" ? Math.min(field.store.chunks[chunk]!.hp[slot]!, Math.ceil(harvest.rules?.num("PlayerHarvestingDamageMultiplier") ?? 1)) : 1;
   const amount = harvest.rules?.num("HarvestAmountMultiplier") ?? 1;
   const each = harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers");
   for (const y of def.yields) {
@@ -71,26 +79,92 @@ export function kilograms(table: ItemTable, load: Map<number, number>): number {
   return kg;
 }
 
+export function carrierWeight(world: ServerWorld, rec: EntityRecord, item: number): number {
+  const reduction = world.reg.combat[rec.kind]?.weight?.find((r) => r.item === world.reg.ids[item]);
+  return world.reg.weight[item]! * (reduction?.mult ?? 1);
+}
+
 /** A parked carrier keeps enough weight allowance to move away. */
 export function carrierRoom(world: ServerWorld, rec: EntityRecord, item: number, kg: number): number {
   const limit = rec.carryWeight?.[1] ?? 0;
-  const reduction = world.reg.combat[rec.kind]?.weight?.find((r) => r.item === world.reg.ids[item]);
-  const per = world.reg.weight[item]! * (reduction?.mult ?? 1);
+  const per = carrierWeight(world, rec, item);
   return per > 0 ? Math.max(0, Math.floor((0.95 * limit - kg) / per)) : Infinity;
 }
 
-/** The greaves need dry, continuous footing to the box and reserve for corrections. */
-export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach: number): boolean {
+/** The walker can swing authorised leaves. Preview that passage without changing the world. */
+class HaulRoutes {
+  private readonly paths: PathFinder;
+  private readonly open = new Set<number>();
+  private readonly denied = new Set<number>();
+  private mayPass?: (ref: number) => boolean;
+  private team = 0;
+  private readonly world: ServerWorld;
+
+  constructor(world: ServerWorld) {
+    this.world = world;
+    const structs: StructureStore = Object.create(world.structs);
+    structs.query = (x0, z0, x1, z1, found, y0, y1) => {
+      const n = world.structs.query(x0, z0, x1, z1, found, y0, y1);
+      let kept = 0;
+      for (let i = 0; i < n; i++) {
+        const ref = found.refs[i]!, t = world.structs.chunks[ref >>> 16]!, slot = ref & 0xffff;
+        if (world.reg.opens[t.kind[slot]!] && this.door(ref, t.kind[slot]!, t.owner[slot]!)) continue;
+        found.refs[kept++] = ref;
+      }
+      return kept;
+    };
+    this.paths = new PathFinder({ hf: world.hf, structs, nodes: world.nodes }, world.reg.move[world.reg.index.get("core:survivor")!]!);
+    this.paths.budget = PATH_TICK_CELLS;
+    this.paths.avoids = (x, z) => world.hf.waterAt(x, z) > world.hf.heightAt(x, z);
+  }
+
+  private door(ref: number, kind: number, owner: number): boolean {
+    if (this.open.has(ref)) return true;
+    if (this.denied.has(ref)) return false;
+    const f = this.world.reg.forms.def[kind];
+    const permitted = f?.layer === "leaf" && f.closes === "full" && f.plane === "upright" &&
+      (this.mayPass ? this.mayPass(ref) : this.world.trust.sameTribe(this.team, owner));
+    (permitted ? this.open : this.denied).add(ref);
+    return permitted;
+  }
+
+  distance(e: number, x: number, z: number, gx: number, gz: number, reach: number, mayPass?: (ref: number) => boolean): number {
+    const { world, paths } = this, { ents, reg } = world;
+    const d = Math.hypot(gx - x, gz - z);
+    if (d <= reach) return 0;
+    this.open.clear();
+    this.denied.clear();
+    this.mayPass = mayPass;
+    this.team = ents.team[e]!;
+    paths.body = reg.tamedMove[ents.kind[e]!]!;
+    paths.doorways = reg.doorway;
+    const status = paths.find(x, z, gx, gz);
+    this.mayPass = undefined;
+    if (status !== PATH_FOUND) return Infinity;
+    const end = paths.count - 1;
+    if (Math.hypot(paths.x[end]! - gx, paths.z[end]! - gz) > reach + paths.body.radius) return Infinity;
+    let metres = 0;
+    for (let i = 1; i <= end; i++) metres += Math.hypot(paths.x[i]! - paths.x[i - 1]!, paths.z[i]! - paths.z[i - 1]!);
+    return metres;
+  }
+}
+
+const routes = new WeakMap<ServerWorld, HaulRoutes>();
+
+/** Include the approach to the next node before committing an overweight survivor to that walk. */
+export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach: number, mayPass?: (ref: number) => boolean, via?: { x: number; z: number }): boolean {
   const { ents, reg, hf } = world;
   if ((ents.jetGear[e]! & JET_GREAVES) === 0 || (ents.flags[e]! & F_GROUNDED) === 0 || ents.mode[e] !== MODE_WALK) return false;
   const p = reg.tamedMove[ents.kind[e]!]!, suit = p.suit ?? SUIT_STEP_DEFAULT;
   const x = ents.x[e]!, z = ents.z[e]!, dx = box.x - x, dz = box.z - z, d = Math.hypot(dx, dz);
   const seconds = (JET_CAPACITY - ents.jetSpent[e]!) / (suit.haulCost * TICK_RATE);
-  const pace = p.walkSpeed * LADEN_PACE * Math.min(1, ents.speedQ[e]! / 1000);
-  if (d > Math.min(36, seconds * pace * 0.75)) return false;
-  const walk = Math.max(0, d - reach);
-  const clear = walk ? clearWalk(world, e, dx / d, dz / d, walk + p.radius, p.radius) : 0;
-  if (clear < walk) return false;
-  const y = clear ? groundUnder(hf, x + dx * clear / d, z + dz * clear / d, p.radius) : ents.y[e]!;
-  return Math.abs(box.y - reg.halfY[box.kind]! - y) <= p.stepUp;
+  const range = seconds * p.walkSpeed * LADEN_PACE * (ents.speedQ[e]! / 1000);
+  if (range <= 0 || Math.max(0, d - reach) > range || d > PATH_REACH) return false;
+  if (Math.abs(box.y - reg.halfY[box.kind]! - groundUnder(hf, box.x, box.z, p.radius)) > p.stepUp) return false;
+  if (!via && (d <= reach || clearWalk(world, e, dx / d, dz / d, d - reach + p.radius, p.radius) >= d - reach)) return true;
+  let finder = routes.get(world);
+  if (!finder) routes.set(world, finder = new HaulRoutes(world));
+  const approach = via ? finder.distance(e, x, z, via.x, via.z, 1, mayPass) : 0;
+  if (approach > range) return false;
+  return approach + finder.distance(e, via?.x ?? x, via?.z ?? z, box.x, box.z, reach, mayPass) <= range;
 }

@@ -6,10 +6,9 @@
 import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { dress } from "../../server/commands/combat.ts";
 import { EE, EE_QUIET_TICKS } from "../../server/ee/ee.ts";
-import { LINES, SAY_ARRIVED, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_CHOP, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
+import { LINES, SAY_ARRIVED, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
 import { canHaul, fits } from "../../server/ee/loads.ts";
 import { SAVED } from "../../server/saved.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
@@ -20,8 +19,8 @@ import { JET_CAPACITY } from "../../shared/sim/character.ts";
 import { Inventory } from "../../shared/sim/items.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, count, id, look, pilot, pos, put, record, restart, room, screen, send, survivor, tap, until } from "../kit/kit.ts";
-import { ballast, boxOf, grovePlace, homeBox, said, setBox, told, woods } from "../fixtures/wood-run.ts";
+import { camp, count, id, look, pilot, pos, put, record, restart, room, send, survivor, until } from "../kit/kit.ts";
+import { ballast, boxOf, grovePlace, homeBox, hut, kindAt, said, setBox, told, woods } from "../fixtures/wood-run.ts";
 
 /** Every way he may say `occasion` with `word` in its place. */
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
@@ -140,48 +139,7 @@ test("with the setting turned off he says so and is put away, leading or not", (
   expect(h.say(bob, "ee call")).toEqual(["Sir. EE is turned off on this server"]);
 });
 
-/** The share of what it may carry that a survivor's load is at. */
-const loadOf = (h: Harness, s: ClientSession): number => record(h, s).carryWeight![0] / record(h, s).carryWeight![1];
 const notices = (s: ClientSession): string[] => s.log.filter((l) => l.channel === TEXT_NOTICE).map((l) => l.text);
-
-test("a wood run makes three trips to a box 30 m off, and the box holds what was chopped and nothing else", () => {
-  const { h, ada, c, st, box } = woods();
-  const answer = h.say(ada, "ee wood");
-  expect(answer[0]).toBe("Sir. EE is chopping wood for you here; a movement key or Space takes over");
-  expect(ways(SAY_CHOP).map((w) => `Sir. EE: ${w}`)).toContain(answer[1]!);
-  expect(told(ada)).toMatchObject({ bits: 3, doing: "Chopping wood · trip 1", job: { kind: EE_JOB_WOOD, runs: true, trips: 0, stored: 0 }, home: { x: box.x, z: box.z } });
-  expect(h.say(ada, "ee")).toEqual([`Sir. EE is chopping wood for you: trip 1, 0 stored so far. His home box is at ${box.x}, ${box.z}.`]);
-  // The chip's words at each step, and the load he turned for home with.
-  const steps: string[] = [], loads: number[] = [];
-  let far = 0;
-  const third = (): boolean => {
-    const doing = ada.ee!.doing;
-    if (doing !== steps.at(-1)) {
-      steps.push(doing);
-      if (doing.startsWith("Carrying")) loads.push(loadOf(h, ada));
-    }
-    far = Math.max(far, loadOf(h, ada));
-    return st.trips === 3;
-  };
-  expect(until(h, third, 150)).toBe(true);
-  const carried = steps.filter((w) => w.startsWith("Carrying")).map((w) => Number(w.split(" ")[1]));
-  expect(steps.slice(0, 7)).toEqual(["Chopping wood · trip 1", `Carrying ${carried[0]} wood home`, "To the trees · trip 2", "Chopping wood · trip 2", `Carrying ${carried[1]} wood home`, "To the trees · trip 3", "Chopping wood · trip 3"]);
-  // He turns at four fifths of what she carries, and never bears the heavy mark's 0.85.
-  expect(loads.map((l) => [l >= 0.8, l < 0.85])).toEqual([[true, true], [true, true], [true, true]]);
-  expect(far).toBeLessThan(0.85);
-  expect(said(ada).filter((l) => ways(SAY_BAG_FULL).includes(l)).length).toBeGreaterThan(0);
-  rested(h, ada);
-  expect(h.say(ada, "ee stop")[0]).toBe("Sir. EE has stopped");
-  // The box holds the wood and thatch of three loads, and the hatchets are still hers.
-  const held = boxOf(h, box);
-  expect([Object.keys(held).sort(), held.wood! + held.thatch!, held.wood! >= carried[0]! + carried[1]! + carried[2]!]).toEqual([["thatch", "wood"], st.stored, true]);
-  expect([count(h, ada, "hatchet"), h.host.jobs.count, h.host.led.has(c), c.open, h.host.items.audit()]).toEqual([2, 0, false, 0, []]);
-  // What he says as he stops tells what was done, and the console says the same later.
-  expect(ways(SAY_JOB_YOURS).map((w) => `${w} ${tally(3, st.stored)}`)).toContain(said(ada).at(-1)!);
-  h.run(61_000);
-  expect(h.say(ada, "ee")).toEqual([`Sir. EE stopped 1 minute ago: you told him to stop. 3 trips, ${st.stored.toLocaleString("en-US")} stored. His home box is at ${box.x}, ${box.z}.`]);
-  expect(told(ada)).toMatchObject({ bits: 1, doing: "", job: { kind: EE_JOB_WOOD, runs: false, trips: 3, stored: st.stored, why: "you told him to stop" } });
-});
 
 test("a full box ends the job: he stores what it will take, says so with what was done, and the chip and the console say why", () => {
   const { h, ada, c, st, box } = woods({ off: 12 });
@@ -363,30 +321,6 @@ test("each order over CMD_EE does what the console's word does, and a bad op or 
   expect([order(15), order(EE_OP_GO_PIN), order(EE_OP_GO_LOOK)]).toEqual([RESULT_INVALID, RESULT_INVALID, RESULT_INVALID]);
 });
 
-test("the inventory screen never comes up as he opens the box, and one she has open stays as it is", () => {
-  // Six stacks of thatch with the load: more than he moves in a tick, so the box is open long enough for her page to be told.
-  const { h, ada, c, st } = woods({ off: 10, screen: true, items: { hatchet: 2, thatch: 1200 } });
-  const bag = screen(h, ada).app.ui.screen<InventoryScreen>("inventory");
-  ballast(h, ada, 50);
-  h.say(ada, "ee wood");
-  let told = 0, shown = 0;
-  const watch = (): boolean => {
-    if (ada.open !== null) told++;
-    if (bag.isOpen()) shown++;
-    return st.trips === 1;
-  };
-  expect(until(h, watch, 60)).toBe(true);
-  h.run(500);
-  expect([told > 0, shown, ada.open, count(h, ada, "thatch")]).toEqual([true, 0, null, 0]);
-  // She opens her own bag while he works: it stays up through his next visit to the box, and shows her own slots.
-  tap(h, screen(h, ada), "KeyI");
-  expect(bag.isOpen()).toBe(true);
-  let closed = 0;
-  expect(until(h, () => (bag.isOpen() || closed++, st.trips === 2), 60)).toBe(true);
-  h.run(500);
-  expect([closed, bag.isOpen(), h.host.led.has(c)]).toEqual([0, true, true]);
-});
-
 test("One free slot cannot hold both wood and thatch", () => {
   const { h } = camp();
   const inv = new Inventory(2), table = h.host.items.table;
@@ -411,7 +345,11 @@ test("The greaves need reserve and a clear walk before taking extra weight", () 
   h.world.ents.jetSpent[c.ent] = 0;
   const y = h.world.hf.heightAt(site.x, site.z + 5) + 1.5;
   h.world.structs.add(id("wall_wood"), site.x, y, site.z + 5, 0, me.team, 1000);
-  expect(ready()).toBe(false);
+  expect(ready()).toBe(true);
+  const { door, shut } = hut(h, me.team, box);
+  expect(canHaul(h.world, c.ent, box, 1.5, () => false)).toBe(false);
+  expect(canHaul(h.world, c.ent, box, 1.5, ref => ref === door)).toBe(true);
+  expect(kindAt(h, door)).toBe(shut);
   h.host.shutdown();
 });
 

@@ -1,7 +1,7 @@
 // Orders and production steps share the player's gather, open and move actions.
 
 import type { ItemDef } from "../../shared/content/defs.ts";
-import { chunkCx, chunkCz, TICK_RATE } from "../../shared/coords.ts";
+import { CHUNK_SIZE, chunkCx, chunkCz, TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
 import { EE_JOB_BERRIES, EE_JOB_FIBER, EE_JOB_FLINT, EE_JOB_METAL, EE_JOB_STONE, EE_JOB_THATCH, EE_JOB_WOOD } from "../../shared/net/ee.ts";
 import { BOX_OPEN, BOX_SELF, EE_WHY_BYTES, MOVE_AUTO, RESULT_FULL, RESULT_OK } from "../../shared/net/protocol.ts";
@@ -19,7 +19,7 @@ import { DID_STRIKE } from "../players.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { EE, EE_SENT, EE_TOLD, type Ee, type EeJobs, type EeState } from "./ee.ts";
-import { available, canHaul, carrierRoom, fits, kilograms, nextYield, pending } from "./loads.ts";
+import { available, canHaul, carrierRoom, carrierWeight, fits, kilograms, nextYield, pending, staged } from "./loads.ts";
 import { SAY_ARRIVED, SAY_OFF_TO, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
 
 export { pending };
@@ -95,6 +95,9 @@ export const JOB_OUT = 0, JOB_PICK = 1, JOB_NEAR = 2, JOB_WORK = 3, JOB_HOME = 4
 
 /** Metres about a site he looks for a node within, as Cast's people do (server/cast/verbs/harvest.ts NODE_M). */
 export const SITE_RADIUS = 45;
+/** Extend collection within two loaded chunks of the requested site. A clear order keeps its boundary. */
+const SEARCH_RADIUS = 2 * CHUNK_SIZE;
+const JOB_WATCH = -1;
 /** The share of what the survivor carries at which he goes home: the heavy mark is 0.85 (server/survival.ts). */
 export const LOAD_SHARE = 0.8;
 /** Stacks moved into the box in a tick, at the most. */
@@ -136,15 +139,32 @@ const BOX_FULL = "the box is full";
 const NO_JOBS = "he takes no jobs on this server";
 const REPLACED = "you gave him another order";
 
+export type Intervention = "tool" | "storage" | "blocked" | "danger" | "depleted";
+
+export interface Relay {
+  pid: number;
+  stacks: [number, number][];
+  /** How much of each stack the carrier already had. */
+  reserve?: number[];
+}
+
 export interface GatherOptions {
+  intervene?: (what: Intervention, why: string, cargo: Map<number, number>) => boolean;
+  relay?: Relay;
   amount?: number;
   bag?: boolean;
   homeOnly?: boolean;
+  hands?: boolean;
+  repaired?: boolean;
   cargo?: Map<number, number>;
   resume?: boolean;
   clear?: boolean;
   onGain?: (units: number) => void;
   onDone?: (why: string, pending?: Map<number, number>) => void;
+}
+
+function byHand(kind: JobKind, options: GatherOptions): boolean {
+  return !!(options.bag && options.hands && (kind.name === "wood" || kind.name === "thatch" || kind.name === "stone"));
 }
 
 export interface Job {
@@ -157,6 +177,10 @@ export interface Job {
   readonly reserve: Map<number, number>;
   /** A storage destination is pinned by persistent id for the duration of the trip. */
   destination: number;
+  /** A reachable store with room for the projected powered load. */
+  haulTo: number;
+  /** A temporary carrier transfer never counts as a completed delivery. */
+  transfer: "stage" | "fetch" | "deliver";
   /** The last personal carrier seen at the work site. */
   backup: number;
   readonly triedStores: Set<number>;
@@ -274,6 +298,17 @@ export class Jobs implements EeJobs {
     return id ? this.ctx.world.reg.index.get(id) ?? 0 : 0;
   }
 
+  private yields(key: number, kind: JobKind): boolean {
+    const def = this.ctx.world.reg.defs[this.ctx.harvest!.field.standing(key >> 8, key & 255)];
+    return def?.type === "node" && def.yields.some(y => y.item === kind.keeps[0] && y.max > 0);
+  }
+
+  /** A worker waiting at home can check for regrowth before setting out. */
+  depleted(c: Client, kind: JobKind, x: number, z: number): boolean {
+    const harvest = this.ctx.harvest;
+    return !harvest || c.ent < 0 || harvest.nearest(x, z, SEARCH_RADIUS, kind.gathers, key => !this.yields(key, kind)) < 0;
+  }
+
   setCarrier(c: Client, yaw: number, pitch: number): EntityRecord | string {
     const rec = this.ctx.records.byPid.get(c.pid);
     if (!rec || c.ent < 0) return "you have no living body";
@@ -378,7 +413,7 @@ export class Jobs implements EeJobs {
     let backup = 0;
     if (!options.bag) {
       const home = this.home(c, st);
-      if (typeof home === "string") {
+      if (typeof home === "string" && (options.homeOnly || !st.boxes.some(pid => typeof this.storage(c, pid) !== "string"))) {
         const target = options.homeOnly ? null : this.nearby(c, rec, st, new Set(), keep[0]);
         if (!target) {
           if (st.home === 0) return "Sir. EE has no home box to store in: look at a storage box of yours and say ee box";
@@ -387,7 +422,7 @@ export class Jobs implements EeJobs {
         if (target.pid !== st.carrier) backup = target.pid;
       }
     }
-    if (kind.tool && !options.cargo?.size && this.best(rec, kind) < 0) return `Sir. EE cannot work for you: you carry no tool for ${kind.load}`;
+    if (kind.tool && !byHand(kind, options) && !options.cargo?.size && !options.relay?.stacks.length && this.best(rec, kind) < 0) return `Sir. EE cannot work for you: you carry no tool for ${kind.load}`;
     this.drop(c, REPLACED);
     const refused = led.take(c);
     if (refused !== "") return `Sir. EE cannot lead you: ${refused}`;
@@ -397,7 +432,7 @@ export class Jobs implements EeJobs {
       if (options.amount !== undefined || def?.type === "item" && def.class === "consumable") reserve.set(item, Math.max(0, inv.total(item) - (options.cargo?.get(item) ?? 0)));
     }
     const job: Job = {
-      options, backup, remaining: options.amount ?? Infinity, before: 0, reserve, destination: 0, triedStores: new Set(), ending: null,
+      options, backup, remaining: options.amount ?? Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
       kind, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
       hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: new Set(), none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: [], occasion: -1, why: "",
     };
@@ -410,7 +445,8 @@ export class Jobs implements EeJobs {
     st.jobAt = world.tick;
     records.dirty.add(rec.pid);
     ee.works(c, this.words(job), kind.sayOff, kind.place);
-    if (options.cargo?.size && pending(job).size) this.unload(job);
+    if (!options.bag && options.relay?.stacks.length) this.shuttle(job);
+    else if (options.cargo?.size && pending(job).size && (!options.repaired || available(job, keep[0]!) >= job.remaining)) this.unload(job);
     else this.out(job);
     return "";
   }
@@ -423,6 +459,7 @@ export class Jobs implements EeJobs {
     if (job.step >= JOB_HOME) {
       this.close(job);
       if (job.remaining <= 0) this.stop(job, SAY_ARRIVED, "");
+      else if (job.transfer === "fetch") this.shuttle(job);
       else if (!this.otherSide(job)) this.homeward(job);
     } else if (job.step === JOB_OUT) this.out(job);
     else this.giveUp(job);
@@ -455,7 +492,11 @@ export class Jobs implements EeJobs {
 
   /** `c`'s home box as it stands now: its record, or what is wrong with it in words. Asked at each use of it. */
   home(c: Client, st: EeState): EntityRecord | string {
-    const box = st.home === 0 ? undefined : this.ctx.records.byPid.get(st.home);
+    return this.storage(c, st.home);
+  }
+
+  private storage(c: Client, pid: number): EntityRecord | string {
+    const box = pid === 0 ? undefined : this.ctx.records.byPid.get(pid);
     if (!box || box.at < 0) return "the home box is gone";
     if (!this.isBox(this.kindAt(box.at))) return "the home box is no longer a box";
     if (!this.ctx.mayOpen(c, box.at)) return "the home box is no longer yours to open";
@@ -483,6 +524,7 @@ export class Jobs implements EeJobs {
     if (!job) return false;
     if (job.step === JOB_NEAR) arrived ? this.work(job) : this.giveUp(job);
     else if (!arrived && job.step === JOB_HOME) this.reroute(job, SAY_BLOCKED, why);
+    else if (!arrived && job.step === JOB_OUT && this.distance(job) <= SEARCH_RADIUS) this.pick(job);
     else if (!arrived) this.stop(job, SAY_BLOCKED, why);
     else if (job.step === JOB_OUT) this.pick(job);
     else if (job.step === JOB_HOME) this.arrive(job);
@@ -505,6 +547,14 @@ export class Jobs implements EeJobs {
   private stop(job: Job, occasion: number, why: string): void {
     job.occasion = occasion;
     job.why = why;
+    if (why && job.options.intervene && occasion !== SAY_NO_JOBS) {
+      const what: Intervention = why === job.kind.noTool ? "tool" : why === job.kind.none ? "depleted" :
+        why === BOX_FULL || why === "the carrier is full" ? "storage" : why === "the route is unsafe" ? "danger" : "blocked";
+      if (job.options.intervene(what, why, pending(job))) {
+        this.ctx.led.halt(job.c);
+        return this.finish(job, why);
+      }
+    }
     if (job.options.onDone) {
       const cargo = why ? pending(job) : undefined;
       this.ctx.led.halt(job.c);
@@ -536,7 +586,8 @@ export class Jobs implements EeJobs {
     if (job.step === JOB_OUT) return `To ${k.place} · trip ${trip}`;
     if (job.step < JOB_HOME) return `${k.doing} · trip ${trip}`;
     const target = this.ctx.records.byPid.get(job.destination);
-    const where = job.destination === job.st.home ? "home" : this.ctx.world.reg.vehicle[target?.kind ?? 0] ? "to your vehicle" : "to your tame";
+    const where = target && target.at >= 0 ? "home" : this.ctx.world.reg.vehicle[target?.kind ?? 0] ? "to your vehicle" : "to your tame";
+    if (job.transfer === "fetch") return "Collecting the load for home";
     if (!job.carried) return `Taking the load ${where}`;
     return `Carrying ${job.carried.toLocaleString("en-US")} ${k.load} ${where}`;
   }
@@ -553,12 +604,31 @@ export class Jobs implements EeJobs {
     return why === "";
   }
 
-  /** To the site, or to work at once where he stands in it. */
-  private out(job: Job): void {
+  private distance(job: Job): number {
     const ents = this.ctx.world.ents, e = job.c.ent;
+    return Math.hypot(ents.x[e]! - job.x, ents.z[e]! - job.z);
+  }
+
+  private unsafe(job: Job, x: number, z: number): boolean {
+    return !!this.ctx.ee.care?.unsafe(job.c, x, z);
+  }
+
+  private guard(job: Job): void {
+    const { ee, world } = this.ctx;
+    if (!ee.care) return this.stop(job, SAY_BLOCKED, "the route is unsafe");
+    // A direct order is attached to the queue just after begin returns.
+    if (job.st.jobAt === world.tick) {
+      this.unclaim(job);
+      job.step = JOB_WATCH;
+      job.wake = world.tick + 1;
+    } else ee.care.guard(job.c);
+  }
+
+  /** A dangerous site can still have a safe stand within the search area. */
+  private out(job: Job): void {
     if (this.full(job)) return this.unload(job);
     this.enter(job, JOB_OUT);
-    if (Math.hypot(ents.x[e]! - job.x, ents.z[e]! - job.z) <= SITE_REACH) this.pick(job);
+    if (this.distance(job) <= SITE_REACH || this.unsafe(job, job.x, job.z)) this.pick(job);
     else this.go(job, job.x, NaN, job.z, SITE_REACH);
   }
 
@@ -581,28 +651,47 @@ export class Jobs implements EeJobs {
     job.wake = tick + LOOK_TICKS;
     if (this.full(job)) return this.unload(job);
     const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp;
-    let blocked = false;
+    let blocked = false, danger = false, radius = SITE_RADIUS;
+    const laden = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
+    const x = laden ? world.ents.x[job.c.ent]! : job.x, z = laden ? world.ents.z[job.c.ent]! : job.z;
     const skip = (key: number): boolean => {
-      const def = world.reg.defs[harvest.field.standing(key >> 8, key & 255)];
-      if (def?.type !== "node" || !def.yields.some((y) => y.item === job.kind.keeps[0] && y.max > 0)) return true;
-      if (this.claimed(job.c, key) || gave.has(key)) {
-        blocked = true;
-        return true;
-      }
+      const table = harvest.field.store.chunks[key >> 8]!, slot = key & 255;
+      const nx = table.x[slot]!, nz = table.z[slot]!;
+      if (Math.hypot(nx - job.x, nz - job.z) > radius) return true;
+      if (!this.yields(key, job.kind)) return true;
+      if (this.unsafe(job, nx, nz)) return danger = true;
+      if (this.claimed(job.c, key) || gave.has(key)) return blocked = true;
       return false;
     };
     for (let attempt = 0; ; attempt++) {
       if (attempt >= 8) return;
-      const key = harvest.nearest(job.x, job.z, SITE_RADIUS, job.kind.gathers, skip);
+      const key = harvest.nearest(x, z, radius + Math.hypot(x - job.x, z - job.z), job.kind.gathers, skip);
       if (key < 0) {
+        if (!job.options.clear && radius < SEARCH_RADIUS) {
+          radius = Math.min(radius * 2, SEARCH_RADIUS);
+          continue;
+        }
+        if (danger || this.unsafe(job, job.x, job.z)) return this.guard(job);
         if (job.options.clear && !blocked) return this.last(job, SAY_ARRIVED, "");
-        if (++job.none >= NONE_MOST) this.last(job, job.kind.sayNone, job.kind.none);
-        else job.wake = tick + RETRY_TICKS;
+        if (++job.none >= NONE_MOST) {
+          if (blocked) this.last(job, SAY_BLOCKED, "he could not reach a free resource");
+          else this.last(job, job.kind.sayNone, job.kind.none);
+        } else job.wake = tick + RETRY_TICKS;
         return;
       }
-      if (job.kind.tool && this.best(job.rec, job.kind) < 0) return this.last(job, job.kind.sayNoTool, job.kind.noTool);
+      if (job.kind.tool && !byHand(job.kind, job.options) && this.best(job.rec, job.kind) < 0) return this.last(job, job.kind.sayNoTool, job.kind.noTool);
       job.node = key;
-      if (this.aim(job)) break;
+      if (this.aim(job)) {
+        const via = { x: job.ax + job.ux * STAND, z: job.az + job.uz * STAND };
+        if (!this.unsafe(job, via.x, via.z)) {
+          if (laden) {
+            const box = this.storage(job.c, job.haulTo);
+            if (typeof box === "string" || !canHaul(world, job.c.ent, box, STORE_REACH, ref => led.mayPass(job.c, ref), via)) return this.unload(job);
+          }
+          break;
+        }
+        danger = true;
+      }
       gave.add(key);
       job.node = -1;
     }
@@ -692,12 +781,21 @@ export class Jobs implements EeJobs {
       const heldTool = job.rec.held >= 0 && inv.dur[held]! > 0 ? (world.reg.defs[inv.item[held]!] as ItemDef)?.tool : undefined;
       if (heldTool?.on !== job.kind.tool && !this.arm(job)) return;
     }
-    const tool = job.kind.tool ? inv.item[inv.hotbar + job.rec.held]! : 0;
+    const slot = job.rec.held >= 0 ? inv.hotbar + job.rec.held : -1;
+    const tool = job.kind.tool && slot >= 0 ? inv.item[slot]! : 0;
     const next = nextYield(world, harvest!, job.node, tool);
     if (!next.has(job.keep[0]!)) return this.last(job, SAY_BLOCKED, "the harvest settings give none of that resource");
     if (!fits(inv, items.table, next) || this.full(job, next)) return this.unload(job);
+    if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.kind, slot) < 0) {
+      if (!job.options.bag && this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity) && pending(job).size) return this.unload(job);
+      const why = job.kind.tool === "wood" ? "the last wood tool has one use left" : "the last pick has one use left";
+      if (job.options.intervene("tool", why, pending(job))) {
+        led.halt(job.c);
+        return this.finish(job, why);
+      }
+    }
     job.before = inv.total(job.keep[0]!);
-    if (tool) led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.nodeRef(job));
+    if (job.kind.tool) led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.nodeRef(job));
   }
 
   /** Production counts gains in the pack. Deliveries count what the destination accepted. */
@@ -717,7 +815,7 @@ export class Jobs implements EeJobs {
     if (job.options.bag) {
       this.gain(job, inv.total(job.keep[0]!) - job.before);
       if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
-    } else if (available(job, job.keep[0]!) >= job.remaining) return this.unload(job);
+    } else if (available(job, job.keep[0]!) + staged(job, job.keep[0]!) >= job.remaining) return this.unload(job);
     if (left === 0) return this.pick(job);
     if (job.idle >= IDLE_SWINGS) return this.missed(job);
     this.ready(job);
@@ -739,12 +837,14 @@ export class Jobs implements EeJobs {
     job.wake = tick + LOOK_TICKS;
     const claim = job.node >= 0 ? this.claims.get(job.node) : undefined;
     if (claim?.pid === job.rec.pid) claim.t = tick;
+    if (job.step === JOB_WATCH) return this.guard(job);
     if (job.step === JOB_PICK) return this.pick(job);
     if (job.step === JOB_HOME) {
       const target = this.destination(job);
       if (typeof target === "string") return this.reroute(job, SAY_NO_BOX, target);
     }
     if (job.step !== JOB_NEAR && job.step !== JOB_WORK) return;
+    if (this.unsafe(job, job.ax, job.az)) return this.pick(job);
     if (this.hitsLeft(job) === 0) return this.pick(job);
     if (job.step !== JOB_WORK) return;
     if (tick - job.swungAt >= IDLE_TICKS) return this.missed(job);
@@ -760,42 +860,88 @@ export class Jobs implements EeJobs {
   }
 
   private last(job: Job, occasion: number, why: string): void {
-    if (!pending(job).size) return this.stop(job, occasion, why);
     job.ending = { occasion, why };
-    this.unload(job);
+    if (pending(job).size) return this.unload(job);
+    if (!job.options.bag && job.options.relay?.stacks.length) return this.shuttle(job);
+    this.stop(job, occasion, why);
   }
 
   private unload(job: Job): void {
     if (!pending(job).size) return this.stop(job, SAY_BLOCKED, BAG_FULL);
+    job.transfer = "deliver";
     job.triedStores.clear();
     this.homeward(job);
   }
 
   private reroute(job: Job, occasion: number, why: string): void {
     this.close(job);
+    if (job.transfer === "fetch") return this.stop(job, occasion, why);
     if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
+    job.transfer = "deliver";
     job.triedStores.add(job.destination);
-    if (job.triedStores.size > 3) return this.stop(job, occasion, why);
+    if (job.triedStores.size > 3 + job.st.boxes.length) return this.stop(job, occasion, why);
     this.homeward(job, occasion, why);
   }
 
   /** A full, missing or inaccessible box can leave a partial load for a carrier. */
   private homeward(job: Job, occasion = SAY_NO_BOX, why = ""): void {
-    const { world, led, records } = this.ctx, c = job.c, st = job.st;
+    const c = job.c, st = job.st;
     const home = this.home(c, st), item = pending(job).keys().next().value;
-    let box = typeof home !== "string" && !job.triedStores.has(home.pid) ? home : null;
-    if (item !== undefined && !job.options.homeOnly) {
+    let box: EntityRecord | null = null;
+    for (const pid of [job.haulTo, st.home, ...st.boxes]) {
+      if (!pid || job.triedStores.has(pid)) continue;
+      const candidate = this.storage(c, pid);
+      if (typeof candidate === "string") continue;
+      box ??= candidate;
+      if (item !== undefined && this.ctx.items.inv(candidate).room(item, 0, this.ctx.items.table)) {
+        box = candidate;
+        break;
+      }
+    }
+    if (item !== undefined && !job.options.homeOnly && !job.options.relay?.stacks.length) {
       const spare = this.nearby(c, job.rec, st, job.triedStores, item, job.backup);
       if (spare && spare.pid !== st.carrier) job.backup = spare.pid;
       if (!box || (spare && !this.ctx.items.inv(box).room(item, 0, this.ctx.items.table))) box = spare;
+      else if (spare && this.stageHere(job, spare, box)) {
+        box = spare;
+        job.transfer = "stage";
+      }
+    } else if (box && !job.ending && job.options.relay?.stacks.length && !job.triedStores.size && job.transfer !== "fetch") {
+      const target = this.carrier(c, job.options.relay.pid);
+      if (typeof target !== "string" && this.stageHere(job, target, box)) {
+        box = target;
+        job.transfer = "stage";
+      }
     }
+    if (job.transfer === "fetch") job.transfer = "deliver";
     if (!box) return this.stop(job, occasion, why || (st.home && typeof home === "string" ? home : "no carrier nearby can take the load"));
+    this.toStore(job, box);
+  }
+
+  /** Stay near the work while more full loads are due, then bring the carrier's share home. */
+  private stageHere(job: Job, target: EntityRecord, home: EntityRecord): boolean {
+    if (job.haulTo || job.ending || job.transfer === "fetch") return false;
+    const { world, items, records } = this.ctx, ents = world.ents, e = job.c.ent, i = records.entOf.get(target.pid)!;
+    const here = Math.hypot(ents.x[i]! - ents.x[e]!, ents.z[i]! - ents.z[e]!);
+    const far = Math.hypot(home.x - ents.x[e]!, home.z - ents.z[e]!);
+    if (far <= Math.max(job.st.carrier === target.pid ? CARRIER_NEAR : SITE_RADIUS, 2 * here)) return false;
+    if (this.unsafe(job, ents.x[i]!, ents.z[i]!)) return false;
+    const load = pending(job), primary = job.keep[0]!;
+    if ((load.get(primary) ?? 0) + staged(job, primary) >= job.remaining) return false;
+    let kg = this.ctx.load(target);
+    for (const [item, units] of load) kg += carrierWeight(world, target, item) * units;
+    return kg <= (target.carryWeight?.[1] ?? 0) * 0.95 && fits(items.inv(target), items.table, load);
+  }
+
+  private toStore(job: Job, box: EntityRecord): void {
+    const { world, led, records } = this.ctx, c = job.c;
     this.unclaim(job);
     job.destination = box.pid;
     job.carried = available(job, job.keep[0]!);
     this.enter(job, JOB_HOME);
     const heavy = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
     if (box.at >= 0) {
+      if (this.unsafe(job, box.x, box.z)) return this.guard(job);
       this.ctx.ee.speak(c, SAY_BAG_FULL);
       const y = box.y - world.reg.halfY[box.kind]!;
       const refused = led.go(c, box.x, y, box.z, { run: true, reach: STORE_REACH, fly: !heavy });
@@ -803,6 +949,7 @@ export class Jobs implements EeJobs {
     } else {
       const e = records.entOf.get(box.pid)!, ents = world.ents;
       const reach = STORE_REACH + world.reg.bodyRadius[box.kind]!;
+      if (this.unsafe(job, ents.x[e]!, ents.z[e]!)) return this.guard(job);
       const refused = led.go(c, ents.x[e]!, ents.y[e]!, ents.z[e]!, { run: true, reach });
       if (refused) this.reroute(job, SAY_BLOCKED, refused);
     }
@@ -826,7 +973,7 @@ export class Jobs implements EeJobs {
   }
 
   private destination(job: Job): EntityRecord | string {
-    if (job.destination === job.st.home) return this.home(job.c, job.st);
+    if (job.destination === job.st.home || job.st.boxes.includes(job.destination)) return this.storage(job.c, job.destination);
     if (job.destination !== job.st.carrier && !this.ctx.personal(job.rec)) return "the carrier needs an assignment";
     return this.carrier(job.c, job.destination);
   }
@@ -868,6 +1015,52 @@ export class Jobs implements EeJobs {
     return moved;
   }
 
+  private stage(job: Job, item: number, n: number, before: number): void {
+    const relay: Relay = job.options.relay ??= { pid: 0, stacks: [] };
+    relay.pid = job.destination;
+    const row = relay.stacks.find(([id]) => id === item);
+    if (row) row[1] += n;
+    else {
+      relay.stacks.push([item, n]);
+      (relay.reserve ??= []).push(before);
+    }
+    this.ctx.ee.touch(job.c);
+  }
+
+  /** A resume can find part of the load in the pack and part on the carrier. */
+  private shuttle(job: Job): void {
+    job.transfer = "fetch";
+    job.triedStores.clear();
+    job.haulTo = 0;
+    if (pending(job).size) return this.homeward(job);
+    const target = this.carrier(job.c, job.options.relay!.pid);
+    if (typeof target === "string") return this.stop(job, SAY_NO_BOX, target);
+    this.toStore(job, target);
+  }
+
+  /** Pick up byproducts first so the last primary unit arrives home on the last trip. */
+  private fetch(job: Job, target: EntityRecord): void {
+    const relay = job.options.relay!, inv = this.ctx.items.inv(target);
+    const i = relay.stacks.length - 1, [item, count] = relay.stacks[i]!;
+    const spare = inv.total(item) - (relay.reserve?.[i] ?? 0);
+    if (spare < count) return this.stop(job, SAY_NO_BOX, "some of the carrier load is missing");
+    const taken = this.collect(job.c, relay.pid, item, count);
+    if (typeof taken === "number") {
+      if (taken === count) {
+        relay.stacks.pop();
+        relay.reserve?.pop();
+      } else relay.stacks[i]![1] -= taken;
+      this.ctx.ee.touch(job.c);
+      if (relay.stacks.length) return;
+      relay.pid = 0;
+    } else if (!pending(job).size) {
+      return this.stop(job, SAY_NO_BOX, typeof taken === "string" ? taken : "the carrier moved out of reach");
+    }
+    this.close(job);
+    job.triedStores.clear();
+    this.homeward(job);
+  }
+
   /** Recheck identity and access while open. At most MOVES_A_TICK stacks move in one tick. */
   private storing(job: Job, tick: number): void {
     const { items, ee } = this.ctx, c = job.c, rec = job.rec, box = this.destination(job);
@@ -876,6 +1069,10 @@ export class Jobs implements EeJobs {
       if (tick < job.wake) return;
       if (job.tries >= USE_TRIES) return this.reroute(job, SAY_NO_BOX, box.at >= 0 ? "he could not reach the home box" : "he could not reach the carrier");
       return this.knock(job, box);
+    }
+    if (job.transfer === "fetch") {
+      if (tick >= job.wake) this.fetch(job, box);
+      return;
     }
     const inv = items.inv(rec), kept = (s: number): boolean => inv.item[s] !== 0 && !(inv.flags[s]! & FLAG_BLUEPRINT) && job.keep.includes(inv.item[s]!);
     if (job.opened === 0) {
@@ -893,39 +1090,58 @@ export class Jobs implements EeJobs {
       const send = box.at >= 0 ? want : Math.min(want, carrierRoom(this.ctx.world, box, item, this.ctx.load(box)));
       if (send < want) job.stuck = true;
       if (!send) continue;
+      const before = job.transfer === "stage" ? items.inv(box).total(item) : 0;
       const code = this.ctx.move(c, BOX_SELF, s, BOX_OPEN, MOVE_AUTO, send, item);
       const moved = had - (inv.item[s] === item ? inv.count[s]! : 0);
-      job.moved += moved;
-      if (item === job.keep[0]) this.gain(job, moved);
+      if (job.transfer === "stage") {
+        if (moved > 0) this.stage(job, item, moved, before);
+      } else {
+        job.moved += moved;
+        if (item === job.keep[0]) this.gain(job, moved);
+      }
       if (moved < send) job.stuck = true;
       if (code !== RESULT_OK && code !== RESULT_FULL) job.refused = true;
     }
     if (job.slot < job.stacks.length || since < BOX_MOVE_TICKS + BOX_BEAT_TICKS) return;
     const moved = this.close(job);
+    if (job.transfer === "stage" && !job.refused && !job.stuck) {
+      job.transfer = "deliver";
+      return this.out(job);
+    }
     if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
     if (job.refused) return this.reroute(job, SAY_NO_BOX, "the destination would not take the load");
     if (job.stuck) return this.reroute(job, box.at >= 0 ? SAY_BOX_FULL : SAY_BLOCKED, box.at >= 0 ? BOX_FULL : "the carrier is full");
+    if (job.options.relay?.stacks.length) return this.shuttle(job);
     if (job.ending) return this.stop(job, job.ending.occasion, job.ending.why);
     if (moved > 0) ee.speak(c, SAY_STORED, moved.toLocaleString("en-US"));
     if (!moved || this.full(job)) return this.stop(job, SAY_BLOCKED, BAG_FULL);
+    job.haulTo = 0;
     this.out(job);
   }
 
-  /** Overweight travel is only for a short, clear walk to a box that can hold the entire load. */
+  /** Check the charge for a dry route to a box with room for the entire load. */
   private full(job: Job, next?: Map<number, number>): boolean {
     const { items, world } = this.ctx, rec = job.rec, limit = rec.carryWeight?.[1] ?? Infinity;
     const kg = Math.max(this.ctx.load(rec), rec.carryWeight?.[0] ?? 0);
     const after = kg + (next ? kilograms(items.table, next) : 0);
     if (job.options.bag) return after >= limit;
     if (kg < LOAD_SHARE * limit && after < limit) return false;
-    if ((!next && kg >= limit) || after > 1.5 * limit) return true;
-    const box = this.home(job.c, job.st);
-    if (typeof box === "string" || !canHaul(world, job.c.ent, box, STORE_REACH)) return true;
+    if (!next && kg >= limit && !pending(job).size) return true;
     const load = pending(job);
     if (next) for (const [item, n] of next) load.set(item, (load.get(item) ?? 0) + n);
     const item = job.keep[0]!;
     if ((load.get(item) ?? 0) > job.remaining) load.set(item, job.remaining);
-    return after - kilograms(items.table, load) >= limit || !fits(items.inv(box), items.table, load);
+    if (after - kilograms(items.table, load) >= limit) return true;
+    for (const pid of [job.st.home, ...job.st.boxes]) {
+      if (!pid) continue;
+      const box = this.storage(job.c, pid);
+      if (typeof box === "string" || !fits(items.inv(box), items.table, load) || this.unsafe(job, box.x, box.z)) continue;
+      if (canHaul(world, job.c.ent, box, STORE_REACH, ref => this.ctx.led.mayPass(job.c, ref))) {
+        job.haulTo = pid;
+        return false;
+      }
+    }
+    return true;
   }
 
   /** The hits the job's node has left, 0 where it no longer stands. */
@@ -947,12 +1163,15 @@ export class Jobs implements EeJobs {
     const rec = job.rec, c = job.c, inv = this.ctx.items.inv(rec);
     let slot = this.best(rec, job.kind);
     if (slot < 0) {
+      if (byHand(job.kind, job.options) && (rec.held < 0 || this.ctx.select(c, 255) === RESULT_OK)) return true;
       this.last(job, job.kind.sayNoTool, job.kind.noTool);
       return false;
     }
     if (slot < inv.hotbar) {
       let to = -1;
-      for (let s = inv.hotbar; s < inv.hotbar + HOTBAR_SLOTS && to < 0; s++) if (inv.item[s] === 0) to = s;
+      for (let s = inv.hotbar; s < inv.hotbar + HOTBAR_SLOTS && to < 0; s++) {
+        if (inv.item[s] === 0 || inv.item[s] === inv.item[slot] && inv.dur[s] === 0 && !(inv.flags[s]! & FLAG_BLUEPRINT)) to = s;
+      }
       if (to < 0 || this.ctx.move(c, BOX_SELF, slot, BOX_SELF, to, 0, inv.item[slot]!) !== RESULT_OK) {
         this.stop(job, SAY_BLOCKED, "your hotbar has no free slot for the tool");
         return false;
@@ -968,7 +1187,7 @@ export class Jobs implements EeJobs {
   }
 
   /** The slot of the strongest tool for `kind` that `rec` carries and that is not worn out, the hotbar's before the bag's; -1 for none. */
-  best(rec: EntityRecord, kind: JobKind): number {
+  best(rec: EntityRecord, kind: JobKind, except = -1): number {
     const inv = this.ctx.items.inv(rec), defs = this.ctx.world.reg.defs;
     if (inv.hotbar < 0) return -1;
     let best = -1, power = 0;
@@ -977,9 +1196,9 @@ export class Jobs implements EeJobs {
       // The hotbar's slots first, then the bag's.
       const s = k < HOTBAR_SLOTS ? inv.hotbar + k : k - HOTBAR_SLOTS;
       const item = inv.item[s]!;
-      if (item === 0 || inv.dur[s] === 0 || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0) continue;
+      if (s === except || item === 0 || inv.dur[s] === 0 || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0) continue;
       const tool = (defs[item] as ItemDef).tool;
-      if (tool && tool.on === kind.tool && tool.power > power) (best = s), (power = tool.power);
+      if (tool && tool.on === kind.tool && (tool.power > power || tool.power === power && inv.dur[s]! > inv.dur[best]!)) (best = s), (power = tool.power);
     }
     return best;
   }
