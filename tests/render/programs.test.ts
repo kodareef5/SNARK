@@ -1,5 +1,6 @@
 // What a renderer is handed besides draws: the programs it compiles, the units their samplers read, and the frame
 // block every lit program shares.
+import "../../client/core/render/leaves-late.ts";
 import { expect, test } from "bun:test";
 import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";

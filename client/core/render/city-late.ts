@@ -1,4 +1,5 @@
 // The page loads city meshes and distant shadows after drawing its first frame. Tools can load them up front.
+import "./leaves-late.ts";
 import { CityBlocks } from "./cityblocks.ts";
 import { FarCity } from "./farcity.ts";
 import { FarLandmarks } from "./farlandmarks.ts";

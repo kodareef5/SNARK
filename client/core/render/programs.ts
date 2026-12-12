@@ -22,7 +22,7 @@ import { MIRAGE_FRAGMENT, MIRAGE_VERTEX } from "./mirage.ts";
 import { TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM } from "./transfer-cut.ts";
 import { DEPTH_CUTOUT_FRAGMENT, DEPTH_FRAGMENT, DEPTH_VERTEX, clampDepth, shadowDefines } from "./shadowtext.ts";
 import { MAX_PRINT_LAYERS } from "./print-term.ts";
-import { PIECE_SPALL_RIM, PIECE_SPALL_TEXT, SURFACE_ANY, leafFragment, surfaceFragment, surfaceVertex, type SurfaceVariant } from "./surface.ts";
+import { PIECE_SPALL_RIM, PIECE_SPALL_TEXT, SURFACE_ANY, surfaceFragment, surfaceVertex, type SurfaceVariant } from "./surface.ts";
 import { CASTER_ROWS, CUTOUT_CASTER_ROWS, DETAIL_ROWS, FLAT_ROWS, FRAME_ROWS, LAYER_ROWS, MATERIAL_ROWS, MESH_ROWS, PRINT_ROWS, tileRows, type UniformRow } from "./uniforms.ts";
 import { SPALL_GLSL, SPALL_RIM, ownVertex, worldVertex } from "./world-surfaces.ts";
 import { WATER_FRAGMENT } from "./water.ts";
@@ -115,7 +115,7 @@ function flatOr(tier: Tier, format: TextureFormat, hard: boolean, light: boolean
 /** A SURFACE program of a variant: a material's maps on their units, and the masks and palette only where it is dyed. */
 function surface(tier: Tier, format: TextureFormat, hard: boolean, light: boolean, variant: SurfaceVariant): ProgramText {
   const samplers: Record<string, number> = { uBones: UNIT.bones, uPieces: UNIT.pieces, uBase: UNIT.maps, uNormal: UNIT.maps + 1, uMro: UNIT.maps + 2, uSkyTable: UNIT.sky, uShadow: UNIT.shadow, uSkyOpen: UNIT.open, uRoof: UNIT.roof, uGroundHeight: UNIT.heights, uWindowHeight: UNIT.windowHeights };
-  if (variant.leaves) return { vertex: surfaceVertex(variant), fragment: leafFragment(format, AIR), defines: shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
+  if (variant.leaves && LATE.leaves) return { vertex: surfaceVertex(variant), fragment: LATE.leaves(format, AIR), defines: shadowDefines(tier.shadows, hard) + lights(tier, light), samplers };
   if (tier.lit) samplers.uStreetEnv = UNIT.street;
   if (variant.dyed) Object.assign(samplers, { uPalette: UNIT.palette, uMask: UNIT.maps + 3, uMask2: UNIT.maps + 4 });
   if (variant.layered) samplers.uLayer = UNIT.layer;
@@ -170,7 +170,7 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
  * an undyed surface's (fell-late.ts). Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
  * world with none links none of them.
  */
-export const LATE: { orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
+export const LATE: { leaves: ((format: TextureFormat, air: string) => string) | null; orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { leaves: null, orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => felled(digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier))))),
@@ -522,7 +522,7 @@ export function drawProgram(p: FramePacket, d: number, material: PackMaterial | 
   const flags = p.drawFlags[d]!;
   // No bit is left for a cut tree: its draw says so itself.
   if ((flags & DRAW_TEXTURED) !== 0 && p.drawFell[d * FELL_FLOATS + FELL.code] !== 0) return PROGRAM.surfaceFell;
-  if ((flags & DRAW_TEXTURED) !== 0 && material && (material.flags & MATERIAL_LEAF_SHADER) !== 0) return PROGRAM.surfaceLeaves;
+  if ((flags & DRAW_TEXTURED) !== 0 && material && (material.flags & MATERIAL_LEAF_SHADER) !== 0 && LATE.leaves) return PROGRAM.surfaceLeaves;
   const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;
   const is = flags | (transfer ? DRAW_CUTOUT : 0)
     | (p.drawLayer[d]! > 0 ? IS_LAYERED : 0)

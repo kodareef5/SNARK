@@ -1,5 +1,6 @@
 // One-shot shader verification in installed Chrome, using a local file and no listening server.
 // bun tools/surfaces/compile.ts; output stays in var/surfaces. No port, including 8787, is used.
+import "../../client/core/render/leaves-late.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
