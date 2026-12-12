@@ -6,6 +6,7 @@
 
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { CITY_SLOTS } from "../../client/core/render/farcity.ts";
+import type { FramePacket } from "../../client/core/render/packet.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import type { MapStatic } from "../../shared/world/mapfile.ts";
@@ -27,11 +28,34 @@ interface Held {
   frame: number;
   name: string;
   color: Uint8Array;
+  four: Uint8Array;
   kind: Uint8Array;
   id: Float64Array;
 }
 
 const made = { key: "", held: [] as Held[] };
+
+/** A thin wall can fall between pixel centres. Average a rotated grid of four samples for a four-sample canvas. */
+export function citySamples(p: FramePacket, width: number, height: number, draw: () => Uint8ClampedArray): Uint8Array {
+  const matrices = [p.viewProj, p.farViewProj];
+  const saved = matrices.map(m => m.slice());
+  const sum = new Uint16Array(width * height * 4);
+  try {
+    for (const [x, y] of [[-1, -3], [3, -1], [-3, 1], [1, 3]] as const) {
+      for (const [i, m] of matrices.entries()) {
+        for (let j = 0; j < 16; j += 4) {
+          m[j] = saved[i]![j]! - x * m[j + 3]! / (4 * width);
+          m[j + 1] = saved[i]![j + 1]! + y * m[j + 3]! / (4 * height);
+        }
+      }
+      const color = draw();
+      for (let k = 0; k < sum.length; k++) sum[k]! += color[k]!;
+    }
+  } finally {
+    matrices.forEach((m, i) => m.set(saved[i]!));
+  }
+  return Uint8Array.from(sum, value => Math.round(value / 4));
+}
 
 function street(): MapStatic[] {
   const out: MapStatic[] = [];
@@ -45,15 +69,16 @@ function street(): MapStatic[] {
 }
 
 /** The far city's pixels whose 3 by 3 neighbours are of one colour in the rasterizer: how many, and how many the GPU has more than SAME off. */
-function compare(gpu: Uint8Array, h: Held): { n: number; bad: number; worst: number } {
+function compare(gpu: Uint8Array, h: Held, samples: number): { n: number; bad: number; worst: number } {
   const out = { n: 0, bad: 0, worst: 0 };
+  const reference = samples === 4 ? h.four : h.color;
   const off = (a: Uint8Array, b: Uint8Array, at: number, bt = at): number => Math.max(...[0, 1, 2].map((c) => Math.abs(a[at * 4 + c]! - b[bt * 4 + c]!)));
   for (let y = 1; y < H - 1; y++) {
     next: for (let x = 1; x < W - 1; x++) {
       const at = y * W + x;
       if (h.kind[at] !== PICK_FAR || h.id[at]! < CITY_SLOTS) continue;
       for (let dy = -W; dy <= W; dy += W) for (let dx = -1; dx <= 1; dx++) if (h.kind[at + dy + dx] !== PICK_FAR || off(h.color, h.color, at + dy + dx, at) > 2) continue next;
-      const o = off(gpu, h.color, at);
+      const o = off(gpu, reference, at);
       out.n++;
       if (o > SAME) out.bad++;
       out.worst = Math.max(out.worst, o);
@@ -73,16 +98,22 @@ export const cityCheck: LitCheck = {
     const shot = new Shot("city-medium", W, H, w.hf, bytes);
     made.key = shot.key;
     // Every frame goes to the GPU, so what each puts on the card is there for the next.
-    const frame = (read: boolean): void => {
+    const frame = (read: boolean): FramePacket => {
       w.scene.now += 1000 / 60;
       const p = w.scene.build(w.cam, null);
       w.raster.render(p);
       shot.add(p, read);
+      return p;
     };
     const hold = (name: string): void => {
       frame(false);
-      frame(true);
-      made.held.push({ frame: shot.frames.length - 1, name, color: Uint8Array.from(w.raster.color), kind: w.raster.pickKind.slice(), id: w.raster.pickId.slice() });
+      const p = frame(true);
+      const color = Uint8Array.from(w.raster.color), kind = w.raster.pickKind.slice(), id = w.raster.pickId.slice();
+      const four = citySamples(p, W, H, () => {
+        w.raster.drawFrame(p);
+        return w.raster.color;
+      });
+      made.held.push({ frame: shot.frames.length - 1, name, color, kind, id, four });
     };
     const look = (metres: number, up: number, fov: number): void => {
       w.cam.fovY = (fov * Math.PI) / 180;
@@ -118,7 +149,7 @@ export const cityCheck: LitCheck = {
         ok = false;
         continue;
       }
-      const c = compare(gpu, h);
+      const c = compare(gpu, h, back.device.samples);
       const pass = c.n >= 200 && c.bad <= c.n * MOST_OFF;
       ok &&= pass;
       lines.push(`${h.name}: ${c.n - c.bad} of ${c.n} city pixels within ${SAME} of the rasterizer, the worst ${c.worst} off  ${pass ? "ok" : "FAIL"}`);
