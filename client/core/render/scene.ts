@@ -1085,7 +1085,11 @@ export class Scene {
     this.assets.begin(loadTime, this.viewHeight, cam.fovY);
     if (focus) for (const mesh of focus) if (this.assets.known(mesh)) this.assets.wantTextured(mesh, 0, 1);
     if (this.assets.residency.learned.length > 0) this.learn(this.assets.residency.learned);
-    this.budget.begin(this.assets.tier);
+    const budget = this.budget, tier = this.assets.tier;
+    const plan = budget.planning && budget.on && !budget.held && budget.spends && tier.budget.spend && this.world.nodes;
+    if (plan && Scene.late) budget.cost ??= new Scene.late.SpatialCost();
+    else budget.cost?.clear();
+    budget.begin(tier, plan ? budget.cost?.bonus(cam, this.assets, this.world, this.batches, this.now) ?? 0 : Infinity);
     p.tier = this.assets.tier;
     p.lit = p.tier.lit;
     p.room = p.tier.post ? this.share : 1; p.share = p.tier.post ? this.share * this.governed * (p.tier.post.scale ?? 1) : 1;

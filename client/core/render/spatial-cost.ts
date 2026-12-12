@@ -47,6 +47,32 @@ export class SpatialCost {
   private finest = 0;
   private band = 0;
   private width = 0;
+  private previous = -Infinity;
+  private px = 0;
+  private py = 0;
+  private pz = 0;
+  private speed = 0;
+
+  /** The ordinary distance choices always stand. Only extra detail draws on this allowance. */
+  bonus(cam: Camera, assets: Assets, world: RenderWorld, batches: ReadonlyMap<number, ChunkBatch>, now: number): number {
+    const dx = cam.x - this.px, dy = cam.y - this.py, dz = cam.z - this.pz;
+    const dt = Math.max(1, now - this.previous);
+    const metres = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    this.speed = Math.max(0, this.speed - dt / 20, Math.min(24, metres * 1000 / dt));
+    this.previous = now;
+    this.px = cam.x;
+    this.py = cam.y;
+    this.pz = cam.z;
+    this.update(cam, assets, world, batches);
+    if (!this.ready) return 0;
+    // Keep half of the spending ceiling for ground, buildings and bodies.
+    const limit = (assets.tier.budget.spendTo ?? assets.tier.budget.triangles) * 0.5;
+    if (this.base >= limit) return 0;
+    const room = this.double > limit ? (limit - this.base) / (this.double - this.base)
+      : this.full > limit ? 1 + (limit - this.double) / (this.full - this.double) : 2;
+    // A walk keeps its allowance. A fast crossing gives it back before the next field.
+    return Math.min(room, (24 - this.speed) / 8);
+  }
 
   /** A missing page or a newly laid out chunk invalidates even a partial count. */
   clear(): void {

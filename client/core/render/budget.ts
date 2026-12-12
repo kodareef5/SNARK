@@ -10,6 +10,7 @@
 // none while the frame is well under: crowns, trunks, stones and bushes are then drawn as if nearer, each whole step half
 // as far, so their finer levels reach farther with the triangles the frame leaves.
 
+import type { SpatialCost } from "./spatial-cost.ts";
 import type { Tier } from "../assets/tiers.ts";
 
 /**
@@ -78,6 +79,11 @@ export class FrameBudget {
   held = false;
   /** The squeeze the frame being built draws crowns at. */
   squeeze = 0;
+  /** The value used this frame, before end moves squeeze for the next. */
+  applied = 0;
+  /** A bench can switch back to spending by the last frame alone. */
+  planning = true;
+  cost: SpatialCost | null = null;
   /** The least the squeeze may fall to: the tier's spend, below none; and the triangles a frame spending may come to. */
   least = 0;
   spendTo = 0;
@@ -103,20 +109,25 @@ export class FrameBudget {
 
   /** Starts again from no squeeze, as a new scene does. */
   reset(): void {
-    this.squeeze = this.under = this.floorUntil = 0;
+    this.cost?.clear();
+    this.applied = this.squeeze = this.under = this.floorUntil = 0;
     this.floor = -Infinity;
     this.forget = FORGET_MS;
     this.fellAt = -Infinity;
   }
 
-  begin(tier: Tier): void {
+  begin(tier: Tier, bonus = Infinity): void {
     this.triangles = tier.budget.triangles;
     this.draws = tier.budget.draws;
     this.crowns = this.ambient = 0;
-    this.least = this.spends && tier.budget.spend ? -tier.budget.spend : 0;
+    this.least = this.spends && tier.budget.spend && bonus > 0 ? -Math.min(tier.budget.spend, bonus) : 0;
     this.spendTo = tier.budget.spendTo ?? this.triangles;
     if (!this.on) this.squeeze = 0;
-    else if (!this.held) this.squeeze = Math.max(this.least, this.squeeze);
+    else if (!this.held && this.squeeze < this.least) {
+      this.squeeze = this.least;
+      this.under = 0;
+    }
+    this.applied = this.squeeze;
   }
 
   /** What ambient details may spend this frame: what the last frame left under the tier's number once all above them was drawn. */

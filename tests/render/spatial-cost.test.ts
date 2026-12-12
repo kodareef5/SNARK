@@ -39,3 +39,56 @@ test("the cost counts populated cells in parts and turns reuse the estimate", ()
   update();
   expect(cost.ready).toBe(false);
 });
+
+test("a jump spends no old bonus, and turning keeps the local plan", () => {
+  const w = nodeWorld({ chunksX: 12, chunksZ: 5, kinds: [WOOD], perChunk: 6, tier: tierOf("high") });
+  const b = w.scene.budget;
+  w.stand(160, 160);
+  w.look(160, 22, 160, 0);
+  w.frame();
+  w.frame();
+  expect(b.cost?.ready).toBe(true);
+  b.squeeze = -2;
+  w.cam.yaw += Math.PI;
+  w.frame();
+  expect([b.applied, b.cost?.scanned]).toEqual([-2, 0]);
+  w.stand(640, 160);
+  w.look(640, 22, 160, Math.PI);
+  w.frame();
+  expect([b.applied, b.cost?.ready]).toEqual([0, false]);
+  w.frame();
+  expect(b.cost?.ready).toBe(true);
+  w.cam.zoom = 2;
+  b.squeeze = -1;
+  w.frame();
+  expect([b.applied, b.cost?.ready]).toEqual([0, false]);
+  b.planning = false;
+  b.squeeze = -2;
+  w.frame();
+  expect(b.applied).toBe(-2);
+});
+
+test("missing ground and motion limit bonuses without undoing pressure", () => {
+  const w = nodeWorld({ chunksX: 5, chunksZ: 5, kinds: [WOOD], perChunk: 5, tier: tierOf("high") });
+  w.stand(160, 160);
+  w.look(160, 22, 160, 0);
+  w.frame();
+  w.frame();
+  const b = w.scene.budget;
+  expect(b.least).toBe(-2);
+  w.cam.x++;
+  b.squeeze = -2;
+  w.frame();
+  expect(b.applied).toBe(0);
+  w.hf.exact[12] = 0;
+  b.squeeze = 1.5;
+  w.frame();
+  expect([b.applied, b.cost?.ready]).toEqual([1.5, false]);
+  b.held = true;
+  b.squeeze = -1;
+  w.frame();
+  expect(b.applied).toBe(-1);
+  b.on = false;
+  w.frame();
+  expect(b.applied).toBe(0);
+});
