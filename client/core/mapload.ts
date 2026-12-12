@@ -387,9 +387,11 @@ class Asker {
     const f = this.fails.get(name) ?? { net: 0, damaged: 0, told: false };
     let bytes: Uint8Array;
     try {
-      const get: Get = f.damaged || urgent ? (path) => this.get(path, {
+      // The browser rejects fetch when it receives the map loader as its receiver.
+      const request = this.get;
+      const get: Get = f.damaged || urgent ? (path) => request(path, {
         ...(f.damaged ? { cache: "reload" } : {}), ...(urgent ? { priority: "high" } : {}),
-      }) : this.get;
+      }) : request;
       bytes = new Uint8Array(await fetchBytes(get, url));
     } catch (e) {
       return { wait: this.failed(name, f, why(e), false) };

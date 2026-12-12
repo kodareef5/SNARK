@@ -132,6 +132,8 @@ if (import.meta.main) {
       if (profile) writeFileSync(file + ".cpuprofile", JSON.stringify((await tab.send("Profiler.stop")).profile));
       await Bun.sleep(6500);
       const frames = await tab.value<Frame[]>("arrival");
+      const exact = await tab.value<boolean>(`snarkTrip.app.session.world.hf.exactIn(${x - 32}, ${z - 32}, ${x + 32}, ${z + 32})`);
+      if (!exact) throw new Error("Ground missing at " + name);
       const here = (f: Frame) => Math.hypot(f.x - x, f.y - y, f.z - z) < 0.3;
       const start = frames.findIndex(here), tail = frames.slice(mid);
       if (start < 0 || start >= mid || tail.some((f) => !here(f) || Math.cos(f.yaw - yaw) < 0.99995 || Math.abs(f.pitch - pitch) > 0.01 ||
