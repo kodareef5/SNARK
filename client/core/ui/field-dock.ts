@@ -84,6 +84,7 @@ const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
  * The fan's families by touch: the moves first, which a keyboard has keys for, then the desktop's own. Three show at a
  * time, so the kit stands beside the moves and the whistles are a turn away.
  */
+const RADIO_MOVES = OWN.moves.map((l) => l.id === "reload" ? { ...l, label: "Next station", art: "radio" } : l);
 const SPORT_MOVES = OWN.moves.map((l) => l.id === "reload" ? { ...l, label: "Change throw" } : l);
 const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.actions[1]!, OWN.actions[0]!, OWN.actions[2]!];
 
@@ -128,7 +129,11 @@ export class FieldDock implements Screen {
     hubs: KEY_FIELD_HUB, leaves: KEY_FIELD_LEAF, rims: KEY_RIM, slots: KEY_DOCK_SLOT,
     menu: () => this.leaves("emblem", this.at!),
     families: () => FAN,
-    leavesOf: (family) => OWN[FAN[family]!.page as Exclude<DockPage, "emblem">],
+    leavesOf: (family) => {
+      const p = FAN[family]!.page as Exclude<DockPage, "emblem">;
+      const c = this.at!;
+      return p === "moves" && c.hud && c.touchDock?.tunesRadio(c.hud) ? RADIO_MOVES : OWN[p];
+    },
     available: (leaf) => this.available(leaf, this.at!),
     detail: (leaf) => fieldHint(leaf.id, this.available(leaf, this.at!)),
     // The rims have shut by now, and the page with them: a key the choice presses is the game's, not the dock's.
@@ -175,7 +180,7 @@ export class FieldDock implements Screen {
     if (p === "whistles" && !c.session?.hasCompanion) return BASE_WHISTLES;
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
-      const entries: (Leaf & DockEntry)[] = [RADIO, BUILD];
+      const entries: (Leaf & DockEntry)[] = [this.touch ? { ...RADIO, label: "Chat" } : RADIO, BUILD];
       for (const s of c.screens) for (const e of s.dock ?? []) entries.push({ ...e, run: e.open });
       this.menu = entries.sort((a, b) => a.rank - b.rank);
     }
@@ -328,7 +333,7 @@ export class FieldDock implements Screen {
   play(f: UiFrame, c: ScreenCtx): void {
     const touch = c.inputDevice === 2, session = c.session, hud = c.hud;
     this.at = c;
-    if (touch !== this.touch) { this.touch = touch; this.reset(); }
+    if (touch !== this.touch) { this.touch = touch; this.menu = null; this.reset(); }
     if (this.width && (this.width !== f.width || this.height !== f.height)) this.reset();
     this.width = f.width; this.height = f.height;
     let others = false;
