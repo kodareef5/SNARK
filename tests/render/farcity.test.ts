@@ -8,7 +8,7 @@ import { TIERS, tierOf } from "../../client/core/assets/tiers.ts";
 import { ladder } from "../../client/core/governor.ts";
 import { FAR_BUFFER, fadeKeeps } from "../../client/core/render/far.ts";
 import { ThreadedCityMaker, cityJob, cityKinds, cityThreads, makeLevel, type CityJob, type CityKinds, type CityMaker, type CityThread } from "../../client/core/render/citymake.ts";
-import { CITY_BUFFER, CITY_SLOTS } from "../../client/core/render/farcity.ts";
+import { CITY_BUFFER, CITY_SLOTS, CITY_TILE } from "../../client/core/render/farcity.ts";
 import { zoomed } from "../../client/core/optics.ts";
 import { doSweep, type SweepJob } from "../../client/core/render/farshadow.ts";
 import { FRAME, type FramePacket } from "../../client/core/render/packet.ts";
@@ -633,6 +633,51 @@ test("a tile wholly short of the last tenth of its reach draws with no fade, and
   const fades = cityDraws(p).map((d) => [at(d) < 1000, p.drawFade[d]!] as const);
   expect(fades.filter(([near]) => near).map(([, f]) => f)).toEqual([0]);
   expect(fades.filter(([near]) => !near).map(([, f]) => f)).toEqual([Math.fround(w.scene.alongGround(2500))]);
+});
+
+test("climbs and descents share the city search margin with horizontal travel", () => {
+  const [x, z] = mid(2, 17);
+  const statics = [...building(...mid(2, 5), 0, 4), ...building(x, z, 0, 6)];
+  const tier = { reach: { ...tierOf("medium").reach, city: 300 } };
+  const w = cityWorld({ chunks: 20, statics, tier, width: 160, height: 90 });
+  const city = w.scene.city!, far = w.chunkOf(x, z);
+  const scanned = (travel: number, lift: number): boolean => {
+    w.look(x, 8, z, 1024 - travel, 0, lift);
+    w.frame();
+    return city.stats.scanned > 0;
+  };
+  expect(scanned(0, 0)).toBe(true);
+  expect(city.shows(far)).toBe(0);
+  // At 400 m up a 300 m ground radius reaches 500 m from the camera.
+  const left = CITY_TILE * CHUNK_SIZE - 200;
+  expect(scanned(0, 400)).toBe(false);
+  expect(scanned(left - 1, 400)).toBe(false);
+  expect(scanned(left, 400)).toBe(true);
+  expect(scanned(left, 0)).toBe(false);
+  expect(scanned(2 * left - 1, 0)).toBe(false);
+  expect(scanned(2 * left, 0)).toBe(true);
+  expect(scanned(780, 30)).toBe(true);
+  expect(city.shows(far)).not.toBe(0);
+  expect(sum(w.covered().far)).toBeGreaterThan(0);
+});
+
+test("a sector arriving inside a short city reach renews the search immediately", () => {
+  const [x, z] = mid(2, 4), statics = building(x, z, 0, 4);
+  const tier = { reach: { ...tierOf("medium").reach, city: 200 } };
+  const w = cityWorld({ chunks: 8, statics, tier, late: true, width: 160, height: 90 });
+  const held = CityStatics.held(w.dims, 1, MapStatics.of(w.dims, statics).kinds, w.reg);
+  w.arrive(held);
+  w.look(x, 8, z, 150, 0, 10);
+  w.frame();
+  const city = w.scene.city!;
+  city.makeMs = Infinity;
+  expect(cityDraws(w.frame())).toEqual([]);
+  expect(city.stats.scanned).toBe(0);
+  held.set(0, w.statics.squareOf(0)!);
+  expect(cityDraws(w.frame()).length).toBeGreaterThan(0);
+  expect(city.stats.scanned).toBeGreaterThan(0);
+  held.drop(0);
+  expect(cityDraws(w.frame())).toEqual([]);
 });
 
 test("tiles with nothing on the card are made first, a chunk at a time within the frame's budget", () => {

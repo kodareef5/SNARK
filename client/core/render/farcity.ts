@@ -197,9 +197,9 @@ export class FarCity {
   bytes = 0;
   /**
    * Last frame: milliseconds of the page's thread spent making tiles (here, or asking a worker and taking what it made)
-   * and levels taken, tiles in reach with nothing on the card, and levels wanted and not yet made.
+   * and levels taken, tiles scanned to find nearby ones, tiles in reach with nothing on the card, and levels still due.
    */
-  readonly stats = { makeMs: 0, made: 0, missing: 0, behind: 0, unseen: 0, unseenAt: Infinity, unseenFrames: 0, coarse: 0 };
+  readonly stats = { makeMs: 0, made: 0, scanned: 0, missing: 0, behind: 0, unseen: 0, unseenAt: Infinity, unseenFrames: 0, coarse: 0 };
   /** Triangles drawn this frame at each level. */
   readonly drawn = new Float64Array(LEVELS);
   /** Milliseconds of a frame levels may be made in here, after the first; Infinity makes every level wanted in the frame it is. */
@@ -837,16 +837,15 @@ export class FarCity {
     return len3(Math.max(b[0]! - cam.x, cam.x - b[3]!, 0), Math.max(b[1]! - cam.y, cam.y - b[4]!, 0), Math.max(b[2]! - cam.z, cam.z - b[5]!, 0));
   }
 
-  /**
-   * The tiles that may be within `reach` of the camera, found again when it has moved a tile's side: within that of
-   * where they were found, any other is farther than the reach and a tile, where update lets go of it. Those that leave
-   * the list are let go of.
-   */
+  /** Of the two extra tile widths, travel and changes in reach can spend one. The other covers held tiles. */
   private nearby(p: FramePacket, cam: Camera, reach: number): readonly number[] {
     const at = this.aroundAt;
     // Through a sight, or while a tile keeps a sight's reach, they are found each update: the window turns as the camera does.
     const sighted = cam.zoom > 1 && this.view > reach;
-    if (!sighted && this.updates >= this.farUntil && reach === at[2] && len2(cam.x - at[0], cam.z - at[1]) < TILE_METRES) return this.around;
+    this.stats.scanned = 0;
+    const change = reach === at[2] ? 0 : Math.abs(reach - at[2]!);
+    if (!sighted && this.updates >= this.farUntil && at[2]! >= 0 && len2(cam.x - at[0], cam.z - at[1]) + change < TILE_METRES) return this.around;
+    this.stats.scanned = this.tiles.length;
     at[0] = cam.x;
     at[1] = cam.z;
     at[2] = sighted || this.updates < this.farUntil ? NaN : reach;
