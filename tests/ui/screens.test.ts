@@ -666,6 +666,21 @@ function railShown(ui: Ui): { tabs: string[]; lit: string } {
   return { tabs, lit };
 }
 
+test("the corner chart frees the mouse while the atlas also stops play", () => {
+  const ui = new Ui(), { session } = fakeSession();
+  const state = () => [ui.playingField, ui.wantsPointerLock];
+  expect(state()).toEqual([true, true]);
+  ui.key("KeyM", true, false, session);
+  expect(state()).toEqual([true, false]);
+  const map = ui.screen<MapScreen>("map");
+  map.selectTab(1);
+  expect(state()).toEqual([false, false]);
+  map.close();
+  expect(state()).toEqual([true, true]);
+  ui.key("Enter", true, false, session);
+  expect([ui.typing, ...state()]).toEqual([true, false, false]);
+});
+
 test("the tab rail lists the bag's seven ways in, in rank order, and lights the screen shown", () => {
   const ui = new Ui(), { session } = fakeSession();
   ui.key("KeyI", true, false, session);

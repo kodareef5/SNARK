@@ -4,6 +4,7 @@
 import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_SELF, CMD_MOVE, CMD_SPEND, MOVE_AUTO, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { ARMOR_SLOTS } from "../../../shared/sim/items.ts";
+import { craftCounts } from "../craft-counts.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
 import { SHIFT_TABS, TAB_ENGRAMS, TAB_MAKE, TAB_STATS, characterDock } from "./bag-dock.ts";
@@ -15,7 +16,7 @@ import { RAIL_BAND } from "./rail-band.ts";
 import { PART_KEYS, PartKeys, partOf, type Screen, type ScreenCtx, type ScreenPart } from "./screen.ts";
 import { S_LABEL, S_OXYGEN, S_TITLE } from "./style.ts";
 import { SHEET_CHAR, SHEET_SPAN, SpendCounter, plusOf, sheetBody, slotOf, survivorSheet } from "./stat-sheet.ts";
-import { TileGrid, engramTiles, recipeTiles, type HeadKeys } from "./tile-grid.ts";
+import { TileGrid, type HeadKeys } from "./tile-grid.ts";
 
 export const KEY_CHAR_PANEL = 1100;
 export const KEY_CHAR_TITLE = 1101;
@@ -108,9 +109,11 @@ export class CharacterScreen implements Screen {
     return kind === 0 && button === 0 && c.session !== null && c.registry !== null && this.click(key, c.session, c.registry, c.hear);
   }
 
-  /** A craft the grid asked for that the server refused is heard refused. */
+  /** The grid can ask for a craft before the build strip loads. */
   result(seq: number, code: number, c: ScreenCtx): void {
-    if (seq !== 0 && seq === this.recipes.asked && code !== RESULT_OK) c.hear("error");
+    if (!seq || !this.recipes.asked) return;
+    if (c.registry && c.session) craftCounts(c.registry).result(seq, code, c.session.progress);
+    if (seq === this.recipes.asked && code !== RESULT_OK) c.hear("error");
   }
 
   keyboard(): boolean {
@@ -240,7 +243,7 @@ export class CharacterScreen implements Screen {
     const engrams = grid === this.engrams;
     const making = job ? `Making ${itemLabel(reg, job.item)} · ${p.jobs.reduce((n, j) => n + j.left, 0)} to go` : "Nothing being made";
     const points = engrams ? `${p.engramPoints} engram point${p.engramPoints === 1 ? "" : "s"}` : making;
-    grid.draw(f, session, reg, engrams ? engramTiles(reg, p) : recipeTiles(reg, session), TITLES[this.tab]!, ROUTES[this.tab]!, points, HEAD, touch);
+    grid.draw(f, session, reg, TITLES[this.tab]!, ROUTES[this.tab]!, points, HEAD, touch);
   }
 
   /** Returns true if the key was one of this screen's buttons. */

@@ -92,10 +92,13 @@ export interface Sheet {
   rename: boolean;
 }
 
+const TENTHS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const WHOLE = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
 /** One decimal under ten thousand, none above, as ARK's sheet reads. A number not sent shows as 0. */
 function one(n: number): string {
-  const v = Number.isFinite(n) ? n : 0, digits = v < 1e4 ? 1 : 0;
-  return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const v = Number.isFinite(n) ? n : 0;
+  return (v < 1e4 ? TENTHS : WHOLE).format(v);
 }
 const title = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const percent = (n: number): string => Math.round(n * 100) + "%";
@@ -365,18 +368,20 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
     const plusW = 40 * u, icon = 18 * u, nameX = left + 8 * u + icon + 6 * u;
     const nameW = Math.max(...sheet.stats.map((s) => textWidth(statWord(s.stat), S_LABEL))) + 8;
     const valueX = nameX + nameW, room = right - plusW - 6 * u - valueX;
-    const valueW = Math.max(...sheet.stats.map((s) => textWidth(statText(s), S_LABEL))) + 6;
+    const values = sheet.stats.map(statText);
+    let valueW = 0;
+    for (const value of values) valueW = Math.max(valueW, textWidth(value, S_LABEL) + 6);
     const splitW = Math.max(0, ...sheet.stats.map((s) => (s.split ? textWidth(s.split, S_MENU_NOTE) + 4 : 0)));
     const twoLines = splitW > 0 && valueW + 6 * u + splitW > room;
     const rh = (touch || twoLines ? 44 : 30) * u;
-    for (const s of sheet.stats) {
-      const key = base + ROW + s.stat * 5;
+    for (let i = 0; i < sheet.stats.length; i++) {
+      const s = sheet.stats[i]!, key = base + ROW + s.stat * 5;
       const back = f.add(key, K_PANEL, left, cy, inner, rh - 3 * u, S_LABEL);
       back.panelClass = "panel-slot";
       const ty = twoLines ? cy + 2 * u : cy + (rh - 3 * u - 22 * u) / 2;
       if (STAT_ICONS[s.stat]) f.picture(key + 4, left + 8 * u, ty + 2 * u, icon, icon, S_LABEL, "ui:glass-" + STAT_ICONS[s.stat]);
       panelWords(f, key + 1, nameX, ty, Math.min(nameW, right - nameX), fitText(statWord(s.stat), right - nameX, S_LABEL), "muted");
-      const value = fitText(statText(s), room, S_LABEL);
+      const value = fitText(values[i]!, room, S_LABEL);
       panelWords(f, key + 2, valueX, ty, Math.min(room, textWidth(value, S_LABEL) + 6), value);
       if (s.split) {
         const width = twoLines ? right - plusW - 6 * u - nameX : room - valueW - 6 * u;

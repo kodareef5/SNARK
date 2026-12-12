@@ -7,7 +7,7 @@
 import type { EngramDef, ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { CMD_CRAFT, CMD_LEARN } from "../../../shared/net/protocol.ts";
-import { MAKE_LEVEL, MAKE_MOST, craftCounts } from "../craft-counts.ts";
+import { MAKE_LEVEL, MAKE_MOST, craftCounts, type CraftCounts } from "../craft-counts.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
 import { itemLabel } from "./item-words.ts";
@@ -90,7 +90,7 @@ function madeAt(reg: Registry, item: number): string {
 }
 
 /** Every engram offered, as tiles. */
-export function engramTiles(reg: Registry, p: Progress): Tile[] {
+function engramTiles(reg: Registry, p: Progress): Tile[] {
   return engramOrder(reg, p.engrams).map((e, n) => {
     const def = reg.defs[e] as EngramDef,
       item = reg.index.get(def.item) ?? 0;
@@ -110,15 +110,12 @@ export function engramTiles(reg: Registry, p: Progress): Tile[] {
 }
 
 /** The hand recipes a learned engram teaches, as tiles: dark where the bag is short. */
-export function recipeTiles(reg: Registry, session: ClientSession): Tile[] {
-  const p = session.progress,
-    counts = craftCounts(reg);
-  counts.update(session.inventory, p);
-  const known = new Set(p.engrams.map((e) => (reg.defs[e] as EngramDef).item));
+function recipeTiles(counts: CraftCounts): Tile[] {
+  const reg = counts.reg;
   const out: Tile[] = [];
   craftable(reg).forEach((k, n) => {
+    if (!counts.knows(k)) return;
     const def = reg.defs[k] as ItemDef;
-    if (!known.has(def.id)) return;
     const can = counts.canMake(k),
       making = counts.making(k);
     const why = counts.why(k) === MAKE_LEVEL ? `Needs level ${def.craft!.level}` : can ? `${can} can be made` : "Short of materials";
@@ -150,10 +147,25 @@ export class TileGrid {
     this.recipes = recipes;
   }
 
+  private cache: { reg: Registry; progress: Progress; stamp: number; tiles: Tile[] } | null = null;
+
+  /** Recipes also change when the bag changes or a craft is sent or answered. */
+  private tiles(reg: Registry, session: ClientSession): readonly Tile[] {
+    const progress = session.progress;
+    const counts = this.recipes ? craftCounts(reg) : null;
+    counts?.update(session.inventory, progress);
+    const stamp = counts?.stamp ?? progress.version;
+    const old = this.cache;
+    if (old && old.reg === reg && old.progress === progress && old.stamp === stamp) return old.tiles;
+    const tiles = counts ? recipeTiles(counts) : engramTiles(reg, progress);
+    this.cache = { reg, progress, stamp, tiles };
+    return tiles;
+  }
+
   /** The tiles the search finds: in its name or what it makes. */
-  found(reg: Registry, tiles: readonly Tile[]): Tile[] {
+  found(reg: Registry, tiles: readonly Tile[]): readonly Tile[] {
     const term = this.filter.toLowerCase().trim();
-    return term ? tiles.filter((t) => t.name.toLowerCase().includes(term) || itemLabel(reg, t.item).toLowerCase().includes(term)) : [...tiles];
+    return term ? tiles.filter((t) => t.name.toLowerCase().includes(term) || itemLabel(reg, t.item).toLowerCase().includes(term)) : tiles;
   }
 
   /** The tile `key` is the button of, among the last build's, or -1. */
@@ -234,7 +246,7 @@ export class TileGrid {
    * The head and the grid. `title` names the tab, `points` the line beside the search; `keys` are the head's. With
    * `touch` the words name taps. Returns the grid page's id.
    */
-  draw(f: UiFrame, session: ClientSession, reg: Registry, tiles: readonly Tile[], title: string, id: string, points: string, keys: HeadKeys, touch: boolean): void {
+  draw(f: UiFrame, session: ClientSession, reg: Registry, title: string, id: string, points: string, keys: HeadKeys, touch: boolean): void {
     const p = session.progress;
     const short = f.height * f.unit < 560;
     const { x, y: top, w, u } = panelBox(f, 570, false, RAIL_BAND + (short ? 6 : 12));
@@ -242,6 +254,7 @@ export class TileGrid {
       gap = 5 * u,
       inner = w - 2 * pad,
       left = x + pad;
+    const tiles = this.tiles(reg, session);
     const list = this.found(reg, tiles);
     // The choice stays among what the search finds: the first that can be learned or made, else the first.
     const pool = list.length ? list : tiles;

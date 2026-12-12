@@ -65,7 +65,7 @@ const named = (code: string, shift: boolean): string => (shift ? "⇧" : "") + (
 function typing(c: ScreenCtx): boolean {
   const kind = c.frame.find(c.focus)?.kind;
   if (kind === K_INPUT || kind === K_SECRET) return true;
-  for (const s of c.screens) if (s.isOpen() && s.keyboard?.()) return true;
+  for (const s of c.screens) if (s.keyboard && s.isOpen() && s.keyboard()) return true;
   return false;
 }
 
@@ -77,8 +77,7 @@ function go(ui: GameUi, t: RailTab | null, c: ScreenCtx): void {
 /** The height the rail will take at the top of `f`, so the HUD stands below it; 0 where it will not show. */
 function band(ui: GameUi, f: UiFrame): number {
   if (ui.console.open || ui.chat.open) return 0;
-  const tabs = railTabs(ui.screens);
-  for (const s of ui.screens) if (s.isOpen() && s.group === "bag" && litTab(tabs, s) >= 0) return RAIL_BAND / f.unit;
+  for (const s of ui.screens) if (s.group === "bag" && s.isOpen() && litTab(railTabs(ui.screens), s) >= 0) return RAIL_BAND / f.unit;
   return 0;
 }
 
