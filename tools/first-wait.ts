@@ -43,7 +43,15 @@ const AFTER = Number(value("--after", "10"));
 
 /** Every page's frame intervals and long animation frames, kept on the page for the run to read after the mark. */
 const RECORDER = `(() => {
-  const frames = [], long = [];
+  const frames = [], long = [], audio = [];
+  if (window.AudioContext) window.AudioContext = new Proxy(window.AudioContext, {
+    construct(type, args, target) {
+      const start = performance.now();
+      const value = Reflect.construct(type, args, target);
+      audio.push({ start, duration:performance.now()-start });
+      return value;
+    }
+  });
   let last = 0;
   const tick = (t) => { if (last) frames.push([last, t - last]); last = t; if (frames.length < 50000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
@@ -52,12 +60,12 @@ const RECORDER = `(() => {
       scripts: (e.scripts || []).map((s) => ({ at: (s.sourceURL || "").replace(/^.*\\//, "") + (s.sourceFunctionName ? " " + s.sourceFunctionName : "") + " (" + s.invokerType + ")", duration: s.duration })).sort((a, b) => b.duration - a.duration).slice(0, 2) }); })
       .observe({ type: "long-animation-frame", buffered: true });
   } catch {}
-  globalThis.snarkWaitRecord = { frames, long };
+  globalThis.snarkWaitRecord = { frames, long, audio };
 })()`;
 /** The GL renderer the page's own canvas gets, so a run in software is never read as one on a card. */
 const RENDERER = `(() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return "no WebGL2"; const d = g.getExtension("WEBGL_debug_renderer_info"); return String(d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); })()`;
 
-interface Recorded { frames: [number, number][]; long: { start: number; duration: number; blocking: number; scripts: { at: string; duration: number }[] }[] }
+interface Recorded { audio: { start: number; duration: number }[]; frames: [number, number][]; long: { start: number; duration: number; blocking: number; scripts: { at: string; duration: number }[] }[] }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
