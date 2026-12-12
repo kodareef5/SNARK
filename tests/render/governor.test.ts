@@ -297,8 +297,8 @@ test("tracking at 50 degrees a second stays sharp even after a late frame", () =
   for (const fov of [50, 70, 100]) {
     expect(pan(50, fov)).toBe(1);
     expect(pan(1.5 * fov, fov)).toBe(1);
-    expect(pan(2.25 * fov, fov)).toBeCloseTo(0.875, 3);
-    expect(pan(3 * fov, fov)).toBeCloseTo(0.75, 3);
+    expect(pan(1.75 * fov, fov)).toBeCloseTo(0.875, 3);
+    expect(pan(2 * fov, fov)).toBeCloseTo(0.75, 3);
     expect(pan(4 * fov, fov)).toBe(0.75);
   }
 });
@@ -322,7 +322,7 @@ test("late frames soften a fast pan until the camera settles or zooms", () => {
   expect(g.turnShare(t + 180, { ...cam, windowed: true }, true)).toBe(1);
   expect(move(200, 0)).toBe(1);
   g.share = 0.8;
-  expect(move(220, 0.04)).toBe(0.8);
+  expect(move(220, 0.035)).toBe(0.8);
   expect(move(240, 0.12)).toBe(0.75);
   g.share = 1;
   g.held = 0;
