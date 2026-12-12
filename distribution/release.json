@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "7b9a1db2c0cbf1a9",
+    "id": "8b4f97b67544e3e3",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -20,6 +20,7 @@
       {"name": "core-creatures-doedicurus", "file": "core-creatures-doedicurus.0dd3bb6e5e18.tar.zst", "bytes": 2295522, "sha256": "0dd3bb6e5e182eb69f3862fce9c56116b46c11b7e36783973690f6175e819300"},
       {"name": "core-creatures-gallimimus", "file": "core-creatures-gallimimus.4813a8b15b9c.tar.zst", "bytes": 2383690, "sha256": "4813a8b15b9ccb8ea0ffd75aa0547bb14d06445eeeb91746c811087ff0580b9d"},
       {"name": "core-creatures-giga", "file": "core-creatures-giga.22ec25ccc5dc.tar.zst", "bytes": 3582566, "sha256": "22ec25ccc5dc334463e77b6c9b6bca43becc87fc58b78df857df7608d232719d"},
+      {"name": "core-creatures-grayzer", "file": "core-creatures-grayzer.0b7ada156eee.tar.zst", "bytes": 6956307, "sha256": "0b7ada156eee48073e2c46e191546efc056b01d5e2dbc92f11b61ad7608599fd"},
       {"name": "core-creatures-grazer", "file": "core-creatures-grazer.238da371acea.tar.zst", "bytes": 5796427, "sha256": "238da371aceac427c7af705498a67904d63a1da2979b71d7262e335a0927981d"},
       {"name": "core-creatures-great_white_shark", "file": "core-creatures-great_white_shark.cdb2b4e09f90.tar.zst", "bytes": 17357240, "sha256": "cdb2b4e09f90687d44f6eb6363aec5e0852b3735bcadb8bb6aa66c6c199b36b0"},
       {"name": "core-creatures-griffin", "file": "core-creatures-griffin.3b5ea29fb685.tar.zst", "bytes": 56013213, "sha256": "3b5ea29fb6853af87a540a4312c6bead66810fb48f4660124939a457d60c3816"},
