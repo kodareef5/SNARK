@@ -622,10 +622,12 @@ export const LIT_SPLIT_FRAGMENT = LIT_MESH_FRAGMENT.replace("void main() {\n", `
  * also drops what the hand-over between the stores says (hand.ts). A program calls fadeOut() first, before anything is lit.
  */
 export const FAR_FADE = `${HAND_GLSL}flat in float vGone;
+uniform float uCityFade;
 void fadeOut() {
   ivec2 q = ivec2(gl_FragCoord.xy) & 3;
   float g = abs(vGone);
-  if (vGone != 0.0 && ((g - length(vRel)) * 16.0 <= (FADE_ORDER[q.y * 4 + q.x] + 0.5) * g * fView.w) == (vGone > 0.0)) discard;
+  float share = uCityFade > 0.0 ? uCityFade : fView.w;
+  if (vGone != 0.0 && ((g - length(vRel)) * 16.0 <= (FADE_ORDER[q.y * 4 + q.x] + 0.5) * g * share) == (vGone > 0.0)) discard;
   if (handDrops()) discard;
 }
 `;

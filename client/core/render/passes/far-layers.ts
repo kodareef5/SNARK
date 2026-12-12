@@ -227,7 +227,10 @@ export class FarLayers {
     // Through a sight its tiles in the window reach as far as the view ends (D1088). The eye's reach is its own, and its
     // levels change with no fade: one would take in the whole picture.
     this.city!.view = f.eye ? this.cityReach(f) : f.view;
-    this.city!.update(p, this.assets.residency, cam, tier.city.levels, this.cityReach(f), f.eye ? 0 : tier.fade, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
+    // Where two silhouettes differ, a long overlap leaves the sky showing through walls.
+    if (this.blocks && tier.lit && !f.eye) p.cityFade = Math.min(0.04, tier.fade);
+    const share = f.eye ? 0 : p.cityFade || tier.fade;
+    this.city!.update(p, this.assets.residency, cam, tier.city.levels, this.cityReach(f), share, this.world.structs, this.world.far?.cells ?? null, this.world.far?.lists ?? null, f.now);
     // A landmark is drawn to the end of the view, as the city's blocks leave its cells to it.
     this.landmarks?.draw(p, cam, this.assets, f.view, f.eye ? 0 : tier.fade, this.drawLandmark);
   }

@@ -178,7 +178,7 @@ test("the blocks of a tile are drawn in runs of the chunks no one else draws, fa
   expect(short).toBe(0);
 });
 
-test("past the far city's reach its buildings are blocks, faded in over the pixels its fade drops, and short of the fade the picture is the far city's alone", () => {
+test("skyline blocks blend in at the city's reach and leave nearer walls alone", () => {
   const reach = 700;
   const tier = { ...tierOf("medium"), reach: { ...tierOf("medium").reach, city: reach, bases: 0 } };
   const make = (tops: boolean) => {
@@ -192,16 +192,21 @@ test("past the far city's reach its buildings are blocks, faded in over the pixe
   const without = make(false);
   const p0 = without.frame();
   expect(blockDraws(p0)).toEqual([]);
-  const was = without.raster.color.slice();
+  expect(p0.cityFade).toBe(0);
   const w = make(true);
   const p = w.frame();
   const drawn = blockDraws(p);
   expect(drawn.length).toBeGreaterThan(0);
+  expect(p.cityFade).toBeGreaterThan(0);
+  expect(p.cityFade).toBeLessThan(tier.fade);
   // A run fades in at the reach or is drawn whole; and the far city fades out at it.
   for (const d of drawn) expect([0, Math.fround(-w.scene.alongGround(reach))]).toContain(p.drawFade[d]!);
   expect(cityDraws(p).some((d) => p.drawFade[d] === Math.fround(w.scene.alongGround(reach)))).toBe(true);
-  // Where a pixel's ray meets the ground short of where the far city fades, what it shows is nearer still: there not a
-  // pixel moved. Past its reach the blocks drew buildings over what was nothing.
+  // Compare the same handoff with the blocks omitted, keeping the city's shorter fade.
+  const was = w.raster.color.slice();
+  for (const d of drawn) p.drawIndexCount[d] = 0;
+  p.tileCount = 0;
+  w.raster.render(p);
   const ray = new Float64Array(3);
   let same = 0;
   let near = 0;
@@ -210,7 +215,7 @@ test("past the far city's reach its buildings are blocks, faded in over the pixe
     w.cam.ray(((i % w.W) + 0.5) / w.W, (Math.floor(i / w.W) + 0.5) / w.H, ray);
     const ground = ray[1]! < 0 ? w.cam.y / -ray[1]! : Infinity;
     const changed = [0, 1, 2].some((k) => w.raster.color[i * 4 + k] !== was[i * 4 + k]);
-    if (ground < w.scene.alongGround(reach) * (1 - w.scene.assets.tier.fade)) {
+    if (ground < w.scene.alongGround(reach) * (1 - p.cityFade)) {
       near++;
       if (!changed) same++;
     }
@@ -238,6 +243,7 @@ test("city blocks yield to streamed meshes and disappear when a tower falls", ()
   p = w.frame();
   const before = blockDraws(p);
   expect(before.length).toBeGreaterThan(0);
+  expect(p.cityFade).toBe(0);
   expect(cityDraws(p)).toEqual([]);
   // The blocks give way to the far feed's at their reach, and to nothing else.
   for (const d of before) expect([0, -600]).toContain(p.drawFade[d]!);
@@ -249,6 +255,7 @@ test("city blocks yield to streamed meshes and disappear when a tower falls", ()
   w.scene.city!.makeMs = Infinity;
   p = w.frame(false, 60);
   expect(cityDraws(p).length).toBeGreaterThan(0);
+  expect(p.cityFade).toBeGreaterThan(0);
   for (const d of blockDraws(p)) expect([0, Math.fround(-w.scene.alongGround(700))]).toContain(p.drawFade[d]!);
   const tower = w.chunkOf(14 * CHUNK_SIZE + 32, 14 * CHUNK_SIZE + 32);
   const tall = w.raster.color.slice();

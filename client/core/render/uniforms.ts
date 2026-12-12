@@ -10,6 +10,7 @@ import { MATERIAL_SPRAY, type Pack, type PackMaterial } from "../../../shared/pa
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
 import { ROAD_STEP, roadSamples } from "../../../shared/world/roadframe.ts";
 import { FELL, FELL_FLOATS } from "./fell-cut.ts";
+import { CITY_BUFFER } from "./far.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_HEAT_SHIFT, DRAW_PIECE, DRAW_PLAIN, DRAW_PULLED, DRAW_SIZED, DRAW_TEXTURED, SOURCE_MAP, SOURCE_WINDOW, type FramePacket } from "./packet.ts";
 import { PIECE_ROWS } from "./pieces.ts";
 import { PRINT_FLOATS } from "./print-term.ts";
@@ -192,6 +193,7 @@ export const MESH_ROWS: readonly UniformRow[] = [
   // A level's skin entries are read only by a draw with a material.
   one("uSkin", AT_DRAW, (c) => skinMode(c.flags, (c.flags & DRAW_TEXTURED) !== 0 && c.skinned)),
   one("uFade", AT_DRAW, (c) => c.p.drawFade[c.d]!),
+  one("uCityFade", AT_DRAW, (c) => c.p.drawBuffer[c.d] === CITY_BUFFER ? c.p.cityFade : 0),
   one("uHand", AT_DRAW, (c) => c.p.drawHand[c.d]!),
   one("uSwap", AT_DRAW, (c) => c.p.drawSwap[c.d]!),
   floats("uEffect", SEND_4F, AT_DRAW, (c, out) => {

@@ -2,6 +2,7 @@
 // the rows to the texts, and what each row reads to what the shell's own lines read before them.
 import { expect, test } from "bun:test";
 import { TIERS } from "../../client/core/assets/tiers.ts";
+import { CITY_BUFFER, FAR_BUFFER, LANDMARK_BUFFER } from "../../client/core/render/far.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_HEAT_SHIFT, DRAW_PLAIN, DRAW_PULLED, DRAW_SKINNED, DRAW_TEXTURED, FRAME, FramePacket, HEAT_WARM, SOURCE_WINDOW } from "../../client/core/render/packet.ts";
 import { PROGRAM, PROGRAMS, UNIFORMS } from "../../client/core/render/programs.ts";
 // The splash meshes' and cards' texts come late in the game (splash-late.ts); here they are held to their rows.
@@ -57,6 +58,21 @@ const floats = (row: UniformRow, c: Drawn): number[] => {
   row.fill!(c, out);
   return [...out.subarray(0, SEND_FLOATS[row.send])];
 };
+
+test("only city replacements take the shorter fade in either depth range", () => {
+  const c = drawn();
+  c.d = 2;
+  c.p.cityFade = 0.04;
+  for (const name of ["far", "cityFade"] as const) {
+    const share = rowOf(name, "uCityFade").value!;
+    for (const buffer of [FAR_BUFFER, LANDMARK_BUFFER, CITY_BUFFER]) {
+      c.p.drawBuffer[c.d] = buffer;
+      expect(share(c)).toBe(buffer === CITY_BUFFER ? c.p.cityFade : 0);
+    }
+  }
+  c.p.beginFrame();
+  expect(c.p.cityFade).toBe(0);
+});
 
 test("sprays keep the crown normal on the back of each leaf", () => {
   const c = drawn();

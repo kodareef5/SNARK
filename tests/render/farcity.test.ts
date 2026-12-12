@@ -568,12 +568,12 @@ test("across a fade between levels a chunk wholly past the one's end draws none 
 });
 
 test("across the reach's fade no city block stands in front of the far city", () => {
-  // Extend the fine grid to 2,300 m so the two fades overlap at 2,250 m.
+  // Extend the fine grid past 2,880 m so the two fades overlap at the skyline.
   const [cx, cz] = [300, 2048];
   const statics: MapStatic[] = [];
-  [2220, 2250, 2280, 2300].forEach((d, i) => statics.push(...building(cx + d, cz + (i * 2 - 3) * 100, 0, 30, 3, 3000 * i)));
+  [2850, 2880, 2910, 2930].forEach((d, i) => statics.push(...building(cx + d, cz + (i * 2 - 3) * 100, 0, 30, 3, 3000 * i)));
   const high = tierOf("high");
-  const levels = high.city.levels.map((l, i) => i === 3 ? { ...l, to: 2300 } : l);
+  const levels = high.city.levels.map((l, i) => i === 3 ? { ...l, to: 2930 } : l);
   const w = cityWorld({ chunks: 64, statics, width: 960, height: 540, tier: { ...high, city: { levels } }, tops: true });
   w.cam.fovY = 0.2;
   w.look(cx + 2000, 60, cz, 2000, Math.PI / 2, 10);
