@@ -1,3 +1,4 @@
+import { ANKY_HULL } from "../../../../../shared/anim/rigs.ts";
 import type { CreatureAsset, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { ankyDistance } from "./distance.ts";
 import { ANKY_FINISHES } from "../../../../../content/creatures/tek_anky.ts";
@@ -9,7 +10,7 @@ const gait = (stride: number, duty: number) => ({ stride, footfalls: feet.map((f
   return { foot, plant, lift: (plant+duty)%1 };
 }) });
 const zones: ZoneSpec[] = [
-  { zone: "torso", on: "hull", covers: ["hull"] },
+  { zone: "torso", on: "hull", covers: ["hull"], ...ANKY_HULL },
   ...["neck","head","jaw"].map(on => ({ zone: "head" as const, on, covers: [on] })),
   ...Array.from({ length: 5 }, (_,i) => ({ zone: "tail" as const, on: "tail_"+(i+1), covers: ["tail_"+(i+1)] })),
   ...legs.flatMap(key => ["upper","shin","foot"].map(part => ({ zone: key.endsWith("l") ? "legL" as const : "legR" as const,
