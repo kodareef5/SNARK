@@ -1677,7 +1677,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
   const grayzerDeck = new GrayzerDeck({ rules, world, game, records, items, tribes, limits: build.limits, tameLimits, notice, pin: e => riding.syncAfterContact(e) });
-  if (harvest) wireCollector(world, game, records, items, harvest, creatures, notice);
   const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
@@ -3046,6 +3045,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // An eye away from its body is held to the far rule (server/may-see.ts) in its view and the feeds that skip sight.
   sight.away = (c) => game.eyes.away(c);
   const skySight = new SkySight(world, sight, game.eyes, combat.fields.table, teamOf);
+  if (harvest) wireCollector(world, game, records, items, harvest, creatures, notice, skySight, rec => combat.passOf(rec));
   gaze.farHides = (c, e, sky) => skySight.farHides(c, e, sky);
   mounts.targetHidden = (c, e) => game.eyes.away(c) && !skySight.maySee(c, e);
   const roadLights = new RoadLights(world, game, urban, skySight);
