@@ -47,11 +47,38 @@ const landing = { kind: "core:zruin_landing_concrete", x: 129.5, y: 3.8, z: 51.5
 test("A stair refuge needs both a clear approach and a landing", () => {
   const options = (place: ReturnType<typeof ground>) => {
     const { h, ada } = camp({ place });
-    return h.host.led.stairs(h.client(ada)!, 16);
+    try {
+      return h.host.led.stairs(h.client(ada)!, 16);
+    } finally {
+      h.host.shutdown();
+    }
   };
   expect(options(ground([stair, landing]))).toHaveLength(1);
   expect(options(ground([stair]))).toHaveLength(0);
   expect(options(ground([stair, landing, ...wall(128, 42, 6, 1)]))).toHaveLength(0);
+});
+
+test("A survivor climbs from the foot of a stair and can walk back down", () => {
+  const { h, ada } = suitedCamp({ place: ground([{ ...stair, x: 124 }, { ...landing, x: 125.5 }]) });
+  const c = h.client(ada)!, lead = h.host.led, results: boolean[] = [];
+  try {
+    expect(lead.take(c)).toBe("");
+    lead.onTrip.on((_, ok) => results.push(ok));
+    const top = lead.stairs(c, 16)[0]!;
+    expect(lead.go(c, top.x, top.y, top.z, { run: true, urgent: true, fly: false })).toBe("");
+    let flew = false;
+    expect(until(h, () => ((flew ||= lead.flying(c)), !!results.length), 8)).toBe(true);
+    expect(results).toEqual([true]);
+    expect(pos(h, ada).y).toBeCloseTo(4, 1);
+    expect(flew).toBe(false);
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, 128, 0, 40, { fly: false })).toBe("");
+    expect(until(h, () => results.length === 2, 8)).toBe(true);
+    expect(results).toEqual([true, true]);
+    expect(pos(h, ada).y).toBeCloseTo(0, 1);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("A tired traveler walks to recover before sprinting again unless in danger", () => {
