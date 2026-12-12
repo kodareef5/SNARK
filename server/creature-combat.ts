@@ -1,4 +1,5 @@
 // Contacts follow the same animated sockets that players see. Each attack owns its victim and node sets until it ends.
+import type { Combat } from "./combat.ts";
 import { WyvernFlights, type BreathEvent } from "./wyvern.ts";
 import { poseCreatureOn, type CreatureAnim } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
@@ -63,6 +64,7 @@ interface Blow {
 }
 export interface CreatureContactContext {
   breath?: BreathEvent;
+  breathFields?: Pick<Combat, "passOf" | "strikeField">;
   world: ServerWorld;
   records: Records;
   harvest: Harvest | null;
