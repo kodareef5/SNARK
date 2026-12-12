@@ -8,6 +8,7 @@ const PITCH_LIMIT = 1.5;
 
 const BINDINGS: Record<string, number> = { Space: BTN_JUMP, ShiftLeft: BTN_SPRINT, KeyE: BTN_USE, KeyR: BTN_RELOAD, KeyG: BTN_MELEE, KeyN: BTN_MOD };
 const BOARD_BINDINGS: Record<string, number> = { ...BINDINGS, ShiftRight: BTN_SPRINT, KeyX: BTN_PRONE, KeyC: BTN_CROUCH, KeyQ: BTN_MOD };
+const DECK_BINDINGS: Record<string, number> = { ...BINDINGS, KeyC: BTN_CROUCH, KeyX: BTN_PRONE };
 const SWIM_BINDINGS: Record<string, number> = { ...BINDINGS, KeyC: BTN_ROLL };
 /** A flyer takes off or lands with Space and rolls or brakes while C or X is held. */
 const FLYER_BINDINGS: Record<string, number> = { ...BINDINGS, Space: 0, KeyC: BTN_ROLL, KeyX: BTN_BRAKE };
@@ -36,6 +37,7 @@ const MOUSE: readonly number[] = [BTN_PRIMARY, 0, BTN_SECONDARY];
 export class Controls {
   /** The keys the body or vehicle being driven now takes as buttons. A key one claims is no one else's (client/core/app.ts). */
   bindings(): Record<string, number> {
+    if (this.fittingDeck) return DECK_BINDINGS;
     return this.wielding ? WIELD_BINDINGS : this.board ? BOARD_BINDINGS : this.flyingJet ? JET_BINDINGS : this.helicopter ? HELICOPTER_BINDINGS : this.flyer ? (this.soars ? SOAR_BINDINGS : FLYER_BINDINGS) : this.onSwimmer ? SWIM_BINDINGS : this.thrusters ? THRUSTER_BINDINGS : BINDINGS;
   }
 
@@ -67,6 +69,14 @@ export class Controls {
   swim(on: boolean): void {
     if (on === this.onSwimmer) return;
     this.onSwimmer = on;
+    this.stance = 0;
+    this.refresh();
+  }
+  private fittingDeck = false;
+  /** Treat C as a momentary action. A driver who gets off should not stay crouched. */
+  deck(on: boolean): void {
+    if (on === this.fittingDeck) return;
+    this.fittingDeck = on;
     this.stance = 0;
     this.refresh();
   }
@@ -186,7 +196,7 @@ export class Controls {
   /** Returns true if the key is bound. */
   key(code: string, down: boolean, source = 0): boolean {
     const held = source === 1 ? this.padHeld : this.held;
-    const stance = this.wielding || this.board || this.flyer || this.onSwimmer || this.helicopter || this.flyingJet ? undefined : STANCE_KEYS[code];
+    const stance = this.fittingDeck || this.wielding || this.board || this.flyer || this.onSwimmer || this.helicopter || this.flyingJet ? undefined : STANCE_KEYS[code];
     if (this.helicopter && code === "KeyC") {
       if (down && !held.has(code)) this.directFlight = !this.directFlight;
     } else if (this.flyingJet && code === "KeyN") {

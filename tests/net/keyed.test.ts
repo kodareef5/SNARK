@@ -13,7 +13,6 @@ import { CLS_SQUARE, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { Cells, formCells } from "../../shared/world/lattice/occupancy.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { FRAMES_TOLD, ROW_BITS_MOST, ROW_FREE, ROW_KEYED, RowCoder, networkRowOptions } from "../../shared/world/rows.ts";
-import { tekWallKinds } from "../../shared/world/lattice/tek-walls.ts";
 import { Found, StructureStore, toldHealth } from "../../shared/world/structures.ts";
 import { boxBase, layBase, layPieces } from "../../tools/bench/base.ts";
 import { flatMap } from "../fixtures/map.ts";
@@ -81,7 +80,7 @@ function tap(h: Harness, s: ClientSession, only = -1): { bytes: number; messages
   const end = h.ends[h.sessions.indexOf(s)]!;
   const on = end.onMessage!;
   const r = new BitReader();
-  const coder = new RowCoder(h.reg.forms, h.reg.maxHp, { phaseKinds: tekWallKinds(h.reg.index) });
+  const coder = new RowCoder(h.reg.forms, h.reg.maxHp, networkRowOptions(h.reg));
   end.onMessage = (ch, d) => {
     r.reset(d);
     if (r.u8() === S_CHUNK) {
@@ -452,7 +451,7 @@ test("a TV sends its channel key only when tuned and keeps it through damage", (
   const slot = ref & 65535, t = structs.chunks[chunk]!;
   const bytes = new BitWriter(128);
   const rowBits = (network: boolean): number => {
-    const row = new RowCoder(h.reg.forms, h.reg.maxHp, network ? networkRowOptions(h.reg) : {});
+    const row = new RowCoder(h.reg.forms, h.reg.maxHp, network ? networkRowOptions(h.reg) : { attachments:true });
     row.begin(x0, z0);
     bytes.reset();
     row.write(bytes, t, slot, false, false, structs.frames);

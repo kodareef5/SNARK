@@ -141,6 +141,7 @@ export const DETAIL_DIGITS = DETAIL_POOL | 5;
  * Light with no surface (shared/pack/details.ts `glow`): a soft disc of its first colour, as many times as bright as
  * its grey byte is sixteenths, added over what is behind it and never hiding it.
  */
+export const DETAIL_COLLECT = DETAIL_LAMP | 5;
 export const DETAIL_GLOW = DETAIL_POOL | 7;
 /** A contact wave clipped to a Tek wall face. Its floor holds its radius in metres. */
 export const DETAIL_TEK = DETAIL_POOL | 4;
@@ -977,6 +978,9 @@ export class FramePacket {
   readonly uploads: BufferUpload[] = [];
   readonly drops: number[] = [];
   /** The bases the pieces of a buffer stand in, by the buffer: what a DRAW_PIECE draw of it gives `uFrames`. Kept by who fills the buffer. */
+  readonly deckSlots = new Map<number,Uint32Array>();
+  readonly deckMatrices: Float32Array[] = [];
+  readonly deckPose = new Map<number,Float32Array>();
   readonly frameTables = new Map<number, FrameTable>();
   /** Levels of meshes to put on the graphics card, and slots to take off it, before this frame's draws. */
   readonly assetUploads: AssetUpload[] = [];
@@ -1219,6 +1223,7 @@ export class FramePacket {
     this.drawTint.fill(0);
     this.drawLayer.fill(0);
     this.drawWear.fill(0);
+    this.deckSlots.clear();this.deckPose.clear();
     this.drawCount = 0;
     this.groundAt.fill(0);
     this.atlasRows = 0;

@@ -5,7 +5,7 @@ interface Platform {
 }
 
 const standard: Platform = { pieces: 32, radius: 9 };
-const byCarrier: ReadonlyMap<string, Platform> = new Map();
+const byCarrier: ReadonlyMap<string, Platform> = new Map([["core:grayzer", { pieces: 512, radius: 60 }]]);
 
 export function platformFor(carrier: string): Platform {
   return byCarrier.get(carrier) ?? standard;

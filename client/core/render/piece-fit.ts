@@ -1,3 +1,4 @@
+import { DECK_GLSL } from "./deck-pose.ts";
 // A built piece's instance, and how its vertices are placed: by the whole-number vectors collision places its boxes by
 // (shared/world/frame.ts), so what is drawn is what is hit, at any base yaw and for pieces 30 and 60 degrees round in a
 // base. The same rule is here as text for the three rigid vertex programs and as a class for the software rasterizer.
@@ -177,6 +178,7 @@ const hold = (PIECE_YIELD + RING_HOLD).toFixed(2);
 
 /** What a rigid vertex text declares after its attributes: the draw's table, and the rule. */
 export const PIECE_FIT_GLSL = `uniform float uPiece;
+${DECK_GLSL}
 uniform vec4 uFrames[${FRAME_VECTORS}];
 vec2 pieceAxis(int k, int d) {
   int a = k + d % 3, q = d / 3;

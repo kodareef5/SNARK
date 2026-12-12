@@ -1,3 +1,4 @@
+import { COLLECTOR_LIGHT } from "./collector-light.ts";
 // The texts small details are drawn with (packet.ts DRAW_DETAILS), and their twins for the rasterizer. A particle is a
 // card of two triangles about its middle, its half axes along and across it, drawn from the vertex's index. On a lit tier
 // its picture comes from the details atlas on unit 15, which is bound for these draws alone, and is lit as a rough card
@@ -16,7 +17,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_COLLECT, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -149,6 +150,16 @@ vec3 facing(vec3 v) {
 vec4 weighed(vec3 c, float a) {
   return vec4(uBlend > 0.5 ? c * a : c, a);
 }
+`;
+
+const COLLECTOR_PASS = `  if (vFlags == ${DETAIL_COLLECT}u) {
+    vec3 d = collectorLight(vCorner, vFloor, vGrey * 255.0, vA.r) * covers(1.0);
+#ifdef LIGHT_TARGET
+    d = ${UNGRADED("d * d")};
+#endif
+    o = vec4(d,0.0);
+    return;
+  }
 `;
 
 const BEACON_LIGHT = `vec4 beaconLight() {
@@ -366,7 +377,7 @@ ${DETAIL_INS}uniform vec3 uSun, uSky;
 uniform vec2 uFog;
 uniform float uLight;
 out vec4 o;
-${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}void main() {
+${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${COLLECTOR_LIGHT}${BEACON_LIGHT}void main() {
   if (vFlags == ${DETAIL_TEK}u) {
     o = rippleOf() * covers(1.0);
     return;
@@ -378,7 +389,7 @@ ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${
     return;
   }
 ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
-  if (vFlags == ${DETAIL_GLOW}u) {
+${COLLECTOR_PASS}  if (vFlags == ${DETAIL_GLOW}u) {
     o = vec4((1.0 - exp(-vA * (vGrey * ${f(255 / GLOW_STEPS)}))) * covers(poolOf(vCorner).x), 0.0);
     return;
   }
@@ -400,7 +411,7 @@ uniform sampler2D uDetails;
 out vec4 o;
 ${LIGHT}${SHADOW_GLSL}${AIR}${STREET_GLSL}${poolShadeGlsl(MAX_CONTACTS)}${ROTOR_SHAPE}${LAMP_SHAPE}#ifdef SMOKE_NOISE
 ${TILED_GLSL}#endif
-${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}vec3 linear(vec3 c) {
+${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${COLLECTOR_LIGHT}${BEACON_LIGHT}vec3 linear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 void main() {
@@ -420,7 +431,7 @@ void main() {
     return;
   }
 ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
-  if (vFlags == ${DETAIL_GLOW}u) {
+${COLLECTOR_PASS}  if (vFlags == ${DETAIL_GLOW}u) {
     // Light with no surface, as bright as its grey says, as the finish takes it or as a display shows it.
     vec3 e = linear(vA) * (vGrey * ${f(255 / GLOW_STEPS)});
     vec3 d = (1.0 - exp(-e)) * covers(poolOf(vCorner).x);

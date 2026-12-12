@@ -32,6 +32,7 @@ export interface LatticePose {
 
 /** What a frame is made from: what a row or a save says of it. */
 export interface FrameDef {
+  mount?: number;
   gid: number;
   ox: number;
   oy: number;
@@ -54,6 +55,8 @@ export class Frame {
   yaw: number;
   /** The owner of its rows. */
   team: number;
+  /** Grayzer (slot + 1) << 2, bit 0 driveway, bit 1 head brace. Rebound on load. */
+  mount = 0;
   private carrierPid = 0;
   private readonly carrierChanged: ((frame: Frame) => void) | undefined;
   /** The persistent id of the entity carrying this frame, or zero on the ground. */

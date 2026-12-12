@@ -1,3 +1,4 @@
+import { registerDeck } from "./deck-pose.ts";
 // A settled chunk draws its distant pieces in their frame. Their instances cover the wait for the worker.
 import { STRUCT_UNITS, YAW_UNITS } from "../../../shared/coords.ts";
 import { INSTANCE_BYTES } from "../../../shared/pack/pack.ts";
@@ -239,7 +240,7 @@ export class BaseMeshes {
   private origin(f: Frame | undefined, x: number, z: number): BaseOrigin {
     if (!f) return { x, y: 0, z, yaw: 0 };
     let origin = this.anchors.get(f);
-    if (!origin) {
+    if (!origin || f.poseVersion > 0) {
       origin = { x: f.ox / STRUCT_UNITS, y: f.oy / STRUCT_UNITS, z: f.oz / STRUCT_UNITS, yaw: f.yaw };
       this.anchors.set(f, origin);
     }
@@ -297,6 +298,9 @@ export class BaseMeshes {
           part.shadow = before.shadow;
           part.level = before.level;
         }
+        // A rebuilt near batch has current world transforms. Keep the existing local mesh
+        // and draw it against the very same frame the new instances were written from.
+        if (had.frame?.poseVersion) had.origin = this.origin(had.frame, x, z);
         had.parts = parts;
         continue;
       }
@@ -326,6 +330,7 @@ export class BaseMeshes {
       this.choose(c, w, eyeX, eyeY, eyeZ, casts);
       this.order(id, c, w, x, z);
       if (!w.active) continue;
+      if (f?.mount) registerDeck(this.packet,f.gid,w.buffer);
       if (w.yaw !== yaw) {
         w.instance.set(0, 0, 0, 0, yaw, 0);
         this.packet.uploads.push({ buffer: w.buffer, data: w.instance.bytes, slots: FRAME_SLOT });

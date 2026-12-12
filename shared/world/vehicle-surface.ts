@@ -6,6 +6,9 @@ import { HIT_STRUCTURE } from "./ray.ts";
 export const OFFROAD: VehicleSurface = { id: "ground", grip: 5.5, rolling: .45, drag: .012 };
 export const ASPHALT: VehicleSurface = { id: "asphalt", grip: 7, rolling: 0.15, drag: 0.009 };
 export const PAVING: VehicleSurface = { id: "paving", grip: 6.5, rolling: 0.2, drag: 0.01 };
+// Traction strips on the deployed carrier give tyres purchase on its 1:2 grade.
+// Gravity costs about 8 m/s² along that slope, above ordinary asphalt grip.
+export const DRIVE_TREAD: VehicleSurface = { id: "grayzer_tread", grip: 12, rolling: .12, drag: .006 };
 export const GRAVEL: VehicleSurface = { id: "gravel", grip: 3.5, rolling: 0.5, drag: 0.018 };
 export const SAND: VehicleSurface = { id: "sand", grip: 2.6, rolling: 0.9, drag: 0.03 };
 export const MUD: VehicleSurface = { id: "mud", grip: 1.8, rolling: 1.1, drag: 0.035 };
@@ -56,5 +59,8 @@ export function vehicleSurfaceAt(world: CollisionWorld, hit: number, ref: number
   if (hit !== HIT_STRUCTURE) return Number.isNaN(x) ? ground[0]! : ground[world.hf.groundClassAt(x, z)] ?? ground[0]!;
   const chunk = world.structs.chunks[Math.floor(ref / 65536)], slot = ref & 65535;
   const kind = chunk?.kind[slot] ?? 0;
+  const frame = chunk?.fr?.[slot];
+  if (frame && ((world.structs.frames.get(frame)?.mount ?? 0) & 1) && world.structs.forms?.def[kind]?.layer === "slab")
+    return DRIVE_TREAD;
   return world.structs.parts.vehicleSurface?.[kind] ?? ground[0]!;
 }

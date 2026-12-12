@@ -134,6 +134,8 @@ export const LAYER_NONE = 0;
 export const LAYER_FLINCH = 1;
 export const LAYER_EAT = 2;
 export const LAYER_SHELL = 3;
+// A collector and a retracting shell are mutually exclusive. Both occupy the two-bit species layer.
+export const LAYER_COLLECT = 3;
 export const CUE_OUT = 1;
 /** In a survivor's arms or carried by a creature. */
 export const CUE_HELD = 1 << 22;

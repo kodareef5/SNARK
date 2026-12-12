@@ -133,6 +133,8 @@ import { DMG_MELEE } from "../shared/sim/damage.ts";
 import { Creatures } from "./creatures.ts";
 import { Containers } from "./containers.ts";
 import { Death, OP_DEATH } from "./death.ts";
+import { GrayzerDeck } from "./grayzer-deck.ts";
+import { wireCollector } from "./grayzer.ts";
 import { Harvest } from "./harvest.ts";
 import { VehicleTrees } from "./vehicle-trees.ts";
 import { Progression } from "./progression.ts";
@@ -1271,7 +1273,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const hurt = new Hurt({ world, records, survival, deadlines });
   creatures.onAdopt.on((_e, rec) => hurt.follow(rec));
   taming.bred = (rec) => breeding.subject(rec);
-  containers.onNearby = (c) => urban.nearbyBoard(c);
+  containers.onNearby = (c) => {
+    const e = riding.deckSeat(c);
+    return e < 0 ? urban.nearbyBoard(c) : containers.onRide!(c, e);
+  };
   containers.onRide = (c, e) => {
     if (impale.held(c.pid) || world.ents.seatSlot[e] === IMPALE_SLOT) return RESULT_BUSY;
     // Nothing is ridden, carried or boarded across a shell that bars the one reaching for it.
@@ -1671,6 +1676,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     persistence.plans = plans;
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
+  const grayzerDeck = new GrayzerDeck({ rules, world, game, records, items, tribes, limits: build.limits, tameLimits, notice, pin: e => riding.syncAfterContact(e) });
+  if (harvest) wireCollector(world, game, records, items, harvest, creatures, notice);
   const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
@@ -1775,6 +1782,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       buffs.died(rec);
       return;
     }
+    grayzerDeck.lost(rec.pid, rec.kind);
     combat.killed(rec, by);
     // A creature may eat of what its kill left it.
     const taker = by !== 0 ? records.byPid.get(by) : undefined;
@@ -2835,6 +2843,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       urban.syncAfterContact(e);
       riding.syncAfterContact(e);
     }
+    grayzerDeck.step();
   };
   const keepHouse = (tick: number): void => {
     // A full entity store is logged when it first refuses, and then at most once a minute.

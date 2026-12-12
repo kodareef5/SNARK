@@ -2,9 +2,10 @@
 
 import { platformFor } from "../content/building/platforms.ts";
 import { STRUCT_UNITS, chunkAt } from "../shared/coords.ts";
+import { GRAYZER_ID, HEAD_BED, HEAD_POST } from "../shared/grayzer.ts";
 import { limitWords } from "../shared/net/limit-words.ts";
 import type { LimitDetail } from "../shared/net/placed.ts";
-import { PLACED_COUNTS, PLACED_NONE, PLACED_PLATFORM_DEFENCE, PLACED_PLATFORM_GATES, PLACED_PLATFORM_PIECES, PLACED_PLATFORM_REACH, PLACED_PLATFORM_STOREY, PLACED_PLATFORMS, PLACED_SLOTS } from "../shared/net/protocol.ts";
+import { PLACED_COUNTS, PLACED_NONE, PLACED_PLATFORM_BOUNDS, PLACED_PLATFORM_DEFENCE, PLACED_PLATFORM_GATES, PLACED_PLATFORM_PIECES, PLACED_PLATFORM_REACH, PLACED_PLATFORM_STOREY, PLACED_PLATFORMS, PLACED_SLOTS } from "../shared/net/protocol.ts";
 import { LEVEL_M, STOREY_LEVELS } from "../shared/world/lattice/forms.ts";
 import type { Frame } from "../shared/world/lattice/frames.ts";
 import { chunkLimit, smallLimit } from "../shared/world/limits.ts";
@@ -88,7 +89,8 @@ export class BuildLimits {
     const carrier = this.records?.byPid.get(frame.carrier);
     const platform = platformFor(reg?.ids[carrier?.kind ?? 0] ?? "");
     const have = frame.live + structs.deck.of(frame.gid).size;
-    const cap = Math.floor(platform.pieces * this.rules.num("PerPlatformMaxStructuresMultiplier"));
+    const grayzer = carrier && reg?.ids[carrier.kind] === GRAYZER_ID;
+    const cap = Math.floor((grayzer ? this.rules.num("GrayzerMaxStructures") : platform.pieces) * this.rules.num("PerPlatformMaxStructuresMultiplier"));
     if (have >= cap) return refuse(out, PLACED_PLATFORM_PIECES, have, cap);
 
     const e = this.records?.entOf.get(frame.carrier);
@@ -100,6 +102,22 @@ export class BuildLimits {
     const radius = platform.radius * this.rules.num("PlatformSaddleBuildAreaBoundsMultiplier");
     if (distance > radius) return refuse(out, PLACED_PLATFORM_REACH, Math.ceil(distance * 1000), Math.floor(radius * 1000));
 
+    if (grayzer) {
+      const angle = frame.yaw * Math.PI / 32768, s = Math.sin(angle), c = Math.cos(angle);
+      const dx = p.x - frame.ox / STRUCT_UNITS, dz = p.z - frame.oz / STRUCT_UNITS;
+      const side = dx * c - dz * s, along = dx * s + dz * c, up = p.y - frame.oy / STRUCT_UNITS;
+      // The first lane over the rider needs a storey of clearance. The upper
+      // bridge can cross the crown at 9 m. Only a post can start on the head.
+      const full = this.rules.on("bAllowPlatformSaddleMultiFloors");
+      const top = this.rules.num("GrayzerMaxFloors") * LEVEL_M * STOREY_LEVELS;
+      const foot = up - structs.halfY[p.kind]!;
+      const post = Math.abs(side) < .05 && Math.abs(along - HEAD_POST) < .05 && Math.abs(foot - HEAD_BED) < .05 &&
+        structs.forms?.def[p.kind]?.layer === "post" && this.rules.on("GrayzerHeadSupport");
+      const clearance = Math.abs(side) > 2.95 ? -.38 : along > 11.9 ? 8.5 : along > 6 ? 5.5 : along > 3.1 ? 2.5 : -.38;
+      if (Math.abs(side) > this.rules.num("GrayzerDeckWidth")/2 + .05 || along < -12.1 || along > 18.1 ||
+          (!post && foot < clearance) || (full && up + structs.halfY[p.kind]! > top + .04))
+        return refuse(out, PLACED_PLATFORM_BOUNDS, 0, 0);
+    }
     const kind = reg?.defs[p.kind];
     if (kind?.type === "structure" && kind.class === "defence" && !this.rules.on("OverrideStructurePlatformPrevention")) {
       return refuse(out, PLACED_PLATFORM_DEFENCE, 1, 0);

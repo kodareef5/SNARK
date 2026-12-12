@@ -401,6 +401,7 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
     float s = sin(a), c = cos(a);
     if (uSkin < -0.5 && uSkin > -1.5) l *= float(iRegB.y) / ${g(SIZE_UNITS)};
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
+    onDeck(p);
 ${NODE_SWAY}  }
 ${TRANSFER_HEIGHT}${FELL_HEIGHT}  vUv = uUv.xy + aUv * uUv.zw;
   gl_Position = uViewProj * vec4(p, 1.0);

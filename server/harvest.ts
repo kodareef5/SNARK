@@ -267,7 +267,7 @@ export class Harvest {
    * this method owns eligibility, yields and depletion.
    * Damage is depletion units at 100% melee, not combat health points; power multiplies non-flat resource rolls.
    */
-  creature(rec: EntityRecord, chunk: number, index: number, profile: CreatureHarvestFacet): boolean {
+  creature(rec: EntityRecord, chunk: number, index: number, profile: CreatureHarvestFacet, fuel?: number): boolean {
     const { reg, ents } = this.world;
     const def = reg.defs[rec.kind];
     const e = this.records.entOf.get(rec.pid);
@@ -278,7 +278,7 @@ export class Harvest {
     const node = reg.defs[kind] as NodeDef;
     if (!node.material || !profile.materials.includes(node.material) || !(profile.damage > 0) || !Number.isFinite(profile.damage) || !(profile.power >= 0) || !Number.isFinite(profile.power)) return false;
     const force = profile.damage * statOf(reg, rec, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
-    return this.gather(rec, chunk, index, profile.power, force, -1, profile);
+    return this.gather(rec, chunk, index, profile.power, force, -1, profile, fuel);
   }
 
   /** A mounted browser shares the same node, loot and regrowth state as a survivor picking the bush. */
@@ -355,7 +355,7 @@ export class Harvest {
   }
 
   /** Shared human/creature yield, XP, depletion and respawn accounting. A creature has no held tool to wear. */
-  private gather(rec: EntityRecord, chunk: number, index: number, power: number, force: number, toolSlot: number, profile?: CreatureHarvestFacet): boolean {
+  private gather(rec: EntityRecord, chunk: number, index: number, power: number, force: number, toolSlot: number, profile?: CreatureHarvestFacet, fuel?: number): boolean {
     const world = this.world, reg = world.reg, rules = this.rules;
     const table = this.field.store.chunks[chunk]!;
     const def = reg.defs[this.field.standing(chunk, index)] as NodeDef;
@@ -363,6 +363,7 @@ export class Harvest {
     const part = force - Math.floor(force);
     let blows = Math.floor(force) + (part > 0 && this.rng.float() < part ? 1 : 0);
     if (blows > table.hp[index]!) blows = table.hp[index]!;
+    if (fuel !== undefined && (!(blows > 0) || !this.items.burnItem(rec, fuel, 1))) return false;
     if (toolSlot >= 0) this.items.wear(rec, toolSlot, 1);
     if (blows === 0) return true;
     const amount = rules ? rules.num("HarvestAmountMultiplier") : 1;

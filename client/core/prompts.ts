@@ -466,6 +466,11 @@ export class Prompts implements FramePart {
     const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
     // A tame ridden opens on F, as the hold of what is driven does (keys.ts); a tame played is the body itself.
     const inv = mount?.type !== "species" || s.play.on || f.device === 2 ? "" : f.device === 1 ? "X inventory   " : "F inventory   ";
+    if (mount?.id === "core:grayzer" && !s.play.on) {
+      if (f.device === 2) return "Harvest with Element shards   E get off";
+      if (f.device === 1) return "RT stomp   LT harvest   X inventory   Y get off";
+      return "LMB stomp   RMB harvest   C fit deck   X driveway   N head post   F cargo   E get off   Shift+E ground";
+    }
     if (reg.tamedMove[s.bodyKind]?.breach) {
       if (f.device === 2) return "E get off";
       const pad = f.device === 1;

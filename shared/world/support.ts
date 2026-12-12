@@ -1,3 +1,5 @@
+import { len2, detCos, detSin } from "../math/scalar.ts";
+import { HEAD_BED, HEAD_POST } from "../grayzer.ts";
 // Support is never stored. Whether a piece stands, and how firmly, is worked out from the rows: by the server to judge and by
 // the client to show the same judgement before asking. Nodes are cached until forget(), so the questions of one collapse share them.
 //
@@ -405,7 +407,7 @@ export class Support {
       poseOf(this.pretend?.frame.gid === fr ? this.pretend.frame : structs.frames.get(fr)!, k0, k1, this.forms!, kind, pose);
       ({ x, y, z } = pose);
     }
-    const root = this.rootAt(kind, x, y, z);
+    const root = this.rootAt(kind, x, y, z, fr);
     this.sRef.length = this.sCost.length = this.reads = 0;
     // What holds a piece that stands by itself is not asked.
     if (!root) this.under(kind, fr, k0, k1, self, false);
@@ -414,9 +416,15 @@ export class Support {
   }
 
   /** Whether a piece of `kind` at (x, y, z) lattice units stands by itself: its form says always, or on the ground and its foot is in it. */
-  private rootAt(kind: number, x: number, y: number, z: number): boolean {
+  private rootAt(kind: number, x: number, y: number, z: number, gid = 0): boolean {
     const rooted = this.rooted[kind]!;
     if (rooted !== 2) return rooted === 1;
+    const frame = gid && this.structs.frames.get(gid);
+    if (frame && frame.mount && this.forms?.def[kind]?.layer === "post") {
+      const a = frame.yaw * Math.PI / 32768;
+      return Math.abs((y-frame.oy)/STRUCT_UNITS-this.tables.halfY[kind]!-HEAD_BED)<.04 &&
+        len2((x-frame.ox)/STRUCT_UNITS-detSin(a)*HEAD_POST,(z-frame.oz)/STRUCT_UNITS-detCos(a)*HEAD_POST)<.04;
+    }
     return y - units(this.tables.halfY[kind]!) <= Math.ceil(this.heightAt(x / STRUCT_UNITS, z / STRUCT_UNITS) * STRUCT_UNITS) + GROUNDED;
   }
 
@@ -588,6 +596,10 @@ export class Support {
       }
       return;
     }
+    // A carrier braces the level ends of a sloping road panel. Its high
+    // and low edges can share load like a wall. A sideways overhang still
+    // costs a full slab link, as does any flat ceiling.
+    const braced = rise !== 0 && !!this.structs.frames.get(fr)?.mount;
     keyAnchor(k0, k1, C, 0);
     const n = elementCorners(keyCls(k0), C, 0, keyDir(k1), C, 0);
     for (let s = 0; s < n; s++) {
@@ -600,7 +612,7 @@ export class Support {
       for (let f = 0; f < faces.n; f++) {
         if (faces.k0[f] === 0 || (faces.k0[f] === k0 && ((faces.k1[f]! ^ k1) & COLUMN) === 0)) continue;
         const ref = this.covering(fr, faces.k0[f]!, faces.k1[f]!, self);
-        if (ref >= 0 && this.cornerLvl(ref, C, 4 * s) === a && this.cornerLvl(ref, C, 4 * to) === b) this.put(ref, COST_BESIDE);
+        if (ref >= 0 && this.cornerLvl(ref, C, 4 * s) === a && this.cornerLvl(ref, C, 4 * to) === b) this.put(ref, braced && a === b ? COST_SIDE : COST_BESIDE);
       }
     }
   }
@@ -1069,7 +1081,7 @@ export class Support {
       const kind = t.kind[slot]!;
       const k0 = t.k0![slot]!;
       const k1 = t.k1![slot]!;
-      const root = this.rootAt(kind, units(t.x[slot]!), units(t.y[slot]!), units(t.z[slot]!));
+      const root = this.rootAt(kind, units(t.x[slot]!), units(t.y[slot]!), units(t.z[slot]!), fr);
       if (root) {
         dist[i] = 0;
         ready[0]!.push(i);

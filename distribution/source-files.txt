@@ -2194,6 +2194,14 @@ assets/source/core/creatures/great_white_shark/tex/tack_normal.png
 assets/source/core/creatures/great_white_shark/tex/tek_base.png
 assets/source/core/creatures/great_white_shark/tex/tek_mro.png
 assets/source/core/creatures/great_white_shark/tex/tek_normal.png
+assets/source/core/creatures/grayzer/grayzer.snpk
+assets/source/core/creatures/grayzer/tex/base.png
+assets/source/core/creatures/grayzer/tex/decay.png
+assets/source/core/creatures/grayzer/tex/hurt.png
+assets/source/core/creatures/grayzer/tex/mask.png
+assets/source/core/creatures/grayzer/tex/mask2.png
+assets/source/core/creatures/grayzer/tex/normal.png
+assets/source/core/creatures/grayzer/tex/surface.png
 assets/source/core/creatures/griffin/CREDIT.txt
 assets/source/core/creatures/griffin/griffin.snpk
 assets/source/core/creatures/griffin/low0.npz

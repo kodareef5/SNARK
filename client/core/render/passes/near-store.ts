@@ -1,3 +1,4 @@
+import { deckEnd, deckSlots } from "../deck-pose.ts";
 // The near store: the structures and the resource nodes of the chunks the client holds whole, drawn per chunk and per mesh
 // as instanced batches. A chunk's instance buffer is rebuilt only when a piece is added, removed or replaced, and uploaded
 // once. Damage lays nothing out again: a built piece's stage goes up as its instance's bytes (../piece-state.ts). Resource nodes are drawn the same way, each as the mesh of its form
@@ -614,7 +615,8 @@ export class NearStore implements Pass {
     const end = first + count;
     for (let i = first; i < end;) {
       const next = this.baseJumps[i] ?? end;
-      const to = Math.min(end, Math.abs(next));
+      const stop = Math.min(end, Math.abs(next));
+      const to = next > 0 && this.packet.deckSlots.size ? deckEnd(this.packet,id,i,stop) : stop;
       if (next > 0) this.drawSpan(cam, mesh, level, id, i, to - i, ox, oy, oz, flags, passes, hand, crown, leaves);
       i = to;
     }
@@ -763,7 +765,7 @@ export class NearStore implements Pass {
       if (batch.mesh && batch.mesh.opens !== batch.opens) this.meshIn(batch, x0, z0);
       // A piece whose health crossed a stage is drawn at it: its instance's one byte, and no layout.
       if (batch.frames && batch.seen !== t.version) followStages(batch, t, this.pieces, meshOf);
-      if (!sizeOf) this.tekWalls.follow(batch, chunk);
+      if (!sizeOf) { this.tekWalls.follow(batch, chunk); deckSlots(p,store,id,batch); }
       const ax = batch.minX - cam.x;
       const ay = batch.minY - cam.y;
       const az = batch.minZ - cam.z;
@@ -1449,7 +1451,8 @@ export class NearStore implements Pass {
     const end = first + count;
     for (let i = first; i < end;) {
       const next = this.baseJumps[i] ?? end;
-      const to = Math.min(end, Math.abs(next));
+      const stop = Math.min(end, Math.abs(next));
+      const to = next > 0 && this.packet.deckSlots.size ? deckEnd(this.packet,id,i,stop) : stop;
       if (next > 0) this.casting.cast(mesh, level, id, i, to - i, ox, oy, oz, flags, bits);
       i = to;
     }

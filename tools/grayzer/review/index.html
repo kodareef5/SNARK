@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grayzer · SNARK proving ground</title>
+<link href="style.css?r=3" rel="stylesheet">
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 40 36"><path d="M1 30 12 5h6L7 30Zm10 0L22 5h6L17 30Zm10 0L32 5h6L27 30Z"/></svg>SNARK <span> / &nbsp; PROVING GROUND</span></div><div class="ready" id="status">Loading rig</div></header>
+<main>
+<section>
+<canvas id="stage" aria-label="Interactive 3D Grayzer"></canvas>
+<div class="hero"><div class="tag">02 &nbsp; / &nbsp; MOBILE HARVESTER</div><h1>GRAYZER</h1><div class="type">46.1 m &nbsp; × &nbsp; 8.3 m &nbsp; × &nbsp; 16.9 m</div></div>
+<nav id="views"><button class="on" data-view="main">Overview</button><button data-view="seat">Driver</button><button data-view="deck">Deck</button><button data-view="head">Intake</button><button data-view="ore">Ore</button><button data-view="ramp">Tail</button></nav>
+<div class="strip"><div class="hint">Drag to orbit &nbsp; / &nbsp; Scroll to zoom &nbsp; / &nbsp; Right drag to pan</div><div class="tracker"><button id="play" aria-label="Pause motion">II</button><span id="motion">Walk</span><input type="range" min="0" max="1000" value="0" id="timeline" aria-label="Animation time"><span id="tick">000</span><select id="speed" aria-label="Playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option selected value="1">1×</option><option value="1.5">1½×</option></select></div></div>
+</section>
+<aside>
+<div class="unit"><div class="cap">Motion <span>19 CLIPS</span></div>
+<div id="modes"><button data-act="idle">Idle</button><button data-act="walk" class="on">Walk</button><button data-act="run">Run</button><button data-act="attack">Stomp</button><button data-act="jump">Jump</button></div>
+<select aria-label="Animation" id="action"></select>
+<button class="fire" id="beam"><svg viewBox="0 0 24 24"><path d="M14 1 4 14h7l-1 9 10-14h-7z"/></svg>Harvest beam</button>
+<div class="sub" id="energy">1 Element shard per successful pulse</div></div>
+<div class="unit"><div class="cap">Platform <span id="pieces"></span></div>
+<div id="loads"><button data-load="0">Bare</button><button data-load="1" class="on">Deck</button><button data-load="2">Garage</button><button data-load="3">Ramp</button></div>
+<label id="height" hidden>Floors <input id="floors" type="range" aria-label="Example floors" min="1" max="10" value="3"><output id="storeys">3</output></label>
+<div id="road"><button id="drive">X &nbsp; Driveway</button><button id="test">Test drive</button></div>
+<div id="help">Fit ten metal foundations with C while parked. Use E to step onto the deck.</div></div>
+<div class="unit"><div class="cap">Paint <button id="reset">Restore</button></div><div id="colors"></div><div class="sub" id="region">Six independently dyeable regions</div></div>
+<div class="unit"><div class="cap">Mesh <span id="stats"></span></div>
+<div class="row"><select id="lod" aria-label="Detail level"></select></div>
+<div class="checks"><label><input type="checkbox" id="rider" checked>Driver</label><label><input type="checkbox" id="rig">Joints</label><label><input type="checkbox" id="wire">Wire</label></div></div>
+</aside>
+</main><script type="module" src="yard.js?r=3"></script>
+</body></html>

@@ -17,9 +17,12 @@ import type { FallSeat, FallStart } from "./falls.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, SESSION_ALIVE, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import type { Connection } from "../shared/net/transport.ts";
-import { Body, MF_DOWN, STANCE_STAND, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
+import { Body, BTN_SPRINT, MF_DOWN, STANCE_STAND, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Seat } from "../shared/sim/seats.ts";
+import { STRUCT_UNITS } from "../shared/coords.ts";
+import { DECK_FLOOR, GRAYZER_ID } from "../shared/grayzer.ts";
+import { keyAt } from "../shared/world/lattice/frames.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { event } from "./events/bus.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -455,6 +458,22 @@ export class Riding {
     return e >= 0 && makeHandle(e, this.ctx.world.ents.gen[e]!) === this.occupancy.occupantHandle(host, seat) ? e : -1;
   }
 
+  /** An empty use from the front deck can reach the seat without looking through a foundation. */
+  deckSeat(c: Client): number {
+    const { world, records } = this.ctx, { ents } = world, a = c.ent;
+    if (a < 0 || c.drive >= 0 || ents.seat[a]) return -1;
+    for (const f of world.structs.frames.carried) {
+      const e = records.entOf.get(f.carrier);
+      if (e === undefined || e < 0 || world.reg.ids[ents.kind[e]!] !== GRAYZER_ID) continue;
+      const r = f.yaw * TAU / 65536, y = f.oy / STRUCT_UNITS;
+      const from = { x: ents.x[a]!, y: ents.y[a]! + .02, z: ents.z[a]! };
+      const to = { x: f.ox / STRUCT_UNITS + Math.sin(r) * 4.26, y: y + .02, z: f.oz / STRUCT_UNITS + Math.cos(r) * 4.26 };
+      if (Math.abs(from.y - y) > .25 || Math.hypot(from.x - to.x, from.z - to.z) > 4) continue;
+      if (this.seating.corridor(from, to, c.pid, [c.pid], f.carrier)) return e;
+    }
+    return -1;
+  }
+
   private far(body: number, e: number): boolean {
     const { world } = this.ctx, ents = world.ents;
     return Math.hypot(ents.x[e]! - ents.x[body]!, ents.z[e]! - ents.z[body]!) > MOUNT_REACH + world.reg.bodyRadius[ents.kind[e]!]!;
@@ -542,6 +561,22 @@ export class Riding {
     const afloat = ents.mode[e] === MODE_FLYER || ents.mode[e] === MODE_SWIM || (ents.flags[e]! & F_GROUNDED) === 0;
     const from = { x, y, z };
     const host = ents.pid[e]!;
+    if (!afloat && world.reg.ids[ents.kind[e]!] === GRAYZER_ID &&
+        !((this.client(ents.pid[ae]!)?.heldButtons ?? 0) & BTN_SPRINT)) {
+      for (const deck of world.structs.frames.carried) if (deck.carrier === host) {
+        const kind = world.reg.index.get(DECK_FLOOR)!, key = { fr: deck.gid, k0: 0, k1: 0 };
+        for (const i of [1, -1]) {
+          if (!keyAt(world.reg.forms, kind, Int32Array.of(i, 0, 0, 1), 0, 0, 0, key)) continue;
+          const ref = world.structs.refAt(deck.gid, key.k0, key.k1);
+          if (ref < 0) continue;
+          const t = world.structs.chunks[ref >>> 16]!, slot = ref & 65535;
+          const at = { x: t.x[slot]!, y: deck.oy / STRUCT_UNITS + .02, z: t.z[slot]! };
+          const seatPoint = { x: x + 4.26 * s, y: at.y, z: z + 4.26 * co };
+          const stance = this.seating.stance(ae, seatPoint, at, host, true);
+          if (stance >= 0) return { ...at, stance };
+        }
+      }
+    }
     for (const [lx, lz] of [[side * wide, along], [-side * wide, along], [0, -off], [side * wide, -off], [-side * wide, -off], [side * wide, off], [-side * wide, off], [0, off], [0, 0]] as const) {
       const px = x + co * lx + s * lz, pz = z + co * lz - s * lx;
       const py = afloat ? y : Math.max(y, groundUnder(world.hf, px, pz, p.radius));

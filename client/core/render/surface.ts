@@ -698,6 +698,7 @@ ${PIECE_FIT_PLACE}    mat3 r = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
     if (uSkin < -2.5) l = bent(l, bn, bt);
     p = r * (uSkin < -0.5 && uSkin > -1.5 ? l * (float(iRegB.y) / ${f(SIZE_UNITS)}) : l) + iPos + uOffset;
 ${NODE_SWAY}    if (uSkin < -1.5 && uSkin > -2.5) p.y = onGround(p, l.y);
+    r = onDeck(p) * r;
     n = r * bn;
     t = r * bt;
   }

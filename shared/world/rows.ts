@@ -55,10 +55,11 @@ const DEF_BITS = 1 + 1 + 64 + HEIGHT_BITS + 17 + 1 + 40;
 /** The most bits one row takes: a keyed row far from the last, in a frame defined with it. A free row takes 201. */
 export const ROW_BITS_MOST = HEAD_BITS + 2 + 1 + 20 + 1 + 1 + 40 + DEF_BITS + 2 + 4 * FAR_BITS + 1 + LEVEL_BITS + 1 + 3 + OWNER_BITS + HEALTH_BITS;
 
-/** A named network row can carry its transition clock, mount switch and screen source. */
-export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 34;
+/** Network rows can carry a transition clock, switch, screen source and an optional deck or carrier word. */
+export const NET_ROW_BITS_MOST = ROW_BITS_MOST + 34 + 34 + 33;
 
 export interface RowOptions {
+  readonly attachments?: boolean;
   readonly phaseKinds?: TekWallKinds;
   readonly screenKinds?: ReadonlySet<number>;
   readonly mountKinds?: ReadonlySet<number>;
@@ -77,7 +78,7 @@ export function networkRowOptions(reg: Registry): RowOptions {
     if (def?.type === "structure" && def.device && def.screen) screenKinds.add(kind);
     if (def?.type === "structure" && def.mount) mountKinds.add(kind);
   });
-  return { phaseKinds: tekWallKinds(reg.index), mountKinds, screenKinds };
+  return { attachments:true, phaseKinds: tekWallKinds(reg.index), mountKinds, screenKinds };
 }
 
 /** The direction a whole side along which is this difference, or -1. */
@@ -113,8 +114,10 @@ export class RowCoder {
   phaseTick?: number;
   screenSource = 0;
   private readonly screenKinds?: ReadonlySet<number>;
+  deckId = 0;
   mountOnline = false;
   private readonly mountKinds?: ReadonlySet<number>;
+  private readonly attachments: boolean;
   private readonly phaseKinds?: TekWallKinds;
   private full = false;
   private hp = 0;
@@ -156,6 +159,7 @@ export class RowCoder {
 
   constructor(forms: FormTable | null, maxHp: Float32Array, opts: RowOptions = {}) {
     this.forms = forms;
+    this.attachments = !!opts.attachments;
     this.phaseKinds = opts.phaseKinds;
     this.mountKinds = opts.mountKinds;
     this.screenKinds = opts.screenKinds;
@@ -218,7 +222,7 @@ export class RowCoder {
    * empty slot says only that, and a row with a key goes by it, its frame defined first where the reader has not been told.
    * A row's short fields are gathered in `a`, `n` of its low bits, and go to the writer together.
    */
-  write(w: BitWriter, t: ChunkTable, s: number, stays: boolean, swapped: boolean, frames: Frames): void {
+  write(w: BitWriter, t: ChunkTable, s: number, stays: boolean, swapped: boolean, frames: Frames, deckId = 0): void {
     const gap = s - this.slot - 1;
     this.slot = s;
     let a = 1;
@@ -256,6 +260,10 @@ export class RowCoder {
         w.bits(Math.round(t.z[s]! * STRUCT_UNITS) - this.z0, 15);
         this.writeHeight(w, Math.round(t.y[s]! * STRUCT_UNITS));
         this.yaws.write(w, t.yaw[s]!, 16);
+        if (this.attachments) {
+          w.bool(!!deckId);
+          if (deckId) w.bits(deckId,32);
+        }
       }
     }
     const place = this.owners.find(owner);
@@ -345,6 +353,10 @@ export class RowCoder {
           this.yaws.write(w, f.yaw, 16);
           w.bool(f.team === owner);
           if (f.team !== owner) w.varint(f.team);
+          if (this.attachments) {
+            w.bool(!!f.mount);
+            if (f.mount) w.bits(f.mount, 32);
+          }
           this.defined.push(gid);
         }
       }
@@ -433,6 +445,7 @@ export class RowCoder {
     const form = (this.form = this.last);
     this.kind = this.saved = this.owner = 0;
     this.phaseTick = undefined;
+    this.deckId = 0;
     this.mountOnline = false;
     this.screenSource = 0;
     this.def = null;
@@ -446,6 +459,7 @@ export class RowCoder {
       if (!r.bool()) this.height += r.svarint();
       this.y = this.height / STRUCT_UNITS;
       this.yaw = this.yaws.read(r, 16);
+      if (this.attachments && r.bool()) this.deckId = r.bits(32);
     } else this.readKey(r);
     const kind = (this.kind = this.kindIn ? (this.kindIn[this.saved] ?? 0) : this.saved);
     this.owner = this.owners.read(r, 0);
@@ -505,6 +519,7 @@ export class RowCoder {
         def.oy = this.height;
         def.yaw = this.yaws.read(r, 16);
         def.team = r.bool() ? -1 : r.varint();
+        if (this.attachments && r.bool()) def.mount = r.bits(32); else delete def.mount;
       }
     }
     this.fr = this.frame;

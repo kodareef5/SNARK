@@ -17,8 +17,9 @@ import { LAYER_SHELL, SHELL_ACTION, SHELL_SPECIES, SHELL_TICKS, shellFrame } fro
 import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
-import { TICK_RATE } from "../coords.ts";
-import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
+import { lockGrayzer } from "./grayzer.ts";
+import { chunkAt, STRUCT_UNITS, TICK_RATE } from "../coords.ts";
+import { PI, TAU, len2, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
@@ -27,7 +28,7 @@ import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
 import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type GaitClip } from "./gait.ts";
 import { HUMAN, type Socket } from "./human.ts";
 import { Carriage } from "./carriage.ts";
-import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_EAT, LAYER_FLINCH, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
+import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_COLLECT, LAYER_EAT, LAYER_FLINCH, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
 import type { Rig, RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
@@ -142,6 +143,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly gaits: readonly GaitClip[];
   /** The bones a flinch, a gulp and a bite turn: of those each clip turns, the ones above its legs. */
   readonly flinchBones: Uint8Array;
+  readonly beam: Clip | null;
+  readonly beamBones: Uint8Array;
   readonly eatBones: Uint8Array;
   readonly biteBones: Uint8Array;
   /** Radians a second at which its turn plays at its own rate. */
@@ -288,6 +291,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     for (const mode of combat?.modes ?? []) inspectLayer(mode.clip);
     this.footLayers = layers;
     this.flinchBones = this.flinch ? turnedBones(this.flinch, legs) : new Uint8Array(0);
+    this.beam = rig.clips.get("beam") ?? null;
+    this.beamBones = this.beam ? turnedBones(this.beam, legs) : new Uint8Array(0);
     this.eatBones = this.torporEat ? turnedBones(this.torporEat, legs) : new Uint8Array(0);
     this.biteBones = this.attack ? turnedBones(this.attack, legs) : new Uint8Array(0);
     const socket = rig.sockets.get("hold_point");
@@ -1194,6 +1199,10 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   const clip = st.layer === LAYER_FLINCH ? a.flinch : st.layer === LAYER_EAT ? a.torporEat : null;
   const s = clip ? since(tick, st.layerStart) : 0;
   if (clip && s < clip.frames - 1) layer(out, clip, s, st.layer === LAYER_FLINCH ? a.flinchBones : a.eatBones);
+  if (a.beam && st.layer === LAYER_COLLECT && !st.dead && !st.out && !st.action) {
+    const t = since(tick, st.layerStart);
+    if (t < a.beam.frames - 1) layer(out, a.beam, t, a.beamBones);
+  }
   // Last, so that no clip or layer opens the jaw it holds its item in. Sword play's own clips open it as the sword leaves it.
   if (a.wieldHold && (st.action >>> 3) === HOLD_WIELD && !st.out && !st.held && !st.dead) sword ? sword.last(a, st, tick, out) : biteDown(a, out);
 }
@@ -1345,6 +1354,14 @@ export function poseCreatureOn(a: CreatureAnim, st: AnimState, tick: number, wor
   creaturePose(a, st, tick, rig.a, gait, groundSpeedScale(rig, st, world, x, y, z, yaw, size, a.turns) / size, yaw, drag !== 0);
   // A drawing's own turns before the pose is solved (client/core/render/impact-springs.ts); the server passes none.
   adjust?.(rig.a);
+  if(world && rig.sockets.has("deck") && rig.sockets.has("collector")){
+    const store=world.structs;
+    for(const f of store.frames.listed(chunkAt(store.dims,x,z))){
+      if(!f.mount || len2(x-f.ox/STRUCT_UNITS,z-f.oz/STRUCT_UNITS)>2)continue;
+      lockGrayzer(rig,rig.a,f.mount&1,!!(f.mount&2));
+      break;
+    }
+  }
   solve(rig, rig.a, solved);
   conformCreature(rig, st, rig.a, solved, world, x, y, z, yaw, size);
   if (drag !== 0 && !st.dead && !st.out && !st.held) dragAside(a, rig.a, solved, drag);
