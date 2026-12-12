@@ -198,7 +198,10 @@ export class Stores {
     if (!me || !this.reached(c, box)) return RESULT_DENIED;
     if (c.open !== box.pid && (c.open || !this.remote(c, box) || !own.game.mayOpen(c, box.pid))) return RESULT_DENIED;
     const code = moveBetween(own, c, take ? box : me, slot, take ? me : box, MOVE_AUTO, count, item);
-    if (!take && code === RESULT_OK) this.remember(c, box);
+    if (!take && code === RESULT_OK) {
+      this.remember(c, box);
+      if (me.carryWeight && me.carryWeight[0] >= me.carryWeight[1]) own.refresh(me);
+    }
     return code;
   }
 

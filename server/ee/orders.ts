@@ -66,7 +66,7 @@ export class Orders {
     const order = op === EE_OP_ORDER ? r.string(EE_ORDER_BYTES) : "";
     if (r.overflow || op > EE_OP_ORDER) return RESULT_INVALID;
     const said = op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c)
-      : op === EE_OP_STOP ? this.stop(c) : this.request(c, order);
+      : op === EE_OP_STOP ? this.stop(c) : this.request(c, order, true);
     if (said.ok) return RESULT_OK;
     if (said.text !== "") this.ctx.game.sendText(c, TEXT_NOTICE, said.text);
     return RESULT_DENIED;
@@ -121,7 +121,7 @@ export class Orders {
   }
 
   /** Both the menu and typed requests use this small grammar. No request runs a console command. */
-  request(c: Client, input: string): Said {
+  request(c: Client, input: string, menu = false): Said {
     const { work, ee, led, jobs, records, plans, world } = this.ctx, { reg, ents } = world;
     const st = ee.state(c);
     const answer = (why: string, ok: string): Said => why ? no(why) : yes(ok);
@@ -134,7 +134,7 @@ export class Orders {
     if (name === "dismiss") return this.dismiss(c);
     if (name === "box") return this.box(c);
     if (name === "stop" || name === "pause") return this.stop(c);
-    if (name === "resume" || name === "continue") return answer(work.restart(c), "Sir. EE resumed work");
+    if (name === "resume" || name === "continue") return answer(work.restart(c, menu), "Sir. EE resumed work");
     if (name === "unstick" || name === "retry") {
       if (ee.care?.busy(c)) return no("Sir. EE is getting you to safety");
       if (!led.has(c)) return answer(work.restart(c), "Sir. EE is trying again");
@@ -210,6 +210,7 @@ export class Orders {
       z = pin.z;
     }
     const submit = (a: Assignment, spoken?: string): Said => {
+      if (menu) a.menu = true;
       const queued = add && !!st?.queue.length && !st.queue[0]?.failed;
       const why = work.submit(c, a, add, limit, spoken, a.plan ? plans.byId.get(a.plan) : undefined);
       if (why) return no(why);
@@ -259,9 +260,12 @@ export class Orders {
       const route = destination(world, c, site, fly);
       return route ? submit(route) : no("No safe approach to " + site.label);
     }
-    if (verb === "settle" || verb === "build" && (words[0] === "wood" || words[0] === "stone")) {
-      const tier = words.join(" ") || "wood";
-      if (tier !== "wood" && tier !== "stone") return no("Choose ee settle wood or ee settle stone");
+    if (verb === "build" && ["storage", "box"].includes(words.join(" "))) {
+      return submit({ mode: "storage", label: "Build a storage box", x, z, y: at < 0 ? ents.y[c.ent]! : undefined });
+    }
+    if (verb === "settle" || verb === "build" && ["wood", "stone", "metal", "auto"].includes(words[0]!)) {
+      const tier = words.join(" ") === "auto" ? "metal" : words.join(" ") || "wood";
+      if (tier !== "wood" && tier !== "stone" && tier !== "metal") return no("Choose wood, stone or metal");
       return submit({ mode: "settle", tier, label: "Build a 2×2 " + tier + " home", x, z });
     }
     if (verb === "build") {

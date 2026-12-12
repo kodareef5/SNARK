@@ -25,6 +25,7 @@ import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
 
 export const LED_IDLE = 0, LED_GOING = 1, LED_ARRIVED = 2, LED_BLOCKED = 3;
+export const LED_ROOTED = "you carry too much to move, or are held fast";
 export const LED_STATES: readonly string[] = ["idle", "going", "arrived", "blocked"];
 
 /** Why a lead ended when its player pressed a movement key or Space. Nobody is told: they did it. */
@@ -277,7 +278,7 @@ export class Led implements CourseOwner {
     if ((flags & MF_OUT) !== 0) return "you are unconscious";
     if (ents.seat[e] !== 0) return "you are seated";
     if (chainedEmote(ents.emote[e]!)) return "you are sitting or lying down";
-    if ((flags & MF_ROOTED) !== 0) return "you carry too much to move, or are held fast";
+    if ((flags & MF_ROOTED) !== 0) return LED_ROOTED;
     return "";
   }
 

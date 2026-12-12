@@ -318,7 +318,7 @@ export class Homestead {
     if (!missing) return "Another structure occupies the next part of the house";
     let shelf: Piece | null = null;
     if (!missing.length) {
-      shelf = this.shelf(frame, pieces, upgrading);
+      shelf = this.shelf(frame, pieces, upgrading || !!site.corner);
       if (!shelf) {
         if (site.starter) return "The starter floor is occupied";
         if (depth >= MAX_DEPTH) return "The house has reached the edge of its building grid";
@@ -337,6 +337,24 @@ export class Homestead {
     if (site.starter && !site.fr && this.spareFloor(c, site, me.team)) return this.totals([]);
     const plan = this.plan({ ...site }, me.team);
     return typeof plan === "string" ? new Map() : this.totals(plan.missing);
+  }
+
+  extra(c: Client, site: HomeSite): HomeStep | undefined {
+    const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
+    if (!frame) return;
+    const shelf = this.shelf(frame, this.room(site, 2), true);
+    if (!shelf) {
+      if (!site.finished) return;
+      const wing = { ...site, tier: site.finished };
+      const step = this.next(c, wing);
+      site.depth = wing.depth;
+      site.retries = wing.retries;
+      return step;
+    }
+    const pos = this.pose(frame, shelf);
+    const step = this.storage(c, { x: pos.x / U, z: pos.z / U });
+    if (step.kind === "box") site.boxes.push(step.pid);
+    return step;
   }
 
   // A full store may trigger a build only when the survivor can supply the whole room.
@@ -416,7 +434,7 @@ export class Homestead {
       return { kind: "go", x: sx, y: hf.heightAt(sx, sz), z: sz, reach: 1, words: `Stepping clear of ${name}` };
     }
     if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
-    if (code === RESULT_DAMAGED) return blocked("Use ee repair on the damaged house before upgrading it");
+    if (code === RESULT_DAMAGED) return blocked("Choose Build → Repair before upgrading the damaged house");
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
     if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
     if (fresh) site.fr = structs.frameAt(build.last);

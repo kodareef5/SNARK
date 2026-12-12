@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { validOrder } from "../../server/ee/saved-work.ts";
 import { EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
-import { boxOf, told, woods } from "../fixtures/wood-run.ts";
+import { boxOf, grovePlace, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, id, pilot, restart, send, survivor, until } from "../kit/kit.ts";
 
 test("a counted delivery and the next job survive a manual pause", () => {
@@ -53,7 +53,7 @@ test("the menu rejects bad orders and leaves disabled jobs idle", () => {
   expect(ask("build 999")).toBe(RESULT_DENIED);
   expect(ask("make 0 pick")).toBe(RESULT_DENIED);
   expect(ask("make 1 pick at #9999")).toBe(RESULT_DENIED);
-  expect(ask("make 1 hatchet")).toBe(RESULT_DENIED);
+  expect(ask("make 1 unknown_recipe")).toBe(RESULT_DENIED);
   expect(h.say(ada, "ee make 2 hatchets")[0]).toContain("level 2");
   expect(h.host.ee.state(h.client(ada)!)?.queue ?? []).toEqual([]);
   h.say(ada, "setting SirEEJobs false");
@@ -326,4 +326,56 @@ test("a lone failed job can be retried but cannot block a later order", () => {
   expect(until(h, () => !st.leading, 6)).toBe(true);
   expect(st.queue).toEqual([]);
   expect(boxOf(h, box).wood).toBe(5);
+});
+
+test("one menu order earns the levels for both tools without a second prompt", () => {
+  const { h, ada, me } = camp({ place: grovePlace(), host: { startingCreatures: 0 } });
+  const order = () => send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("make 1 core:hatchet");
+  });
+  const { progression, ee } = h.host;
+  expect(progression.level(me)).toBe(1);
+  h.say(ada, "ee engram never");
+  expect(order()).toBe(RESULT_DENIED);
+  expect(me.xp).toBe(0);
+  h.say(ada, "ee engram ask");
+  expect(order()).toBe(RESULT_OK);
+  const st = ee.state(h.client(ada)!)!;
+  expect(until(h, () => !st.leading, 60)).toBe(true);
+  expect(st.proposal).toBeUndefined();
+  expect(st.queue).toEqual([]);
+  expect([count(h, ada, "pick"), count(h, ada, "hatchet")]).toEqual([1, 1]);
+  expect(progression.level(me)).toBeGreaterThanOrEqual(2);
+  expect(progression.knowsRecipe(me, id("hatchet"))).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("an overloaded crafter stores loose stone within reach before walking", () => {
+  const { h, ada, me, box, st } = woods({ off: 1.8 });
+  h.host.items.mint(me, id("stone"), 215);
+  h.run(500);
+  expect(h.say(ada, "ee make pick")[0]).toContain("Starting");
+  expect(until(h, () => !st.leading, 40)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(count(h, ada, "pick")).toBe(1);
+  expect(count(h, ada, "hatchet")).toBe(2);
+  expect(boxOf(h, box).stone).toBeGreaterThan(0);
+  expect(boxOf(h, box).stone! + count(h, ada, "stone")).toBe(214);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a gathering trip for a recipe can make room midway and resume", () => {
+  const { h, ada, me, box, st } = woods({ off: 15 });
+  h.host.items.mint(me, id("stone"), 194);
+  h.run(250);
+  expect(h.say(ada, "ee make pick")[0]).toContain("Starting");
+  expect(until(h, () => !st.leading, 70)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(boxOf(h, box).stone).toBeGreaterThan(0);
+  expect(count(h, ada, "pick")).toBe(1);
+  expect(boxOf(h, box).stone! + count(h, ada, "stone")).toBe(193);
+  h.host.shutdown();
 });

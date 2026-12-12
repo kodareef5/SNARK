@@ -7,14 +7,15 @@ import { EE_END_ARRIVED, EE_WHY_BYTES } from "../../shared/net/protocol.ts";
 import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
+import { LED_ROOTED } from "../led.ts";
 import { EE, type EeState } from "./ee.ts";
-import { JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
+import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { sweepResources, type Sweep } from "./foraging.ts";
 import type { HomeSite } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
-import type { Production, ProductionStep, ProductionTask } from "./production.ts";
+import type { Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
 interface Context extends Pick<JobsContext, "world" | "records" | "items" | "ee" | "led" | "allowed"> {
   jobs: Jobs;
@@ -40,12 +41,14 @@ export interface Assignment {
   tools?: ProductionTask[];
   house?: ProductionTask;
   tier?: HomeSite["tier"];
+  starter?: boolean;
   relay?: Relay;
   carrier?: number;
   deposit?: number;
   preparing?: boolean;
   started?: boolean;
   approved?: number[];
+  menu?: boolean;
   trips?: number;
   stored?: number;
   target?: number;
@@ -60,6 +63,8 @@ interface Run {
   attempts: number;
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
+  keep?: Supplies;
+  packed?: boolean;
 }
 
 export class Work {
@@ -134,18 +139,21 @@ export class Work {
           bill.set(piece, (bill.get(piece) ?? 0) + 1);
         }
       } else if (a.mode === "settle") {
-        const site = this.plot(st, a, a.tier!);
+        const site = this.stage(c, st, a);
         for (const [piece, count] of this.production.homestead.bill(c, site)) bill.set(piece, count);
       } else {
         const why = this.production.homestead.mark(c, a);
-        if (why) return why;
-        bill.set(reg.pieceItem[reg.index.get("core:storage_box")!]!, 1);
+        if (why && (a.y === undefined || st.site?.fr)) return why;
+        if (why) {
+          a.starter = true;
+          for (const [piece, count] of this.production.homestead.bill(c, this.stage(c, st, a))) bill.set(piece, count);
+        } else bill.set(reg.pieceItem[reg.index.get("core:storage_box")!]!, 1);
       }
       const stock = [me, ...jobs.stores.list(c, a)].map(r => items.inv(r));
       for (const [piece, n] of bill) if (stock.reduce((sum, inv) => sum + inv.total(piece), 0) < n) missing.push(piece);
     }
     if (!add && ["haul", "stock", "keep", "sort", "empty"].includes(a.mode) && !jobs.stores.list(c, a).length) {
-      return "I need tribe storage near home or here. Try ee build wood";
+      return "I need tribe storage near home or here. Choose Build → Storage box";
     }
     if (a.carrier) {
       const carrier = jobs.carrier(c, a.carrier);
@@ -156,15 +164,16 @@ export class Work {
       ee.touch(c);
     }
     if (missing.length) {
-      const quote = this.production.learning.quote(me, missing, st.engram, station);
+      const quote = this.production.learning.quote(me, missing, st.engram, station, true);
       if (quote.why) return quote.why;
-      if (quote.ask && quote.cost > limit) {
-        const words = fitBytes(`Spend ${quote.cost} points on ${quote.names.join(", ")}?`, EE_WHY_BYTES);
+      if (!a.menu && quote.ask && quote.cost > limit) {
+        const earn = quote.train ? `Earn level ${quote.train}. ` : "";
+        const words = fitBytes(`${earn}Spend ${quote.cost} points on ${quote.names.join(", ")}?`, EE_WHY_BYTES);
         st.proposal = { order: a, add, words, ids: quote.ids, resume: false };
         ee.touch(c);
-        return words + " Use ee approve to start";
+        return words + " Open Review engrams to start";
       }
-      if (quote.ask) a.approved = quote.ids;
+      if (!a.menu && quote.ask) a.approved = quote.ids;
     }
     return this.order(c, a, add, spoken);
   }
@@ -194,7 +203,7 @@ export class Work {
       ee.touch(c);
       return "";
     }
-    const why = led.take(c);
+    const why = this.take(c, a);
     if (why) return a.mode === "trip" ? "Sir. EE cannot lead you: " + why : why;
     const was = st.leading;
     this.leave(c, st);
@@ -232,6 +241,21 @@ export class Work {
     return failure;
   }
 
+  private take(c: Client, a: Assignment): string {
+    const { led, records, items } = this.ctx;
+    const why = led.take(c), me = records.byPid.get(c.pid);
+    if (why !== LED_ROOTED || !me?.carryWeight || me.carryWeight[0] < me.carryWeight[1]) return why;
+    if (!["make", "build", "storage", "settle", "empty", "stock", "keep"].includes(a.mode)) return why;
+    const task: ProductionTask = { mode: "make", item: 0, amount: 0, plan: 0, anchor: { x: a.x, z: a.z } };
+    // A rooted body can use a reachable box. Only an unburdened body may start walking.
+    for (let left = items.inv(me).bag; left > 0 && me.carryWeight[0] >= me.carryWeight[1]; left--) {
+      const step = this.production.lighten(c, task, [], true);
+      this.production.interrupt(c, task);
+      if (!step || step.kind !== "wait") return step?.kind === "blocked" ? step.words : "I need a box within reach to lighten your pack";
+    }
+    return led.take(c);
+  }
+
   private start(c: Client, st: EeState): void {
     const a = st.queue[0]!;
     delete a.failed;
@@ -240,13 +264,16 @@ export class Work {
     else this.ctx.ee.works(c, a.label, SAY_OFF_TO, "work");
   }
 
-  restart(c: Client): string {
-    const { ee, led } = this.ctx, st = ee.state(c);
+  restart(c: Client, menu = false): string {
+    const { ee } = this.ctx, st = ee.state(c);
     if (!st?.queue.length) return "There is no paused work";
     if (st.leading) return "Sir. EE is already leading";
     if (st.queue[0]!.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
-    const why = led.take(c);
-    if (!why) this.start(c, st);
+    const why = this.take(c, st.queue[0]!);
+    if (!why) {
+      if (menu) st.queue[0]!.menu = true;
+      this.start(c, st);
+    }
     return why;
   }
 
@@ -419,12 +446,29 @@ export class Work {
     return { tier, x: anchor ? st.homeX : a.x, z: anchor ? st.homeZ : a.z, boxes: st.home ? [st.home] : [] };
   }
 
+  private stage(c: Client, st: EeState, a: Assignment): HomeSite {
+    if (a.starter) return { tier: "wood", starter: true, x: a.x, z: a.z, boxes: [] };
+    const { jobs, records, items } = this.ctx, last = st.site;
+    const ladder = ["wood", "stone", "metal"] as const;
+    if (last?.parts?.length && (a.started || Math.hypot(last.x - a.x, last.z - a.z) <= STORAGE_NEAR)) {
+      const next = last.finished ? ladder.indexOf(last.finished) + 1 : 0;
+      if (next <= ladder.indexOf(a.tier!)) return { ...last, tier: ladder[next]! };
+    }
+    const site = this.plot(st, a, a.tier === "metal" ? "wood" : a.tier!);
+    const me = records.byPid.get(c.pid)!, boxes = jobs.stores.list(c, a);
+    const stock = [me, ...boxes].map(rec => items.inv(rec));
+    const bill = this.production.homestead.bill(c, site);
+    const missing = [...bill].filter(([id, n]) => stock.reduce((sum, inv) => sum + inv.total(id), 0) < n);
+    if (!this.production.learning.quote(me, missing.map(([id]) => id), st.engram, undefined, true).train) return site;
+    return { ...site, tier: "wood", starter: !site.fr && !boxes.length };
+  }
+
   private expand(c: Client, st: EeState, a: Assignment): boolean {
     const tiers: HomeSite["tier"][] = st.site ? [st.site.tier] : ["wood", "stone"];
     for (const tier of tiers) {
       const site = this.plot(st, a, tier);
       const nearby = this.ctx.jobs.stores.list(c, site).map(box => box.pid);
-      if (!this.production.homestead.ready(c, { ...site, boxes: nearby }, st.engram)) continue;
+      if (!this.production.homestead.ready(c, { ...site, boxes: nearby }, a.menu && st.engram !== "never" ? "auto" : st.engram)) continue;
       this.build(c, st, a, site);
       return true;
     }
@@ -446,6 +490,16 @@ export class Work {
     task.home = st.home;
     task.stores = site.boxes;
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
+    if (a.preparing) {
+      const extra = this.production.homestead.extra(c, site);
+      if (extra?.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, extra.bill));
+      if (extra && extra.kind !== "box") return this.act(c, r, a, extra);
+      delete a.preparing;
+      this.production.interrupt(c, task);
+      if (!extra) return "Home storage is full. I need space for another box";
+      this.progress(c, r);
+      return "";
+    }
     if (task.opened) {
       const list = this.production.homestead.next(c, site, true);
       if (list.kind !== "need") return this.place(c, r, a, task, list);
@@ -471,7 +525,7 @@ export class Work {
       st.homeZ = box.z;
       delete a.house;
       this.progress(c, r);
-      if (a.mode === "settle") this.complete(c, r, next.words);
+      if (a.mode === "settle" && st.site?.finished === a.tier || a.mode === "storage") this.complete(c, r, next.words);
       else this.ctx.ee.doing(c, next.words);
       return "";
     }
@@ -493,9 +547,19 @@ export class Work {
     if (!o.bag && a.material === "all") o.sweep = a.sweep ??= { ring: 0, mask: 0 };
     o.intervene = (what, why, cargo, source) => {
       if (this.running.get(c) !== r) return false;
-      if (what === "blocked") {
+      if (what === "pack") {
+        if (!o.bag || !r.keep) return false;
+        r.packed = true;
+        r.phase = "ready";
+        r.wake = this.ctx.world.tick + 1;
+      } else if (what === "blocked") {
         if (!/reach|route|blocked|stuck|path|walk|way|approach/i.test(why) || !this.retry(c, r, why)) return false;
       } else if (what === "depleted") {
+        if (r.keep?.length === 0) {
+          r.phase = "ready";
+          r.wake = this.ctx.world.tick + 1;
+          return true;
+        }
         if (a.mode === "clear" || !o.sweep && !a.amount && !r.st.stored && a.mode === "gather") return false;
         r.depleted = { kind, scans: 0 };
         r.phase = "ready";
@@ -541,8 +605,18 @@ export class Work {
       r.last = world.tick;
     }
     const tool = a.tools?.at(-1);
-    if (tool) tool.approved = a.approved;
-    if (a.house) a.house.approved = a.approved;
+    if (r.packed) {
+      const task = tool ?? a.house ?? a.task;
+      const step = task && this.production.lighten(c, task, r.keep ?? []);
+      if (!step) return BAG_FULL;
+      if (step.kind === "wait") {
+        r.packed = false;
+        this.progress(c, r);
+      }
+      return this.act(c, r, a, step);
+    }
+    const approval = a.menu ? "menu" : a.approved;
+    if (tool) tool.approved = approval;
     if (tool) {
       tool.home = r.st.home;
       tool.stores = r.st.boxes;
@@ -554,8 +628,11 @@ export class Work {
       this.progress(c, r);
       return "";
     }
-    if (a.mode === "settle" && !a.house) this.build(c, r.st, a, this.plot(r.st, a, a.tier!));
-    if (a.house) return this.house(c, r, a, a.house);
+    if ((a.mode === "settle" || a.starter) && !a.house) this.build(c, r.st, a, this.stage(c, r.st, a));
+    if (a.house) {
+      a.house.approved = approval;
+      return this.house(c, r, a, a.house);
+    }
     if (a.mode === "trip") {
       if (ee.care?.unsafe(c, a.x, a.z)) {
         ee.care.guard(c);
@@ -578,7 +655,7 @@ export class Work {
     const home = r.st.home;
     const task: ProductionTask = a.task ??= { mode: a.mode === "build" || a.mode === "repair" ? a.mode : "make",
       item, plan: a.plan ?? 0, amount: a.amount ?? 0, home, anchor: { x: a.x, z: a.z } };
-    task.approved = a.approved;
+    task.approved = approval;
     task.home = home;
     task.stores = r.st.boxes;
     if (a.mode === "storage") {
@@ -766,7 +843,7 @@ export class Work {
       if (step.approval?.length) {
         const resume = r.st.queue.length === 1;
         r.st.proposal = { order: a, ids: step.approval, words: fitBytes(step.words, EE_WHY_BYTES), add: false, resume };
-        if (resume) led.release(c, step.words + ". Use ee approve to continue", true);
+        if (resume) led.release(c, step.words + ". Open Review engrams to continue", true);
         else this.fail(c, r, "Waiting for engram approval");
         return "";
       }
@@ -781,7 +858,29 @@ export class Work {
       r.phase = "walk";
       return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true });
     }
-    if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true);
+    if (step.kind === "train") {
+      const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;
+      const stone = jobs.kind("stone")!;
+      if (!a.tools?.length && jobs.best(me, stone) < 0 && !jobs.depleted(c, stone, a.x, a.z) &&
+        this.tool(c, r.st, a, stone)) return "";
+      const { site } = r.st, reg = this.ctx.world.reg;
+      const stocked = !!r.st.home;
+      if (a.mode === "settle" && a.house && site?.fr && stocked && !site.starter) {
+        const wood = this.production.inventory(c, a.house, reg.index.get("core:wood")!);
+        if (wood.space < 150) {
+          a.preparing = true;
+          return "";
+        }
+      }
+      const fiber = this.bag(c, reg.index.get("core:fiber")!);
+      const choices = stocked && fiber < 60 ? ["fiber", "wood", "stone"] : ["wood", "fiber", "stone"];
+      for (const name of choices) {
+        if (jobs.depleted(c, jobs.kind(name)!, a.x, a.z)) continue;
+        return this.gather(c, r, a, name, stocked ? 36 : 6, true, []);
+      }
+      return "I need harvestable resources nearby to earn level " + step.level;
+    }
+    if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true, step.keep);
     if (step.kind === "wait") {
       if (step.wake && step.wake > r.wake) r.wake = step.wake;
       records.dirty.add(c.pid);
@@ -789,7 +888,8 @@ export class Work {
     return "";
   }
 
-  private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean): string {
+  private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean, keep?: Supplies): string {
+    r.keep = keep;
     const { jobs } = this.ctx, kind = jobs.kind(material);
     if (!kind) return "Unknown material";
     const stock = a.mode === "stock" || a.mode === "keep";
@@ -806,7 +906,7 @@ export class Work {
     const cargo = new Map(bag ? undefined : a.cargo);
     if (!bag) delete a.cargo;
     const options: GatherOptions = {
-      hands: bag && !!a.tools?.length,
+      hands: bag && (!!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
       repaired: r.repaired,
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
@@ -834,8 +934,25 @@ export class Work {
     if (!why) return "";
     if (!bag) a.cargo = [...cargo];
     r.phase = "ready";
-    if (why.includes("no tool") && this.tool(c, r.st, a, kind)) return "";
+    if (why === BAG_FULL && keep) {
+      r.packed = true;
+      return "";
+    }
+    if (why.includes("no tool")) {
+      if (this.tool(c, r.st, a, kind)) return "";
+      if (keep && !options.hands) {
+        options.hands = true;
+        r.phase = "job";
+        const err = jobs.begin(c, kind, a.x, a.z, options);
+        if (err) r.phase = "ready";
+        return err;
+      }
+    }
     if (why.includes("no home box")) {
+      if (a.menu && !r.st.site && !bag && r.st.engram !== "never") {
+        this.build(c, r.st, a, { tier: "wood", starter: true, x: a.x, z: a.z, boxes: [] });
+        return "";
+      }
       if (this.expand(c, r.st, a)) return "";
       if (options.sweep) {
         options.bag = true;

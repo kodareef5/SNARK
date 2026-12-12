@@ -17,10 +17,12 @@ export interface EngramQuote {
   names: string[];
   ask: boolean;
   why: string;
+  train?: number;
 }
 
 export function engramQuote(reg: Registry, engramOf: ArrayLike<number>, p: Progress, items: Iterable<number>,
-  policy: EngramPolicy = "ask", pack?: Inventory | null, station?: { kind: number; inv: Inventory | null }): EngramQuote {
+  policy: EngramPolicy = "ask", pack?: Inventory | null, station?: { kind: number; inv: Inventory | null },
+  plan = false): EngramQuote {
   const quote: EngramQuote = { cost: 0, ids: [], names: [], ask: false, why: "" };
   for (const item of new Set(items)) {
     const def = reg.defs[item];
@@ -31,7 +33,8 @@ export function engramQuote(reg: Registry, engramOf: ArrayLike<number>, p: Progr
     const known = p.engrams.includes(id);
     const label = eg?.type === "engram" ? eg.label : def.label ?? def.id;
     const level = Math.max(def.craft.level ?? 0, !known && eg?.type === "engram" ? eg.level : 0);
-    if (p.level < level) quote.why ||= `${label} needs level ${level} or a blueprint`;
+    if (plan && p.level < level) quote.train = Math.max(quote.train ?? 0, level);
+    else if (p.level < level) quote.why ||= `${label} needs level ${level} or a blueprint`;
     if (known) continue;
     if (eg?.type !== "engram" || eg.hidden) {
       quote.why ||= `${label} needs a blueprint on this server`;
@@ -48,7 +51,17 @@ export function engramQuote(reg: Registry, engramOf: ArrayLike<number>, p: Progr
     });
     if (policy !== "auto" || !def.tool && !builds) quote.ask = true;
   }
-  if (quote.cost > p.engramPoints) quote.why ||= `I need ${quote.cost} engram points. You have ${p.engramPoints}`;
+  if (plan && quote.cost > p.engramPoints && !quote.why) {
+    const levels = reg.defs.find(d => d?.type === "levels");
+    let points = p.engramPoints;
+    for (let level = p.level; levels?.type === "levels" && level < levels.xp.length; level++) {
+      points += levels.engramPoints?.[level] ?? 0;
+      if (points < quote.cost) continue;
+      quote.train = Math.max(quote.train ?? 0, level + 1);
+      break;
+    }
+    if (points < quote.cost) quote.why = "There aren't enough engram points left for this order";
+  } else if (quote.cost > p.engramPoints) quote.why ||= `I need ${quote.cost} engram points. You have ${p.engramPoints}`;
   if (quote.why) quote.ask = false;
   return quote;
 }

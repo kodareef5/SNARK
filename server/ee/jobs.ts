@@ -131,7 +131,7 @@ const IDLE_TICKS = 4 * TICK_RATE;
 /** Metres from a site, and from the home box, that count as there. */
 const SITE_REACH = 4;
 const CARRIER_NEAR = 24;
-const BAG_FULL = "your bag is too full of other things to carry more";
+export const BAG_FULL = "your bag is too full of other things to carry more";
 /** Metres out from where a swing meets a node that he walks to, and once he has stepped in. A trip ends a metre short. */
 const STAND = 0.6;
 const STEP_IN = -0.2;
@@ -149,7 +149,7 @@ const BOX_FULL = "the box is full";
 const NO_JOBS = "he takes no jobs on this server";
 const REPLACED = "you gave him another order";
 
-export type Intervention = "tool" | "storage" | "blocked" | "danger" | "depleted";
+export type Intervention = "pack" | "tool" | "storage" | "blocked" | "danger" | "depleted";
 
 export interface Relay {
   pid: number;
@@ -438,7 +438,7 @@ export class Jobs implements EeJobs {
       if (typeof home === "string") {
         const target = options.homeOnly ? null : this.nearby(c, rec, st, new Set(), options.sweep ? keep : keep[0]);
         if (!target) {
-          if (st.home === 0) return "Sir. EE has no home box or nearby storage. Try ee build wood or assign a carrier";
+          if (st.home === 0) return "Sir. EE has no home box or nearby storage. Choose Build → Storage box or assign a carrier";
           return `Sir. EE cannot work for you: ${home}; look at a storage box of yours and say ee box`;
         }
         if (target.pid !== st.carrier) backup = target.pid;
@@ -574,7 +574,7 @@ export class Jobs implements EeJobs {
     job.occasion = occasion;
     job.why = why;
     if (why && job.options.intervene && occasion !== SAY_NO_JOBS) {
-      const what: Intervention = why === job.kind.noTool ? "tool" : why === job.kind.none ? "depleted" :
+      const what: Intervention = why === BAG_FULL ? "pack" : why === job.kind.noTool ? "tool" : why === job.kind.none ? "depleted" :
         why === BOX_FULL || why === "the carrier is full" ? "storage" : why === "the route is unsafe" ? "danger" : "blocked";
       if (job.options.intervene(what, why, pending(job))) {
         this.ctx.led.halt(job.c);
@@ -964,7 +964,7 @@ export class Jobs implements EeJobs {
       if (this.handOver(job)) return this.stop(job, SAY_ARRIVED, "");
       return this.stop(job, SAY_BLOCKED, "your pack is full. Build storage or assign a carrier");
     }
-    if (!pending(job).size) return this.stop(job, SAY_BLOCKED, BAG_FULL);
+    if (job.options.bag || !pending(job).size) return this.stop(job, SAY_BLOCKED, BAG_FULL);
     job.transfer = "deliver";
     job.triedStores.clear();
     this.homeward(job);

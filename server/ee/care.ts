@@ -508,7 +508,7 @@ export class Care implements EeCare {
 
   private cook(w: Ward, t: Search, meal: ProductionTask): void {
     const { ee, led } = this.ctx, step = ee.work!.production.next(w.c, meal);
-    if (step.kind === "blocked" || step.kind === "gather") return this.next(w, t);
+    if (step.kind === "blocked" || step.kind === "gather" || step.kind === "train") return this.next(w, t);
     if (step.kind === "done") {
       if (!this.feed(w, this.ctx.world.tick, w.food)) return this.next(w, t);
       return this.resume(w);

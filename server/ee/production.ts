@@ -58,7 +58,7 @@ export interface ProductionTask {
   item: number;
   amount: number;
   plan: number;
-  approved?: number[];
+  approved?: number[] | "menu";
   home?: number;
   stores?: number[];
   slot?: number;
@@ -73,9 +73,12 @@ export interface ProductionTask {
   anchor?: { x: number; z: number };
 }
 
+export type Supplies = { item: number; count: number }[];
+
 export type ProductionStep = { words: string; progress?: number } & (
   { kind: "go"; x: number; y: number; z: number; reach: number }
-  | { kind: "gather"; material: string; amount: number }
+  | { kind: "train"; level: number }
+  | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "wait"; wake?: number } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
 );
 
@@ -183,7 +186,7 @@ export class Production {
     if (!cost) return blocked("I cannot repair that tool");
     for (const n of cost) {
       const short = n.count - inv.total(n.item);
-      if (short > 0) return this.source(c, me, task, n.item, short, []);
+      if (short > 0) return this.source(c, me, task, n.item, short, [], cost);
     }
     const name = this.ctx.progression.made(task.item);
     return repairSlot(this.ctx, c, slot) === RESULT_OK ? done(`Repaired ${name}`) : blocked(`I could not repair ${name}`);
@@ -447,12 +450,45 @@ export class Production {
     return code === RESULT_OK ? wait(`${take ? "Taking" : "Loading"} ${name}`) : blocked(`I couldn't move ${name}`);
   }
 
-  private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[]): ProductionStep {
+  // Only store loose resources. Leave the hotbar and the next recipe intact.
+  lighten(c: Client, task: ProductionTask, keep: Supplies, inReach = false): ProductionStep | undefined {
+    const { items, records, world, stores } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me) return;
+    const bag = items.inv(me), { table } = items;
+    const spare = new Map<number, number>();
+    for (let s = 0; s < bag.bag; s++) {
+      const item = bag.item[s]!;
+      if (!item || bag.flags[s] || !gather.has(world.reg.ids[item]!)) continue;
+      spare.set(item, (spare.get(item) ?? 0) + bag.count[s]!);
+    }
+    for (const n of keep) spare.set(n.item, (spare.get(n.item) ?? 0) - n.count);
+    const weight = (item: number) => table.weight[item]! * spare.get(item)!;
+    for (const item of [...spare.keys()].sort((a, b) => weight(b) - weight(a))) {
+      const amount = spare.get(item)!;
+      if (amount <= 0) continue;
+      for (const box of stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []])) {
+        if (inReach && !stores.reached(c, box)) continue;
+        const n = Math.min(amount, items.inv(box).room(item, 0, table));
+        if (n <= 0) continue;
+        const step = this.store(c, task, box.pid, item, n);
+        if (step.kind === "wait") step.words = "Storing spare " + this.ctx.progression.made(item);
+        return step;
+      }
+    }
+  }
+
+  private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[], keep: Supplies = []): ProductionStep {
     const home = this.supplies(c, task, item)[0];
-    if (home) return this.transfer(c, me, task, home, item, n, true);
+    if (home) {
+      const { items } = this.ctx, bag = items.inv(me), kg = items.table.weight[item]!;
+      const remaining = (me.carryWeight?.[1] ?? Infinity) * .96 - bag.weight(items.table);
+      const fit = Math.min(bag.room(item, 0, items.table), kg ? Math.floor(remaining / kg) : n);
+      if (fit < 1) return this.lighten(c, task, keep) ?? blocked("I need more carrying room for the next recipe");
+      return this.transfer(c, me, task, home, item, Math.min(fit, n), true);
+    }
     const { world, progression } = this.ctx, name = progression.made(item);
     const material = gather.get(world.reg.ids[item]!);
-    if (material) return { kind: "gather", material, amount: n, words: `Gathering ${n} more ${name}` };
+    if (material) return { kind: "gather", material, amount: n, keep, words: `Gathering ${n} more ${name}` };
     return this.make(c, me, task, item, path, n);
   }
 
@@ -475,6 +511,16 @@ export class Production {
     const bag = items.inv(me), inv = items.inv(on);
     const needLevel = craft?.level && progression.level(me) < craft.level;
     let bp = -1;
+    if (!fired && (needLevel || !progression.knowsRecipe(me, item))) {
+      const plan = this.learning.quote(me, [item], me.part(EE)?.engram, on, true);
+      if (plan.train && !plan.why) {
+        const approved = task.approved;
+        if (plan.ask && approved !== "menu" && plan.ids.some(id => !approved?.includes(id))) {
+          return { kind: "blocked", words: `Approve ${plan.cost} engram points for ${name}`, approval: plan.ids };
+        }
+        return { kind: "train", level: plan.train, words: `Gathering to earn level ${plan.train} for ${name}` };
+      }
+    }
     if (!fired && !progression.knowsRecipe(me, item)) {
       const policy = me.part(EE)?.engram;
       const why = this.learning.learn(me, item, policy, task.approved, on);
@@ -508,7 +554,7 @@ export class Production {
         const missing = n.count * loads - have;
         if (missing <= 0 || !gather.has(reg.ids[n.item]!)) continue;
         if (have >= n.count && path.length) continue;
-        return this.source(c, me, task, n.item, missing, [...path, item]);
+        return this.source(c, me, task, n.item, missing, [...path, item], needs);
       }
     }
     const ticks = craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
@@ -541,7 +587,7 @@ export class Production {
       const missing = n.count - inv.total(n.item);
       if (missing <= 0) continue;
       if (on !== me && bag.total(n.item)) return this.transfer(c, me, task, on, n.item, missing, false);
-      return this.source(c, me, task, n.item, missing, path);
+      return this.source(c, me, task, n.item, missing, path, needs);
     }
     const action = this.open(c, me, task, on);
     if (action) return action;

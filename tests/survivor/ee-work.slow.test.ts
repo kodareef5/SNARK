@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import { EE_OP_ORDER } from "../../shared/net/ee.ts";
+import { CMD_EE, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { obeliskStatics } from "../../shared/world/obelisks.ts";
 import { suitedCamp } from "../fixtures/led-suit.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import { boxOf, woods } from "../fixtures/wood-run.ts";
-import { count, id, look, restart, survivor, tame, until } from "../kit/kit.ts";
+import { camp, count, id, look, restart, send, survivor, tame, until, type Place } from "../kit/kit.ts";
 
 test("stock counts the box and replenishes the missing amount only", () => {
   const { h, ada, st, box } = woods({ off: 8 });
@@ -295,3 +298,70 @@ test("an unarmed wood worker asks before learning a replacement hatchet", () => 
   expect(boxOf(h, box).wood).toBe(5);
   expect(h.host.progression.engramPoints(me)).toBe(points - 3);
 });
+
+function homestead(): Place {
+  const rows = Array.from({ length: 80 }, (_, i) => i % 9 === 0 ? 2 : i % 9 === 1 ? 1 : 0);
+  const map = writeMap(flatMap(4, {
+    nodes: [{
+      kinds: ["core:tree", "core:rock", "core:bush"],
+      first: Uint32Array.from({ length: 17 }, (_, c) => c > 5 ? rows.length : 0),
+      kind: Uint8Array.from(rows),
+      x: Uint16Array.from(rows, (_, k) => (5 + k % 10 * 6) * 1024),
+      z: Uint16Array.from(rows, (_, k) => (3 + Math.floor(k / 10) * 6) * 1024),
+      yaw: Uint16Array.from(rows, (_, k) => k * 2749),
+    }],
+    spawns: [{ name: "Camp", x: 92, z: 120, yaw: 0 }],
+  }));
+  return { map, at: h => h.world.spawn };
+}
+
+const buildingRules = {
+  PlayerCharacterWaterDrainMultiplier: 0, PlayerCharacterFoodDrainMultiplier: 0, ResourcesRespawnPeriodMultiplier: .02,
+};
+
+test("a fresh survivor builds storage and a wood room at normal XP and yields", () => {
+  const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("build wood");
+  })).toBe(RESULT_OK);
+  expect(until(h, () => !!st.home, 130)).toBe(true);
+  const starter = st.home, frame = st.site!.fr;
+  expect(st.site!.parts).toHaveLength(1);
+  expect(h.host.progression.level(me)).toBeLessThan(11);
+  expect(until(h, () => !st.leading, 3600)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(st.site).toMatchObject({ fr: frame, depth: 2, finished: "wood" });
+  expect(st.site!.boxes).toContain(starter);
+  expect(st.site!.boxes.length).toBeGreaterThan(1);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+}, 30000);
+
+test("one menu order earns its way from an empty pack to a metal house", () => {
+  const { h, ada, me, at } = camp({
+    place: homestead(), host: { startingCreatures: 0 }, rules: { ...buildingRules, XPMultiplier: 24, HarvestAmountMultiplier: 2 },
+  });
+  const { fixtures, items } = h.host, kind = id("smithy");
+  const smith = fixtures.ensure(h.world.structs.add(kind, at.x + 5, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  items.mint(smith, id("ingot"), 560);
+  items.mint(smith, id("paste"), 164);
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("build metal");
+  })).toBe(RESULT_OK);
+  expect(until(h, () => !!st.home, 150)).toBe(true);
+  const frame = st.site!.fr;
+  for (const tier of ["wood", "stone", "metal"]) {
+    expect(until(h, () => st.site?.finished === tier || !st.leading, 1100)).toBe(true);
+    expect(st.site).toMatchObject({ finished: tier, fr: frame });
+    expect(st.proposal).toBeUndefined();
+  }
+  expect(st.queue).toEqual([]);
+  expect(st.site!.boxes.length).toBeGreaterThanOrEqual(4);
+  expect(boxOf(h, smith)).toEqual({});
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+}, 30000);

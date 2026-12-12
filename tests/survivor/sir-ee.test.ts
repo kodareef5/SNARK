@@ -163,7 +163,7 @@ test("a full box ends the job: he stores what it will take, says so with what wa
 test("An unlocked box belonging to another tribe cannot be used by Sir. EE", () => {
   const { h, ada, at } = camp({ place: grovePlace(), items: { hatchet: 1 } });
   const c = h.client(ada)!;
-  expect(h.say(ada, "ee wood")).toEqual(["Sir. EE has no home box or nearby storage. Try ee build wood or assign a carrier"]);
+  expect(h.say(ada, "ee wood")).toEqual(["Sir. EE has no home box or nearby storage. Choose Build → Storage box or assign a carrier"]);
   expect(h.say(ada, "ee home")).toEqual(["Sir. EE has no home yet. Say ee home here or make a delivery"]);
   expect([h.host.led.has(c), h.host.jobs.count]).toEqual([false, 0]);
   // Looking at the ground, and at a wall.
