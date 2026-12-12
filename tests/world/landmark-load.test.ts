@@ -12,7 +12,7 @@ import { deriveRegistry } from "../../shared/content/tuning.ts";
 import { hashBytes, hashString } from "../../shared/hash.ts";
 import { decodeUtf8 } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
-import { MAX_CORNERS, hullFault, hullOf, hullPoint, type HullDef, type HullTable } from "../../shared/world/convex.ts";
+import { MAX_CORNERS, hullFault, hullOf, hullPoint, hullSteps, hullTable, type HullDef, type HullTable } from "../../shared/world/convex.ts";
 
 type Hull = { faces: number[]; edges: number[]; rings: number[][] };
 
@@ -204,4 +204,41 @@ test("content with every shape repeated compiles to the hull table and hash the 
     expect(r.hash).toBe(referenceHash(r));
     expect(r.parts.hulls).toEqual(referenceTable(r));
   }
+});
+
+test("compiling the same shape again checks its current collision and look", () => {
+  const corners: [number, number, number][] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const look = structuredClone(corners);
+  const shape: ShapeDef = { type: "shape", id: "test:form", role: "thing", boxes: [], hulls: [{ corners }], look: { hulls: [{ corners: look }] } };
+  const piece: StructureDef = { type: "structure", class: "static", id: "test:part", mesh: "shape", shape: shape.id, half: [1, 1, 1], color: 3, hp: 10 };
+  const compile = () => compileContent([shape, piece]);
+  const first = compile().registry!;
+  expect(first.parts.hulls).toEqual(referenceTable(first));
+  corners[3]![2] = 0;
+  expect(compile().errors).toContain("test:form: a part's corners all lie in one plane");
+  corners[3]![2] = -1;
+  const changed = compile().registry!;
+  expect(changed.parts.hulls).toEqual(referenceTable(changed));
+  expect(changed.hash).not.toBe(first.hash);
+  expect(first.parts.hulls!.at[11]).toBe(1);
+  look[3]![2] = 0;
+  expect(compile().errors).toContain("test:form: a part's corners all lie in one plane");
+});
+
+test("visual hulls match a fresh build and own their topology", () => {
+  const box: HullDef = { corners: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1]] };
+  const tri: HullDef = { corners: box.corners.slice(0, 4), sixty: true };
+  const walked = hullTable(2, () => [box, tri]);
+  const changed = structuredClone(box.corners) as [number, number, number][];
+  changed[4]![1] = 1e-7;
+  const parts = (k: number): HullDef[] => k === 0
+    ? [structuredClone(tri), { corners: changed }, structuredClone(box)]
+    : [{ corners: [...box.corners].reverse() }, { ...tri, sixty: false }];
+  const steps = hullSteps(2, parts, walked);
+  const drawn = steps.next().value as HullTable;
+  expect(drawn).toEqual(hullTable(2, parts));
+  walked.ringCorners.fill(255);
+  walked.edgeCorners.fill(255);
+  walked.faceCorners.fill(255);
+  expect(drawn).toEqual(hullTable(2, parts));
 });

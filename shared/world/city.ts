@@ -612,7 +612,7 @@ function* lookForm(reg: Registry, walked: CityForm): Generator<void, CityForm> {
     const s = shapeOf(k);
     return (s?.look ? s.look.hulls : s?.hulls) ?? [];
   };
-  return { start, box: Float32Array.from(box), color: color.some((c) => c !== 0) ? Uint8Array.from(color) : null, hulls: yield* hullSteps(n, hullsOf) };
+  return { start, box: Float32Array.from(box), color: color.some((c) => c !== 0) ? Uint8Array.from(color) : null, hulls: yield* hullSteps(n, hullsOf, walked.hulls) };
 }
 
 /**

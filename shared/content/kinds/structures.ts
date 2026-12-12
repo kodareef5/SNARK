@@ -3,7 +3,7 @@
 import { DAMAGE_TYPES } from "../../sim/damage.ts";
 import type { VehicleSurface } from "../../sim/vehicle.ts";
 import { boxEdges } from "../../world/grind.ts";
-import { hullTable, type HullDef } from "../../world/convex.ts";
+import { checkedHulls, hullTable, type HullDef } from "../../world/convex.ts";
 import { formFaults, formHalf, makeFormTable, setForm } from "../../world/lattice/forms.ts";
 import { BREAK_FAMILIES, BREAK_FORMS, BREAK_VARIANTS, type BreakFamily, type BreakForm } from "../breaks.ts";
 import type { Def } from "../defs.ts";
@@ -511,7 +511,7 @@ export const structures: Kind<StructureDef, ReturnType<typeof columns>> = {
     }
     // Convex parts, only if some shape has them, so content without them is compiled as it always was.
     const hulls = hullsOf(reg.defs, once(shapesById));
-    if (reg.defs.some((_, k) => hulls(k).length > 0)) reg.parts.hulls = hullTable(n, hulls);
+    if (reg.defs.some((_, k) => hulls(k).length > 0)) reg.parts.hulls = hullTable(n, hulls, once(checkedHulls));
     // A store learns the forms with the parts it is made from.
     reg.parts.forms = reg.forms;
     // An open door maps back to the closed door's item.

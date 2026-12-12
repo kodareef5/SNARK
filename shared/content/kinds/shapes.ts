@@ -1,7 +1,7 @@
 // Shapes: the form of a built piece, shared by every material. What bodies walk on and what joins what.
 
 import { REGION_BASE } from "../../pack/palette.ts";
-import { hullFault, hullPoint, type HullDef } from "../../world/convex.ts";
+import { checkedHulls, hullFault, hullPoint, type HullDef } from "../../world/convex.ts";
 import { colliderFaults, formFaults, type FormDef } from "../../world/lattice/forms.ts";
 import type { Content } from "../defs.ts";
 import { f, row, type Fields, type Kind, type Named } from "../kind.ts";
@@ -95,7 +95,7 @@ export const shapes: Kind<ShapeDef> = {
   rows: [
     row("shape", "shape", FIELDS, { ark: "snap points and collision", shelf: "shapes", must: ["role", "boxes"], may: ["doorway", "hulls", "look", "form"], doc: "The form of a piece, shared by every material: what bodies walk on and what joins what." }),
   ],
-  check(d, { errors, positive }) {
+  check(d, { errors, positive, once }) {
     if (!PIECE_ROLES.includes(d.role)) errors.push(`${d.id}: role must be one of ${PIECE_ROLES.join(", ")}`);
     const parts = d.boxes.length + (d.hulls?.length ?? 0);
     const drawn = (d.look?.boxes?.length ?? 0) + (d.look?.hulls?.length ?? 0);
@@ -111,8 +111,9 @@ export const shapes: Kind<ShapeDef> = {
       }
     }
     const hulls = d.look?.hulls ? [...(d.hulls ?? []), ...d.look.hulls] : (d.hulls ?? []);
-    for (const h of hulls) {
-      const fault = hullFault(h);
+    const checked = once(checkedHulls);
+    for (let i = 0; i < hulls.length; i++) {
+      const fault = hullFault(hulls[i]!, i < (d.hulls?.length ?? 0) ? checked : undefined);
       if (fault !== "") errors.push(`${d.id}: ${fault}`);
     }
     // One box about them all says whether any reaches too far; then each is asked, so each that does is listed.
