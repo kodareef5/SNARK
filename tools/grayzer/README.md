@@ -37,7 +37,7 @@ Mount with **E**. Open cargo with **F** and transfer shards, a metal pillar and 
 | E | Prefer a clear forward deck panel when getting off. At the front of the deck, look into open space and use E to retake the seat |
 | Shift + E | Use the regular ground dismount |
 
-The collector requires an active driver, cargo room and Element shards in the mount. A productive pulse consumes one shard every nine simulation ticks at most. Aim from the forward bay. The host checks the mast, boom and moving intake, clips at obstructions, and uses the ordinary resource field for depletion, yield, bonuses, XP and regrowth. Maximum reach from the jaw is 47 m. The cone follows the solved jaw. The return pulse marks a server-confirmed harvest. Misses consume no shards. The mount uses normal creature stat, food and berry-taming rules for this test build.
+The collector requires a driver with tribe access, cargo room and Element shards in the mount. A productive pulse consumes one shard every nine simulation ticks at most. The camera looks over the driver’s shoulder. Aim from the forward bay. The mast and jaw must point to the same node. Walls and hostile Tek fields block the beam. The host uses the ordinary resource field for depletion, yield, bonuses, XP and regrowth. Maximum reach from the jaw is 47 m. The cone follows the solved jaw. The return pulse marks a server-confirmed harvest. Misses, zero yields and vetoed drops consume no shards. The mount uses normal creature stat, food and berry-taming rules for this test build.
 
 ## Driveway and building
 
