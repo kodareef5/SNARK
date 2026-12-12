@@ -87,10 +87,20 @@ interface Page {
   on(method: string, listener: (params: any) => void): void;
 }
 
+/** Chrome creates the file before it finishes the line with the port. */
+export function debugPort(text: string): number {
+  const port = Number(/^(\d+)\r?\n/.exec(text)?.[1]);
+  return port > 0 && port <= 65535 ? port : 0;
+}
+
 export async function devtools(profile: string): Promise<Page & { close(): void }> {
   const active = join(profile, "DevToolsActivePort");
-  for (let k = 0; k < 300 && !existsSync(active); k++) await Bun.sleep(100);
-  const port = Number(readFileSync(active, "utf8").split("\n")[0]);
+  let port = 0;
+  for (let k = 0; k < 300 && !port; k++) {
+    if (existsSync(active)) port = debugPort(readFileSync(active, "utf8"));
+    if (!port) await Bun.sleep(100);
+  }
+  if (!port) throw new Error("Chrome did not report its debugging port within 30 seconds");
   let target: { type: string; webSocketDebuggerUrl: string } | undefined;
   for (let k = 0; k < 100 && !target; k++) {
     target = ((await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page");
@@ -246,7 +256,10 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     const look = async (): Promise<Seen> => {
       const view = await page!.value<Seen>(`({
         marks: globalThis.snarkTrip?.marks.slice(${marks.length}) ?? [], now: performance.now(),
-        sample: performance.now() >= ${nextSample} && globalThis.snarkTrip?.marks.length ? snarkTrip.state() : undefined,
+        sample: performance.now() >= ${nextSample} && globalThis.snarkTrip?.marks.length ? {
+          ...snarkTrip.state(), batches: snarkTrip.app.scene.assets.residency.port?.cache?.batches,
+          large: snarkTrip.app.scene.assets.residency.flyingLarge
+        } : undefined,
         parts: performance.getEntriesByType("resource").filter((r) => r.name.includes("/map/")).map((r) => ({
           name: r.name.slice(r.name.lastIndexOf("/") + 1), status: r.responseStatus, end: r.responseEnd, bytes: r.encodedBodySize
         }))

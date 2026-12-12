@@ -10,7 +10,7 @@ import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
 import { surfaceMaterial } from "../../content/surfaces.ts";
 import { ARRIVAL_PROFILE, arrivalStats } from "../../tools/map/arrival.ts";
-import { streetWait } from "../../tools/map/trip.ts";
+import { debugPort, streetWait } from "../../tools/map/trip.ts";
 import { TripProbe } from "../../client/core/trip.ts";
 import { chunkCount } from "../../shared/coords.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -93,6 +93,12 @@ test("the longest interval reports the work of the preceding frame", () => {
   expect(arrivalStats([slow, delayed])).toMatchObject({ worst: 133, preceding: slow });
   expect(arrivalStats([delayed], slow).preceding).toBe(slow);
   expect(() => arrivalStats([])).toThrow("No frames");
+});
+
+test("a new Chrome profile must finish its port line before the trip connects", () => {
+  expect(["", "43", "0\n", "65536\n"].map(debugPort)).toEqual([0, 0, 0, 0]);
+  expect(debugPort("43321\n/devtools/browser/id")).toBe(43321);
+  expect(debugPort("4321\r\n")).toBe(4321);
 });
 
 test("arrival profiling keeps pass times and existing GL waits with their draw", async () => {
