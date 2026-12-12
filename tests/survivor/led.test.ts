@@ -10,7 +10,7 @@ import { LINES, SAY_BLOCKED, SAY_SETTING, lineOf } from "../../server/ee/lines.t
 import { LED_GOING, LED_IDLE, STALL_TICKS } from "../../server/led.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_PRIMARY, JET_BOOST, MF_LED } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, MF_LED, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
@@ -39,6 +39,54 @@ test("a survivor sent past a wall is walked round it, arrives and has its body b
   expect([ents.mflags[e]! & MF_LED, ada.ee!.bits >> 2]).toEqual([0, EE_END_ARRIVED]);
   // The player's client predicted nothing while led, so nothing was corrected, and it predicts its own body again.
   expect([ada.stats.corrections, ada.predicting, h.say(ada, "ee")]).toEqual([0, true, ["Sir. EE is not leading you"]]);
+});
+
+test("A tired traveler walks to recover before sprinting again unless in danger", () => {
+  const { h, ada, at } = camp({ place: ground([]) });
+  const c = h.client(ada)!, e = c.ent, { ents } = h.world, lead = h.host.led;
+  const cap = ents.staminaMax[e]! * STAMINA_UNITS;
+  const pace = (fraction: number) => {
+    ents.stamina[e] = Math.round(cap * fraction);
+    h.run(70);
+    expect(c.led!.moveZ).toBeGreaterThan(0);
+    return (c.led!.buttons & BTN_SPRINT) !== 0;
+  };
+  try {
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, at.x, NaN, at.z + 60, { run: true })).toBe("");
+    h.run(500);
+    expect(pace(.15)).toBe(false);
+    expect(pace(.65)).toBe(false);
+    expect(pace(.85)).toBe(true);
+    expect(lead.go(c, at.x, NaN, at.z + 60, { run: true, urgent: true })).toBe("");
+    h.run(500);
+    expect(pace(.15)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A loaded traveler gives the greaves time to recharge past half", () => {
+  const { h, ada, at } = suitedCamp({ place: ground([]) });
+  const c = h.client(ada)!, e = c.ent, { ents } = h.world, lead = h.host.led;
+  const move = (spent: number) => {
+    ents.jetSpent[e] = Math.round(JET_CAPACITY * spent);
+    h.run(70);
+    return c.led!.moveZ;
+  };
+  try {
+    h.say(ada, "give core:stone 5000");
+    h.run(200);
+    expect(ents.mflags[e]! & MF_LADEN).toBeTruthy();
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, at.x, NaN, at.z + 60, { run: true })).toBe("");
+    h.run(500);
+    expect(move(1)).toBe(0);
+    expect(move(.35)).toBe(0);
+    expect(move(.15)).toBeGreaterThan(0);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("a trip with no way to its end is given up, and the player is told", () => {
