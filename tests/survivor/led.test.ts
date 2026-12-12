@@ -351,6 +351,19 @@ test("a led flight is drawn and heard on its own page as a played one: thrust, c
   }
 });
 
+test("A suit skips a roof above its climb reserve and the floor under it", () => {
+  const floor = { kind: "core:zruin_floor16_concrete", x: 136, y: 7.8, z: 116, yaw: 0 };
+  const { h, ada } = suitedCamp({ place: ground([floor, { ...floor, y: 27.8 }]) });
+  const c = h.client(ada)!, { led, flight } = h.host;
+  try {
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 230, { fly: true })).toBe("");
+    expect(flight.get(c.ent)!.course.gy[0]).toBeCloseTo(0, 1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a manual detour keeps the final destination and gives control back", () => {
   const { h, ada, at } = camp({ cheats: false });
   const c = h.client(ada)!, lead = h.host.led;

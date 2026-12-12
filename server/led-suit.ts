@@ -10,10 +10,12 @@ import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { GROUND_FREE, groundAt } from "../shared/world/path.ts";
-import { HIT_NONE, castWorld, rayHit } from "../shared/world/ray.ts";
+import { HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
+import { Found } from "../shared/world/structures.ts";
 import { openSky } from "./behavior.ts";
 import type { Flight } from "./flight.ts";
 import type { KeySource, Lead } from "./led.ts";
+import { reachBarredTo } from "./place.ts";
 import type { ServerWorld } from "./world.ts";
 
 /** Metres of way past which a trip is flown. */
@@ -31,6 +33,8 @@ const OPEN_ROUND = 3, OPEN_OVER = 0.1, OPEN_UP = 40;
 const LIFT = 0.05, WADE = 0.5;
 /** What is built at a place is a floor to land on where it is level, within FLOOR_LEVEL, this far each way. */
 const FLOOR_ROUND = 1, FLOOR_LEVEL = 0.3;
+const ROOF_NEAR = 20;
+const roofs = new Found(64);
 /** Ticks a flight may hang over a landing it has made before its keys are let go. */
 const HANG = TICK_RATE;
 /** Ticks coming down to walk on may take. */
@@ -135,7 +139,8 @@ export class LedSuit {
     if (!(l.route ? this.equipped(e) : this.ready(e)) || Math.hypot(gx - x, gz - z) <= least) return null;
     const p = world.reg.tamedMove[ents.kind[e]!]!, t = new SuitTrip();
     // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
-    if (!this.landing(p, x, z, gx, hop ? NaN : l.gy, gz, t, !!hop) || Math.hypot(t.x - x, t.z - z) <= least) return null;
+    if (!(hop && this.roof(l, p, gx, gz, t)) && !this.landing(p, x, z, gx, hop ? NaN : l.gy, gz, t, !!hop)) return null;
+    if (Math.hypot(t.x - x, t.z - z) <= least) return null;
     // Under a roof it cannot take off: it walks out to open sky first.
     if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.open(p, x, ents.y[e]!, z)) {
       const out = this.openGround(p, x, z, gx, gz);
@@ -235,6 +240,39 @@ export class LedSuit {
       }
     }
     return null;
+  }
+
+  /** Prefer a broad, open roof near a recharge stop. Leave the destination itself alone. */
+  private roof(l: Lead, p: MoveParams, gx: number, gz: number, t: SuitTrip): boolean {
+    const { ents, reg, structs, hf } = this.world, e = l.e;
+    const sx = ents.x[e]!, sy = ents.y[e]!, sz = ents.z[e]!, raw = (p.suit ?? SUIT_STEP_DEFAULT).raw;
+    const high = sy + raw.hoverSeconds * raw.climbSpeed * 0.4, range = raw.boostSeconds * raw.boostSpeed * 0.8;
+    const n = structs.query(gx - ROOF_NEAR, gz - ROOF_NEAR, gx + ROOF_NEAR, gz + ROOF_NEAR, roofs, sy - ROOF_NEAR, high);
+    let best = ROOF_NEAR;
+    for (let i = 0; i < n; i++) {
+      const ref = roofs.refs[i]!, chunk = structs.chunks[ref >>> 16]!, slot = ref & 65535;
+      const kind = chunk.kind[slot]!;
+      if (reg.halfX[kind]! < OPEN_ROUND || reg.halfZ[kind]! < OPEN_ROUND || reg.halfY[kind]! > 1) continue;
+      const x = chunk.x[slot]!, y = chunk.y[slot]! + reg.halfY[kind]!, z = chunk.z[slot]!;
+      const offset = Math.hypot(x - gx, z - gz), distance = Math.hypot(x - sx, z - sz);
+      if (offset >= best || distance > range || distance <= FLY_OVER || y > high || y < hf.heightAt(x, z) + 2) continue;
+      if (!this.open(p, x, y, z) || reachBarredTo(this.world, e, sx, sy + 1, sz, x, y + 1, z)) continue;
+      if (!this.deck(x, y, z)) continue;
+      t.x = x;
+      t.y = y;
+      t.z = z;
+      best = offset;
+    }
+    return best < ROOF_NEAR;
+  }
+
+  /** The pilot may come down anywhere within LAND_ROUND, including near a broken edge. */
+  private deck(x: number, y: number, z: number): boolean {
+    for (let i = -1; i < 8; i++) {
+      const a = i * Math.PI / 4, r = i < 0 ? 0 : OPEN_ROUND;
+      if (castWorld(this.world, x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, 0, -1, 0, 1 + FLOOR_LEVEL, true) !== HIT_STRUCTURE || Math.abs(rayHit.t - 1) > FLOOR_LEVEL) return false;
+    }
+    return true;
   }
 
   /**
