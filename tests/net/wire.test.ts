@@ -13,6 +13,7 @@ import { ANIM_ACTION_BITS } from "../../shared/anim/pose.ts";
 import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, S_SNAPSHOT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
 import { JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
 import { Body } from "../../shared/sim/character.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { wireOf } from "../../shared/net/wire.ts";
@@ -61,9 +62,10 @@ type Keys = [x: number, z: number, yaw: number, pitch: number, buttons: number];
 
 /**
  * Ada walks round the yard's wall while bob watches from the side: led by the server, or with `keys` given her as her own
- * input for each tick. Returns every snapshot bob was sent, the keys each tick stepped her with, and how far she went.
+ * input for each tick. With `fly` she wears the flight suit and the trip is 72 m, flown over the wall. Returns every
+ * snapshot bob was sent, the keys each tick stepped her with, how far she went, and the ticks she was off the ground.
  */
-function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]; stepped: Map<number, Keys>; went: number } {
+function watchedWalk(keys: ReadonlyMap<number, Keys> | null, fly = false): { sent: number[][]; stepped: Map<number, Keys>; went: number; aloft: number } {
   const h = new Harness({}, 1, 60, { dev: true, wild: false, map: yard().map! });
   try {
     const ada = h.join("ada"), bob = h.join("bob");
@@ -71,6 +73,7 @@ function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]
     for (const s of [ada, bob]) s.text("enablecheats");
     h.run(300);
     bob.text("tp 120 132");
+    if (fly) ada.text("armor meridian");
     h.run(500);
     const c = h.client(ada)!, e = h.ent(ada), ents = h.world.ents;
     const sent: number[][] = [], stepped = new Map<number, Keys>();
@@ -87,19 +90,22 @@ function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]
       stepped.set(h.world.tick, held());
       told(who, dx, dz, moves);
     };
+    let aloft = 0;
     h.server.tick = () => {
       const k = keys?.get(h.world.tick + 1);
       if (k) c.inputs.set(h.world.tick + 1, ...k);
       tick();
       if (!stepped.has(h.world.tick)) stepped.set(h.world.tick, held());
+      if ((ents.flags[e]! & F_GROUNDED) === 0) aloft++;
     };
     const from = ents.z[e]!;
     if (!keys) {
       expect(h.host.led.take(c)).toBe("");
-      expect(h.host.led.go(c, 128, NaN, 142, { run: true })).toBe("");
+      expect(h.host.led.go(c, 128, NaN, fly ? 200 : 142, { run: true, fly })).toBe("");
+      expect(h.host.led.flying(c)).toBe(fly);
     }
-    h.run(4000);
-    return { sent, stepped, went: ents.z[e]! - from };
+    h.run(fly ? 6000 : 4000);
+    return { sent, stepped, went: ents.z[e]! - from, aloft };
   } finally {
     h.host.shutdown();
   }
@@ -111,6 +117,16 @@ test("a watcher is sent the same bytes of a led body as of one played by its key
   const played = watchedWalk(led.stepped);
   expect(played.went).toBe(led.went);
   expect(played.sent.length).toBeGreaterThan(100);
+  expect(played.sent).toEqual(led.sent);
+});
+
+test("a watcher is sent the same bytes of a led flight as of the same keys played", () => {
+  const led = watchedWalk(null, true);
+  expect(led.went).toBeGreaterThan(60);
+  expect(led.aloft).toBeGreaterThan(60);
+  const played = watchedWalk(led.stepped, true);
+  expect([played.went, played.aloft]).toEqual([led.went, led.aloft]);
+  expect(played.sent.length).toBeGreaterThan(150);
   expect(played.sent).toEqual(led.sent);
 });
 
