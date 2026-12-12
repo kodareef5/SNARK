@@ -3,6 +3,8 @@
 // client/core/assets. This file joins those decisions to the browser.
 
 import { FAIL_HASH, FAIL_NET, FAIL_PICTURE, FAIL_RANGE, rangeAsk, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
+import { PART_HEADER } from "../../shared/pack/ranges.ts";
+import { PartBatches } from "../core/assets/part-batches.ts";
 import { PictureError } from "../core/assets/pictures.ts";
 import { hashOf, picturePool } from "./picture-source.ts";
 import { BulkFill, FILL_LANES, KEEP_ON, type KeepPart } from "../core/assets/bulk.ts";
@@ -82,12 +84,19 @@ let reportedAt = -Infinity;
 let toldWriting = 0;
 let due = false;
 
+const batches = new PartBatches<AbortSignal>({
+  defer: (go) => setTimeout(go, 2),
+  stop: () => new AbortController(),
+  get: (url, init) => fetch(url, init),
+  changed: post,
+});
+
 function post(): void {
   due = false;
   reportedAt = performance.now();
   const writing = (toldWriting = diskWrites.pending);
   const keep = bulk.report(onDiskHas);
-  scope.postMessage({ cache: { used: diskBytes, limit: diskLimit, mode: disk ? "disk" : "memory", filling: keep.mode === KEEP_ON ? keep.missing : 0, off, writing, totals, protocol, keep } });
+  scope.postMessage({ cache: { used: diskBytes, limit: diskLimit, mode: disk ? "disk" : "memory", filling: keep.mode === KEEP_ON ? keep.missing : 0, off, writing, totals, protocol, keep, batches: batches.on } });
 }
 
 function report(): void {
@@ -353,23 +362,30 @@ async function open(stored: Bytes, part: AssetPart, target?: Bytes): Promise<boo
 type Run = { data: Bytes[] | null; fail: number; fetched: number; status: number };
 
 /** Fetches parts that follow one another in a file with one range (rangeAsk). Each comes back as stored, a view of the one answer. */
-async function fetchRun(url: string, parts: readonly AssetPart[], signal: AbortSignal): Promise<Run> {
+async function fetchRun(url: string, parts: readonly AssetPart[], signal: AbortSignal, join = false): Promise<Run> {
   const [delay = 0, rate = 0, loss = 0] = net;
   if (delay > 0) await wait(delay);
   if (Math.random() * 100 < loss) return { data: null, fail: FAIL_NET, fetched: 0, status: 0 };
   const from = parts[0]!.offset;
   const length = parts.reduce((sum, p) => sum + p.length, 0);
-  const res = await fetch(url, rangeAsk(from, length, signal));
-  // A server that does not do ranges would send the whole file for each part.
-  if (res.status === 416 || res.status === 200) {
-    void res.body?.cancel().catch(() => {});
-    return { data: null, fail: FAIL_RANGE, fetched: 0, status: res.status };
+  const grouped = join && batches.on ? await batches.ask(url, from, length, signal) : null;
+  if (signal.aborted) return { data: null, fail: FAIL_NET, fetched: 0, status: 0 };
+  let data = grouped, status = 200;
+  if (!data) {
+    const res = await fetch(url, rangeAsk(from, length, signal));
+    status = res.status;
+    // A server that does not do ranges would send the whole file for each part.
+    if (status === 416 || status === 200) {
+      void res.body?.cancel().catch(() => {});
+      return { data: null, fail: FAIL_RANGE, fetched: 0, status };
+    }
+    if (!res.ok) return { data: null, fail: FAIL_NET, fetched: 0, status };
+    data = new Uint8Array(await res.arrayBuffer());
+    if (status === 206 && data.length === length && protocol === "http/1.1" && res.headers.get(PART_HEADER) === "1") batches.offer();
   }
-  if (!res.ok) return { data: null, fail: FAIL_NET, fetched: 0, status: res.status };
-  const data = new Uint8Array(await res.arrayBuffer());
   if (rate > 0) await wait(data.length / rate);
-  if (data.length !== length) return { data: null, fail: FAIL_NET, fetched: data.length, status: res.status };
-  return { data: parts.map((p) => data.subarray(p.offset - from, p.offset - from + p.length)), fail: 0, fetched: data.length, status: res.status };
+  if (data.length !== length) return { data: null, fail: FAIL_NET, fetched: data.length, status };
+  return { data: parts.map((p) => data.subarray(p.offset - from, p.offset - from + p.length)), fail: 0, fetched: data.length, status };
 }
 
 /**
@@ -413,7 +429,7 @@ async function answer(a: Ask): Promise<void> {
       }
       let end = k + 1;
       while (end < n && !have[end] && a.parts[end]!.offset === a.parts[end - 1]!.offset + a.parts[end - 1]!.length) end++;
-      runs.push({ k, got: fetchRun(a.url, a.parts.slice(k, end), stop.signal).catch(() => ({ data: null, fail: FAIL_NET, fetched: 0, status: 0 })) });
+      runs.push({ k, got: fetchRun(a.url, a.parts.slice(k, end), stop.signal, !a.fresh).catch(() => ({ data: null, fail: FAIL_NET, fetched: 0, status: 0 })) });
       k = end;
     }
     for (const run of runs) {

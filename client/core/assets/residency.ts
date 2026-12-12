@@ -25,6 +25,7 @@ import { Rng } from "../../../shared/rng.ts";
 import { FinishMaps } from "../render/finish-maps.ts";
 import { tierOf, type Tier } from "./tiers.ts";
 import type { TextureUpload } from "../render/packet.ts";
+import { RANGE_BYTES } from "../../../shared/pack/ranges.ts";
 import { FAIL_HASH, FAIL_PICTURE, FAIL_RANGE, levelParts, textureParts, wholePart, type AssetArrival, type AssetPart, type AssetPort } from "./port.ts";
 import type { StorageInfo } from "./storage.ts";
 
@@ -647,7 +648,7 @@ export class Residency {
     for (const slot of this.recopy) this.dropUncopied(slot);
     this.recopy.length = 0;
     if (!this.port) return;
-    const shared = this.port.protocol === "h2" || this.port.protocol.startsWith("h3");
+    const shared = this.port.cache.batches || this.port.protocol === "h2" || this.port.protocol.startsWith("h3");
     this.inFlight = this.holdBack ? IN_FLIGHT_HELD : shared ? IN_FLIGHT_SHARED : IN_FLIGHT;
     this.smallLanes = this.holdBack ? SMALL_LANES_HELD : shared ? SMALL_LANES_SHARED : SMALL_LANES;
     const n = this.port.take(this.arrivals);
@@ -1425,6 +1426,10 @@ export class Residency {
           rider = s;
           wire += this.wireSize[s]!;
         }
+      }
+      if (this.flying >= IN_FLIGHT && wire > RANGE_BYTES && this.port.cache.batches) {
+        this.why[slot] = WHY_LANES;
+        continue;
       }
       if (wire > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes) {
         this.why[slot] = WHY_LARGE;
