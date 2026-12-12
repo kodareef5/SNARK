@@ -30,6 +30,16 @@ const LINE_OF_LOOK = [1, 0, 0.6];
 /** The light an orb's look takes by day, when the orb casts none, after exposure. */
 const DAY_TINT = [0.42, 0.5, 0.58];
 
+interface DryShell {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  gap: number;
+  centre: number;
+  level: number;
+}
+
 /** A lake the shell reaches from the bank. Test the closest point of each candidate square. */
 function shoreLevel(w: MapWater, x: number, y: number, z: number, r: number): number {
   const { cell, box, surface } = w;
@@ -86,11 +96,15 @@ export class FieldShells implements FieldPass {
   /** Of those, the places of the ones drawn, nearest first. */
   private readonly chosen = new Int32Array(MOST_DRAWN);
   private readonly tint = new Float64Array(3);
-  /** The dry shells held this frame, nearest the eye's shell first: row and its signed metres from the shell. */
-  private readonly dryRows = new Int32Array(DRY_MOST);
-  private readonly dryGap = new Float64Array(DRY_MOST);
+  /** Active dry shells in table order, and the nearest by signed distance. */
+  private readonly drySources: DryShell[] = [];
+  private readonly dryRows: DryShell[] = [];
+  private dryCount = 0;
   private shoreMap: MapWater | null = null;
-  private readonly shores: { x: number; y: number; z: number; r: number; level: number }[] = [];
+  private sea = NaN;
+  private eyeX = NaN;
+  private eyeZ = NaN;
+  private here = -Infinity;
   private readonly water = new Float64Array(3);
   /** Draws kept for this frame's shells (Draws.hold). */
   private held = 0;
@@ -107,16 +121,43 @@ export class FieldShells implements FieldPass {
     this.held = 0;
     const seen = this.seen, t = seen?.table;
     if (!seen || !t || t.rows === 0) return;
-    const tick = seen.tick, cam = f.cam;
-    if (t.dry > 0) this.dry(f, t, tick);
+    const tick = seen.tick, cam = f.cam, hf = f.world.hf;
+    // Water pages replace the map when their squares change.
+    if (this.shoreMap !== hf.water || this.sea !== hf.seaLevel) {
+      this.shoreMap = hf.water;
+      this.sea = hf.seaLevel;
+      this.eyeX = NaN;
+      this.drySources.length = 0;
+    }
+    let count = 0, resort = false;
     for (let i = 0; i < FIELD_MOST; i++) {
-      if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_HIDDEN) !== 0) continue;
-      const amount = phaseOf(t, i, tick), r = t.radiusAt(i, tick);
-      if (amount < 0 || !(r > 0)) continue;
-      const d = Math.hypot(t.x[i]! - cam.x, t.y[i]! - cam.y, t.z[i]! - cam.z);
-      if (d - r > FIELD_REACH) continue;
+      if (t.used[i] === 0) continue;
+      const flags = t.flagsAt(i, tick), amount = (flags & FIELD_HIDDEN) === 0 ? phaseOf(t, i, tick) : -1;
+      const dry = (flags & FIELD_DRY) !== 0 && t.stateAt(i, tick) === FIELD_UP;
+      if (!dry && amount < 0) continue;
+      const r = t.radiusAt(i, tick), x = t.x[i]!, y = t.y[i]!, z = t.z[i]!;
+      if (!(r > 0)) continue;
+      const distance = Math.hypot(x - cam.x, y - cam.y, z - cam.z) - r;
+      // A scheduled change can take effect between frames without a new field message.
+      if (dry) {
+        let s = this.drySources[count];
+        if (!s || s.x !== x || s.y !== y || s.z !== z) {
+          s = this.drySources[count] = { x, y, z, r: 0, gap: Infinity, centre: hf.waterAt(x, z), level: -Infinity };
+        }
+        const near = distance <= FIELD_REACH;
+        if (s.r !== r || near !== (s.gap <= FIELD_REACH)) {
+          s.level = s.centre;
+          if (y - r >= s.level) s.level = hf.water && near ? shoreLevel(hf.water, x, y, z, r) : -Infinity;
+          s.r = r;
+          resort = true;
+        }
+        if (s.gap !== distance) resort = true;
+        s.gap = distance;
+        count++;
+      }
+      if (amount < 0 || distance > FIELD_REACH) continue;
       // Kept in order by how far the eye is from the shell, by hand: few are near.
-      const gap = Math.abs(d - r);
+      const gap = Math.abs(distance);
       let k = this.n++;
       for (; k > 0 && this.gap[k - 1]! > gap; k--) {
         this.rows[k] = this.rows[k - 1]!;
@@ -127,6 +168,8 @@ export class FieldShells implements FieldPass {
       this.gap[k] = gap;
       this.phase[k] = amount;
     }
+    if (count > 0) this.dry(f, count, resort || count !== this.dryCount);
+    this.dryCount = count;
     frame[FIELDS_AT + 10] = (f.now / 1000) % CLOCK_TURN;
     for (let k = 0; k < 2 && k < this.n; k++) this.lanes(frame, t, seen, k, tick, f.now, cam.x, cam.y, cam.z);
     // A full frame keeps room for the shells, each of which may be drawn near and far: a dome left out lets a raider walk into it unseen.
@@ -215,59 +258,42 @@ export class FieldShells implements FieldPass {
    * eye has none; whether the eye is inside any of them, hidden or not; whether one held crosses the level; and the
    * water's fog colour, as the scene fogs under water.
    */
-  private dry(f: Frame, t: Fields, tick: number): void {
-    const frame = f.packet.frame, cam = f.cam, most = Math.min(DRY_MOST, f.tier.fields.dry), hf = f.world.hf;
-    // Water pages replace the map when their squares change.
-    if (this.shoreMap !== hf.water) {
-      this.shoreMap = hf.water;
-      this.shores.length = 0;
+  private dry(f: Frame, count: number, resort: boolean): void {
+    const frame = f.packet.frame, cam = f.cam, hf = f.world.hf, rows = this.dryRows;
+    if (resort) {
+      rows.length = 0;
+      for (let i = 0; i < count; i++) {
+        const s = this.drySources[i]!;
+        if (s.level === -Infinity) continue;
+        let k = rows.length;
+        while (k > 0 && rows[k - 1]!.gap > s.gap) k--;
+        if (k === DRY_MOST) continue;
+        for (let j = Math.min(rows.length, DRY_MOST - 1); j > k; j--) rows[j] = rows[j - 1]!;
+        rows[k] = s;
+      }
     }
-    let n = 0, inside = false, nearestLevel = -Infinity, nearestGap = Infinity;
-    for (let i = 0; i < FIELD_MOST; i++) {
-      if (t.used[i] === 0 || (t.flagsAt(i, tick) & FIELD_DRY) === 0 || t.stateAt(i, tick) !== FIELD_UP) continue;
-      const r = t.radiusAt(i, tick), x = t.x[i]!, y = t.y[i]!, z = t.z[i]!;
-      if (!(r > 0)) continue;
-      const gap = Math.hypot(x - cam.x, y - cam.y, z - cam.z) - r;
-      let level = hf.waterAt(x, z);
-      if (y - r >= level) {
-        const map = hf.water;
-        if (!map || gap > FIELD_REACH) continue;
-        let s = this.shores[i];
-        if (!s || s.x !== x || s.y !== y || s.z !== z || s.r !== r) {
-          s = this.shores[i] = { x, y, z, r, level: shoreLevel(map, x, y, z, r) };
-        }
-        level = s.level;
-        if (level === -Infinity) continue;
-      }
-      if (gap < 0) inside = true;
-      if (gap < nearestGap) {
-        nearestLevel = level;
-        nearestGap = gap;
-      }
-      if (gap > FIELD_REACH || (n === most && !(gap < this.dryGap[n - 1]!))) continue;
-      let k = n < most ? n++ : n - 1;
-      for (; k > 0 && this.dryGap[k - 1]! > gap; k--) {
-        this.dryRows[k] = this.dryRows[k - 1]!;
-        this.dryGap[k] = this.dryGap[k - 1]!;
-      }
-      this.dryRows[k] = i;
-      this.dryGap[k] = gap;
+    if (rows.length === 0) return;
+    if (this.eyeX !== cam.x || this.eyeZ !== cam.z) {
+      this.eyeX = cam.x;
+      this.eyeZ = cam.z;
+      this.here = hf.waterAt(cam.x, cam.z);
     }
-    if (nearestLevel === -Infinity) return;
-    const here = hf.waterAt(cam.x, cam.z);
+    const here = this.here, nearest = rows[0]!, inside = nearest.gap < 0;
     // On the dry bank inside the shell the sea datum can be far below the lake.
-    const bank = inside && here < nearestLevel && here <= hf.heightAt(cam.x, cam.z);
-    const level = (here === -Infinity || bank ? nearestLevel : here) - cam.y;
+    const bank = inside && here < nearest.level && here <= hf.heightAt(cam.x, cam.z);
+    const level = (here === -Infinity || bank ? nearest.level : here) - cam.y;
     frame[DRY_LEVEL] = level;
-    frame[DRY_COUNT] = n;
     frame[DRY_INSIDE] = inside ? 1 : 0;
-    for (let k = 0; k < n; k++) {
-      const i = this.dryRows[k]!, r = t.radiusAt(i, tick), o = DRY_SHELLS + 4 * k;
-      frame[o] = t.x[i]! - cam.x;
-      frame[o + 1] = t.y[i]! - cam.y;
-      frame[o + 2] = t.z[i]! - cam.z;
-      frame[o + 3] = r;
-      if (Math.abs(frame[o + 1]! - level) < r) frame[DRY_BREAKS] = 1;
+    const most = Math.min(rows.length, f.tier.fields.dry);
+    for (let k = 0; k < most; k++) {
+      const s = rows[k]!, o = DRY_SHELLS + 4 * k;
+      if (s.gap > FIELD_REACH) break;
+      frame[DRY_COUNT] = k + 1;
+      frame[o] = s.x - cam.x;
+      frame[o + 1] = s.y - cam.y;
+      frame[o + 2] = s.z - cam.z;
+      frame[o + 3] = s.r;
+      if (Math.abs(frame[o + 1]! - level) < s.r) frame[DRY_BREAKS] = 1;
     }
     this.waterColour(f.packet);
   }

@@ -11,7 +11,8 @@ import { DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_SHELLS, DRY_SHOWN } from "../../c
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
 import { BLAST_STRENGTH, FieldSight, TOLD_NEAR } from "../../client/core/render/field-sight.ts";
-import { MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
+import { FieldShells, MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
+import type { Frame } from "../../client/core/render/pass.ts";
 import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, FRAME, FRAME_FLOATS, MAX_DRAWS, SHORE_AT, type FramePacket } from "../../client/core/render/packet.ts";
 import { CHOICE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { FIELD_BAR_IN, FIELD_DRY, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
@@ -32,6 +33,7 @@ import { takeInHand } from "../fixtures/gather.ts";
 import { camp, id, look, press, screen, until } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
 import { fillFirst } from "../fixtures/full-packet.ts";
+import { lakesWater } from "../fixtures/lakes.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 const [X, Z, R] = [256, 300, 14];
@@ -214,6 +216,87 @@ test("dry shells fill fDry nearest the eye's shell first, as many as the tier ho
   expect([p.frame[DRY_COUNT], p.frame[DRY_INSIDE]]).toEqual([0, 1]);
   t.free(round);
   view.scene.fieldsSeen = null;
+});
+
+function dryView(t: Fields) {
+  const pass = new FieldShells((proving ??= provingView(320, 200)).scene.assets);
+  const sight = new FieldSight(), { hf } = flatWorld(4);
+  pass.seen = sight;
+  pass.deep = [0.2, 0.3, 0.4];
+  sight.table = t;
+  hf.seaLevel = 1;
+  const frame = new Float32Array(FRAME_FLOATS);
+  const f = { world: { hf }, packet: { frame, light: 1 }, put: { hold() {} }, cam: new Camera(), tier: tierOf("high"), now: 0 } as unknown as Frame;
+  [f.cam.x, f.cam.y, f.cam.z] = [188, 2, 190];
+  const update = (tick: number) => {
+    sight.tick = tick;
+    pass.update(f);
+    return [frame[DRY_COUNT], frame[DRY_LEVEL], frame[DRY_SHELLS], frame[DRY_SHELLS + 3]];
+  };
+  return { f, hf, frame, sight, update };
+}
+
+test("a turn reuses water heights until the camera moves or the map changes", () => {
+  const t = table();
+  stranger(t, 190, 190, 6, FIELD_DRY | FIELD_HIDDEN);
+  const { f, hf, frame, sight, update } = dryView(t);
+  const level = hf.waterAt.bind(hf);
+  let reads = 0;
+  hf.waterAt = (x, z) => { reads++; return level(x, z); };
+  expect(update(1)).toEqual([1, -1, 2, 6]);
+  const first = reads;
+  f.cam.yaw += 1;
+  f.packet.light = 0.5;
+  expect(update(2)).toEqual([1, -1, 2, 6]);
+  expect(frame[DRY_SHOWN]).toBeCloseTo(0.1);
+  expect(reads).toBe(first);
+  f.cam = new Camera();
+  [f.cam.x, f.cam.y, f.cam.z] = [197, 3, 190];
+  expect(update(2)).toEqual([1, -2, -7, 6]);
+  expect(reads).toBe(first + 1);
+  hf.seaLevel = -10;
+  expect(update(2)).toEqual([0, 0, 0, 0]);
+  hf.water = lakesWater();
+  expect(update(2)).toEqual([1, 17, -7, 6]);
+  const other = table();
+  stranger(other, 198, 190, 6, FIELD_DRY);
+  sight.table = other;
+  expect(update(2)).toEqual([1, 17, 1, 6]);
+});
+
+test("moving the camera or enlarging a dry shell changes the nearest two", () => {
+  const t = table();
+  const first = stranger(t, 190, 190, 4, FIELD_DRY);
+  stranger(t, 200, 190, 4, FIELD_DRY);
+  stranger(t, 210, 190, 4, FIELD_DRY);
+  const { f, update } = dryView(t);
+  f.tier = tierOf("medium");
+  expect(update(1)).toEqual([2, -1, 2, 4]);
+  f.cam.x = 213;
+  expect(update(1)).toEqual([2, -1, -3, 4]);
+  t.resize(first, 30, 30, 10);
+  expect(update(10 + FIELD_LEAD)).toEqual([2, -1, -3, 4]);
+  expect(update(40 + FIELD_LEAD)).toEqual([2, -1, -23, 30]);
+});
+
+test("dry shells track delayed flags, state and fractional radius changes", () => {
+  const t = table(), i = stranger(t, 190, 190, 6, FIELD_DRY);
+  const { update } = dryView(t);
+  t.resize(i, 16, 30, 100);
+  const start = 100 + FIELD_LEAD;
+  expect(update(start)).toEqual([1, -1, 2, 6]);
+  expect(update(start + 0.5)).toEqual([1, -1, 2, 6.5]);
+  expect(update(start + 10)).toEqual([1, -1, 2, 16]);
+  t.setFlags(i, 0, 120);
+  expect(update(120)).toEqual([1, -1, 2, 16]);
+  expect(update(120 + FIELD_LEAD)).toEqual([0, 0, 0, 0]);
+  t.setFlags(i, FIELD_DRY, 140);
+  expect(update(140)).toEqual([0, 0, 0, 0]);
+  expect(update(140 + FIELD_LEAD)).toEqual([1, -1, 2, 16]);
+  t.setState(i, FIELD_DOWN, 160);
+  expect(update(160)).toEqual([1, -1, 2, 16]);
+  expect(update(160 + FIELD_LEAD)).toEqual([0, 0, 0, 0]);
+  expect(update(160)).toEqual([1, -1, 2, 16]);
 });
 
 test("an eye below the sea inside a dry shell is out of the water", () => {
