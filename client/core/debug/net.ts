@@ -29,15 +29,25 @@ const OTHER = CATEGORIES.length - 1;
  * (SECTION_CATEGORY).
  */
 export const CATEGORY_ROWS: Readonly<Record<Category, readonly string[]>> = {
-  player: ["S_OWN"],
+  player: ["S_OWN", "EVENT_GAINED", "EVENT_GATHER_NOTICE"],
   bodies: ["S_SNAPSHOT"],
-  world: ["S_CHUNK", "S_CHUNK_DROP", "S_NODES", "S_TACTICAL", "S_MARKS", "S_FAR", "S_MOTION", "S_SUPPLY", "EVENT_TAMED", "EVENT_BALL"],
-  combat: ["EVENT_HIT", "EVENT_HURT", "EVENT_DEATH", "EVENT_KILL", "EVENT_SHOT", "EVENT_BOLTS", "EVENT_ROCKET", "EVENT_BLAST"],
-  cosmetic: ["EVENT_IMPACT", "EVENT_STRIKE", "EVENT_OUT", "S_CORPSE"],
+  world: [
+    "S_CHUNK", "S_CHUNK_DROP", "S_CHUNK_SEEN", "S_CHUNK_HIDDEN", "S_NODES", "S_TACTICAL", "S_MARKS", "S_FAR", "S_MOTION", "S_SUPPLY",
+    "S_AIR_SUPPORT", "S_GONE", "S_PLAN", "S_PLAN_GONE", "S_MAPEVENT", "S_TELEPORT", "S_FIELDS", "S_MOUNTS", "S_ROAD_LIGHTS",
+    "EVENT_TAMED", "EVENT_BALL", "EVENT_COLLAPSE", "EVENT_FELL",
+  ],
+  combat: [
+    "EVENT_HIT", "EVENT_HURT", "EVENT_DEATH", "EVENT_KILL", "EVENT_SHOT", "EVENT_BOLTS", "EVENT_ROCKET", "EVENT_BLAST",
+    "EVENT_CLASH", "EVENT_CRESCENT", "EVENT_GUARD", "EVENT_BREATH", "S_ION",
+  ],
+  cosmetic: [
+    "EVENT_IMPACT", "EVENT_STRIKE", "EVENT_OUT", "S_CORPSE", "EVENT_GROAN", "EVENT_SPORT_CONTACT", "EVENT_CRASH",
+    "EVENT_HAND_PICK", "EVENT_HORN", "EVENT_WHISTLE",
+  ],
   text: ["S_TEXT", "S_CHAT", "S_SECRET"],
-  session: ["S_WELCOME", "S_RESULT", "S_REJECT", "S_TRAVEL", "S_TUNING", "C_HELLO"],
+  session: ["S_WELCOME", "S_RESULT", "S_REJECT", "S_TRAVEL", "S_TUNING", "S_RESTART", "C_HELLO"],
   input: ["C_INPUT"],
-  commands: ["C_COMMAND"],
+  commands: ["C_COMMAND", "S_PLACED", "S_PLAN_REPORT"],
   other: [],
 };
 const CATEGORY_OF = new Map(CATEGORIES.flatMap((c, i) => CATEGORY_ROWS[c].map((name) => [name, i] as const)));
@@ -318,7 +328,8 @@ export class NetLog implements NetTap {
     const snapshot = SECTIONS.map((name, s) => ({ name, bits: this.sum(this.sectionBits, n, SECTIONS.length, s) }));
     const gaps: number[] = [];
     for (let i = n; i >= 1; i--) gaps.push(Math.round(this.gaps[slotOf(this.second - i)]!));
-    return { seconds: n, window: { from: (this.second - n) * 1000 - origin, to: this.second * 1000 - origin }, categories, keys, snapshot, gaps };
+    const to = Math.max(0, this.second * 1000 - origin);
+    return { seconds: n, window: { from: to - n * 1000, to }, categories, keys, snapshot, gaps };
   }
 
   private note(dir: number, kind: number, sub: number, bytes: number): void {

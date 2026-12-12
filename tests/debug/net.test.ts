@@ -167,6 +167,24 @@ test("a key is named by its number until the names come, then by its code and ca
   expect(named(log)).toEqual([["S_EVENT", "EVENT_HIT", "combat"], ["C_COMMAND", "CMD_TEXT", "commands"], ["S_OWN", "OWN_VITALS", "player"], ["S_CHUNK", "", "world"], ["S 250", "", "other"]]);
 });
 
+test("the network log classifies new chunk and sound events by their role", () => {
+  const t = clock(0), log = new NetLog(t, () => 0);
+  log.received(P.S_CHUNK_HIDDEN, -1, 100);
+  log.received(P.S_EVENT, P.EVENT_HORN, 5);
+  log.received(P.S_EVENT, P.EVENT_WHISTLE, 6);
+  log.received(P.S_EVENT, P.EVENT_BREATH, 23);
+  log.received(P.S_EVENT, P.EVENT_GAINED, 9);
+  log.received(P.S_RESTART, -1, 3);
+  log.received(P.S_PLAN_REPORT, -1, 15);
+  log.setNames(codeNames(P));
+  t.t = 1000;
+  const saved = log.record(0) as { categories: { name: string; bytes: number[] }[] };
+  expect(Object.fromEntries(saved.categories.map((c) => [c.name, c.bytes[0]]))).toEqual({
+    world: 100, cosmetic: 11, combat: 23, player: 9, session: 3, commands: 15,
+  });
+  expect(CATEGORIES[categoryOf("S_EVENT", "EVENT_UNKNOWN")]).toBe("other");
+});
+
 test("the table names only codes the protocol has, and its rows hold", () => {
   const names = codeNames(P);
   const of = (family: Record<number, string>): string[] => Object.values(family);
@@ -275,6 +293,7 @@ test("a capture's socket leaves out the second the log began part way through", 
   const t = clock(10_400), log = new NetLog(t, () => 3);
   log.setNames(codeNames(P));
   log.received(P.S_CHUNK, -1, 1000);
+  expect(log.record(t.t, t.t).window).toEqual({ from: 0, to: 0 });
   t.t = 11_200;
   log.received(P.S_CHUNK, -1, 500);
   t.t = 13_050;

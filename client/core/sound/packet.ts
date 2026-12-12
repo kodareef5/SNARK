@@ -39,6 +39,8 @@ export class SoundPacket {
   readonly unloads: number[] = [];
   /** Positions are metres from the ear, in the world's axes. A voice is in `moves` only in a frame it changed enough to hear. */
   readonly starts: number[] = [];
+  /** Voices the device could not schedule, by serial. */
+  readonly rejected = new Map<number, string>();
   readonly moves: number[] = [];
   /** Voices to stop, each faded out over a few milliseconds. */
   readonly stops: number[] = [];
@@ -84,10 +86,25 @@ export class SoundPacket {
     this.volume = 0;
   }
 
+  /** A buffer evicted in this frame still belongs to any voice chosen before eviction. */
+  startVoices<T>(buffers: Map<number, T>, play: (buffer: T, at: number) => void): void {
+    const s = this.starts;
+    for (let i = 0; i + START_FIELDS <= s.length; i += START_FIELDS) {
+      const buffer = buffers.get(s[i + 1]!);
+      if (buffer === undefined) this.rejected.set(s[i]!, "buffer unavailable");
+      else {
+        try { play(buffer, i); }
+        catch { this.rejected.set(s[i]!, "device refused playback"); }
+      }
+    }
+    for (const b of this.unloads) buffers.delete(b);
+  }
+
   clear(): void {
     this.loads.length = 0;
     this.unloads.length = 0;
     this.starts.length = 0;
+    this.rejected.clear();
     this.moves.length = 0;
     this.stops.length = 0;
     this.bends.length = 0;

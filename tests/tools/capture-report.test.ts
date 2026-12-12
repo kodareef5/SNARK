@@ -59,6 +59,15 @@ test("a capture without a recorded commit still reports its frame times", () => 
   expect(summary).toContain("Median 17.0 ms");
 });
 
+test("captures summarize audio starts and repeated warnings and errors", () => {
+  const sound = { voices: 1, events: [{ at: 120, status: "started", id: "call", take: 3, hash: "ab" }, { at: 125, status: "missing" }] };
+  const lines = [{ level: "error", count: 3 }, { level: "warn", count: 4 }];
+  const summary = captureReport(archive({}, { "perf.json": JSON.stringify({ sound }), "log.json": JSON.stringify({ lines }) }), dir).join("\n");
+  expect(summary).toContain("call#3@ab");
+  expect(summary).toContain("1 started, 1 suppressed or failed");
+  expect(summary).toContain("3 errors, 4 warnings");
+});
+
 test("the capture reader reports damaged records and missing pictures", () => {
   expect(() => captureReport(archive({}, { "events.json": "broken" }), dir)).toThrow("not JSON");
   expect(() => captureReport(archive({ shots: [{}, {}] }), dir)).toThrow("pictures");

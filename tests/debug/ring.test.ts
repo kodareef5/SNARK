@@ -87,6 +87,25 @@ test("frames are rows of the data utility's frames, row for row, and the seconds
   expect(ring.worst(1000, 4000, 3).map((r) => r[1 + C.interval])).toEqual([80, 10, 10]);
 });
 
+test("a second includes its first frame’s changes and every long task", () => {
+  const ring = new PerfRing();
+  ring.totals[T.requests] = 42;
+  ring.totals[T.cityMade] = 4;
+  ring.record(990);
+  ring.totals[T.requests] = 47;
+  ring.longTasks = 3;
+  ring.sample[C.longMs] = 190;
+  ring.record(1005);
+  ring.sample[C.longMs] = 0;
+  ring.record(1020);
+  const seconds = ring.secondRows(0);
+  expect(seconds.map(s => s[SECOND_FIELDS.indexOf("requests")])).toEqual([0, 5]);
+  expect(seconds.map(s => s[SECOND_FIELDS.indexOf("cityMade")])).toEqual([4, 0]);
+  expect(seconds[1]![SECOND_FIELDS.indexOf("longTasks")]).toBe(3);
+  expect(ring.summary(1000, 1020)).toMatchObject({ longTasks: 3, longMs: 190 });
+  expect(ring.summary(1020, 1020)).toMatchObject({ longTasks: 0, longMs: 0 });
+});
+
 test("the ring holds its last frames and seconds, and a second no frame was drawn in is empty", () => {
   const ring = new PerfRing();
   for (let i = 0; i < FRAME_SLOTS + 10; i++) {
@@ -131,8 +150,10 @@ test("the frame ring holds a whole capture at 120 fps and at 144 fps", () => {
 });
 
 test("the frame ring and the span ring together stay under 24 MB", () => {
-  const perf = new PerfRing(), spans = new SpanRing();
-  const bytes = perf.at.byteLength + perf.cells.byteLength + spans.at.byteLength + spans.when.byteLength + spans.start.byteLength + spans.ms.byteLength;
+  let bytes = 0;
+  for (const ring of [new PerfRing(), new SpanRing()]) {
+    for (const field of Object.values(ring)) if (ArrayBuffer.isView(field)) bytes += field.byteLength;
+  }
   expect(bytes).toBeLessThan(24e6);
 });
 

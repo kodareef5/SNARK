@@ -119,6 +119,20 @@ test("a picture that fails is forgotten", async () => {
   expect([ring.failed, ring.making, ring.bytes]).toEqual([1, 0, 2000]);
 });
 
+test("a synchronous bitmap failure leaves the next picture available", async () => {
+  const port = new FakePort(), ring = new ShotRing(port);
+  const take = port.shot.bind(port);
+  port.shot = () => { throw new Error("no bitmap"); };
+  expect(ring.take(0, 0)).toBe(0);
+  await settle();
+  expect([ring.failed, ring.making]).toEqual([1, 0]);
+  port.shot = take;
+  ring.take(2000, 1);
+  port.answer(0);
+  await settle();
+  expect(ring.shots.map(s => s.at)).toEqual([2000]);
+});
+
 test("paused, the ring takes none and keeps no ask for later", () => {
   const port = new FakePort(), ring = new ShotRing(port);
   ring.paused = true;

@@ -168,9 +168,16 @@ export const PERF_SHAPE: Shape = {
         slowest: { list: { fields: { at: N, frame: N, start: { list: N, most: SLOTS_MOST }, ms: { list: N, most: SLOTS_MOST } } }, most: 8 },
       },
     },
-    // The sound engine's mix (planning/workstreams/sound-engine.md), a place kept for it and written empty until it is
-    // built: voices playing and virtual, each bus's level, and the audio thread's load.
-    sound: { fields: { voices: I, virtual: I, load: N, buses: { list: { fields: { name: WORD, level: N } }, most: 16 } } },
+    // Takes count from one. Zero means the mixer picked none.
+    sound: { fields: {
+      window: WINDOW, voices: I, virtual: I, load: N, started: I, dropped: I, quiet: I, stolen: I,
+      used: I, budget: I, flying: I, failed: I, dead: I, master: N,
+      buses: { list: { fields: { name: WORD, level: N } }, most: 16 },
+      events: { list: { fields: {
+        at: N, status: WORD, reason: WORD, id: { text: 240 }, owner: WORD, cue: WORD, kind: WORD, bus: I, serial: I,
+        loop: B, take: I, hash: { text: 16 }, rate: N, gain: N, delay: N, distance: N,
+      } }, most: 1024 },
+    } },
   },
 };
 
@@ -204,7 +211,7 @@ export const EVENTS_SHAPE: Shape = {
     events: {
       list: {
         fields: {
-          at: N, end: N, kind: WORD, size: N, count: I, cause: { text: 300 }, top: { list: { fields: { slot: { text: 200 }, ms: N } }, most: 8 },
+          at: N, end: N, worstAt: N, kind: WORD, size: N, count: I, cause: { text: 300 }, top: { list: { fields: { slot: { text: 200 }, ms: N } }, most: 8 },
           // A merged frame event's frames by cause: the slot that took most ms by itself in each frame, how many frames had
           // that cause, the most ms the slot took in one of them, and the longest of those frames in ms.
           causes: { list: { fields: { slot: { text: 200 }, count: I, ms: N, frame: N } }, most: 8 },

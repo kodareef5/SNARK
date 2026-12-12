@@ -558,6 +558,7 @@ export class GameUi {
    * `finger` is 0 for a mouse, else the touch's number; `mods` the keys held (MOD_ bits).
    */
   pointer(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger = 0, mods = 0): void {
+    if (this.settings.debug && this.debug?.pointer(kind, key, x, y, button)) return;
     if (kind === 2 && finger === 0 && this.frame.find(key)?.interactive && this.hovers.over(key, this.clock())) this.sound("hover");
     // A press that comes from a press, as a key presses the focused button, is part of the first.
     if (kind !== 0 || this.pressing !== null) return this.pointed(kind, key, x, y, button, session, finger, mods);
@@ -572,7 +573,6 @@ export class GameUi {
   }
 
   private pointed(kind: number, key: number, x: number, y: number, button: number, session: ClientSession | null, finger: number, mods: number): void {
-    if (this.debug?.pointer(kind, key, x, y, button)) return;
     if (key === KEY_CONSOLE_DONE) { if (kind === 0) this.console.open = false; return; }
     if (key === KEY_UNMUTE) { if (kind === 0 && button === 0) { this.settings.muted = false; this.settings.changed(); } return; }
     if(this.frame.find(key)?.kind===K_SLIDER) { if(kind===0 && button===0)this.focusTo(key); return; }

@@ -47,6 +47,7 @@ import { TickMeter } from "./admin/meter.ts";
 import { PART, type TickParts } from "./admin/parts.ts";
 import { AdminPages, adminTerrain } from "./admin/routes.ts";
 import { gaugesOf } from "./admin/stats.ts";
+import type { TakeSource } from "../shared/debug.ts";
 import { debugAnswer, serverState, type DebugServer } from "./debug.ts";
 import { ServerLog, teeConsole } from "./log.ts";
 import { CUES } from "../shared/sound/cues.ts";
@@ -498,7 +499,14 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   /** What a bug report is told of this server: the session a token names, and the server's state for its server.json. */
   const reportServer = { sender, facts: (c: unknown): Record<string, unknown> => ({ ...serverState(host, meter, c as Client) }) };
   /** What the debug bar is told of this server: its log, the session a token names, and the server's state. */
-  const debugServer: DebugServer = { log, sender, state: (c, decide) => serverState(host, meter, c, Date.now(), decide) };
+  let sources: Promise<Record<string, TakeSource>> | undefined;
+  const debugServer: DebugServer = {
+    log, sender, state: (c, decide) => serverState(host, meter, c, Date.now(), decide),
+    async takeSource(key) {
+      const index = await (sources ??= Bun.file(join(clientDir, "admin/take-sources.json")).json().catch(() => ({})));
+      return Object.hasOwn(index, key) ? index[key] : undefined;
+    },
+  };
   if (opts.probeScene) {
     const ents = host.world.ents;
     // On a map with no ground at the probe's places, a cut of a city with sea there, they are left out.

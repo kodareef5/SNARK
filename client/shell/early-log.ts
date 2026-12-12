@@ -8,6 +8,7 @@ import type { PageLine } from "../core/debug/port.ts";
 const KEPT = 300, CHARS = 2000;
 const LEVELS = { debug: LEVEL_DEBUG, log: LEVEL_INFO, info: LEVEL_INFO, warn: LEVEL_WARN, error: LEVEL_ERROR };
 const kept: PageLine[] = [];
+let initial = true;
 let sink: ((line: PageLine) => void) | null = null;
 
 /** A value as text, never throwing: an error by its stack, an object as JSON where it can be. */
@@ -21,6 +22,7 @@ function text(v: unknown): string {
 }
 
 function add(level: number, parts: readonly unknown[]): void {
+  if (!initial && !sink) return;
   const line = { at: performance.now(), level, text: parts.map(text).join(" ").slice(0, CHARS) };
   if (sink) sink(line);
   else if (kept.push(line) > KEPT) kept.shift();
@@ -39,7 +41,9 @@ addEventListener("error", (e: Event) => {
 addEventListener("unhandledrejection", (e) => add(LEVEL_ERROR, ["Uncaught (in promise)", e.reason]));
 
 /** Hands the lines kept to `to`, and from then on each line as it comes. */
-export function logTo(to: (line: PageLine) => void): void {
+export function logTo(to: (line: PageLine) => void): () => void {
+  initial = false;
   sink = to;
   for (const line of kept.splice(0)) to(line);
+  return () => { if (sink === to) sink = null; };
 }

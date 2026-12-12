@@ -26,8 +26,8 @@ import { ArmedThreats } from "./threats.ts";
 import { AMBIENCE_FACTS } from "../../../shared/sound/ambience.ts";
 import { JET_CUIRASS, MODE_SWIM } from "../../../shared/sim/character.ts";
 import { InlineDecoder, SoundLibrary, type SoundDecoder } from "./library.ts";
-import { FLAT, KIND_NAMES, KIND_RADIO, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
-import { SoundPacket, type SoundSink } from "./packet.ts";
+import { FLAT, KIND_BUS, KIND_NAMES, KIND_RADIO, KIND_STEP, KIND_VOCAL, LOOP, Mixer, spread, type Ear } from "./mixer.ts";
+import { START_FIELDS, SoundPacket, type SoundSink } from "./packet.ts";
 import { TOP_HZ, earAxes, semitones } from "./place.ts";
 import { MusicDirector, type MusicState, type MusicTrack, type Travel } from "./music.ts";
 import { ONAIR, RadioPlayer, type RadioCatalog, type RadioData, type RadioPlan, type RadioSource, type RadioView } from "./radio.ts";
@@ -162,12 +162,43 @@ export interface SoundProducer {
   sting?: string;
 }
 
-/** What became of an occasion asked for: the sound board and the in-game log read these. */
-export const HEARD_PLAYED = 0;
-export const HEARD_DROPPED = 1;
-export const HEARD_WAITING = 2;
-export const HEARD_MISSING = 3;
-const HEARD_WORDS = ["played", "dropped", "not held yet", "no sound"];
+export type SoundStatus = "started" | "muted" | "suspended" | "waiting" | "missing" | "dropped" | "quiet" | "replaced" | "failed";
+
+/** A packed sound on the frame clock, with its requested cue where one exists. */
+export interface SoundEvent {
+  at: number;
+  status: SoundStatus;
+  reason?: string;
+  id: string;
+  owner: string;
+  cue: string;
+  kind: string;
+  bus: number;
+  loop: boolean;
+  /** Zero when the device scheduled no voice. */
+  serial: number;
+  /** Index in the sound's takes, or -1 when none was chosen. */
+  take: number;
+  hash: string;
+  rate: number;
+  gain: number;
+  /** Seconds from submission. */
+  delay: number;
+  /** Metres from the listener, or -1 for an unplaced sound. */
+  distance: number;
+}
+
+interface Attempt {
+  key: number;
+  owner: number;
+  sound: number;
+  kind: number;
+  loop: boolean | Looping;
+  result: SoundStatus | number;
+  reason?: string;
+  take: number;
+}
+
 const LOG_LINES = 20;
 
 /** How much each kind of occasion weighs when voices are short, where its producer does not say. */
@@ -225,6 +256,7 @@ interface Looping {
   /** The rate it is asked to play at, times its own, and the rate its voice was last told. */
   rate: number;
   bent: number;
+  issue?: SoundStatus;
 }
 
 export class Sounds {
@@ -265,8 +297,23 @@ export class Sounds {
   private readonly kills: number[] = [];
   /** Plays only the takes made by this (a take's `from`, as "moss"), where a sound has any, or "" for every take. */
   from = "";
-  /** The last occasions asked for, newest last: key, owner, sound (-1 for none) and what became of it. */
-  readonly log: { key: number; owner: number; sound: number; heard: number }[] = [];
+  private readonly log: Attempt[] = [];
+  private readonly attempts: Attempt[] = [];
+  private observer: ((event: SoundEvent) => void) | null = null;
+  private missingLoops: Set<number> | null = null;
+
+  get observe(): ((event: SoundEvent) => void) | null {
+    return this.observer;
+  }
+
+  set observe(fn: ((event: SoundEvent) => void) | null) {
+    if (this.observer === fn) return;
+    this.observer = fn;
+    this.library.onFailure = fn ? (sound, reason) => this.note(-1, -1, sound, -1, "failed", false, reason) : null;
+    this.missingLoops = null;
+    for (const l of this.loops.values()) l.issue = undefined;
+  }
+
   readonly ui: number;
   readonly survivor: number;
   private readonly isSurvivor: (kind: number) => boolean;
@@ -337,7 +384,7 @@ export class Sounds {
   readonly hear = (owner: number, key: number, entity: number, x: number, y: number, z: number, lift: number, level: number, flat: boolean, delay = 0, rate = 1): void => {
     const s = this.resolver.find(owner, key);
     if (s < 0) {
-      this.note(key, owner, -1, HEARD_MISSING);
+      this.note(key, owner, -1, KIND_NAMES.indexOf(KEYS[key]?.cue.kind ?? ""), "missing");
       return;
     }
     const cue = KEYS[key]!.cue;
@@ -481,8 +528,8 @@ export class Sounds {
     // Nothing starts before the device plays, or it would all play at once when it did.
     const running = sink.running && volumes.master > 0;
     for (const e of this.pending) {
-      const heard = running ? this.start(e, nowMs) : HEARD_DROPPED;
-      if (e.key >= 0) this.note(e.key, e.owner, e.sound, heard);
+      const result = running ? this.start(e, nowMs) : volumes.master <= 0 ? "muted" : "suspended";
+      this.note(e.key, e.owner, e.sound, e.kind, result);
     }
     this.pending.length = 0;
     this.crowd.clear();
@@ -492,7 +539,13 @@ export class Sounds {
     p.music = this.music && view && !this.early && volumes.master > 0 && volumes.music > 0 ? this.music.update(nowMs, this.hearing(view, hf, ear, nowMs, remote)) : null;
     this.mixer.follow(p, this.ear, this.locate);
     lib.end(p);
-    sink.apply(p);
+    try {
+      sink.apply(p);
+      for (const serial of p.rejected.keys()) this.mixer.rejected(serial);
+      if (this.attempts.length) this.finish(nowMs);
+    } finally {
+      this.attempts.length = 0;
+    }
   }
 
   /**
@@ -507,7 +560,16 @@ export class Sounds {
       return;
     }
     const s = this.resolver.peek(owner, key);
-    if (s < 0) return;
+    if (s < 0) {
+      if (this.observer) {
+        const missed = this.missingLoops ??= new Set<number>(), code = owner * KEYS.length + key;
+        if (!missed.has(code)) {
+          missed.add(code);
+          this.note(key, owner, -1, KIND_NAMES.indexOf(KEYS[key]?.cue.kind ?? ""), "missing", true);
+        }
+      }
+      return;
+    }
     const d = flat ? 0 : Math.hypot(x - this.ear.x, y - this.ear.y, z - this.ear.z);
     // Past its range it is not heard, so it is not held either.
     if (d >= this.library.sounds[s]!.range) {
@@ -534,20 +596,29 @@ export class Sounds {
         const sound = this.library.sounds[l.sound]!;
         const take = this.library.first[l.sound]! + this.rng.int(this.library.takes(l.sound));
         const kind = KIND_NAMES.indexOf(KEYS[l.key]!.cue.kind);
+        const quiet = this.mixer.stats.quiet;
         l.serial = this.mixer.play(this.packet, this.ear, nowMs, l.sound, take, this.library.seconds[take]!, sound.range, kind, 1, -1, l.x, l.y, l.z, 0, Math.max(0.001, l.level), this.resolver.rate(l.owner, l.key) * l.rate, 0, LOOP | (l.flat ? FLAT : 0));
         l.bent = l.rate;
         if (l.serial !== 0) this.library.played(l.sound);
+        if (this.observer) this.loopResult(l, l.serial || (this.mixer.stats.quiet > quiet ? "quiet" : "dropped"));
       } else if (l.serial !== 0) {
         this.library.played(l.sound);
         if (!this.mixer.gain(l.serial, l.level, l)) l.serial = 0;
         // A change of rate under a hundredth is not heard.
         else if (Math.abs(l.rate - l.bent) > 0.01 * l.bent) this.packet.bends.push(l.serial, this.resolver.rate(l.owner, l.key) * (l.bent = l.rate));
+      } else if (this.observer && l.target > 0) {
+        this.loopResult(l, !running ? this.packet.volume <= 0 ? "muted" : "suspended" : this.awaiting(l.sound));
       }
       if (l.target === 0 && l.level <= 0.001) {
         if (l.serial !== 0) this.mixer.end(l.serial, this.packet);
         this.loops.delete(id);
       }
     }
+  }
+
+  private loopResult(l: Looping, result: SoundStatus | number): void {
+    if (l.issue === result) return;
+    this.note(l.key, l.owner, l.sound, KIND_NAMES.indexOf(KEYS[l.key]!.cue.kind), result, l);
   }
 
   /**
@@ -658,8 +729,12 @@ export class Sounds {
       if (heard && plan.lineInto < LINE_LATE && lib.takes(line) > plan.take) {
         const buffer = lib.first[line]! + plan.take;
         const dull = plan.phone ? PHONE_HZ : plan.flat ? TOP_HZ : plan.low;
+        const quiet = this.mixer.stats.quiet;
         this.radioSerial = this.mixer.play(this.packet, this.ear, nowMs, line, buffer, lib.seconds[buffer]!, plan.range, KIND_RADIO, 2, -1, plan.wx, plan.wy, plan.wz, 0, plan.level, 1, 0, plan.flat ? FLAT : 0, dull);
         if (this.radioSerial !== 0) lib.played(line);
+        this.note(-1, -1, line, KIND_RADIO, this.radioSerial || (this.mixer.stats.quiet > quiet ? "quiet" : "dropped"));
+      } else if (this.observer) {
+        this.note(-1, -1, line, KIND_RADIO, !heard ? "muted" : plan.lineInto >= LINE_LATE ? "dropped" : this.awaiting(line));
       }
     } else if (this.radioSerial !== 0) {
       lib.played(line!);
@@ -811,19 +886,67 @@ export class Sounds {
     this.crowd.set(e.sound, (this.crowd.get(e.sound) ?? 0) + 1);
   }
 
-  private note(key: number, owner: number, sound: number, heard: number): void {
-    this.log.push({ key, owner, sound, heard });
-    if (this.log.length > LOG_LINES) this.log.shift();
+  private note(key: number, owner: number, sound: number, kind: number, result: SoundStatus | number, loop: boolean | Looping = false, reason?: string): void {
+    if (!this.observer && (key < 0 || loop)) return;
+    this.attempts.push({ key, owner, sound, kind, loop, result, reason, take: -1 });
   }
 
-  private start(e: Pending, nowMs: number): number {
+  /** Both lists follow serial order. A later sound can remove an earlier start from the packet. */
+  private finish(nowMs: number): void {
+    const p = this.packet, s = p.starts, lib = this.library;
+    let i = 0;
+    for (const a of this.attempts) {
+      let serial = 0, gain = 0, rate = 1, delay = 0, distance = -1;
+      if (typeof a.result === "number") {
+        const asked = a.result;
+        while (i < s.length && s[i]! < asked) i += START_FIELDS;
+        if (s[i] !== asked) a.result = "replaced";
+        else {
+          a.take = s[i + 1]! - lib.first[a.sound]!;
+          delay = s[i + 2]!;
+          rate = s[i + 3]!;
+          gain = s[i + 4]!;
+          if (this.observer && !(s[i + 10]! & FLAT)) distance = Math.hypot(s[i + 5]!, s[i + 6]!, s[i + 7]!);
+          a.reason = p.rejected.get(asked);
+          if (a.reason) a.result = "failed";
+          else {
+            serial = asked;
+            a.result = p.buses[s[i + 9]!]! > 0 ? "started" : "muted";
+          }
+          i += START_FIELDS;
+        }
+      }
+      if (a.key >= 0 && !a.loop) {
+        this.log.push(a);
+        if (this.log.length > LOG_LINES) this.log.shift();
+      }
+      if (!this.observer) continue;
+      if (typeof a.loop === "object") {
+        if (!serial && a.loop.issue === a.result) continue;
+        a.loop.issue = serial ? undefined : a.result;
+      }
+      const sound = lib.sounds[a.sound];
+      this.observer({
+        at: nowMs, status: a.result, id: sound?.id ?? "", owner: this.resolver.owners[a.owner] ?? "", cue: KEYS[a.key]?.key ?? "",
+        kind: KIND_NAMES[a.kind] ?? "load", bus: KIND_BUS[a.kind] ?? -1, loop: !!a.loop,
+        serial, take: a.take, hash: sound?.takes[a.take]?.hash ?? "", rate, gain, delay, distance,
+        ...(a.result === "failed" ? { reason: a.reason ?? "take unavailable" } : {}),
+      });
+    }
+  }
+
+  private awaiting(sound: number): SoundStatus {
+    return this.library.failed(sound) ? "failed" : "waiting";
+  }
+
+  private start(e: Pending, nowMs: number): number | SoundStatus {
     const lib = this.library;
     const held = lib.takes(e.sound);
-    if (held === 0) return HEARD_WAITING;
+    if (held === 0) return this.awaiting(e.sound);
     const sound = lib.sounds[e.sound]!;
     // A crowd is not a chorus: of one sound, only a few start together.
     const recent = (this.started.get(e.sound) ?? []).filter((ms) => nowMs - ms < CROWD_MS);
-    if (recent.length >= (e.kind === KIND_STEP ? CROWD_STEP_STARTS : CROWD_STARTS)) return HEARD_DROPPED;
+    if (recent.length >= (e.kind === KIND_STEP ? CROWD_STEP_STARTS : CROWD_STARTS)) return "dropped";
     // A take neither playing now nor among the last two, of those held and made by `from` if it has any.
     const all = Array.from({ length: held }, (_, k) => k);
     const takes = all.filter((k) => this.from === "" || sound.takes[k]!.from === this.from);
@@ -835,7 +958,7 @@ export class Sounds {
     // No take plays twice at once, and no other maker's stands in for `from`'s, while the sound has more to hold.
     if ((free.length === 0 || unheld) && held < sound.takes.length) {
       lib.grow(e.sound);
-      return HEARD_WAITING;
+      return this.awaiting(e.sound);
     }
     let others = free.filter((k) => !last.includes(k));
     if (others.length === 0) others = pool.filter((k) => k !== last[0]);
@@ -846,13 +969,34 @@ export class Sounds {
     const rate = e.rate * semitones(sound.vary * this.rng.range(-1, 1));
     const level = e.level * 10 ** (this.rng.range(-LEVEL_JITTER, LEVEL_JITTER) / 20);
     const delay = e.delay + spread(this.rng, this.crowd.get(e.sound) ?? 1);
+    const quiet = this.mixer.stats.quiet;
     const serial = this.mixer.play(this.packet, this.ear, nowMs, e.sound, buffer, lib.seconds[buffer]!, sound.range, e.kind, e.weight, e.entity, e.x, e.y, e.z, e.lift, level, rate, delay, e.flags);
-    if (serial === 0) return HEARD_DROPPED;
+    if (serial === 0) return this.mixer.stats.quiet > quiet ? "quiet" : "dropped";
     recent.push(nowMs);
     this.started.set(e.sound, recent);
     lib.played(e.sound);
     lib.grow(e.sound);
-    return HEARD_PLAYED;
+    return serial;
+  }
+
+  /** A live voice which may have started before the observer was attached. */
+  playing(v: number): SoundEvent | null {
+    const m = this.mixer, serial = m.serial[v];
+    if (!serial) return null;
+    const index = m.sound[v]!, sound = this.library.sounds[index]!, take = m.buffer[v]! - this.library.first[index]!;
+    const flags = m.flags[v]!, loop = (flags & LOOP) !== 0, kind = m.kind[v]!, bus = KIND_BUS[kind]!;
+    let owner = "", cue = "";
+    if (loop) for (const l of this.loops.values()) if (l.serial === serial) {
+      owner = this.resolver.owners[l.owner] ?? "";
+      cue = KEYS[l.key]?.key ?? "";
+      break;
+    }
+    return {
+      at: -1, status: this.packet.volume > 0 && this.packet.buses[bus]! > 0 ? "started" : "muted",
+      id: sound.id, owner, cue, kind: KIND_NAMES[kind]!, bus, loop, serial, take, hash: sound.takes[take]!.hash,
+      rate: 0, gain: m.heard[v]!, delay: 0,
+      distance: flags & FLAT ? -1 : Math.hypot(m.x[v]! - this.ear.x, m.y[v]! + m.lift[v]! - this.ear.y, m.z[v]! - this.ear.z),
+    };
   }
 
   /** The sounds in a line, for a developer's eye. */
@@ -868,7 +1012,10 @@ export class Sounds {
     return this.log
       .slice()
       .reverse()
-      .map((l) => `${KEYS[l.key]!.key} of ${this.resolver.owners[l.owner] ?? "?"}: ${l.sound >= 0 ? this.library.sounds[l.sound]!.id : "-"} (${HEARD_WORDS[l.heard]})`);
+      .map((l) => {
+        const id = this.library.sounds[l.sound]?.id ?? "-", take = l.take >= 0 ? ` #${l.take + 1}` : "";
+        return `${KEYS[l.key]?.key ?? "?"} of ${this.resolver.owners[l.owner] ?? "?"}: ${id}${take} (${l.result === "started" ? "played" : l.result})`;
+      });
   }
 }
 

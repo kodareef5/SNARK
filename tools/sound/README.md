@@ -22,6 +22,12 @@ You need this folder only to **make or remake sounds**, on a machine with an NVI
 - [What has been learned](#what-has-been-learned)
 - [Rules](#rules)
 
+## Finding a take in play
+
+Open **Shift+F3 → Audio** and choose a recent effect. **Preview** plays the selected take.
+**Copy ref** gives its sound ID, take number and hash. Admins can press **Source** first
+to include the sheet, source file and cut or voice in the copied reference.
+
 ## Asking for a sound
 
 Wanted, missing and replacement sounds are rows in [`assets/source/sound-requests.md`](../../assets/source/sound-requests.md).

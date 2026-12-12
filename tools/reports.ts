@@ -10,6 +10,7 @@
 //                                              what the frame drew
 //   bun tools/reports.ts events N              a capture's lag events, each with its cause and what took its frame
 //   bun tools/reports.ts log N [errors]        a capture's log, or its warnings and errors alone
+//   bun tools/reports.ts audio N               a capture's packed effects and their takes
 //   bun tools/reports.ts net N                 a capture's socket: bytes by category and by message
 //   bun tools/reports.ts assets N              a capture's last asset requests: name, bytes, source, time, status
 //   bun tools/reports.ts done N "<line>"       marks it done, with a line saying what was done, at this checkout's commit
@@ -206,6 +207,26 @@ export function log(dir: string, id: number, errors = false): Lines {
   return out;
 }
 
+interface AudioRecord {
+  window?: Window;
+  voices?: number;
+  events?: { at?: number; status?: string; reason?: string; owner?: string; id?: string; cue?: string; take?: number; hash?: string;
+    kind?: string; bus?: number; rate?: number; gain?: number; loop?: boolean; distance?: number; delay?: number }[];
+}
+
+export function audio(dir: string, id: number): Lines {
+  const folder = folderOf(dir, id);
+  const sound = folder && readJson<{ sound?: AudioRecord }>(join(folder, "perf.json"))?.sound;
+  if (!sound || !sound.events) return [`report ${id} in ${dir} has no audio history`];
+  const out = [`Report ${id} recorded ${sound.events.length} audio events${held(sound.window)}. The mixer held ${sound.voices ?? 0} voices at save.`];
+  for (const e of sound.events) {
+    const ref = e.take ? `${e.id}#${e.take}@${e.hash}` : e.id || e.cue;
+    const meta = [e.owner, e.cue, e.kind, e.loop ? "loop" : "", e.reason].filter(Boolean).join(" · ");
+    out.push(`  ${e.at ?? 0} ms  ${quoted(e.status)}  ${quoted(ref, 300)}  ${quoted(meta, 500)}  bus ${e.bus ?? "?"}  ${e.rate ?? "?"}×  gain ${e.gain ?? "?"}  ${(e.distance ?? -1) < 0 ? "flat" : e.distance + " m"}  +${e.delay ?? 0} s`);
+  }
+  return out;
+}
+
 /** A capture's socket: bytes and messages a second by category, the busiest messages, a snapshot's sections. */
 export function net(dir: string, id: number): Lines {
   const folder = folderOf(dir, id), n = folder ? readJson<Net>(join(folder, "net.json")) : null;
@@ -282,6 +303,7 @@ function main(args: string[]): void {
     : command === "show" ? (needs() ? show(dir, id) : [])
     : command === "perf" ? (needs() ? perf(dir, id) : [])
     : command === "events" ? (needs() ? events(dir, id) : [])
+    : command === "audio" ? (needs() ? audio(dir, id) : [])
     : command === "log" ? (needs() ? log(dir, id, line === "errors") : [])
     : command === "net" ? (needs() ? net(dir, id) : [])
     : command === "assets" ? (needs() ? assets(dir, id) : [])
@@ -291,7 +313,7 @@ function main(args: string[]): void {
     : command === "path" ? (needs() ? [folderOf(dir, id) ?? `no report ${id} in ${dir}`] : [])
     : null;
   if (out === null) {
-    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | net N | assets N | done N "<line>" | reopen N | delete N | path N');
+    console.error('usage: bun tools/reports.ts [--dir folder] capture <player.zip> | list | show N | perf N | events N | log N [errors] | audio N | net N | assets N | done N "<line>" | reopen N | delete N | path N');
     process.exitCode = 2;
   } else console.log(out.join("\n"));
   if (out && out.length === 1 && out[0]!.startsWith("no ")) process.exitCode = 1;

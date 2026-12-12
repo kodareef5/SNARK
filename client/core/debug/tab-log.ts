@@ -6,7 +6,7 @@ import { LEVEL_DEBUG, LEVEL_ERROR, LEVEL_INFO, LEVEL_NAMES, LEVEL_WARN } from ".
 import { wrapText } from "../ui/nodes.ts";
 import type { DebugBar } from "./debug.ts";
 import type { Draw } from "./draw.ts";
-import { ALL_SOURCES, SOURCE_NAMES, SOURCE_SERVER, type LogLine } from "./log.ts";
+import { ALL_SOURCES, CLIENT_SOURCES, SOURCE_NAMES, SOURCE_SERVER, type LogLine } from "./log.ts";
 import { D_BUTTON, D_DIM, D_FAINT, D_MONO, D_MONO_BAD, D_MONO_DIM, D_MONO_FAINT, D_MONO_WARN, D_TAB_ON, D_WELL } from "./styles.ts";
 import { TAB_ACT, type Press, type Tab } from "./tab.ts";
 import { clock } from "./words.ts";
@@ -21,20 +21,25 @@ const STYLE_OF = [D_MONO_FAINT, D_MONO, D_MONO_WARN, D_MONO_BAD];
 export class LogTab implements Tab {
   readonly name = "Log";
   readonly page = "debug-log";
-  /** A bit for each SOURCE_ shown, the least level shown, how far back from the newest, and the line opened. */
+  /** A bit for each SOURCE_ shown and the least level shown. */
   private sources = ALL_SOURCES;
   private least = 0;
-  private open: LogLine | null = null;
+  private listedSources = 0;
+  private listedRevision = -1;
+  private open: Pick<LogLine, "id"> | null = null;
   private readonly lines: LogLine[] = [];
   private readonly wrapped: string[] = [];
 
   badge(d: DebugBar): string {
-    const n = d.log.since(ALL_SOURCES, LEVEL_ERROR);
-    return n > 0 && !(d.open && d.tabs[d.tab] === this) ? String(Math.min(99, n)) : "";
+    const n = d.log.since(d.app.session.admin ? ALL_SOURCES : CLIENT_SOURCES, LEVEL_ERROR);
+    return n > 0 ? String(Math.min(99, n)) : "";
   }
 
   lay(d: DebugBar, draw: Draw, x: number, y: number, w: number, h: number): void {
-    d.log.mark();
+    const allowed = d.app.session.admin ? ALL_SOURCES : CLIENT_SOURCES;
+    if (!(this.sources & allowed)) this.sources = ALL_SOURCES;
+    const visible = this.sources & allowed, least = LEAST[this.least]!;
+    d.log.mark(visible, least);
     // The filters: the sources, then the levels, on one row where the drawer is wide enough and wrapped where not.
     const sources = [-1, 0, 1, 2].filter((s) => s !== SOURCE_SERVER || d.app.session.admin);
     const srcLabels = sources.map((s) => (s < 0 ? "Everything" : SOURCE_NAMES[s]![0]!.toUpperCase() + SOURCE_NAMES[s]!.slice(1)));
@@ -47,7 +52,13 @@ export class LogTab implements Tab {
     const head = oneRow ? Math.max(srcH, lvlH) : srcH + lvlH;
     const listTop = y + head + (oneRow ? 3 : 21);
     const native = d.holdsPointer;
-    const total = d.log.read(this.lines, this.sources, LEAST[this.least]!, d.log.most);
+    if (this.listedRevision !== d.log.revision || this.listedSources !== visible) {
+      d.log.read(this.lines, visible, least, d.log.most);
+      this.listedRevision = d.log.revision;
+      this.listedSources = visible;
+    }
+    const total = this.lines.length;
+    this.wrapped.length = 0;
     const summary = total+" line"+(total===1 ? "" : "s")+" · newest first";
     if (oneRow) draw.text(lx+lvlW+8,y,Math.max(0,x+w-lx-lvlW-8),D_DIM,summary);
     else draw.text(x,listTop-20,w,D_DIM,summary);
@@ -57,10 +68,9 @@ export class LogTab implements Tab {
     }
     const compact = w*d.unit < 565;
     const rowH = Math.max(compact ? 42 : 27, Math.ceil((compact ? 44 : 28)/d.unit));
-    const selected = this.open ? this.lines.findIndex(l=>l.at===this.open!.at && l.text===this.open!.text && l.source===this.open!.source) : -1;
-    this.wrapped.length=0;
+    const selected = this.open ? this.lines.findIndex((l) => l.id === this.open!.id) : -1;
     if (selected>=0) {
-      for (const part of this.open!.text.split("\n")) wrapText(part,w-32,D_MONO,this.wrapped);
+      for (const part of this.lines[selected]!.text.split("\n")) wrapText(part,w-32,D_MONO,this.wrapped);
     }
     const extra = this.wrapped.length ? this.wrapped.length*LINE+10 : 0;
     const selectedRow = selected<0 ? -1 : total-1-selected;
@@ -76,7 +86,7 @@ export class LogTab implements Tab {
       if (at+rowH+(selectedRow===i ? extra : 0)<above-rowH*3) continue;
       const preview=l.text.split("\n",1)[0]!+(l.count>1 ? "  ×"+l.count : "");
       const meta=clock(l.at)+"  "+SOURCE_NAMES[l.source]+"  "+LEVEL_NAMES[l.level];
-      draw.button(x,at,w,rowH-1,i===selectedRow ? D_TAB_ON : D_WELL,"",ACT_LINE,k,meta+" · "+l.text);
+      draw.button(x,at,w,rowH-1,i===selectedRow ? D_TAB_ON : D_WELL,"",ACT_LINE,l.id,meta+" · "+l.text);
       draw.text(x+8,at+(compact?2:(rowH-LINE)/2),compact?w-16:174,D_MONO_DIM,meta);
       draw.text(compact?x+8:x+187,at+(compact?20:(rowH-LINE)/2),w-(compact?16:195),STYLE_OF[l.level]!,preview);
       if (selectedRow===i) {
@@ -94,10 +104,10 @@ export class LogTab implements Tab {
     if (p.act === ACT_SOURCE) this.sources = p.arg < 0 ? ALL_SOURCES : 1 << p.arg;
     else if (p.act === ACT_LEVEL) this.least = p.arg;
     else if (p.act === ACT_LINE) {
-      const line = this.lines[p.arg];
-      if(line) this.open = this.open?.at===line.at && this.open.text===line.text ? null : {...line};
+      this.open = this.open?.id === p.arg ? null : { id: p.arg };
       return;
     } else return;
+    this.listedRevision = -1;
     this.open = null;
     d.restartPage();
   }

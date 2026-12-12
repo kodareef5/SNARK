@@ -16,7 +16,7 @@ stays in its area.
 | `build` | Pieces: placing, joins, support, collapse, doors and boxes, upkeep |
 | `combat` | Weapons, shots, blows, buffs, damage |
 | `creatures` | Poses, taming, breeding, riding, corpses, flyers, each species |
-| `debug` | The debug bar: frame times, the socket's counts, the log, pictures |
+| `debug` | The debug bar, including frame times, socket counts, logs, audio and pictures |
 | `events` | Map events: the book, kinds that modules define, craft and their paths, the feed, the events page |
 | `items` | Inventories, crafting stations, loot, gathering, supply drops |
 | `net` | The wire, sessions, prediction under latency and loss |

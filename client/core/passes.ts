@@ -137,6 +137,15 @@ export class PassClock {
     return out;
   }
 
+  /** The owner stopped timing before the remaining queries came back. */
+  dispose(): void {
+    if (this.open && !this.sync && !this.gl.isContextLost()) this.gl.endQuery(TIME_ELAPSED);
+    this.forget(this.frame);
+    for (const pending of this.waiting) this.forget(pending);
+    this.clocked.length = 0;
+    this.reset();
+  }
+
   private reset(): void {
     this.open = false;
     this.frame = [];

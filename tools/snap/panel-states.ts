@@ -180,8 +180,8 @@ const docks: Record<string, string> = {
 for (const [id, name] of Object.entries(docks)) add(id, "", "snarkTrip.app.ui.screen('dock').page===" + JSON.stringify(name));
 add("shelf", "", "snarkTrip.app.ui.screen('dock').rims?.mode==='bottom'");
 add("vitals", "", visible("vitals") + " && " + drawn(18502));
-const debugTabs = ["timeline", "frame", "network", "log", "shots", "assets", "server"];
-for (const [i, tab] of debugTabs.entries()) add("debug-" + tab, "", "snarkTrip.app.ui.debug?.open && snarkTrip.app.ui.debug.tab===" + i);
+const debugTabs = ["timeline", "frame", "network", "log", "shots", "assets", "server", "audio"];
+for (const tab of debugTabs) add("debug-" + tab, "", `snarkTrip.app.ui.debug?.open && snarkTrip.app.ui.debug.tabs[snarkTrip.app.ui.debug.tab].name.toLowerCase()==="${tab}"`);
 
 add("hammer", "", drawn(8201));
 add("templates", "a.hammer.panel=true", drawn(8250));
@@ -395,7 +395,7 @@ export async function captureState(game: PanelSession, id: string) {
   if (id.startsWith("debug-")) {
     await run("ui.settings.debug=true");
     await game.wait("!!snarkTrip.app.ui.debug");
-    await run("ui.debug.show(" + debugTabs.indexOf(id.slice(6)) + ")");
+    await run(`ui.debug.show(ui.debug.tabs.findIndex(t=>t.name.toLowerCase()==="${id.slice(6)}"))`);
     if (id === "debug-frame") await game.wait("snarkTrip.app.ui.debug.spans.rows>3");
     if (id === "debug-log") await game.wait("snarkTrip.app.ui.debug.log.length>0");
     if (id === "debug-shots") await game.wait("snarkTrip.app.ui.debug.shots?.shots.length>0", 16000);
@@ -444,6 +444,7 @@ export async function captureState(game: PanelSession, id: string) {
     "processing",
     "cooking-pot",
     "debug-log",
+    "debug-audio",
     "debug-shots",
   ];
   const instrument: Record<string, string> = { hammer: ".hammer-field", placement: ".placement-card" };

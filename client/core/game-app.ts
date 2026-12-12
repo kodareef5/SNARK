@@ -1106,9 +1106,17 @@ export class GameApp {
     ui.screen<MenuScreen>("menu").storage?.step(ui, forTouch(tierOf(ui.settings.tier), ui.settings.touchFirst), this.stream?.port ?? null, this.scene?.assets.residency ?? null, this.sounds?.library ?? null, nowMs);
     this.nowMs = nowMs;
     // The debug bar is a file of its own, fetched once Settings.debug is first on.
-    if (ui.settings.debug && !this.debugAsked) {
+    if (!ui.settings.debug || this.session.state === "closed") {
+      if (ui.debug) {
+        ui.debug.stop();
+        ui.debug = null;
+      }
+    } else if (!ui.debug && !this.debugAsked) {
       this.debugAsked = true;
-      void import("./debug/debug.ts").then((m) => (ui.debug = new m.DebugBar(this)), () => (this.debugAsked = false));
+      void import("./debug/debug.ts").then((m) => {
+        this.debugAsked = false;
+        if (ui.settings.debug && this.session.state !== "closed") ui.debug = new m.DebugBar(this);
+      }, () => (this.debugAsked = false));
     }
   }
 
@@ -1484,6 +1492,7 @@ export class GameApp {
     set.master = vol.muted ? 0 : vol.masterVolume; set.effects = vol.soundVolume; set.ambience = vol.ambienceVolume; set.music = vol.musicVolume; set.interface = vol.interfaceVolume; set.radio = vol.radioVolume;
     const view = GameApp.late!.soundView(this.session, this.sky);
     view.drive = f.dash;
+    this.ui.debug?.audio.bind(this.sounds);
     this.sounds.frame(this.sound, f.nowMs, this.remote, f.world.hf, this.cam, set, view, scene.characters.fallen);
   }
 

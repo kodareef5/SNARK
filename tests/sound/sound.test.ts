@@ -18,7 +18,8 @@ import { SoundLibrary } from "../../client/core/sound/library.ts";
 import { KIND_STEP, KIND_VOCAL, LOOP, Mixer, VOICES } from "../../client/core/sound/mixer.ts";
 import { MOVE_FIELDS, START_FIELDS, SoundPacket, type SoundSink } from "../../client/core/sound/packet.ts";
 import { distanceGain, earAxes, lowpassAt } from "../../client/core/sound/place.ts";
-import { Sounds } from "../../client/core/sound/sounds.ts";
+import { cueKey } from "../../shared/sound/cues.ts";
+import { Sounds, type SoundEvent } from "../../client/core/sound/sounds.ts";
 import { SOUND_SLOT, SplitPort } from "../../client/core/sound/split.ts";
 import { bodyDown, groundPecks, mouthOpens, strikeAt } from "../../client/core/sound/timing.ts";
 import { bandwidth, buildSounds, findSheets, loudness, prepareTake, rateFor, readWav, waitingSheets, writeWav } from "../../tools/pack/sound.ts";
@@ -511,6 +512,122 @@ class Ears implements SoundSink {
     for (let i = 0; i < p.starts.length; i += START_FIELDS) this.starts.push(p.starts.slice(i, i + START_FIELDS));
   }
 }
+
+function observed(file = built.file) {
+  const net = new FakeNet([new Uint8Array(0), file]);
+  const sounds = new Sounds(built.manifest, net, reg, () => null);
+  const events: SoundEvent[] = [], ears = new Ears(), remote = new RemoteSample();
+  const owner = sounds.resolver.owner("core:dodo");
+  const call = sounds.library.index.get("core:dodo/sound/call")!;
+  const hf = buildProvingHeightfield(), ear = { x: 380, y: 2, z: 380, yaw: 0, pitch: 0 };
+  const volumes = { master: 1, effects: 1, ambience: 1, music: 1, interface: 1 };
+  sounds.observe = e => events.push(e);
+  let now = 0;
+  const frame = (): void => {
+    net.advance(now += 20);
+    sounds.frame(ears, now, remote, hf, ear, volumes);
+  };
+  const cry = (id = 1, level = 1): void => sounds.hear(owner, cueKey("roar"), id, 383, 2, 384, 0, level, false, 0.1);
+  return { sounds, ears, events, owner, call, volumes, frame, cry };
+}
+
+test("the observer reports the actual take and pitch of a fallback cry", () => {
+  const { sounds, ears, events, call, frame, cry } = observed();
+  cry();
+  frame();
+  expect(events[0]).toMatchObject({ status: "waiting", take: -1, serial: 0 });
+  frame();
+  frame();
+  frame();
+  cry();
+  frame();
+  expect(ears.starts).toHaveLength(1);
+  const [serial, buffer, delay, rate, gain] = ears.starts[0]!, lib = sounds.library;
+  const take = buffer! - lib.first[call]!;
+  expect(events[1]).toMatchObject({
+    at: 100, owner: "core:dodo", cue: "roar", kind: "vocal", bus: 0, status: "started", loop: false,
+    id: "core:dodo/sound/call", take, hash: lib.sounds[call]!.takes[take]!.hash, distance: 5, serial, delay, rate, gain,
+  });
+  expect(sounds.mixer.stats.started).toBe(1);
+  expect(sounds.logLines()[0]).toContain(`#${take + 1} (played)`);
+  sounds.ask(call, 380, 2, 380, 100);
+  frame();
+  expect(events[2]).toMatchObject({ status: "started", id: "core:dodo/sound/call", serial: ears.starts[1]![0] });
+  sounds.observe = null;
+  expect(lib.onFailure).toBeNull();
+  expect(sounds.playing(sounds.mixer.serial.indexOf(serial!))).toMatchObject({ at: -1, take, serial, distance: 5 });
+  cry(3);
+  frame();
+  expect(ears.starts).toHaveLength(3);
+  expect(events).toHaveLength(3);
+});
+
+test("muted, suspended, missing and quiet cues do not claim a start", () => {
+  const { sounds, ears, events, volumes, frame, cry } = observed();
+  volumes.master = 0;
+  cry();
+  frame();
+  volumes.master = 1;
+  ears.running = false;
+  cry();
+  frame();
+  ears.running = true;
+  sounds.hearUi(cueKey("roar"));
+  frame();
+  cry(1, 0);
+  frame();
+  expect(events.map(e => e.status)).toEqual(["muted", "suspended", "missing", "quiet"]);
+  expect(events.every(e => !e.serial)).toBe(true);
+  volumes.effects = 0;
+  cry();
+  frame();
+  expect(events.at(-1)).toMatchObject({ status: "muted", serial: ears.starts[0]![0] });
+});
+
+test("a failed range is identified even when the take was only prefetched", () => {
+  const { sounds, call, events, frame, cry } = observed(new Uint8Array(0));
+  sounds.library.pin(call);
+  frame();
+  frame();
+  expect(events[0]).toMatchObject({ status: "failed", reason: "bad range", id: "core:dodo/sound/call", kind: "load" });
+  cry();
+  frame();
+  expect(events[1]).toMatchObject({ status: "failed", cue: "roar", take: -1 });
+});
+
+test("the device starts a take before eviction and reports refused starts", () => {
+  const p = new SoundPacket(), buffers = new Map([[10, "evicted"], [12, "refused"]]);
+  for (const id of [10, 11, 12]) p.starts.push(id + 1, id, 0, 1, 1, 0, 0, 0, 0, 0, 0);
+  p.unloads.push(10);
+  const played: string[] = [];
+  p.startVoices(buffers, buffer => {
+    if (buffer === "refused") throw new Error();
+    played.push(buffer);
+  });
+  expect(played).toEqual(["evicted"]);
+  expect(buffers.has(10)).toBe(false);
+  expect([...p.rejected]).toEqual([[12, "buffer unavailable"], [13, "device refused playback"]]);
+  p.clear();
+  expect(p.rejected.size).toBe(0);
+});
+
+test("a loop logs each issue once, then the start when the device recovers", () => {
+  const { sounds, ears, events, owner, frame } = observed();
+  sounds.producers.push({ update: (_, __, ___, loop) => loop(5, owner, cueKey("call"), 0, 0, 0, 1, true, true) });
+  const apply = ears.apply;
+  ears.apply = p => p.startVoices(new Map(), () => {});
+  for (let i = 0; i < 10; i++) frame();
+  expect(sounds.mixer.playing).toBe(0);
+  expect(sounds.mixer.stats.started).toBe(0);
+  expect(events.map(e => e.status)).toEqual(["waiting", "failed"]);
+  expect(events[1]).toMatchObject({ serial: 0, reason: "buffer unavailable", loop: true });
+  ears.apply = apply;
+  for (let i = 0; i < 10; i++) frame();
+  expect(events.map(e => e.status)).toEqual(["waiting", "failed", "started"]);
+  expect(sounds.playing(0)).toMatchObject({ loop: true, cue: "call", serial: events[2]!.serial });
+  sounds.hush(ears);
+  expect(sounds.playing(0)).toBeNull();
+});
 
 artTest("a dodo is heard as its state changes: startled, landing, hurt, pecking, knocked down, calling now and then, stepping, and dying", () => {
   const net = new FakeNet([new Uint8Array(0), built.file], { latencyMs: 1, bytesPerSecond: 1e8 });

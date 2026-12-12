@@ -205,7 +205,7 @@ async function boot(): Promise<void> {
   app.mapLoader = loader;
   // The debug bar's part that needs the browser, fetched once the bar is first on; it takes the page's log from then.
   const pageBuild = typeof __PAGE_BUILD__ === "object" ? __PAGE_BUILD__ : undefined;
-  app.debugPort = () => import("../debug/debug-port.ts").then((m) => m.debugPort(canvas, renderer, PassClock, logTo, pageBuild));
+  app.debugPort = () => import("../debug/debug-port.ts").then((m) => m.debugPort(canvas, renderer, PassClock, logTo, pageBuild, sound ? m.audioPreview(sound, i => manifest.files[i]!.name) : undefined));
   const previous=session.onResult;
   session.onResult=(seq,result)=>{previous?.(seq,result);if(createSeq && seq===createSeq && result!==RESULT_OK)createFailed=true;};
   if (params.has("trip")) void import("../core/trip.ts").then(({ TripProbe }) => TripProbe.watch(app, head.counts, globalThis as unknown as Record<string, unknown>, (go) => void requestAnimationFrame(go)));
@@ -374,7 +374,11 @@ async function boot(): Promise<void> {
     if (!sound) return;
     try { app.soundDecoder = new WorkerDecoder(); } catch { app.soundDecoder = null; }
     app.askSounds();
-    void fetchSounds(fetch, manifest).then((why) => why && app.ui.console.print(`no sounds: ${why}`));
+    void fetchSounds(fetch, manifest).then((why) => {
+      if (!why) return;
+      app.ui.console.print(`no sounds: ${why}`);
+      console.warn("Could not load the sound manifest");
+    });
     // The music and the radio the build lists; without them the game has no music or radio and plays on.
     const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));

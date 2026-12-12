@@ -4,7 +4,7 @@
 // The app fetches this file once Settings.debug is first on. Turned off, it lets go of every hook and costs nothing.
 
 import type { App } from "../app.ts";
-import { LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN, type CodeNames, type DebugAnswer, type ServerState } from "../../../shared/debug.ts";
+import { CODE_FAMILIES, LEVEL_ERROR, LEVEL_INFO, LEVEL_WARN, type CodeNames, type DebugAnswer, type ServerState } from "../../../shared/debug.ts";
 import { TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import { RequestLog } from "../assets/requests.ts";
 import type { Residency } from "../assets/residency.ts";
@@ -22,10 +22,11 @@ import { C, CAPTURE_MS, CELLS, FLAG_AFTER_SHOT, FLAG_SHOT, LATE, PerfRing } from
 const BUSY_SHARE = 0.1;
 import { FrameSampler, type FrameExtra } from "./sample.ts";
 import { FULL_QUALITY, FULL_WIDE, captureHead, saveCapture } from "./save.ts";
-import { ShotRing, type ShotPose } from "./shots.ts";
+import { ShotRing, takePicture, type ShotPose } from "./shots.ts";
 import { LANE_FRAME, MOST_SLOTS, SpanFrame, SpanRing } from "./spans.ts";
 import { D_BAR, D_BADGE, D_BAD, D_DRAWER, D_FAINT, D_GOOD, D_NUM, D_NUM_DIM, D_TAB, D_TAB_ON, D_WARN, FILL_RULE } from "./styles.ts";
 import { ACT_DRAWER, ACT_OPEN, ACT_PLAY, ACT_SAVE, ACT_ZIP, ACT_TAB, TAB_ACT, type Tab } from "./tab.ts";
+import { AudioTab } from "./tab-audio.ts";
 import { AssetsTab } from "./tab-assets.ts";
 import { BreachTab } from "./tab-breach.ts";
 import { FrameTab } from "./tab-frame.ts";
@@ -53,14 +54,14 @@ export class DebugBar {
   /** The browser's part, once the shell has fetched it; null in a test without one. */
   port: DebugPort | null = null;
   readonly spans = new SpanRing();
-  /** The socket's counts, made again each time the bar comes on, so the time it was off is not a gap. */
-  net: NetLog;
+  readonly net: NetLog;
   readonly log = new LogRing();
   /** The pictures, once there is a port to take them. */
   shots: ShotRing | null = null;
   readonly perf = new PerfRing();
   readonly events = new LagEvents();
   readonly draw = new Draw();
+  readonly audio = new AudioTab(this);
   readonly tabs: Tab[];
   /** The tab shown, the drawer open, and whether the pointer is the drawer's rather than the game's. */
   tab = 0;
@@ -106,7 +107,8 @@ export class DebugBar {
   private writing = false;
 
   private hooked = false;
-  private hookedOnce = false;
+  private stopped = false;
+  private lastImage = IMAGE_DEBUG - 1;
   private readonly sampler = new FrameSampler();
   /** The share of late frames lately, and the share past which the page counts as missing its frames. */
   private lateShare = 0;
@@ -128,7 +130,10 @@ export class DebugBar {
   private since = 0;
   private polling = false;
   private askedAt = -Infinity;
-  private namesAsked = false;
+  private namesAt = -Infinity;
+  private naming = false;
+  private admin = false;
+  private pollGeneration = 0;
   /** The frame's room under the HUD before the bar took its own, and the drawer's height this frame. */
   private inset = 0;
   private drawerH = 0;
@@ -143,22 +148,27 @@ export class DebugBar {
 
   constructor(app: App) {
     this.app = app;
-    this.net = this.netLog();
-    this.tabs = [new TimelineTab(), new FrameTab(), new NetworkTab(), new LogTab(), new ShotsTab(), new AssetsTab(), new ServerTab(), new BreachTab()];
+    this.net = new NetLog({ now: () => app.nowMs }, bodyClass(app.session.registry));
+    this.admin = app.session.admin;
+    this.tabs = [new TimelineTab(), new FrameTab(), new NetworkTab(), new LogTab(), new ShotsTab(), new AssetsTab(), new ServerTab(), new BreachTab(), this.audio];
     void app.debugPort?.().then((port) => this.attach(port), () => {});
   }
 
   /** The browser's part: pictures, the GPU's clock, the page's lines. */
   attach(port: DebugPort): void {
+    if (this.stopped || !this.app.ui.settings.debug) return port.stop?.(false);
     this.port = port;
     this.shots = new ShotRing(port);
-    this.hooked = false;
+    if (this.hooked) this.startPort(port);
+    this.touch();
   }
 
-  /** A socket's count on the frame's clock, which is the page's in a browser and the harness's in a test. */
-  private netLog(): NetLog {
-    const app = this.app;
-    return new NetLog({ now: () => app.nowMs }, bodyClass(app.session.registry));
+  /** The browser can arrive several frames after the game's probes started. */
+  private startPort(port: DebugPort): void {
+    port.start?.();
+    this.cpu = port.passCpu(true);
+    this.gpuMode = /apple/i.test(port.page().card) ? 1 : 2;
+    this.rises.rise(R_GL, port.glErrors());
   }
 
   /** How the GPU is timed: "passes" for a timer query per pass, "frame" for one query over the whole frame, "" while it is not timed. */
@@ -166,23 +176,38 @@ export class DebugBar {
     return this.gpuMode === 1 ? "frame" : this.gpuMode === 2 ? "passes" : "";
   }
 
-  /** Hands the frame's code the bar's hooks, or takes them back. */
-  private hook(on: boolean): void {
+  private start(): void {
     const app = this.app;
-    if (on && this.hookedOnce) {
-      this.net = this.netLog();
-      if (this.names) this.net.setNames(this.names);
+    this.recordingFrom = app.nowMs;
+    this.level = app.governor.level;
+    this.hooked = true;
+    app.probe = this.spans;
+    app.session.tap = this.net;
+    if (this.port) this.startPort(this.port);
+  }
+
+  /** Closing the drawer still records. Turning off debug ends this recording. */
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.audio.leave();
+    this.audio.bind(null);
+    this.saving = null;
+    const app = this.app;
+    if (app.probe === this.spans) app.probe = null;
+    if (app.session.tap === this.net) app.session.tap = null;
+    if (this.hooked && this.port) {
+      this.port.passCpu(false);
+      this.port.gpu(0, this.passMs);
     }
-    if (on) this.recordingFrom = app.nowMs;
-    this.hookedOnce ||= on;
-    this.hooked = on;
-    app.probe = on ? this.spans : null;
-    app.session.tap = on ? this.net : null;
-    this.cpu = this.port ? this.port.passCpu(on) : null;
-    if (!on && this.port && this.gpuMode !== 0) this.port.gpu((this.gpuMode = 0), this.passMs);
-    if (on) return;
+    this.hooked = false;
+    this.gpuMode = 0;
+    this.port?.stop?.(this.writing);
+    this.shots?.clear();
+    for (let i = IMAGE_DEBUG; i <= this.lastImage; i++) app.ui.frame.images[i] = null;
     this.watchRequests(null);
     this.open = this.focused = false;
+    this.draw.begin();
   }
 
   /** Attaches a new request log to the residency `r` and detaches the last one's; null only detaches. */
@@ -213,6 +238,7 @@ export class DebugBar {
   /** The image slot `slot` of the interface's table, showing `image`. Returns its index for a picture node. */
   imageOf(slot: number, image: UiImage): number {
     const images = this.app.ui.frame.images, at = IMAGE_DEBUG + slot;
+    this.lastImage = Math.max(this.lastImage, at);
     if (images[at] !== image) images[at] = image;
     return at;
   }
@@ -225,40 +251,28 @@ export class DebugBar {
    */
   drawn(p: FramePacket, ours: number, width: number, height: number, upload: number, build: number): void {
     const app = this.app;
-    if (!app.ui.settings.debug) {
-      if (this.hooked) this.hook(false);
-      return;
-    }
-    if (!this.hooked) return this.hook(true);
+    if (this.stopped || !app.ui.settings.debug) return this.stop();
+    this.syncAdmin();
+    this.audio.check();
+    if (!this.hooked) return this.start();
     const port = this.port, t0 = this.spans.now(), nowMs = app.nowMs, e = this.extra;
-    e.flags = this.afterShot || (this.shots?.making ?? 0) > 0 ? FLAG_AFTER_SHOT : 0;
+    e.flags = this.afterShot ? FLAG_AFTER_SHOT : 0;
     this.afterShot = false;
     e.shotMs = 0;
-    const shots = this.shots;
-    if (shots && shots.due(nowMs, this.lateShare > BUSY_SHARE)) {
+    const shots = this.shots, save = this.saving;
+    const full = save && port ? takePicture(port, FULL_WIDE, FULL_QUALITY) : null;
+    if (full) {
+      e.shotMs = full.ms;
+      e.flags |= FLAG_SHOT;
+      this.afterShot = true;
+    } else if (shots && !shots.making && shots.due(nowMs, this.lateShare > BUSY_SHARE)) {
       e.shotMs = shots.take(nowMs, this.spans.rows, this.pose(p));
       e.flags |= FLAG_SHOT;
       this.afterShot = true;
     }
-    // A save asked for takes its full picture now, while the canvas still holds the frame, and sends the rest after.
-    if (this.saving !== null && port) {
-      const { words, local } = this.saving, f = app.ui.frame, full = port.shot(FULL_WIDE, FULL_QUALITY);
-      this.saving = null;
-      this.writing = true;
-      e.shotMs += full.ms;
-      e.flags |= FLAG_SHOT;
-      this.afterShot = true;
-      const head = captureHead(this, p, [width, height], [Math.round(f.width * f.unit), Math.round(f.height * f.unit)], this.pose(p));
-      void saveCapture(this, words, local, full.picture, head).then(
-        (said) => this.said(said),
-        (err) => this.said(`not saved: ${err instanceof Error ? err.message : String(err)}`),
-      ).finally(() => { this.writing = false; });
-    }
     // The card by pass, but whole on an Apple GPU, where a query between passes ends Metal's render pass.
     let gpu = -1;
     if (port) {
-      const apple = /apple/i.test(port.page().card);
-      this.gpuMode = apple ? 1 : 2;
       if (port.gpu(this.gpuMode, this.passMs)) {
         gpu = 0;
         for (let i = 0; i < this.passMs.length; i++) gpu += this.passMs[i]!;
@@ -280,6 +294,17 @@ export class DebugBar {
     e.longMs = this.long[1]!;
     this.sampler.sample(this.perf, app, p, ours, upload, e);
     this.watch(nowMs);
+    // Snapshot the record after its last frame and its page errors have arrived.
+    if (save && full) {
+      this.saving = null;
+      this.writing = true;
+      const f = app.ui.frame;
+      const head = captureHead(this, p, [width, height], [Math.round(f.width * f.unit), Math.round(f.height * f.unit)], this.pose(p));
+      void saveCapture(this, save.words, save.local, full.picture, head).then(
+        (said) => this.said(said),
+        (err) => this.said(`not saved: ${err instanceof Error ? err.message : String(err)}`),
+      ).finally(() => { this.writing = false; });
+    }
     this.cost += this.spans.now() - t0;
     this.costFrames++;
   }
@@ -311,7 +336,8 @@ export class DebugBar {
     facts.target = perf.target;
     facts.upload = k >= 0 ? perf.cells[k * CELLS + C.upload]! : 0;
     facts.frame = this.spans.rows - 2;
-    facts.shot = (this.extra.flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0;
+    // A picture taken after this draw can only have slowed the next interval.
+    facts.shot = (this.extra.flags & FLAG_AFTER_SHOT) !== 0;
     // The share of late frames among the last sixty or so, which says whether a picture would cost a frame (shots.ts).
     if (interval > 0) this.lateShare += ((interval > LATE * perf.target ? 1 : 0) - this.lateShare) / 60;
     const made = ev.frame(facts, this.cause, this.causeSlot);
@@ -344,10 +370,16 @@ export class DebugBar {
       this.line(SOURCE_GAME, LEVEL_INFO, `governor stepped ${word} to level ${g.level}${g.level > 0 ? ` (${g.name})` : ""}`);
       this.level = g.level;
     }
-    if (this.long[0]! > 0) ev.note(nowMs, EV_TASK, this.long[1]!, this.longCause());
     const port = this.port;
     if (port) {
-      if ((n = this.rises.rise(R_GL, port.glErrors())) > 0) this.line(SOURCE_GAME, LEVEL_ERROR, `${n} WebGL ${n === 1 ? "error" : "errors"}`);
+      port.longFrames(this.longFrames);
+      if (this.long[0]! > 0) ev.note(nowMs, EV_TASK, this.long[1]!, this.longCause());
+      this.longFrames.length = 0;
+      if ((n = this.rises.rise(R_GL, port.glErrors())) > 0) {
+        const text = `${n} WebGL ${n === 1 ? "error" : "errors"}`;
+        this.line(SOURCE_GAME, LEVEL_ERROR, text);
+        ev.note(nowMs, EV_ERROR, n, text);
+      }
       port.lines(this.pageLines);
       for (const line of this.pageLines) {
         this.log.add(port.origin + line.at, SOURCE_PAGE, line.level, line.text);
@@ -367,10 +399,8 @@ export class DebugBar {
   /** What the browser said of its long frames since the last, as an event's cause. */
   private longCause(): string {
     const out = this.longFrames;
-    this.port?.longFrames(out);
     let worst: LongFrame | null = null;
     for (const f of out) if (!worst || f.ms > worst.ms) worst = f;
-    out.length = 0;
     return worst ? `script ${ms(worst.script)}, layout ${ms(worst.layout)}${worst.source ? ` (${worst.source})` : ""}` : "the main thread was busy";
   }
 
@@ -443,36 +473,83 @@ export class DebugBar {
     return `${v.slot}:${Array.from(v.token, (b) => b.toString(16).padStart(2, "0")).join("")}`;
   }
 
-  /** Asks the server for the protocol's names once, and an admin's session for the server's log and state now and then. */
+  /** Drop the old session's private data before replaying a cached drawer or saving a frame. */
+  private syncAdmin(): void {
+    const admin = this.app.session.admin;
+    if (admin === this.admin) return;
+    this.admin = admin;
+    this.touch();
+    if (admin) return;
+    this.audio.leave();
+    this.pollGeneration++;
+    this.polling = false;
+    this.askedAt = this.serverAt = -Infinity;
+    this.server = this.serverBefore = null;
+    this.since = 0;
+    this.serverLongTold = -1;
+    this.log.dropServer();
+    const ev = this.events;
+    for (let i = ev.list.length - 1; i >= 0; i--) if (ev.list[i]!.kind === EV_TICK) {
+      if (i >= ev.list.length - ev.fresh) ev.fresh--;
+      ev.list.splice(i, 1);
+    }
+    if (this.chosenEvent?.kind === EV_TICK) this.choose(-1, null);
+    if (this.tabs[this.tab] instanceof ServerTab) {
+      this.tab = 0;
+      this.restartPage();
+    }
+  }
+
+  /** Retry missing protocol names at the slower polling rate. */
   private poll(nowMs: number): void {
-    const port = this.port, s = this.app.session;
+    const port = this.port;
     if (!port) return;
-    if (!this.namesAsked) {
-      this.namesAsked = true;
-      void port.get("__debug").then((a) => {
-        try {
-          if (a.status === 200) this.net.setNames((this.names = (JSON.parse(a.text) as { names: CodeNames }).names));
-        } catch {}
-      });
+    if (!this.names && !this.naming && nowMs - this.namesAt >= POLL_MS) {
+      this.namesAt = nowMs;
+      void this.fetchNames(port);
     }
     const shown = this.tabs[this.tab], decide = this.open && shown instanceof ServerTab;
     const wanted = this.open && (shown instanceof ServerTab || shown instanceof LogTab) ? POLL_OPEN_MS : POLL_MS;
-    if (!s.admin || this.polling || nowMs - this.askedAt < wanted) return;
-    this.polling = true;
+    if (!this.admin || this.polling || nowMs - this.askedAt < wanted) return;
     this.askedAt = nowMs;
-    // The decider is asked for only while the Server tab, which shows it, is open.
-    const fields: [string, string][] = [["token", this.token()], ["since", String(this.since)], ...(decide ? [["decide", "1"] as [string, string]] : [])];
-    void port.post("__debug", fields, []).then((a) => {
-      this.polling = false;
-      if (a.status !== 200) return;
-      try {
-        this.answer(JSON.parse(a.text) as DebugAnswer);
-      } catch {}
-    });
+    void this.fetchServer(port, decide);
+  }
+
+  private async fetchNames(port: DebugPort): Promise<void> {
+    this.naming = true;
+    try {
+      const a = await port.get("__debug");
+      if (this.stopped || !this.app.ui.settings.debug || a.status !== 200) return;
+      const { names } = JSON.parse(a.text) as { names: CodeNames };
+      if (!names || !CODE_FAMILIES.every((k) => names[k] && typeof names[k] === "object")) return;
+      this.net.setNames(this.names = names);
+      this.touch();
+    } catch {
+      // A failed or malformed answer leaves the names due for another try.
+    } finally {
+      this.naming = false;
+    }
+  }
+
+  private async fetchServer(port: DebugPort, decide: boolean): Promise<void> {
+    const generation = this.pollGeneration, token = this.token();
+    const fields: [string, string][] = [["token", token], ["since", String(this.since)]];
+    if (decide) fields.push(["decide", "1"]);
+    this.polling = true;
+    try {
+      const a = await port.post("__debug", fields, []);
+      if (a.status === 200 && generation === this.pollGeneration && token === this.token()) this.answer(JSON.parse(a.text) as DebugAnswer);
+    } catch {
+      // The next poll can recover.
+    } finally {
+      if (generation === this.pollGeneration) this.polling = false;
+    }
   }
 
   /** The server's answer: its new lines into the log, its long ticks as events, its state for the Server tab. */
   answer(a: DebugAnswer): void {
+    if (this.stopped || !this.app.ui.settings.debug || !this.app.session.admin) return;
+    if (!Array.isArray(a.lines) || !Array.isArray(a.server?.long) || !Number.isFinite(a.next)) return;
     for (const line of a.lines) this.log.add(line.at, SOURCE_SERVER, line.level, line.text, line.tick);
     this.since = a.next;
     this.serverBefore = this.server;
@@ -494,6 +571,7 @@ export class DebugBar {
    * and the picture nearest it.
    */
   choose(at: number, event: LagEvent | null): void {
+    at = event?.worstAt ?? at;
     this.chosenAt = at;
     this.chosenEvent = event;
     this.dirty = true;
@@ -530,6 +608,7 @@ export class DebugBar {
   }
 
   show(tab: number): void {
+    if (this.tabs[this.tab] === this.audio) this.audio.leave();
     this.restartPage();
     this.tab = Math.max(0, Math.min(this.tabs.length - 1, tab));
     this.open = this.focused = true;
@@ -537,6 +616,7 @@ export class DebugBar {
   }
 
   close(): void {
+    this.audio.leave();
     this.open = this.focused = false;
     this.dirty = true;
   }
@@ -579,6 +659,7 @@ export class DebugBar {
       if (this.open && this.tab === arg) this.close();
       else this.show(arg);
     } else if (act === ACT_PLAY) {
+      this.audio.leave();
       this.focused = false;
       this.restartPage();
     } else if (act === ACT_OPEN) this.toggle();
@@ -595,6 +676,7 @@ export class DebugBar {
 
   /** Builds the bar, and the drawer while it is open, over the interface. */
   build(f: UiFrame): void {
+    this.syncAdmin();
     const ui = this.app.ui;
     if (ui.debugAsked) {
       ui.debugAsked = false;
@@ -603,7 +685,7 @@ export class DebugBar {
     this.unit = f.unit;
     const nowMs = this.app.nowMs;
     if (this.dirty || nowMs - this.madeAt >= REFRESH_MS || f.width !== this.madeW || f.height !== this.madeH) this.lay(f, nowMs);
-    const start=f.count;
+    const t0 = this.spans.now(), start = f.count;
     this.draw.play(f);
     if (this.holdsPointer) {
       const tab = this.tabs[this.tab]!;
@@ -613,6 +695,7 @@ export class DebugBar {
         scrollRequest: this.initialScroll, onScroll: tab.page ? this.scrolled : undefined,
       };
     }
+    this.cost += this.spans.now() - t0;
   }
 
   private lay(f: UiFrame, nowMs: number): void {
@@ -742,6 +825,7 @@ export class DebugBar {
 
   /** The next frame finishes the capture for a local ZIP or an admin's upload. */
   save(words: string, local = !this.app.session.admin): string {
+    if (this.stopped || !this.app.ui.settings.debug) return "the debug bar is off";
     if (!this.port) return this.said("not saved: the browser's part of the bar has not come");
     if (!local && !this.app.session.admin) return this.said("not saved: saving is an admin's, type enablecheats first");
     if (this.saving || this.writing) return "a save is on its way";

@@ -8,7 +8,7 @@ import type { PerfSummary } from "../../../shared/report.ts";
 
 /** How far back a capture reaches, in ms. */
 export const CAPTURE_MS = 180_000;
-/** The frame ring holds a whole capture at 144 fps: 25,920 rows of 168 bytes, 4.4 MB. */
+/** The frame ring holds a whole capture at 144 fps. */
 export const FRAME_SLOTS = Math.ceil((CAPTURE_MS / 1000) * 144);
 /** Seconds kept: 15 minutes. */
 export const SECOND_SLOTS = 900;
@@ -76,10 +76,11 @@ export class PerfRing {
   readonly totals = new Float64Array(TOTAL_FIELDS.length);
   heap = 0;
   longTasks = 0;
-  /** The latest second held, on the page's clock, -1 before any, and the seconds' rows; and the totals as the second began. */
+  private readonly taskCounts = new Uint32Array(FRAME_SLOTS);
+  /** The latest second held, the rows by second and the counters at the previous frame. */
   second = -1;
   readonly seconds = new Float64Array(SECOND_SLOTS * SCOLS);
-  private readonly began = new Float64Array(TOTAL_FIELDS.length);
+  private readonly previous = new Float64Array(TOTAL_FIELDS.length);
   /** The display's interval in ms, as the data utility's target has it for the frame about to be recorded (sample.ts). */
   target = 1000 / 60;
 
@@ -111,6 +112,7 @@ export class PerfRing {
     const k = this.rows % FRAME_SLOTS, base = k * CELLS, cells = this.cells, s = this.sample;
     this.rows++;
     this.at[k] = at;
+    this.taskCounts[k] = this.longTasks;
     for (let c = 0; c < CELLS; c++) cells[base + c] = s[c]!;
     const second = Math.floor(at / 1000);
     if (second > this.second) {
@@ -121,7 +123,6 @@ export class PerfRing {
         this.seconds.fill(0, r, r + SCOLS);
         this.seconds[r + S_SECOND] = t;
       }
-      for (let i = 0; i < this.totals.length; i++) this.began[i] = this.totals[i]!;
       this.second = second;
     }
     const r = (this.second % SECOND_SLOTS) * SCOLS, q = this.seconds, interval = s[C.interval]!;
@@ -142,7 +143,11 @@ export class PerfRing {
     q[r + S_HEAP] = this.heap;
     q[r + S_LONG]! += this.longTasks;
     q[r + S_LONG_MS]! += s[C.longMs]!;
-    for (let i = 0; i < this.totals.length; i++) q[r + S_TOTALS + i] = this.totals[i]! - this.began[i]!;
+    for (let i = 0; i < this.totals.length; i++) {
+      // The sampler adds the stores’ work from the first frame. Residency totals can predate recording.
+      if (this.rows > 1 || i >= T.cityMade) q[r + S_TOTALS + i]! += Math.max(0, this.totals[i]! - this.previous[i]!);
+      this.previous[i] = this.totals[i]!;
+    }
     this.longTasks = 0;
   }
 
@@ -203,7 +208,7 @@ export class PerfRing {
         all++;
       }
       longMs += this.cells[base + C.longMs]!;
-      if (this.cells[base + C.longMs]! > 0) longTasks++;
+      longTasks += this.taskCounts[k]!;
       if ((flags & (FLAG_SHOT | FLAG_AFTER_SHOT)) !== 0) {
         left++;
         continue;

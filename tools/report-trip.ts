@@ -1,4 +1,4 @@
-// `bun tools/report-trip.ts [--dist folder] [--canvas 1920x1080@1] [--tier high] [--seconds 10] [--reports folder]`: the
+// `bun tools/report-trip.ts [--dist folder] [--canvas 1920x1080@1] [--tier high] [--seconds 10] [--pairs 6] [--reports folder]`: the
 // proof of the debug bar. A development server runs here on the proving ground with a reports folder of its own (a
 // temporary one unless --reports names one, never var/reports), and a headless Chrome joins at its spawn. Through the
 // DevTools protocol it becomes an admin, presses Shift+F3, throws an error in the page, has the server print a line, takes a
@@ -12,7 +12,7 @@
 //
 // The client must be built (`bun tools/build-client.ts --quick --dist folder` is enough). --chrome names the browser.
 
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startServer } from "../server/main.ts";
@@ -38,6 +38,7 @@ const asked = process.argv.includes("--reports") ? resolve(value("--reports", ""
 if (asked === resolve(ROOT, "var/reports")) throw new Error("var/reports is the owner's: name another folder, such as var/reports-dev");
 const reports = asked || mkdtempSync(join(tmpdir(), "snark-report-trip-"));
 
+mkdirSync(reports, { recursive: true });
 const results: [string, boolean][] = [];
 const hold = (what: string, ok: boolean, detail = ""): void => {
   results.push([what, ok]);
@@ -62,7 +63,7 @@ try {
   // The tier chosen, as the settings keep it (client/core/settings.ts); the bar is off until Shift+F3 below.
   await p.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("snark.interface", ${JSON.stringify(JSON.stringify({ version: 2, tier, debug: false, muted: true }))})` });
   // The ms each frame's callbacks take, summed, for the bar's cost below: the game's frame is its one callback.
-  await p.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.tripRafMs = 0; { const raf = requestAnimationFrame.bind(globalThis); globalThis.requestAnimationFrame = (cb) => raf((t) => { const t0 = performance.now(); try { cb(t); } finally { globalThis.tripRafMs += performance.now() - t0; } }); }" });
+  await p.send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.tripRafMs = 0; globalThis.tripTimes = []; { const raf = requestAnimationFrame.bind(globalThis); globalThis.requestAnimationFrame = (cb) => raf((t) => { const app = globalThis.snarkTrip?.app, before = app?.worldFrames, t0 = performance.now(); try { cb(t); } finally { const ms = performance.now() - t0; globalThis.tripRafMs += ms; if (app?.worldFrames > before) globalThis.tripTimes.push(ms); } }); }" });
   await p.send("Page.navigate", { url: `http://127.0.0.1:${server.port}/?quick=1&name=debug-trip&trip` });
   const until = async <T>(what: string, expression: string, ms: number): Promise<T> => {
     const t0 = performance.now();
@@ -86,8 +87,14 @@ try {
     await key("Enter", 13);
   };
   const scripts = (): Promise<{ name: string; bytes: number }[]> => p.value(`performance.getEntriesByType("resource").filter((r) => /\\.js$/.test(r.name)).map((r) => ({ name: r.name.slice(r.name.lastIndexOf("/") + 1), bytes: r.encodedBodySize }))`);
-  await until("the world drawn", `(${app}?.frames?.rows ?? 0) > 120`, 120_000);
+  await until("the world drawn", `(${app}?.worldFrames ?? 0) > 120`, 120_000);
   await Bun.sleep(3000);
+  const memory = async (label: string): Promise<void> => {
+    await p.send("HeapProfiler.collectGarbage");
+    const m = await p.send("Runtime.getHeapUsage");
+    console.log(`  ${label} · JS ${kb(m.usedSize)}, array buffers ${kb(m.backingStorageSize)}`);
+  };
+  await memory("Before debug");
   const before = new Set((await scripts()).map((s) => s.name));
   // A development server needs no password to make the page an admin, whose bar saves and hears the server.
   await chat("/enablecheats");
@@ -102,10 +109,56 @@ try {
   console.log("the trip's server line");
   await until("the page's error in the log", `(() => { const d = ${bar}, out = []; d.log.read(out, 7, 3, 50); return out.some((l) => l.text.includes("the trip's page error")); })()`, 10_000);
   await until("the server's line in the log", `(() => { const d = ${bar}, out = []; d.log.read(out, 4, 0, 400); return out.some((l) => l.text.includes("the trip's server line")); })()`, 15_000);
+  await memory("Recording");
+  const call = "core:dodo/sound/call";
+  await until("audio ready", `${app}.sound?.running && ${app}.sounds?.packet.volume > 0`, 30000);
   // A picture of the page at each tab, the drawer open over the world.
   const tabs = await p.value<string[]>(`${bar}.tabs.map((t) => t.name)`);
   for (let i = 0; i < tabs.length; i++) {
     await p.value(`${bar}.show(${i})`);
+    if (tabs[i] === "Audio") {
+      const buttons = `Array.from(document.querySelectorAll('[data-panel="debug-audio"] button'))`;
+      const click = async (part: string) => {
+        await until("button " + part, `(() => { const el = ${buttons}.find(b => b.title.includes(${JSON.stringify(part)})); if (!el) return false; el.click(); return true; })()`, 12000);
+      };
+      await p.value(`${app}.ui.local("sound ${call}")`);
+      await click(call);
+      await click("Source");
+      await until("the original cut", `${bar}.audio.source.includes("sounds.json")`, 10000);
+      await click("Preview 1×");
+      await until("the held take playing", `${bar}.audio.message.startsWith("Previewing")`, 5000);
+      await click("Stop");
+      // Force a cache miss without evicting a buffer used by the game.
+      await p.value(`(() => { const s = ${app}.sound, preview = s.preview; s.preview = function (...args) {
+        s.preview = preview; return { ...preview.apply(s, args), buffer: null };
+      }; return true; })()`);
+      await click("Preview 1×");
+      await until("the verified range playing", `${bar}.audio.message.startsWith("Previewing")`, 10000);
+      await p.shot(join(reports, "audio-source.png"));
+      await p.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+      await p.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      await Bun.sleep(700);
+      const point = await p.value<{ x: number; y: number }>(`(() => {
+        const b = ${buttons}.find(b => b.title === "Take ›");
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      const take = await p.value<number>(`${bar}.audio.take`);
+      await Bun.sleep(200);
+      await p.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+      await p.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await Bun.sleep(500);
+      await p.shot(join(reports, "audio-touch.png"));
+      hold("a touch advances one take on a narrow screen", await p.value<boolean>(`${bar}.audio.take === ${take + 1}`));
+      await p.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await p.send("Emulation.setDeviceMetricsOverride", { width: cssW, height: cssH, deviceScaleFactor: dpr, mobile: false });
+      await Bun.sleep(400);
+      await click("Preview 1×");
+      await until("another take playing", `${bar}.audio.message.startsWith("Previewing")`, 10000);
+      await p.value(`${bar}.close()`);
+      hold("closing the drawer stops preview", await p.value<boolean>(`${bar}.audio.bus === -1`));
+      await p.value(`${bar}.show(${i})`);
+    }
     await Bun.sleep(1500);
     const shot = await p.send("Page.captureScreenshot", { format: "png" });
     const file = join(reports, `tab-${String(i + 1).padStart(2, "0")}-${tabs[i]!.toLowerCase()}.png`);
@@ -141,6 +194,9 @@ try {
   const off = them ? Math.hypot(at.x - them.x, at.y - them.y, at.z - them.z) : Infinity;
   hold("the place is within a metre of the server's", off <= 1, `${off.toFixed(3)} m apart`);
   const perf = JSON.parse(readFileSync(join(folder, "perf.json"), "utf8"));
+  const calls = (perf.sound?.events ?? []).filter((e: { id: string; cue: string }) => e.id === call && !e.cue);
+  hold("one game call with its exact take and no preview echoes", calls.length === 1 && calls[0].take > 0 && calls[0].hash?.length === 16, JSON.stringify(calls));
+  hold("the audio reader finds the same take", tool("audio", String(id)).includes(call + "#" + calls[0]?.take + "@" + calls[0]?.hash));
   const tri = perf.fields.indexOf("triangles"), drawn = (perf.frames as number[][]).filter((r) => r[tri]! > 0).length;
   hold("300 rows of the record or more with triangles", drawn >= 300, `${drawn} of ${perf.frames.length}`);
   hold("where a frame went is kept by slot", (perf.spans?.names ?? []).includes("build") && (perf.spans?.mean?.frames ?? 0) > 0, `${perf.spans?.names?.length ?? 0} slots`);
@@ -159,7 +215,7 @@ try {
   const after = rows.filter((r) => (flags(r) & 2) !== 0).map((r) => r[f("interval")]!);
   const plain = rows.filter((r) => (flags(r) & 3) === 0).map((r) => r[f("interval")]!);
   const isLate = (v: number): boolean => v > 1.25 * perf.summary.target, share = (v: number[]): string => `${((v.filter(isLate).length / Math.max(1, v.length)) * 100).toFixed(0)}%`;
-  console.log(`\na picture at a ${canvas[0]}×${canvas[1]} canvas (${cssW}×${cssH} at ${dpr}, ${tier}): its call took ${median(shotCalls).toFixed(2)} ms at the middle, ${Math.max(0, ...shotCalls).toFixed(2)} at most, on the game's thread; of the ${after.length} frames from a picture until it was encoded ${share(after)} were late, against ${share(plain)} of the other ${plain.length} (middle ${median(plain).toFixed(1)} ms)`);
+  console.log(`\na picture at a ${canvas[0]}×${canvas[1]} canvas (${cssW}×${cssH} at ${dpr}, ${tier}): its call took ${median(shotCalls).toFixed(2)} ms at the middle, ${Math.max(0, ...shotCalls).toFixed(2)} at most, on the game's thread; of the ${after.length} frames immediately after a picture ${share(after)} were late, against ${share(plain)} of the other ${plain.length} (middle ${median(plain).toFixed(1)} ms)`);
   console.log(`the GPU was ${perf.summary.gpu.frames > 0 ? `timed in ${perf.summary.gpu.frames} frames, middle ${perf.summary.gpu.middle} ms` : "not timed"}`);
   console.log(`the capture is ${kb(bytesUnder(folder))} in ${readdirSync(folder).length} files`);
   const ff = firstFrame(dist), late = (await scripts()).filter((s) => !before.has(s.name));
@@ -171,7 +227,7 @@ try {
   console.log("\none hitch, one story:");
   const isHitch = `(e) => e.kind <= 2 && /\\bdash\\b/.test(e.cause)`;
   await p.value(`(() => { const d = ${app}.dash, step = d.step.bind(d); globalThis.tripHitch = 1; d.step = (f) => { if (globalThis.tripHitch > 0) { globalThis.tripHitch--; const t = performance.now() + 70; while (performance.now() < t); } step(f); }; return true; })()`);
-  // A frame left out of events while a picture is made could take the hitch: it is made again, at most twice.
+  // A hitch just after a picture may be attributed to the picture. Try twice more.
   for (let again = 0; again < 3; again++) {
     await Bun.sleep(1500);
     if (await p.value<boolean>(`${bar}.events.list.some(${isHitch})`)) break;
@@ -186,7 +242,7 @@ try {
   await chat(`/tp ${Math.round(there[0] + 150)} ${Math.round(there[2])}`);
   await until("the survivor a block on", `Math.hypot(${app}.session.own.x - ${there[0]}, ${app}.session.own.z - ${there[2]}) > 100`, 10_000);
   await Bun.sleep(30_000);
-  const hitchAt = await p.value<number>(`(() => { const d = ${bar}, e = d.events.list.find(${isHitch}); d.show(0); d.choose(e.at, e); d.show(d.tabs.findIndex((t) => t.name === "Frame")); return e.at; })()`);
+  const hitchAt = await p.value<number>(`(() => { const d = ${bar}, e = d.events.list.find(${isHitch}); d.show(0); d.choose(e.at, e); d.show(d.tabs.findIndex((t) => t.name === "Frame")); return d.chosenAt; })()`);
   await Bun.sleep(1500);
   const frameShot = join(reports, "hitch-frame.png"), words = (): Promise<string> => p.value<string>("document.body.innerText");
   await Bun.write(frameShot, Buffer.from((await p.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
@@ -234,37 +290,52 @@ try {
   console.log("\nwhat the bar costs the page's main thread a frame, by the browser's count:");
   await Bun.sleep(8000);
   await p.send("Performance.enable");
-  await p.value(`(() => { globalThis.tripFrames = 0; const f = () => { globalThis.tripFrames++; requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`);
-  const OFF = "(() => { globalThis.snarkTrip.app.ui.settings.debug = false; return true; })()";
-  const on = (tab: string): string => `(() => { const a = globalThis.snarkTrip.app; a.ui.settings.debug = true; const d = a.ui.debug; ${tab ? `d.show(d.tabs.findIndex((t) => t.name === ${JSON.stringify(tab)}))` : "d.close()"}; return true; })()`;
+  const pairs = Number(value("--pairs", "6"));
+  if (!Number.isInteger(pairs) || pairs < 1) throw new Error("--pairs takes a positive integer");
   const metric = async (): Promise<Record<string, number>> => Object.fromEntries(((await p.send("Performance.getMetrics")).metrics as { name: string; value: number }[]).map((m) => [m.name, m.value]));
-  /** Main-thread ms a frame over two seconds with `set` done: all tasks, style and layout, and the frame's callback. */
-  const spell = async (set: string): Promise<[number, number, number]> => {
-    await p.value(set);
-    await Bun.sleep(600);
-    const a = await metric(), [fa, ra] = await p.value<[number, number]>("[globalThis.tripFrames, globalThis.tripRafMs]");
-    await Bun.sleep(2000);
-    const b = await metric(), [fb, rb] = await p.value<[number, number]>("[globalThis.tripFrames, globalThis.tripRafMs]"), frames = Math.max(1, fb - fa);
-    const per = (k: string): number => ((b[k]! - a[k]!) * 1000) / frames;
-    return [per("TaskDuration"), per("RecalcStyleDuration") + per("LayoutDuration"), (rb - ra) / frames];
-  };
-  const middle = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!;
-  const offs: number[] = [], offFrames: number[] = [];
-  for (const [name, tab] of [["drawer shut", ""], ["Timeline open", "Timeline"], ["Frame open", "Frame"], ["Network open", "Network"], ["Log open", "Log"]] as const) {
-    const more: number[] = [], styled: number[] = [], framed: number[] = [], own: number[] = [];
-    for (let k = 0; k < 6; k++) {
-      const off = await spell(OFF), with_ = await spell(on(tab));
-      own.push(await p.value<number>(`${bar}.costMs`));
-      offs.push(off[0]);
-      offFrames.push(off[2]);
-      more.push(with_[0] - off[0]);
-      styled.push(with_[1] - off[1]);
-      framed.push(with_[2] - off[2]);
-    }
-    const signed = (v: number): string => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
-    console.log(`  on, ${name.padEnd(14)} the frame's callback ${signed(middle(framed))} ms at the middle of six pairs (${signed(Math.min(...framed))} to ${signed(Math.max(...framed))}); all tasks ${signed(middle(more))} (${signed(Math.min(...more))} to ${signed(Math.max(...more))}); style and layout ${signed(middle(styled))}; the bar's own clock ${middle(own).toFixed(3)}`);
+  async function enable(on: boolean): Promise<void> {
+    await p.value(`globalThis.snarkTrip.app.ui.settings.debug = ${on}`);
+    await until(on ? "attached" : "detached", on ? `!!${bar}?.port && !!${app}.sounds.observe` :
+      `!${bar} && !${app}.sounds.observe && !${app}.probe && !${app}.session.tap`, 10000);
   }
-  console.log(`  with the bar off a frame's callback took ${middle(offFrames).toFixed(2)} ms at the middle (${Math.min(...offFrames).toFixed(2)} to ${Math.max(...offFrames).toFixed(2)}), and all tasks ${middle(offs).toFixed(2)} (${Math.min(...offs).toFixed(2)} to ${Math.max(...offs).toFixed(2)})`);
+  await enable(false);
+  await memory("After disabling debug");
+  async function spell(tab: string | null, pictures: boolean) {
+    await enable(tab !== null);
+    if (tab !== null) {
+      await p.value(`(() => { const d = ${bar}; d.shots.paused = ${!pictures};
+        ${tab ? `d.show(d.tabs.findIndex(t => t.name === ${JSON.stringify(tab)}))` : "d.close()"}; return true; })()`);
+    }
+    await Bun.sleep(600);
+    const a = await metric(), [fa, ra] = await p.value<[number, number]>(`(tripTimes.length = 0, [${app}.worldFrames, tripRafMs])`);
+    await Bun.sleep(2000);
+    const b = await metric(), [fb, rb, times] = await p.value<[number, number, number[]]>(`[${app}.worldFrames, tripRafMs, tripTimes]`);
+    const frames = fb - fa;
+    if (frames <= 0) throw new Error("No game draws during measurement");
+    const per = (k: string): number => ((b[k]! - a[k]!) * 1000) / frames;
+    times.sort((a, b) => a - b);
+    return { tasks: per("TaskDuration"), layout: per("RecalcStyleDuration") + per("LayoutDuration"),
+      callback: (rb - ra) / frames, p95: times[Math.floor(times.length * 0.95)] ?? 0 };
+  }
+  const middle = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!;
+  const signed = (v: number): string => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+  for (const tab of ["", "Timeline", "Frame", "Network", "Log", "Audio"]) {
+    for (const pictures of tab && tab !== "Log" && tab !== "Audio" ? [true] : [false, true]) {
+      const more: number[] = [], layout: number[] = [], framed: number[] = [], own: number[] = [], off: number[] = [], p95: number[] = [];
+      for (let k = 0; k < pairs; k++) {
+        const a = await spell(null, false), b = await spell(tab, pictures);
+        own.push(await p.value<number>(`${bar}.costMs`));
+        off.push(a.callback);
+        more.push(b.tasks - a.tasks);
+        layout.push(b.layout - a.layout);
+        framed.push(b.callback - a.callback);
+        p95.push(b.p95 - a.p95);
+      }
+      console.log(`  ${tab || "Strip"} · pictures ${pictures ? "on" : "off"} · ${pairs} pairs · off ${middle(off).toFixed(2)} ms · callback ${signed(middle(framed))} ms · p95 ${signed(middle(p95))} ms · tasks ${signed(middle(more))} ms · layout ${signed(middle(layout))} ms · bar ${middle(own).toFixed(3)} ms`);
+    }
+  }
+  await enable(false);
+  await memory("After repeated toggles");
 } catch (err) {
   hold("the trip ran to its end", false, err instanceof Error ? err.message : String(err));
 } finally {

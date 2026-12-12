@@ -6,6 +6,7 @@
 // session starts with alone: the definitions, the rigs and a line naming each mesh and clip.
 
 import { FACADE_MATERIALS } from "../client/core/render/facade.ts";
+import { takeSources } from "./pack/take-sources.ts";
 import { buildAdmin } from "./build-admin.ts";
 import { buildEntry } from "./build-entry.ts";
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -280,12 +281,14 @@ export async function buildClient(opts: { stress?: boolean; quick?: boolean; dis
   // Sounds are a file of their own, fetched a sound at a time and stored as they are coded: those a cue the game fires
   // can reach. The rest go in a file of their own for the sound board, which lists them from loose.json.
   t0 = performance.now();
-  const ids = findSheets().flatMap((s) => Object.keys(s.sheet.sounds).map((name) => `${s.owner}/sound/${name}`));
+  const sheetsOfSounds = findSheets();
+  const ids = sheetsOfSounds.flatMap((s) => Object.keys(s.sheet.sounds).map((name) => `${s.owner}/sound/${name}`));
   for (const owner of waitingSheets()) console.log(`sounds       ${owner}'s takes are not installed: its occasions play their stand-ins`);
   const sounds = buildSounds(manifest.files.length, undefined, undefined, soundsHeard(ids, registry!));
   if (sounds) {
     manifest.files.push({ name: "core.snsd", role: "sound", bytes: sounds.bytes.length });
     manifest.sounds = sounds.sounds;
+    writeFileSync(join(dist, "admin/take-sources.json"), JSON.stringify(takeSources(root, sheetsOfSounds, sounds.sounds)));
     write({ name: "core.snsd", role: "sound", bytes: sounds.bytes }, manifest.files.length - 1);
     const line = (r: SoundReport): string => `${r.sounds} with ${r.takes} takes, ${r.seconds.toFixed(1)} s in ${r.bytes} bytes (${((r.bytes * 8) / Math.max(1, r.seconds) / 1000).toFixed(0)} kbps; s at ${SOUND_RATES.map((k, i) => `${k / 1000}k ${r.rates[i]!.toFixed(0)}`).join(", ")}; ${(r.decoded / 1048576).toFixed(1)} MB decoded), ${r.made} coded anew${r.limited.length > 0 ? `, ${r.limited.length} brought under -1 dB` : ""}`;
     console.log(`sounds       ${line(sounds.report)}; loose ${line(sounds.loose!.report)}, ${(performance.now() - t0).toFixed(0)} ms`);
