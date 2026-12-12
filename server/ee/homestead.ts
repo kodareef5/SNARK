@@ -15,6 +15,7 @@ import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import type { Client } from "../game.ts";
 import { clearFault } from "../keep-clear.ts";
 import { placeFree } from "../place.ts";
+import type { EntityRecord } from "../records.ts";
 import type { ProductionContext, ProductionStep } from "./production.ts";
 
 type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression">;
@@ -65,6 +66,13 @@ interface Piece {
   offset?: number;
   upgrade?: number;
 }
+
+// Metres from the front aisle tile's centre. The window row stays free for shelves.
+const benches = new Map([
+  ["core:mortar", { row: 0, side: -1, along: -.6 }],
+  ["core:forge", { row: 0, side: -.75, along: .65 }],
+  ["core:smithy", { row: 1, side: -.95, along: 2.2 }],
+]);
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
@@ -285,6 +293,85 @@ export class Homestead {
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
     if (code !== RESULT_OK) return blocked("I cannot place storage on the marked floor");
     return { kind: "box", pid: fixtures.ensure(build.last).pid, words: "Storage ready on the marked floor" };
+  }
+
+  private bench(frame: Frame, site: HomeSite, kind: number, slot: { row: number; side: number; along: number }) {
+    const { world, build } = this.ctx, { reg, hf, structs, claims } = world;
+    const aisle = this.room(site, 2).filter(p => this.book.name[p.kind] === "foundation" && !p.storage);
+    const first = this.pose(frame, aisle[0]!);
+    const yaw = frame.yaw * Math.PI * 2 / YAW_UNITS, cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const checks = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
+    const tryAt = (side: number, along: number, floor = -1) => {
+      const x = first.x / U + side * cos + along * sin, z = first.z / U - side * sin + along * cos;
+      if (!(x > 2 && z > 2 && x < hf.sizeX - 2 && z < hf.sizeZ - 2)) return;
+      const pos = { x: 0, y: 0, z: 0, yaw: 0 }, facing = frame.yaw + YAW_UNITS / 4;
+      if (floor >= 0 ? !restPose(structs, reg, floor, kind, x, z, facing, pos)
+        : !freePose(checks.heightAt, reg, kind, x, z, facing, 0, pos)) return;
+      const y = pos.y / U - reg.halfY[kind]!;
+      if (hf.waterTop(x, y, z) >= y || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return;
+      if (validateFree(checks, kind, pos, NaN, NaN, NaN, this.verdict, floor >= 0 ? frame : null) !== RESULT_OK) return;
+      if (clearFault(world, kind, x, pos.y / U, z, pos.yaw) || build.keepClear.ask(x, z)) return;
+      if (floor < 0 && !placeFree(world, x, groundUnder(hf, x, z, .9), z, .9, 2)) return;
+      const ax = x + 1.5 * cos, az = z - 1.5 * sin, ay = floor < 0 ? groundUnder(hf, ax, az, .45) : y;
+      if (Math.abs(ay - y) > .5 || hf.waterTop(ax, ay, az) >= ay || !placeFree(world, ax, ay, az, .45, 2)) return;
+      return { pos, floor, x, y, z, ax, ay, az };
+    };
+    if (frame.gid !== GID_UNMADE) {
+      const p = aisle[slot.row]!, floor = structs.refAt(frame.gid, p.k0, p.k1);
+      if (floor >= 0) {
+        const spot = tryAt(slot.side, slot.along, floor);
+        if (spot) return spot;
+      }
+    }
+    // The first metal floor may itself need a smithy. Keep the entry and future extensions clear.
+    for (const along of [0, 2, 4]) {
+      const spot = tryAt(6.5, along);
+      if (spot) return spot;
+    }
+  }
+
+  // A walk to a station against the wall can end on the wrong side of the wall.
+  approach(c: Client, site: HomeSite, station: EntityRecord) {
+    const { world, records, fixtures } = this.ctx, { structs, reg } = world;
+    const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
+    if (!frame || frame.carrier || !me || frame.team !== me.team || station.at < 0 || fixtures.find(station.at) !== station
+      || structs.deck.at(station.at)?.fr !== frame.gid) return;
+    const yaw = frame.yaw * Math.PI * 2 / YAW_UNITS;
+    const x = station.x + 1.5 * Math.cos(yaw), z = station.z - 1.5 * Math.sin(yaw);
+    const y = station.y - reg.halfY[station.kind]!;
+    if (placeFree(world, x, y, z, .45, 2)) return { x, y, z };
+  }
+
+  station(c: Client, site: HomeSite, kind: number): HomeStep {
+    const { world, records, items, progression, build, fixtures } = this.ctx, { reg, structs, ents } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return blocked("I need a survivor to build");
+    const slot = benches.get(reg.ids[kind]!);
+    if (!slot) return blocked("I cannot build that station");
+    const frame = site.fr ? structs.frames.get(site.fr) : this.existing({ ...site }, me.team) ?? this.plot(site, me.team);
+    if (!frame || frame.team !== me.team || frame.carrier) return blocked("I need a clear plot or a house of ours on solid ground");
+    const item = reg.pieceItem[kind]!, name = progression.made(item);
+    const spot = this.bench(frame, site, kind, slot);
+    if (!spot) return blocked(`I need a clear, dry spot at home for ${name}`);
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: `Preparing ${name}` };
+    const { x, y, z, ax, ay, az, floor, pos } = spot;
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+    if (flat < 1.3) return { kind: "go", x: ax, y: ay, z: az, reach: .15, words: `Stepping clear of ${name}` };
+    if (Math.hypot(flat, y - ents.y[c.ent]!) > PLACE_REACH - 1) {
+      if (flat < 5) return blocked("The station site is out of vertical reach");
+      return { kind: "go", x, y, z, reach: 6, words: `Approaching home to place ${name}` };
+    }
+    const w = new BitWriter(32), variant = reg.places[item]!.indexOf(kind);
+    if (floor >= 0) writeRest(w, variant, floor, pos.x, pos.z, pos.yaw, item);
+    else writeNew(w, variant, pos.x, pos.z, pos.yaw, 0, item);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
+    if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
+    if (code === RESULT_BODY) return blocked(`Someone is in the way of ${name}`);
+    if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
+    if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
+    fixtures.ensure(build.last);
+    return { kind: "wait", words: `Placed ${name} at home` };
   }
 
   private spareFloor(c: Client, site: HomeSite, team: number) {

@@ -38,6 +38,18 @@ test("a starter becomes a metal house in place with all four boxes intact", () =
   const frame = site.fr, first = site.parts![0]!, starter = site.boxes[0]!;
   stage();
   expect(site.finished).toBe("wood");
+  const stations: number[] = [];
+  for (const name of ["forge", "smithy", "mortar"]) {
+    const kind = id(name), item = id("piece_" + name);
+    expect(builder.station(c, site, kind)).toMatchObject({ kind: "need", item });
+    expect(h.host.items.mint(me, item, 1)).toBe(1);
+    expect(builder.station(c, site, kind).kind).toBe("wait");
+    expect(h.host.items.inv(me).total(item)).toBe(0);
+    const ref = h.host.build.last;
+    expect(h.world.structs.deck.at(ref)?.fr).toBe(frame!);
+    stations.push(h.host.fixtures.find(ref)!.pid);
+    h.run(100);
+  }
   expect(site.parts).toHaveLength(18);
   expect(site.parts).toContain(first);
   const pids = [...site.parts!];
@@ -59,6 +71,10 @@ test("a starter becomes a metal house in place with all four boxes intact", () =
       expect(site.fr).toBe(frame);
       expect(site.depth).toBe(2);
       expect(site.parts).toEqual(pids);
+      for (const pid of stations) {
+        const bench = h.host.records.byPid.get(pid)!;
+        expect(h.world.structs.deck.at(bench.at)?.fr).toBe(frame!);
+      }
       expect(site.boxes).toHaveLength(tier === "stone" ? 3 : 4);
       expect(site.boxes[0]).toBe(starter);
       expect(h.host.records.byPid.get(door.pid)).toMatchObject({ pin: 1234, kind: id("door_open_" + tier) });
@@ -71,6 +87,16 @@ test("a starter becomes a metal house in place with all four boxes intact", () =
       for (const [i, pid] of site.boxes.entries()) expect(boxOf(h, h.host.records.byPid.get(pid)!)).toEqual({ fiber: i + 1 });
       expect(h.host.items.audit()).toEqual([]);
     }
+    for (const pid of site.boxes.slice(0, 2)) {
+      const box = h.host.records.byPid.get(pid)!;
+      expect(h.host.items.mint(me, id("piece_storage_box"), 1)).toBe(1);
+      const next = builder.storage(c, { x: box.x, z: box.z - .95 });
+      if (next.kind !== "box") throw new Error(next.words);
+      site.boxes.push(next.pid);
+    }
+    expect(site.boxes).toHaveLength(6);
+    for (const pid of stations) expect(builder.approach(c, site, h.host.records.byPid.get(pid)!)).toBeDefined();
+    expect(h.host.items.audit()).toEqual([]);
   } finally {
     h.host.shutdown();
   }
@@ -102,7 +128,29 @@ test("a led builder walks home and opens the boxes in both rooms", () => {
     }
     expect(site.boxes).toHaveLength(n + 1);
     expect(site.depth).toBe(n < 2 ? 2 : 3);
-    if (n === 0) expect(trips).toBeGreaterThan(0);
+    if (n === 0) {
+      expect(trips).toBeGreaterThan(0);
+      const benches = [];
+      for (const name of ["forge", "smithy", "mortar"]) {
+        expect(items.mint(me, id("piece_" + name), 1)).toBe(1);
+        const next = builder.station(c, site, id(name));
+        if (next.kind !== "wait") throw new Error(next.words);
+        const station = h.host.fixtures.find(h.host.build.last)!;
+        expect(structs.deck.at(station.at)?.fr).toBe(site.fr!);
+        benches.push(station);
+        h.run(100);
+      }
+      for (const station of benches) {
+        const aisle = builder.approach(c, site, station)!;
+        walk(aisle.x, aisle.y, aisle.z, .75);
+        expect(led.take(c)).toBe("");
+        led.face(c, station.x, station.y, station.z);
+        led.use(c, station.at, station.kind);
+        expect(until(h, () => c.open === station.pid, 1)).toBe(true);
+        containers.close(c);
+        walk(at.x, at.y, at.z, 1.5);
+      }
+    }
     const box = records.byPid.get(site.boxes[n]!)!;
     walk(box.x, box.y - h.reg.halfY[box.kind]!, box.z, 1.5);
     expect(led.take(c)).toBe("");
