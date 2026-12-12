@@ -60,13 +60,75 @@ def unfold(low, stance, standing):
 
 def mechanism():
     """Borrow the centre of the broadest joint-metal patch for the recessed caps."""
-    pigment = np.asarray(Image.open(HERE / 'tex/body_mask2.png').convert('RGB'))[:, :, 2]
-    distance = distance_transform_edt(pigment > 200)
+    mask = np.asarray(Image.open(HERE / 'tex/body_mask2.png').convert('RGB'))
+    distance = distance_transform_edt(mask[:, :, 2] > 200)
     y, x = np.unravel_index(distance.argmax(), distance.shape)
     if distance[y, x] < 8:
         raise ValueError('No joint-metal patch to line the casting ends')
-    size = pigment.shape[0]
-    return np.array([x + .5, size - y - .5]) / size, .6 * distance[y, x] / size
+    size = mask.shape[0]
+    glass, light, joint = mask[::-1].astype(float).transpose(2, 0, 1) / 255
+    swatch = np.array([x + .5, size - y - .5]) / size, .6 * distance[y, x] / size
+    return swatch, 4 * light + 2 * glass - .25 * joint
+
+
+def share_rims(surface, centre, pigment):
+    """Continue each outside chart over the lip of its cap, sharing the vertices on the rim."""
+    tri, uv = surface['tri'], surface['uv']
+    _, vertex = np.unique(surface['points'], axis=0, return_inverse=True)
+    vertex = vertex.ravel()
+    caps = np.linalg.norm(uv[tri[:, 2]] - centre, axis=1) < 1e-6
+    ids = np.flatnonzero(caps)
+    side = tri[~caps]
+    a, b, c = [np.roll(side, k, axis=1).ravel() for k in [0, -1, 1]]
+    u, v = uv[b] - uv[a], uv[c] - uv[a]
+    sign = np.sign(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    outside = {(vertex[x], vertex[y]): (y, x, d) for x, y, d in zip(a, b, sign)}
+    # The same edge runs backwards on the cap. Its triangles must keep the chart's handedness.
+    edge = [outside[vertex[y], vertex[x]] for x, y, _ in tri[ids]]
+    a, b, sign = np.array(edge, dtype=int).T
+    tips = tri[ids, 2]
+    starts = (np.roll(a, 1) != b) | (np.roll(tips, 1) != tips) | (np.roll(sign, 1) != sign)
+    d = uv[b] - uv[a]
+    direction = unit(np.c_[-d[:, 1], d[:, 0]] * sign[:, None])
+    middle = (uv[a] + uv[b]) * .5
+    mapped = uv[tri]
+    # Extend a run while a nearby point lies on the cap side of all its edges.
+    axis = np.linspace(-1/16, 1/16, 25)
+    delta = np.stack(np.meshgrid(axis, axis), axis=2).reshape(-1, 2)
+    for patch in np.split(np.arange(len(ids)), np.flatnonzero(starts)[1:]):
+        i, stop = patch[0], patch[-1] + 1
+        while i < stop:
+            candidates = middle[i] + delta
+            candidates = candidates[((candidates > 0) & (candidates < 1)).all(1)]
+            for k in range(i, stop):
+                offset = candidates - uv[a[k]]
+                good = (offset @ direction[k] > 1/2048) & (np.abs(offset).max(1) < .09)
+                if not good.any():
+                    break
+                candidates = candidates[good]
+            else:
+                k = stop
+            if k == i:
+                i += 1
+                continue
+            # Prefer nearby metal. Keep the recessed swatch where a run would pick up glass or lights.
+            origin = middle[None, i:k, None, :]
+            paths = origin + (candidates[:, None, None, :] - origin) * np.linspace(.08, 1, 8)[None, None, :, None]
+            xy = (paths * len(pigment)).astype(int)
+            cost = pigment[xy[:, :, :, 1], xy[:, :, :, 0]]
+            distance = ((candidates[:, None, :] - middle[i:k]) ** 2).sum(2)
+            choice = (cost.mean((1, 2)) + .3 * cost.max((1, 2)) + 20 * distance.mean(1)).argmin()
+            if cost[choice].mean() <= .28:
+                faces = ids[i:k]
+                mapped[faces, 0], mapped[faces, 1] = uv[a[i:k]], uv[b[i:k]]
+                mapped[faces, 2] = candidates[choice]
+                tri[faces, 0], tri[faces, 1] = a[i:k], b[i:k]
+            i = k
+    used, index = np.unique(tri, return_inverse=True)
+    for field in ('points', 'normals', 'joints', 'weights'):
+        surface[field] = surface[field][used]
+    surface['tri'] = index.reshape(-1, 3).astype('i4')
+    surface['uv'] = mapped
 
 
 def check(surface):
@@ -88,21 +150,22 @@ def prepare(work):
     pose = stance(work, plan, low)
     points, low['normals'] = assembled(low, pose)
     low['points'] = unfold(low, pose, points)
-    body = cast(low, plan, painted=mechanism())
+    swatch, pigment = mechanism()
+    body = cast(low, plan, painted=swatch)
     owner = pose[body['joints'][:, 0]]
     body['points'] = np.einsum('nji,nj->ni', owner[:, :, :3], body['points'] - owner[:, :, 3]).astype('f4')
     body['normals'] = np.einsum('nji,nj->ni', owner[:, :, :3], body['normals']).astype('f4')
     separate_components(body)
     fine = wedges(body)
-    # The cap and the outside meet on a hard rim, with separate UVs and normals.
+    # Keep both charts intact through the reducer, then fit the rims it retained.
     caps = fine['tri'][body['exterior_count']:]
     rim = np.unique(caps)
     fine['normals'][rim] = vertex_normals(fine['points'], caps)[rim]
     budget = plan['castings']['closeBudget']
     keep = ['crest_root', 'crest_tip', plan['seatFin']['bone']]
     surface, = engine(fine, list(body['bones']), keep, [budget], work / 'surface')
+    share_rims(surface, swatch[0], pigment)
     check(surface)
-    surface['uv'] = surface['uv'][surface['tri']]
     np.savez(work / 'low0.npz', bones=body['bones'], **surface)
 
 
