@@ -49,6 +49,10 @@ test("the first order near capacity counts every new steering column", () => {
     expect(order.slot).toBe(ents.cap - 1);
     expect(order.bytes).toBeGreaterThan(0);
     expect(slotBytes(h.host)).toBe(before + order.bytes / ents.cap);
+    const mind = h.host.creatures.mind;
+    expect(mind.fleeX.length).toBeLessThanOrEqual(order.slot);
+    mind.provoke(order.slot, 91, 87, -1);
+    expect([mind.fleeX[order.slot], mind.fleeZ[order.slot]]).toEqual([91, 87]);
   } finally {
     h.host.shutdown();
   }

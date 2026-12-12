@@ -571,16 +571,12 @@ export class Behavior {
     this.targetGen = wider(this.targetGen, cap);
     this.homeX = wider(this.homeX, cap);
     this.homeZ = wider(this.homeZ, cap);
-    this.fleeX = wider(this.fleeX, cap);
-    this.fleeZ = wider(this.fleeZ, cap);
     this.until = wider(this.until, cap);
     this.rested = wider(this.rested, cap);
     this.calm = wider(this.calm, cap);
     this.ordered = wider(this.ordered, cap);
     this.quarried = wider(this.quarried, cap);
     this.way = wider(this.way, cap);
-    this.routeOf = wider(this.routeOf, cap);
-    this.flightOf = wider(this.flightOf, cap);
     this.asked = wider(this.asked, cap);
     this.askAfter = wider(this.askAfter, cap);
     this.snagLast = wider(this.snagLast, cap);
@@ -651,7 +647,7 @@ export class Behavior {
     if (whom !== this.leader[e] && this.mind[e] !== MIND_HUNT) this.lose(e);
     this.leader[e] = whom;
     this.wanders[e] = 0;
-    if (this.flightOf[e] !== 0) {
+    if (this.flightOf[e]) {
       const f = this.flight(e);
       f.down = false;
       f.parked = whom < 0 && this.world.ents.mode[e] === MODE_FLYER;
@@ -799,7 +795,7 @@ export class Behavior {
   /** Stands still until tick `until`, unless something hurts it first. A flyer in the air comes down to stand. */
   stay(e: number, until: number): void {
     this.prepare(e);
-    if (this.flightOf[e] !== 0) this.flight(e).still = until;
+    if (this.flightOf[e]) this.flight(e).still = until;
     this.mind[e] = MIND_WANDER;
     this.target[e] = -1;
     this.move[e] = 0;
@@ -1198,6 +1194,10 @@ export class Behavior {
    */
   private flee(e: number, x: number, z: number, tick: number, startle = false): void {
     this.prepare(e);
+    if (e >= this.fleeX.length) {
+      this.fleeX = wider(this.fleeX, this.way.length);
+      this.fleeZ = wider(this.fleeZ, this.way.length);
+    }
     const ents = this.world.ents;
     const dx = ents.x[e]! - x;
     const dz = ents.z[e]! - z;
@@ -1259,6 +1259,7 @@ export class Behavior {
 
   /** The way of `e`, made the first time it needs one. */
   private route(e: number): Route {
+    if (e >= this.routeOf.length) this.routeOf = wider(this.routeOf, this.way.length);
     if (this.routeOf[e] === 0) {
       this.routes.push(new Route());
       this.routeOf[e] = this.routes.length;
@@ -1693,6 +1694,7 @@ export class Behavior {
 
   /** The flight state of `e`, made the first time it needs one. */
   private flight(e: number): Flight {
+    if (e >= this.flightOf.length) this.flightOf = wider(this.flightOf, this.way.length);
     if (this.flightOf[e] === 0) {
       this.flights.push(new Flight());
       this.flightOf[e] = this.flights.length;
