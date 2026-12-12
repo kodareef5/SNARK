@@ -98,50 +98,59 @@ function tekShield(m: ModuleContext): void {
     wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
 
-  /** Looks at a broken shield again as its wait ends: timers are not saved, so a restart asks again through resume. */
+  // Each broken shield keeps one wakeup across panel changes. Resume restores it after a restart.
+  const wakeups = new Map<number, number>();
   const waitOut = (d: DeviceView, until: number): void => {
     const id = d.id;
-    m.after(Math.max(1, until - m.world.tick), () => {
+    if (wakeups.has(id)) return;
+    const timer = m.after(Math.max(1, until - m.world.tick), () => {
+      wakeups.delete(id);
       const now = devices.get(id);
       if (now) sync(now);
     });
+    wakeups.set(id, timer);
   };
 
-  /**
-   * Brings a standing field to the settings as they are now, and to its device's tribe: for what a setting governs. With
-   * vacuum shields turned off, a vacuum one becomes a plain shield and stays one; the caller keeps the bag.
-   */
+  // A lower ceiling shrinks a dome. A higher minimum must never grow one over a neighbour.
+  const limit = (f: FieldView | null, bag: Bag): void => {
+    if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
+    const ceiling = maxR();
+    if (bag.radius <= ceiling) return;
+    bag.radius = ceiling;
+    if (f) m.fields.resize(f.id, bag.radius, num("TekShieldResizeMetresPerSecond"));
+  };
+
   const settle = (d: DeviceView, f: FieldView, bag: Bag): void => {
-    if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
+    const next = specOf(d, bag);
     const patch: FieldPatch = {
-      ...(f.owner !== d.team ? { owner: d.team } : {}),
-      flags: flagsOf(bag), takes: takes(), pool: pool(), regen: num("TekShieldRegenPerSecond"),
-      charge: num("ShieldPowerUpTimeInSeconds"), burn: { item: ELEMENT, perHour: perHour(bag) },
+      ...(f.owner !== next.owner && { owner: next.owner }),
+      ...(f.flags !== next.flags && { flags: next.flags }),
+      ...(f.wound !== next.wound && { wound: next.wound }),
+      ...(f.eject !== next.eject && { eject: next.eject }),
+      ...(f.pool !== next.pool && { pool: next.pool }),
+      ...(f.regen !== Math.fround(next.regen) && { regen: next.regen }),
+      ...(f.regenDelay !== next.regenDelay && { regenDelay: next.regenDelay }),
+      ...(f.charge !== next.charge && { charge: next.charge }),
+      ...(f.burn?.perHour !== next.burn?.perHour && { burn: next.burn }),
+      ...(f.takes.some((v, k) => v !== Math.fround(next.takes[k]!)) && { takes: next.takes }),
     };
-    // What a break does to the generator, and the ejection at a login, are kept on the field and so told every time.
-    m.fields.set(f.id, { wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin") });
-    const same = f.owner === d.team && f.flags === patch.flags && f.pool === patch.pool && f.regen === patch.regen && f.charge === patch.charge &&
-      f.takes.every((v, k) => v === patch.takes![k]) && f.burn?.perHour === patch.burn!.perHour;
-    if (!same) m.fields.set(f.id, patch);
+    if (Object.keys(patch).length) m.fields.set(f.id, patch);
   };
 
-  /**
-   * Raises or takes down the device's dome as its switch and power say, and not while a break waits out its delay. A
-   * vacuum dome taken down stands down with the lead before it goes (FieldEngine.remove), so the water comes back on the
-   * tick every session was told; one switched on again meanwhile is a new dome.
-   */
-  const sync = (d: DeviceView): void => {
-    const bag = bagOf(d);
-    if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
+  // Changes reach an existing field even if it is waiting to rise after a break.
+  const sync = (d: DeviceView, bag = bagOf(d)): void => {
     const f = fieldOf(d, bag);
+    limit(f, bag);
     const waiting = bag.downUntil > m.world.tick;
     // A broken dome stays down while it waits, and rises from sync once it is out.
     const broken = f !== null && f.state === "down" && bag.downUntil > 0;
-    const want = bag.on && powered(d) && !(waiting && (!f || broken));
-    if (bag.on && powered(d) && waiting) waitOut(d, bag.downUntil);
+    const enabled = bag.on && powered(d);
+    const want = enabled && !(waiting && (!f || broken));
+    if (enabled && f) settle(d, f, bag);
+    if (enabled && waiting) waitOut(d, bag.downUntil);
     // Every rise, first or again, is held to what a placing or a resize is held to.
     const rising = want && (!f || broken);
-    const clash = rising ? (overlaps(d, bag.radius, f?.id ?? -1) ? "its field would overlap another" : coversPad(d.x, d.y, d.z, bag.radius, d.team) ? "its field would cover another tribe's teleporter pad" : "") : "";
+    const clash = rising ? (overlaps(d.x, d.y, d.z, bag.radius, f?.id) ? "its field would overlap another" : coversPad(d.x, d.y, d.z, bag.radius, d.team) ? "its field would cover another tribe's teleporter pad" : "") : "";
     if (clash !== "") log(d.team, `${where(d)} does not rise: ${clash}.`);
     else if (want && f && broken) {
       m.fields.respawn(f.id, 0);
@@ -151,10 +160,10 @@ function tekShield(m: ModuleContext): void {
       if (typeof id === "string") m.log(`${where(d)}: ${id}`);
       else {
         bag.field = id;
+        bag.downUntil = 0;
         log(d.team, `${where(d)} is charging.`);
       }
-    } else if (want && f && !broken) settle(d, f, bag);
-    else if (f && !(bag.on && powered(d))) {
+    } else if (f && !enabled) {
       m.fields.remove(f.id);
       bag.field = -1;
       log(d.team, `${where(d)} went down: ${bag.on ? "it has no power" : "it was switched off"}.`);
@@ -172,14 +181,14 @@ function tekShield(m: ModuleContext): void {
     });
   const COVERS = "Its field would cover another tribe's teleporter pad.";
 
-  const overlaps = (d: DeviceView, radius: number, self: number): boolean =>
-    m.fields.near(d.x, d.z, radius + 4096).some((f) => f.id !== self && Math.hypot(f.x - d.x, f.y - d.y, f.z - d.z) < radius + f.radius);
+  const overlaps = (x: number, y: number, z: number, radius: number, self = -1): boolean =>
+    m.fields.near(x, z, radius + 4096).some((f) => f.id !== self && Math.hypot(f.x - x, f.y - y, f.z - z) < radius + Math.max(f.radius, f.now));
 
   const status = (d: DeviceView, bag: Bag): string => {
     const f = fieldOf(d, bag);
     if (!bag.on) return "Switched off.";
     if (!powered(d)) return "This shield needs a lit Tek Generator in reach from its tribe or an ally.";
-    if (!f && bag.downUntil > m.world.tick) return `Broken: it may rise in ${clock((bag.downUntil - m.world.tick) / TICK_RATE)}.`;
+    if (bag.downUntil > m.world.tick) return `Broken: it may rise in ${clock((bag.downUntil - m.world.tick) / TICK_RATE)}.`;
     if (!f) return "Down.";
     const fuel = Number.isFinite(f.fuel) ? `; element for ${clock(f.fuel)}` : "";
     if (f.state === "charging") return `Charging${fuel}.`;
@@ -206,11 +215,15 @@ function tekShield(m: ModuleContext): void {
     actions: ["open", "toggle", "radius", "door", "type"],
     on: {
       placed: (d) => {
-        keep(d, { on: true, radius: minR(), open: false, vacuum: false, field: -1, downUntil: 0 });
         log(d.team, `${where(d)} was placed.`);
-        sync(d);
+        sync(d, { on: true, radius: minR(), open: false, vacuum: false, field: -1, downUntil: 0 });
       },
       removed: (d, cause) => {
+        const timer = wakeups.get(d.id);
+        if (timer !== undefined) {
+          m.cancel(timer);
+          wakeups.delete(d.id);
+        }
         const f = fieldOf(d, bagOf(d));
         if (f) m.fields.remove(f.id);
         log(d.team, `${where(d)} was ${cause}.`);
@@ -226,32 +239,23 @@ function tekShield(m: ModuleContext): void {
           return "";
         }
         if (action === "toggle") bag.on = !bag.on;
-        else if (action === "door") {
-          bag.open = !bag.open;
+        else if (action === "door") bag.open = !bag.open;
+        else if (action === "radius") {
+          // The last panel step can be shorter when a server sets a custom limit.
+          const lo = minR(), hi = maxR();
+          const r = arg === Math.round(hi * 10) ? hi : lo + Math.round((arg / 10 - lo) / RADIUS_STEP) * RADIUS_STEP;
+          if (!(r >= lo && r <= hi)) return "";
           const f = fieldOf(d, bag);
-          if (f) m.fields.set(f.id, { flags: flagsOf(bag) });
-        } else if (action === "radius") {
-          // In tenths of a metre, held to the steps from the smallest.
-          const r = Math.round((minR() + Math.round((arg / 10 - minR()) / RADIUS_STEP) * RADIUS_STEP) * 10) / 10;
-          if (!(r >= minR() && r <= maxR())) return "";
-          const f = fieldOf(d, bag);
-          if (overlaps(d, r, f?.id ?? -1)) return "At that size it would overlap another field.";
+          if (overlaps(d.x, d.y, d.z, r, f?.id)) return "At that size it would overlap another field.";
           if (coversPad(d.x, d.y, d.z, r, d.team)) return COVERS;
           bag.radius = r;
-          if (f) {
-            m.fields.resize(f.id, r, num("TekShieldResizeMetresPerSecond"));
-            m.fields.set(f.id, { burn: { item: ELEMENT, perHour: perHour(bag) } });
-          }
+          if (f && f.radius !== Math.fround(r)) m.fields.resize(f.id, r, num("TekShieldResizeMetresPerSecond"));
         } else if (action === "type") {
           if (arg !== 0 && arg !== 1) return "";
           if (arg === 1 && !vacuumOn()) return "Vacuum shields are off on this server.";
           bag.vacuum = arg === 1;
-          // Dry or not from the field's lead on, and burning at its rate from now.
-          const f = fieldOf(d, bag);
-          if (f) m.fields.set(f.id, { flags: flagsOf(bag), burn: { item: ELEMENT, perHour: perHour(bag) } });
         }
-        keep(d, bag);
-        sync(d);
+        sync(d, bag);
         return "";
       },
     },
@@ -275,9 +279,14 @@ function tekShield(m: ModuleContext): void {
         log(d.team, `${where(d)} was broken by ${who}.`);
         if (m.rules.on("TekShieldBreaksGenerator")) return;
         const delay = num("ShieldRespawnDelayInSeconds");
-        // It rises again through sync, held to the same rules as any rise, once the delay is out.
-        keep(d, { ...bagOf(d), downUntil: m.world.tick + Math.round(delay * TICK_RATE) });
-        sync(d);
+        const bag = bagOf(d), current = fieldOf(d, bag);
+        // Device actions can replace the field, even in the same row, before its break handler runs.
+        if (current && (current.id !== f.id || current.left > 0)) {
+          m.fields.remove(current.id);
+          bag.field = -1;
+        }
+        bag.downUntil = m.world.tick + Math.round(delay * TICK_RATE);
+        sync(d, bag);
       },
       respawned: (f) => {
         const d = devices.get(f.device ?? -1);
@@ -286,13 +295,20 @@ function tekShield(m: ModuleContext): void {
     },
   });
 
-  // Settings changed while running reach every standing shield.
+  let needsPower = m.rules.on("TekShieldRequiresPower");
   m.on("server.settings", () => {
+    const previous = needsPower;
+    needsPower = m.rules.on("TekShieldRequiresPower");
     for (const d of devices.near(0, 0, Infinity)) {
-      const bag = bagOf(d), f = fieldOf(d, bag), was = bag.vacuum;
+      if (previous !== needsPower && !d.powered) {
+        sync(d);
+        continue;
+      }
+      const bag = bagOf(d), f = fieldOf(d, bag);
+      limit(f, bag);
       if (f) settle(d, f, bag);
-      else if (bag.vacuum && !vacuumOn()) bag.vacuum = false;
-      if (bag.vacuum !== was) keep(d, bag);
+      // Panel limits and the Vacuum choice can change while the bag stays the same.
+      keep(d, bag);
     }
   });
 
@@ -316,7 +332,7 @@ function tekShield(m: ModuleContext): void {
     if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => !m.world.mayBuildNear(team, f.owner) && !(team === 0 && f.owner === 0))) return e.refuse("Not inside another's field.");
     if (coversPad(x, Number(e.data.y), z, minR(), team)) return e.refuse(COVERS);
     // Its dome at the smallest would overlap one standing near.
-    if (m.fields.near(x, z, minR() + 4096).some((f) => Math.hypot(f.x - x, f.y - Number(e.data.y), f.z - z) < minR() + f.radius)) return e.refuse("Its field would overlap another.");
+    if (overlaps(x, Number(e.data.y), z, minR())) return e.refuse("Its field would overlap another.");
   });
 }
 

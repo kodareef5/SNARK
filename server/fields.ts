@@ -416,9 +416,11 @@ export class FieldEngine {
       t.restyle(id);
     }
     if (patch.takes !== undefined && patch.takes.length === FIELD_TAKES) this.setTakes(id, patch.takes);
-    if (patch.regen !== undefined && patch.regen >= 0) {
+    const regrowth = patch.regen !== undefined || patch.regenDelay !== undefined;
+    if (regrowth) {
       this.settlePool(id);
-      t.regen[id] = patch.regen;
+      if (patch.regen !== undefined && patch.regen >= 0) t.regen[id] = patch.regen;
+      if (patch.regenDelay !== undefined && patch.regenDelay >= 0) life.regenDelay = patch.regenDelay;
     }
     if (patch.pool !== undefined && patch.pool > 0) this.scalePool(id, patch.pool);
     if (patch.burn !== undefined) {
@@ -427,8 +429,8 @@ export class FieldEngine {
         life.fuel = 0;
       } else this.fuelOf(id, patch.burn.item, patch.burn.perHour);
       this.burn(id, this.now, t.state[id] === FIELD_UP || t.state[id] === FIELD_CHARGING);
-      this.schedule(id);
     }
+    if (regrowth || patch.pool !== undefined || patch.burn !== undefined) this.schedule(id);
     if (patch.charge !== undefined) life.charge = Math.max(0, patch.charge);
     if (patch.look !== undefined) {
       t.look[id] = patch.look;
@@ -489,6 +491,7 @@ export class FieldEngine {
       pool: t.most[id]!,
       takes: Array.from(t.takes.subarray(id * FIELD_TAKES, (id + 1) * FIELD_TAKES)),
       regen: t.regen[id]!,
+      regenDelay: life.regenDelay,
       charge: life.charge,
       look: t.look[id]!,
       id,
