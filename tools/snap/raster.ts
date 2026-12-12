@@ -58,7 +58,7 @@ import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { FAR_LOOK_AT, FAR_LOOK_ON, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { FAR_LOOK_AT, FAR_LOOK_NONE, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -2379,7 +2379,7 @@ export class Rasterizer {
     const fogSpan = p.fogEnd - p.fogStart;
     const axis = Math.abs(ny) >= Math.max(Math.abs(nx), Math.abs(nz)) ? 1 : Math.abs(nx) > Math.abs(nz) ? 0 : 2;
     const uc = axis === 0 ? 2 : 0, vc = axis === 1 ? 2 : 1;
-    const bands = simplified && Math.abs(ny) < 0.1 && this.matrix === p.farViewProj && p.frame[FAR_LOOK_AT + 2] === FAR_LOOK_ON;
+    const bands = simplified && Math.abs(ny) < 0.1 && this.matrix === p.farViewProj && p.frame[FAR_LOOK_AT + 2] !== FAR_LOOK_NONE;
     // The ground's vertices' normals are blended across the triangle by where a pixel lies over it, as the GPU blends them.
     const ground = this.groundNormals;
     const across = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
@@ -2462,7 +2462,7 @@ export class Rasterizer {
             footprint = Math.max(Math.hypot(ux, vx), Math.hypot(uy, vy));
             if (bands) {
               const over = overGround(this.hf, COARSE, p.frame, p.camY, rx, ry, rz);
-              band = floorBand(ry + p.camY, over, qs - p.split, dist, Math.abs(vx) + Math.abs(vy));
+              band = floorBand(ry + p.camY, over, qs - p.split, dist * p.frame[FAR_LOOK_AT + 3]!, Math.abs(vx) + Math.abs(vy));
             }
             if (ground && axis === 1) reach = footprint;
             else if (ground) {

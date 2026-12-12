@@ -703,7 +703,8 @@ export const ROAD_LIGHT_AT = SECTION.roadLights;
 /**
  * fFarLook: where the near programs begin to fade into the far look (world-surfaces.ts WORLD_GLSL), metres from the eye,
  * and 1 over the band's length; then how the far range is drawn: FAR_LOOK_NONE as the near (no far look), FAR_LOOK_ON
- * by the far programs, FAR_LOOK_NEAR by the near programs, through a sight, the band moved out by its zoom.
+ * by the far programs, FAR_LOOK_NEAR by the near programs, through a sight, with the band's reach scaled by zoom.
+ * The last lane is inverse zoom for the distance fade on simplified walls.
  */
 export const FAR_LOOK_AT = SECTION.farLook;
 export const FAR_LOOK_NONE = 0;

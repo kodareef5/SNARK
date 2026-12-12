@@ -1925,5 +1925,5 @@ function lookFrame(p: FramePacket, zoom: number): void {
   p.frame[FAR_LOOK_AT] = on ? from : 1e30;
   p.frame[FAR_LOOK_AT + 1] = on ? 1 / (to - from) : 0;
   p.frame[FAR_LOOK_AT + 2] = !on ? FAR_LOOK_NONE : near ? FAR_LOOK_NEAR : FAR_LOOK_ON;
-  p.frame[FAR_LOOK_AT + 3] = 0;
+  p.frame[FAR_LOOK_AT + 3] = 1 / Math.max(zoom, 1);
 }
