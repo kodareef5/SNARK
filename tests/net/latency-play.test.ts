@@ -5,6 +5,7 @@ import { BACK_MS } from "../../client/core/led-late.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { watch } from "../../tools/bench/latency.ts";
 import { watchLed } from "../fixtures/led-watch.ts";
+import { field } from "../kit/kit.ts";
 
 test("clients a round trip from the server, among more walking creatures than a snapshot carries, see none step back and none blink out", () => {
   // 300 bytes a snapshot carries about a third of the herd's moves.
@@ -35,5 +36,20 @@ test("a client 200 ms from the server sees its led body run smoothly and has it 
   // The drawn body was behind by the ticks the page predicts ahead of what it draws of others; that fades in BACK_MS.
   expect(r.offset).toBeGreaterThan(0.3);
   expect(r.offset).toBeLessThan((r.speed * (ticks + 5)) / TICK_RATE);
+  expect(r.faded).toBeLessThanOrEqual(BACK_MS + 50);
+});
+
+test("a client 200 ms from the server sees its led flight drawn in even steps, and takes it back in the air", () => {
+  // The slow file flies it over every link.
+  const r = watchLed({ latencyMs: 100 }, { x: 0, z: 110 }, 4, field(), true);
+  expect(r.top).toBeGreaterThan(15);
+  expect(r.moved).toBeGreaterThan(30);
+  expect(r.aloft).toBeGreaterThan(120);
+  // No drawn step is over what its top speed covers in a frame and a half, none turns back, and nothing was predicted or corrected.
+  expect(r.most).toBeLessThan((r.top * 1.5) / 60);
+  expect([r.back, r.corrections, r.led]).toEqual([0, 0, false]);
+  // Taken back in a boost, its page predicts from the snapshot a round trip on, and what is between the two fades.
+  expect(r.resumed).toBeGreaterThan(0);
+  expect(r.resumed).toBeLessThanOrEqual((200 * TICK_RATE) / 1000 + 4);
   expect(r.faded).toBeLessThanOrEqual(BACK_MS + 50);
 });
