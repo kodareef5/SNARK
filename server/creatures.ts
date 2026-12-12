@@ -346,7 +346,7 @@ export class Creatures {
       ents.mode[e] = MODE_FLYER;
       ents.flags[e] = ents.flags[e]! & ~F_GROUNDED;
     }
-    this.mind.reset(e);
+    this.mind.reset(e, rec.team === 0);
     this.mind.stance[e] = rec.stance;
     this.mind.wanders[e] = rec.team !== 0 && rec.wander ? 1 : 0;
     ents.setTeam(e, rec.team);
@@ -831,6 +831,7 @@ export class Creatures {
     const ents = this.world.ents;
     const flags = ents.flags[e]!;
     if ((flags & F_ALIVE) === 0 || (flags & (F_PLAYER | F_PROP)) !== 0 || this.awakeSlot[e]! >= 0) return;
+    this.mind.prepare(e);
     if (ents.team[e] !== 0) this.mind.owned.add(e);
     if (this.awakeCount === this.awake.length) this.awake = wider(this.awake, this.awakeCount * 2);
     this.awakeSlot[e] = this.awakeCount;
