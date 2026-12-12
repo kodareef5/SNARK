@@ -28,7 +28,9 @@ test("rock draws use locations found before the shadow passes", () => {
 test("the rock atlas yields while the previous strip is on the GPU", () => {
   const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
   const frame = source.slice(source.indexOf("  frame("), source.indexOf("  choose("));
-  expect(frame).toMatch(/getSyncParameter\(this\.fence, gl\.SYNC_STATUS\) !== gl\.SIGNALED\) return false/);
+  expect(frame).toContain("getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED");
+  expect(frame).toMatch(/if \(busy && \(!setup \|\| this\.deferred >= SETUP_FRAMES\)\) return false/);
+  expect(frame).toMatch(/this\.fence = null;\s*if \(busy\) \{\s*this\.deferred\+\+;\s*return false/);
   expect(frame.indexOf("getSyncParameter")).toBeLessThan(frame.indexOf("gl.drawArrays"));
   expect(source.slice(source.indexOf("  afterDraw("), source.indexOf("  frame("))).toContain("gl.fenceSync(");
   expect(frame).toMatch(/this\.allocate\(anisotropy\);\s*return true;\s*}\s*if \(this.checking && !this.complete\(\)/);

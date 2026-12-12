@@ -7,6 +7,7 @@ import { POST_VERTEX } from "../core/render/post.ts";
 import { ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_SIDE, GRAIN_UNIT, PAINT_UNITS, ROCK_FINISH, ROCK_FINISH_FRAGMENT, ROCK_GENERATED, ROCK_HEIGHT_FRAGMENT, RockPaint, rockSurface } from "../core/render/rock-grain.ts";
 
 const SIDE = ROCK_SIDE, ROWS = 128, COMPLETE = 0x91b1;
+const SETUP_FRAMES = 24;
 interface Linked { program: WebGLProgram }
 type Compile<P> = (variant: number, surface: (text: ProgramText) => ProgramText) => P;
 
@@ -46,6 +47,7 @@ export class RockGrain<P extends Linked> {
   private wanted = false;
   private fence: WebGLSync | null = null;
   private checking = false;
+  private deferred = 0;
 
   constructor(gl: WebGL2RenderingContext, materials: readonly PackMaterial[], compile: Compile<P>, prepare: (program: P) => boolean) {
     this.gl = gl;
@@ -116,11 +118,18 @@ export class RockGrain<P extends Linked> {
   frame(near: number, reserved: number, anisotropy: (target: number) => void): boolean {
     const gl = this.gl;
     this.paint.frame();
-    // A strip starts only once the card has finished the preceding frame.
+    // A fence from several frames ago can pass while a query still waits on the frames since.
     if (this.fence) {
-      if (near && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+      const busy = near && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED;
+      const setup = this.checking || !this.atlas || this.waiting.length > 0;
+      if (busy && (!setup || this.deferred >= SETUP_FRAMES)) return false;
       gl.deleteSync(this.fence);
       this.fence = null;
+      if (busy) {
+        this.deferred++;
+        return false;
+      }
+      this.deferred = 0;
     }
     if (!near) {
       if (this.atlas || this.passes.length) {
