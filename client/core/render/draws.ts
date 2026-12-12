@@ -199,6 +199,8 @@ export class Draws {
   readonly glow = new Float32Array(4);
   /** The cut `draw` gives its draws (packet.ts drawFell): all 0 but while a cut tree is drawn. `draw` makes the code negative on wood. */
   readonly fell = new Float32Array(FELL_FLOATS);
+  /** Flat draws clip sharply. Textured cuts smooth their edges and still need the full tree. */
+  stumpOnly = false;
   /** The digitizing `draw` gives its draws (packet.ts drawDigit, drawDigitBall): all 0 but while a body going into a soul ball or out of it is drawn. */
   readonly digit = new Float32Array(4);
   readonly digitBall = new Float32Array(4);
@@ -415,7 +417,8 @@ export class Draws {
   private flatParts(runs: readonly number[]): readonly number[] {
     const out = this.drawParts;
     out.length = 0;
-    for (let k = 0; k < runs.length; k += 3) out.push(-2 - runs[k]!, 0, runs[k + 1]!, runs[k + 2]!);
+    const end = this.stumpOnly ? 3 : runs.length;
+    for (let k = 0; k < end; k += 3) out.push(-2 - runs[k]!, 0, runs[k + 1]!, runs[k + 2]!);
     return out;
   }
 

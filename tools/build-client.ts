@@ -88,7 +88,7 @@ export function audioCatalogues(dist: string): string[] {
  * the order of the content, so a page holds what is seen together: a node's living forms apart from what is left of
  * one used up. A mesh no slot names goes with the nearest name that one does.
  */
-export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<string>; boot: (id: string) => boolean; place: (id: string) => readonly [number, number] } {
+export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<string>; cutTrees: ReadonlySet<string>; boot: (id: string) => boolean; place: (id: string) => readonly [number, number] } {
   const has = (asset: string, id: string): boolean => asset === "mesh" && pack.meshIndex.has(id);
   const boot = new Set([MISSING_MESH, WATER_MESH, BEAM_MESH, FAR_MESH, "core:fire_cone", "core:fire_lobe"]);
   const bareHair = `/${HAIR_STYLES[defaultLook()[LOOK_HAIR]!]!.id}`;
@@ -115,8 +115,13 @@ export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<s
   // Splashes and the builder's slot guides are drawn once their page has come, each set from a page of its own.
   for (const id of SPLASH_MESHES) note(id, "splash");
   for (const id of [SLOT_EDGE_MESH, SLOT_SQUARE_MESH, SLOT_VERTEX_MESH, SLOT_TRIANGLE_MESH]) note(id, "slot");
-  const forms = nodeForms(reg);
-  for (let f = 1; f < forms.count; f++) if (pack.meshIndex.has(forms.mesh[f]!)) note(forms.mesh[f]!, `${kindOf(forms.kind[f]!)}${forms.depleted[f] === 1 ? "/used" : ""}`);
+  const forms = nodeForms(reg), cutTrees = new Set<string>();
+  for (let f = 1; f < forms.count; f++) {
+    const id = forms.mesh[f]!;
+    if (!pack.meshIndex.has(id)) continue;
+    note(id, `${kindOf(forms.kind[f]!)}${forms.depleted[f] === 1 ? "/used" : ""}`);
+    if (forms.cutSteps[f]! > 0) cutTrees.add(id);
+  }
   // The stress scene places its meshes by their rows as it starts (client/core/stress.ts).
   for (const id of pack.meshIndex.keys()) if (id.startsWith("stress:")) boot.add(id);
   const ids = [...pack.meshIndex.keys()].sort();
@@ -134,7 +139,7 @@ export function paging(reg: Registry, pack: Pack): { bootSurfaces: ReadonlySet<s
     const near = [ids[before], ids[after]].filter((n): n is string => n !== undefined).sort((a, b) => common(id, b) - common(id, a))[0];
     places.set(id, near === undefined ? [kinds.size, 0] : places.get(near)!);
   });
-  return { bootSurfaces, boot: (id) => boot.has(id) || bootSurfaces.has(id), place: (id) => places.get(id) ?? [kinds.size, 0] };
+  return { bootSurfaces, cutTrees, boot: (id) => boot.has(id) || bootSurfaces.has(id), place: (id) => places.get(id) ?? [kinds.size, 0] };
 }
 
 /** The materials the client finds by name, whose rows what it reads first holds: the world's finishes, the sky's, the water's and the facades' atlases. */
