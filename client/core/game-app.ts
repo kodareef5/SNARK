@@ -1400,7 +1400,8 @@ export class GameApp {
     const own = width * height * ownRatio(chosen, this.dpr) ** 2;
     scene.share = sceneShare(chosen, (tools ? tools.shareAsked : 0) || (RESOLUTIONS[this.ui.settings.resolution]?.share ?? 0), own);
     this.ui.settings.autoShare = sceneShare(chosen, 0, own);
-    scene.governed = tools ? 1 : this.governor.share;
+    const auto = this.ui.settings.resolution === 0 && !scene.eye && !scene.optic.feed && (scene.assets.tier.post?.scale ?? 1) === 1;
+    scene.governed = tools ? 1 : this.governor.turnShare(nowMs, this.cam, auto);
     session.view(scene.assets.tier.view, this.ui.settings.snapshotBytes);
     // The map's own city is drawn to the end of the view, as blocks past the far city, so that is how far its pieces gone are asked for.
     session.askFar(scene.assets.tier.reach.bases, scene.assets.tier.reach.city > 0 ? scene.assets.tier.viewDistance : 0);

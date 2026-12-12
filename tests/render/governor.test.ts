@@ -281,3 +281,35 @@ test("the last step needs effects in the current view", () => {
     .governor.steps.some(s => s.name.startsWith("small details:"));
   expect([tried(0), tried(DETAILS_DRAWN)]).toEqual([false, true]);
 });
+
+test("late frames soften a fast pan until the camera settles or zooms", () => {
+  const g = new Governor(), tier = tierOf("high"), t = JOIN_MS + 100;
+  const cam = { yaw: Math.PI, pitch: 0, fovY: 1, zoom: 1, windowed: false };
+  g.shares = true;
+  g.tier(tier, true, 1, 0);
+  const move = (n: number, yaw: number, auto = true) => g.turnShare(t + n, { ...cam, yaw }, auto);
+  expect(move(0, 0)).toBe(1);
+  expect(move(20, 0.1)).toBe(1);
+  g.frame(t + 20, 33, 3, false, 1);
+  expect(move(40, 0.15)).toBe(0.75);
+  expect(move(60, 0.15)).toBe(1);
+  expect(move(80, 0.2, false)).toBe(1);
+  expect(move(100, Math.PI)).toBe(1);
+  expect(move(120, -Math.PI + 0.001)).toBe(1);
+  expect(g.turnShare(t + 140, { ...cam, pitch: 0.1 }, true)).toBe(0.75);
+  expect(g.turnShare(t + 160, { ...cam, zoom: 2 }, true)).toBe(1);
+  expect(g.turnShare(t + 180, { ...cam, windowed: true }, true)).toBe(1);
+  expect(move(200, 0)).toBe(1);
+  g.share = 0.8;
+  expect(move(220, 0.04)).toBe(0.75);
+  expect(move(240, 0.04)).toBe(0.8);
+  g.share = 1;
+  g.held = 0;
+  expect(move(260, 0.1)).toBe(1);
+  g.held = null;
+  expect(move(1600, 0.3)).toBe(1);
+  expect(move(1620, 0.4)).toBe(1);
+  g.tier(tier, false, 1, t + 1640);
+  g.frame(t + 1640, 33, 3, false, 1);
+  expect(move(1660, 0.5)).toBe(1);
+});
