@@ -36,6 +36,9 @@ export interface HullDef {
   readonly sixty?: boolean;
 }
 
+/** Only the compiler's synchronous check and fill share these faces. */
+export const checkedHulls = () => new Map<HullDef, Uint32Array>();
+
 /** Where a corner written (a, y, b) is in the piece's own level frame at no turn, in metres, into `out`. */
 export function hullPoint(c: readonly [number, number, number], sixty: boolean, out: [number, number, number] = [0, 0, 0]): [number, number, number] {
   out[0] = sixty ? c[0] + c[2] * 0.5 : c[0];
@@ -68,20 +71,25 @@ const byTurn = (i: number, j: number): number => {
   return h !== 0 ? h : ringAlong[j]! * ringAcross[i]! - ringAlong[i]! * ringAcross[j]!;
 };
 
-/**
- * Why a part's corners are not a solid one, or "" if they are, with its hull found into the working arrays above. Each face
- * is the first three corners found on its plane; every corner must be on the hull.
- */
-export function hullFault(def: HullDef): string {
-  const n = def.corners.length;
-  if (n < 4 || n > MAX_CORNERS) return `a part has 4 to ${MAX_CORNERS} corners`;
+function pointsOf(def: HullDef): Float64Array {
   const p = workPoint;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < def.corners.length; i++) {
     const c = hullPoint(def.corners[i]!, def.sixty === true, onePoint);
     p[i * 3] = c[0];
     p[i * 3 + 1] = c[1];
     p[i * 3 + 2] = c[2];
   }
+  return p;
+}
+
+/**
+ * Why a part's corners are not a solid one, or "" if they are, with its hull found into the working arrays above. Each face
+ * is the first three corners found on its plane; every corner must be on the hull.
+ */
+export function hullFault(def: HullDef, checked?: Map<HullDef, Uint32Array>): string {
+  const n = def.corners.length;
+  if (n < 4 || n > MAX_CORNERS) return `a part has 4 to ${MAX_CORNERS} corners`;
+  const p = pointsOf(def);
   const pl = workPlane;
   let planes = 0;
   for (let i = 0; i < n; i++) {
@@ -136,7 +144,34 @@ export function hullFault(def: HullDef): string {
   if (onAny !== (1 << n) - 1) return "a corner is inside the part, not on it";
   workCorners = n;
   workPlanes = planes;
+  if (checked) {
+    // Four bits per corner of the outward triangle, then a bit per corner on its plane.
+    const faces = new Uint32Array(planes);
+    for (let f = 0; f < planes; f++) faces[f] = workFace[f * 3]! | (workFace[f * 3 + 1]! << 4) | (workFace[f * 3 + 2]! << 8) | (workOn[f]! << 12);
+    checked.set(def, faces);
+  }
   return "";
+}
+
+/** Rebuild the normals for ring ordering from the same triangle that defined each plane. */
+function restoreFaces(def: HullDef, faces: Uint32Array): void {
+  workCorners = def.corners.length;
+  workPlanes = faces.length;
+  const p = pointsOf(def);
+  for (let f = 0; f < workPlanes; f++) {
+    const bits = faces[f]!;
+    workOn[f] = bits >>> 12;
+    const a = 3 * (workFace[3 * f] = bits & 15);
+    const b = 3 * (workFace[3 * f + 1] = (bits >> 4) & 15);
+    const c = 3 * (workFace[3 * f + 2] = (bits >> 8) & 15);
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!;
+    const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    workPlane[4 * f] = nx / l;
+    workPlane[4 * f + 1] = ny / l;
+    workPlane[4 * f + 2] = nz / l;
+  }
 }
 
 /**
@@ -153,14 +188,18 @@ export function hullOf(def: HullDef): { faces: number[]; edges: number[]; rings:
   return { faces, edges, rings };
 }
 
-/** The edges of the hull hullFault found, onto `out`, each its two corners: every two corners on two of its planes. */
+const touching = new Uint32Array(MAX_CORNERS);
+
+/** Each corner gets a bit per plane. An edge needs two shared bits. */
 function edgesInto(out: number[]): number[] {
+  touching.fill(0);
+  for (let f = 0; f < workPlanes; f++) {
+    for (let on = workOn[f]!; on; on &= on - 1) touching[31 - Math.clz32(on & -on)]! |= 1 << f;
+  }
   for (let i = 0; i < workCorners; i++) {
     for (let j = i + 1; j < workCorners; j++) {
-      const both = (1 << i) | (1 << j);
-      let meet = 0;
-      for (let f = 0; f < workPlanes && meet < 2; f++) if ((workOn[f]! & both) === both) meet++;
-      if (meet === 2) out.push(i, j);
+      const both = touching[i]! & touching[j]!;
+      if (both & (both - 1)) out.push(i, j);
     }
   }
   return out;
@@ -178,9 +217,11 @@ function ringInto(f: number, out: number[]): number[] {
   on.length = 0;
   for (let q = 0; q < workCorners; q++) if (workOn[f]! & (1 << q)) on.push(q);
   let mx = 0, my = 0, mz = 0;
-  for (const i of on) mx += p[i * 3]!;
-  for (const i of on) my += p[i * 3 + 1]!;
-  for (const i of on) mz += p[i * 3 + 2]!;
+  for (const i of on) {
+    mx += p[i * 3]!;
+    my += p[i * 3 + 1]!;
+    mz += p[i * 3 + 2]!;
+  }
   mx /= on.length;
   my /= on.length;
   mz /= on.length;
@@ -202,16 +243,30 @@ function ringInto(f: number, out: number[]): number[] {
 }
 
 /** Builds the table of every kind's parts. `partsOf(k)` lists kind k's parts, each one hullFault accepts. */
-export function hullTable(kinds: number, partsOf: (kind: number) => readonly HullDef[]): HullTable {
-  const steps = hullSteps(kinds, partsOf);
+export function hullTable(kinds: number, partsOf: (kind: number) => readonly HullDef[], checked?: ReadonlyMap<HullDef, Uint32Array>): HullTable {
+  const steps = hullSteps(kinds, partsOf, null, checked);
   for (let s = steps.next(); ; s = steps.next()) if (s.done) return s.value;
 }
 
 /** Parts hullSteps builds between two pauses. */
 const HULL_STEP = 512;
 
+/** A visual part can use the collision topology only for the same frame and the same ordered coordinates. */
+function matchPart(t: HullTable, k: number, def: HullDef): number {
+  for (let p = t.start[k]!; p < t.start[k + 1]!; p++) {
+    if ((def.sixty ?? false) !== (t.sixty[p] === 1) || def.corners.length !== t.corner[p + 1]! - t.corner[p]!) continue;
+    let at = t.corner[p]! * 3, i = 0;
+    for (; i < def.corners.length; i++) {
+      const c = def.corners[i]!;
+      if (!Object.is(c[0], t.at[at++]) || !Object.is(c[1], t.at[at++]) || !Object.is(c[2], t.at[at++])) break;
+    }
+    if (i === def.corners.length) return p;
+  }
+  return -1;
+}
+
 /** hullTable a step at a time, a pause after every HULL_STEP parts and never inside one, whose hull the working arrays hold. */
-export function* hullSteps(kinds: number, partsOf: (kind: number) => readonly HullDef[]): Generator<void, HullTable> {
+export function* hullSteps(kinds: number, partsOf: (kind: number) => readonly HullDef[], walked: HullTable | null = null, checked?: ReadonlyMap<HullDef, Uint32Array>): Generator<void, HullTable> {
   const start = new Uint32Array(kinds + 1);
   const corner: number[] = [];
   const face: number[] = [];
@@ -225,17 +280,30 @@ export function* hullSteps(kinds: number, partsOf: (kind: number) => readonly Hu
   for (let k = 0; k < kinds; k++) {
     start[k] = sixty.length;
     for (const def of partsOf(k)) {
-      hullFault(def);
       corner.push(at.length / 3);
       face.push(faceCorners.length / 3);
       edge.push(edgeCorners.length / 2);
       sixty.push(def.sixty ? 1 : 0);
       for (const c of def.corners) at.push(c[0], c[1], c[2]);
-      for (let i = 0; i < workPlanes * 3; i++) faceCorners.push(workFace[i]!);
-      edgesInto(edgeCorners);
-      for (let f = 0; f < workPlanes; f++) {
-        ring.push(ringCorners.length);
-        ringInto(f, ringCorners);
+      const part = walked ? matchPart(walked, k, def) : -1;
+      if (walked && part >= 0) {
+        const first = walked.face[part]!, last = walked.face[part + 1]!;
+        for (let i = 3 * first; i < 3 * last; i++) faceCorners.push(walked.faceCorners[i]!);
+        for (let i = 2 * walked.edge[part]!; i < 2 * walked.edge[part + 1]!; i++) edgeCorners.push(walked.edgeCorners[i]!);
+        for (let f = first; f < last; f++) {
+          ring.push(ringCorners.length);
+          for (let i = walked.ring[f]!; i < walked.ring[f + 1]!; i++) ringCorners.push(walked.ringCorners[i]!);
+        }
+      } else {
+        const saved = checked?.get(def);
+        if (saved) restoreFaces(def, saved);
+        else hullFault(def);
+        for (let i = 0; i < workPlanes * 3; i++) faceCorners.push(workFace[i]!);
+        edgesInto(edgeCorners);
+        for (let f = 0; f < workPlanes; f++) {
+          ring.push(ringCorners.length);
+          ringInto(f, ringCorners);
+        }
       }
       if (sixty.length % HULL_STEP === 0) yield;
     }
