@@ -1,43 +1,36 @@
-# SNARK • Wyvern family
+# Wyverns
 
-This local package adds four elemental bloodlines to the Griffin V2 branch. Each has an ordinary mount, a Crystal mount, a wild Alpha and a wild Queen. The supplied Blender animation library is the source. Its mesh, painted maps and performances stay intact in the original file.
+Fire, Ice, Lightning and Poison each have standard and Crystal mounts and wild Alpha and Queen variants.
+The build reads the game pack and textures from the art release. The Blender source and motion reel stay
+with the artists.
+
+## Install and test
+
+Run these commands at the repository root. The mounted tests need the full art set.
+
+```sh
+bun install --frozen-lockfile
+bun run media art
+bun run art -- core:wyvern --check
+bun run check -- tests/creatures/wyvern.test.ts tests/creatures/wyvern.slow.test.ts
+```
+
+Use matching client and server builds for the breath events.
 
 ## Inspect the art
 
-From the unpacked package, run the following command and open http://127.0.0.1:8794 on the same machine. If connected by SSH, forward local port 8794 to 127.0.0.1 port 8794 on the server. Ctrl+C stops the server.
+The optional viewer uses its own build tools. Build it with the installed game art.
 
-    bash serve.sh
+```sh
+(cd tools/wyvern && bun install --frozen-lockfile)
+bash tools/wyvern/preview.sh var/wyvern-preview
+python3 -m http.server 8794 --bind 127.0.0.1 --directory var/wyvern-preview
+```
 
-Choose the element, rank, movement and detail level. Drag to orbit, scroll to zoom, use Head to inspect the face, and scrub the timeline. Space pauses, B casts the selected breath, F fires a fireball on a Fire Wyvern and V plays the aerial tail vault. Choose Flight before casting for the airborne version. Try Ice on Glide, Fire on Takeoff, a Lightning Queen on Air breath, and Poison on Ground breath. The six swatches preview local dye changes. Restore natural colours resets them.
-
-The viewer reads the game pack, solves its joints, fits the default survivor with the game's hand and foot IK, and uses the game's breath effects. It plays movement clips in place and illustrates a contact seven body-scale metres from the mouth. Its lighting, playback controls and sample impacts are for inspection. Use the game for steering, network prediction, different survivor proportions, terrain contacts, damage and loot.
-
-## Install on another local checkout
-
-The branch contains the recipes and gameplay. The package's review directory also holds the eight generated media files. SNARK keeps built art out of Git. The checksummed installer leaves any changed local file in place and stops before installing. The supplied Git bundle includes the Griffin V2 parent and needs the SNARK 0.1.3 base commit c0a583eeb.
-
-From an existing SNARK clone with that base, set PKG to the unpacked directory and use a new worktree. Skip these steps in the already prepared Wyvern worktree.
-
-    PKG=/absolute/path/to/unpacked/package
-    git bundle verify "$PKG/wyvern-family.bundle"
-    git fetch "$PKG/wyvern-family.bundle" refs/heads/wyvern-family:refs/heads/wyvern-family
-    git worktree add ../SNARK-wyvern wyvern-family
-    cd ../SNARK-wyvern
-    bash tools/wyvern/install.sh "$PKG/review"
-    bun install --frozen-lockfile
-    bun run art -- core:wyvern --check
-
-Use Bun 1.4.3. With all original SNARK art in the local cache, install it with the offline media command before running the mounted host tests. The bundled-art list lets the client build find the installed Wyvern in a checkout with only the bundled media. A checkout with the full library gives the normal survivor and environment assets and the existing boss sound bank.
-
-    python3 tools/release/media.py art --offline
-    bun test --timeout 150000 tests/creatures/wyvern.test.ts
-    bun run build --quick
-
-For a quick client build on a checkout with only bundled art, first restore the extra sound banks from the local cache.
-
-    python3 tools/release/media.py art core-creatures-pitbull core-sfx-boss --offline
-
-Use matching client and server builds. The breath event carries projectile launches, impacts, lightning forks and stream endpoints keyed to the caster. Do not connect an older client to the changed server. Use a disposable test world to assess the new jungle encounters.
+Open http://127.0.0.1:8794 and choose the element, rank, movement and detail level.
+Drag to orbit and scroll to zoom. Space pauses playback. B casts breath, F fires a fireball
+on a Fire Wyvern and V plays the aerial tail vault. The viewer shows poses and sample hits.
+Use the game to check steering, terrain, rider fit, damage and loot.
 
 ## In-game review
 
@@ -87,13 +80,13 @@ The overhead tail vault keeps the original lift, compensates for forward flight 
 
 The simplified surface gets a new UV atlas. The pack uses a 2048-pixel grayscale base, 1024-pixel normal and dye maps, a 512-pixel packed surface map and 256-pixel wear overlays. Colour, roughness and normal detail are transferred from the supplied maps. Scale luminance is balanced by tissue so dyes work on both pale and dark bodies. The two masks separate scales, throat, wing fingers and mantle, sails, horns and hooks, and luminous veins. There are separate hurt and decay overlays. Crystal uses an opalescent palette on the riding body and shares the elemental move set. New Crystal anatomy would require another mesh and matching hit rig.
 
-To rebuild, install the tools locally in this checkout and use the supplied .blend file. Use Python 3.13 with Blender's system libraries, Node, Bun and the normal SNARK project dependencies. The importer uses a fresh intermediate folder and prints its path. It writes regenerated media and rig metadata to this worktree. The preview builder also requires the installed human-bodies art.
+To rebuild, install the tools locally in this checkout and use the original .blend file. Use Python 3.13 with Blender's system libraries, Node, Bun and the normal SNARK project dependencies. The importer uses a fresh intermediate folder and prints its path. It writes regenerated media and rig metadata to this worktree. The preview builder also requires the installed human-bodies art.
 
     python3.13 -m venv .venv-wyvern
     source .venv-wyvern/bin/activate
     pip install -r tools/wyvern/requirements.txt
     (cd tools/wyvern && bun install --frozen-lockfile)
     tools/wyvern/build.sh "/path/to/Wyvern - Animation Library.blend"
-    tools/wyvern/preview.sh /path/to/output/review
+    tools/wyvern/preview.sh var/wyvern-preview
 
 The packaged media hashes identify this specific bake. Refresh them only when deliberately making a new package. Tune species, damage, timings and rank probabilities in content/creatures/wyvern.ts and shared/sim/wyvern.ts. Tune the mesh and poses under tools/wyvern. Verify motion and collision on the actual terrain before using the encounter values in a persistent world.

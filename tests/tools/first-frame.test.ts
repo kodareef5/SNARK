@@ -425,8 +425,9 @@ test("sword play's state is in the first frame; its step and poses come later, a
 test("a flyer with moves keeps its state in the first frame; its code comes later", () => {
   const files = [...firstFrameFiles()].map((f) => relative(ROOT, f));
   for (const file of ["shared/sim/soar.ts", "client/core/soar-load.ts"]) expect(files, file).toContain(file);
-  const late = ["shared/sim/soar-late.ts", "shared/anim/soared.ts", "client/core/soar-late.ts", "client/core/hud/soar.ts", "client/core/view/soar-view.ts", "client/core/sound/soar.ts"];
+  const late = ["shared/sim/soar-late.ts", "shared/anim/soared.ts", "client/core/soar-late.ts", "client/core/hud/soar.ts", "client/core/view/soar-view.ts", "client/core/sound/soar.ts", "client/core/render/wyvern.ts"];
   expect(late.filter((f) => files.includes(f))).toEqual([]);
+  expect(files).not.toContain("client/core/wyvern-fx.ts");
   expect(valueImports(join(CLIENT, "core/soar-late.ts")).map((f) => relative(ROOT, f)).sort()).toEqual([...late.filter((f) => f !== "client/core/soar-late.ts")].sort());
   expect(readFileSync(join(CLIENT, "core/soar-load.ts"), "utf8")).toContain('import("./soar-late.ts")');
   expect(SERVER_CHECKED.test(join(ROOT, "shared/content/kinds/soar-faults.ts"))).toBe(true);

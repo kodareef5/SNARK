@@ -34,7 +34,7 @@ test("an open-wing descent earns more speed than a matching climb costs", () => 
   expect(b.mode).toBe(MODE_FLYER);
 });
 
-test("a vertical swoop can rake through the pull-out without slamming, braking or touching down", () => {
+test("a vertical swoop rakes through the pull-out without landing or braking", () => {
   const { b, c, run, s, speed } = approach(15, 26);
   b.vz = 0;
   b.vy = -26;
@@ -61,7 +61,7 @@ test("a vertical swoop can rake through the pull-out without slamming, braking o
   expect(b.vy).toBeGreaterThan(0);
 });
 
-test("aiming down at the floor cannot farm dive speed, and brake and landing still work", () => {
+test("aiming at the floor earns no speed and still allows braking and landing", () => {
   const { b, run, speed } = approach(.24, 20);
   run(45, -65);
   expect(speed()).toBeLessThanOrEqual(20.01);
