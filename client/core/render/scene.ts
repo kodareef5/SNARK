@@ -728,7 +728,7 @@ export class Scene {
   heavyPass: Pass | null = null;
   /** The light along a wielded blade's path, which comes with that code. */
   swordArcs: SwordArcs | null = null;
-  /** The companions' drones, which come with the led body's code (ee-drones.ts): cards, in the room kept for them. */
+  /** The late companion pass draws the drones and reserves count cards for their lights. */
   drones: { count: number; draw(f: Frame): void } | null = null;
   /** Whether chunk `chunk`'s built pieces are drawn near this frame: laid out, and not left to the far blocks. */
   drawnNear(chunk: number): boolean {

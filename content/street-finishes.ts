@@ -18,6 +18,7 @@ const materials = new Map<string, number>();
 const creatureFinishes = new Map<string, readonly string[]>([
   ["core:tek_stego", ["core:tek_stego/tek_shell"]],
   ["core:tek_trike", ["core:tek_trike/body"]],
+  ["core:sir_ee", ["core:sir_ee/finish"]],
   ["core:tek_anky", ["core:tek_anky/carapace"]],
   ["core:tek_parasaur", ["core:tek_parasaur/body"]],
   ["core:saddle_great_white_shark_tek", ["core:great_white_shark/tek_shark_shell"]],

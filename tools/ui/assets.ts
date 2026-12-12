@@ -1,12 +1,13 @@
-// Builds the small UI sheet independently of world materials. Source art and fonts never ship at their source size.
+// Builds the HUD sheet and the field pictures it loads on demand.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { FIELD_ICONS, sheetHeight, sheetWidth } from "../../client/core/ui/field-icons.ts";
+import { FIELD_EE, FIELD_ICONS, sheetHeight, sheetWidth, type FieldArt } from "../../client/core/ui/field-icons.ts";
 import { GLASS_SIZE, GLASS_X, GLASS_Y, SKIN_WIDTH, skinPixels } from "../../client/core/ui/skin.ts";
 import { readPng } from "../pack/png-read.ts";
 import { partHash } from "../pack/manifest.ts";
 import { encodePng } from "../snap/png.ts";
+import { eePortrait } from "./ee-portrait.ts";
 import { TOUCH_SHEET, TOUCH_SHIPPED } from "./touch-art.ts";
 import { VITALS_SOURCE, paintVitals } from "./vitals-art.ts";
 
@@ -38,19 +39,21 @@ export function uiSheet(): ReturnType<typeof skinPixels> {
   return image;
 }
 
-/** `touch` is the touch controls' painted sheet, "" where it is not installed: a page fetches it only once it is touched. */
-/** The field sheets a build ships (client/core/ui/field-icons.ts), each "" where it is not installed. */
-export interface FieldArt { icons: string; equipment: string; parts: string; touch: string }
+function writeSheet(dist: string, name: string, png: Uint8Array, options: string[]): { url: string; bytes: number } {
+  const webp = spawnSync("cwebp", ["-quiet", ...options, "-m", "6", "-o", "-", "--", "-"], { input: png });
+  const useWebp = webp.status === 0 && webp.stdout.length > 0 && webp.stdout.length < png.length;
+  const data = useWebp ? webp.stdout : png;
+  const url = `assets/${name}.${partHash(data)}.${useWebp ? "webp" : "png"}`;
+  writeFileSync(join(dist, url), data);
+  return { url, bytes: data.length };
+}
 
+/** A page fetches the touch sheet only once it is touched. */
 export function buildUiAssets(dist: string): { atlas: string; field: FieldArt; touch: string; faces: HudFace[]; bytes: number; decodedBytes: number; fieldDecodedBytes: number } {
   mkdirSync(join(dist, "assets"), { recursive: true });
   const sheet = uiSheet(), png = encodePng(sheet.width, sheet.height, sheet.data, 9);
   // Keep transparent RGB as well as coverage. The world and the wiki sample this same sheet.
-  const webp = spawnSync("cwebp", ["-quiet", "-exact", "-lossless", "-m", "6", "-o", "-", "--", "-"], { input: png });
-  const useWebp = webp.status === 0 && webp.stdout.length > 0 && webp.stdout.length < png.length;
-  const atlas = useWebp ? webp.stdout : png;
-  const atlasName = `assets/hud.${partHash(atlas)}.${useWebp ? "webp" : "png"}`;
-  writeFileSync(join(dist, atlasName), atlas);
+  const atlas = writeSheet(dist, "hud", png, ["-exact", "-lossless"]);
   // The touch sheet as tools/ui/touch-art.ts left it: the smaller copy where it made one.
   let touch = "";
   const shipped = [TOUCH_SHIPPED, TOUCH_SHEET].find((file) => existsSync(file));
@@ -67,11 +70,14 @@ export function buildUiAssets(dist: string): { atlas: string; field: FieldArt; t
     writeFileSync(join(dist, path), bytes);
     return path;
   };
-  const field: FieldArt = { icons: copyField("field-icons"), equipment: copyField("field-equipment"), parts: copyField("field-parts"), touch: copyField("field-touch") };
+  const field: FieldArt = {
+    icons: copyField("field-icons"), equipment: copyField("field-equipment"), parts: copyField("field-parts"), touch: copyField("field-touch"),
+    ee: writeSheet(dist, "field-ee", eePortrait(FIELD_EE.cell), ["-q", "94", "-sharp_yuv"]).url,
+  };
   const faces = hudFaces();
   for (const f of faces) writeFileSync(join(dist, f.url), f.bytes);
   copyFileSync(join(FONT_SOURCE, "OFL.txt"), join(dist, "assets/hud-font-license.txt"));
-  return { atlas: atlasName, field, touch, faces, bytes: atlas.length + faces[0]!.bytes.length, decodedBytes: sheet.data.byteLength, fieldDecodedBytes: sheetWidth(FIELD_ICONS) * sheetHeight(FIELD_ICONS) * 4 };
+  return { atlas: atlas.url, field, touch, faces, bytes: atlas.bytes + faces[0]!.bytes.length, decodedBytes: sheet.data.byteLength, fieldDecodedBytes: sheetWidth(FIELD_ICONS) * sheetHeight(FIELD_ICONS) * 4 };
 }
 
 const FONT_SOURCE = resolve(import.meta.dir, "../../assets/raw/fonts/barlow");

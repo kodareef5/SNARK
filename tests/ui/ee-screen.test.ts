@@ -8,12 +8,13 @@ import type { PinView } from "../../client/core/pins.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { EE_ROW_BOX, EE_ROW_CALL, EE_ROW_GO, EE_ROW_STOP, EE_ROW_WALK, EE_ROW_WOOD, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
 import { KEY_FIELD_LEAF, type FieldDock } from "../../client/core/ui/field-dock.ts";
-import { installFieldIcons } from "../../client/core/ui/field-icons.ts";
+import { FIELD_EE, installFieldIcons } from "../../client/core/ui/field-icons.ts";
 import { canvasHeight, type UiNode } from "../../client/core/ui/nodes.ts";
 import { buildPins, pressPins } from "../../client/core/ui/pins-panel.ts";
 import "../../client/core/ui/play-screens.ts";
 import type { MapScreen } from "../../client/core/ui/screens.ts";
 import { playScreens } from "../../client/core/ui/screens-load.ts";
+import * as touchLayer from "../../client/core/ui/touch.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -93,15 +94,15 @@ function player(size: { width: number; height: number } | null = null, touch = f
 
 test("The second field menu entry opens Sir. EE and leaves movement keys free", () => {
   const p = player();
-  installFieldIcons(p.ui.frame, { icons: "field-icons.webp", equipment: "field-equipment.webp", parts: "field-parts.webp", touch: "field-touch.webp" });
+  installFieldIcons(p.ui.frame, { icons: "field-icons.webp", ee: "field-ee.webp" });
   p.key("Comma");
   const dock = p.ui.screen<FieldDock>("dock"), f = p.ui.frame;
   expect(dock.page).toBe("emblem");
   expect([f.find(KEY_FIELD_LEAF)!.label.startsWith("Build"), f.find(KEY_FIELD_LEAF + 1)!.label, f.find(KEY_FIELD_LEAF + 1 + 600)!.text, f.find(KEY_FIELD_LEAF + 2)!.label]).toEqual([true, "Sir. EE · Autopilot", "2", "Inventory"]);
-  // His orb appears even before the art sheets arrive.
-  expect([f.find(KEY_FIELD_LEAF + 2 + 300) !== null, f.find(KEY_FIELD_LEAF + 1 + 300)?.panelClass, f.find(KEY_FIELD_LEAF + 1 + 400)!.text]).toEqual([true, "ee-orb", "Sir. EE"]);
+  expect([f.find(KEY_FIELD_LEAF + 2 + 300) !== null, f.find(KEY_FIELD_LEAF + 1 + 300)?.image, f.find(KEY_FIELD_LEAF + 1 + 400)!.text]).toEqual([true, FIELD_EE.image, "Sir. EE"]);
   p.key("Digit2");
   expect([dock.isOpen(), p.ee().isOpen(), p.node(KEY_EE_TITLE)!.text]).toEqual([false, true, "Sir. EE"]);
+  expect(p.nodes().some(n => n.image === FIELD_EE.image)).toBe(true);
   // The body is still played behind it, and only the mouse is freed.
   expect([p.ui.playingField, p.ui.wantsPointerLock, p.ui.captureKeyboard]).toEqual([true, false, false]);
   expect(p.ui.frame.panelPage).toMatchObject({ id: "ee", nonmodal: true });
@@ -295,6 +296,16 @@ test("Sir. EE keeps focus while the menu loads", async () => {
   } finally {
     playScreens.code = code;
   }
+});
+
+test("The touch wheel uses Sir. EE's portrait even without the other sheets", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  p.ui.layer = touchLayer;
+  const f = p.ui.frame;
+  installFieldIcons(f, { ee: "field-ee.webp" });
+  p.draw();
+  expect(f.find(KEY_FIELD_LEAF + 1 + 300)?.image).toBe(FIELD_EE.image);
+  expect(f.images[FIELD_EE.image]?.url).toBe("field-ee.webp");
 });
 
 test("Every row fits a thumb and keeps its note clear of its label", () => {

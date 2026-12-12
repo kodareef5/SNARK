@@ -3,6 +3,7 @@
 
 import { turretFinishes } from "../pack/turret-materials.ts";
 import { airMaterial, airTextures } from "../pack/air-support.ts";
+import { eeSources } from "../pack/ee-finish.ts";
 import { HAS_SURFACES, worldMaterials, worldSurfaceMeshes } from "../surfaces/build.ts";
 import { HAS_FACADES, facadeMaterials, facadeMeshes } from "../facade/build.ts";
 import { resolve } from "node:path";
@@ -301,7 +302,10 @@ export async function gameTextures(source: string = SOURCE, landmark: string | n
       out.set(t.id, { id: t.id, role: t.role, top: t.top, mips: () => mipsOf(m, t.role, t.top), key: () => materialKey(m, t.role, t.top) });
     }
   }
-  if (resolve(source) === resolve(SOURCE) && landmark === null) for (const t of airTextures) out.set(t.id, { ...t, mips: () => mipsOf(airMaterial, t.role, t.top), key: () => materialKey(airMaterial, t.role, t.top) });
+  if (resolve(source) === resolve(SOURCE) && landmark === null) {
+    for (const t of airTextures) out.set(t.id, { ...t, mips: () => mipsOf(airMaterial, t.role, t.top), key: () => materialKey(airMaterial, t.role, t.top) });
+    for (const t of eeSources()) out.set(t.id, t);
+  }
   if (landmark === null) for (const finish of turretFinishes(source)) {
     for (const t of finish.textures) if (!out.has(t.id)) out.set(t.id, {
       ...t, mips: () => mipsOf(finish.get(), t.role, t.top), key: () => materialKey(finish.get(), t.role, t.top),

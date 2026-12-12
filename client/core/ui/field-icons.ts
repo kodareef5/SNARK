@@ -1,10 +1,10 @@
-// The field art: four sheets cut by tools/ui/field-art.ts from generated plates (assets/source/ui/field). Each is a file
-// the browser fetches the first time something on it is shown. A build without them draws the plain stand-ins.
+// The browser fetches each field sheet the first time one of its pictures appears.
 import type { UiFrame, UiImage } from "./nodes.ts";
 
-/** Each sheet's file, "" where the build has none: the build sets it (tools/ui/assets.ts). */
-declare const __FIELD_ART__: { icons: string; equipment: string; parts: string; touch: string };
-const ART = typeof __FIELD_ART__ === "object" ? __FIELD_ART__ : { icons: "", equipment: "", parts: "", touch: "" };
+/** Each sheet's file from tools/ui/assets.ts, empty where it is missing. */
+export interface FieldArt { icons: string; equipment: string; parts: string; touch: string; ee: string }
+declare const __FIELD_ART__: FieldArt;
+const ART: Partial<FieldArt> = typeof __FIELD_ART__ === "object" ? __FIELD_ART__ : {};
 
 /** A sheet: its picture's slot in the frame, its cell's side in pixels, its columns, and the names of its cells in order. */
 export interface FieldSheet { readonly image: number; readonly cell: number; readonly columns: number; readonly names: readonly string[] }
@@ -27,6 +27,8 @@ export const FIELD_EQUIPMENT: FieldSheet = { image: 37, cell: 384, columns: 4, n
 export const FIELD_PARTS: FieldSheet = { image: 38, cell: 512, columns: 2, names: words("ui:part-", "tile tile-lit mount dial") };
 /** The thumbs' pads by touch. */
 export const FIELD_TOUCH: FieldSheet = { image: 35, cell: 256, columns: 2, names: words("ui:glass-touch-", "move look look-lit knob") };
+/** Sir. EE's portrait comes from his world model. */
+export const FIELD_EE: FieldSheet = { image: 60, cell: 128, columns: 1, names: ["ui:glass-ee"] };
 
 export const sheetWidth = (s: FieldSheet): number => s.cell * s.columns;
 export const sheetHeight = (s: FieldSheet): number => s.cell * Math.ceil(s.names.length / s.columns);
@@ -36,7 +38,7 @@ export const sheetHeight = (s: FieldSheet): number => s.cell * Math.ceil(s.names
  * item's id asks for its larger picture.
  */
 export function installFieldIcons(frame: UiFrame, art = ART): void {
-  const sheets: [FieldSheet, string][] = [[FIELD_ICONS, art.icons], [FIELD_EQUIPMENT, art.equipment], [FIELD_PARTS, art.parts], [FIELD_TOUCH, art.touch]];
+  const sheets: [FieldSheet, string | undefined][] = [[FIELD_ICONS, art.icons], [FIELD_EQUIPMENT, art.equipment], [FIELD_PARTS, art.parts], [FIELD_TOUCH, art.touch], [FIELD_EE, art.ee]];
   const at = new Map<string, [FieldSheet, number]>();
   for (const [s, url] of sheets) {
     if (!url) continue;

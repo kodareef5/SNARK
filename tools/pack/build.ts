@@ -24,6 +24,7 @@ import { mannequinMeshes } from "./mannequin.ts";
 import { sportsMeshes } from "./sports.ts";
 import { ballMeshes } from "./balls.ts";
 import { airSupportMeshes } from "./air-support.ts";
+import { eeMesh } from "./ee-model.ts";
 import { supplyMeshes } from "./supply.ts";
 import { mapEventMeshes } from "./mapevent.ts";
 import { installedTurretCollection, installedTurrets } from "./turret-finish.ts";
@@ -246,7 +247,7 @@ export function coreTurretMeshes(source = SOURCE): SourceMesh[] {
 
 /** `landmarks` are the rows of landmark far meshes among `extra` (tools/pack/far.ts). */
 export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly LandmarkFarRow[] = [], flatMeshes?: ReadonlySet<string>): Uint8Array {
-  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes(), ...uplinkMeshes()];
+  const made = [...grayboxMeshes(CORE_CONTENT), farMesh(), ...mannequinMeshes(), ...weaponMeshes(), ...gliderMeshes(), ...ballMeshes(), ...sportsMeshes(), ...supplyMeshes(), ...airSupportMeshes(), eeMesh(), ...blockoutMeshes(), ...fireMeshes(), ...splashMeshes(), ...slotMeshes(), ...mapEventMeshes(), ...fieldMeshes(), ...coreTurretMeshes(), ...teleporterMeshes(), ...uplinkMeshes()];
   const art = coreArt();
   checkFamilySaddles(CORE_CONTENT, art.meshes, art.rigs);
   const rigs = new Map(art.rigs.map((rig) => [rig.id, rig]));

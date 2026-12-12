@@ -245,8 +245,8 @@ export class EeScreen extends EeBase {
     head.interactive = true;
     head.label = "Sir. EE";
     const title = listed ? (m.wood ? "Chop wood" : "Take me to…") : "Sir. EE";
-    if (!listed) f.add(KEY_EE_ICON, K_PANEL, x + pad, y + 8 * u, 38 * u, 38 * u, S_MARK_SELF).panelClass = "ee-orb";
-    const inset = listed ? 0 : 46 * u;
+    const portrait = !listed && f.picture(KEY_EE_ICON, x + pad, y + 5 * u, 44 * u, 44 * u, S_MARK_SELF, "ui:glass-ee");
+    const inset = portrait ? 50 * u : 0;
     panelWords(f, KEY_EE_TITLE, x + pad + inset, y + 10 * u, inner - inset - 60 * u, title, "title");
     const close = panelButton(f, KEY_EE_CLOSE, right - 52 * u, y + 6 * u, 52 * u, 44 * u, "Close");
     close.panelClass = "panel-label station-link ee-info";

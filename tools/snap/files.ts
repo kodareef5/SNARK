@@ -24,6 +24,7 @@ import { buildCorePack, farMesh, grayboxMeshes, withArt } from "../pack/build.ts
 import { landmarkArt } from "../pack/far.ts";
 import { mannequinMeshes } from "../pack/mannequin.ts";
 import { splitPack } from "../pack/split.ts";
+import { eeSources } from "../pack/ee-finish.ts";
 import { airMaterial, airTextures } from "../pack/air-support.ts";
 import { rgbaTexture, writeTextureFile } from "../pack/texture.ts";
 import { weaponMeshes } from "../pack/weapons.ts";
@@ -118,7 +119,13 @@ export async function namedTextures(source: string = SOURCE): Promise<Map<string
       out.set(t.id, { material, role: t.role, top: t.top });
     }
   }
-  if (resolve(source) === resolve(SOURCE)) for (const t of airTextures) out.set(t.id, { material: airMaterial, role: t.role, top: t.top });
+  if (resolve(source) === resolve(SOURCE)) {
+    for (const t of airTextures) out.set(t.id, { material: airMaterial, role: t.role, top: t.top });
+    for (const t of eeSources()) {
+      const material = { id: t.id.slice(0, t.id.lastIndexOf("/")), name: t.id, dir: source, spec: {}, source: t };
+      out.set(t.id, { material, role: t.role, top: t.top });
+    }
+  }
   for (const finish of turretFinishes(source)) {
     for (const t of finish.textures) if (!out.has(t.id)) out.set(t.id, { material: finish.get(), role: t.role, top: t.top });
   }
