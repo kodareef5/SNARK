@@ -1,7 +1,7 @@
 // The effects' code (effects-late.ts) comes after the first frame: the shots' pictures and their tracers, blasts, the
 // water a hit throws up and what finds it, damage numbers, dust over collapses, the supply drops, the tide eyes, the
-// screens on props, and what breaking throws up: dust and chips, pieces falling, trees felled and trees cut. It is asked for on
-// the scene's second frame, or at once when a shot, a blast, a hit, a break or a felled tree is told. The first world
+// screens on props, and what breaking throws up: dust and chips, pieces falling, trees felled and trees cut.
+// The shell asks after the first draw. A shot, blast, hit, break or felled tree asks at once. The first world
 // frame never waits for it. Until it comes none of them is drawn: a piece taken away is gone and one changed takes its
 // new form at once. The shots, blasts and damage numbers told meanwhile are kept here and played once it lands if they
 // are still fresh. The small details' particles come in the same file (details/details.ts).

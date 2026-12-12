@@ -1,9 +1,27 @@
 // The client build's Brotli copies: the smallest there is for a build that is served, and a quick one for a rebuild while developing.
 
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
-import { brotli } from "../../tools/build-client.ts";
+import { audioCatalogues, brotli } from "../../tools/build-client.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
+
+test("the build compresses only the audio lists that shipped", () => {
+  const dist = mkdtempSync(join(tmpdir(), "snark-audio-"));
+  try {
+    const names = ["assets/radio/stations.json", "assets/music/music.json", "assets/radio/songs/songs.json"];
+    expect(audioCatalogues(dist)).toEqual([]);
+    for (const name of names) {
+      mkdirSync(join(dist, dirname(name)), { recursive: true });
+      writeFileSync(join(dist, name), "{}");
+      expect(audioCatalogues(dist).sort()).toEqual(names.slice(0, names.indexOf(name) + 1).sort());
+    }
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
 
 test("the quick Brotli copy reads back the same as the best one, and is a little larger for far less work", () => {
   const bytes = corePackBytes().subarray(0, 32 * 1024);

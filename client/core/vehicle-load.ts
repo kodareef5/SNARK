@@ -1,6 +1,6 @@
 // The vehicles' code (vehicle-late.ts) comes after the first frame: the own vehicle's step and prediction
 // (vehicle-drive.ts), the riders' seats and poses (vehicle-ride.ts), and the dash, placement and air support
-// (vehicle-dash.ts). It is asked for on the app's second frame, and at once, before the first frame is drawn, when the
+// (vehicle-dash.ts). The shell asks after the first draw, or the app asks before the first frame when the
 // own body sits in a seat or saddle or is driven. Until it comes, other players' vehicles are drawn as their snapshots
 // have them, a rider sits plain, no dash is drawn, and the own vehicle is drawn as the server tells it, not predicted.
 

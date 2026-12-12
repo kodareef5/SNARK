@@ -1,4 +1,5 @@
 import { logTo } from "./early-log.ts";
+import { afterDraw, streetReady } from "./after-draw.ts";
 import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, nearGuess, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
@@ -260,8 +261,8 @@ async function boot(): Promise<void> {
   const people = crowd && asked ? new crowd.Crowd(session, hf, reg, asked.scene, asked.looks, asked.arrival) : null;
   if (people && bench) people.clock = () => bench.clock(performance.now());
   let crowdPrinted = false;
-  // A trip's page is a tool's too: nobody is at it to unmute, and its pictures are of the world.
-  if (params.has("trip")) app.ui.settings.muted = false;
+  // Trips keep their usual sound unless measuring how a new player joins.
+  if (params.has("trip")) app.ui.settings.muted = params.get("muted") === "1";
   app.page = {
     origin: location.origin,
     protocol: location.protocol,
@@ -295,7 +296,6 @@ async function boot(): Promise<void> {
   app.loadFaces = () => import("./screen-faces.ts").then((m) => m.createFaceScreens());
   // Prints on garments are fetched and decoded by the page.
   app.printHost = printHost();
-  if (sound && typeof Worker !== "undefined") app.soundDecoder = new WorkerDecoder();
   const voice = new VoiceIo(socketAddress(location, "voice"), sound ? () => sound.shared() : null);
   app.voice = voice;
   for (const gesture of ["pointerdown", "pointerup", "keydown"]) addEventListener(gesture, () => (voice.unlock(), sound?.unlock()));
@@ -360,22 +360,27 @@ async function boot(): Promise<void> {
   let savedTemplates = -1;
   // Where each frame was, for the debug bar's chart of it (App.shellMarks).
   const marks = app.shellMarks;
-  /**
-   * The code and files the first frame did not wait for, asked for once it is drawn, each its own file: splashes first, as
-   * a fight may be under way, then the sounds, as a page starts muted, then the rest. The effects' code, with what shots
-   * strike, is asked for on the next frame (effects-load.ts).
-   */
+  // The far overviews and roads follow the city and controls. The nearest terrain has already begun.
+  let toldLate = (): void => {};
+  const late = new Promise<void>((go) => (toldLate = go));
   const askLate = (): void => {
+    app.askLate();
+    view.askShelves();
     // Water thrown up as meshes and the baked splashes: until they land a hit is its particles alone.
     void import("../core/render/splash-late.ts").then(() => renderer.late(), () => {});
-    app.askLate();
+    toldLate();
+  };
+  const askAudio = (): void => {
+    if (!sound) return;
+    try { app.soundDecoder = new WorkerDecoder(); } catch { app.soundDecoder = null; }
+    app.askSounds();
     void fetchSounds(fetch, manifest).then((why) => why && app.ui.console.print(`no sounds: ${why}`));
     // The music and the radio the build lists; without them the game has no music or radio and plays on.
-    if (sound) {
-      const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));
-      void Promise.all([json("assets/radio/stations.json"), json("assets/radio/songs/songs.json")]).then((got) => app.radioArrived(got[0] as RadioData | null, (got[1] as { tracks?: { id: string; seconds: number }[] } | null)?.tracks ?? []));
-    }
+    const json = (path: string): Promise<unknown> => fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    void json("assets/music/music.json").then((m) => (app.musicTracks = (m as { tracks?: MusicTrack[] } | null)?.tracks ?? null));
+    void Promise.all([json("assets/radio/stations.json"), json("assets/radio/songs/songs.json")]).then((got) => app.radioArrived(got[0] as RadioData | null, (got[1] as { tracks?: { id: string; seconds: number }[] } | null)?.tracks ?? []));
+  };
+  const askExtras = (): void => {
     // A soul ball's show: until it lands a throw is the hands alone.
     void import("../core/soul-late.ts").catch(() => {});
     // Feet that stay planted as a body turns: until they land a body turns as one piece.
@@ -387,15 +392,10 @@ async function boot(): Promise<void> {
     if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
     // The data utility's record of each frame (D899).
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
-    // The menus' shelves and drags: until they land a shelf is not drawn.
-    view.askShelves();
   };
-  let lateAsked = false;
+  const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));
   // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
   let figure: { land(): void } | null = null, figureAsked = false;
-  // Told once the first frame has asked for the late code and the city's: the map's far overviews and roads wait for it.
-  let toldLate = (): void => {};
-  const late = new Promise<void>((go) => (toldLate = go));
   // When the first frame began and ended, which a bench reads beside the warm draws (tools/bench/people-arrive.ts).
   let firstFrame: number[] | null = null;
   if (bench) Object.assign(globalThis, { snarkWarm: () => ({ firstFrame, warmedAt: renderer.warmedAt, warmDraws: renderer.warmDraws, errors: renderer.errors, firsts }) });
@@ -465,15 +465,11 @@ async function boot(): Promise<void> {
       void import("./figure-target.ts").then((m) => (figure = m.figureTarget(renderer)), () => (figureAsked = false));
     }
     firstFrame ??= [t0, performance.now()];
-    if (!lateAsked) {
-      lateAsked = true;
-      askLate();
-    }
     if (now >= nextCityLoad) {
       nextCityLoad = Infinity;
       void import("../core/render/city-late.ts").catch(() => { nextCityLoad = performance.now() + 5000; });
     }
-    toldLate();
+    release(now, loader.near, app.ui.settings.muted, app.talking || voice.sending || voiceCheck || voiceListen);
     if (light?.on && copy) {
       copy.drawImage(canvas, 0, 0, sampleW, sampleH);
       const sent = light.frame(now, packet, app, copy.getImageData(0, 0, sampleW, sampleH).data, { userAgent: navigator.userAgent, dpr: devicePixelRatio, renderer: renderer.rendererName, format: renderer.format });
