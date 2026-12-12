@@ -7,6 +7,7 @@ import { EntityView, MAX_VIEW, SentView, readViewDelta, writeViewDelta, type Loo
 import { AnimState, CUE_BITS, CUE_TORPOR, LAYER_EAT } from "../../shared/anim/pose.ts";
 import { ACT_SWING, HOLD_HANDS } from "../../shared/sim/weapon.ts";
 import { Rng } from "../../shared/rng.ts";
+import { EntityStore } from "../../shared/sim/entities.ts";
 import { BTN_JUMP, BTN_SPRINT, Body, MODE_GHOST, MODE_NONE, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stepBody } from "../../shared/sim/character.ts";
 import { CLOCK_HOUR_TICKS, DAY_TICKS, UNIT_CLOCK, cycleTicks, dayTick, formatHour, hourOfDay, isDay, offsetForHour } from "../../shared/sim/clock.ts";
 import { provingWorld } from "../fixtures/world.ts";
@@ -238,6 +239,26 @@ test("whose an entity is, what it sits on and how old it is travel when it appea
   expect(belongs(held, 0)).toEqual([5, 0, 0, 0]);
   expect(held.name[0]).toBe("Rex");
   expect(sent.rev[0]).toBe(1);
+});
+
+test("a stationary vehicle sends each changed part on its own", () => {
+  const looks = new EntityStore({ chunksX: 2, chunksZ: 2 }, 2);
+  const w = new BitWriter(1024);
+  const current = new SentView();
+  current.push(1, 1, 1, 200, 200, 200, 0, 0, 0);
+  let sent: SentView | null = null, seen: EntityView | null = null;
+  const parts = ["vehiclePose", "vehicleWheel", "vehicleRide", "vehicleDoors", "vehicleDrive",
+    "vehicleRotor", "vehicleSystems", "vehicleAttitudeA", "vehicleAttitudeB", "vehicleWater"] as const;
+  for (const [index, part] of parts.entries()) {
+    current[part][0] = index + 1;
+    const next = new SentView(), got = new EntityView();
+    w.reset();
+    writeViewDelta(w, sent, current, next, 8192, 0, looks);
+    expect(readViewDelta(new BitReader(w.bytes()), seen, got)).toBe(true);
+    expect(parts.map(key => got[key][0])).toEqual(parts.map(key => current[key][0]));
+    sent = next;
+    seen = got;
+  }
 });
 
 test("unchanged cues and stride offsets add no bits to position updates", () => {
