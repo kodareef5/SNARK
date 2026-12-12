@@ -103,7 +103,9 @@ export class Replication {
     /** Whether `slot` was owed `c`, which it no longer is: its row is then sent whole. */
     paid(c: Client, chunk: number, slot: number): boolean;
     sent(c: Client, chunk: number, slot: number): void;
-    partial(c: Client, chunk: number): boolean;
+    park(c: Client, chunk: number): void;
+    unpark(c: Client, chunk: number): void;
+    checking(c: Client): boolean;
     withdrawn(c: Client, budget: number, out: Map<number, number[]>): Map<number, number[]>;
     revealed(c: Client, out: Map<number, number[]>): Map<number, number[]>;
     dropped(c: Client, chunk: number): void;
@@ -192,7 +194,7 @@ export class Replication {
     for (const c of this.clients) {
       if (!c?.active || c.closed) continue;
       for (const [chunk, version] of c.parked) {
-        if (from.has(chunk) || this.world.structs.chunks[chunk]?.version !== version) c.parked.delete(chunk);
+        if (from.has(chunk) || this.world.structs.chunks[chunk]?.version !== version) this.forgetParked(c, chunk);
       }
       const held = new Set(c.subscribed);
       if (c.syncChunk >= 0) held.add(c.syncChunk);
@@ -321,13 +323,15 @@ export class Replication {
       if (c.known[chunk] !== 0 || c.syncChunk === chunk) continue;
       const t = chunks[chunk];
       const kept = c.parked.get(chunk) === version && !!t && t.version >= version;
-      c.parked.delete(chunk);
       if (kept) {
+        c.parked.delete(chunk);
+        this.sight?.unpark(c, chunk);
         c.known[chunk] = version;
         if (!c.subscribed.includes(chunk)) c.subscribed.push(chunk);
         if (!c.claimed.includes(chunk)) c.claimed.push(chunk);
         continue;
       }
+      this.forgetParked(c, chunk);
       const w = this.w;
       w.reset();
       w.u8(S_CHUNK_DROP);
@@ -343,13 +347,7 @@ export class Replication {
     if (r.overflow || n > HAVE_MOST) return RESULT_INVALID;
     for (let i = 0; i < n; i++) if ((said[i] = r.u16()) >= this.world.structs.chunks.length) return RESULT_INVALID;
     if (r.overflow) return RESULT_INVALID;
-    for (let i = 0; i < n; i++) {
-      const chunk = said[i]!;
-      c.parked.delete(chunk);
-      if (c.known[chunk] === 0 && c.syncChunk !== chunk) continue;
-      c.known[chunk] = 0;
-      if (c.syncChunk === chunk) c.syncChunk = -1;
-    }
+    for (let i = 0; i < n; i++) this.refillHeld(c, said[i]!);
     return RESULT_OK;
   }
 
@@ -867,10 +865,15 @@ export class Replication {
         budget -= slots.length;
         c.conn.send(CH_RELIABLE, bytes);
       }
+      // A returning table stays detached until all withdrawals precede its first catch-up row.
+      if (c.claimed.length && sight.checking(c)) {
+        c.rowsWaiting = true;
+        return;
+      }
       for (const [chunk, slots] of sight.revealed(c, this.seenRows)) {
         const t = world.structs.chunks[chunk];
         // A chunk let go, or half sent, takes them as it comes: owed again until then.
-        if (!t || c.known[chunk] === 0 || c.syncChunk === chunk || budget <= 0 || this.room <= 0) {
+        if (!t || c.known[chunk] === 0 || c.syncChunk === chunk || c.claimed.includes(chunk) || budget <= 0 || this.room <= 0) {
           if (t && (c.known[chunk] !== 0 || c.syncChunk === chunk)) for (const slot of slots) sight.owe(c, chunk, slot, true);
           continue;
         }
@@ -923,21 +926,25 @@ export class Replication {
         c.coneKept.delete(chunk);
         c.subscribed[i] = c.subscribed[c.subscribed.length - 1]!;
         c.subscribed.pop();
-        if (c.known[chunk] !== 0 && !sight?.partial(c, chunk)) {
+        if (c.known[chunk] !== 0 && c.syncChunk !== chunk && !c.claimed.includes(chunk)) {
           // Set again, it is the newest.
           c.parked.delete(chunk);
           c.parked.set(chunk, c.known[chunk]!);
-          if (c.parked.size > PARK_KEPT) c.parked.delete(c.parked.keys().next().value!);
-        }
+          sight?.park(c, chunk);
+          if (c.parked.size > PARK_KEPT) this.forgetParked(c, c.parked.keys().next().value!);
+        } else sight?.dropped(c, chunk);
         c.known[chunk] = 0;
         if (c.syncChunk === chunk) c.syncChunk = -1;
-        this.sight?.dropped(c, chunk);
         w.reset();
         w.u8(S_CHUNK_DROP);
         w.u16(chunk);
         c.conn.send(CH_RELIABLE, w.bytes());
       }
     }
+  }
+
+  private forgetParked(c: Client, chunk: number): void {
+    if (c.parked.delete(chunk)) this.sight?.dropped(c, chunk);
   }
 
   /** Sends the chunk at (cx, cz) where the session holds it older. Returns the budget left. */
@@ -1006,12 +1013,23 @@ export class Replication {
    * has them from its own copy and the rest as rows. For a chunk set back wholesale (an admin's reset of the city).
    */
   refill(chunk: number): void {
-    for (const c of this.clients) {
-      // What it kept of the chunk from a drop is not what the chunk was set back from.
-      c?.parked.delete(chunk);
-      if (!c || c.known[chunk] === 0) continue;
-      c.known[chunk] = 0;
-      if (c.syncChunk === chunk) c.syncChunk = -1;
+    for (const c of this.clients) if (c) this.refillHeld(c, chunk);
+  }
+
+  private refillHeld(c: Client, chunk: number): void {
+    this.forgetParked(c, chunk);
+    if (c.known[chunk] === 0 && c.syncChunk !== chunk) return;
+    c.known[chunk] = 0;
+    if (c.syncChunk === chunk) c.syncChunk = -1;
+    // A full send must not land on top of a table still waiting for its delta.
+    const i = c.claimed.indexOf(chunk);
+    if (i >= 0) {
+      c.claimed.splice(i, 1);
+      this.sight?.dropped(c, chunk);
+      this.w.reset();
+      this.w.u8(S_CHUNK_DROP);
+      this.w.u16(chunk);
+      c.conn.send(CH_RELIABLE, this.w.bytes());
     }
   }
 
@@ -1032,7 +1050,8 @@ export class Replication {
       c.conn.send(CH_RELIABLE, w.bytes());
     }
     c.subscribed.length = 0;
-    c.parked.clear();
+    for (const chunk of c.parked.keys()) this.forgetParked(c, chunk);
+    c.claimed.length = 0;
     c.coneKept.clear();
     c.syncChunk = -1;
   }
@@ -1046,6 +1065,7 @@ export class Replication {
     const sent = this.sentSlots;
     sent.length = 0;
     const from = resumed ? c.syncFrom : c.known[chunk]!;
+    if (!resumed && from === 0) this.forgetParked(c, chunk);
     const target = resumed ? c.syncTarget : t.version;
     let cursor = resumed ? c.syncCursor : 0;
     // A chunk that remembers every removal since this client's version sends those whole.

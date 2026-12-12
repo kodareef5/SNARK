@@ -1019,7 +1019,9 @@ export class ClientSession {
   private parkedBytes = 0;
   /** The command that said which it kept (CMD_HAVE), until its answer; the chunks it named; and the chunk the body was in when they were last looked through. */
   private haveSeq = 0;
-  private readonly haveSaid: number[] = [];
+  private readonly haveSaid = new Set<number>();
+  /** Accepted tables stay detached while the server withdraws rows that have left sight. */
+  private readonly returning = new Set<number>();
   private haveAt = -1;
   /** The map's statics, come after the session began (staticsArrived). */
   private arrived: MapStatics | null = null;
@@ -3114,6 +3116,8 @@ export class ClientSession {
     [this.nodeChunk, this.nodeSeen, this.nodeHeld] = [-1, -1, []];
     this.whole = new Uint8Array(dims.chunksX * dims.chunksZ);
     this.parked.clear();
+    this.returning.clear();
+    this.haveSaid.clear();
     this.framesTold.clear();
     this.rows = null;
     [this.parkedBytes, this.haveSeq, this.haveAt] = [0, 0, -1];
@@ -3582,7 +3586,7 @@ export class ClientSession {
       if (this.waitingRows.length > this.waitingMost) this.readWaiting();
       return;
     }
-    const t = this.world?.structs.chunks[chunk];
+    const t = this.returning.has(chunk) ? this.parked.get(chunk) : this.world?.structs.chunks[chunk];
     if (!t) return;
     for (let n = r.u16(); n > 0; n--) {
       const slot = r.u16();
@@ -3614,7 +3618,7 @@ export class ClientSession {
     const frames = this.framesNamed(r);
     r.pos = start;
     if (!waits && !this.waitingOf.has(chunk) && !namesAny(frames, this.waitingFrames)) return this.readKept(r, frames);
-    this.forget(chunk);
+    if (!this.returning.has(chunk)) this.forget(chunk);
     if (waits) this.opts.held?.need(chunk);
     this.keep(chunk, r.rest(), frames);
     if (this.waitingRows.length > this.waitingMost) this.readWaiting();
@@ -3745,12 +3749,13 @@ export class ClientSession {
     this.whole[chunk] = 0;
     if (this.forget(chunk)) return;
     const rows = structs.chunks[chunk];
-    const t = was !== 0 && this.parkMost > 0 && rows?.version && !rows.concealed ? structs.detach(chunk) : null;
+    const t = was === 1 && this.parkMost > 0 && rows?.version ? structs.detach(chunk) : null;
     if (!t) return structs.dropChunk(chunk);
     this.parked.set(chunk, t);
     this.parkedBytes += t.cap * SLOT_BYTES;
     for (const old of this.parked.keys()) {
       if (this.parked.size <= this.parkMost && this.parkedBytes <= PARK_BYTES) break;
+      if (this.haveSaid.has(old) || this.returning.has(old)) continue;
       this.forget(old);
     }
   }
@@ -3791,6 +3796,8 @@ export class ClientSession {
     const t = this.parked.get(chunk);
     if (!t) return false;
     this.parked.delete(chunk);
+    this.haveSaid.delete(chunk);
+    this.returning.delete(chunk);
     this.parkedBytes -= t.cap * SLOT_BYTES;
     return true;
   }
@@ -3804,14 +3811,15 @@ export class ClientSession {
     if (at === this.haveAt) return;
     this.haveAt = at;
     const said = this.haveSaid;
-    said.length = 0;
+    said.clear();
     const [cx, cz] = [chunkCx(world.dims, at), chunkCz(world.dims, at)];
     for (const chunk of this.parked.keys()) {
-      if (said.length < HAVE_MOST && Math.abs(chunkCx(world.dims, chunk) - cx) <= HAVE_REACH && Math.abs(chunkCz(world.dims, chunk) - cz) <= HAVE_REACH) said.push(chunk);
+      if (this.returning.has(chunk)) continue;
+      if (said.size < HAVE_MOST && Math.abs(chunkCx(world.dims, chunk) - cx) <= HAVE_REACH && Math.abs(chunkCz(world.dims, chunk) - cz) <= HAVE_REACH) said.add(chunk);
     }
-    if (said.length === 0) return;
+    if (said.size === 0) return;
     this.haveSeq = this.command(CMD_HAVE, (w) => {
-      w.u8(said.length);
+      w.u8(said.size);
       for (const chunk of said) {
         w.u16(chunk);
         w.u32(this.parked.get(chunk)!.version);
@@ -3819,21 +3827,11 @@ export class ClientSession {
     });
   }
 
-  /**
-   * CMD_HAVE's answer. With `ok`, each chunk named and still kept goes back into the near store: the server neither
-   * dropped it nor sent it whole before answering, and sends what changed since next. Otherwise they stay kept.
-   */
+  /** A claim the server accepted gets its table back on the first chunk message after the answer. */
   private unpark(ok: boolean): void {
     this.haveSeq = 0;
-    const structs = this.world?.structs;
-    for (const chunk of ok && structs ? this.haveSaid : []) {
-      const t = this.parked.get(chunk);
-      if (!t) continue;
-      this.forget(chunk);
-      structs!.attach(chunk, t);
-      this.whole[chunk] = CAUGHT_UP_NEXT;
-    }
-    this.haveSaid.length = 0;
+    if (ok) for (const chunk of this.haveSaid) if (this.parked.has(chunk)) this.returning.add(chunk);
+    this.haveSaid.clear();
   }
 
   /**
@@ -3855,9 +3853,14 @@ export class ClientSession {
     const final = r.bool();
     const count = r.bits(16);
     if (chunk >= world.structs.chunks.length) return;
-    // Rows for a chunk kept aside were sent before the server heard it was kept: it comes whole.
+    // A message that beats the claim is a full send. After acceptance it is a delta.
+    const kept = this.returning.has(chunk) ? this.parked.get(chunk) : null;
     this.forget(chunk);
     const structs = world.structs;
+    if (kept) {
+      structs.attach(chunk, kept);
+      this.whole[chunk] = CAUGHT_UP_NEXT;
+    }
     const maxHp = this.registry.maxHp;
     if (this.mapCount(chunk) > 0 && r.bool()) {
       // Slots the server has as the map has them, set down from this client's own copy of the map.

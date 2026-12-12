@@ -57,6 +57,8 @@ interface Watch {
   readonly owed: Map<number, Set<number>>;
   /** A bit per built slot. Only rows actually sent to a stranger may be withdrawn. */
   readonly shown: Map<number, Uint32Array>;
+  /** A parked chunk takes no part in sight until the server accepts its version. */
+  readonly parked: Map<number, { shown: Uint32Array | undefined; owed: Set<number> | undefined }>;
   readonly check: Set<number>;
   version: number;
   /** Chunks with owed rows it may now be sent. */
@@ -79,7 +81,8 @@ export class SightFeed {
   private readonly sight: Sight;
   private readonly teamOf: (c: Client) => number;
   private readonly trust: Trust;
-  private readonly watches = new WeakMap<Client, Watch>();
+  // A reconnect can keep the survivor and the Client, but starts with an empty store.
+  private readonly watches = new WeakMap<Client["conn"], Watch>();
   private readonly where = inBase();
   private readonly eyes: Eye[] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   /** Last tick's work, for the bench. */
@@ -124,10 +127,10 @@ export class SightFeed {
   }
 
   private watch(c: Client): Watch {
-    let w = this.watches.get(c);
-    if (!w) this.watches.set(c, (w = {
+    let w = this.watches.get(c.conn);
+    if (!w) this.watches.set(c.conn, (w = {
       bases: new Map(), owed: new Map(), reveal: new Set(), away: false, skyAt: 0,
-      shown: new Map(), check: new Set(), version: this.rooms.version,
+      shown: new Map(), parked: new Map(), check: new Set(), version: this.rooms.version,
     }));
     return w;
   }
@@ -188,7 +191,7 @@ export class SightFeed {
     const away = this.away(c), sky = away && this.fromSky(c);
     if (at.base && at.rooms.length > 0 && !this.trusts(c, at.base.frame.team)) {
       if (!away) {
-        const rooms = this.seen(c, at.base, this.watch(c));
+        const rooms = this.seen(c, at.base, this.watch(c), c.claimed.includes(chunk));
         for (const r of at.rooms) if (rooms[r] === 1) return false;
         return true;
       }
@@ -286,7 +289,7 @@ export class SightFeed {
     if (slot < t.mapped) return;
     const index = slot - t.mapped, word = index >>> 5, bit = 1 << (index & 31);
     if (!t.kind[slot] || this.trusts(c, t.owner[slot]!)) {
-      const bits = this.watches.get(c)?.shown.get(chunk);
+      const bits = this.watches.get(c.conn)?.shown.get(chunk);
       if (bits && word < bits.length) bits[word]! &= ~bit;
       return;
     }
@@ -300,16 +303,37 @@ export class SightFeed {
     bits[word]! |= bit;
   }
 
-  /** A partial view cannot be restored from just the chunk version after a trip away. */
-  partial(c: Client, chunk: number): boolean {
-    const w = this.watches.get(c);
-    return !!w && (w.owed.has(chunk) || w.shown.has(chunk));
+  park(c: Client, chunk: number): void {
+    const w = this.watches.get(c.conn);
+    if (!w) return;
+    const shown = w.shown.get(chunk), owed = w.owed.get(chunk);
+    this.dropped(c, chunk);
+    if (shown || owed) w.parked.set(chunk, { shown, owed });
+  }
+
+  /** Recheck a returning chunk even if neither its rows nor the base have changed. */
+  unpark(c: Client, chunk: number): void {
+    const w = this.watches.get(c.conn), kept = w?.parked.get(chunk);
+    if (!w || !kept) return;
+    w.parked.delete(chunk);
+    if (kept.shown) {
+      w.shown.set(chunk, kept.shown);
+      w.check.add(chunk);
+    }
+    if (kept.owed) {
+      w.owed.set(chunk, kept.owed);
+      w.reveal.add(chunk);
+    }
+  }
+
+  checking(c: Client): boolean {
+    return !!this.watches.get(c.conn)?.check.size;
   }
 
   /** Withdraw what has left sight, making its next appearance a full reveal. */
   withdrawn(c: Client, budget: number, out: Map<number, number[]>): Map<number, number[]> {
     out.clear();
-    const w = this.watches.get(c);
+    const w = this.watches.get(c.conn);
     if (!w || !w.check.size || budget <= 0) return out;
     for (const chunk of w.check) {
       const t = this.structs.chunks[chunk], shown = w.shown.get(chunk);
@@ -318,11 +342,11 @@ export class SightFeed {
           const bit = bits & -bits, slot = t.mapped + k * 32 + 31 - Math.clz32(bit);
           if (t.kind[slot] && !this.withhold(c, chunk, slot)) continue;
           shown[k]! &= ~bit;
-          if (!t.kind[slot]) continue;
+          if (!t.kind[slot] && !c.claimed.includes(chunk)) continue;
           let slots = out.get(chunk);
           if (!slots) out.set(chunk, (slots = []));
           slots.push(slot);
-          this.owe(c, chunk, slot);
+          if (t.kind[slot]) this.owe(c, chunk, slot);
           if (--budget === 0) return out;
         }
       }
@@ -333,15 +357,16 @@ export class SightFeed {
 
   /** Whether `slot` of `chunk` was owed `c`; it is not from now. */
   paid(c: Client, chunk: number, slot: number): boolean {
-    const set = this.watches.get(c)?.owed.get(chunk);
+    const set = this.watches.get(c.conn)?.owed.get(chunk);
     if (!set?.delete(slot)) return false;
-    if (set.size === 0) this.watches.get(c)!.owed.delete(chunk);
+    if (set.size === 0) this.watches.get(c.conn)!.owed.delete(chunk);
     return true;
   }
 
   /** `c` let go of `chunk`: what it is owed there it will be sent with the chunk, or not, when it takes it again. */
   dropped(c: Client, chunk: number): void {
-    const w = this.watches.get(c);
+    const w = this.watches.get(c.conn);
+    w?.parked.delete(chunk);
     w?.owed.delete(chunk);
     w?.reveal.delete(chunk);
     w?.shown.delete(chunk);
@@ -350,7 +375,7 @@ export class SightFeed {
 
   /** A new tribe may see into rooms even when neither the base nor the eye moved. */
   recheck(c: Client): void {
-    const w = this.watches.get(c);
+    const w = this.watches.get(c.conn);
     if (w) for (const chunk of w.owed.keys()) w.reveal.add(chunk);
   }
 
@@ -359,7 +384,7 @@ export class SightFeed {
    * and forgets the bases its body went out of reach of. Nothing is asked while its eye is away.
    */
   sync(c: Client): void {
-    const w = this.watches.get(c);
+    const w = this.watches.get(c.conn);
     if (!w) return;
     const away = this.away(c);
     if (w.version !== this.rooms.version || away !== w.away) {
@@ -429,7 +454,7 @@ export class SightFeed {
    */
   revealed(c: Client, out: Map<number, number[]>): Map<number, number[]> {
     out.clear();
-    const w = this.watches.get(c);
+    const w = this.watches.get(c.conn);
     if (!w || w.reveal.size === 0) return out;
     for (const chunk of w.reveal) {
       const set = w.owed.get(chunk);
