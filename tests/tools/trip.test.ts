@@ -7,8 +7,9 @@ import { runInNewContext } from "node:vm";
 import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
 import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
-import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
+import { DRAW_PULLED, DRAW_TEXTURED, FramePacket, TILE_CASTS, TILE_QUADS } from "../../client/core/render/packet.ts";
 import { surfaceMaterial } from "../../content/surfaces.ts";
+import { READ_FRAME, groupCosts } from "../../tools/map/composition.ts";
 import { ARRIVAL_PROFILE, arrivalStats } from "../../tools/map/arrival.ts";
 import { debugPort, streetWait } from "../../tools/map/trip.ts";
 import { TripProbe } from "../../client/core/trip.ts";
@@ -131,4 +132,24 @@ test("arrival profiling keeps pass times and existing GL waits with their draw",
     passes: { "memory check": 30, near: 4 }, slowGl: [{ name: "getError", at: 102, ms: 30 }], cold: ["new"],
   });
   expect(arrival[1]!.cpu).toMatchObject({ slowGl: [], cold: [] });
+});
+
+test("frame costs count pulled atlas rows, visible tiles and shadow cascades", () => {
+  const p = new FramePacket();
+  p.tileCount = 2;
+  p.tilePass.set([TILE_CASTS * 2 + 1, TILE_CASTS]);
+  p.drawCount = 1;
+  p.drawFlags[0] = DRAW_PULLED;
+  p.drawIndexCount[0] = 48;
+  p.drawInstances[0] = 10;
+  p.casterCount = 1;
+  p.casterInstances[0] = 3;
+  p.casterCascades[0] = 3;
+  p.triangles = TILE_QUADS ** 2 * 2 + 160;
+  p.castTriangles = TILE_QUADS ** 2 * 4 + 6 * 100;
+  const table = { tris: [[100]], manifest: { meshes: [{ id: "tree" }] } };
+  const scene = { packet: p, assets: { table }, treeOf: [1] };
+  const bill = groupCosts(runInNewContext(READ_FRAME, { snarkTrip: { app: { scene } } }));
+  expect(bill.groups["far nodes"]).toBe(160);
+  expect(bill.missing).toEqual({ colour: 0, shadow: 0 });
 });

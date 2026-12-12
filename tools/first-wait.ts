@@ -28,7 +28,7 @@ import { loadConfig } from "../server/settings/config.ts";
 import { placeKey } from "../client/core/entry-state.ts";
 import { firstFrameParts } from "../client/core/mapload.ts";
 import { CHROME_FLAGS, findChrome } from "./chrome.ts";
-import { devtools, headOf, linkApart, tripPlaces } from "./map/trip.ts";
+import { devtools, headOf, browserLink, tripPlaces } from "./map/trip.ts";
 import { firstFrame } from "./sizes.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -39,7 +39,7 @@ const value = (flag: string, otherwise: string): string => {
 /** Seconds a run waits for the first world frame before it gives up. */
 const PATIENCE = 240;
 /** Seconds the run keeps recording frames after the first world frame. */
-const AFTER = 10;
+const AFTER = Number(value("--after", "10"));
 
 /** Every page's frame intervals and long animation frames, kept on the page for the run to read after the mark. */
 const RECORDER = `(() => {
@@ -124,6 +124,7 @@ interface Asked {
   start: number;
   end?: number;
   status?: number;
+  protocol?: string;
   /** Bytes on the line, headers and body. */
   wire: number;
   cached: boolean;
@@ -197,9 +198,10 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
   const kind = kinds(opts.dist, opts.map, at.x, at.z);
   // The root run's world is served under its path; its files are named as the world's own page names them.
   const fileIn = (url: string): string => fileOf(url, root ? "/miami/" : "/");
-  const link = await linkApart(root?.port ?? server.port, opts.mbit, opts.latency);
+  const h2 = process.argv.includes("--h2");
+  const link = await browserLink(root?.port ?? server.port, opts.mbit, opts.latency, h2);
   const profile = mkdtempSync(join(tmpdir(), "snark-wait-"));
-  const chrome = Bun.spawn([opts.chrome, "--headless=new", ...CHROME_FLAGS, "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,720", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
+  const chrome = Bun.spawn([opts.chrome, "--headless=new", ...CHROME_FLAGS, ...link.flags, "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,720", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
   const lines: string[] = [];
   const say = (line: string): void => void (lines.push(line), console.log(line));
   let page: Page | null = null;
@@ -208,7 +210,8 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     const asked = new Map<string, Asked>();
     let stage = 0;
     let zero = 0;
-    const game = `http://127.0.0.1:${link.port}/?quick=1&name=wait${opts.nowarm ? "&nowarm" : ""}`;
+    const step = process.argv.includes("--step");
+    const game = `${link.base}/?quick=1&name=wait${step ? "&trip" : ""}${opts.nowarm ? "&nowarm" : ""}`;
     page.on("Network.requestWillBeSent", (p) => {
       if (p.type === "Document" && (p.request.url === game || (root && new URL(p.request.url).pathname.endsWith("/play.html")))) zero = p.timestamp;
       // A redirect keeps its id: the first leg is kept under a name of its own.
@@ -220,6 +223,7 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
       const a = asked.get(p.requestId);
       if (!a) return;
       a.status = p.response.status;
+      a.protocol = p.response.protocol;
       a.cached ||= !!(p.response.fromDiskCache || p.response.fromPrefetchCache || p.response.fromServiceWorker || p.response.fromMemoryCache);
     });
     page.on("Network.requestServedFromCache", (p) => void (asked.get(p.requestId) && (asked.get(p.requestId)!.cached = true)));
@@ -238,13 +242,13 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     if (opts.name === "known") await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem(${JSON.stringify(placeKey("/", "wait"))}, ${JSON.stringify(JSON.stringify({ x: from.x, z: from.z }))})` });
     let titleBytes = 0;
     if (opts.name === "title") {
-      await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/` });
+      await page.send("Page.navigate", { url: `${link.base}/` });
       await Bun.sleep(opts.title * 1000);
       titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
     }
     if (root) {
       // The cluster serves both maps, but the bytes below are counted for /miami/.
-      await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/` });
+      await page.send("Page.navigate", { url: `${link.base}/` });
       await Bun.sleep(opts.title * 1000);
       await click(page, '[data-action="begin"]');
       await click(page, "#name");
@@ -269,26 +273,53 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     let mark: number | null = null;
     while (mark === null && performance.now() - t0 < PATIENCE * 1000 && chrome.exitCode === null) {
       await Bun.sleep(100);
-      mark = await page.value<number | null>(`performance.getEntriesByName("snark-first-world-frame")[0]?.startTime ?? null`).catch(() => null);
+      mark = await page.value<number | null>(step ? "globalThis.snarkTrip?.marks[0]?.at ?? null" : `performance.getEntriesByName("snark-first-world-frame")[0]?.startTime ?? null`).catch(() => null);
     }
     const profiled = opts.profile ? await page.send("Profiler.stop").catch(() => null) : null;
+    let movement: { pressed: number; moved: number } | null = null;
+    if (step && mark !== null) {
+      const key = { code: "KeyW", key: "w", windowsVirtualKeyCode: 87 };
+      const until = performance.now() + 10000;
+      while (!await page.value("!!globalThis.snarkTrip?.app?.session.own")) {
+        if (performance.now() > until) throw new Error("Missing trip probe");
+        await Bun.sleep(16);
+      }
+      await page.value(`(() => {
+        const a = snarkTrip.app, { x, z } = a.session.own;
+        window.motion = { pressed:performance.now(), moved:0 };
+        const look = () => {
+          if (Math.hypot(a.session.own.x-x, a.session.own.z-z) >= 0.1) motion.moved = performance.now();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      })()`);
+      await page.send("Input.dispatchKeyEvent", { ...key, type:"keyDown" });
+      while (!await page.value("window.motion.moved")) {
+        if (performance.now() > until) throw new Error("No step after W");
+        await Bun.sleep(16);
+      }
+      await page.send("Input.dispatchKeyEvent", { ...key, type:"keyUp" });
+      movement = await page.value("window.motion");
+    }
     // The frames after the mark, and requests still on the line finish so their bytes are known.
     await Bun.sleep(AFTER * 1000);
     if (mark === null) {
-      say(`${opts.name} over ${opts.mbit} Mbit/s: no first world frame in ${PATIENCE} s`);
-      return lines;
+      throw new Error(`${opts.name} over ${opts.mbit} Mbit/s: no first world frame in ${PATIENCE} s`);
     }
+    const protocol = await page.value<string>("performance.getEntriesByType('navigation')[0].nextHopProtocol");
+    if (protocol !== (h2 ? "h2" : "http/1.1")) throw new Error("Unexpected transport " + protocol);
     const record = await page.value<Recorded | null>("globalThis.snarkWaitRecord ?? null").catch(() => null);
     const renderer = await page.value<string>(RENDERER).catch(() => "unknown");
     const before = [...asked.values()].filter((a) => a.stage === 1 && zero > 0 && a.start >= zero && (a.start - zero) * 1000 <= mark!).sort((a, b) => a.start - b.start);
-    const rows = before.map((a) => ({ file: fileIn(a.url), kind: kind(fileIn(a.url)), start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : a.status === 304 ? "304" : String(a.status ?? "?")) }));
-    const title = [...asked.values()].filter((a) => a.stage === 0 || a.start < zero).map((a) => ({ file: fileIn(a.url), wire: a.wire, how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")) }));
+    const rows = before.map((a) => ({ file: fileIn(a.url), protocol: a.protocol, kind: kind(fileIn(a.url)), start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : a.status === 304 ? "304" : String(a.status ?? "?")) }));
+    const title = [...asked.values()].filter((a) => a.stage === 0 || a.start < zero).map((a) => ({ file: fileIn(a.url), protocol: a.protocol, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")) }));
     const after = [...asked.values()].filter((a) => a.stage === 1 && zero > 0 && (a.start - zero) * 1000 > mark! && (a.start - zero) * 1000 <= mark! + AFTER * 1000).sort((a, b) => a.start - b.start)
-      .map((a) => ({ file: fileIn(a.url), start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire }));
-    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, renderer, titleBytes, title, rows, after, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
+      .map((a) => ({ file: fileIn(a.url), protocol: a.protocol, start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire }));
+    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, movement, protocol, renderer, titleBytes, title, rows, after, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
     const kib = (n: number): string => (n / 1024).toFixed(1).padStart(8);
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
     say(`${opts.name === "root" ? `a first visit to the cluster's title for ${opts.title} s, then Play, a name and the first place` : opts.name === "title" ? `the title for ${opts.title} s, then the game` : opts.name === "known" ? "the game page cold, its place known" : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);
+    say("  transport " + protocol);
     if (opts.name === "title" || root) say(`  the title took ${kib(titleBytes)} KiB on the line before Enter`);
     say(`     start      end      KiB  how     kind         file`);
     for (const r of rows) say(`  ${sec(r.start)} ${sec(r.end)} ${kib(r.wire)}  ${r.how.padEnd(7)} ${r.kind.padEnd(12)} ${r.file}`);

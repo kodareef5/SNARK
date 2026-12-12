@@ -72,6 +72,33 @@ export async function linkApart(port: number, mbit: number, latency: number): Pr
   return { port: Number(text.trim()), stop: () => child.kill() };
 }
 
+/** Both protocols cross the same shaped link. Only the test browser trusts the temporary local key. */
+export async function browserLink(port: number, mbit: number, latency: number, h2: boolean) {
+  const front = h2 ? Bun.spawn(["node", join(import.meta.dir, "h2.mjs"), String(port)], { stdout: "pipe", stderr: "inherit" }) : null;
+  try {
+    let upstream = port;
+    const flags: string[] = [];
+    if (front) {
+      const reader = front.stdout.getReader();
+      let line = "";
+      while (!line.includes("\n")) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("The HTTP/2 bench front did not start");
+        line += new TextDecoder().decode(value);
+      }
+      reader.releaseLock();
+      const info = JSON.parse(line);
+      upstream = info.port;
+      flags.push("--ignore-certificate-errors-spki-list=" + info.pin);
+    }
+    const link = await linkApart(upstream, mbit, latency);
+    return { base: (h2 ? "https" : "http") + "://127.0.0.1:" + link.port, flags, stop() { link.stop(); front?.kill(); } };
+  } catch (error) {
+    front?.kill();
+    throw error;
+  }
+}
+
 /** Milliseconds between the looks at how late the server's loop runs. */
 const LATE_EVERY = 20;
 
@@ -119,6 +146,10 @@ export async function devtools(profile: string): Promise<Page & { close(): void 
     waiting.delete(m.id);
     if (m.error) w.fail(new Error(JSON.stringify(m.error)));
     else w.ok(m.result);
+  };
+  ws.onclose = () => {
+    for (const w of waiting.values()) w.fail(new Error("Chrome closed during a measurement"));
+    waiting.clear();
   };
   const send = (method: string, params: object = {}): Promise<any> =>
     new Promise((ok, fail) => {
@@ -236,9 +267,9 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     late.push(now - lateAt - LATE_EVERY);
     lateAt = now;
   }, LATE_EVERY);
-  const link = await linkApart(server.port, opts.mbit, opts.latency);
+  const link = await browserLink(server.port, opts.mbit, opts.latency, process.argv.includes("--h2"));
   const profile = mkdtempSync(join(tmpdir(), "snark-trip-"));
-  const chrome = Bun.spawn([opts.chrome, "--headless=new", ...CHROME_FLAGS, "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,720", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
+  const chrome = Bun.spawn([opts.chrome, "--headless=new", ...CHROME_FLAGS, ...link.flags, "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--window-size=1280,720", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdout: "ignore", stderr: "ignore" });
   const lines: string[] = [];
   const say = (line: string): void => void (lines.push(line), console.log(line));
   let page: Awaited<ReturnType<typeof devtools>> | null = null;
@@ -250,7 +281,7 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: "performance.setResourceTimingBufferSize(100000)" });
     // A tier named is the player's chosen one, as the settings keep it (client/core/settings.ts).
     if (opts.tier) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("snark.interface", ${JSON.stringify(JSON.stringify({ version: 2, tier: opts.tier }))})` });
-    await page.send("Page.navigate", { url: `http://127.0.0.1:${link.port}/?quick=1&name=trip&trip` });
+    await page.send("Page.navigate", { url: `${link.base}/?quick=1&name=trip&trip${process.argv.includes("--muted") ? "&muted=1" : ""}` });
     const samples: Sample[] = [], marks: TripMark[] = [];
     let nextSample = 0;
     const look = async (): Promise<Seen> => {
@@ -316,6 +347,8 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     const handed = handOverParts(head).reduce((n, p) => n + statSync(join(partsFolder(opts.map), `${p.name}.br`)).size, statSync(join(partsFolder(opts.map), `${head.name}.br`)).size);
     const share = (): number => seen.parts.filter((p) => p.status === 200).reduce((n, p) => n + p.bytes, 0) / handed;
     await until(PATIENCE.frame, () => on("frame") !== undefined);
+    const protocol = await page.value<string>("performance.getEntriesByType('navigation')[0].nextHopProtocol");
+    if (protocol !== (process.argv.includes("--h2") ? "h2" : "http/1.1")) throw new Error("Unexpected transport " + protocol);
     await shot("first-frame", on("frame"));
     await until(PATIENCE.street, () => on("street") !== undefined);
     await shot("street", on("street"));
@@ -378,7 +411,7 @@ export async function trip(opts: { map: string; dist: string; mbit: number; late
     await shot("end", seen.now);
     const whole = await page.value<{ ground: boolean; pieces: number }>("globalThis.snarkTrip?.whole() ?? {ground: false, pieces: 0}");
     const drawn = await page.value<string>("globalThis.snarkTrip?.app?.scene?.assets.tier.name ?? 'none'");
-    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ marks: seen.marks, parts: seen.parts, samples, up: upAt, jump: jumpAt }));
+    writeFileSync(join(opts.out, `${opts.mbit}mbit${fails ? "" : "-whole"}.json`), JSON.stringify({ protocol, marks: seen.marks, parts: seen.parts, samples, up: upAt, jump: jumpAt }));
     const statics = head.counts.reduce((n, c) => n + c, 0);
     const far = seen.marks.find((m) => m.what === "far");
     const sent = (names: readonly string[]): string => (names.reduce((n, name) => n + statSync(join(partsFolder(opts.map), `${name}.br`)).size, 0) / 1e6).toFixed(2);
