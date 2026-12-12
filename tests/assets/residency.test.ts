@@ -76,6 +76,19 @@ test("over HTTP/2 or 3 more requests are under way at once, and the flight settl
   expect([one!.settled(), shared!.settled(), shared!.r.stats.skipped, shared!.r.stats.used]).toEqual([true, true, 0, one!.r.stats.used]);
 });
 
+test("a server joining small ranges can feed more slots unless held back", () => {
+  const w = world({ latencyMs: 300, bytesPerSecond: 1.5e6, protocol: "http/1.1" });
+  Object.assign(w.port.cache, { batches: true });
+  w.r.holdBack = true;
+  w.frame(0);
+  expect(w.port.mostAtOnce).toBe(IN_FLIGHT_HELD);
+  w.r.holdBack = false;
+  w.run(8, 0);
+  expect(w.port.mostAtOnce).toBeGreaterThan(IN_FLIGHT);
+  expect(w.port.mostAtOnce).toBeLessThanOrEqual(IN_FLIGHT_SHARED);
+  expect(w.settled()).toBe(true);
+});
+
 test("paged, a rock is drawn only once its page has come: pages are asked for first and at once, and then every rock is drawn from them", () => {
   const split = splitPack(buildPack(stressMeshes({ rocks: 24, detail: 4, plate: 64 }), defaultPalette()), "stress", { boot: () => false });
   const manifest = parseManifest(JSON.stringify(bootManifest(split.manifest)));

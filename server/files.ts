@@ -1,10 +1,11 @@
-// The client's files over HTTP: whole, or one range of one. A file named after its own hash never changes, so it is
+// The client's files over HTTP: whole, one range, or a bounded list of small ranges. A file named after its own hash never changes, so it is
 // kept for good by whoever fetched it. Any other is checked again each time, and costs nothing if it is unchanged.
 // "Checked again" is said as `private, no-cache`: a CDN that keeps a `no-cache` file also tells browsers how long to
 // keep it (Cloudflare: four hours, in place of ours), and then a deploy leaves a browser with the old entry.js and
 // main.js beside new late files for those hours. `private` keeps the file out of the CDN, and the header is left alone.
 // A front serves a map's parts from their folder in the same way, its copies alone (server/front.ts fromDisk).
 
+import { PART_HEADER, PART_QUERY, RANGE_BYTES, RANGES_PER_GET } from "../shared/pack/ranges.ts";
 import { existsSync, readdirSync } from "node:fs";
 import { join, normalize, sep } from "node:path";
 
@@ -27,6 +28,32 @@ export function fixedFiles(dir: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** Only the ordinary range advertises this. A list is checked in full before any file reads. */
+async function partsOf(file: ReturnType<typeof Bun.file>, list: string): Promise<Response> {
+  const bad = () => new Response(null, { status: 400, headers: { "cache-control": "no-store" } });
+  if (list.length > RANGES_PER_GET * 24) return bad();
+  const pieces = list.split(",");
+  if (pieces.length < 2 || pieces.length > RANGES_PER_GET) return bad();
+  const slices = [];
+  let size = 0;
+  for (const piece of pieces) {
+    const match = /^(\d{1,15}):(\d{1,5})$/.exec(piece);
+    if (!match) return bad();
+    const from = Number(match[1]), length = Number(match[2]);
+    if (!length || length > RANGE_BYTES || from + length > file.size) return bad();
+    slices.push(file.slice(from, from + length));
+    size += length;
+  }
+  const data = new Uint8Array(size);
+  let at = 0;
+  for (const bytes of await Promise.all(slices.map((s) => s.arrayBuffer()))) {
+    data.set(new Uint8Array(bytes), at);
+    at += bytes.byteLength;
+  }
+  if (at !== size) return bad();
+  return new Response(data, { headers: { [PART_HEADER]: "joined", "cache-control": "no-store", "content-type": "application/octet-stream", "content-length": String(size) } });
 }
 
 /**
@@ -65,11 +92,17 @@ export async function serveFile(dir: string, req: Request, pathname = new URL(re
     headers.etag = `"${size.toString(16)}-${Math.floor(file.lastModified).toString(16)}"`;
     if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
   }
+  const asset = req.method === "GET" && /\.[0-9a-f]{16}\.(?:sntx|snpt)$/.test(path);
+  if (asset) {
+    const search = new URL(req.url).search;
+    if (search.startsWith(PART_QUERY)) return partsOf(file, search.slice(PART_QUERY.length));
+  }
   const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") ?? "");
   if (range) {
     const from = Number(range[1]);
     const to = range[2] === "" ? size - 1 : Math.min(Number(range[2]), size - 1);
     if (from >= size || to < from) return new Response(null, { status: 416, headers: { ...headers, "content-range": `bytes */${size}` } });
+    if (asset) headers[PART_HEADER] = "1";
     return new Response(file.slice(from, to + 1), { status: 206, headers: { ...headers, "accept-ranges": "bytes", "content-range": `bytes ${from}-${to}/${size}`, "content-length": String(to - from + 1) } });
   }
   // A whole file goes out compressed where a compressed copy was built beside it: Brotli to whoever takes it, else gzip,

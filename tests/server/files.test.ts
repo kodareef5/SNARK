@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import { PartBatches } from "../../client/core/assets/part-batches.ts";
+import { RANGES_PER_GET } from "../../shared/pack/ranges.ts";
 import { fixedFiles, serveFile } from "../../server/files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "snark-files-"));
@@ -36,6 +38,42 @@ test("a range of a file is answered with those bytes, and a range the file does 
   // Several ranges at once are not done: the whole file comes.
   const several = await get("/core.mesh.0123456789abcdef.snpk", { range: "bytes=0-1,5-6" });
   expect([several.status, (await body(several)).length]).toEqual([200, 1000]);
+});
+
+test("an asset offers bounded small ranges in request order without caching", async () => {
+  const path = "/core.tex.bc.0123456789abcdef.sntx", headers = { range: "bytes=40-42" };
+  writeFileSync(join(dir, path), bytes);
+  const ordinary = await get(path, headers);
+  expect([ordinary.status, ordinary.headers.get("snark-parts"), await body(ordinary)]).toEqual([206, "1", bytes.slice(40, 43)]);
+  const together = await get(path + "?snark-parts=40:3,1:2,999:1", headers);
+  expect([together.status, together.headers.get("snark-parts"), together.headers.get("cache-control"), together.headers.get("content-length")])
+    .toEqual([200, "joined", "no-store", "6"]);
+  expect(await body(together)).toEqual(Uint8Array.of(40, 41, 42, 1, 2, bytes[999]!));
+  const other = await get("/manifest.json?snark-parts=0:1,2:1", { range: "bytes=0-0" });
+  expect([other.status, other.headers.get("snark-parts"), await other.text()]).toEqual([206, null, "{"]);
+  for (const list of ["", "1:10", "-1:2,3:1", "0:1,7:0", "0:1,999:2", "0:1,2:1x", "1:1,".repeat(8) + "2:2", "1:1,".repeat(100)]) {
+    expect((await get(path + "?snark-parts=" + list, headers)).status).toBe(400);
+  }
+});
+
+test("the worker splits a busy file into bounded requests the server answers", async () => {
+  const path = "/core.mesh.0123456789abcdef.snpt";
+  writeFileSync(join(dir, path), bytes);
+  const lengths: number[] = [];
+  const queue = new PartBatches<AbortSignal>({
+    stop: () => new AbortController(), defer: queueMicrotask, changed() {},
+    get: async (url, init) => {
+      const reply = await serveFile(dir, new Request("http://localhost" + url, init));
+      lengths.push(Number(reply.headers.get("content-length")));
+      return reply;
+    },
+  });
+  queue.offer();
+  const starts = Array.from({ length: RANGES_PER_GET + 2 }, (_, i) => (i * 37) % 990);
+  const signal = new AbortController().signal;
+  const parts = await Promise.all(starts.map((from) => queue.ask(path, from, 4, signal)));
+  expect(parts).toEqual(starts.map((from) => bytes.slice(from, from + 4)));
+  expect(lengths.sort((a, b) => a - b)).toEqual([8, 4 * RANGES_PER_GET]);
 });
 
 test("a file named after its hash is kept for good, and any other is checked again and not sent twice", async () => {
