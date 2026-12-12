@@ -19,6 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
+import { landings } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -334,6 +335,11 @@ export class Led implements CourseOwner {
       return "";
     }
     return this.setOff(l);
+  }
+
+  /** Nearby upper landings with a clear way to climb from here. */
+  stairs(c: Client, radius: number): readonly { x: number; y: number; z: number }[] {
+    return c.ent < 0 ? [] : landings(this.ctx.world, c.ent, radius);
   }
 
   mayPass(c: Client, ref: number): boolean {

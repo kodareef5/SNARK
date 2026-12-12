@@ -41,6 +41,19 @@ test("a survivor sent past a wall is walked round it, arrives and has its body b
   expect([ada.stats.corrections, ada.predicting, h.say(ada, "ee")]).toEqual([0, true, ["Sir. EE is not leading you"]]);
 });
 
+const stair = { kind: "core:zruin_flight_concrete", x: 128, y: 2, z: 48, yaw: 0 };
+const landing = { kind: "core:zruin_landing_concrete", x: 129.5, y: 3.8, z: 51.5, yaw: 0 };
+
+test("A stair refuge needs both a clear approach and a landing", () => {
+  const options = (place: ReturnType<typeof ground>) => {
+    const { h, ada } = camp({ place });
+    return h.host.led.stairs(h.client(ada)!, 16);
+  };
+  expect(options(ground([stair, landing]))).toHaveLength(1);
+  expect(options(ground([stair]))).toHaveLength(0);
+  expect(options(ground([stair, landing, ...wall(128, 42, 6, 1)]))).toHaveLength(0);
+});
+
 test("A tired traveler walks to recover before sprinting again unless in danger", () => {
   const { h, ada, at } = camp({ place: ground([]) });
   const c = h.client(ada)!, e = c.ent, { ents } = h.world, lead = h.host.led;
