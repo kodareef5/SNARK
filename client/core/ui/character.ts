@@ -16,7 +16,7 @@ import { RAIL_BAND } from "./rail-band.ts";
 import { PART_KEYS, PartKeys, partOf, type Screen, type ScreenCtx, type ScreenPart } from "./screen.ts";
 import { S_LABEL, S_OXYGEN, S_TITLE } from "./style.ts";
 import { SHEET_CHAR, SHEET_SPAN, SpendCounter, plusOf, sheetBody, slotOf, survivorSheet } from "./stat-sheet.ts";
-import { TileGrid, engramTiles, recipeTiles, type HeadKeys } from "./tile-grid.ts";
+import { TileGrid, type HeadKeys } from "./tile-grid.ts";
 
 export const KEY_CHAR_PANEL = 1100;
 export const KEY_CHAR_TITLE = 1101;
@@ -243,7 +243,7 @@ export class CharacterScreen implements Screen {
     const engrams = grid === this.engrams;
     const making = job ? `Making ${itemLabel(reg, job.item)} · ${p.jobs.reduce((n, j) => n + j.left, 0)} to go` : "Nothing being made";
     const points = engrams ? `${p.engramPoints} engram point${p.engramPoints === 1 ? "" : "s"}` : making;
-    grid.draw(f, session, reg, engrams ? engramTiles(reg, p) : recipeTiles(reg, session), TITLES[this.tab]!, ROUTES[this.tab]!, points, HEAD, touch);
+    grid.draw(f, session, reg, TITLES[this.tab]!, ROUTES[this.tab]!, points, HEAD, touch);
   }
 
   /** Returns true if the key was one of this screen's buttons. */

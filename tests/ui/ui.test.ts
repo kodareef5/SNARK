@@ -1058,6 +1058,11 @@ test("the engram grid answers to a search, the arrows, Enter and E; the recipe g
   for (let i = 0; i < 5 && screen.engrams.chosen !== hatchet; i++) press("ArrowRight");
   press("Enter");
   expect(sent.map((c) => [c.op, new BitReader(c.bytes).u16()])).toEqual([[CMD_LEARN, hatchet]]);
+  session.progress.engrams.push(hatchet);
+  session.progress.version++;
+  build();
+  expect(f.find(KEY_CHAR_SHOW + 2)?.text).toContain("Learned");
+  expect(f.find(KEY_CHAR_SHOW + 3)).toBeNull();
   // E learns the tile under the mouse before the chosen one; nothing is sent for one out of reach.
   ui.input(KEY_CHAR_SEARCH, "");
   build();
