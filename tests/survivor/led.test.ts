@@ -53,6 +53,8 @@ test("a led body told to face a tree and press attack swings, and the blow lands
   h.run(1000);
   // Bare hands on a tree give thatch and some wood.
   expect(count(h, ada, "thatch") + count(h, ada, "wood")).toBeGreaterThan(0);
+  // What it gathered changed its load, which works its flags out again: it is still led, and its page predicts nothing.
+  expect([h.world.ents.mflags[h.ent(ada)]! & MF_LED, ada.predicting]).toEqual([MF_LED, false]);
   // Halted on a trip it stands where it is, still led.
   expect(lead.go(c, tree.x, NaN, tree.z - 20)).toBe("");
   h.run(1000);
