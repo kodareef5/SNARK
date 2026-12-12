@@ -2,8 +2,10 @@ v0.1.4 — 2026-12-12
 
 Sir. EE
 - Tap the drone or press F2, then 2. Queue up to eight jobs. Move to take over.
-- Gather, craft, repair tools and sort tribe storage.
-- Build wood or stone homes. Travel to map pins, landmarks and obelisks.
+- Start a job from the menu to gather, learn recipes and craft tools.
+- Fill rows of storage boxes and upgrade a 2×2 home from wood to stone to metal.
+- Detour for berries and water. Use stairs, cover and suit flights to escape.
+- Travel to pins and obelisks. Rest on rooftops during long suit flights.
 
 Flyers
 - Updated the Griffin model, wing animations, dives and rider camera.
@@ -16,6 +18,8 @@ Performance
 - Reduced idle creature memory use and skipped unchanged HUD updates.
 
 Fixes
+- Reduced flicker on distant buildings. Fixed the depth clear during high flights.
+- Fixed long hair stretching between people.
 - Fixed shop recovery after a server crash.
 - Hid closed room contents on distant and tactical maps. Fixed stale roofs after demolition.
 - Fixed Tek shield damage in PvE, cooldowns and Vacuum waterlines.
