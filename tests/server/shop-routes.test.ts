@@ -12,6 +12,7 @@ import { TickMeter } from "../../server/admin/meter.ts";
 import { AdminPages } from "../../server/admin/routes.ts";
 import { ShopRoutes } from "../../server/admin/shop-routes.ts";
 import { gaugesOf } from "../../server/admin/stats.ts";
+import { frontPasses, sitePost } from "../../server/front.ts";
 import { Guesses } from "../../server/guesses.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import type { LoadoutFault } from "../../shared/loadout/book.ts";
@@ -36,6 +37,16 @@ function world() {
   const acts = (): string[] => h.host.acts.recent(0, 100).map((a) => a.what);
   return { h, get, post, acts };
 }
+
+test("the front sends only catalogue and balance edits to the world's shop", () => {
+  for (const path of ["/admin/shop/book", "/admin/shop/points"]) {
+    expect(frontPasses("POST", path)).toBe(true);
+    expect(sitePost(path)).toBe(false);
+    expect(frontPasses("PUT", path)).toBe(false);
+  }
+  expect(frontPasses("POST", "/admin/shop/book.json")).toBe(false);
+  expect(frontPasses("POST", "/admin/shop/reset")).toBe(false);
+});
 
 test("the page reads the catalogue in force, and a catalogue with engrams", async () => {
   const { h, get } = world();
