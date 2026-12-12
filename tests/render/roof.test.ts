@@ -153,7 +153,7 @@ test("the map on the card stays in use at its own place until the one made after
   // The first frame with room sends the new map and moves to its place.
   budget.left = 1 << 20;
   expect(frame(128 + 49)).toEqual([ROOF_SIDE, Math.round(177 / 8) * 8 - ROOF_SIDE / 2 - 177, 2, size]);
-  const next = p.roofCurrent, card = p.roofMap.slice();
+  const next = p.roofCurrent, card: Uint8Array = p.roofMap.slice();
   // Lit again for a sun moved, with a short allowance: never off.
   budget.left = size / 2 - 1;
   const turned = [0, low[1]!, low[0]!];
