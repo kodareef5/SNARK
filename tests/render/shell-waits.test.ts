@@ -25,6 +25,15 @@ test("rock draws use locations found before the shadow passes", () => {
   expect(source.slice(0, source.indexOf("  choose("))).toContain('"uRockSpan"');
 });
 
+test("the rock atlas yields while the previous strip is on the GPU", () => {
+  const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
+  const frame = source.slice(source.indexOf("  frame("), source.indexOf("  choose("));
+  expect(frame).toMatch(/getSyncParameter\(this\.fence, gl\.SYNC_STATUS\) !== gl\.SIGNALED\) return false/);
+  expect(frame.indexOf("getSyncParameter")).toBeLessThan(frame.indexOf("gl.drawArrays"));
+  expect(frame.slice(frame.indexOf("gl.drawArrays"))).toContain("gl.fenceSync(");
+  expect(frame).not.toMatch(/gl\.(?:clientWaitSync|finish)\(/);
+});
+
 const MB = 1 << 20;
 /** Half of tier high's 1536 MB budget. */
 const SAFE = 768 * MB;
