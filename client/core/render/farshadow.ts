@@ -330,6 +330,8 @@ export class FarShadow {
   private solid: Uint16Array | null = null;
   private ground: Uint16Array | null = null;
   private readonly bare = new Map<number, number>();
+  private solidChanged = false;
+  private skyChanged = false;
   /** Per chunk 1 where its bare heights differed when last made, and 1 where it stood nothing over the ground. */
   private readonly oddChunk: Uint8Array;
   private readonly empty: Uint8Array;
@@ -408,6 +410,7 @@ export class FarShadow {
    * are made again, and the squares of the statics as they are set in and let go (`follow`).
    */
   hand(statics: CityStatics, standing: Standing): void {
+    if (this.standing && this.standing !== standing) this.roof?.changed();
     for (const c of this.fromStanding) this.mark(c);
     this.fromStanding.clear();
     if (statics !== this.statics) {
@@ -430,6 +433,7 @@ export class FarShadow {
   private follow(): void {
     const s = this.statics;
     s?.news(this.seenSquares, (sq, held) => {
+      this.roof?.changed(sq.cx0, sq.cz0, sq.cx1, sq.cz1);
       for (let cz = sq.cz0; cz < sq.cz1; cz++) {
         for (let cx = sq.cx0; cx < sq.cx1; cx++) {
           const c = cz * this.dims.chunksX + cx;
@@ -490,8 +494,12 @@ export class FarShadow {
     f[FRAME.farScale] = 0;
     f[ROOF_AT + 3] = 0;
     this.roofs = p.lit && p.tier.roofs;
-    if (this.roofs && this.statics) this.roof?.update(p, budget, this.statics, this.hf, this.goneOf, cx, cz, now, clock, daySun);
     const { cascades, size } = p.tier.shadows;
+    if (this.roofs || (p.lit && size > 0)) {
+      this.follow();
+      this.notice();
+    }
+    if (this.roofs && this.statics) this.roof?.update(p, budget, this.statics, this.hf, this.goneOf, cx, cz, now, clock, daySun);
     if (!p.lit || size <= 0) {
       this.layerSize = 0;
       this.open.upload(p, budget, 0);
@@ -508,8 +516,6 @@ export class FarShadow {
     }
     const casts = cascades > 0 && sun !== null;
     this.take();
-    this.follow();
-    this.notice();
     if (!this.away) this.makeSome(cell / TOP_CELL, now);
     const quiet = this.stale && (now - this.staleAt >= SWEEP_QUIET || now - this.staleFrom >= SWEEP_WAIT);
     // A map let go once on the card is swept again where the card has lost it.
@@ -597,19 +603,18 @@ export class FarShadow {
     this.seenStanding = stands;
     this.seenChanges = stands?.goneChanges ?? 0;
     const version = fell ? stands.goneVersion : undefined;
-    let gone = false;
     for (let c = 0; version && c < version.length; c++) {
       if (version[c] === this.seen[c]) continue;
       this.seen[c] = version[c]!;
       this.mark(c);
-      gone = true;
+      const x = chunkCx(this.dims, c), z = chunkCz(this.dims, c);
+      this.roof?.changed(x, z, x + 1, z + 1);
     }
     const fix = this.fix;
     if (fix && fix.version !== this.seenFix) {
       for (const f of fix.fixes.values()) if (f.stamp > this.seenFix && !this.statics?.holds(f.chunk)) this.mark(f.chunk);
       this.seenFix = fix.version;
     }
-    if (gone && this.made) this.roof?.changed();
     const tops = this.tops;
     if (tops && tops.version !== this.seenTops) {
       this.seenTops = tops.version;
@@ -623,6 +628,7 @@ export class FarShadow {
     for (; this.seenGround < ch.length; this.seenGround += 4) {
       const x0 = Math.max(0, ch[this.seenGround]!), z0 = Math.max(0, ch[this.seenGround + 1]!);
       const x1 = Math.min(d.chunksX, ch[this.seenGround + 2]!), z1 = Math.min(d.chunksZ, ch[this.seenGround + 3]!);
+      this.roof?.changed(x0, z0, x1, z1);
       for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) this.mark(z * d.chunksX + x);
     }
   }
@@ -648,11 +654,12 @@ export class FarShadow {
     }
     if (this.pending === 0) return;
     const start = clock();
+    this.solidChanged = this.skyChanged = this.rebuild;
     let n = 0;
-    for (; this.pending > 0 && n < SOLID_CHUNKS && (n === 0 || clock() - start < this.makeMs); this.cursor++) {
-      if (this.cursor >= this.dirty.length) this.cursor = 0;
-      const c = this.cursor;
-      if (this.dirty[c] === 0) continue;
+    while (this.pending > 0 && n < SOLID_CHUNKS && (n === 0 || clock() - start < this.makeMs)) {
+      let c = this.dirty[this.cursor] === 1 ? this.cursor : this.dirty.indexOf(1, this.cursor);
+      if (c < 0) c = this.dirty.indexOf(1);
+      this.cursor = c + 1;
       this.dirty[c] = 0;
       this.pending--;
       this.makeChunk(c);
@@ -660,12 +667,12 @@ export class FarShadow {
     }
     this.stats.chunks += n;
     this.stats.solidMs += clock() - start;
-    if (this.made && !this.rebuild) {
+    if (!this.rebuild && this.solidChanged) {
       if (!this.stale) this.staleFrom = now;
       this.stale = true;
       this.staleAt = now;
-      this.open.changed();
     }
+    if (!this.rebuild && this.skyChanged) this.open.changed();
     if (this.pending > 0) return;
     this.rebuild = false;
     this.made = true;
@@ -680,7 +687,6 @@ export class FarShadow {
     const k = this.k, cx = this.dims.chunksX, w = this.w;
     const i0 = chunkCx(this.dims, chunk) * SIDE, j0 = chunkCz(this.dims, chunk) * SIDE;
     const own = this.cellsOf(chunk, this.own4);
-    const solid = this.solid!, ground = this.ground!;
     if (SIDE % k === 0) {
       // A chunk's bare heights are looked at where they differ now or did when it was last made.
       const odd = own.odd || this.oddChunk[chunk] === 1;
@@ -696,9 +702,7 @@ export class FarShadow {
               sum += og[at]!;
             }
           }
-          solid[J * w + I] = top;
-          ground[J * w + I] = Math.round(sum / (k * k));
-          if (odd) this.bareCell(J * w + I, top, bare);
+          this.put(J * w + I, top, bare, Math.round(sum / (k * k)), odd);
         }
       }
       return;
@@ -727,15 +731,22 @@ export class FarShadow {
             n++;
           }
         }
-        solid[J * w + I] = top;
-        ground[J * w + I] = Math.round(sum / n);
-        this.bareCell(J * w + I, top, bare);
+        this.put(J * w + I, top, bare, Math.round(sum / n), true);
       }
     }
   }
 
-  /** Keeps a cell's bare height where it differs from its solid height. */
-  private bareCell(cell: number, top: number, bare: number): void {
+  /** The sun reads the pooled top. The sky reads the bare top and mean ground. A sector can change neither. */
+  private put(cell: number, top: number, bare: number, floor: number, odd: boolean): void {
+    const solid = this.solid!, ground = this.ground!;
+    if (!this.solidChanged && solid[cell] !== top) this.solidChanged = true;
+    if (!this.skyChanged) {
+      const before = odd ? (this.bare.get(cell) ?? solid[cell]) : solid[cell];
+      this.skyChanged = ground[cell] !== floor || before !== bare;
+    }
+    solid[cell] = top;
+    ground[cell] = floor;
+    if (!odd) return;
     if (bare !== top) this.bare.set(cell, bare);
     else if (this.bare.size > 0) this.bare.delete(cell);
   }
@@ -806,7 +817,7 @@ export class FarShadow {
       this.askedSize = size;
     }
     if (open) this.open.asked(cell, now);
-    const bareAt = this.bare.size > 0 ? Uint32Array.from(this.bare.keys()) : null;
+    const bareAt = open && this.bare.size > 0 ? Uint32Array.from(this.bare.keys()) : null;
     const bareTo = bareAt ? Uint16Array.from(this.bare.values()) : null;
     const job: SweepJob = { id: ++this.asked, solid: this.solid!, ground: this.ground!, w: this.w, h: this.h, cell, bareAt, bareTo, size, sun: sun ? Array.from(sun) : null, open };
     this.solid = this.ground = null;

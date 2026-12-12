@@ -144,6 +144,7 @@ test("the map on the card stays in use at its own place until the one made after
   };
   for (let k = 0; k < 500 && !roof.whole; k++) frame(128);
   const size = map.length, was = sent;
+  const first = p.roofCurrent;
   expect([roof.whole, was]).toEqual([true, size]);
   // Moved 49 m with an allowance a byte short: the old map, at its place, on every frame, and nothing sent.
   budget.left = size - 1;
@@ -152,19 +153,54 @@ test("the map on the card stays in use at its own place until the one made after
   // The first frame with room sends the new map and moves to its place.
   budget.left = 1 << 20;
   expect(frame(128 + 49)).toEqual([ROOF_SIDE, Math.round(177 / 8) * 8 - ROOF_SIDE / 2 - 177, 2, size]);
+  const next = p.roofCurrent, card = p.roofMap.slice();
   // Lit again for a sun moved, with a short allowance: never off.
-  budget.left = size - 1;
-  const turned = [low[0]! * Math.cos(SUN_MOVE * 2), low[1]!, low[0]! * Math.sin(SUN_MOVE * 2)];
+  budget.left = size / 2 - 1;
+  const turned = [0, low[1]!, low[0]!];
   for (let k = 0; k < 500 && roof.stats.lit === 0; k++) expect(frame(177, turned)[2]).toBe(2);
   expect([roof.stats.lit, frame(177, turned)[2], p.roofMap.length]).toEqual([1, 2, 0]);
-  budget.left = 1 << 20;
-  expect(frame(177, turned)[3]).toBe(size);
+  budget.left = size / 2;
+  expect(frame(177, turned)[3]).toBe(size / 2);
+  expect(sent).toBe(2 * size + size / 2);
+  const lit = p.roofCurrent;
+  // A skipped draw catches up on the next packet. Missing the bake itself needs both layers.
+  frame(177, turned);
+  expect([p.roofUpload(first).length, p.roofUpload(next).length, p.roofUpload(lit).length]).toEqual([size, size / 2, 0]);
+  expect(card).not.toEqual(p.roofUpload(null));
+  card.set(p.roofUpload(next), size / 2);
+  expect(card).toEqual(p.roofUpload(null));
+  expect(card).toEqual(p.roofUpload(first));
   // A lost context takes it off until it is sent again.
   roof.reset();
   budget.left = size - 1;
   expect(frame(177, turned)).toEqual([0, Math.round(177 / 8) * 8 - ROOF_SIDE / 2 - 177, 0, 0]);
   budget.left = 1 << 20;
   expect(frame(177, turned)[2]).toBe(2);
+  expect(p.roofUpload(lit)).toEqual(card);
+});
+
+test("a window without blockers lights in one update and skips repeat uploads", () => {
+  const roof = new RoofMap(), p = new FramePacket();
+  const empty = new CityStatics(dims, [], farRegistry());
+  let sent = 0;
+  const budget = { left: map.length, spend: (bytes: number) => void (sent += bytes) };
+  const frame = (sun: number[] | null): void => {
+    p.beginFrame();
+    roof.update(p, budget, empty, hf, none, 128, 128, 0, () => 0, sun);
+  };
+  let updates = 0;
+  while (!roof.whole && updates < 50) {
+    frame([0.8, 0.6, 0]);
+    updates++;
+  }
+  expect([updates, sent]).toEqual([1, map.length]);
+  const held = p.roofCurrent;
+  const light = p.roofMap.subarray(map.length / 2);
+  expect(light.every((b, i) => i % ROOF_BYTES !== 3 || b === 255)).toBe(true);
+  frame([0, 0.6, 0.8]);
+  frame(null);
+  expect([roof.stats.lit, roof.whole, sent]).toEqual([2, true, map.length]);
+  expect(p.roofUpload(held).length).toBe(0);
 });
 
 test("the desktop tiers' lit programs read what stands overhead, a phone's and low poly's do not", () => {
@@ -235,6 +271,7 @@ test("the sun's share of each cell's ground: none under the slab or in its shado
   expect(share(128, 128) < 255 && map[((ROOF_SIDE + 128) * ROOF_SIDE + 128) * ROOF_BYTES + 3] === 255).toBe(true);
   // The map lights its ground again when the sun has moved SUN_MOVE, not before.
   const roof = new RoofMap();
+  roof.palette = palette;
   const p = new FramePacket();
   p.tier = tierOf("high");
   const budget = { left: 1 << 20, spend: () => {} };
@@ -248,7 +285,8 @@ test("the sun's share of each cell's ground: none under the slab or in its shado
   frame(turned(SUN_MOVE * 0.5));
   expect([roof.stats.made, roof.stats.lit, roof.whole]).toEqual([1, 0, true]);
   for (let k = 0; k < 500 && roof.stats.lit === 0; k++) frame(turned(SUN_MOVE * 2));
-  expect([roof.stats.made, roof.stats.lit, p.roofMap.length]).toEqual([1, 1, lit.length]);
+  expect([roof.stats.made, roof.stats.lit, p.roofMap.length]).toEqual([1, 1, 0]);
+  expect(p.roofUpload(null)).toEqual(lit);
 });
 
 test("the light from below loses the sun's part of the ground's light where the ground is not lit, and takes its colour; neutral, it is the sky table's", () => {
