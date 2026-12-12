@@ -1,6 +1,28 @@
 // The lit probe's shadow truth: rays against the staged boxes, grown or shrunk by the filter's reach.
 import { expect, test } from "bun:test";
+import { FRAME, FramePacket, LAMP_AT } from "../../client/core/render/packet.ts";
+import { Heightfield } from "../../shared/world/heightfield.ts";
 import { enter, surelyShaded } from "../../tools/probe-lit/shadow.ts";
+import { Shot } from "../../tools/probe-lit/shot.ts";
+
+test("a shadowless shot keeps sky openness and leaves the next shot alone", async () => {
+  const ground = new Heightfield({ chunksX: 1, chunksZ: 1 }, 2, 0, 1 / 256);
+  const shot = new Shot("street", 1, 1, ground, new Uint8Array());
+  const p = new FramePacket();
+  p.cascadeCount = p.cascadesDrawn = 2;
+  p.frame[FRAME.farScale] = 0.5;
+  p.frame[LAMP_AT + 7] = 3;
+  shot.add(p);
+  shot.shadows = true;
+  shot.add(p);
+  const bytes = await shot.send().arrayBuffer();
+  const lights = shot.frames.map(({ arrays, scalars }) => {
+    const [, start, count] = arrays.find(([name]) => name === "frame")!;
+    const f = new Float32Array(bytes, start, count);
+    return [scalars.cascadeCount, scalars.cascadesDrawn, f[FRAME.farScale], f[LAMP_AT + 7]];
+  });
+  expect(lights).toEqual([[0, 0, -0.5, -1], [2, 2, 0.5, 3]]);
+});
 
 const up = [0, 1, 0];
 /** A wall 20 cm thick, 3 m tall, along x. */

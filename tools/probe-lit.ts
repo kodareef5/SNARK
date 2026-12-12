@@ -344,7 +344,7 @@ function groundBytes(hf: Heightfield): Uint8Array {
 function chosen(): readonly LitCheck[] {
   const at = process.argv.indexOf("--checks");
   if (at < 0) return CHECKS;
-  const words = process.argv[at + 1]!.toLowerCase().split(",");
+  const words = (process.argv[at + 1] ?? "").toLowerCase().split(",").map((word) => word.trim()).filter(Boolean);
   return CHECKS.filter((c) => words.some((w) => c.name.toLowerCase().includes(w)));
 }
 
@@ -356,6 +356,7 @@ function option(name: string): string | undefined {
 
 /** Runs the checks' shots in Chrome, every check's unless `checks` says which, and judges them. True if everything passed. */
 export async function litProbe(chrome: string, checks: readonly LitCheck[] = chosen(), late: readonly string[] = []): Promise<boolean> {
+  if (!checks.length) throw new Error("No lighting checks selected");
   /** The shots and raws of the checks not yet judged, and the check each is of, by key. */
   const live = new Map<string, Shot | RawShot>();
   const owner = new Map<string, number>();
