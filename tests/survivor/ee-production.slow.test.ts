@@ -54,10 +54,11 @@ test("At touch range a worker walks around a wall to fetch supplies", () => {
   items.mint(me, id("wood"), 1);
   h.say(ada, "ee make pick");
   let entered = false;
-  const done = until(h, () => {
+  const finishedCraft = () => {
     if (c.open === box.pid && c.body.z > box.z - 1) entered = true;
     return !h.host.led.has(c);
-  }, 60);
+  };
+  const done = until(h, finishedCraft, 60);
   expect([done, entered, c.open, items.inv(me).total(id("pick")), items.inv(box).total(id("thatch")), items.audit()]).toEqual([true, true, 0, 1, 5, []]);
   h.host.shutdown();
 });

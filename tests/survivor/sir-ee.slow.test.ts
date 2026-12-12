@@ -268,14 +268,15 @@ test("The greaves deliver and mend outside a hut with the door on the far side",
   h.say(ada, "ee wood");
   const st = h.host.ee.state(c)!, inv = items.inv(me);
   let visits = 0, openings = 0, mends = 0, last = Infinity;
-  const cleared = until(h, () => {
+  const thirdMend = () => {
     if (led.passage(c)) visits++;
     if (c.open) openings++;
     const durability = inv.dur[inv.item.indexOf(id("hatchet"))]!;
     if (durability > last) mends++;
     last = durability;
     return !st.leading || mends >= 3;
-  }, 240);
+  };
+  const cleared = until(h, thirdMend, 240);
   expect([cleared, st.leading, mends, visits, openings, items.audit()]).toEqual([true, true, 3, 0, 0, []]);
   expect(boxOf(h, box).wood).toBeGreaterThan(150);
   h.host.shutdown();
