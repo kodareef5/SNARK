@@ -52,7 +52,7 @@ import { benchTactical } from "./bench/tactical.ts";
 import { benchBreaking } from "./bench/breaking.ts";
 import { benchCensus } from "./bench/census.ts";
 import { benchCollapse } from "./bench/collapse.ts";
-import { PART, PARTS } from "../server/admin/parts.ts";
+import { PART, PARTS, measure, partsText } from "../server/admin/parts.ts";
 import { FALL_MOST } from "../server/build.ts";
 import { benchCity } from "./bench/city.ts";
 import { benchFar } from "./bench/far.ts";
@@ -102,7 +102,7 @@ import { benchGpu } from "./bench/gpu.ts";
 import { benchUi } from "./bench/ui.ts";
 import { Bot } from "./bench/bot.ts";
 import { ASSAULT_RIFLE, FIREFIGHT_GUNS, SHOT_ROUNDS, benchFirefight, benchShots } from "./bench/firefight.ts";
-import { CreatureLoad } from "./bench/load.ts";
+import { CreatureLoad, slowestSteps } from "./bench/load.ts";
 import { turretBase } from "./bench/turrets.ts";
 import { turretsModule } from "../modules/turrets.ts";
 
@@ -146,7 +146,8 @@ if (carjackAt >= 0) {
 }
 
 const fightTarget = process.argv.includes("--fight-target");
-if (!fightTarget) benchUi(section, record);
+const tickOnly = process.argv.includes("--tick");
+if (!fightTarget && !tickOnly) benchUi(section, record);
 // Focused HUD rows avoid rebuilding the unrelated world sizing target.
 if (!fightTarget && process.argv.includes("--ui")) process.exit(report("bench-ui.json"));
 
@@ -316,6 +317,8 @@ const objectsBefore = heapStats().objectCount;
 const times: number[] = [];
 const TICKS = 900;
 const partsBefore = Float64Array.from(host.game.parts.all);
+const firstTick = world.tick + 1;
+if (tickOnly) host.game.parts.limit = 0;
 run(TICKS, times);
 Bun.gc(true);
 const objectsAfter = heapStats().objectCount;
@@ -348,6 +351,17 @@ record("prediction corrections on the two real clients", sessions.reduce((n, s) 
 record("snapshots the real clients could not decode", sessions.reduce((n, s) => n + s.stats.undecodable, 0), "", 0);
 record("inputs the server had to repeat (of 90,000)", host.game.stats.heldInputs, "");
 record("process memory (resident)", mb(process.memoryUsage().rss), "MB", 2048);
+
+if (tickOnly) {
+  const steps = slowestSteps(host.game.parts, firstTick, world.tick, Math.ceil(TICKS / 100));
+  for (const step of steps) {
+    const { cpu, whose } = measure(0, step);
+    console.log(`  tick ${step.tick} took ${step.ms} ms (${cpu} CPU ms, ${whose}): ${partsText(step)}`);
+  }
+  host.shutdown();
+  rmSync(dir, { recursive: true, force: true });
+  process.exit(report("bench-tick.json"));
+}
 
 // ---------------------------------------------------------------- nodes
 section("Resource nodes: map data plus a sparse overlay");

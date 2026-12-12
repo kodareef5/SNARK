@@ -13,10 +13,26 @@ import { gaugesOf } from "../../server/admin/stats.ts";
 import { Guesses } from "../../server/guesses.ts";
 import { LANE_ROWS } from "../../server/lane.ts";
 import { Harness } from "../fixtures/net.ts";
+import { slowestSteps } from "../../tools/bench/load.ts";
 import { describe as describeTicks } from "../../tools/ticks.ts";
 
 /** The parts a tick runs, as against those of the loop between ticks. */
 const IN_TICK = PARTS.slice(0, PART.sockets);
+
+test("the tick bench leaves warmup and time between steps out of its slow rows", () => {
+  const parts = new TickParts();
+  parts.limit = 0;
+  for (const tick of [1, 2, 3]) {
+    parts.between(PART.idle, 100);
+    parts.begin();
+    parts.end(tick);
+  }
+  expect(slowestSteps(parts, 2, 2, 1).map((t) => t.tick)).toEqual([2]);
+  const slow = slowestSteps(parts, 1, 3, 1);
+  expect(slow.map((t) => t.ms)).toEqual([Math.max(...parts.recent().map((t) => t.ms))]);
+  expect(slow[0]!.parts[PART.idle]).toBe(0);
+  expect(parts.recent()[0]!.parts[PART.idle]).toBe(100);
+});
 
 test("with no limit every tick is kept, in order, with every part of the tick and the host's step given its time", () => {
   const h = new Harness();
