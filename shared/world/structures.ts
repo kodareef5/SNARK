@@ -437,6 +437,7 @@ export class StructureStore {
   readonly frames: Frames;
   /** A move gives each piece its old and new ref, including those that kept their slot. */
   readonly onFrameMoved = new Signal<[gid: number, refs: ReadonlyMap<number, number>, rigid?: boolean]>();
+  onCarrierChanged?: (frame: Frame) => void;
   readonly deck = new DeckPieces((chunk) => this.onChunkChanged?.(chunk, false));
   /** Which lattice row fills each cell of each frame. */
   readonly occupied = new Occupancy();
@@ -453,7 +454,10 @@ export class StructureStore {
     this.rooted = new Uint8Array(halfX.length);
     for (let k = 0; this.forms !== null && k < this.rooted.length && k < this.forms.def.length; k++) this.rooted[k] = this.forms.def[k]?.root !== undefined ? 1 : 0;
     this.frames = new Frames(chunkCount(dims), (f) => {
-      if (f.chunks.length) this.onChunkChanged?.(f.chunks[0]!, false);
+      if (f.chunks.length) {
+        this.onCarrierChanged?.(f);
+        this.onChunkChanged?.(f.chunks[0]!, false);
+      }
     }, (gid) => this.deck.clear(gid));
     this.halfX = halfX;
     this.halfY = halfY;
@@ -623,7 +627,7 @@ export class StructureStore {
     return n;
   }
 
-  private readonly riders = new Found();
+  private readonly riders = new WeakMap<Frame, Found>();
   private readonly sameSlot = new Map<number, number>();
   private targets = new Float64Array(0);
 
@@ -643,15 +647,29 @@ export class StructureStore {
     yaw &= 65535;
     if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) return true;
     const to = new Frame(gid, ox, oy, oz, yaw, f.team);
-    const keyed = this.rowsOf(gid, this.riders);
+    // A rigid slide keeps its own slots even in a chunk full of other bases.
+    let rows = this.riders.get(f);
+    const keyed = f.live;
+    if (rows?.refs.length !== keyed) {
+      rows = new Found(keyed);
+      this.rowsOf(gid, rows);
+      this.riders.set(f, rows);
+    }
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     const loose = this.deck.of(gid), count = keyed + loose.size;
     if (this.targets.length < 5 * count) this.targets = new Float64Array(5 * count);
     const a = this.targets, extra = loose.keys();
     for (let i = 0; i < count; i++) {
-      const ref = i < keyed ? this.riders.refs[i]! : extra.next().value!;
+      const ref = i < keyed ? rows.refs[i]! : extra.next().value!;
       const chunk = ref >>> 16, s = ref & 65535, t = this.chunks[chunk]!;
       if (i >= keyed) deckWorld(to, loose.get(ref)!, pose);
-      else poseOf(to, t.k0![s]!, t.k1![s]!, this.forms!, t.kind[s]!, pose);
+      else {
+        poseOf(to, t.k0![s]!, t.k1![s]!, this.forms!, t.kind[s]!, pose);
+        minX = Math.min(minX, pose.x);
+        maxX = Math.max(maxX, pose.x);
+        minZ = Math.min(minZ, pose.z);
+        maxZ = Math.max(maxZ, pose.z);
+      }
       const x = pose.x / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
       if (x < 0 || z < 0 || x >= this.dims.chunksX * CHUNK_SIZE || z >= this.dims.chunksZ * CHUNK_SIZE ||
           chunkAt(this.dims, x, z) !== chunk) return false;
@@ -694,8 +712,11 @@ export class StructureStore {
         moved.set(ref, ref);
       }
       this.shapes++;
-      f.loose = true;
-      this.tighten(f);
+      if (keyed) {
+        f.minX = minX; f.maxX = maxX;
+        f.minZ = minZ; f.maxZ = maxZ;
+      }
+      f.loose = false;
       this.onFrameMoved.emit(gid, moved, true);
       for (const chunk of f.chunks) this.onChunkChanged?.(chunk, false);
       for (const ref of loose.keys()) if (!f.chunks.includes(ref >>> 16)) this.onChunkChanged?.(ref >>> 16, false);
@@ -860,6 +881,7 @@ export class StructureStore {
       if (root) f.roots--;
       return;
     }
+    this.riders.delete(f);
     this.frames.leave(f, chunk, Math.round(t.x[slot]! * STRUCT_UNITS), Math.round(t.z[slot]! * STRUCT_UNITS), root, keep === "frame");
     if (keep === "table") return;
     this.turn(chunk, t, slot, 0);

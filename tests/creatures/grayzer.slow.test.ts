@@ -263,3 +263,17 @@ test("the app draws the powered collector and removes the deck on death", () => 
   expect(ada.world!.structs.count).toBe(0);
   h.host.shutdown();
 });
+
+test("an empty compact on the garage floor keeps Grayzer parked", () => {
+  const { h, rec, p, f } = garage();
+  const car = h.host.spawnVehicle("core:compact", f.ox / U - 1.5, f.oz / U - 5, rec.team, 0, { y: f.oy / U + .02 });
+  expect(car).toBeGreaterThanOrEqual(0);
+  h.run(700);
+  expect(h.world.ents.y[car]).toBeCloseTo(f.oy / U, 1);
+  const old = f.oz;
+  p.moveZ = 1;
+  h.run(1500);
+  expect(f.oz).toBe(old);
+  expect(h.world.ents.y[car]).toBeCloseTo(f.oy / U, 1);
+  h.host.shutdown();
+});
