@@ -25,6 +25,8 @@ export function heaviest(cost: Float64Array, offset: number, width: number): num
 
 export class SpatialCost {
   ready = false;
+  /** The last time the camera crossed the whole near band in one frame. */
+  arrived = -Infinity;
   base = 0;
   double = 0;
   full = 0;
@@ -58,6 +60,7 @@ export class SpatialCost {
     const dx = cam.x - this.px, dy = cam.y - this.py, dz = cam.z - this.pz;
     const dt = Math.max(1, now - this.previous);
     const metres = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (this.previous > -Infinity && metres > assets.tier.nodes.band[1]) this.arrived = now;
     this.speed = Math.max(0, this.speed - dt / 20, Math.min(24, metres * 1000 / dt));
     this.previous = now;
     this.px = cam.x;

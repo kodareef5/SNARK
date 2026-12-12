@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { CELL_LIMIT, SpatialCost, heaviest } from "../../client/core/render/spatial-cost.ts";
+import { FrameBudget } from "../../client/core/render/budget.ts";
 import { nodeWorld, WOOD } from "../fixtures/nodeworld.ts";
 
 test("the heaviest view can straddle north and grows with the field of view", () => {
@@ -52,10 +53,12 @@ test("a jump spends no old bonus, and turning keeps the local plan", () => {
   w.cam.yaw += Math.PI;
   w.frame();
   expect([b.applied, b.cost?.scanned]).toEqual([-2, 0]);
+  expect(b.cost?.arrived).toBe(-Infinity);
   w.stand(640, 160);
   w.look(640, 22, 160, Math.PI);
   w.frame();
   expect([b.applied, b.cost?.ready]).toEqual([0, false]);
+  expect(b.cost?.arrived).toBe(w.scene.now);
   w.frame();
   expect(b.cost?.ready).toBe(true);
   w.cam.zoom = 2;
@@ -91,4 +94,24 @@ test("missing ground and motion limit bonuses without undoing pressure", () => {
   b.on = false;
   w.frame();
   expect(b.applied).toBe(0);
+});
+
+test("a jump thins crowns immediately and releases only the transient pressure", () => {
+  const b = new FrameBudget(), tier = tierOf("high");
+  b.cost = new SpatialCost();
+  b.cost.arrived = 100;
+  const spend = (at: number, crowns: number) => {
+    b.begin(tier, 0);
+    b.crowns = crowns;
+    b.end(at, crowns, 1);
+  };
+  spend(200, tier.budget.triangles + 1);
+  const pressure = b.squeeze;
+  expect(pressure).toBeGreaterThan(0);
+  for (let i = 0; i < 60; i++) spend(300 + 17 * i, 1);
+  expect(b.squeeze).toBeLessThan(pressure);
+  spend(1500, tier.budget.triangles + 1);
+  const lasting = b.squeeze;
+  for (let i = 0; i < 60; i++) spend(1600 + 17 * i, 1);
+  expect(b.squeeze).toBe(lasting);
 });

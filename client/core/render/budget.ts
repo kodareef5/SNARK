@@ -4,8 +4,8 @@
 // first (tools/pack/sprays.ts), from the band inward; then their levels are chosen as if they stood farther off, each
 // whole step of the squeeze twice as far. Trunks, stones and bushes keep the level their distance asks until the crowns
 // have given two whole steps, and then give a step for each of theirs. The squeeze follows the last frame's count: it
-// rises while the frame is over, and falls only once the frame has been well under for a second, never back to where it
-// was over in the last twenty seconds; and a crown's level and share keep a margin before they move. So nothing goes back
+// rises while the frame is over, and falls only once the frame has been well under for a second, holding for twenty seconds after
+// an overload outside a jump; and a crown's level and share keep a margin before they move. So nothing goes back
 // and forth while the count hovers at the limit. Where the tier lets it spend (Tier.budget.spend), the squeeze falls past
 // none while the frame is well under: crowns, trunks, stones and bushes are then drawn as if nearer, each whole step half
 // as far, so their finer levels reach farther with the triangles the frame leaves.
@@ -49,6 +49,7 @@ const WAIT = 60;
  * once, up to the most; until the squeeze is back to none.
  */
 const FORGET_MS = 20000;
+const ARRIVAL_MS = 1000;
 const FORGET_MOST = 320000;
 /** How long a squeeze below none that spent past the tier's spendTo is not spent past again. */
 const SPENT_MS = 4000;
@@ -141,7 +142,9 @@ export class FrameBudget {
     const room = Math.max(0, this.triangles - above);
     Object.assign(this.last, { triangles, crowns: this.crowns, ambient: this.ambient, draws, room });
     if (!this.on || this.held) return;
-    if (now >= this.floorUntil) this.floor = -Infinity;
+    // Levels that overlap during a jump can cost more than either settled view.
+    const settling = this.planning && this.cost && now < this.cost.arrived + ARRIVAL_MS;
+    if (settling || now >= this.floorUntil) this.floor = -Infinity;
     // Below none crowns spend only to the tier's spendTo, which leaves the rest of the budget for what needs it.
     const spending = this.squeeze <= 0, spendRoom = Math.max(0, Math.min(this.spendTo, this.triangles) - above);
     const over = this.crowns > room, overSpent = spending && this.squeeze < 0 && this.crowns > spendRoom;
@@ -150,7 +153,7 @@ export class FrameBudget {
       if (now - this.fellAt < FELL_MS) this.forget = Math.min(this.forget * 2, FORGET_MOST);
       this.squeeze = Math.min(SQUEEZE_MOST, this.squeeze + UP);
       this.floor = Math.max(this.floor, this.squeeze);
-      this.floorUntil = now + this.forget;
+      this.floorUntil = settling ? now : now + this.forget;
     } else if (overSpent) {
       // Spent past the ceiling: given back, and not spent again for a moment, which is all it takes to keep it from
       // going back and forth, as only the extra detail is at stake.
