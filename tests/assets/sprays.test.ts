@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { DRAW_CUTOUT, DRAW_TWO_SIDED, texturedFlags } from "../../client/core/render/packet.ts";
+import { FrameBudget } from "../../client/core/render/budget.ts";
+import { Casting } from "../../client/core/render/casting.ts";
+import { Draws } from "../../client/core/render/draws.ts";
+import { DRAW_CUTOUT, DRAW_RANGED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket, texturedFlags } from "../../client/core/render/packet.ts";
 import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
 import { comparePixels } from "../../tools/trees/compare.ts";
@@ -12,6 +15,29 @@ test("the silhouette score distinguishes filled holes from missing leaves", () =
   const b = Uint8Array.of(0, 1, 1, 1, 0, 0);
   expect(comparePixels(a, b)).toEqual({ overlap: 0.5, lost: 1, added: 1 });
   expect(() => comparePixels(new Uint8Array(6), b)).toThrow("no tree");
+});
+
+test("both sides draw and cast while a spray waits for its texture", () => {
+  let ready = false;
+  const p = new FramePacket();
+  const materials = [{ flags: 0 }, sprayMaterial({ id: "oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial)];
+  const assets = {
+    table: { materials, sections: [[[0, 0, 12, 1, 12, 6]]] },
+    residency: { slot: () => 0, heldSurface: () => ready, heldBase: () => ready },
+    keep() {}, level: () => 0, texturedLevel: () => ready ? 0 : -1,
+  } as never;
+  const looks = { materialFlags: Uint8Array.from(materials, m => texturedFlags(m.flags)), bentFlags: new Uint32Array(1), trisOfMesh: [[6]] };
+  const draw = new Draws(p, assets, new FrameBudget(), { ...looks, flatFlags: new Uint16Array(1), groundFlags: new Uint16Array(1), barkOf: Uint8Array.of(1, 0), treeOf: Uint8Array.of(1) });
+  const cast = new Casting(p, assets, null as never, null as never, { ...looks, radiusOfMesh: Float32Array.of(1), foliageOf: Uint16Array.of(1) });
+  for (ready of [false, true]) {
+    p.beginFrame();
+    draw.draw(0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    cast.cast(0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    expect([p.drawCount, p.casterCount, p.triangles, p.castTriangles]).toEqual([2, 2, 6, 6]);
+    expect(p.drawFlags[0]! & DRAW_TWO_SIDED).toBe(0);
+    expect(p.drawFlags[1]).toBe(DRAW_TWO_SIDED | (ready ? DRAW_TEXTURED | DRAW_CUTOUT : DRAW_RANGED));
+    expect(p.casterFlags[1]).toBe(DRAW_TWO_SIDED | DRAW_TEXTURED | (ready ? DRAW_CUTOUT : 0));
+  }
 });
 
 test("the shader trial reuses the exact geometry and textures", () => {
