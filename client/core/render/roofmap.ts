@@ -1,5 +1,5 @@
 // The map of what stands overhead round the camera (roof.ts): made from the map's own pieces in slices between frames,
-// and put on the card whole once made. It is kept out of the script a page waits for before its first frame (D873),
+// and put on the card whole once made, its bottom half alone after relighting. It is kept out of the first frame's script,
 // like the far city it is made from, and comes to the scene with it (city-late.ts).
 //
 // The second layer's fourth byte is how much of each cell's ground the sun is on, made again when the sun has moved
@@ -152,14 +152,24 @@ export function* roofSteps(city: CityStatics, hf: Heightfield, gone: (chunk: num
 /**
  * How much of each cell's ground the sun is on, into the fourth byte of `out`'s second layer, from `tops`, the pieces'
  * tops over the ground, `side` cells a side, for `sun`, the unit vector toward it, or all of it with no sun up: a slice
- * of SUN_CELLS cells at a time.
+ * of SUN_CELLS cells at a time. Returns whether any byte changed.
  */
-export function* sunSteps(tops: Float32Array, side: number, sun: ArrayLike<number> | null, out: Uint8Array): Generator<void, void> {
+export function* sunSteps(tops: Float32Array, side: number, sun: ArrayLike<number> | null, out: Uint8Array): Generator<void, boolean> {
+  let most = 0, changed = false;
+  if (sun && sun[1]! > 0) for (let c = 0; c < side * side; c++) most = Math.max(most, tops[c]!);
+  const ground = out.subarray(side * side * ROOF_BYTES);
+  // With no shadow the softened light is also one everywhere.
+  if (most === 0) {
+    for (let b = 3; b < ground.length; b += ROOF_BYTES) {
+      if (ground[b] === 255) continue;
+      ground[b] = 255;
+      changed = true;
+    }
+    return changed;
+  }
   const lit = new Float32Array(side * side).fill(1);
-  const flat = sun ? Math.hypot(sun[0]!, sun[2]!) : 0;
-  if (sun && sun[1]! > 0) {
-    let most = 0;
-    for (let c = 0; c < side * side; c++) most = Math.max(most, tops[c]!);
+  if (sun) {
+    const flat = Math.hypot(sun[0]!, sun[2]!);
     const dx = flat > 1e-6 ? sun[0]! / flat : 0, dz = flat > 1e-6 ? sun[2]! / flat : 0, rise = flat > 1e-6 ? sun[1]! / flat : Infinity;
     for (let c = 0; c < side * side; c++) {
       if (c % SUN_CELLS === SUN_CELLS - 1) yield;
@@ -186,8 +196,13 @@ export function* sunSteps(tops: Float32Array, side: number, sun: ArrayLike<numbe
     }
     for (let c = 0; c < side * side; c++) lit[c] = (spare[c >= side ? c - side : c]! + 2 * spare[c]! + spare[c < side * (side - 1) ? c + side : c]!) / 4;
   }
-  const ground = out.subarray(side * side * ROOF_BYTES);
-  for (let c = 0; c < side * side; c++) ground[c * ROOF_BYTES + 3] = Math.round(lit[c]! * 255);
+  for (let c = 0; c < side * side; c++) {
+    const byte = Math.round(lit[c]! * 255), at = c * ROOF_BYTES + 3;
+    if (ground[at] === byte) continue;
+    ground[at] = byte;
+    changed = true;
+  }
+  return changed;
 }
 
 /**
@@ -269,8 +284,8 @@ export class RoofMap {
   private shownMap: Uint8Array | null = null;
   private readonly shownAt = [0, 0];
   private sent = false;
-  /** Whether the card holds a map, and where the one it holds is: shown until the newer one is sent. */
-  private held = false;
+  /** The last upload and where it stands, kept until there is room for the next. */
+  private held: FramePacket["roofCurrent"] = null;
   private readonly heldAt = [0, 0];
   private making: Generator<void, void> | null = null;
   private makingMap: Uint8Array | null = null;
@@ -283,7 +298,7 @@ export class RoofMap {
   private makingTops: Float32Array | null = null;
   private readonly litFor = new Float64Array(3);
   private readonly makingFor = new Float64Array(3);
-  private lighting: Generator<void, void> | null = null;
+  private lighting: Generator<void, boolean> | null = null;
   /** The colours the ground's tint and the pieces name, four bytes each (the pack's palette), or null for the grey ground. */
   palette: Uint8Array | null = null;
 
@@ -295,11 +310,15 @@ export class RoofMap {
   /** After a lost context: the card holds none, and the one shown goes on it again. */
   reset(): void {
     this.sent = false;
-    this.held = false;
+    this.held = null;
   }
 
-  /** Notes that pieces that stood are gone: the window is made again where it is. */
-  changed(): void {
+  /** Only changes in the latest bake's chunks, including its one-chunk border, can affect it. */
+  changed(x0 = -Infinity, z0 = -Infinity, x1 = Infinity, z1 = Infinity): void {
+    if (this.stale || (!this.making && !this.shownMap)) return;
+    const at = this.making ? this.makingAt : this.shownAt;
+    if (x1 <= Math.floor(at[0]! / CHUNK_SIZE) - 1 || x0 > Math.floor((at[0]! + ROOF_SIDE) / CHUNK_SIZE) + 1) return;
+    if (z1 <= Math.floor(at[1]! / CHUNK_SIZE) - 1 || z0 > Math.floor((at[1]! + ROOF_SIDE) / CHUNK_SIZE) + 1) return;
     this.stale = true;
   }
 
@@ -331,6 +350,7 @@ export class RoofMap {
     if (!this.making && !this.lighting && this.shownMap && this.shownTops && moved(this.litFor, sun)) {
       sunOf(sun, this.makingFor);
       this.lighting = sunSteps(this.shownTops, ROOF_SIDE, sun, this.shownMap);
+      this.makingMs = 0;
     }
     if (this.making || this.lighting) {
       const start = clock();
@@ -343,26 +363,33 @@ export class RoofMap {
           this.shownAt[0] = this.makingAt[0]!;
           this.shownAt[1] = this.makingAt[1]!;
           this.stats.made++;
+          this.sent = false;
         } else {
-          if (!this.lighting!.next().done) continue;
+          const step = this.lighting!.next();
+          if (!step.done) continue;
+          if (step.value) this.sent = false;
           this.lighting = null;
           this.stats.lit++;
         }
         this.litFor.set(this.makingFor);
-        this.sent = false;
         break;
       }
       this.makingMs += clock() - start;
       if (!this.making) this.stats.ms = this.makingMs;
     }
     const map = this.shownMap;
-    if (map && !this.sent && budget.left >= map.length) {
-      p.roofMap = map;
-      budget.spend(map.length);
-      this.sent = this.held = true;
-      this.heldAt[0] = this.shownAt[0]!;
-      this.heldAt[1] = this.shownAt[1]!;
+    if (map && !this.sent) {
+      const start = this.held?.map === map ? map.length / ROOF_LAYERS : 0;
+      if (budget.left >= map.length - start) {
+        p.roofMap = start ? map.subarray(start) : map;
+        budget.spend(p.roofMap.length);
+        this.sent = true;
+        this.held = { map, rows: p.roofMap };
+        this.heldAt[0] = this.shownAt[0]!;
+        this.heldAt[1] = this.shownAt[1]!;
+      }
     }
+    p.roofCurrent = this.held;
     p.roofSide = this.held ? ROOF_SIDE : 0;
     f[at] = this.heldAt[0]! - cx;
     f[at + 1] = this.heldAt[1]! - cz;

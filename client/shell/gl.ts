@@ -220,6 +220,7 @@ export class GlRenderer {
   private shadow = { texture: null as WebGLTexture | null, targets: [] as WebGLFramebuffer[], size: 0 };
   /** The sky's openness (skyopen.ts) on its unit, and its cells across times 65536 and down. */
   private open = { texture: null as WebGLTexture | null, size: 0 };
+  private roof: FramePacket["roofCurrent"] = null;
   /** An orb's screen picture on UNIT.screen (core/video/player.ts): its texture with every level, and its size. */
   private screen = { texture: null as WebGLTexture | null, w: 0, h: 0 };
   /**
@@ -523,6 +524,7 @@ export class GlRenderer {
     texture(UNIT.pieces, gl.RGBA8UI, PIECE_KEYS, PIECE_ROWS, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, null);
     // What stands overhead (roof.ts), filtered, on its unit alone: each map is put on it as it comes.
     texture(UNIT.roof, gl.RGBA8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.LINEAR);
+    this.roof = null;
     // An orb's screen reads black until its first picture comes.
     texture(UNIT.screen, gl.SRGB8_ALPHA8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, null, gl.LINEAR);
     // Each bone is three texels of four floats, read by exact texel. The texture stays bound on its unit, as tall as the tier's bones.
@@ -1683,10 +1685,13 @@ export class GlRenderer {
       this.array(this.faceBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, p.faces, gl.DYNAMIC_DRAW, 0, p.faceCount * FACE_FLOATS);
     }
-    // What stands overhead and the ground's colour (roof.ts) on its unit, one layer over the other, each map whole.
-    if (p.roofMap.length > 0) {
+    const roof = p.roofUpload(this.roof);
+    if (roof.length > 0) {
+      const side = p.roofSide, rows = roof.length / (4 * side);
       gl.activeTexture(gl.TEXTURE0 + UNIT.roof);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, p.roofSide, p.roofMap.length / (4 * p.roofSide), 0, gl.RGBA, gl.UNSIGNED_BYTE, p.roofMap);
+      if (rows === side) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, side, side, rows, gl.RGBA, gl.UNSIGNED_BYTE, roof);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, side, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, roof);
+      this.roof = p.roofCurrent;
     }
     gl.activeTexture(gl.TEXTURE0 + UNIT.bones);
     if (boneRows(p.tier.bones) !== this.boneRows) {
