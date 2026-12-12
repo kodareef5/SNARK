@@ -442,7 +442,7 @@ test("Recipes and builds lead back to their jobs and show the house estimate", (
 test("Build offers a first box and a single order through metal", () => {
   const p = player();
   p.open();
-  p.choose(4, 4, 1);
+  p.choose(4, 4);
   expect(p.sent.at(-1)?.request).toBe("build box");
   p.answer(P.RESULT_OK);
   p.open();
@@ -528,7 +528,11 @@ test("Storage finds the assigned carrier, sort and a chosen box site", () => {
   expect(p.sent.at(-1)?.request).toBe("sort");
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(5, 5, 2);
+  p.choose(5, 5);
+  expect(p.sent.at(-1)?.request).toBe("build box");
+  p.answer(P.RESULT_OK);
+  p.open();
+  p.choose(5, 6, 1);
   expect(p.said()).toContain("Back hall");
   p.choose(1);
   expect(p.sent.at(-1)?.request).toBe("add storage at #5");

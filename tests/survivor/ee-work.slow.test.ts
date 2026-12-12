@@ -407,3 +407,29 @@ test("Gather builds its first box without counting the building supplies", () =>
   expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(10);
   h.host.shutdown();
 });
+
+test("a counted delivery extends a row, learns large boxes and repays the wood", () => {
+  const { h, ada, me } = camp({
+    place: homestead(), host: { startingCreatures: 0 }, rules: { ...buildingRules, XPMultiplier: 3 },
+  });
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("gather 9800 wood");
+  })).toBe(RESULT_OK);
+  for (let seconds = 0; seconds < 4000 && st.leading; seconds++) h.run(1000);
+  expect(st.queue).toEqual([]);
+  expect(st.proposal).toBeUndefined();
+  const boxes = st.boxes.map(pid => h.host.records.byPid.get(pid)!);
+  expect(boxes[0]!.kind).toBe(id("storage_box"));
+  expect(boxes.at(-1)!.kind).toBe(id("storage_large"));
+  expect(boxes.reduce((n, box) => n + h.host.items.inv(box).total(id("wood")), 0)).toBe(9800);
+  expect(st.site!.parts!.length).toBeGreaterThan(1);
+  const first = boxes[0]!, last = boxes.at(-1)!;
+  for (const box of boxes) {
+    expect(Math.abs((box.x - first.x) * (last.z - first.z) - (box.z - first.z) * (last.x - first.x))).toBeLessThan(.01);
+    expect(h.host.items.inv(box).total(id("wood"))).toBeGreaterThan(0);
+  }
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+}, 30000);

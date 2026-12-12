@@ -15,7 +15,7 @@ export const HELP: readonly string[] = [
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
   "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",
-  "F2 then 2 opens Sir. EE. Tap him or hold H and click. Choose Make for tools or Build for storage and a home. Menu orders learn the recipes they need unless you choose Never spend. Move or press Space to pause. Resume continues the job. Chat shortcuts include /ee status, /ee unstick and /ee stop.",
+  "F2 then 2 opens Sir. EE. Tap him or hold H and click. Menu jobs learn recipes unless you choose Never spend. WASD or Space pauses. Resume continues the job. Optional chat shortcuts include /ee gather all, /ee store, /ee sort, /ee go <pin>, /ee home, /ee then repair, /ee queue, /ee unstick, /ee stop and /ee resume.",
   "Building: the wheel or Left/Right chooses the piece on the strip, Shift with them the group. R turns, Shift+R back. G makes one, Shift+G five, hold G all; Backspace stops.",
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
   "In Tribe, Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",

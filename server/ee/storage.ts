@@ -1,6 +1,6 @@
 // The survivor's open inventory belongs to the player. A reach transfer never opens one on their behalf.
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, stackOf } from "../../shared/sim/items.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -32,7 +32,6 @@ type Approach = { kind: "go"; x: number; y: number; z: number; reach: number; wo
 export class Stores {
   private readonly ctx: StoreContext;
   private readonly found = new Found();
-  private readonly warned = new WeakSet<Client>();
   private readonly sides = new WeakMap<object, { pid: number; from: number; turn: number }>();
 
   constructor(ctx: StoreContext) {
@@ -107,21 +106,12 @@ export class Stores {
     this.ctx.ee.touch(c);
   }
 
-  checkSpace(c: Client, anchor: Point): void {
-    if (this.ctx.ee.state(c)?.site) return;
-    let empty = 0;
+  free(c: Client, anchor: Point, slots: number): boolean {
     for (const box of this.list(c, anchor)) {
       const inv = this.ctx.own.items.inv(box);
-      for (let i = 0; i < inv.bag; i++) {
-        if (!inv.item[i] && ++empty > 1) {
-          this.warned.delete(c);
-          return;
-        }
-      }
+      for (let i = 0; i < inv.bag; i++) if (!inv.item[i] && --slots <= 0) return true;
     }
-    if (this.warned.has(c)) return;
-    this.warned.add(c);
-    this.ctx.own.game.sendText(c, TEXT_NOTICE, "Storage nearly full. Choose Store → Add storage to place a box on your tribe's floor.");
+    return false;
   }
 
   private radius(c: Client): number {

@@ -79,7 +79,7 @@ export type ProductionStep = { words: string; progress?: number } & (
   { kind: "go"; x: number; y: number; z: number; reach: number }
   | { kind: "train"; level: number }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
-  | { kind: "wait"; wake?: number } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
+  | { kind: "wait"; wake?: number; taken?: { item: number; count: number } } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
 );
 
 const gather = new Map([
@@ -447,12 +447,14 @@ export class Production {
     if (action) return action;
     const inv = this.ctx.items.inv(take ? box : me), slot = slotOf(inv, item, false, prior);
     if (slot < 0) return blocked("The supplies moved");
-    const count = Math.min(n, inv.count[slot]! - (prior?.[slot] ?? 0));
+    const before = inv.count[slot]!, count = Math.min(n, before - (prior?.[slot] ?? 0));
     const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, take)
       : this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
     const name = this.ctx.progression.made(item);
     if (code === RESULT_FULL) return blocked(take ? "My pack is full" : "The station is full");
-    return code === RESULT_OK ? wait(`${take ? "Taking" : "Loading"} ${name}`) : blocked(`I couldn't move ${name}`);
+    if (code !== RESULT_OK) return blocked(`I couldn't move ${name}`);
+    const taken = take && this.ctx.stores.isBox(box.kind) ? { item, count: before - inv.count[slot]! } : undefined;
+    return { kind: "wait", words: `${take ? "Taking" : "Loading"} ${name}`, taken };
   }
 
   // Only store loose resources. Leave the hotbar and the next recipe intact.

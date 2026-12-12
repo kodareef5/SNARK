@@ -242,12 +242,11 @@ export class Homestead {
     return totals;
   }
 
-  private floor(c: Client, spot: { x: number; z: number; y?: number }) {
+  private floor(c: Client, spot: { x: number; z: number; y?: number }, kind = this.ctx.world.reg.index.get("core:storage_box")!) {
     const { world, records } = this.ctx, { structs, reg, hf } = world;
     const me = records.byPid.get(c.pid);
     if (!me) return;
     const { x, z } = spot, y = spot.y ?? hf.heightAt(x, z);
-    const kind = reg.index.get("core:storage_box")!;
     const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
     const n = structs.query(x - 1, z - 1, x + 1, z + 1, this.near);
     let best: { floor: number; yaw: number; y: number } | undefined;
@@ -270,11 +269,11 @@ export class Homestead {
     return "";
   }
 
-  storage(c: Client, spot: { x: number; z: number; y?: number }): HomeStep {
+  storage(c: Client, spot: { x: number; z: number; y?: number }, kind = this.ctx.world.reg.index.get("core:storage_box")!): HomeStep {
     const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
-    const me = records.byPid.get(c.pid), where = this.floor(c, spot);
+    const me = records.byPid.get(c.pid), where = this.floor(c, spot, kind);
     if (!where || !me) return blocked("The marked floor is gone or occupied");
-    const kind = reg.index.get("core:storage_box")!, item = reg.pieceItem[kind]!;
+    const item = reg.pieceItem[kind]!;
     if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
     const { x, z } = spot, dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
     const flat = Math.hypot(dx, dz);
@@ -377,7 +376,7 @@ export class Homestead {
     return { kind: "wait", words: `Placed ${name} at home` };
   }
 
-  private spareFloor(c: Client, site: HomeSite, team: number) {
+  private spareFloor(c: Client, site: HomeSite, team: number, box?: number) {
     const { structs, hf, reg, trust } = this.ctx.world, { x, z } = site;
     const n = structs.query(x - 6, z - 6, x + 6, z + 6, this.near);
     const spots = [];
@@ -391,7 +390,24 @@ export class Homestead {
         spots.push({ x: px, y, z: pz, distance });
       }
     }
-    return spots.sort((a, b) => a.distance - b.distance).find(spot => this.floor(c, spot));
+    return spots.sort((a, b) => a.distance - b.distance).find(spot => this.floor(c, spot, box));
+  }
+
+  private row(frame: Frame, site: HomeSite, box?: number) {
+    const { structs, reg } = this.ctx.world;
+    for (let z = 0; z < MAX_DEPTH; z++) {
+      const floor = this.room(site, Math.max(2, z + 1))[z === 1 ? 3 : 1]!;
+      const ref = frame.gid === GID_UNMADE ? -1 : structs.refAt(frame.gid, floor.k0, floor.k1);
+      if (ref < 0) {
+        const kind = reg.index.get("core:foundation_thatch")!;
+        const missing = [{ ...floor, kind }];
+        if (z && !this.space(frame, missing)) return "The next floor needs clear, level ground";
+        return { frame, depth: 2, missing, shelf: null };
+      }
+      const shelf = this.shelf(frame, [floor], true, box);
+      if (shelf) return { frame, depth: 2, missing: [], shelf };
+    }
+    return "The storage row has reached the building limit";
   }
 
   private plan(site: HomeSite, team: number, box?: number) {
@@ -400,10 +416,10 @@ export class Homestead {
     const frame = site.fr ? structs.frames.get(site.fr) : (!site.starter && this.existing(site, team)) || this.plot(site, team);
     if (!frame) return site.fr ? "My house is gone" : "I need a clear, level 2×2 plot near home";
     if (frame.team !== team || frame.carrier) return "I need a house of ours on solid ground";
+    if (site.starter) return this.row(frame, site, box);
     const upgrading = !!site.finished && tierOf[site.tier] > tierOf[site.finished];
-    let depth = upgrading || site.starter ? 2 : site.depth ?? 2;
+    let depth = upgrading ? 2 : site.depth ?? 2;
     let pieces = this.room(site, depth);
-    if (site.starter) pieces = [{ ...pieces[1]!, kind: this.book.kindOf("foundation", 0) }];
     let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts, depth > 2);
     if (!missing) return "Another structure occupies the next part of the house";
     let shelf: Piece | null = null;
@@ -416,10 +432,9 @@ export class Homestead {
     if (!missing.length) {
       shelf = this.shelf(frame, pieces, upgrading || !!site.corner, box);
       if (!shelf) {
-        if (site.starter) return "The starter floor is occupied";
         if (depth >= MAX_DEPTH) return "The house has reached the edge of its building grid";
         pieces = this.room(site, ++depth);
-        missing = this.missing(frame, pieces);
+        missing = this.missing(frame, pieces, site.parts, true);
         if (!missing || !this.space(frame, missing)) return "I need a clear 2×1 strip behind the house to extend it";
         if (!missing.length) shelf = this.shelf(frame, pieces, false, box);
       }
@@ -427,23 +442,30 @@ export class Homestead {
     return { frame, depth, missing, shelf };
   }
 
-  bill(c: Client, site: HomeSite): Map<number, number> {
+  bill(c: Client, site: HomeSite, box?: number): Map<number, number> {
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return new Map();
-    if (site.starter && !site.fr && this.spareFloor(c, site, me.team)) return this.totals([]);
-    const plan = this.plan({ ...site }, me.team);
-    return typeof plan === "string" ? new Map() : this.totals(plan.missing);
+    if (site.starter && !site.fr && this.spareFloor(c, site, me.team, box)) return this.totals([], box);
+    const plan = this.plan({ ...site }, me.team, box);
+    return typeof plan === "string" ? new Map() : this.totals(plan.missing, box);
+  }
+
+  container(c: Client, policy?: EngramPolicy): number {
+    const { records, world, progression, items } = this.ctx, { reg } = world;
+    const me = records.byPid.get(c.pid), large = reg.index.get("core:storage_large");
+    if (me && large) {
+      const item = reg.pieceItem[large]!;
+      if (items.inv(me).total(item) || !new Learning({ world, progression }).quote(me, [item], policy).why) return large;
+    }
+    return reg.index.get("core:storage_box")!;
   }
 
   extra(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
     if (!frame) return;
     if (site.finished) {
-      const { records, world, progression } = this.ctx, { reg } = world;
-      const me = records.byPid.get(c.pid), large = reg.index.get("core:storage_large");
-      const useLarge = me && large && !new Learning({ world, progression }).quote(me, [reg.pieceItem[large]!], policy).why;
       const wing = { ...site, tier: site.finished };
-      const step = this.next(c, wing, false, useLarge ? large : undefined);
+      const step = this.next(c, wing, false, this.container(c, policy));
       site.depth = wing.depth;
       site.retries = wing.retries;
       return step;
@@ -484,9 +506,9 @@ export class Homestead {
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return blocked("I need a survivor to build");
     if (site.starter && !site.fr) {
-      const spot = this.spareFloor(c, site, me.team);
+      const spot = this.spareFloor(c, site, me.team, box);
       if (spot) {
-        const step = this.storage(c, spot);
+        const step = this.storage(c, spot, box);
         if (step.kind === "box") {
           site.boxes.push(step.pid);
           delete site.starter;

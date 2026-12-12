@@ -166,6 +166,7 @@ export interface GatherOptions {
   bag?: boolean;
   homeOnly?: boolean;
   hands?: boolean;
+  grow?: boolean;
   repaired?: boolean;
   cargo?: Map<number, number>;
   resume?: boolean;
@@ -1188,7 +1189,6 @@ export class Jobs implements EeJobs {
     }
     if (job.slot < job.stacks.length || since < BOX_MOVE_TICKS + BOX_BEAT_TICKS) return;
     const moved = this.close(job);
-    if (moved && box.at >= 0) this.stores.checkSpace(c, job);
     if (job.transfer === "stage" && !job.refused && !job.stuck) {
       if (this.handOver(job) && job.options.relay?.stacks.length) return this.shuttle(job);
       job.transfer = "deliver";
@@ -1200,6 +1200,9 @@ export class Jobs implements EeJobs {
     if (job.options.relay?.stacks.length) return this.shuttle(job);
     if (moved > 0 && this.handOver(job) && !pending(job).size) return this.stop(job, SAY_ARRIVED, "");
     if (job.ending) return this.stop(job, job.ending.occasion, job.ending.why);
+    if (job.options.grow && moved && box.at >= 0 && !job.st.carrier && !this.stores.free(c, job, 2)) {
+      return this.stop(job, SAY_BOX_FULL, BOX_FULL);
+    }
     if (moved > 0) ee.speak(c, SAY_STORED, moved.toLocaleString("en-US"));
     if (!moved || this.full(job)) return this.stop(job, SAY_BLOCKED, BAG_FULL);
     job.haulTo = 0;

@@ -151,7 +151,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       review("Build a 2×2 " + tier + " home here", "build " + tier, pieces);
     }));
     choices.push(row("Repair", home ? "Near home" : "Nearby", () => send("repair")));
-    choices.push(row("Storage box", "Add a floor if needed", () => review("Storage box", "build box", new Map([[box, 1]]))));
+    choices.push(row("Storage box", "Use the next open spot", () => send("build box")));
     choices.push(row("2×2 to metal", "Wood → Stone → Metal", () => {
       show("Grow a 2×2 home", "Add storage and upgrade in place.", "Earn levels and learn needed recipes.", [
         row("Start building", "Wood → Stone → Metal", () => send("build metal")),
@@ -185,12 +185,11 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
           ...materials.map(([name, tool]) => row(name, tool, () => keep(name, name.toLowerCase()))),
         ]);
       }),
-      row("Add storage…", "Choose a spot", () => {
-        const build = (suffix: string, at: string) => review("Storage box · " + at, "add storage" + suffix, new Map([[reg.index.get("core:piece_storage_box")!, 1]]));
-        show("Add storage", "Build a floor here if needed.", "Pins require a tribe floor.", [
-          row("Here", "Where I stand", () => build("", "Here")), ...pins(build),
-        ]);
-      }));
+      row("Add storage", "Extend the row", () => send("build box")));
+    if (s.pins.length) rows.push(row("Build at a pin…", "Optional location", () => {
+      show("Build at a pin", "Place a box on a tribe floor.", "Choose a marked spot.", pins((suffix, at) =>
+        review("Storage box · " + at, "add storage" + suffix, new Map([[reg.index.get("core:piece_storage_box")!, 1]]))));
+    }));
     show("Store", "Use your tribe’s nearby storage.", "Build a box if needed. Keep your tools.", rows);
   }
 
