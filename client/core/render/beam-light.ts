@@ -1,12 +1,16 @@
 // The two beams share a late program so ordinary particles pay for neither.
-import { DETAIL_INS, DETAIL_KEEPS } from "./detailtext.ts";
+import { detailVertex, DETAIL_INS, DETAIL_KEEPS } from "./detailtext.ts";
 import { UNGRADED } from "./fire-light.ts";
 import { LATE } from "./programs.ts";
 import { WYVERN_LIGHT } from "./wyvern-light.ts";
 import { COLLECTOR_LIGHT } from "./collector-light.ts";
 import { DETAIL_COLLECT, FRAME_BLOCK } from "./packet.ts";
 
-LATE.wyvern = `#version 300 es
+// Narrow the intake end of the fan in both the geometry and its light coordinates.
+LATE.wyvern = {
+  vertex: detailVertex(false, `  if (iMisc.y == ${DETAIL_COLLECT}u && iMisc.w == 0u && c.y < 0.0) c.x *= .23;
+`),
+  fragment: `#version 300 es
 precision highp float;
 ${DETAIL_INS}out vec4 o;
 ${FRAME_BLOCK}${DETAIL_KEEPS}${WYVERN_LIGHT}${COLLECTOR_LIGHT}void main() {
@@ -23,4 +27,5 @@ ${FRAME_BLOCK}${DETAIL_KEEPS}${WYVERN_LIGHT}${COLLECTOR_LIGHT}void main() {
   field.rgb = ${UNGRADED("field.rgb * field.rgb")};
 #endif
   o = field * covers(1.0);
-}`;
+}`,
+};

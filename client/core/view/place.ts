@@ -36,7 +36,7 @@ const HEAD_CLEAR = .1;
 
 type MountLean = (d: Director, f: AppFrame, view: Director["mount"]) => void;
 /** What moves a ridden mount's view past its own framing each frame: the sword's late code (view/wield-view.ts), and a flyer with moves' (view/soar-view.ts). */
-export const MOUNT_VIEW: { lean: MountLean | null; fly: MountLean | null } = { lean: null, fly: null };
+export const MOUNT_VIEW: { lean: MountLean | null; fly: MountLean | null; deck?: (d: Director, f: AppFrame) => void } = { lean: null, fly: null };
 
 export function place(d: Director, f: AppFrame): void {
   const session = f.session;
@@ -89,7 +89,7 @@ function driverSlot(seats: readonly Seat[]): number {
 }
 
 /** The scratch motion as a chase camera's subject moves and how far back its boom holds it. */
-function motionOf(d: Director, vx: number, vy: number, vz: number, id: number | undefined, boom: number, anticipate?: boolean, safeY?: number, wantedY?: number): VehicleCameraMotion {
+export function motionOf(d: Director, vx: number, vy: number, vz: number, id: number | undefined, boom: number, anticipate?: boolean, safeY?: number, wantedY?: number): VehicleCameraMotion {
   const m = d.motion;
   m.vx = vx; m.vy = vy; m.vz = vz; m.id = id; m.boom = boom; m.anticipate = anticipate; m.safeY = safeY; m.wantedY = wantedY;
   m.carryHeight = false; m.focusY = undefined; m.waterFloor = m.waterCeiling = undefined;
@@ -191,6 +191,7 @@ function mountView(d: Director, f: AppFrame, kind: number, saddle: number): Dire
 function riding(d: Director, f: AppFrame): void {
   const session = f.session, world = f.world, dt = f.dt, lookYaw = f.lookYaw, lookPitch = f.lookPitch, body = d.own;
   const o = session.own, def = f.reg.defs[session.bodyKind];
+  if (def?.id === "core:grayzer" && MOUNT_VIEW.deck) return MOUNT_VIEW.deck(d, f);
   const move = f.reg.tamedMove[body.kind], rows = move?.breach?.raw;
   const breaching = rows && (d.view.surgeView > .02 || d.view.breachView > .02);
   const obstruction = !breaching && def?.type === "species" && def.camera?.avoidBody ? f.scene.prepareCameraBody(body) : null;

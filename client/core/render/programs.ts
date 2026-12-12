@@ -169,7 +169,7 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
  * an undyed surface's (fell-late.ts). Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
  * world with none links none of them.
  */
-export const LATE: { wyvern: string | null; orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { wyvern: null, orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
+export const LATE: { wyvern: { vertex: string; fragment: string } | null; orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { wyvern: null, orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => felled(digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier))))),
@@ -296,7 +296,7 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
     return LATE.fell === null ? text : LATE.fell(text);
   },
   wyvern: (tier, _, _hard, light = false): ProgramText => ({
-    vertex: DETAIL_VERTEX, fragment: LATE.wyvern ?? DETAIL_FLAT_FRAGMENT,
+    vertex: LATE.wyvern?.vertex ?? DETAIL_VERTEX, fragment: LATE.wyvern?.fragment ?? DETAIL_FLAT_FRAGMENT,
     defines: LATE.wyvern && drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "", samplers: {},
   }),
 } satisfies Record<string, Make>;

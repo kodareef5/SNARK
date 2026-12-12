@@ -18,7 +18,7 @@ import type { Effect } from "./passes.ts";
 import { RESOLUTIONS, sceneShare } from "./render/post.ts";
 import { toggleDebug } from "./settings.ts";
 import type { DebugPort } from "./debug/port.ts";
-import { collect } from "./render/collector-load.ts";
+import { collect, loadCollector } from "./render/collector-load.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
@@ -822,7 +822,9 @@ export class GameApp {
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
     if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
     this.flying = flyer;
-    c.deck(s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:grayzer");
+    const deck = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:grayzer";
+    c.deck(deck);
+    if (deck) void loadCollector();
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
     c.wield(s.sessionState === SESSION_ALIVE && s.driving >= 0 && s.mountHold === HOLD_WIELD);

@@ -1,5 +1,7 @@
 /** Grayzer dimensions, in metres in its level chassis frame. */
 export const GRAYZER_ID = "core:grayzer";
+export const MAST_FORWARD = 4.26;
+export const MAST_HEIGHT = 11.25;
 export const COLLECT_REACH = 47;
 export const COLLECT_TICKS = 9;
 export const COLLECT_POWER = "core:element_shard";

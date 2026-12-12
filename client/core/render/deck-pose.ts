@@ -106,7 +106,7 @@ export function registerDeck(p:FramePacket,gid:number,merged?:number):void {
 
 export function deckSlots(p:FramePacket,store:Frame["world"]["structs"],id:number,b:ChunkBatch):void{
   const t=store.chunks[id]!;
-  if(!store.frames.listed(id).some(q=>q.mount) && !t.deckId)return;
+  if (!t.deckId?.size && (!t.fr || !store.frames.listed(id).some(q => q.mount))) return;
   let ids=idsByBatch.get(b);
   if(!ids||ids.length<b.meshAt)idsByBatch.set(b,ids=new Uint32Array(b.meshAt));
   else ids.fill(0,0,b.meshAt);

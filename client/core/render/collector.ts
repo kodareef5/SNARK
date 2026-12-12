@@ -1,9 +1,10 @@
 import "./beam-light.ts";
+import "../view/deck-view.ts";
 import { COLLECTOR } from "./collector-load.ts";
 // One continuous, bounded set of emissive strips per active boom. A return pulse
 // travels from ore to intake only when the host confirms a productive lock.
 import { boneToModel } from "../../../shared/anim/skeleton.ts";
-import { COLLECT_TICKS } from "../../../shared/grayzer.ts";
+import { COLLECT_REACH, COLLECT_TICKS } from "../../../shared/grayzer.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import type { CombatEvent } from "../session.ts";
 import type { Characters } from "./characters.ts";
@@ -32,7 +33,7 @@ export class Collector extends VehicleCards {
       const link=this.links.get(id)!;
       const age=Math.max(0,f.now-link.start)/PERIOD, v=link.event;
       if(age>=1.35){this.links.delete(id);continue;}
-      if(this.count+4>f.tier.details.pool/12)continue;
+      if(this.count+(v.reason ? 4 : 2)>f.tier.details.pool/12)continue;
       let ax=v.x,ay=v.y,az=v.z;
       const p=this.place, o=this.origin;
       const rig=actors.drawnPlace(id,v.item,p);
@@ -47,7 +48,11 @@ export class Collector extends VehicleCards {
       const x=ax-f.cam.x,y=ay-f.cam.y,z=az-f.cam.z;
       const dx=v.vx-ax,dy=v.vy-ay,dz=v.vz-az;
       const length=Math.hypot(dx,dy,dz);
-      if(length<.05)continue;
+      if(length<.05 || length>COLLECT_REACH+12)continue;
+      const radius=Math.min(v.reason?3.8:1.6,.28+.23*length);
+      const pad=Math.SQRT2*Math.max(1.5,radius)+.06;
+      if (!f.cam.boxVisible(Math.min(x,x+dx)-pad, Math.min(y,y+dy)-pad, Math.min(z,z+dz)-pad,
+        Math.max(x,x+dx)+pad, Math.max(y,y+dy)+pad, Math.max(z,z+dz)+pad)) continue;
       let wx=y*dz-z*dy,wy=z*dx-x*dz,wz=x*dy-y*dx;
       let width=Math.hypot(wx,wy,wz);
       if(width<.00001){
@@ -57,8 +62,7 @@ export class Collector extends VehicleCards {
       }
       wx/=width;wy/=width;wz/=width;
       const fade=Math.min(1,(1.35-age)*3)*(v.reason?1:.32);
-      const radius=Math.min(v.reason?3.8:1.6,.28+.23*length);
-      const phase=(f.now/PERIOD)%1;
+      const phase=Math.min(.999,age);
       this.field(x+dx*.5,y+dy*.5,z+dz*.5,dx*.5,dy*.5,dz*.5,wx*radius,wy*radius,wz*radius,0,phase,fade,!!v.reason);
       // End caps remain visible when viewed down the axis.
       const view=Math.max(.001,Math.hypot(x,y,z));

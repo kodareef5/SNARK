@@ -1,7 +1,7 @@
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed, LAYER_COLLECT } from "../shared/anim/pose.ts";
 import { SEAT_FLOATS, seatFrame } from "../shared/anim/seat.ts";
-import { COLLECT_POWER, COLLECT_PROFILE, COLLECT_REACH, COLLECT_TICKS, GRAYZER_ID } from "../shared/grayzer.ts";
+import { COLLECT_POWER, COLLECT_PROFILE, COLLECT_REACH, COLLECT_TICKS, GRAYZER_ID, MAST_FORWARD, MAST_HEIGHT } from "../shared/grayzer.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { S_EVENT, EVENT_COLLECT } from "../shared/net/protocol.ts";
 import { BTN_SECONDARY, MF_OUT, MF_ROOTED, MF_DOWN } from "../shared/sim/character.ts";
@@ -58,7 +58,7 @@ export function wireCollector(
     seatFrame(anim.rig.solved,socket,x,y,z,yaw,at,0);
     const a=at[0]!, b=at[1]!, d=at[2]!;
     // Check the entire boom as well as the beam so the neck cannot probe through walls.
-    const sx=x+Math.sin(yaw)*4.26, sy=y+11.25, sz=z+Math.cos(yaw)*4.26;
+    const sx=x+Math.sin(yaw)*MAST_FORWARD, sy=y+MAST_HEIGHT, sz=z+Math.cos(yaw)*MAST_FORWARD;
     const len=Math.hypot(a-sx,b-sy,d-sz);
     if (!len) return;
     const bx = (a-sx)/len, by = (b-sy)/len, bz = (d-sz)/len;

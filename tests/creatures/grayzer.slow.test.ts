@@ -9,7 +9,7 @@ import { CMD_PLACE, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_CROUCH, BTN_MOD, BTN_PRONE, BTN_USE } from "../../shared/sim/character.ts";
 import { createVehicle, stepVehicle } from "../../shared/sim/vehicle-chassis.ts";
 import { poseOf } from "../../shared/world/lattice/frames.ts";
-import { castWorld, HIT_STRUCTURE, rayHit } from "../../shared/world/ray.ts";
+import { castWorld, HIT_NODE, HIT_STRUCTURE, rayHit } from "../../shared/world/ray.ts";
 import { StaticVehicleWorld } from "../../shared/world/vehicle.ts";
 import { vehicleSurfaceAt } from "../../shared/world/vehicle-surface.ts";
 import { takeInHand, wood, WOOD_SPAWN } from "../fixtures/gather.ts";
@@ -243,6 +243,13 @@ test("the app draws the powered collector and removes the deck on death", () => 
   expect(app.hud.prompt).toContain("C fit deck");
   tap(h, view, "KeyC");
   expect(h.world.structs.frames.carried.size).toBe(1);
+  h.run(450);
+  const cam = app.cam, target = [0, 0, 0];
+  expect(cam.y).toBeGreaterThan(h.world.ents.y[e]! + DECK_TOP);
+  expect(cam.project(160, .8, 190, target)).toBe(true);
+  expect(Math.hypot(target[0]! - .5, target[1]! - .5)).toBeLessThan(.07);
+  const x = 160 - cam.x, y = .8 - cam.y, z = 190 - cam.z, range = Math.hypot(x, y, z);
+  expect(castWorld(h.world, cam.x, cam.y, cam.z, x / range, y / range, z / range, range)).toBe(HIT_NODE);
   let peak = 0, motion = 0;
   app.mouseButton(2, true);
   h.run(1200, () => {

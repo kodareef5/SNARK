@@ -6,6 +6,10 @@ export const COLLECTOR: { make: (() => Collector) | null } = { make: null };
 
 let loading: Promise<unknown> | null = null;
 
+export function loadCollector(): Promise<unknown> {
+  return loading ??= import("./collector.ts").catch(() => { loading = null; });
+}
+
 /** Keep the original pulse time so a slow download cannot replay an old strike. */
 export function collect(scene: Scene, event: CombatEvent): void {
   const now = scene.now;
@@ -13,8 +17,8 @@ export function collect(scene: Scene, event: CombatEvent): void {
     (scene.collector ??= COLLECTOR.make()).pulse(event, now);
     return;
   }
-  loading ??= import("./collector.ts").catch(() => { loading = null; });
-  void loading.then(() => {
+  const pending = loadCollector();
+  void pending.then(() => {
     if (COLLECTOR.make) (scene.collector ??= COLLECTOR.make()).pulse(event, now);
   });
 }
