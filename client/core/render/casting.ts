@@ -107,6 +107,8 @@ export class Casting {
   };
   /** The cut `caster` gives its casters (packet.ts casterFell): all 0 but while a cut tree is cast. */
   readonly fell = new Float32Array(FELL_FLOATS);
+  /** The range's cuts all lie below every section after the first. */
+  stumpOnly = false;
   private castFrame = 0;
   private readonly leafyOf: Uint16Array;
   private readonly leafyFrame: Int32Array;
@@ -305,7 +307,8 @@ export class Casting {
     const slot = residency.slot(mesh, level);
     flags = (flags & CAST_FLAGS) | this.bentFlags[mesh]!;
     if (!split) return this.caster(mesh, level, slot, buffer, first, count, ox, oy, oz, flags, 0, 0, 0, cascades);
-    for (let k = 0; k < runs.length; k += 3) {
+    const end = this.stumpOnly ? 3 : runs.length;
+    for (let k = 0; k < end; k += 3) {
       if (runs[k]! >= 0 && this.shadowless[runs[k]!] === 1) continue;
       let m = this.materialFlags[runs[k]!]! & (DRAW_TEXTURED | DRAW_TWO_SIDED | DRAW_CUTOUT);
       // A cut-out section casts solid until its own picture is held.

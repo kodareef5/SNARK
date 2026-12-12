@@ -11,7 +11,8 @@ import { DRAW_CUTOUT, DRAW_RANGED, DRAW_SIZED, DRAW_TEXTURED, DRAW_TWO_SIDED, Fr
 import { LATE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
 import "../../client/core/render/fell-late.ts";
-import { SIZE_UNITS, cutWord, nodeForms } from "../../shared/world/nodes.ts";
+import { CUT_LOW, SIZE_UNITS, cutWord, nodeForms } from "../../shared/world/nodes.ts";
+import { crownFloor } from "../../tools/pack/split.ts";
 import { PICK_CUT, PICK_SKY } from "../../tools/snap/raster.ts";
 import { capsOf, weld } from "../../tools/trees/cut.ts";
 import { levelOf, meshOf, partsOf } from "../../tools/trees/trees.ts";
@@ -99,6 +100,8 @@ artTest("seen from above, the face fills the opening: a palm's and an oak's cut 
 artTest("a frond that hangs below the plane outside the column is the top's, not the stump's", () => {
   // A palm that leans and bends, one clean trunk to its crown, cut just under it.
   const id = "core:palm_6", look = { stem: 12.5 }, word = tilted(11.8);
+  const pack = corePack();
+  expect(crownFloor(pack, pack.header.meshes[pack.meshIndex.get(id)!]!)).toBeLessThan(CUT_LOW);
   shot(id, 0, word, WHOLE, look);
   const hangs = pixels(id, word, look.stem).filter((q) => q.over < -0.05 && q.within < -0.3).map((q) => q.i);
   expect(hangs.length).toBeGreaterThan(10);
@@ -214,13 +217,47 @@ test("two draws that differ only in their cut are not joined, nor two casters", 
   expect([p.drawJoined[3], p.casterJoined[3]]).toEqual([1, 1]);
 });
 
-artTest("a cut range is flat and clipped until its lit text has come, and takes the cut tree's program once it has", () => {
+function oakStand() {
   const w = nodeWorld({ chunksX: 4, chunksZ: 4, kinds: ["core:oak"], perChunk: 4, pack: corePack(), tier: tierOf("high") });
-  const sections = w.scene.assets.table.sections;
-  (w.scene.assets as unknown as { textured: (mesh: number, level: number) => boolean }).textured = (mesh, level) => (sections[mesh]![level]?.length ?? 0) > 0;
   w.stand(100, 100);
   const spot = { kind: 0, form: 0, x: 0, y: 0, z: 0, yaw: 0 }, slot = [0, 1, 2, 3].find((i) => (w.source.at(5, i, spot), spot.kind !== 0))!;
   w.look(spot.x, spot.y + 3, spot.z - 12, 0);
+  const forms = nodeForms(w.reg);
+  return { w, slot, mesh: w.mesh(forms.mesh[spot.form]!), scale: forms.size[spot.form]! / SIZE_UNITS };
+}
+
+artTest("a low stump skips hidden sections without changing flat pixels or its shadow", () => {
+  const { w, slot, mesh, scale } = oakStand(), assets = w.scene.assets;
+  assets.textured = () => false;
+  const row = assets.manifest.meshes[mesh]!, low = cutWord(1, 0, 0);
+  const frame = (word: number) => {
+    w.tell(5, []);
+    w.cut(5, slot, word);
+    const p = w.frame(true);
+    let draws = 0, casts = 0;
+    for (let i = 0; i < p.drawCount; i++) if (p.drawFell[i * FELL_FLOATS + FELL.code]) draws += p.drawIndexCount[i]!;
+    for (let i = 0; i < p.casterCount; i++) if (p.casterFell[i * FELL_FLOATS + FELL.code]) casts += p.casterIndexCount[i]!;
+    return { draws, casts };
+  };
+  // The whole pack carries no bounds. The page made from it does.
+  const whole = frame(low), color = w.raster.color.slice(), shadow = w.raster.cascade(w.scene.packet, 0, 96);
+  expect(w.raster.pickId.some((id) => id === (NODE_BUFFERS + 5) * 65536 + slot)).toBe(true);
+  row.crownY = crownFloor(w.pack, w.pack.header.meshes[mesh]!);
+  const short = frame(low);
+  expect(short.draws).toBeGreaterThan(0);
+  expect(short.casts).toBeGreaterThan(0);
+  expect(short.draws).toBeLessThan(whole.draws);
+  expect(short.casts).toBeLessThan(whole.casts);
+  expect(w.raster.color).toEqual(color);
+  expect(w.raster.cascade(w.scene.packet, 0, 96)).toEqual(shadow);
+  expect(frame(cutWord(1, 0.125, 0))).toEqual(whole);
+  expect(frame(cutWord(row.crownY * scale, 0, 0))).toEqual(whole);
+});
+
+artTest("a cut range draws flat until its lit program arrives", () => {
+  const { w, slot, mesh } = oakStand(), sections = w.scene.assets.table.sections;
+  w.scene.assets.textured = (mesh, level) => (sections[mesh]![level]?.length ?? 0) > 0;
+  w.scene.assets.manifest.meshes[mesh]!.crownY = crownFloor(w.pack, w.pack.header.meshes[mesh]!);
   w.cut(5, slot, cutWord(1.5, 0.25, 0));
   const materials = w.scene.assets.table.materials, late = LATE.fell;
   /** The frame's draws of the cut tree: each its program's name and its flags. */
@@ -244,6 +281,9 @@ artTest("a cut range is flat and clipped until its lit text has come, and takes 
     expect(lit.length).toBeGreaterThan(1);
     // With its materials, each section's edge at the cut is smoothed as a cut-out's is, and wood still shows both faces.
     for (const d of lit) expect([d.program, d.flags & (DRAW_TEXTURED | DRAW_CUTOUT), (d.flags & DRAW_TWO_SIDED) !== 0 || !d.wood]).toEqual([PROGRAM.surfaceFell, DRAW_TEXTURED | DRAW_CUTOUT, true]);
+    w.tell(5, []);
+    w.cut(5, slot, cutWord(1, 0, 0));
+    expect(cutDraws()).toEqual(lit);
   } finally {
     LATE.fell = late;
   }

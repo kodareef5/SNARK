@@ -107,6 +107,8 @@ export interface ManifestMesh {
   half: [number, number, number];
   /** How far it reaches sideways from its origin at any level, in metres (pack.ts meshReach). Absent where not measured. */
   reach?: number;
+  /** A tree's lower bound in metres for every section after its first, at every level with sections. */
+  crownY?: number;
   skeleton?: string;
   /** Index into the boot pack's rigs. */
   rig?: number;

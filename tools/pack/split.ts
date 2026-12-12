@@ -7,7 +7,7 @@ import { EMOTE_GROUP } from "../../shared/anim/emotes.ts";
 import { ACT_CLIPS, ACT_GROUP } from "../../shared/anim/pose.ts";
 import type { StoredGrip } from "../../shared/pack/grips.ts";
 import { MANIFEST_VERSION, type Manifest, type ManifestClips, type ManifestFaces, type ManifestGrips, type ManifestFile, type ManifestLevel, type ManifestMesh, type MeshStub, type PageRows } from "../../shared/pack/manifest.ts";
-import { clipMotionBytes, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, setTexture, textureOf, type PackClip, type PackRig, type PackHeader, type PackHitSurface, type PackLod } from "../../shared/pack/pack.ts";
+import { clipMotionBytes, GRIP_POSE_FLOATS, GRIP_POSE_UNITS, HIT_PLANE_UNITS, SKIN_BYTES, SURFACE_BYTES, VERTEX_BYTES, clipRotBytes, detailsAtlas, lodVertices, meshFaces, meshReach, parsePack, readIndices, setTexture, textureOf, type Pack, type PackClip, type PackRig, type PackHeader, type PackHitSurface, type PackLod, type PackMesh } from "../../shared/pack/pack.ts";
 import { farMeshId } from "../../shared/pack/far.ts";
 import { PARTS_HEADER_BYTES, PARTS_MAGIC, PARTS_VERSION } from "../../shared/pack/stored.ts";
 import { TEXTURE_ROLES } from "../../shared/pack/texture.ts";
@@ -29,6 +29,8 @@ export interface SplitFile {
 }
 
 export interface SplitOptions {
+  /** Trees whose stumps the client draws from their standing meshes. */
+  cutTrees?: ReadonlySet<string>;
   /** Keep the skin-fitted hit geometry in its own file for the server and device checks. */
   separateHits?: boolean;
   /** Whether the boot file holds a mesh's smallest levels. Each mesh it does not is in a page. Every mesh where not given. */
@@ -40,6 +42,23 @@ export interface SplitOptions {
 }
 
 const pad4 = (n: number): number => (n + 3) & ~3;
+
+/** A hard clip below this height keeps only the first section. Measure the packed vertices, rounded down to centimetres. */
+export function crownFloor(pack: Pack, mesh: PackMesh): number {
+  let low = Infinity;
+  for (const lod of mesh.lods) {
+    const runs = lod.sections;
+    if (!runs || runs.length < 6) continue;
+    const indices = readIndices(pack, lod), bytes = lodVertices(pack, lod);
+    const vertices = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    for (let k = 3; k < runs.length; k += 3) {
+      const end = runs[k + 1]! + runs[k + 2]!;
+      for (let j = runs[k + 1]!; j < end; j++) low = Math.min(low, vertices.getInt16(indices[j]! * VERTEX_BYTES + 2, true));
+    }
+  }
+  if (low === Infinity) return 0;
+  return Math.max(0, Math.floor((mesh.center[1] + mesh.half[1] * (Math.max(-32767, low) / 32767)) * 100) / 100);
+}
 
 /** Where a level went. `surfaceAt` is where the mesh file's blob has its surface and skin when the boot file or a page has the rest of it, and -1 otherwise. */
 interface Placed {
@@ -253,6 +272,10 @@ export function splitPack(whole: Uint8Array, name: string, opts: SplitOptions = 
   const blobAt = files.slice(0, 2).map((f) => parsePack(f.bytes).blobAt);
   const meshes = pack.header.meshes.map((m, i): ManifestMesh => {
     const out: ManifestMesh = { id: m.id, center: m.center, half: m.half, reach: meshReach(pack, m), levels: [] };
+    if (opts.cutTrees?.has(m.id)) {
+      const floor = crownFloor(pack, m);
+      if (floor > 0) out.crownY = floor;
+    }
     if (m.skeleton !== undefined) out.skeleton = m.skeleton;
     if (m.rig !== undefined) out.rig = m.rig;
     if (m.skeleton !== undefined && m.lods[0]!.vertexCount > 0) out.bone = lodVertices(pack, m.lods[0]!)[7]!;

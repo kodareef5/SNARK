@@ -9,7 +9,7 @@ import { CHUNK_SIZE, chunkCx, chunkCz } from "../../../../shared/coords.ts";
 import { INSTANCE_BYTES } from "../../../../shared/pack/pack.ts";
 import { KERB_BACK } from "../../../../shared/world/bends.ts";
 import { bendOf } from "../../../../shared/world/mapfile.ts";
-import { CUT_LOW, CUT_STEP, SIZE_UNITS, cutWord } from "../../../../shared/world/nodes.ts";
+import { CUT_LOW, CUT_STEP, SIZE_UNITS, cutHeight, cutSlopeX, cutSlopeZ, cutWord } from "../../../../shared/world/nodes.ts";
 import type { ChunkTable, StructureStore } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
 import { BASES_CODE, DOOR_FRONTIER, DOOR_OPEN, PLATE_NONE, askBases, type BasesCode } from "../base-load.ts";
@@ -126,7 +126,7 @@ export interface ChunkBatch {
   kinds: Uint16Array;
   /** Triples: mesh, first instance, instance count. */
   ranges: number[];
-  /** Per range, 1 where its nodes are cut trees, drawn clipped by the plane each holds (fell-cut.ts); null where none is. */
+  /** Per range, 0 for uncut, 1 for cut, 2 if every cut lies below all sections after the first. Null without cuts. */
   fell: Uint8Array | null;
   /** The level each range was last drawn at whole, or -1. */
   level: Int8Array;
@@ -1129,7 +1129,7 @@ export class NearStore implements Pass {
       const errors = this.assets.table.error[mesh]!;
       const reach = b.reach[q]!;
       // Cut trees are stumps: no crown to thin, swap or count. What is not bark is drawn at the coarsest level with materials.
-      const cut = b.fell !== null && b.fell[q] === 1, coarse = cut ? this.texturedTop(mesh) : 0;
+      const cut = b.fell?.[q] ?? 0, coarse = cut ? this.texturedTop(mesh) : 0;
       const tree = sized && this.treeOf[mesh] === 1 && !cut;
       this.thinN = tree && this.inTheWay ? this.inTheWay(b, b.ranges[r + 1]!, b.ranges[r + 2]!, mesh, reach, ox, oy, oz, this.thinned, this.thinShare) : 0;
       // Trees whose cells change level by a swap (swapOf).
@@ -1162,9 +1162,9 @@ export class NearStore implements Pass {
           this.assets.wantTextured(mesh, near, dist / reach);
           if (crown !== near) this.assets.wantTextured(mesh, crown, dist / reach);
           const d0 = this.packet.drawCount;
-          if (cut) this.fellOf(mesh, this.put.fell);
+          if (cut) this.fellOf(mesh, this.put, cut);
           for (let s = 0, n = this.spansOf(b, at0, 0, cells, all); s < n; s++) this.span(cam, mesh, near, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, 0, crown, leavesAt(b.thin[q]!));
-          if (cut) this.put.fell.fill(0);
+          if (cut) this.fellOf(mesh, this.put, 0);
           this.boxRun(d0, b, q, mesh, 0, cells, cam);
         }
         if (whole || light) continue;
@@ -1270,9 +1270,9 @@ export class NearStore implements Pass {
         const qc = runs[k + 12]!;
         const swap = runs[k + 11] !== 0 && this.put.texturedAt(mesh, runs[k + 6]!, flags) && this.put.texturedAt(mesh, b.cellWas[qc]!, flags) ? runs[k + 11]! : 0;
         this.put.swap = swap;
-        if (cut) this.fellOf(mesh, this.put.fell);
+        if (cut) this.fellOf(mesh, this.put, cut);
         for (let s = 0, n = this.spansOf(b, at0, runs[k + 9]!, runs[k + 10]!, all); s < n; s++) this.span(cam, mesh, runs[k + 2]!, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, runs[k + 5]!, runs[k + 6]!, leavesAt(runs[k + 8]!));
-        if (cut) this.put.fell.fill(0);
+        if (cut) this.fellOf(mesh, this.put, 0);
         if (swap !== 0) {
           this.put.swap = -swap;
           for (let s = 0, n = this.spansOf(b, at0, runs[k + 9]!, runs[k + 10]!, all); s < n; s++) this.span(cam, mesh, b.cellWasTrunk[qc]!, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, passes, runs[k + 5]!, b.cellWas[qc]!, leavesAt(runs[k + 8]!));
@@ -1283,8 +1283,14 @@ export class NearStore implements Pass {
     }
   }
 
-  /** Gives `to`, the cut a draw or a caster takes, a range of cut trees of `mesh`: stumps, each instance holding its plane. */
-  private fellOf(mesh: number, to: Float32Array): void {
+  /** Sets or clears the cut for a range of stumps. Each instance holds its plane. */
+  private fellOf(mesh: number, target: Draws | Casting, cut: number): void {
+    const to = target.fell;
+    target.stumpOnly = cut === 2;
+    if (!cut) {
+      to.fill(0);
+      return;
+    }
     const column = this.fellOfMesh, at = mesh * COLUMN_FLOATS;
     for (let k = 0; k < 7; k++) to[FELL.line + k] = column[at + k]!;
     to[FELL.code] = fellCode(FELL_STUMPS, column[at + 7]!);
@@ -1478,8 +1484,8 @@ export class NearStore implements Pass {
       const tris = this.trisOfMesh[mesh]!;
       const n = c.entries(mask, this.assets.table.error[mesh]!, this.assets.held(mesh), out, scale, this.casting.leafy(mesh));
       // A cut tree casts its stump's shadow.
-      const cut = b.fell !== null && b.fell[q] === 1;
-      if (cut) this.fellOf(mesh, this.casting.fell);
+      const cut = b.fell?.[q] ?? 0;
+      if (cut) this.fellOf(mesh, this.casting, cut);
       for (let e = 0; e < n; e++) {
         const level = out[e * 2]!, bits = out[e * 2 + 1]!;
         if ((every & bits) === bits || b.ranges[r + 2]! * tris[level]! <= RUN_TRIANGLES) {
@@ -1520,7 +1526,7 @@ export class NearStore implements Pass {
           for (let s = 0, m = this.spansOf(b, at0, runs[k + 3]!, runs[k + 4]!, all); s < m; s++) this.castSpan(mesh, level, id, spans[s * 2]!, spans[s * 2 + 1]!, ox, oy, oz, flags, runs[k + 2]!);
         }
       }
-      if (cut) this.casting.fell.fill(0);
+      if (cut) this.fellOf(mesh, this.casting, 0);
     }
   }
 
@@ -1908,7 +1914,7 @@ export class NearStore implements Pass {
       slots,
       kinds,
       ranges,
-      fell: keys.some((m) => m >= meshCount) ? Uint8Array.from(keys, (m) => (m >= meshCount ? 1 : 0)) : null,
+      fell: keys.some((m) => m >= meshCount) ? Uint8Array.from(keys, (m) => (m >= meshCount ? 2 : 0)) : null,
       level: new Int8Array(n).fill(-1),
       cells,
       blocks,
@@ -1985,6 +1991,9 @@ export class NearStore implements Pass {
       const word = key === mesh ? 0 : world.cutAt?.(chunk, s) || cutWord(CUT_LOW + (cutOf[kind]! - 1) * CUT_STEP, 0, 0);
       if (word !== 0) {
         askFell();
+        // Sway moves vertices sideways only. Leave ten centimetres for rounding in the shader.
+        const floor = (this.assets.manifest.meshes[mesh]!.crownY ?? 0) * sizeOf![kind]! / SIZE_UNITS;
+        if (cutSlopeX(word) || cutSlopeZ(word) || !(cutHeight(word) + 0.1 < floor)) b.fell![this.cursor[key]!] = 1;
         data[i * INSTANCE_BYTES + 15] = word & 255;
         data[i * INSTANCE_BYTES + 16] = (word >> 8) & 255;
         data[i * INSTANCE_BYTES + 17] = (word >> 16) & 255;
