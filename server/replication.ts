@@ -99,7 +99,7 @@ export class Replication {
    */
   sight: {
     withhold(c: Client, chunk: number, slot: number): boolean;
-    owe(c: Client, chunk: number, slot: number): void;
+    owe(c: Client, chunk: number, slot: number, retry?: boolean): void;
     /** Whether `slot` was owed `c`, which it no longer is: its row is then sent whole. */
     paid(c: Client, chunk: number, slot: number): boolean;
     revealed(c: Client, out: Map<number, number[]>): Map<number, number[]>;
@@ -851,7 +851,7 @@ export class Replication {
         const t = world.structs.chunks[chunk];
         // A chunk let go, or half sent, takes them as it comes: owed again until then.
         if (!t || c.known[chunk] === 0 || c.syncChunk === chunk || budget <= 0 || this.room <= 0) {
-          if (t && c.known[chunk] !== 0) for (const slot of slots) sight.owe(c, chunk, slot);
+          if (t && (c.known[chunk] !== 0 || c.syncChunk === chunk)) for (const slot of slots) sight.owe(c, chunk, slot, true);
           continue;
         }
         budget = this.sendSeen(c, chunk, t, slots, budget);
@@ -1001,6 +1001,8 @@ export class Replication {
    */
   refillAll(c: Client): void {
     const w = this.w;
+    // The client can hold part of a chunk before its last row puts it on the subscription list.
+    if (c.syncChunk >= 0 && !c.subscribed.includes(c.syncChunk)) c.subscribed.push(c.syncChunk);
     for (const chunk of c.subscribed) {
       c.known[chunk] = 0;
       this.sight?.dropped(c, chunk);
@@ -1215,7 +1217,7 @@ export class Replication {
     let rows = 0;
     for (const slot of slots) {
       if (rows >= budget || (rows > 0 && w.pos > room)) {
-        this.sight!.owe(c, chunk, slot);
+        this.sight!.owe(c, chunk, slot, true);
         continue;
       }
       this.row(w, t, slot, false);
