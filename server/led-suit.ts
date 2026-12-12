@@ -1,0 +1,247 @@
+// A led trip in the flight suit (planning/workstreams/sir-ee.md). The server's suit pilot (server/flight.ts) flies a
+// led survivor to one landing by the trip's end, as it flies one of Cast's people, and the trip walks the rest
+// (server/led.ts). The pilot chooses the keys after a tick's bodies have stepped; the player step presses them on the
+// next tick, on the body the pilot saw. The suit's reserve, its pieces and its weight rules hold as for a hand on the keys.
+
+import { TICK_RATE } from "../shared/coords.ts";
+import { GATE_LAND } from "../shared/flight/course.ts";
+import { JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_ROOTED, MODE_WALK, type MoveParams } from "../shared/sim/character.ts";
+import { F_GROUNDED } from "../shared/sim/entities.ts";
+import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
+import { HIT_NONE, castWorld, rayHit } from "../shared/world/ray.ts";
+import { openSky } from "./behavior.ts";
+import type { Flight } from "./flight.ts";
+import type { KeySource, Lead } from "./led.ts";
+import type { ServerWorld } from "./world.ts";
+
+/** Metres of way past which a trip is flown. */
+export const FLY_OVER = 40;
+/** A flown trip that gets no nearer its landing by STALL_METRES in STALL_TICKS, rests apart, changes hands, then walks. */
+export const SUIT_STALL_TICKS = 20 * TICK_RATE;
+const STALL_METRES = 1;
+/** Metres round its landing a flight comes down within, as Cast's does (server/cast/host.ts suitFly). */
+const LAND_ROUND = 2.5;
+/** Open ground is looked for in rings this far out at the most, this far apart, in this many directions. */
+const OUT_MOST = 60, RING = 2, SPOKES = 16;
+/** Open sky about a place: nothing built or growing over a head there and on eight sides this far round it, this far up. */
+const OPEN_ROUND = 3, OPEN_OVER = 0.1, OPEN_UP = 40;
+/** Metres a body is lifted off the ground it is tried on, and of water it may land in. */
+const LIFT = 0.05, WADE = 0.5;
+/** What is built at a place is a floor to land on where it is level, within FLOOR_LEVEL, this far each way. */
+const FLOOR_ROUND = 1, FLOOR_LEVEL = 0.3;
+/** Ticks a flight may hang over a landing it has made before its keys are let go. */
+const HANG = TICK_RATE;
+/** Ticks coming down to walk on may take. */
+const DOWN_TICKS = 10 * TICK_RATE;
+/** What holds the jet or its boost: a load at the heavy mark or over it, or a hurt that stops a sprint. */
+const HEAVY = MF_NO_SPRINT | MF_NO_JUMP | MF_ROOTED | MF_LADEN;
+
+/** The parts of a trip in the suit: on foot out from under a roof, in the air to the landing, coming down to walk on. */
+export const SUIT_OUT = 1, SUIT_AIR = 2, SUIT_DOWN = 3;
+/** Why a flight ended short of its landing, in words that follow "after": a trip blocked on foot from there says so. */
+const WHY_LET_GO = "the suit's pilot let it go", WHY_CUIRASS = "the suit's cuirass stopped working", WHY_WATER = "the suit came down in water";
+const WHY_NO_NEARER = "the suit got no nearer in the air", WHY_HELD = "the suit could no longer boost";
+
+/** One trip's flight. */
+export class SuitTrip {
+  part = SUIT_AIR;
+  /** Where it comes down: the trip's end on what is uppermost there, or open ground beside an end under a roof. */
+  x = 0;
+  y = 0;
+  z = 0;
+  /** Open ground it walks out to first, from under a roof. */
+  ox = 0;
+  oz = 0;
+  /** The nearest it has been to the landing on the flat, and the tick it last got STALL_METRES nearer. */
+  best = 0;
+  bestAt = 0;
+  /** The hand pilot has it, after a first stall. */
+  hand = false;
+  /** The reserve at the last tick. */
+  spent = 0;
+  /** Ticks hung over a landing made, and the tick by which coming down to walk on ends. */
+  hung = 0;
+  until = 0;
+}
+
+export class LedSuit {
+  private readonly world: ServerWorld;
+  private readonly flight: Flight;
+  /** The suit pilot's keys for a led body, a tick after it chose them. */
+  readonly source: KeySource;
+
+  constructor(world: ServerWorld, flight: Flight) {
+    this.world = world;
+    this.flight = flight;
+    const ents = world.ents;
+    this.source = {
+      keys(l, tick, keys) {
+        const e = l.e, f = flight.get(e);
+        // Chosen after the last tick's step, from the body as that step left it. Before the pilot's first turn, no key.
+        if (f && f.lastTick === tick - 1) {
+          keys.moveX = f.moveX;
+          keys.moveZ = f.moveZ;
+          keys.yaw = f.yaw;
+          keys.pitch = f.pitch;
+          keys.buttons = f.buttons | f.pressed;
+        } else {
+          keys.moveX = keys.moveZ = keys.buttons = 0;
+          keys.yaw = ents.yaw[e]!;
+          keys.pitch = ents.pitch[e]!;
+        }
+      },
+      stepped(l) {
+        const f = flight.get(l.e);
+        if (f && f.lastTick === world.tick - 1) flight.stepped(f, l.c.body);
+      },
+      stop(l) {
+        flight.stop(l.e);
+      },
+    };
+  }
+
+  /** Whether `e` can fly now: on foot in a working cuirass, with some reserve and no load that holds the jet or its boost. */
+  ready(e: number): boolean {
+    const ents = this.world.ents;
+    return (ents.jetGear[e]! & JET_CUIRASS) !== 0 && ents.jetSpent[e]! < JET_CAPACITY && (ents.mflags[e]! & HEAVY) === 0 && ents.mode[e] === MODE_WALK && ents.seat[e] === 0;
+  }
+
+  /** The flight for `l`'s trip, where the suit is ready, the way is long and there is somewhere to come down; else null. */
+  plan(l: Lead): SuitTrip | null {
+    const world = this.world, ents = world.ents, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
+    if (!this.ready(e) || Math.hypot(l.gx - x, l.gz - z) <= FLY_OVER) return null;
+    const p = world.reg.tamedMove[ents.kind[e]!]!, t = new SuitTrip();
+    // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
+    if (!this.landing(p, x, z, l.gx, l.gy, l.gz, t) || Math.hypot(t.x - x, t.z - z) <= FLY_OVER) return null;
+    // Under a roof it cannot take off: it walks out to open sky first.
+    if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.open(p, x, ents.y[e]!, z)) {
+      const out = this.openGround(p, x, z, l.gx, l.gz);
+      if (!out) return null;
+      t.part = SUIT_OUT;
+      t.ox = out.x;
+      t.oz = out.z;
+    }
+    return t;
+  }
+
+  /** Gives `l`'s body to the suit pilot, for its trip's landing. False where the flight's row will not fly it. */
+  takeOff(l: Lead): boolean {
+    const t = l.suit!, ents = this.world.ents, e = l.e;
+    const f = this.ready(e) ? this.flight.fly(e, "suit", true) : null;
+    if (!f) return false;
+    f.target = -1;
+    f.loop = false;
+    f.policy = "";
+    f.course.loose = false;
+    f.course.clear().add(GATE_LAND, t.x, t.y, t.z, 0, 1, 2, 2, LAND_ROUND);
+    t.part = SUIT_AIR;
+    t.hand = false;
+    t.best = Math.hypot(t.x - ents.x[e]!, t.z - ents.z[e]!);
+    t.bestAt = this.world.tick;
+    t.spent = ents.jetSpent[e]!;
+    t.hung = 0;
+    return true;
+  }
+
+  /**
+   * A flight's turn before its keys for `tick`. Null: it flies on. Else the trip goes on foot from here: "" down at its
+   * landing, or in words why the flight ended short of it.
+   */
+  flies(l: Lead, tick: number): string | null {
+    const t = l.suit!, ents = this.world.ents, e = l.e, f = this.flight.get(e);
+    if (!f) return WHY_LET_GO;
+    if ((ents.jetGear[e]! & JET_CUIRASS) === 0) return WHY_CUIRASS;
+    if (ents.mode[e] !== MODE_WALK) return WHY_WATER;
+    if ((ents.mflags[e]! & HEAVY) !== 0) return WHY_HELD;
+    const grounded = (ents.flags[e]! & F_GROUNDED) !== 0, down = t.part === SUIT_DOWN ? WHY_NO_NEARER : "";
+    // A landing made is made 0.3 m up at the most: it is down, or its keys are let go a second on.
+    if (f.pilot.done) return !grounded && ++t.hung <= HANG ? null : down;
+    t.hung = 0;
+    if (t.part === SUIT_DOWN) return !grounded && tick < t.until ? null : down;
+    // On the ground with its reserve filling, it rests, and a rest's time is not a stall's.
+    const spent = ents.jetSpent[e]!;
+    if (grounded && spent < t.spent) t.bestAt++;
+    t.spent = spent;
+    const d = Math.hypot(t.x - ents.x[e]!, t.z - ents.z[e]!);
+    if (d <= t.best - STALL_METRES) {
+      t.best = d;
+      t.bestAt = tick;
+    } else if (tick - t.bestAt >= SUIT_STALL_TICKS) {
+      if (!t.hand) {
+        // The hand pilot takes it, and has as long.
+        t.hand = true;
+        f.policy = "off";
+        t.best = d;
+        t.bestAt = tick;
+      } else if (grounded) return WHY_NO_NEARER;
+      else {
+        // Neither got nearer: down wherever it touches, and on foot from there.
+        t.part = SUIT_DOWN;
+        t.until = tick + DOWN_TICKS;
+        f.course.loose = true;
+        f.course.clear().add(GATE_LAND, ents.x[e]!, this.world.hf.heightAt(ents.x[e]!, ents.z[e]!), ents.z[e]!, 0, 1, 2, 2, LAND_ROUND);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Whether a body of moves `p` standing at (x, y, z) is dry, with open sky about it: where a suit takes off and comes
+   * down. A street or a yard, not a light well, as the agent's flyer has it (agent/controller.ts).
+   */
+  open(p: MoveParams, x: number, y: number, z: number): boolean {
+    const world = this.world;
+    if (world.hf.waterAt(x, z) > y + WADE || !openSky(world, p.radius, x, y, z)) return false;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      if (!capsuleFree(world, x + Math.sin(a) * OPEN_ROUND, y + p.height + OPEN_OVER, z + Math.cos(a) * OPEN_ROUND, p.radius, OPEN_UP)) return false;
+    }
+    return true;
+  }
+
+  /** The nearest open ground to (x, z), in rings outward, each from the side toward (tx, tz). Null: none within OUT_MOST. */
+  openGround(p: MoveParams, x: number, z: number, tx: number, tz: number): { x: number; y: number; z: number } | null {
+    const hf = this.world.hf, toward = Math.atan2(tx - x, tz - z);
+    for (let r = RING; r <= OUT_MOST; r += RING) {
+      for (let k = 0; k < SPOKES; k++) {
+        const a = toward + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((Math.PI * 2) / SPOKES);
+        const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, py = groundUnder(hf, px, pz, p.radius);
+        if (this.open(p, px, py, pz)) return { x: px, y: py, z: pz };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Where a flight from (fx, fz) to the place (x, y, z) comes down, into `t`: at the place on what is uppermost there, where
+   * a body can stand there under open sky; else on the nearest open ground beside it. False where there is none.
+   */
+  private landing(p: MoveParams, fx: number, fz: number, x: number, y: number, z: number, t: SuitTrip): boolean {
+    const world = this.world, ground = groundUnder(world.hf, x, z, p.radius);
+    // With no height of its own, the place is the ground where a body can stand on it, under a roof or not; else a floor built there.
+    const feet = y === y ? y : capsuleFree(world, x, ground + LIFT, z, p.radius, p.height) ? ground : this.floorAt(x, z, ground);
+    const at = feet === feet && this.open(p, x, feet, z) ? { x, y: feet, z } : this.openGround(p, x, z, fx, fz);
+    if (!at) return false;
+    t.x = at.x;
+    t.y = at.y;
+    t.z = at.z;
+    return true;
+  }
+
+  /** The top of what is built at (x, z) where that is a floor, level a metre each way: a roof or a deck, not a box or a wall. Else NaN. */
+  private floorAt(x: number, z: number, ground: number): number {
+    const from = this.world.structs.topIn(x - FLOOR_ROUND, z - FLOOR_ROUND, x + FLOOR_ROUND, z + FLOOR_ROUND) + 1;
+    if (!(from > ground)) return NaN;
+    const y = this.under(x, z, from, ground);
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      if (Math.abs(this.under(x + Math.sin(a) * FLOOR_ROUND, z + Math.cos(a) * FLOOR_ROUND, from, ground) - y) > FLOOR_LEVEL) return NaN;
+    }
+    return y;
+  }
+
+  /** The height of what is first under (x, z) from `from`, down to the ground. */
+  private under(x: number, z: number, from: number, ground: number): number {
+    return castWorld(this.world, x, from, z, 0, -1, 0, from - ground, true) !== HIT_NONE ? from - rayHit.t : ground;
+  }
+}
