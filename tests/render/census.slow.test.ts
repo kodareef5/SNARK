@@ -63,10 +63,11 @@ test("a real city's downtown at its three views on each tier: the near city's dr
   // was 142,290 near and 144,772 far triangles, the roof 172,896 and 198,162, the air 195,754 and 190,496, and the roof
   // on medium cast 104.
   // Street lamp cards contribute to the whole frame. Only chunk-owned geometry belongs to the near city.
+  // The low flyover includes both depth passes at the split. This slice ends before the skyline.
   expect(got).toEqual({
-    "street-300": { lowpoly: [95, 0, 145576, 11, 103722], "medium, touch": [60, 39, 85116, 10, 128688], medium: [95, 87, 145576, 14, 149614], high: [95, 178, 145576, 14, 149614], ultra: [95, 206, 145576, 14, 149614] },
-    "roof-300": { lowpoly: [151, 0, 176438, 13, 132974], "medium, touch": [90, 29, 106864, 14, 167416], medium: [151, 105, 176438, 19, 203004], high: [151, 189, 176438, 19, 203004], ultra: [151, 227, 176438, 19, 203004] },
-    "air-300": { lowpoly: [181, 0, 199296, 11, 126452], "medium, touch": [81, 5, 123094, 9, 144934], medium: [181, 24, 199296, 14, 195338], high: [181, 173, 199296, 14, 195338], ultra: [181, 192, 199296, 14, 195338] },
+    "street-300": { lowpoly: [95, 0, 145576, 11, 103722], "medium, touch": [60, 39, 85116, 10, 128688], medium: [95, 87, 145576, 16, 149014], high: [95, 178, 145576, 16, 149014], ultra: [95, 206, 145576, 14, 149614] },
+    "roof-300": { lowpoly: [151, 0, 176438, 13, 132860], "medium, touch": [90, 29, 106864, 14, 164414], medium: [151, 105, 176438, 19, 200002], high: [151, 189, 176438, 19, 200002], ultra: [151, 227, 176438, 19, 203004] },
+    "air-300": { lowpoly: [181, 0, 199296, 11, 126338], "medium, touch": [81, 5, 123094, 9, 144934], medium: [181, 24, 199296, 16, 192634], high: [181, 173, 199296, 26, 224490], ultra: [181, 192, 199296, 24, 225090] },
   });
 });
 

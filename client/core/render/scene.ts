@@ -1909,7 +1909,7 @@ export { bodySeed, CHUNK_CELLS, CUTOUTS, NEAR_BUCKETS, NODE_BUFFERS, type Cutout
  */
 const HALF_ON = 110;
 const HALF_OFF = 80;
-const HALF_FROM = 0.7;
+const HALF_FROM = 0.9;
 /** Where the near programs fade into the far look, as a share of the split, and the zoom past which a sight keeps the far range's detail. */
 const LOOK_FROM = 0.65;
 const LOOK_ZOOM = 1.5;

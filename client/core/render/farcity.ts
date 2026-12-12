@@ -810,7 +810,7 @@ export class FarCity {
     const b = tile.box;
     const most = len3(Math.max(cam.x - b[0]!, b[3]! - cam.x), Math.max(cam.y - b[1]!, b[4]! - cam.y), Math.max(cam.z - b[2]!, b[5]! - cam.z)) / zoom;
     // The nearest building should not buy full detail for the other fifteen chunks.
-    if (l === 0 && levels[1]?.cell === 0 && most >= levels[0]!.to / HYSTERESIS) {
+    if (l === 0 && levels.length > 3 && levels[1]?.cell === 0 && most >= levels[0]!.to / HYSTERESIS) {
       const boxes = tile.boxes, end = levels[0]!.to * zoom;
       let lattice = 0;
       for (let r = 0; r < tile.chunks.length; r++) {
