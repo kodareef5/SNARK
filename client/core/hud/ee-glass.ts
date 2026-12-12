@@ -4,7 +4,7 @@ import { S_HUD_HIT } from "../ui/style.ts";
 
 const IMAGE_FRAME = 50, IMAGE_CHIP = 59;
 const HALF = Math.PI / 2;
-const CYAN = "#32ecff", BLUE = "#406bff", VIOLET = "#b269ff", PINK = "#ff86cd", GOLD = "#ffd67a";
+const DEEP = "#0078da", BLUE = "#00adff", GLASS = "#43ceff", ICE = "#adf0ff";
 const RED = "#ff384f", PEACH = "#ffb588";
 
 function rounded(c: Pen, x: number, y: number, w: number, h: number, r: number): void {
@@ -20,7 +20,7 @@ function grid(c: Pen, w: number, h: number, red: boolean): void {
   const side = Math.min(w, h), step = Math.round(Math.min(32, side / 20)), depth = side * .2;
   const cols = Math.floor(w / step), rows = Math.floor(h / step);
   const x0 = Math.round((w - cols * step) / 2) + .5, y0 = Math.round((h - rows * step) / 2) + .5;
-  const ink = red ? "#ffd2c3" : "#c2ffff";
+  const ink = red ? "#effbff" : "#a4eaff";
   c.lineWidth = 1;
   // Fade both the grid and its registration marks to nothing before the centre.
   for (let i = 0; i <= cols; i++) {
@@ -48,14 +48,14 @@ function grid(c: Pen, w: number, h: number, red: boolean): void {
 
 function frame(c: Pen, w: number, h: number, red: boolean): void {
   const g = c.createLinearGradient(0, h, w, 0);
-  const inks = red ? [PEACH, RED, PEACH, RED] : [VIOLET, BLUE, CYAN, BLUE, VIOLET, PINK, GOLD];
+  const inks = red ? [ICE, GLASS, ICE, GLASS] : [GLASS, DEEP, BLUE, ICE, BLUE, DEEP, GLASS];
   inks.forEach((ink, i) => g.addColorStop(i / (inks.length - 1), ink));
   const r = Math.min(28, Math.min(w, h) / 16);
   rounded(c, 0, 0, w, h, r);
   // Successive strokes soften the edge without blurring the grid or the scene beneath it.
   for (let k = 30; k > 0; k--) {
     const u = k / 30;
-    c.strokeStyle = k > 15 ? "#121a53" : g;
+    c.strokeStyle = k > 15 ? "#033969" : g;
     c.globalAlpha = .021 / (u + .06);
     c.lineWidth = 5 * u * r;
     c.stroke();
@@ -66,7 +66,7 @@ function frame(c: Pen, w: number, h: number, red: boolean): void {
   grid(c, w, h, red);
   const d = r * .15;
   rounded(c, d, d, w - d * 2, h - d * 2, r - d);
-  c.strokeStyle = "#efffffda";
+  c.strokeStyle = "#e6faffda";
   c.lineWidth = 1.4;
   c.stroke();
 }
@@ -77,7 +77,7 @@ function wave(c: Pen, w: number, h: number, red: boolean, i: number): void {
   c.translate(edge === 1 || edge === 2 ? w : 0, edge >= 2 ? h : 0);
   c.rotate(HALF * edge);
   const cool = (i + (i >> 2)) % 2 === 0;
-  const a = red ? RED : cool ? BLUE : VIOLET, b = red ? PEACH : cool ? CYAN : PINK, tip = red ? RED : cool ? VIOLET : GOLD;
+  const a = cool ? DEEP : BLUE, b = red || cool ? ICE : GLASS, tip = red ? ICE : cool ? BLUE : DEEP;
   c.scale(long, deep);
   const glow = c.createRadialGradient(.52, 0, 0, .52, 0, .48);
   glow.addColorStop(0, b + "ed");
@@ -92,7 +92,7 @@ function wave(c: Pen, w: number, h: number, red: boolean, i: number): void {
   jelly.addColorStop(0, a + "00"); jelly.addColorStop(.27, a + "c0"); jelly.addColorStop(.52, b);
   jelly.addColorStop(.66, tip); jelly.addColorStop(1, tip + "00");
   const glint = c.createLinearGradient(0, 0, 1, 0);
-  glint.addColorStop(0, "#ffffff00"); glint.addColorStop(.48, "#ffffffd9"); glint.addColorStop(1, "#ffffff00");
+  glint.addColorStop(0, "#dbf7ff00"); glint.addColorStop(.48, "#dbf7ffed"); glint.addColorStop(1, "#dbf7ff00");
   for (const layer of [0, 1, 2]) {
     c.beginPath();
     c.moveTo(0, 0);
@@ -117,22 +117,22 @@ function chip(c: Pen, w: number, h: number, red: boolean, action: number): void 
   rounded(c, 1, 1, w - 2, h - 2, y - 1);
   const g = c.createLinearGradient(0, 0, w, h);
   g.addColorStop(0, red ? "#52162cf8" : "#112c50f8");
-  g.addColorStop(.6, "#0b1027f5"); g.addColorStop(1, "#241e47f8");
+  g.addColorStop(.6, "#061c32f5"); g.addColorStop(1, "#093658f8");
   c.fillStyle = g; c.fill();
   const rim = c.createLinearGradient(0, 0, w, 0);
-  rim.addColorStop(0, red ? PEACH : CYAN); rim.addColorStop(.55, red ? RED : VIOLET); rim.addColorStop(1, red ? PEACH : PINK);
+  rim.addColorStop(0, red ? PEACH : GLASS); rim.addColorStop(.55, red ? RED : BLUE); rim.addColorStop(1, red ? PEACH : ICE);
   c.strokeStyle = rim; c.lineWidth = 1.2; c.stroke();
   // The drone's eye and two fins.
   c.lineWidth = 2.8;
   for (const side of [0, Math.PI]) {
     c.beginPath(); c.arc(x, y, 11, side - .84, side + .84);
-    c.strokeStyle = red ? PEACH : side ? CYAN : VIOLET; c.stroke();
+    c.strokeStyle = red ? PEACH : side ? GLASS : BLUE; c.stroke();
   }
   c.beginPath(); c.arc(x, y, 7, 0, 4 * HALF);
   c.fillStyle = "#060d21"; c.fill();
   c.lineWidth = 1; c.strokeStyle = "#c6dfff"; c.stroke();
   c.beginPath(); c.arc(x, y, 3.5, 0, 4 * HALF);
-  c.fillStyle = GOLD; c.fill();
+  c.fillStyle = GLASS; c.fill();
   c.beginPath(); c.arc(x - 1, y - 1, 1.3, 0, 4 * HALF);
   c.fillStyle = "#fff"; c.fill();
   if (!action) return;
