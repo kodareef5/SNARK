@@ -537,6 +537,8 @@ export class Led implements CourseOwner {
       return;
     }
     const still = tick - l.bestAt;
+    const retry = l.urgent ? TICK_RATE : DOOR_LOOK_TICKS;
+    const stall = l.urgent ? 4 * TICK_RATE : STALL_TICKS;
     if (l.door) {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
@@ -549,8 +551,8 @@ export class Led implements CourseOwner {
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
-    if (still < STALL_TICKS) {
-      if (stands && still >= (l.retries + 1) * DOOR_LOOK_TICKS && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
+    if (still < stall) {
+      if (stands && still >= (l.retries + 1) * retry && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
       return;
     }
     if (l.suit) this.afoot(l);

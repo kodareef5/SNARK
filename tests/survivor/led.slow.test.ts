@@ -291,3 +291,32 @@ test("A walker stays clear of the steep banks of a lake", () => {
     h.host.shutdown();
   }
 });
+
+test("A long suit trip recharges on a nearby roof and ends on the ground", () => {
+  const roof = { kind: "core:zruin_floor16_concrete", x: 136, y: 7.8, z: 116, yaw: 0 };
+  const { h, ada } = suitedCamp({ place: ground([roof]) });
+  const c = h.client(ada)!, { led, flight } = h.host, { ents } = h.world;
+  try {
+    const results: boolean[] = [];
+    led.onTrip.on((_, ok) => results.push(ok));
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 230, { fly: true })).toBe("");
+    const gate = flight.get(c.ent)!.course;
+    expect(gate.gy[0]).toBeCloseTo(8, 1);
+    let rested = false, spent = 0;
+    const over = () => {
+      if (ents.flags[c.ent]! & F_GROUNDED && Math.abs(ents.y[c.ent]! - 8) < 0.1) {
+        rested ||= ents.jetSpent[c.ent]! < spent;
+        spent = ents.jetSpent[c.ent]!;
+      }
+      return !led.has(c);
+    };
+    expect(until(h, over, 85)).toBe(true);
+    expect(results).toEqual([true]);
+    expect(rested).toBe(true);
+    expect(pos(h, ada).y).toBeCloseTo(0, 1);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 230)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
