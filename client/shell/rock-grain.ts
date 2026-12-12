@@ -7,7 +7,7 @@ import { POST_VERTEX } from "../core/render/post.ts";
 import { ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_SIDE, GRAIN_UNIT, PAINT_UNITS, ROCK_FINISH, ROCK_FINISH_FRAGMENT, ROCK_GENERATED, ROCK_HEIGHT_FRAGMENT, RockPaint, rockSurface } from "../core/render/rock-grain.ts";
 
 const SIDE = ROCK_SIDE, ROWS = 128, COMPLETE = 0x91b1;
-const SETUP_FRAMES = 24;
+const SETUP_FRAMES = 3;
 interface Linked { program: WebGLProgram }
 type Compile<P> = (variant: number, surface: (text: ProgramText) => ProgramText) => P;
 
