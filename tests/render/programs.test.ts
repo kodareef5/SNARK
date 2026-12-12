@@ -50,11 +50,17 @@ function kept(text: string, defines: string): string {
   return lines.join("\n");
 }
 
-test("the far range draws the far look: no facades, weathering, edges or street finish, and the far city's draws drop no fragment", () => {
+test("only fading city draws drop pixels in the far range", () => {
   const detail = ["FACADE", "STREET_FINISH", "WORLD_EDGES", "WORLD_EDGE_LINE", "WORLD_ROAD", "GROUND_ROAD"];
   for (const tier of TIERS.filter((t) => t.lit && t.split > 0)) {
     const flat = PROGRAMS.flat!(tier, "rgba"), far = PROGRAMS.flatFar!(tier, "rgba"), city = PROGRAMS.cityFar!(tier, "rgba");
-    for (const [name, p] of Object.entries({ far, city, terrainFar: PROGRAMS.terrainFar!(tier, "rgba"), terrainWindowFar: PROGRAMS.terrainWindowFar!(tier, "rgba") })) {
+    const fade = PROGRAMS.cityFade!(tier, "rgba");
+    expect(tierPrograms(tier)).toContain(PROGRAM.cityFade);
+    expect(fade.vertex).toBe(city.vertex);
+    expect(fade.vertex).not.toContain("uBones");
+    expect(fade.vertex).not.toContain("uPieces");
+    expect(kept(fade.fragment, fade.defines)).toContain("fadeOut();");
+    for (const [name, p] of Object.entries({ far, city, fade, terrainFar: PROGRAMS.terrainFar!(tier, "rgba"), terrainWindowFar: PROGRAMS.terrainWindowFar!(tier, "rgba") })) {
       expect([p.defines.includes("#define FAR_LOOK\n"), detail.filter((d) => p.defines.includes(`#define ${d}\n`))], `${tier.name} ${name}`).toEqual([true, []]);
     }
     // The near programs fade into it; a far one keeps a piece's tek where it may draw one, the far city's none.
@@ -66,6 +72,7 @@ test("the far range draws the far look: no facades, weathering, edges or street 
   }
   // Off for a bench's before and after: the far range as it was.
   const off = { ...tierOf("high"), farLook: false as const };
+  expect(tierPrograms(off)).not.toContain(PROGRAM.cityFade);
   expect([PROGRAMS.flat!(off, "rgba").defines.includes("LOOK"), PROGRAMS.cityFar!(off, "rgba").defines.includes("LOOK"), tierPrograms(off).includes(PROGRAM.terrainFar!)]).toEqual([false, false, false]);
 });
 

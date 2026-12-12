@@ -58,7 +58,7 @@ import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { FAR_LOOK_AT, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { FAR_LOOK_AT, FAR_LOOK_ON, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -255,6 +255,15 @@ const platinum = [0.85, 0.89, 0.94];
 const lensTint = [0.21, 0.70, 1.30];
 const lensRim = [0.85, 0.94, 1.08];
 const mirrored = new Float64Array(3);
+/** CITY_FRAGMENT's change to a wall's albedo, with the floor height a pixel spans. */
+function floorBand(y: number, over: number, past: number, distance: number, span: number): number {
+  if (over <= 6 || over >= 1e5) return 0;
+  const floor = y / 3.6, width = Math.max(0.01, span / 3.6);
+  const strength = smoothStep(6, 14, over) * smoothStep(0, 42, past) * (1 - smoothStep(0.28, 0.52, width)) * (1 - smoothStep(1150, 1700, distance));
+  const pane = smoothStep(0.18 - width / 2, 0.18 + width / 2, Math.abs(floor - Math.floor(floor) - 0.5));
+  return strength * (pane - 0.64) * 0.66;
+}
+
 function smoothStep(low: number, high: number, value: number): number {
   const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
   return t * t * (3 - 2 * t);
@@ -652,6 +661,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     // The ground mirrors the ball too, as LIT_TERRAIN_FRAGMENT has it.
     if (ground && worldOrm[1]! < 1) orbMirror(mirrored, p.frame, reflected, rx, ry, rz, worldOrm[1]!, 1);
     if (!farLook) streetMirror(mirrored,p,reflected,rx,ry,rz,worldOrm[1]!,finishShare);
+    if (!ground && share) for (let c = 0; c < 3; c++) albedo[c]! *= 1 + share;
     worldOrm[0]! *= open;
     lit(light, albedo, worldOrm, normal, eye, p.frame, (sharp && !look) || worldOrm[1]! >= 1 ? NOTHING : mirrored, cast, DIELECTRIC, headlights);
     if (field) {
@@ -676,6 +686,7 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
     }
   } else {
     opened.set([open, 1, 0]);
+    if (!ground && share) for (let c = 0; c < 3; c++) albedo[c]! *= 1 + share;
     if (ground) {
       const index = surfaceIndex(colorIndex, true);
       groundFinish(p, opened, index === DRY_ASPHALT.surface ? 1 : 0, index, ry, nx, ny, nz);
@@ -884,6 +895,7 @@ export class Rasterizer {
   private readonly deferredNormal: Float64Array;
   /** On the ground, the other finish's tint where two meet, or -1, and how much of it is wanted; less than 0 where a street's bands meet (groundPair). */
   private readonly deferredOther: Int16Array;
+  /** Off the ground, the change in albedo on a simplified city wall. */
   private readonly deferredShare: Float32Array;
   /** The streets the heightfield holds, and their planes as the card holds them. */
   private streetsFrom: StreetSectors | null = null;
@@ -1666,7 +1678,7 @@ export class Rasterizer {
         this.bone = skinned ? lod.bones[last]! + 1 : 0;
         this.edgeFlags = this.onStatic ? this.faceOf(out, lod.indices[t]!, lod.indices[t + 1]!, last, lod.bones) : 0;
         const fixture = fixtureFace(packedFixture ? lod.bones[last]! >>> 6 : meshFixture, color, lod.positions[last*3+1]!, lod.positions[last*3+2]!);
-        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture, (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0);
+        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture, (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0, p.drawBuffer[d] === CITY_BUFFER && (lod.bones[last]! & 128) !== 0);
       }
     }
     this.tekMask = this.tekAmount = 0;
@@ -2304,7 +2316,7 @@ export class Rasterizer {
   }
 
   /** Positions are camera-relative. Counter-clockwise faces the viewer. */
-  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0, twoSided = false): void {
+  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0, twoSided = false, simplified = false): void {
     const p = this.packet;
     const ax = pos[ia * 3]!, ay = pos[ia * 3 + 1]!, az = pos[ia * 3 + 2]!;
     const bx = pos[ib * 3]!, by = pos[ib * 3 + 1]!, bz = pos[ib * 3 + 2]!;
@@ -2367,6 +2379,7 @@ export class Rasterizer {
     const fogSpan = p.fogEnd - p.fogStart;
     const axis = Math.abs(ny) >= Math.max(Math.abs(nx), Math.abs(nz)) ? 1 : Math.abs(nx) > Math.abs(nz) ? 0 : 2;
     const uc = axis === 0 ? 2 : 0, vc = axis === 1 ? 2 : 1;
+    const bands = simplified && Math.abs(ny) < 0.1 && this.matrix === p.farViewProj && p.frame[FAR_LOOK_AT + 2] === FAR_LOOK_ON;
     // The ground's vertices' normals are blended across the triangle by where a pixel lies over it, as the GPU blends them.
     const ground = this.groundNormals;
     const across = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
@@ -2437,8 +2450,8 @@ export class Rasterizer {
           }
           // Metres a pixel covers on the finish's projection, and on the ground's level for its cover's wander.
           let footprint = 0;
-          let reach = 0;
-          if (p.lit && (((this.worldMaps || this.finishesMeant) && !this.plain) || ground)) {
+          let reach = 0, band = 0;
+          if (p.lit && (((this.worldMaps || this.finishesMeant) && !this.plain) || ground || bands)) {
             const r0 = (e0 + e0x) * poly[v0 + 5]!, r1 = (e1 + e1x) * poly[v1 + 5]!, r2 = (e2 - e0x - e1x) * poly[v2 + 5]!;
             const d0 = (e0 + e0y) * poly[v0 + 5]!, d1 = (e1 + e1y) * poly[v1 + 5]!, d2 = (e2 - e0y - e1y) * poly[v2 + 5]!;
             const u = axis === 0 ? rz : rx, v = axis === 1 ? rz : ry;
@@ -2447,6 +2460,10 @@ export class Rasterizer {
             const uy = (d0 * poly[v0 + uc]! + d1 * poly[v1 + uc]! + d2 * poly[v2 + uc]!) / (d0 + d1 + d2) - u;
             const vy = (d0 * poly[v0 + vc]! + d1 * poly[v1 + vc]! + d2 * poly[v2 + vc]!) / (d0 + d1 + d2) - v;
             footprint = Math.max(Math.hypot(ux, vx), Math.hypot(uy, vy));
+            if (bands) {
+              const over = overGround(this.hf, COARSE, p.frame, p.camY, rx, ry, rz);
+              band = floorBand(ry + p.camY, over, qs - p.split, dist, Math.abs(vx) + Math.abs(vy));
+            }
             if (ground && axis === 1) reach = footprint;
             else if (ground) {
               const xx = (r0 * poly[v0]! + r1 * poly[v1]! + r2 * poly[v2]!) / (r0 + r1 + r2) - rx, zx = (r0 * poly[v0 + 2]! + r1 * poly[v1 + 2]! + r2 * poly[v2 + 2]!) / (r0 + r1 + r2) - rz;
@@ -2497,7 +2514,7 @@ export class Rasterizer {
             const g6 = at * 6;
             const tint = ground ? groundPair(this.hf, this.picture, rx + p.camX, rz + p.camZ, reach, p.surfaceCity[7] !== 0, meet, lookShare(p, Math.hypot(rx, ry, rz))) : face ? this.pale() : colorIndex;
             this.deferredOther[at] = ground ? meet[0]! : -1;
-            this.deferredShare[at] = ground ? meet[1]! : 0;
+            this.deferredShare[at] = ground ? meet[1]! : band;
             this.owned(rx, ry, rz, nx, ny, nz, ownNow);
             this.deferredOwn.set(ownNow, at * 4);
             this.deferredEdge.set(edgeNow, at * 4);

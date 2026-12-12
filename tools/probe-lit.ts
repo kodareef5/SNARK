@@ -83,6 +83,7 @@ async function groundOf(id) {
 const reflectionTiers = new Map();
 function unpack(p, f, blob) {
   const previous = [p.street, p.previousStreet];
+  const roof = p.roofCurrent;
   p.beginFrame();
   for (const [name, value] of Object.entries(f.scalars)) if (name === "tier") p.tier = tierOf(value); else p[name] = value;
   // Replays retain the shot's reflection rate, orb lighting and car light limit.
@@ -93,6 +94,15 @@ function unpack(p, f, blob) {
   }
   // An array longer than the packet's own, as the far shadow's rows are, is taken as it comes.
   for (const [name, at, n] of f.arrays) if (n > p[name].length) p[name] = new p[name].constructor(blob.buffer, at, n); else p[name].set(new p[name].constructor(blob.buffer, at, n));
+  // Rebuild the roof revision from the full bake or the relit bottom layer.
+  const rows = p.roofMap;
+  if (f.savedRoof) p.roofCurrent = f.savedRoof;
+  else if (rows.length) {
+    const partial = rows.length === 4 * p.roofSide * p.roofSide;
+    const map = partial ? roof.map : rows.slice();
+    if (partial) map.set(rows, rows.length);
+    p.roofCurrent = { map, rows };
+  } else if (p.roofSide) p.roofCurrent = roof;
   const data = ([at, n]) => blob.subarray(at, at + n);
   for (const key of ["street", "previousStreet"]) if (f[key]) {
     const pixels = data(f[key].pixels);
@@ -145,11 +155,20 @@ try {
       const frames = await get("/shot/" + s.key);
       const blob = await bytes("/shot/" + s.key + ".bin");
       const p = new FramePacket();
+      const savedRoofs = new WeakMap();
       for (let k = 0; k < frames.length; k++) {
         if (k === s.loseAt) await lose(r);
         unpack(p, frames[k], blob);
         r.draw(p);
         if (!s.read.includes(k)) continue;
+        // Timing replays marked frames out of order, after later frames may have relit their map.
+        if (s.repeats && s.together && p.roofCurrent) {
+          if (!savedRoofs.has(p.roofCurrent)) {
+            const map = p.roofCurrent.map.slice();
+            savedRoofs.set(p.roofCurrent, { map, rows: map });
+          }
+          frames[k].savedRoof = savedRoofs.get(p.roofCurrent);
+        }
         if (s.repeats && !s.together) {
           const pixel = new Uint8Array(4);
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);

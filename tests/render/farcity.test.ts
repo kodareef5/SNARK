@@ -23,7 +23,7 @@ import { TAU, detCos, detSin } from "../../shared/math/scalar.ts";
 import { VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { Rng } from "../../shared/rng.ts";
 import { variantAt } from "../../shared/world/breaking.ts";
-import { CityPieces, CityStatics, bareOut, cellPart, cityTops, goneByCells, goneByRows, landmarkKinds, mergedPart, thinKinds, type CityPart } from "../../shared/world/city.ts";
+import { CityPieces, CityStatics, bareOut, cellPart, cityTops, cornerByte, goneByCells, goneByRows, landmarkKinds, mergedPart, thinKinds, type CityPart } from "../../shared/world/city.ts";
 import { fallen } from "../../shared/world/gone.ts";
 import { hullOf, hullPoint, type HullDef } from "../../shared/world/convex.ts";
 import { HeightWindow } from "../../shared/world/heightfield.ts";
@@ -965,6 +965,8 @@ test("a level made from what a worker is sent, its tile's statics, those round i
         const want = [part.pos[v * 3]! + chunkCx(w.dims, c) * CHUNK_SIZE - 32, part.pos[v * 3 + 1]! + 8, part.pos[v * 3 + 2]! + chunkCz(w.dims, c) * CHUNK_SIZE - 32];
         for (let a = 0; a < 3; a++) expect(Math.abs(got[a]! - want[a]!)).toBeLessThan(bounds.half[a]! / 32767);
         expect(view.getUint8(o + 6)).toBe(part.color[v >> 2]!);
+        const corner = cornerByte(v & 3, part.edges[v >> 2]!);
+        expect(view.getUint8(o + 7)).toBe(corner | (level.least || level.cell ? 128 : 0));
       }
       faces += part.faces;
     });

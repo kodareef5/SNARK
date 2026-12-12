@@ -12,7 +12,7 @@ import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VE
 import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex, farColourVertex } from "./facade.ts";
 import { FELL, FELL_FLOATS } from "./fell-cut.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
-import { FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
+import { CITY_FRAGMENT, CITY_VERTEX, FAR_FADE, FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL } from "./supply-light.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
@@ -274,7 +274,14 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) 
   flatFar: (tier, format, hard = false, light = false): ProgramText => (looksFar(tier) ? felled(digitMesh(phaseMesh(tier, flatText(nearOnly(tier), format, hard, light, "farTek")))) : MAKE.flat(nearOnly(tier), format, hard, light)),
   // flatFar for the far city's draws (far.ts CITY_BUFFER), which never phase, digitize or carry a body across: without
   // that text and its discards, nor a piece's tek.
-  cityFar: (tier, format, hard = false, light = false): ProgramText => mesh(tier, flatText(nearOnly(tier), format, hard, light, looksFar(tier) ? "far" : "none")),
+  cityFar: (tier, format, hard = false, light = false): ProgramText => looksFar(tier)
+    ? flatOr(nearOnly(tier), format, hard, light, CITY_VERTEX, FLAT_FRAGMENT, CITY_FRAGMENT, { uPalette: UNIT.palette }, undefined, true, "far")
+    : mesh(tier, flatText(nearOnly(tier), format, hard, light, "none")),
+  cityFade: (tier, format, hard = false, light = false): ProgramText => {
+    if (!looksFar(tier)) return MAKE.far(tier, format, hard, light);
+    const city = MAKE.cityFar(tier, format, hard, light);
+    return { ...city, fragment: city.fragment.replace("void main() {\n", `${FAR_FADE}void main() {\n  fadeOut();\n`) };
+  },
   // The ground in the far range in the far look: no wear of roads and walks, and the window's tiles keep the streets' edges.
   terrainFar: (tier, format, hard = false, light = false): ProgramText => flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX, false, "far"),
   terrainWindowFar: (tier, format, hard, light): ProgramText => {
@@ -370,6 +377,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   splash: warm(MESH_FORM, WARM_STATE.blended, null, true),
   field: warm(MESH_FORM, CUT),
   flatFar: warm(MESH_FORM, CUT),
+  cityFade: warm(MESH_FORM, CUT),
   cityFar: warm(MESH_FORM, WARM_STATE.opaque),
   terrainFar: warm(TILE_FORM, WARM_STATE.opaque),
   terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
@@ -429,6 +437,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   splash: [...FRAME_ROWS, ...MESH_ROWS],
   field: FLAT_DRAW,
   flatFar: FLAT_DRAW,
+  cityFade: FLAT_DRAW,
   cityFar: FLAT_DRAW,
   terrainFar: GROUND_TILES,
   terrainWindowFar: WINDOW_TILES,
@@ -455,7 +464,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "cityFade" || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**

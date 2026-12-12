@@ -672,6 +672,41 @@ ${FRAME_BLOCK}${HAND_VERTEX}void main() {
   gl_Position = vAt < vGone && !handGone(vAt) ? uViewProj * vec4(p, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
 }`;
 
+/** The city has one rigid instance at the origin. Its vertex colours already name the palette. */
+export const CITY_VERTEX = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in uint aColor;
+layout(location=6) in uint aCorner;
+uniform mat4 uViewProj;
+uniform vec3 uOffset, uCenter, uHalf;
+uniform sampler2D uPalette;
+uniform float uFade;
+out vec3 vRel;
+flat out vec3 vColor;
+flat out float vGone, vAt, vSimplified;
+void main() {
+  vec3 p = uCenter + aPos * uHalf + uOffset;
+  uint i = aColor;
+  vColor = texelFetch(uPalette, ivec2(int(i), 0), 0).rgb;
+  vRel = p;
+  vGone = uFade;
+  vAt = 0.0;
+  vSimplified = float(aCorner >> 7u);
+  gl_Position = uViewProj * vec4(p, 1.0);
+}`;
+
+/** A floor band on a tall, simplified wall fades to its mean before it becomes a single pixel. */
+export const CITY_FRAGMENT = swap(swap(LIT_FRAGMENT, "flat in int vSurface;", "flat in int vSurface;\nflat in float vSimplified;"),
+  "  float over = overGround(vRel);", `  float over = overGround(vRel);
+  float storey = (vRel.y + uWorldEye.y) / 3.6;
+  float footprint = max(0.01, fwidth(storey));
+  if (vSimplified > 0.0 && over < 1e5 && over > 6.0 && abs(geometric.y) < 0.1) {
+    float strength = smoothstep(6.0, 14.0, over) * smoothstep(fView.z, fView.z + 42.0, 1.0 / gl_FragCoord.w);
+    strength *= (1.0 - smoothstep(0.28, 0.52, footprint)) * (1.0 - smoothstep(1150.0, 1700.0, length(vRel)));
+    float pane = smoothstep(0.18 - 0.5 * footprint, 0.18 + 0.5 * footprint, abs(fract(storey) - 0.5));
+    albedo *= 1.0 + strength * (pane - 0.64) * 0.66;
+  }`);
+
 /** FLAT's fragment text with the far fade, which low poly draws far blocks with. */
 export const FLAT_FAR_FRAGMENT = FLAT_FRAGMENT.replace("out vec4 o;\nvoid main() {\n", `out vec4 o;\n${FRAME_BLOCK}${FAR_FADE}void main() {\n  fadeOut();\n`);
 

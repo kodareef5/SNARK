@@ -1,21 +1,197 @@
 // A client keeps a chunk it is told to drop, says so when it is near again, and is sent only what changed.
 
-import { expect, test } from "bun:test";
-import type { ClientSession } from "../../client/core/session.ts";
+import { expect, spyOn, test } from "bun:test";
+import { tierOf } from "../../client/core/assets/tiers.ts";
+import { Camera } from "../../client/core/render/camera.ts";
+import { Scene } from "../../client/core/render/scene.ts";
+import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import type { LinkOptions } from "../../shared/net/loopback.ts";
-import { CMD_HAVE, C_COMMAND, S_CHUNK, S_CHUNK_DROP, S_RESULT } from "../../shared/net/protocol.ts";
+import { CMD_HAVE, C_COMMAND, S_CHUNK, S_CHUNK_DROP, S_CHUNK_SEEN, S_RESULT } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { toldHealth, type StructureStore } from "../../shared/world/structures.ts";
 import { boxBase, layBase } from "../../tools/bench/base.ts";
+import { house } from "../fixtures/house.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
+import { corePack } from "../fixtures/pack.ts";
 
 const MAP = writeMap(flatMap(12));
 /** The base's chunk, in the row the survivor is moved along. */
 const [BASE_CX, ROW] = [2, 6];
 const BASE = ROW * 12 + BASE_CX;
+
+/** A stranger leaves an enemy floor and box, with or without an enclosure. */
+function enemy(room = true) {
+  const h = new Harness({}, 1, 30, { map: MAP });
+  const s = h.join("ada"), bea = h.join("bea");
+  h.run(500);
+  const c = h.client(s)!;
+  c.admin = false;
+  const owner = h.host.records.byPid.get(h.client(bea)!.pid)!;
+  expect(h.host.tribes.create(owner, "Wrens")).toBe("");
+  const x = BASE_CX * CHUNK_SIZE + 15, z = ROW * CHUNK_SIZE + 15, team = owner.team;
+  const structs = h.world.structs, b = house(structs, 0, x, z, team);
+  if (room) {
+    b.room(0, 0, 3, { s: k => k === 1 ? "doorframe_stone" : null });
+    b.put("door_stone", 3, 0, 0, 0);
+  } else b.put("foundation_stone", 1, 1, 0, 0);
+  const box = h.reg.index.get("core:storage_box")!, floor = 2 * h.reg.halfY[h.reg.index.get("core:foundation_stone")!]!;
+  const centre = room ? 4.5 : 1.5;
+  const slot = structs.add(box, x + centre, floor + h.reg.halfY[box]!, z + centre, 0, team, 100) & 0xffff;
+  const table = () => s.world!.structs.chunks[BASE];
+  const visible = () => table()?.kind[slot] === box && !table()?.concealed?.has(slot);
+  const end = h.ends[0]!, receive = end.onMessage!, r = new BitReader();
+  let rows = 0, visibleOnce = false;
+  end.onMessage = (ch, data) => {
+    if (data[0] === S_CHUNK || data[0] === S_CHUNK_SEEN) {
+      r.reset(data);
+      r.u8();
+      if (r.u16() === BASE) {
+        r.u32();
+        r.bool();
+        rows += r.bits(16);
+      }
+    }
+    receive(ch, data);
+    visibleOnce ||= visible();
+  };
+  const go = (east: number) => {
+    h.world.ents.setPosition(h.ent(s), x + centre + east * CHUNK_SIZE, 0, z - 10);
+    h.run(1000);
+  };
+  go(0);
+  const initial = rows;
+  expect([initial > 0, visible()]).toEqual([true, !room]);
+  go(5);
+  expect(table()).toBeNull();
+  const mark = () => { rows = 0; visibleOnce = false; };
+  mark();
+  return { h, s, c, owner, structs, b, slot, box, table, visible, go, initial, mark, rows: () => rows, seen: () => visibleOnce };
+}
+
+test("an enemy house returns without any rows until its shut room opens", () => {
+  const { h, structs, b, visible, go, rows, initial, table } = enemy();
+  go(4);
+  go(0);
+  expect([rows(), table()?.live, visible()]).toEqual([0, initial, false]);
+  structs.remove(b.at("door_stone", 3, 0, 0, 0));
+  b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(500);
+  expect(visible()).toBe(true);
+  h.host.shutdown();
+});
+
+test("a room closed while away hides the box and its shadow on return", () => {
+  const { h, s, b, box, slot, go, rows, table, seen, mark } = enemy(false);
+  const scene = new Scene(s.world!, h.reg, corePack()), cam = new Camera();
+  scene.assets.tier = tierOf("high");
+  Object.assign(cam, { x: BASE_CX * CHUNK_SIZE + 16.5, y: 1.6, z: ROW * CHUNK_SIZE + 5 });
+  const draws = () => {
+    scene.now = h.now;
+    const p = scene.build(cam, new RemoteSample()), mesh = scene.meshOfKind[box]!;
+    return [p.drawMesh.subarray(0, p.drawCount).includes(mesh), p.casterMesh.subarray(0, p.casterCount).includes(mesh)];
+  };
+  go(4);
+  go(0);
+  expect(draws()).toEqual([true, true]);
+  go(5);
+  expect(draws()).toEqual([false, false]);
+  mark();
+  b.put("wall_stone", 1, 0, 0, 0);
+  b.put("wall_stone", 1, 2, 0, 0);
+  b.put("wall_stone", 0, 1, 0, 9);
+  b.put("wall_stone", 2, 1, 0, 9);
+  b.put("ceiling_stone", 1, 1, 4, 0);
+  h.run(500);
+  h.server.opts.chunkSlotsPerTick = 1;
+  go(4);
+  go(0);
+  expect([seen(), table()?.concealed?.has(slot), rows()]).toEqual([false, true, 5]);
+  expect(draws()).toEqual([false, false]);
+  go(5);
+  mark();
+  go(4);
+  go(0);
+  expect([seen(), table()?.concealed?.has(slot), rows()]).toEqual([false, true, 0]);
+  expect(draws()).toEqual([false, false]);
+  h.host.shutdown();
+});
+
+test("joining while away reveals one box and leaving invalidates that copy", () => {
+  const { h, c, owner, go, visible, rows, initial, mark, seen } = enemy();
+  const me = h.host.records.byPid.get(c.pid)!, tribes = h.host.tribes;
+  expect(tribes.invite(owner, me, true)).toBe("");
+  expect(tribes.accept(me)).toBe("");
+  h.run(500);
+  expect(rows()).toBe(0);
+  go(4);
+  go(0);
+  expect([rows(), visible()]).toEqual([1, true]);
+  go(5);
+  expect(tribes.leave(me)).toBe("");
+  mark();
+  go(4);
+  go(0);
+  expect([seen(), rows()]).toEqual([false, initial]);
+  h.host.shutdown();
+});
+
+test("server eviction forgets a parked enemy room before accepting more claims", () => {
+  const { h, s, c, structs, go, initial, rows, seen } = enemy();
+  s.parkMost = 40;
+  const dropped = spyOn(h.host.sight, "dropped");
+  try {
+    expect(c.parked.has(BASE)).toBe(true);
+    const wall = h.reg.index.get("core:wall_wood")!;
+    for (let z = 5; z <= 9; z++) for (let x = 6; x <= 9; x++) {
+      structs.add(wall, x * CHUNK_SIZE + 5, 100, z * CHUNK_SIZE + 5, 0, 7, h.reg.maxHp[wall]!);
+    }
+    h.run(1000);
+    h.world.ents.setPosition(h.ent(s), 10.5 * CHUNK_SIZE, 0, 0.5 * CHUNK_SIZE);
+    h.run(1000);
+    expect(c.parked.has(BASE)).toBe(false);
+    expect(dropped.mock.calls.some(([who, chunk]) => who === c && chunk === BASE)).toBe(true);
+    go(4);
+    go(0);
+    expect([seen(), rows()]).toEqual([false, initial]);
+  } finally {
+    dropped.mockRestore();
+    h.host.shutdown();
+  }
+});
+
+test("a smaller client cache can evict an enemy room before the server does", () => {
+  const { h, s, c, structs, go, initial, rows, seen } = enemy();
+  s.parkMost = 1;
+  const wall = h.reg.index.get("core:wall_wood")!;
+  structs.add(wall, 6 * CHUNK_SIZE + 5, 100, ROW * CHUNK_SIZE + 5, 0, 7, h.reg.maxHp[wall]!);
+  h.run(500);
+  go(9);
+  expect(c.parked.has(BASE)).toBe(true);
+  go(4);
+  go(0);
+  expect([seen(), rows(), c.parked.has(BASE)]).toEqual([false, initial, false]);
+  h.host.shutdown();
+});
+
+test("a reconnect starts without the previous connection's parked sight", () => {
+  const { h, c, s, slot, initial } = enemy();
+  expect(c.parked.has(BASE)).toBe(true);
+  s.close();
+  h.run(500);
+  const again = h.join("ada");
+  h.run(500);
+  expect(h.client(again)).toBe(c);
+  expect(c.parked.has(BASE)).toBe(false);
+  c.admin = false;
+  h.world.ents.setPosition(h.ent(again), (BASE_CX + .5) * CHUNK_SIZE, 0, (ROW + .5) * CHUNK_SIZE);
+  h.run(1000);
+  const t = again.world!.structs.chunks[BASE]!;
+  expect([t.live, t.kind[slot] ?? 0]).toEqual([initial, 0]);
+  h.host.shutdown();
+});
 
 /**
  * A survivor who has seen a 5,000-piece base whole and stands five chunks from it, the base dropped and kept. `go` sets

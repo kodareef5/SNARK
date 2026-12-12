@@ -124,7 +124,8 @@ export class BaseRegions {
   private readonly rows = new Map<number, Row>();
   /** Its rows by chunk, for a chunk's rows to be brought up to date alone. */
   private readonly byChunk = new Map<number, Set<number>>();
-  private readonly breaches = new Map<string, Row>();
+  /** A breach keeps the lost piece's id in the sealed flood and has a separate portal ref. */
+  private readonly breaches = new Map<string, Row & { id: number }>();
   private breachNext = 1;
   /**
    * Per piece not touching outside air, the air cells its sides (or its middle) stand in: the first plus 1, and the
@@ -270,7 +271,7 @@ export class BaseRegions {
     // A piece set where a breach is closes it.
     const at = placeOf(k0, k1), breach = this.breaches.get(at);
     if (breach && this.closes(kind)) {
-      this.enc.remove(breach.kind, breach.k0, breach.k1, breach.ref);
+      this.enc.remove(breach.kind, breach.k0, breach.k1, breach.id);
       this.breaches.delete(at);
     }
   }
@@ -279,23 +280,22 @@ export class BaseRegions {
     this.rows.delete(id);
     this.ids.delete(`${row.k0}:${row.k1}`);
     this.unlist(id, row.ref);
-    this.enc.remove(row.kind, row.k0, row.k1, id);
     this.tags.delete(id);
     this.fresh.delete(id);
     this.apertures.delete(id);
     const place = placeOf(row.k0, row.k1);
     if (this.leaves.get(place) === id) this.leaves.delete(place);
-    if (!this.closes(row.kind)) return;
-    const at = placeOf(row.k0, row.k1);
-    if (this.breaches.has(at)) return;
+    if (!this.closes(row.kind) || this.breaches.has(place)) {
+      this.enc.remove(row.kind, row.k0, row.k1, id);
+      return;
+    }
     if (this.breaches.size >= BREACHES_MOST) {
-      const [oldest, b] = this.breaches.entries().next().value as [string, Row];
-      this.enc.remove(b.kind, b.k0, b.k1, b.ref);
+      const [oldest, b] = this.breaches.entries().next().value!;
+      this.enc.remove(b.kind, b.k0, b.k1, b.id);
       this.breaches.delete(oldest);
     }
-    const breach = { ...row, ref: (BREACH_REF | this.breachNext++) >>> 0 };
-    this.breaches.set(at, breach);
-    this.enc.add(breach.kind, breach.k0, breach.k1, breach.ref);
+    // A breach changes the portal alone. Removing and adding the same seal would restart a flood every hit.
+    this.breaches.set(place, { ...row, id, ref: (BREACH_REF | this.breachNext++) >>> 0 });
   }
 
   /** Whether a piece of `kind` closes air, so its going leaves a hole. */
@@ -310,13 +310,14 @@ export class BaseRegions {
   /** Floods within `limit` cells and faces of work; once a flood is done, finds the portals and the pieces' rooms. True when up to date. */
   step(limit = Infinity): boolean {
     if (!this.flooding && !this.enc.stale) return true;
+    const flood = this.enc.stale;
     if (!this.enc.flood(limit)) return false;
     this.flooding = false;
     this.rooms = this.enc.found.rooms;
-    const whole = this.enc.rebuilt || this.version === 0;
+    const whole = (flood && this.enc.rebuilt) || this.version === 0;
     if (whole) this.index();
     this.findPortals();
-    this.tagPieces(whole);
+    this.tagPieces(whole, flood);
     this.version++;
     return true;
   }
@@ -492,14 +493,16 @@ export class BaseRegions {
    * Tags each piece with the air cells its sides, or its middle, stand in: every piece where the flood rebuilt its
    * cells, else those come since and those beside air that moved. A piece outside air touches is not tagged: shell.
    */
-  private tagPieces(whole: boolean): void {
+  private tagPieces(whole: boolean, flood: boolean): void {
     if (whole) {
       this.tags.clear();
       for (const id of this.rows.keys()) this.tag(id);
     } else {
-      moved.length = 0;
-      this.enc.movedRefs(moved);
-      for (const id of moved) if (this.rows.has(id)) this.tag(id);
+      if (flood) {
+        moved.length = 0;
+        this.enc.movedRefs(moved);
+        for (const id of moved) if (this.rows.has(id)) this.tag(id);
+      }
       for (const id of this.fresh) this.tag(id);
     }
     this.fresh.clear();
