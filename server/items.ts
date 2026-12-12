@@ -297,9 +297,11 @@ export class Items {
   }
 
   /** Modules adjust the whole yield once, before the bag and the ground divide it. */
-  harvest(rec: EntityRecord, item: number, n: number): { got: number; bagged: number } {
+  harvest(rec: EntityRecord, item: number, n: number, fuel?: number): { got: number; bagged: number } {
     const allowed = this.asked(rec, item, n, "harvest", Infinity);
-    const got = allowed > 0 ? this.storeYield(rec, item, allowed) : 0;
+    if (allowed <= 0) return { got: 0, bagged: 0 };
+    if (fuel !== undefined && !this.burnItem(rec, fuel, 1)) return { got: 0, bagged: 0 };
+    const got = this.storeYield(rec, item, allowed);
     let bagged = 0;
     if (got > 0) this.onGained?.(rec, item, got);
     if (got < allowed) {

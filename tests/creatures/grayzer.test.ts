@@ -1,3 +1,6 @@
+import { listener } from "../fixtures/module.ts";
+import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
+import { skyEye } from "../fixtures/eye.ts";
 import { expect } from "bun:test";
 import { test } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
@@ -47,6 +50,141 @@ test("a powered collector gathers real ore only while a driver has shards",()=>{
   expect(bag.total(shard)).toBe(0);
   expect(bag.total(id("ore"))).toBeGreaterThan(0);
   expect(flashes).toBeGreaterThan(0);
+  h.host.shutdown();
+});
+
+function collector() {
+  const mod = fieldsModule(), gain = listener("harvest", ["item.gain"]);
+  const ore = { kind: "core:metal_rock", x: 160, z: 190, variant: 0 };
+  const { h, ada, me } = camp({
+    tribe: "Survey", host: { modules: [mod.def, gain.def] },
+    place: { map: wood([ore, { kind: "core:tree", x: 156, z: 190, variant: 2 }]), at: () => WOOD_SPAWN },
+  });
+  const { rec, e } = tame(h, ada, "grayzer");
+  ride(h, ada, e);
+  const p = pilot(h, ada), shard = id("element_shard");
+  h.world.ents.yaw[e] = p.yaw = 0;
+  p.pitch = -.38;
+  h.run(1000);
+  h.host.items.mint(rec, shard, 3);
+  const bag = h.host.items.inv(rec);
+  const fire = () => {
+    p.buttons = BTN_SECONDARY;
+    h.run(170);
+    p.buttons = 0;
+    h.run(500);
+  };
+  return { h, ada, me, e, rec, shard, bag, fire, fields: mod.heard.m!.fields, gain: gain.heard };
+}
+
+test("a driver aiming beside a tree cannot collect it as the head swings", () => {
+  const { h, ada, e, bag, shard } = collector();
+  const rider = h.client(ada)!;
+  rider.heldYaw = 65536 - 1800;
+  rider.heldPitch = -3950;
+  rider.heldButtons = BTN_SECONDARY;
+  h.server.players.onMountInput.emit(e, rider);
+  expect(bag.total(shard)).toBe(3);
+  expect(h.host.harvest!.hits).toBe(0);
+  h.host.shutdown();
+});
+
+test("a full Grayzer leaves the node and charge alone", () => {
+  const { h, fire, rec, bag, shard } = collector();
+  h.host.items.mint(rec, id("waterskin"), bag.bag);
+  expect(bag.free()).toBe(-1);
+  fire();
+  expect(bag.total(shard)).toBe(3);
+  expect(h.host.harvest!.hits).toBe(0);
+  h.host.shutdown();
+});
+
+test("a hostile shell stops the collector before it spends a shard", () => {
+  const { h, fields, fire, me, bag, shard } = collector();
+  const shield = strangerShell(160, 2, 190, 6);
+  const barrier = fields.raise(shield) as number;
+  h.run(400);
+  fire();
+  expect(h.host.harvest!.hits).toBe(0);
+  expect(bag.total(shard)).toBe(3);
+  expect(h.host.fieldEngine.view(barrier)!.left).toBe(shield.pool);
+  fields.remove(barrier);
+  fields.raise({ ...shield, owner: me.team });
+  h.run(400);
+  fire();
+  expect(h.host.harvest!.hits).toBe(1);
+  expect(bag.total(shard)).toBe(2);
+  h.host.shutdown();
+});
+
+test("a sky eye sees a collector beam only when both ends are visible", () => {
+  const { h, ada, fields, fire, me, e } = collector();
+  const bob = survivor(h, "bob", { at: { x: 180, z: 160 } });
+  const watcher = h.client(bob)!;
+  watcher.admin = false;
+  const eye = skyEye(h, { x: 160, y: 80, z: 160 });
+  expect(h.server.eyes.claim(watcher, eye)).toBeNull();
+  const p = pilot(h, ada);
+  const intake = fields.raise(strangerShell(160, 14, 175, 5, { owner: me.team })) as number;
+  p.pitch = 0;
+  h.run(600);
+  expect(h.host.skySight.maySee(watcher, e)).toBe(true);
+  fire();
+  expect(ada.events.some(ev => ev.kind === EVENT_COLLECT && !ev.reason)).toBe(true);
+  expect(bob.events.some(ev => ev.kind === EVENT_COLLECT)).toBe(false);
+  fields.remove(intake);
+  const barrier = fields.raise(strangerShell(160, 2, 190, 6, { owner: me.team })) as number;
+  p.pitch = -.38;
+  h.run(600);
+  expect(h.host.skySight.maySee(watcher, e)).toBe(true);
+  fire();
+  expect(ada.events.some(ev => ev.kind === EVENT_COLLECT && ev.reason)).toBe(true);
+  expect(bob.events.some(ev => ev.kind === EVENT_COLLECT)).toBe(false);
+  fields.remove(barrier);
+  h.run(400);
+  fire();
+  expect(bob.events.some(ev => ev.kind === EVENT_COLLECT && ev.reason)).toBe(true);
+  h.server.eyes.release(watcher, eye);
+  h.host.shutdown();
+});
+
+test("a driver who lost tribe rights cannot start a pulse before dismount", () => {
+  const { h, ada, me, e, bag, shard } = collector();
+  const rider = h.client(ada)!;
+  const team = me.team;
+  me.team = 0;
+  rider.heldButtons = BTN_SECONDARY;
+  h.server.players.onMountInput.emit(e, rider);
+  expect(bag.total(shard)).toBe(3);
+  expect(h.host.harvest!.hits).toBe(0);
+  me.team = team;
+  h.server.players.onMountInput.emit(e, rider);
+  expect(bag.total(shard)).toBe(2);
+  expect(h.host.harvest!.hits).toBe(1);
+  h.host.shutdown();
+});
+
+test("a zero yield pulse leaves shards, node health and XP untouched", () => {
+  const { h, fire, rec, bag, shard } = collector();
+  expect(h.host.rules.assign("HarvestAmountMultiplier", "0", "console")).toBe("");
+  const target = woodNode(h, 0);
+  const hp = h.world.nodeField!.store.chunks[target.chunk]!.hp;
+  const before = hp[target.index]!, xp = rec.xp;
+  fire();
+  expect(bag.total(shard)).toBe(3);
+  expect(hp[target.index]).toBe(before);
+  expect(rec.xp).toBe(xp);
+  expect(h.host.harvest!.hits).toBe(0);
+  h.host.shutdown();
+});
+
+test("a module that vetoes every drop also refuses the charge", () => {
+  const { h, fire, bag, shard, gain } = collector();
+  gain.each = ev => { if (ev.data.why === "harvest") ev.refuse("harvest paused"); };
+  fire();
+  expect(bag.total(id("ore"))).toBe(0);
+  expect(bag.total(shard)).toBe(3);
+  expect(h.host.harvest!.hits).toBe(0);
   h.host.shutdown();
 });
 

@@ -363,7 +363,7 @@ export class Harvest {
     const part = force - Math.floor(force);
     let blows = Math.floor(force) + (part > 0 && this.rng.float() < part ? 1 : 0);
     if (blows > table.hp[index]!) blows = table.hp[index]!;
-    if (fuel !== undefined && (!(blows > 0) || !this.items.burnItem(rec, fuel, 1))) return false;
+    if (fuel !== undefined && !(blows > 0)) return false;
     if (toolSlot >= 0) this.items.wear(rec, toolSlot, 1);
     if (blows === 0) return true;
     const amount = rules ? rules.num("HarvestAmountMultiplier") : 1;
@@ -375,9 +375,13 @@ export class Harvest {
       for (let b = 0; b < blows; b++) n += (y.min + this.rng.int(y.max - y.min + 1)) * (y.flat ? 1 : power);
       n = Math.round(n * amount * (each?.get(item) ?? 1) * (profile?.yields?.find((entry) => entry.item === y.item)?.mult ?? 1));
       if (n <= 0) continue;
-      const { got, bagged } = this.items.harvest(rec, item, n);
-      if (got + bagged > 0) this.items.bus.after(HARVEST, { pid: rec.pid, node: def.id, item: y.item, n: got + bagged });
+      // The first approved drop pays for the whole pulse, even when a module vetoes earlier drops.
+      const { got, bagged } = this.items.harvest(rec, item, n, fuel);
+      if (got + bagged === 0) continue;
+      fuel = undefined;
+      this.items.bus.after(HARVEST, { pid: rec.pid, node: def.id, item: y.item, n: got + bagged });
     }
+    if (fuel !== undefined) return false;
     this.progression.addXp(rec, def.xp * blows, XP_HARVEST);
     this.hits++;
 

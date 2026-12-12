@@ -11,6 +11,7 @@ import type { GameServer, Client } from "./game.ts";
 import type { Creatures } from "./creatures.ts";
 import type { Harvest } from "./harvest.ts";
 import type { Items } from "./items.ts";
+import type { SkySight } from "./may-see.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
 import { statOf, STAT_WEIGHT } from "./survival.ts";
@@ -18,7 +19,10 @@ import { statOf, STAT_WEIGHT } from "./survival.ts";
 type Notice = (pid: number, text: string) => void;
 
 /** Only a driver supplies aim. The host selects the node and charges the mount for successful pulses. */
-export function wireCollector(world: ServerWorld, game: GameServer, records: Records, items: Items, harvest: Harvest, creatures: Creatures, notice: Notice): void {
+export function wireCollector(
+  world: ServerWorld, game: GameServer, records: Records, items: Items, harvest: Harvest,
+  creatures: Creatures, notice: Notice, sight: SkySight, passOf: (rec: EntityRecord) => number,
+): void {
   const { reg, ents } = world, kind = reg.index.get(GRAYZER_ID), shard = reg.index.get(COLLECT_POWER);
   if (kind === undefined || shard === undefined) return;
   const next = new WeakMap<EntityRecord, number>(), warned = new WeakMap<Client, number>();
@@ -31,8 +35,9 @@ export function wireCollector(world: ServerWorld, game: GameServer, records: Rec
   game.players.onMountInput.on((e, c) => {
     if (ents.kind[e] !== kind || !((c.heldButtons | c.pressed) & BTN_SECONDARY) || ents.act[e] !== ACT_NONE) return;
     const rec = records.byPid.get(ents.pid[e]!), tick = world.tick;
-    if (!rec || rec.dead || rec.out || !rec.team || c.drive !== e || c.apart || c.ent < 0 || c.closed || !c.active ||
+    if (!rec || rec.dead || rec.out || c.drive !== e || c.apart || c.ent < 0 || c.closed || !c.active ||
         ((ents.mflags[e]! | ents.mflags[c.ent]!) & (MF_DOWN | MF_OUT | MF_ROOTED)) || (next.get(rec) ?? 0) > tick) return;
+    if (!world.trust.sameTribe(records.byPid.get(c.pid)?.team ?? 0, rec.team)) return;
     next.set(rec,tick+COLLECT_TICKS);
     const inv = items.inv(rec);
     if (inv.total(shard) < 1) return warn(c,"Load Element shards into Grayzer to power the collector.");
@@ -55,21 +60,26 @@ export function wireCollector(world: ServerWorld, game: GameServer, records: Rec
     // Check the entire boom as well as the beam so the neck cannot probe through walls.
     const sx=x+Math.sin(yaw)*4.26, sy=y+11.25, sz=z+Math.cos(yaw)*4.26;
     const len=Math.hypot(a-sx,b-sy,d-sz);
-    if (!len || castWorld(world,sx,sy,sz,(a-sx)/len,(b-sy)/len,(d-sz)/len,len) !== HIT_NONE) return;
-    lookDirection(c.heldYaw,c.heldPitch,dir);
-    // The sight stays on the driver's mast as the animated neck dips. A second cast from
-    // the intake stops the collector if the sight and the intake see different obstacles.
-    const sight=castWorld(world,sx,sy,sz,dir[0]!,dir[1]!,dir[2]!,COLLECT_REACH+12);
-    const range=sight===HIT_NONE ? COLLECT_REACH+12 : rayHit.t;
+    if (!len) return;
+    const bx = (a-sx)/len, by = (b-sy)/len, bz = (d-sz)/len;
+    if (castWorld(world, sx, sy, sz, bx, by, bz, len) !== HIT_NONE) return;
+    const fields = world.shells, pass = fields?.rows ? passOf(rec) : 0;
+    if (fields?.rows && fields.ray(pass, sx, sy, sz, bx, by, bz, len, tick) <= len) return;
+    // The driver's fixed sight and the moving intake must hit the same node.
+    lookDirection(c.heldYaw, c.heldPitch, dir);
+    const aim = castWorld(world, sx, sy, sz, dir[0]!, dir[1]!, dir[2]!, COLLECT_REACH + 12);
+    const range = aim === HIT_NONE ? COLLECT_REACH + 12 : rayHit.t, target = rayHit.ref;
+    if (fields?.rows && fields.ray(pass, sx, sy, sz, dir[0]!, dir[1]!, dir[2]!, range, tick) <= range) return;
     const tx=sx+dir[0]!*range-a,ty=sy+dir[1]!*range-b,tz=sz+dir[2]!*range-d;
     const distance=Math.hypot(tx,ty,tz);
     if (distance<.05 || tx*Math.sin(yaw)+tz*Math.cos(yaw)<-1) return;
     const dx=tx/distance,dy=ty/distance,dz=tz/distance;
     const hit=castWorld(world,a,b,d,dx,dy,dz,Math.min(distance+.15,COLLECT_REACH)), ref=rayHit.ref;
     const t=hit===HIT_NONE ? Math.min(distance,COLLECT_REACH) : rayHit.t;
+    if (fields?.rows && fields.ray(pass, a, b, d, dx, dy, dz, t, tick) <= t) return;
     const px=a+dx*t,py=b+dy*t,pz=d+dz*t;
     let paid=false;
-    if (hit===HIT_NODE && sight!==HIT_NONE && t<=distance+.15) {
+    if (hit === HIT_NODE && aim === HIT_NODE && ref === target) {
       const chunk=Math.floor(ref/65536), index=ref&65535;
       const node=world.nodeField!.standing(chunk,index), def=reg.defs[node];
       if (def?.type==="node" && def.yields.some(row=>inv.room(reg.index.get(row.item)!,0,items.table)===0)) {
@@ -79,11 +89,21 @@ export function wireCollector(world: ServerWorld, game: GameServer, records: Rec
         harvest.tellStrike(c,chunk,index,node,px,py,pz,false,false);
       }
     }
+    const w = game.begin(S_EVENT);
+    w.u8(EVENT_COLLECT); w.u32(e); w.u16(kind); w.u8(paid ? 1 : 0);
+    w.f32(a); w.f32(b); w.f32(d); w.f32(px); w.f32(py); w.f32(pz);
+    let intake: ((c: Client) => boolean) | undefined;
+    let end: ((c: Client) => boolean) | undefined;
     for (const peer of game.clients) {
-      if (!peer?.active || peer.closed || peer.ent<0 || Math.hypot(peer.body.x-a,peer.body.y-b,peer.body.z-d)>155) continue;
-      const w=game.begin(S_EVENT);
-      w.u8(EVENT_COLLECT); w.u32(e); w.u16(kind); w.u8(paid?1:0);
-      w.f32(a); w.f32(b); w.f32(d); w.f32(px); w.f32(py); w.f32(pz);
+      if (!peer?.active || peer.closed || peer.ent < 0) continue;
+      const body = peer.body;
+      if ((body.x - a) ** 2 + (body.y - b) ** 2 + (body.z - d) ** 2 > 155 ** 2) continue;
+      if (peer !== c) {
+        if (!sight.maySee(peer, e)) continue;
+        intake ??= sight.pointView(a, b, d, rec.team);
+        end ??= sight.pointView(px, py, pz, rec.team);
+        if (!intake(peer) || !end(peer)) continue;
+      }
       game.endOwn(peer);
     }
   });
