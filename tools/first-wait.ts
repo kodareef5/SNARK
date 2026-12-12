@@ -218,8 +218,10 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     const asked = new Map<string, Asked>();
     let stage = 0;
     let zero = 0;
-    const step = process.argv.includes("--step");
-    const game = `${link.base}/?quick=1&name=wait${step ? "&trip" : ""}${opts.nowarm ? "&nowarm" : ""}`;
+    const unmute = process.argv.includes("--unmute");
+    const step = unmute || process.argv.includes("--step");
+    if (step && opts.name === "root") throw new Error("Use a direct join for input timing");
+    const game = `${link.base}/?quick=1&name=wait${unmute ? "&trip&muted=1" : step ? "&trip" : ""}${opts.nowarm ? "&nowarm" : ""}`;
     page.on("Network.requestWillBeSent", (p) => {
       if (p.type === "Document" && (p.request.url === game || (root && new URL(p.request.url).pathname.endsWith("/play.html")))) zero = p.timestamp;
       // A redirect keeps its id: the first leg is kept under a name of its own.
@@ -284,7 +286,7 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
       mark = await page.value<number | null>(step ? "globalThis.snarkTrip?.marks[0]?.at ?? null" : `performance.getEntriesByName("snark-first-world-frame")[0]?.startTime ?? null`).catch(() => null);
     }
     const profiled = opts.profile ? await page.send("Profiler.stop").catch(() => null) : null;
-    let movement: { pressed: number; moved: number } | null = null;
+    let movement: { pressed: number; moved: number; playable?: number } | null = null;
     if (step && mark !== null) {
       const key = { code: "KeyW", key: "w", windowsVirtualKeyCode: 87 };
       const until = performance.now() + 10000;
@@ -295,6 +297,15 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
       await page.value(`(() => {
         const a = snarkTrip.app, { x, z } = a.session.own;
         window.motion = { pressed:performance.now(), moved:0 };
+        if (${unmute}) {
+          if (!a.ui.settings.muted) throw new Error("Expected a muted start");
+          a.ui.settings.muted = false;
+          const ready = () => {
+            if (a.sounds?.library.playable.some(n => n > 0)) motion.playable = performance.now();
+            else requestAnimationFrame(ready);
+          };
+          requestAnimationFrame(ready);
+        }
         const look = () => {
           if (Math.hypot(a.session.own.x-x, a.session.own.z-z) >= 0.1) motion.moved = performance.now();
           else requestAnimationFrame(look);
@@ -307,6 +318,12 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
         await Bun.sleep(16);
       }
       await page.send("Input.dispatchKeyEvent", { ...key, type:"keyUp" });
+      if (unmute) {
+        while (!await page.value("window.motion.playable")) {
+          if (performance.now() > until + 20000) throw new Error("No playable cue after unmute");
+          await Bun.sleep(100);
+        }
+      }
       movement = await page.value("window.motion");
     }
     // The frames after the mark, and requests still on the line finish so their bytes are known.
@@ -328,6 +345,10 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
     say(`${opts.name === "root" ? `a first visit to the cluster's title for ${opts.title} s, then Play, a name and the first place` : opts.name === "title" ? `the title for ${opts.title} s, then the game` : opts.name === "known" ? "the game page cold, its place known" : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);
     say("  transport " + protocol);
+    if (movement) {
+      say("  W pressed at " + sec(movement.pressed) + " s, first step at " + sec(movement.moved) + " s");
+      if (movement.playable) say("  first decoded cue on device " + sec(movement.playable - movement.pressed) + " s after unmute");
+    }
     if (opts.name === "title" || root) say(`  the title took ${kib(titleBytes)} KiB on the line before Enter`);
     say(`     start      end      KiB  how     kind         file`);
     for (const r of rows) say(`  ${sec(r.start)} ${sec(r.end)} ${kib(r.wire)}  ${r.how.padEnd(7)} ${r.kind.padEnd(12)} ${r.file}`);
