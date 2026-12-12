@@ -6,7 +6,8 @@
 import { predictedStride } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { TAU } from "../../shared/math/scalar.ts";
-import { MF_LED } from "../../shared/sim/character.ts";
+import { JET_BOOST, MF_LED, glidePhase, suitCoasting } from "../../shared/sim/character.ts";
+import { SUIT_STEP_DEFAULT, type SuitStep } from "../../shared/sim/suit-params.ts";
 import { FISTS, HOLD_CARRY, poseHold } from "../../shared/sim/weapon.ts";
 import type { AppFrame } from "./frame.ts";
 import { EE_CHIP } from "./hud/ee-late.ts";
@@ -31,6 +32,28 @@ const OFF = 8;
 
 const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
+/**
+ * The pitch a boost was aimed at, in radians, which the own block does not carry: from its velocity `ticks` ticks before
+ * (x0, y0, z0) and after (x1, y1, z1). Each tick the step turns the path toward the aim by the boost's grip and its
+ * thrust (shared/sim/character.ts), so how far the path turned says where the aim was.
+ */
+function boostAim(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ticks: number, sp: SuitStep): number {
+  const s0 = Math.hypot(x0, y0, z0), s1 = Math.hypot(x1, y1, z1);
+  if (s1 < 1) return 0;
+  // From a standstill, or across a gap in the snapshots, the path's own pitch is the nearest thing known.
+  if (s0 < 1 || ticks < 1 || ticks > 3) return Math.asin(y1 / s1);
+  const grip = Math.min(1, sp.boostGrip / TICK_RATE), share = 1 - (1 - grip - ((1 - grip) * sp.boostAccel) / TICK_RATE / s0) ** ticks;
+  const ux = x0 / s0, uy = y0 / s0, uz = z0 / s0;
+  let dx = (x1 / s1 - ux) / share, dy = (y1 / s1 - uy) / share, dz = (z1 / s1 - uz) / share;
+  // The aim is the old path turned by the part of that across it.
+  const along = dx * ux + dy * uy + dz * uz;
+  dx -= along * ux;
+  dy -= along * uy;
+  dz -= along * uz;
+  const across = Math.hypot(dx, dy, dz), y = across < 1 ? Math.sqrt(1 - across * across) * uy + dy : dy / across;
+  return Math.asin(y > 1 ? 1 : y < -1 ? -1 : y);
+}
+
 /** One page's led body. */
 export class LedBody {
   // The server's bodies, oldest first from `first`: the tick, the place and the speed, the facing, and how it is posed.
@@ -47,6 +70,10 @@ export class LedBody {
   private readonly mode = new Uint8Array(KEPT);
   private readonly stance = new Uint8Array(KEPT);
   private readonly grounded = new Uint8Array(KEPT);
+  private readonly jet = new Uint8Array(KEPT);
+  private readonly glide = new Uint8Array(KEPT);
+  private readonly coast = new Uint8Array(KEPT);
+  private readonly aim = new Float32Array(KEPT);
   private first = 0;
   private count = 0;
   /** The snapshot last kept, the tick the body is drawn at, and whether it was led at the last frame. */
@@ -101,6 +128,11 @@ export class LedBody {
     this.mode[i] = b.mode;
     this.stance[i] = b.stance;
     this.grounded[i] = b.grounded ? 1 : 0;
+    this.jet[i] = b.jetThrust;
+    this.glide[i] = b.glide;
+    this.coast[i] = suitCoasting(b) ? 1 : 0;
+    const j = (i + KEPT - 1) % KEPT, since = this.count > 1 ? this.at[i]! - this.at[j]! : 0;
+    this.aim[i] = b.jetThrust === JET_BOOST ? boostAim(this.vx[j]!, this.vy[j]!, this.vz[j]!, b.vx, b.vy, b.vz, since, s.registry.tamedMove[b.kind]?.suit ?? SUIT_STEP_DEFAULT) : 0;
   }
 
   /** The body at tick `t`, between the two kept bodies round it. Before the oldest it stands as that has it; past the newest it keeps that one's speed. */
@@ -181,7 +213,12 @@ export class LedBody {
       st.mode = this.mode[i]!;
       st.stance = this.stance[i]!;
       st.grounded = this.grounded[i] !== 0;
-      st.setMotion(this.svx, this.svz, this.syaw, 0, this.svy);
+      // A boost leans along its aim (boostAim). Out of one the look is not known, and the head is level.
+      st.setMotion(this.svx, this.svz, this.syaw, this.aim[i]!, this.svy);
+      // The suit as it flew at the moment drawn, not at the newest snapshot: its thrust, a glider open, a coast.
+      st.setJet(this.jet[i]!, s.own.jetGear);
+      st.setGlide(this.glide[i] !== 0, glidePhase(this.svx, this.svy, this.svz));
+      st.setCoast(this.coast[i] !== 0);
       st.setAction(this.act[i]!, f.holding >= 0 ? HOLD_CARRY : poseHold(f.reg.weapon[s.own.held] ?? FISTS), this.at[i]! - this.acted[i]!, s.own.sportGrip, s.own.sportPower);
       st.stride = predictedStride(s.ownStride, st);
     }
