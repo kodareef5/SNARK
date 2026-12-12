@@ -224,11 +224,11 @@ export class EeScreen extends EeBase {
       row("Home is here", home ? "Move home here" : "Set home", () => send("home here")),
       work?.carrier ? row("Release carrier", work.carrier, () => send("carrier off")) : row("Assign carrier", "Aim at tame or vehicle", () => send("carrier")),
       suit,
-      row("Engram points…", policy === "ask" ? "Ask first" : policy === "auto" ? "Automatic" : "Never", () => this.push({
-        title: "Engram points", lines: ["Spends your survivor’s points.", "Free engrams cost nothing."],
+      row("Engram points…", policy === "ask" ? "Menu orders" : policy === "auto" ? "Automatic" : "Never", () => this.push({
+        title: "Engram points", lines: ["Menu jobs learn the recipes they need.", "Never spend blocks all paid unlocks."],
         choices: [
-          row("Ask first", "Review each bill", () => send("engram ask")),
-          row("Automatic", "Tools · Storage · Building", () => send("engram auto")),
+          row("Menu orders", "Ask for chat jobs", () => send("engram ask")),
+          row("Automatic", "Also chat tools and builds", () => send("engram auto")),
           row("Never spend", "Use known recipes", () => send("engram never")),
           row("Mind wipe…", "Reset points", () => this.push({
             title: "Reset points?", lines: ["Forget engrams and reset spent stats.", "You can reset once every 24 hours."],
@@ -277,7 +277,7 @@ export class EeScreen extends EeBase {
     else if (list.length) rows.unshift(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));
     else if (!(bits & 1)) rows.unshift(row("Call him", "Companion only", () => this.send(s, EE_OP_CALL)));
     else rows.unshift(row("Commands…", "What can I say?", () => this.push({
-      title: "Chat commands", lines: ["Type /ee and a job in chat.", "Choose a job below to try it."],
+      title: "Chat commands", lines: ["Chat shortcuts are optional.", "Choose a job below to try it."],
       choices: ["gather all", "gather wood 100", "store", "sort", "home"].map(text => row("/ee " + text, "Start", () => this.send(s, EE_OP_ORDER, true, text))),
     })));
     if (list.length) rows.push(row("Queue (" + list.length + ")…", "Add or remove jobs", () => this.queue(c, s, list)));

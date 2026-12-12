@@ -1,7 +1,7 @@
 // Keep the choices in one order until the player backs out of a page.
 import { engramQuote } from "../../../shared/content/learning.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { filledAt, pieceBook } from "../../../shared/world/plan.ts";
+import { filledAt } from "../../../shared/world/plan.ts";
 import { craftCounts } from "../craft-counts.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { plansOf } from "../plans.ts";
@@ -79,8 +79,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
         need.set(id, (need.get(id) ?? 0) + p.count * runs);
       }
     }
-    const quote = engramQuote(reg, craftCounts(reg).engramOf, s.progress, missing, work?.engram, s.inventory);
-    const approval = quote.ask && quote.cost && work?.engram !== "never" ? "approve " + quote.cost + " " : "";
+    const quote = engramQuote(reg, craftCounts(reg).engramOf, s.progress, missing, work?.engram, s.inventory, undefined, true);
     const points = quote.cost && work?.engram !== "never" ? `Learn for ${quote.cost} pts` : "";
     const details: Choice[] = [];
     for (const id of quote.ids) {
@@ -91,14 +90,14 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       const short = n - have(item);
       details.push(row(label(item), recipe ? `${n} per batch` : short > 0 ? `${short} of ${n} needed` : `All ${n} packed`, () => {}, false));
     }
-    const action = (n: number) => row("Make " + n, points || name, () => send(approval + `make ${n} ${reg.ids[recipe]}`));
+    const action = (n: number) => row("Make " + n, points || name, () => send(`make ${n} ${reg.ids[recipe]}`));
     const rows = recipe ? [action(1), action(2), action(5),
       row("More…", "10 to 50", () => show("How many?", name, points || "Gather missing supplies.", [10, 25, 50].map(action)))]
-      : [row("Start building", points || "Use supplies first", () => send(approval + order))];
+      : [row("Start building", points || "Use supplies first", () => send(order))];
     const def = reg.defs[recipe];
     const yieldCount = def?.type === "item" ? def.craft?.count ?? 1 : 1;
     const note = recipe ? `Base costs for a batch of ${yieldCount}.` : "Estimate after using your pack.";
-    show("Review order", name, quote.why || note, [...rows, ...details]);
+    show("Review order", name, quote.why || (quote.train ? `Earn level ${quote.train} while gathering.` : note), [...rows, ...details]);
   }
 
   function keep(name: string, id: string, crafted = false): void {
@@ -141,17 +140,24 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
   }
 
   function building(): void {
+    const box = reg.index.get("core:piece_storage_box")!;
     const choices = ["wood", "stone"].map(tier => row("2×2 " + tier + " home", "Indoor storage", () => {
-      const pieces = new Map<number, number>(), book = pieceBook(reg);
+      const pieces = new Map<number, number>();
       for (const [form, count] of Object.entries({ foundation: 4, wall: 4, doorframe: 2, windowframe: 2, ceiling: 4, door: 2 })) {
-        const item = reg.pieceItem[book.kindOf(form, tier === "stone" ? 2 : 1)];
+        const item = reg.pieceItem[reg.index.get(`core:${form}_${tier}`)!];
         if (item) pieces.set(item, (pieces.get(item) ?? 0) + count);
       }
-      const box = reg.index.get("core:piece_storage_box");
       if (box) pieces.set(box, 1);
       review("Build a 2×2 " + tier + " home here", "build " + tier, pieces);
     }));
     choices.push(row("Repair", home ? "Near home" : "Nearby", () => send("repair")));
+    choices.push(row("Storage box", "Add a floor if needed", () => review("Storage box", "build box", new Map([[box, 1]]))));
+    choices.push(row("2×2 to metal", "Wood → Stone → Metal", () => {
+      show("Grow a 2×2 home", "Add storage and upgrade in place.", "Earn levels and learn needed recipes.", [
+        row("Start building", "Wood → Stone → Metal", () => send("build metal")),
+        row("Metal supplies", "Smithy, ingots and paste", () => {}, false),
+      ]);
+    }));
     for (const { record, x, z, placed } of plansOf(s).plans.values()) {
       const distance = Math.round(Math.hypot(x[0]! - s.own.x, z[0]! - s.own.z));
       const name = "Plan " + record.id;
@@ -164,7 +170,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       }
       if (left) choices.push(row(name, `${distance} m · ${left} left`, () => review(`Build ${name} · ${distance} m`, "build " + record.id, pieces)));
     }
-    show("Build", "Build a home or finish a placed plan.", "Homes expand as boxes fill.", choices);
+    show("Build", "Build a home or finish a placed plan.", "Start to learn the recipes you need.", choices);
   }
 
   function storage(): void {
@@ -179,7 +185,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       }),
       row("Add storage…", "Choose a spot", () => {
         const build = (suffix: string, at: string) => review("Storage box · " + at, "add storage" + suffix, new Map([[reg.index.get("core:piece_storage_box")!, 1]]));
-        show("Add storage", "Place a box on a tribe floor.", "Stand there or choose a pin.", [
+        show("Add storage", "Build a floor here if needed.", "Pins require a tribe floor.", [
           row("Here", "Where I stand", () => build("", "Here")), ...pins(build),
         ]);
       }));

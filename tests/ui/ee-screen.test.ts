@@ -412,7 +412,7 @@ test("Make shows the tool bill and starts two picks in three choices", () => {
   expect(p.rows(KEY_EE_PLACE)[0]).toContain("Learn for 3 pts");
   expect(p.rows(KEY_EE_PLACE).some(r => r.includes("Stone hatchet · 3 pts"))).toBe(true);
   p.choose(1);
-  expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "approve 3 make 1 core:hatchet" });
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "make 1 core:hatchet" });
 });
 
 test("Recipes and builds lead back to their jobs and show the house estimate", () => {
@@ -436,7 +436,18 @@ test("Recipes and builds lead back to their jobs and show the house estimate", (
   p.key("Escape");
   expect(p.ee().row).toBe(EE_ROW_BUILD);
   p.choose(4, 1, 1);
-  expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "approve 30 build wood" });
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "build wood" });
+});
+
+test("Build offers a first box and a single order through metal", () => {
+  const p = player();
+  p.open();
+  p.choose(4, 4, 1);
+  expect(p.sent.at(-1)?.request).toBe("build box");
+  p.answer(P.RESULT_OK);
+  p.open();
+  p.choose(4, 5, 1);
+  expect(p.sent.at(-1)?.request).toBe("build metal");
 });
 
 test("The phone lists obelisks by colour and offers two ways to travel", () => {
@@ -527,7 +538,7 @@ test("A mind wipe explains the reset and keeps the safe choice in focus", () => 
   const p = player();
   p.open();
   p.choose(7, 4);
-  expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Ask first", "Automatic", "Never spend", "Mind wipe…"]);
+  expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Menu orders", "Automatic", "Never spend", "Mind wipe…"]);
   p.choose(4);
   expect(p.said()).toContain("24 hours");
   expect(p.said()).toContain("spent stats");
