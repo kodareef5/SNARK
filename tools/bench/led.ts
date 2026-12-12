@@ -4,10 +4,18 @@
 //
 // Each row gives the server's tick (median and 99th), the time of the led system alone (its turn before the step and
 // what it hears after each body's), and the bytes a second sent to one walker and to the watcher.
+//
+// Then 8 led survivors in the flight suit, flown back and forth over a wall (server/led-suit.ts), against the same
+// trips flown as Cast flies its people (server/cast/host.ts suitFly): 8 suited survivors nobody plays, each given one
+// landing gate, while 8 players stand by, so both worlds send as many snapshots. The flight's row is timed in both.
 
 import { cpus, loadavg } from "node:os";
+import { suitedFlyer } from "../../server/commands/flight.ts";
+import { GATE_LAND } from "../../shared/flight/course.ts";
 import type { LoopbackEnd } from "../../shared/net/loopback.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap, type MapStatic } from "../../shared/world/mapfile.ts";
+import { suitUp, wall } from "../../tests/fixtures/led-suit.ts";
 import { flatMap } from "../../tests/fixtures/map.ts";
 import { Harness } from "../../tests/fixtures/net.ts";
 
@@ -123,6 +131,157 @@ export function runLed(keys: ReadonlyMap<number, Keys[]> | null): LedRun {
   }
 }
 
+const SUITS = 8;
+/** Where suit `i`'s trips begin and end, 176 m apart, and the wall 9 m high between. */
+const laneOf = (i: number): number => 30 + i * 28;
+const NEAR_Z = 40, FAR_Z = 216, WALL_Z = 128;
+
+export interface SuitRun {
+  /** The tick in ms. */
+  median: number;
+  p99: number;
+  /** Microseconds a tick in the flight's row, for all its flyers: the median and the 99th. */
+  flight: number;
+  flight99: number;
+  /** Microseconds a tick in the led system, for all its flyers. */
+  led: number;
+  /** Bytes a second sent to the first of the eight players, and to the watcher. */
+  player: number;
+  watcher: number;
+  /** Trips that ended there, and trips given up. */
+  arrived: number;
+  blocked: number;
+}
+
+/** The flights: of led players, or of suited survivors nobody plays, flown as Cast flies its own. */
+export function runSuits(led: boolean): SuitRun {
+  const statics: MapStatic[] = [];
+  for (let i = 0; i < SUITS; i++) statics.push(...wall(laneOf(i), WALL_Z, 12, 3));
+  const h = new Harness({}, 7, 30, { dev: true, wild: false, map: writeMap(flatMap(4, { id: "bench:led-suits", statics })) });
+  try {
+    const players = Array.from({ length: SUITS }, (_, i) => h.join(`p${i}`));
+    const watcher = h.join("watcher");
+    h.run(1000);
+    for (const s of [...players, watcher]) s.text("enablecheats");
+    h.run(500);
+    players.forEach((s, i) => s.text(`tp ${laneOf(i) + (led ? 0 : 6)} ${NEAR_Z}`));
+    watcher.text(`tp 128 ${WALL_Z - 20}`);
+    h.run(1000);
+    const host = h.host, world = h.world, ents = world.ents, flight = host.flight, lead = host.led, clients = players.map((s) => h.client(s)!);
+    const out: SuitRun = { median: 0, p99: 0, flight: 0, flight99: 0, led: 0, player: 0, watcher: 0, arrived: 0, blocked: 0 };
+    const far = new Uint8Array(SUITS);
+    let measuring = false, spent = 0, row = 0;
+    const rows: number[] = [], times: number[] = [];
+    // The flight's row: its turn, and what it hears after each of its bodies' steps.
+    const step = flight.step.bind(flight), heard = flight.stepped.bind(flight);
+    flight.step = (tick) => {
+      const t = performance.now();
+      step(tick);
+      row += performance.now() - t;
+    };
+    flight.stepped = (f, b) => {
+      const t = performance.now();
+      heard(f, b);
+      row += performance.now() - t;
+    };
+    const bodies: number[] = [];
+    if (led) {
+      players.forEach((s) => suitUp(h, s));
+      const send = (i: number): void => {
+        const c = clients[i]!;
+        far[i] = far[i] ? 0 : 1;
+        if (lead.take(c) !== "" || lead.go(c, laneOf(i), NaN, far[i] ? FAR_Z : NEAR_Z, { run: true, fly: true }) !== "" || !lead.flying(c)) throw new Error(`suit ${i} could not be flown`);
+      };
+      // After the host's own listener, which hands the body back when a trip ends.
+      lead.onTrip.on((c, arrived) => {
+        if (measuring) arrived ? out.arrived++ : out.blocked++;
+        send(clients.indexOf(c));
+      });
+      const before = lead.beforeStep.bind(lead), stepped = lead.stepped.bind(lead);
+      lead.beforeStep = () => {
+        const t = performance.now(), had = row;
+        before();
+        spent += performance.now() - t - (row - had);
+      };
+      lead.stepped = (c, dx, dz, p) => {
+        const t = performance.now(), had = row;
+        stepped(c, dx, dz, p);
+        spent += performance.now() - t - (row - had);
+      };
+      for (let i = 0; i < SUITS; i++) send(i);
+    } else {
+      for (let i = 0; i < SUITS; i++) {
+        const e = suitedFlyer(host, laneOf(i), 0.05, NEAR_Z, 0, false, "core:survivor");
+        if (e < 0) throw new Error(`no room for suit ${i}`);
+        ents.flags[e] = ents.flags[e]! | F_GROUNDED;
+        bodies.push(e);
+        far[i] = 1;
+      }
+    }
+    /** One of Cast's suitFly calls for body `i`: one landing gate at its trip's end, and its flight let go once it is down there. */
+    const castFly = (i: number): void => {
+      const e = bodies[i]!, x = laneOf(i), z = far[i] ? FAR_Z : NEAR_Z, f = flight.fly(e);
+      if (!f) throw new Error(`suit ${i} is not flown`);
+      const c = f.course;
+      if (f.target >= 0 || c.n !== 1 || c.kind[0] !== GATE_LAND || c.gx[0] !== x || c.gz[0] !== z) {
+        f.target = -1;
+        f.loop = false;
+        c.clear().add(GATE_LAND, x, Math.max(world.hf.heightAt(x, z), world.structs.topIn(x, z, x, z)), z, 0, 1, 2, 2, 2.5);
+      }
+      if (!f.pilot.done || (ents.flags[e]! & F_GROUNDED) === 0) return;
+      flight.stop(e);
+      if (measuring) out.arrived++;
+      far[i] = far[i] ? 0 : 1;
+    };
+    const tick = h.server.tick.bind(h.server);
+    h.server.tick = () => {
+      for (let i = 0; i < bodies.length; i++) castFly(i);
+      row = 0;
+      const t = performance.now();
+      tick();
+      if (!measuring) return;
+      times.push(performance.now() - t);
+      rows.push(row * 1000);
+    };
+    h.run(SETTLE * 1000);
+    measuring = true;
+    spent = 0;
+    const sent = (s: typeof watcher): number => (h.client(s)!.conn as LoopbackEnd).bytesSent;
+    const from = [sent(players[0]!), sent(watcher)];
+    h.run(SECONDS * 1000);
+    measuring = false;
+    times.sort((a, b) => a - b);
+    rows.sort((a, b) => a - b);
+    out.median = times[times.length >> 1]!;
+    out.p99 = times[Math.floor(times.length * 0.99)]!;
+    out.flight = rows[rows.length >> 1]!;
+    out.flight99 = rows[Math.floor(rows.length * 0.99)]!;
+    out.led = (spent * 1000) / times.length;
+    out.player = (sent(players[0]!) - from[0]!) / SECONDS;
+    out.watcher = (sent(watcher) - from[1]!) / SECONDS;
+    return out;
+  } finally {
+    h.host.shutdown();
+  }
+}
+
+export function benchLedSuits(section: Section, record: Row): void {
+  section(`Led suits: ${SUITS} led survivors flown ${FAR_Z - NEAR_Z} m over a wall and back for ${SECONDS} s, and the same trips flown as Cast flies its people`);
+  const led = runSuits(true), cast = runSuits(false);
+  record("led: trips given up", led.blocked, "", 0);
+  for (const [name, r] of [["led", led], ["cast", cast]] as const) {
+    record(`${name}: trips flown and landed`, r.arrived, "");
+    record(`${name}: tick time, median`, r.median, "ms");
+    record(`${name}: tick time, 99th`, r.p99, "ms");
+    record(`${name}: the flight's row, a tick, median`, r.flight, "µs");
+    record(`${name}: the flight's row, a tick, 99th`, r.flight99, "µs");
+    record(`${name}: the flight's row, a flyer a tick, median`, r.flight / SUITS, "µs", 15);
+    record(`${name}: downstream to a player`, r.player, "B/s");
+    record(`${name}: downstream to the watcher`, r.watcher, "B/s");
+  }
+  record("led: the led system besides, a flyer a tick", led.led / SUITS, "µs", 2);
+}
+
 export function benchLed(section: Section, record: Row): void {
   section(`Led bodies: ${WALKERS} survivors walked round walls by the server for ${SECONDS} s, and the same walks played by keys`);
   const led = runLed(null), played = runLed(led.keys);
@@ -141,8 +300,9 @@ export function benchLed(section: Section, record: Row): void {
 
 if (import.meta.main) {
   console.log(`${cpus()[0]?.model ?? "unknown CPU"}, ${cpus().length} cores, load ${loadavg()[0]!.toFixed(1)}, Bun ${Bun.version}`);
-  benchLed(
-    (title) => console.log(`\n${title}`),
-    (name, value, unit, budget = null) => console.log(`  ${name.padEnd(48)} ${value.toFixed(Math.abs(value) < 10 ? 3 : 1).padStart(12)} ${unit}${budget === null ? "" : value <= budget ? `  ok (budget ${budget})` : `  OVER (budget ${budget})`}`),
-  );
+  const section: Section = (title) => console.log(`\n${title}`);
+  const row: Row = (name, value, unit, budget = null) => console.log(`  ${name.padEnd(48)} ${value.toFixed(Math.abs(value) < 10 ? 3 : 1).padStart(12)} ${unit}${budget === null ? "" : value <= budget ? `  ok (budget ${budget})` : `  OVER (budget ${budget})`}`);
+  // `suits` runs the flights alone, `walk` the walks alone.
+  if (process.argv[2] !== "suits") benchLed(section, row);
+  if (process.argv[2] !== "walk") benchLedSuits(section, row);
 }
