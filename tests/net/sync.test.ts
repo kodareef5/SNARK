@@ -8,6 +8,7 @@ import { HeldStatics } from "../../client/core/map-statics.ts";
 import { readHead, readPart, writeMap, type MapStatic, type StaticsPiece } from "../../shared/world/mapfile.ts";
 import { GONE_FELL, toldHealth, type StructureStore } from "../../shared/world/structures.ts";
 import { boxBase, layBase } from "../../tools/bench/base.ts";
+import { house } from "../fixtures/house.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 
@@ -284,6 +285,30 @@ function sectorPage(chunks = 9) {
   const waiting = (): number => (dana as unknown as { waitingRows: unknown[] }).waitingRows.length;
   return { h, held, said, dana, set, waiting, structs: h.world.structs, middle: mid * chunks + mid, chunks };
 }
+
+test("a room closing behind queued rows hides its box when the sector lands", () => {
+  const { h, dana, set, waiting, structs, middle, chunks } = sectorPage();
+  h.run(1000);
+  h.client(dana)!.admin = false;
+  const east = middle + 3, x = (east % chunks) * CHUNK_SIZE + 20, z = Math.floor(east / chunks) * CHUNK_SIZE + 20;
+  const team = 999_009, b = house(structs, 0, x, z, team);
+  b.put("foundation_stone", 1, 1, 0, 0);
+  const kind = h.reg.index.get("core:storage_box")!, floor = 2 * h.reg.halfY[h.reg.index.get("core:foundation_stone")!]!;
+  const ref = structs.add(kind, x + 1.5, floor + h.reg.halfY[kind]!, z + 1.5, 0, team, 100);
+  h.run(500);
+  expect(h.client(dana)!.known[east]).toBe(structs.chunks[east]!.version);
+  b.put("wall_stone", 1, 0, 0, 0);
+  b.put("wall_stone", 1, 2, 0, 0);
+  b.put("wall_stone", 0, 1, 0, 9);
+  b.put("wall_stone", 2, 1, 0, 9);
+  b.put("ceiling_stone", 1, 1, 4, 0);
+  h.run(500);
+  expect([waiting() > 0, dana.world!.structs.chunks[east]?.live ?? 0]).toEqual([true, 0]);
+  set();
+  const t = dana.world!.structs.chunks[east]!, slot = ref & 0xffff;
+  expect([waiting(), t.kind[slot], t.concealed?.has(slot)]).toEqual([0, kind, true]);
+  h.host.shutdown();
+});
 
 test("a broken sector's chunk messages are read without its map slots, and sync goes on", () => {
   const { h, held, dana, waiting, structs, middle, chunks } = sectorPage();

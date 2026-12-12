@@ -14,19 +14,21 @@ import { handleIndex } from "../../shared/ids.ts";
 import { writeNew } from "../../shared/net/place.ts";
 import { CMD_PLACE, PLACED_NONE, PLACED_SMALL, RESULT_LIMIT } from "../../shared/net/protocol.ts";
 import { makeVerdict } from "../../shared/world/lattice/place.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { freePose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { builder } from "../fixtures/build.ts";
-import { farPack } from "../fixtures/farworld.ts";
+import { corePack } from "../fixtures/pack.ts";
 import { camp, record, put, survivor } from "../kit/kit.ts";
 import { field } from "../kit/places.ts";
 import { house } from "../fixtures/house.ts";
+import { flatMap } from "../fixtures/map.ts";
 
 const TRIBE = 999_005;
 
 /** A camp on the field with a shut house of 3 by 3 cells at (140, 140), its door south, a box in it, of a tribe nobody is in. */
-function shutHouse() {
-  const c = camp({ place: field() });
+function shutHouse(place = field()) {
+  const c = camp({ place });
   const { h } = c;
   const b = house(h.world.structs, 0, 140, 140, TRIBE);
   b.room(0, 0, 3, { s: (k) => (k === 1 ? "doorframe_stone" : null) });
@@ -53,7 +55,7 @@ const holds = (s: { world: { structs: { chunks: readonly ({ kind: Uint16Array } 
   s.world!.structs.chunks[Math.floor(ref / 65536)]?.kind[ref & 0xffff] === kind;
 
 test("a closed room keeps its corner out of the enemy map and far cells", () => {
-  const { h, ada } = camp({ place: field() });
+  const { h, ada } = camp({ place: field(), tribe: "Larks" });
   const bea = survivor(h, "bea", { tribe: "Wrens" });
   const team = record(h, bea).team;
   h.client(ada)!.admin = h.client(bea)!.admin = false;
@@ -71,9 +73,59 @@ test("a closed room keeps its corner out of the enemy map and far cells", () => 
   expect(ada.far.cellAt(131, 131)).toBeGreaterThan(0);
   expect([ada.far.cellAt(x, x), ada.tactical.cellAt(x, x), ada.tactical.teamAt(x, x)]).toEqual([0, 0, 0]);
   h.world.structs.remove(door);
-  b.put("door_open_stone", 3, 0, 0, 0);
+  const open = b.put("door_open_stone", 3, 0, 0, 0);
   h.run(1000);
   expect(holds(ada, ref, kind)).toBe(true);
+  const chunk = Math.floor(ref / 65536), slot = ref & 0xffff;
+  const concealed = () => [ada, bea].map(s => s.world!.structs.chunks[chunk]?.concealed?.has(slot) ?? false);
+  go(h, ada, { x: 131.25, z: 153 });
+  h.run(700);
+  expect(concealed()).toEqual([true, false]);
+  go(h, ada, { x: 131.25, z: 115 });
+  h.run(700);
+  expect(concealed()).toEqual([false, false]);
+  h.world.structs.remove(open);
+  b.put("door_stone", 3, 0, 0, 0);
+  h.run(700);
+  expect([holds(ada, ref, kind), holds(bea, ref, kind)]).toEqual([true, true]);
+  expect(concealed()).toEqual([true, false]);
+  h.say(ada, "alliance propose Wrens as Birds");
+  h.say(bea, "alliance accept Larks");
+  h.run(700);
+  expect([holds(ada, ref, kind), ...concealed()]).toEqual([true, false, false]);
+  h.say(bea, "alliance leave Birds");
+  h.run(700);
+  expect([holds(ada, ref, kind), holds(bea, ref, kind)]).toEqual([false, true]);
+  h.world.structs.remove(b.at("door_stone", 3, 0, 0, 0));
+  b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(700);
+  go(h, ada, { x: 131.25, z: 153 });
+  h.run(700);
+  expect(concealed()).toEqual([true, false]);
+  h.world.structs.remove(ref);
+  h.run(700);
+  expect(holds(ada, ref, kind)).toBe(false);
+  expect(concealed()).toEqual([false, false]);
+  h.host.shutdown();
+});
+
+test("a distant room leaves sight before the client drops its chunk", () => {
+  const near = { x: 144.5, z: 128 };
+  const { h, ada, b, box, crate } = shutHouse({ map: writeMap(flatMap(12)), at: () => near });
+  h.world.structs.remove(b.at("door_stone", 3, 0, 0, 0));
+  b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(1000);
+  expect(holds(ada, box, crate)).toBe(true);
+  const chunk = Math.floor(box / 65536), slot = box & 0xffff;
+  // A chunk just seen through a scope outlives its base's sight cache.
+  h.client(ada)!.coneKept.set(chunk, h.world.tick + 90);
+  go(h, ada, { x: 700, z: 128 });
+  h.run(500);
+  const hidden = () => ada.world!.structs.chunks[chunk]?.concealed?.has(slot) ?? false;
+  expect([holds(ada, box, crate), hidden()]).toEqual([true, true]);
+  go(h, ada, near);
+  h.run(500);
+  expect([holds(ada, box, crate), hidden()]).toEqual([true, false]);
   h.host.shutdown();
 });
 
@@ -125,6 +177,7 @@ test("enclosing an exposed fixture clears its unchanged chunk from both maps", (
   h.run(6100, () => ada.askFar(1024));
   expect(table.version).toBe(version);
   expect(holds(ada, ref, kind)).toBe(true);
+  expect(ada.world!.structs.chunks[Math.floor(ref / 65536)]!.concealed?.has(ref & 0xffff)).toBe(true);
   expect([ada.far.cellAt(x, x), ada.tactical.cellAt(x, x)]).toEqual([0, 0]);
   h.host.shutdown();
 });
@@ -234,39 +287,41 @@ test("the house's own tribe is sent all of it, and a stranger behind the house n
   expect(holds(ada, box, crate)).toBe(true);
 });
 
-test("a shut door hides a survivor and their shadow again after opening", () => {
-  const { h, ada, b, floor, crate } = shutHouse();
+test("a door hides and reveals a survivor, a known box and both shadows", () => {
+  const { h, ada, b, floor, crate, box } = shutHouse();
   const cid = survivor(h, "cid");
   record(h, cid).team = TRIBE;
   go(h, cid, { x: 143, z: 143, y: floor + 0.01 });
   go(h, ada, { x: 144.5, z: 128 });
   h.run(1000);
-  const scene = new Scene(ada.world!, h.reg, farPack()), cam = new Camera();
+  const scene = new Scene(ada.world!, h.reg, corePack()), cam = new Camera();
   scene.assets.tier = tierOf("high");
   Object.assign(cam, { x: 144.5, y: 1.6, z: 128 });
-  const sees = (box?: boolean) => {
+  const sees = () => {
     const seen = new RemoteSample();
     ada.sampleRemote(seen);
     scene.now = h.now;
     const packet = scene.build(cam, seen);
-    if (box !== undefined) {
-      const mesh = scene.meshOfKind[crate]!;
-      expect(packet.casterMesh.subarray(0, packet.casterCount).includes(mesh)).toBe(box);
-      expect(packet.drawMesh.subarray(0, packet.drawCount).includes(mesh)).toBe(box);
-    }
+    const mesh = scene.meshOfKind[crate]!;
+    const boxShadow = packet.casterMesh.subarray(0, packet.casterCount).includes(mesh);
+    const boxDraw = packet.drawMesh.subarray(0, packet.drawCount).includes(mesh);
     const casts = packet.casterFlags.subarray(0, packet.casterCount).some(f => (f & DRAW_SKINNED) !== 0);
-    return [[...seen.id.subarray(0, seen.count)].includes(handleIndex(cid.ownHandle)), casts];
+    return [[...seen.id.subarray(0, seen.count)].includes(handleIndex(cid.ownHandle)), casts, boxDraw, boxShadow];
   };
-  expect(sees(false)).toEqual([false, false]);
+  expect(sees()).toEqual([false, false, false, false]);
   h.world.structs.remove(b.at("door_stone", 3, 0, 0, 0));
   b.put("door_open_stone", 3, 0, 0, 0);
   h.run(1000);
-  expect(sees(true)).toEqual([true, true]);
+  expect(sees()).toEqual([true, true, true, true]);
   h.world.structs.remove(b.at("door_open_stone", 3, 0, 0, 0));
   b.put("door_stone", 3, 0, 0, 0);
   h.run(1000);
-  // A known box stays in the store. The survivor leaves the view.
-  expect(sees()).toEqual([false, false]);
+  expect(holds(ada, box, crate)).toBe(true);
+  expect(sees()).toEqual([false, false, false, false]);
+  h.world.structs.remove(b.at("door_stone", 3, 0, 0, 0));
+  b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(1000);
+  expect(sees()).toEqual([true, true, true, true]);
   h.host.shutdown();
 });
 

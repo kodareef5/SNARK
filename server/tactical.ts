@@ -242,7 +242,10 @@ export class Tactical {
     this.rules = rules;
     this.shapes = pieceShapes(world.reg);
     this.rooms = rooms;
-    rooms.changed = (chunk) => this.roomChanged(chunk);
+    rooms.changed = (chunk) => {
+      const t = world.structs.chunks[chunk];
+      if (t && t.high > t.mapped) this.seen[chunk] = 0;
+    };
     const chunks = chunkCount(world.dims);
     this.summaries = new Array<Summary | null>(chunks).fill(null);
     this.held = new Array<Held | null>(game.clients.length).fill(null);
@@ -417,17 +420,6 @@ export class Tactical {
       }
       this.bake(chunk, T);
       baked++;
-    }
-  }
-
-  /** A floor can enclose a piece whose own chunk did not change. Include it in the next sweep. */
-  private roomChanged(chunk: number): void {
-    const d = this.world.dims, cx = chunkCx(d, chunk), cz = chunkCz(d, chunk);
-    for (let z = Math.max(0, cz - 1); z <= Math.min(d.chunksZ - 1, cz + 1); z++) {
-      for (let x = Math.max(0, cx - 1); x <= Math.min(d.chunksX - 1, cx + 1); x++) {
-        const c = z * d.chunksX + x, t = this.world.structs.chunks[c];
-        if (t && t.high > t.mapped) this.seen[c] = 0;
-      }
     }
   }
 
