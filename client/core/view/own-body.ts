@@ -4,6 +4,7 @@
 
 import { chainedEmote } from "../../../shared/anim/emote.ts";
 import { atDoor, DOOR_SLOT, seatIndexOf } from "../../../shared/sim/seats.ts";
+import { soarPitch } from "../../../shared/sim/soar.ts";
 import { HOLD_WIELD, creatureHold } from "../../../shared/sim/creature-actions.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -129,7 +130,8 @@ export function ownBody(d: Director, f: AppFrame): void {
     body.state.stance = 0;
     // Posed from what the server poses it from: the look as the input carries it, and a flyer's climb.
     const pitch = moves?.breach && session.own.mode !== MODE_SWIM ? session.own.tilt : Math.round(c.pitch * 65536 / TAU);
-    body.state.setMotion(session.own.vx, session.own.vz, car ? body.yaw : tickYaw, pitch * TAU / 65536, session.own.vy, moves?.aquatic, session.own.tilt);
+    const tilt = reg.groundActions[session.bodyKind]?.soar ? soarPitch(session.own, pitch) : pitch;
+    body.state.setMotion(session.own.vx, session.own.vz, car ? body.yaw : tickYaw, tilt * TAU / 65536, session.own.vy, moves?.aquatic, session.own.tilt);
     // A mount that does not strafe shows its turn as the server packs it: a step a tick toward how fast it turned.
     const rate = carriageRate(reg.move[session.bodyKind]);
     if (rate > 0) {

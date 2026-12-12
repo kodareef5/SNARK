@@ -5,7 +5,7 @@
 //
 // In the air its wing beat is its `fly`, toward its sprint its `fly_fast`, and at rest its `hover`. Coasting it holds
 // its `glide`, and sinking to land it flares on its `fall`. Its path lagging its facing in a turn, it holds its `bank`
-// to that side; sliding sideways at a hover, its `strafe`. Its body is pitched with its look and rolled into its turn.
+// to that side; sliding sideways at a hover, its `strafe`. Its body is pitched with its flight path and rolled into its turn.
 
 import type { CreatureAttackDef } from "../content/defs.ts";
 import { PI } from "../math/scalar.ts";
@@ -146,7 +146,14 @@ function act(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait
       pitch += (Math.min(0, down + STOOP_OWN) - pitch) * w;
     } else if (kind === ACT_SWING && a.attackAir) {
       const from = side ? s.swoop.from : 0;
-      play(a, a.attackAir, t + from, out, s.rake.ticks - from - t);
+      // A diving swipe starts twelve frames into the ordinary rake. Ease out of the
+      // tucked wing over its wind-up, meeting the exact strike pose on the first hit tick.
+      const tuck = side && a.dive && t < s.swoop.lands ? smooth((-look - GLIDE_TO) / GLIDE_TO) : 0;
+      if (tuck > 0) {
+        mix(a, a.dive, st2.fold, tuck, out);
+        play(a, a.attackAir, t + from, out, s.rake.ticks - from - t, 1 - tuck * (1 - smooth(t / s.swoop.lands)));
+        pitch += (Math.min(0, Math.max(look, -STOOP_DOWN) + STOOP_OWN) - pitch) * tuck * (1 - smooth(t / s.swoop.lands));
+      } else play(a, a.attackAir, t + from, out, s.rake.ticks - from - t);
     }
     turnBody(a, out, pitch, bank * ROLL_MOST * (1 - now.hover) * (1 - now.diving));
     return true;

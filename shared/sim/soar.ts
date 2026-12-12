@@ -9,7 +9,9 @@
 
 import type { CreatureGroundActions } from "../content/defs.ts";
 import type { CollisionWorld } from "../world/collide.ts";
-import { BTN_CROUCH, type Body, type MoveParams } from "./character.ts";
+import { TAU, detAtan2 } from "../math/scalar.ts";
+import { ACT_SWING } from "./weapon.ts";
+import { BTN_CROUCH, MODE_FLYER, type Body, type MoveParams } from "./character.ts";
 
 /** creatureMode in the air: beating its wings, coasting on them spread, and sinking to land. */
 export const SOAR_FLAP = 0;
@@ -27,3 +29,16 @@ export type SoarStep = (w: CollisionWorld, b: Body, mx: number, mz: number, yaw:
 
 /** Filled as soar-late.ts loads: on a server from its start, on a client once such a flyer is in view. Until then a client predicts it as any flyer. */
 export const SOAR: { step: SoarStep | null } = { step: null };
+
+/** Pose the mount along the path it is actually travelling. The rider still steers with the full look.
+ * On the first few ticks of a low rake its path can level very quickly. Let its shoulders follow. */
+export function soarPitch(b: Body, look: number): number {
+  if (b.mode !== MODE_FLYER) return look;
+  const flat = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
+  const path = detAtan2(b.vy, Math.max(flat, 0.1)) * 65536 / TAU;
+  if (b.act === ACT_SWING && b.creatureSide && b.actTicks < 7 && look < -6000) {
+    const u = b.actTicks / 7;
+    return Math.round(look + (path - look) * u * u * (3 - 2 * u));
+  }
+  return Math.round(path);
+}

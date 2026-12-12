@@ -5,7 +5,7 @@ import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
 import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { actionsOf, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
-import { BTN_POUNCE } from "../shared/sim/soar.ts";
+import { BTN_POUNCE, soarPitch } from "../shared/sim/soar.ts";
 import type { CreatureGroundActions } from "../shared/content/defs.ts";
 // Spawns creatures, wakes and sleeps them, and steps the awake ones. A chunk is awake while a player is within wakeRadius chunks of it.
 // Creatures in sleeping chunks are not stepped or iterated. Slow quantities such as hunger are lazy and belong to server/survival.ts.
@@ -545,7 +545,7 @@ export class Creatures {
       // Walking into a sleeping chunk puts the creature to sleep there.
       const crossed = ents.storeBody(e, b);
       if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);
-      ents.pitch[e] = input.pitch;
+      ents.pitch[e] = combat?.soar ? soarPitch(b, input.pitch) : input.pitch;
       // A suit the server flies shows its coast as a player's does.
       ents.coast[e] = flown !== null && suitCoasting(b) ? 1 : 0;
       ents.pose(e, tick);

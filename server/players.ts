@@ -37,6 +37,7 @@ import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_WALK, stepBody, s
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
+import { soarPitch } from "../shared/sim/soar.ts";
 import { HOLD_WIELD, actionsOf, cancelCreatureAction, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { ACT_NONE, ACT_SWING, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
@@ -363,7 +364,7 @@ export class Players {
         ents.storeBody(e, b);
         if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);
         if (vehicle) this.onVehicleStep.emit(e);
-        ents.pitch[e] = c.heldPitch;
+        ents.pitch[e] = combat?.soar ? soarPitch(b, c.heldPitch) : c.heldPitch;
         ents.coast[e] = !driving && !passenger && suitCoasting(b, world.reg.tamedMove[b.kind]!) ? 1 : 0;
         ents.pose(e, T);
         if (driving && !vehicle && (stepOut.jumped || stepOut.landSpeed || stepOut.waterEntrySpeed || stepOut.tookOff || stepOut.setDown || stepOut.rolled)) this.onMountAirStep.emit(e);

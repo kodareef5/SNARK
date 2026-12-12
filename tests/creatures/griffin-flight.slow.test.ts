@@ -10,7 +10,7 @@ import { CMD_ORDER, ORDER_FOLLOW } from "../../shared/net/protocol.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_WINDED, MODE_FLYER, MODE_WALK, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { SOAR_SINK } from "../../shared/sim/soar.ts";
 import { ACT_COOL, ACT_EQUIP, ACT_HOLD, ACT_NONE } from "../../shared/sim/weapon.ts";
-import { SOAR, TICK_MS, agrees, flown, mounted, tap } from "../fixtures/griffin-ridden.ts";
+import { SOAR, TICK_MS, agrees, flown, held, mounted, tap } from "../fixtures/griffin-ridden.ts";
 import { test } from "../fixtures/needs-art.ts";
 import { BAD_LINK, camp, creature, pilot, tame, until } from "../kit/kit.ts";
 
@@ -168,5 +168,40 @@ test("ridden it does not growl, its wings are heard only as they beat, and only 
   tap(h, ada, BTN_PRIMARY);
   h.run(600);
   expect([rider.count("flap") - still, rider.count("attack")]).toEqual([0, 1]);
+  h.host.shutdown();
+});
+
+test("the mounted survivor can rake across the ground and climb out on both client and server", () => {
+  const { h, ada, e, ents, p, up, speed, run } = mounted();
+  const settled = ada.stats.corrections;
+  p.buttons |= BTN_JUMP | BTN_SPRINT;
+  p.moveZ = 1;
+  p.pitch = .87;
+  run(5500);
+  p.pitch = -1.24;
+  expect(until(h, () => ents.act[e] === ACT_HOLD && up() < 9 && ents.vy[e]! < -7, 4)).toBe(true);
+  const attackSpeed = speed();
+  const target = held(h, e, 0, -up(), 15, "stego");
+  p.buttons |= BTN_PRIMARY;
+  run(120);
+  p.buttons &= ~(BTN_PRIMARY | BTN_SPRINT);
+  let low = up(), power = 0;
+  run(620, () => {
+    low = Math.min(low, up());
+    power = Math.max(power, ents.creaturePower[e]!);
+    expect(ents.mode[e]).toBe(MODE_FLYER);
+  });
+  expect([power > 0, low > .15, low < 1.8, speed() > attackSpeed - 2]).toEqual([true, true, true, true]);
+  expect(target.lost()).toBeGreaterThan(0);
+  p.pitch = .63;
+  p.moveZ = 0;
+  run(1100);
+  expect([up() > low + 4, speed() > 10, ada.driving, ada.own.mode, ada.own.vy > 0]).toEqual([true, true, e, MODE_FLYER, true]);
+  // The client leads a moving mount by its predicted ticks. At rest their positions should coincide.
+  p.pitch = 0;
+  p.buttons |= BTN_BRAKE;
+  run(2400);
+  expect(agrees(h, ada, e)).toBe(true);
+  expect(ada.stats.corrections - settled).toBe(0);
   h.host.shutdown();
 });

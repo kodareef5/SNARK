@@ -29,6 +29,15 @@ const SINK_LEAST = 1.5;
 const SET_DOWN = 0.02;
 /** A stoop meets the ground as a slam only when it comes down steeper than this share of its speed. */
 const SLAM_STEEP = 0.5;
+/** Wait for actual terrain contact. The walking probe can accept a mount still several cm aloft. */
+const SLAM_CONTACT = 0.005;
+// A spread wing converts altitude back to speed more efficiently than it spends speed climbing.
+// The fast pitch response is confined to tucks and pull-outs, leaving the mount's wide horizontal turn intact.
+const CLIMB_COST = 0.39;
+const TUCK_TURN = 2.35;
+const PULL_OUT = 2.4;
+const SKIM_HEIGHT = 0.24;
+const FLARE_TIME = 0.32;
 /** Metres a second squared a take-off begun at a run loses its speed by, down to its clip's own. */
 const TAKE_OFF_SLOW = 10;
 /** A pounce that has fallen this fast found no ground where it meant to land: it is over. */
@@ -248,7 +257,7 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
   const e = pitch * RAD, sp = detSin(e), cp = detCos(e);
   const down = (buttons & BTN_JUMP) === 0 || (flags & (MF_WINDED | MF_NO_JUMP)) !== 0;
   // The stoop: begun sprinting with the look steep, and over when the look comes up, the sprint is let go or it strikes.
-  const may = !down && mz > 0 && (buttons & BTN_SPRINT) !== 0 && (flags & MF_NO_SPRINT) === 0;
+  const may = !down && mz > 0 && (buttons & (BTN_SPRINT | BTN_BRAKE)) === BTN_SPRINT && (flags & MF_NO_SPRINT) === 0;
   if (act === ACT_HOLD && !(may && -sp >= detSin(st.exit * DEG))) {
     begin(b, (act = ACT_COOL));
     b.creatureMode = SOAR_GLIDE;
@@ -269,6 +278,15 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     }
   }
   const stooping = act === ACT_HOLD;
+  const slicing = act === ACT_SWING && b.creatureSide !== 0;
+  const braking = (buttons & BTN_BRAKE) !== 0;
+  const carried = speed > top || act === ACT_COOL || slicing;
+  // A dive with the wings out needs no sprint key. It earns speed only as the body descends.
+  const falling = Math.max(0, -b.vy / Math.max(speed, 0.5));
+  const surf = !down && !braking && (flags & (MF_ROOTED | MF_NO_SPRINT)) === 0 &&
+    (mz > 0 || (mz === 0 && mx === 0)) && speed >= base * HOVERS &&
+    -sp >= detSin(st.enter * DEG) && (slicing || falling > 0.05);
+  const climbLoss = st.pull * CLIMB_COST * Math.max(0, sp);
   const sprint = !down && !stooping && mz > 0 && (buttons & BTN_SPRINT) !== 0 && (flags & (MF_NO_SPRINT | MF_ROOTED | MF_WINDED)) === 0 && b.stamina > 0;
   spendFlight(b, p, sprint);
   // The velocity it wishes. Hovering, its own goes straight to it. Flying, its path comes round to that way by `steer`
@@ -278,14 +296,15 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     phase = SOAR_SINK;
     const h = b.y - groundUnder(hf, b.x, b.z, p.radius);
     wy = -Math.max(SINK_LEAST, Math.min(s.alight.sink, h * SINK_EASE));
-  } else if (stooping) {
-    // Its wings folded, it gains by how steep it looks, and keeps what it has.
+  } else if (stooping || surf) {
+    // A committed sprint can tuck. A spread wing or a rake continues to dive without a second take-off.
+    if (!stooping) phase = SOAR_GLIDE;
     straight = false;
     wx = sy * cp;
     wy = sp;
     wz = cy * cp;
     target = st.top;
-    gain = st.pull * -sp + (speed < top ? p.accelFly : 0);
+    gain = st.pull * Math.min(-sp, falling) + (stooping && speed < top ? p.accelFly : 0);
   } else if ((buttons & BTN_BRAKE) !== 0) hover = s.brake;
   else if (mz > 0 && (flags & MF_ROOTED) === 0) {
     const v = base * (sprint ? p.flySprintMul : 1) * (mz >= 127 ? 1 : mz / 127), side = (s.strafe * mx) / 127;
@@ -294,12 +313,15 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     wz = cy * cp * v + sy * side;
     straight = speed < base * HOVERS;
     // What a stoop gave it past its flying sprint it keeps for some seconds.
-    if (speed > top) lose = st.keep;
+    if (speed > top) {
+      phase = SOAR_GLIDE;
+      lose = st.keep + climbLoss;
+    }
   } else if (mx === 0 && mz === 0 && speed > base * HOVERS) {
     // Coasting on spread wings along its look, sinking: a look down gains up to its sprint, level or up it slows.
     phase = SOAR_GLIDE;
     straight = false;
-    const pull = st.pull * -sp - s.glide.slow;
+    const pull = st.pull * Math.min(Math.max(0, -sp), falling) - s.glide.slow - climbLoss;
     wx = sy * cp * speed;
     wy = sp * speed - s.glide.sink;
     wz = cy * cp * speed;
@@ -330,7 +352,10 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     const ux = wx / wish, uy = wy / wish, uz = wz / wish, dot = dx * ux + dy * uy + dz * uz;
     let px = ux - dot * dx, py = uy - dot * dy, pz = uz - dot * dz;
     let across = Math.sqrt(px * px + py * py + pz * pz);
-    const most = s.steer * DEG * dt;
+    // Only the vertical component of the desired turn gets extra authority.
+    const pitchRate = stooping && uy < dy ? TUCK_TURN : !down && carried && uy > dy ? PULL_OUT : 1;
+    const vertical = Math.min(1, Math.abs(uy - dy) / (across || 1));
+    const most = s.steer * DEG * dt * (1 + (pitchRate - 1) * vertical);
     if (detAtan2(across, dot) <= most) {
       dx = ux;
       dy = uy;
@@ -354,13 +379,32 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     vy = dy * v;
     vz = dz * v;
   }
+  // An intentional steep stoop can still slam. Once the rider opens the wings or commits to the
+  // talon sweep, bend the descent toward level before ground contact would erase vertical speed.
+  if (!down && !braking && !stooping && vy < 0 && (carried || surf || act === ACT_SWING)) {
+    const ground = groundUnder(hf, b.x, b.z, p.radius);
+    const clearance = b.y - Math.max(ground, hf.waterTop(b.x, b.y, b.z)) - SKIM_HEIGHT;
+    const sink = Math.max(0, clearance / FLARE_TIME);
+    if (-vy > sink) {
+      const flat = Math.sqrt(vx * vx + vz * vz);
+      const forward = Math.sqrt(Math.max(0, vx * vx + vz * vz + vy * vy - sink * sink));
+      vx = (flat > 0.01 ? vx / flat : sy) * forward;
+      vz = (flat > 0.01 ? vz / flat : cy) * forward;
+      vy = -sink;
+    }
+  }
   flyThrough(w, b, vx, vy, vz, p, dt, down ? swimDepth(p) : 0);
+  // Include acceleration during the wind-up. All targets in the hit window share the same power.
+  if (slicing && b.actTicks < s.swoop.lands) {
+    const now = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+    b.creaturePower = Math.max(b.creaturePower, powerOf(now, top, st.top));
+  }
   if (b.y >= WORLD_MAX_Y && b.vy > 0) b.vy = 0;
   if (act !== ACT_COOL) b.creatureMode = phase;
   if (stooping) {
     // It met the ground, or something built: steep and fast it slams down there, else its stoop is over.
     const left = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
-    if (b.y - groundUnder(hf, b.x, b.z, p.radius) <= 0.05 || left < speed * 0.5) {
+    if (b.y - groundUnder(hf, b.x, b.z, p.radius) <= SLAM_CONTACT || left < speed * 0.5) {
       if (speed >= s.slam.speed && vy <= -speed * SLAM_STEEP && flyerSetDown(w, b, p) && b.mode === MODE_WALK) landed(b, s, true, powerOf(speed, s.slam.speed, st.top));
       else {
         begin(b, ACT_COOL);
