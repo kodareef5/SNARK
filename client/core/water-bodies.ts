@@ -254,8 +254,8 @@ export class WaterHits implements FramePart {
       y -= Math.abs(fy) * road.halfLength;
     }
     const level = hf.waterTop(probeX, y, probeZ);
-    // No water here at all: nothing to meet.
-    if (!Number.isFinite(level)) return;
+    // The foot of a vacuum shell ends the water below it but has no open surface.
+    if (!Number.isFinite(level) || (hf.dry?.dry && level < hf.waterAt(probeX, probeZ))) return;
     const t = tick / TICK_RATE;
     let s = this.tracks.get(id);
     if (!s || s.gen !== gen || s.clock !== clock) {

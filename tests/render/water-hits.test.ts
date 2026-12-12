@@ -377,6 +377,16 @@ test("inside a dry shell under the sea a body makes no splash, step or wake", ()
   expect(wake(70)).toBeGreaterThan(0);
 });
 
+test("falling through a floating vacuum shell splashes only at the open surface", () => {
+  const { hf, seen, step } = bay(18);
+  const t = new Fields(4, 4);
+  t.add(40, 8, 34, 5, OWNER_WORLD, RULE_ALL, FIELD_DRY, -100, FIELD_UP);
+  [hf.dry, hf.dryTick] = [t, 100];
+  expect(hf.waterTop(40, 8, 34)).toBe(3);
+  drop({ id: 7, kind: "core:dodo", x: 40, y: 25, z: 34 }, step);
+  expect(seen.map(h => [h.kind, h.level])).toEqual([["plunge", 18]]);
+});
+
 test("a round crossing the surface is a shot hit; over dry land or far off, none", () => {
   const { seen, step, part, hf } = bay();
   step(0, []);
