@@ -627,6 +627,14 @@ export class StructureStore {
   private readonly sameSlot = new Map<number, number>();
   private targets = new Float64Array(0);
 
+  /** Returning visitors need a fresh frame definition even if only the ramp changed. */
+  setFrameMount(f: Frame, mount: number): void {
+    if (f.mount === mount) return;
+    f.mount = mount;
+    f.poseVersion++;
+    this.onFrameMoved.emit(f.gid, new Map(), true);
+  }
+
   /** A rigid step with no slot changes. Validate every destination before touching the grid.
    * The caller can retry a border crossing with moveFrame. Clients can hold just part of the frame. */
   slideFrame(gid: number, ox: number, oy: number, oz: number, yaw: number): boolean {

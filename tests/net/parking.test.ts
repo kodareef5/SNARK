@@ -156,6 +156,17 @@ test("a moving deck clears the parked room and its sight record together", () =>
   }
 });
 
+test("a visitor sees a ramp lowered while a parked frame stood still", () => {
+  const { h, c, s, structs, b, go } = enemy();
+  const f = structs.frames.get(b.frame())!;
+  expect(c.parked.has(BASE)).toBe(true);
+  structs.setFrameMount(f, (h.ent(s) + 1) * 4 + 1);
+  go(4);
+  go(0);
+  expect(s.world!.structs.frames.get(f.gid)?.mount).toBe(f.mount);
+  h.host.shutdown();
+});
+
 test("server eviction forgets a parked enemy room before accepting more claims", () => {
   const { h, s, c, structs, go, initial, rows, seen } = enemy();
   s.parkMost = 40;

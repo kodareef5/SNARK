@@ -292,18 +292,15 @@ export class GrayzerDeck {
       if (rec.team !== f.team) {
         const drive=this.driveRef(f);
         if(drive>=0)world.structs.remove(drive);
-        f.mount=0; f.carrier=0;
-        structs.onFrameMoved.emit(f.gid,new Map(),true);
+        f.carrier = 0;
+        structs.setFrameMount(f, 0);
         continue;
       }
       if (e === undefined || e < 0 || ents.pid[e] !== f.carrier || !(ents.flags[e]! & F_ALIVE)) continue;
       const drive=this.driveRef(f)>=0;
       const k=this.headKey(f), braced=structs.refAt(f.gid,k.k0,k.k1)>=0;
       const mount=(e+1)*4+Number(drive)+2*Number(braced);
-      if(f.mount!==mount){
-        f.mount=mount;
-        structs.onFrameMoved.emit(f.gid,new Map(),true);
-      }
+      structs.setFrameMount(f, mount);
       const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, yaw = ents.yaw[e]!;
       const ox = units(x), oy = units(y) + this.top, oz = units(z);
       if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) continue;

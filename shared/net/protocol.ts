@@ -348,7 +348,7 @@ export const S_ROAD_LIGHTS = serverKind();
 export const S_ION = serverKind();
 /** Known rows that left sight. Reliable. Chunk, count and that many slot numbers, all u16. */
 export const S_CHUNK_HIDDEN = serverKind();
-/** A same-chunk rigid base move. gid, signed lattice x/y/z, yaw. */
+/** A rigid base pose carries its frame ID, lattice coordinates, yaw and mount binding. */
 export const S_FRAME_POSE = serverKind();
 
 export const REJECT_VERSION = 1;
@@ -1421,8 +1421,6 @@ export function readInputs(r: BitReader, inputs: InputBuffer, serverTick: number
  * handle u32 and out 1 bit. Others hear it go down (client/core/sound/people.ts); it changes nothing the server judges.
  */
 export const EVENT_OUT = eventKind();
-/** Collector. Carrier slot, species, successful pulse, aperture and clipped contact in world space. */
-export const EVENT_COLLECT = eventKind();
 /** RADIO: station u8, 0 for off; tunes the car or boat the session drives, else the radio in its hand (server/radio.ts). */
 export const CMD_RADIO = command();
 /** An order to Sir. EE: an op and its fields (shared/net/ee.ts). */
@@ -1430,3 +1428,5 @@ export const CMD_EE = command();
 
 /** Elemental breath near a player. Phase, species, projectile serial or caster entity, origin, then velocity or clipped endpoint. */
 export const EVENT_BREATH = eventKind();
+/** Collector. Carrier slot, species, successful pulse, aperture and clipped contact in world space. */
+export const EVENT_COLLECT = eventKind();
