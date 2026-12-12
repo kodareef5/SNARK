@@ -2,7 +2,7 @@
 // shell (../field-shell.ts), the nearest whole as the tier says and the rest as a rim, MOST_DRAWN at the most, listed
 // far to near so each veils what is behind it. A shell rises and falls by the Tek phase wall's dissolve about the tick
 // its change takes effect, and blinks while its pool is nearly spent. The two nearest are written into the frame block
-// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple. The dry
+// (fFields): the lit programs draw where they meet the ground (../field-line.ts) and their strikes ripple. The visible dry
 // shells nearest the eye, as many as the tier fogs by, the water's level and its colour are written into fDry
 // (../dry-path.ts), whether their shells are drawn or not.
 
@@ -36,6 +36,7 @@ interface DryShell {
   z: number;
   r: number;
   gap: number;
+  visible: boolean;
   centre: number;
   level: number;
 }
@@ -142,7 +143,7 @@ export class FieldShells implements FieldPass {
       if (dry) {
         let s = this.drySources[count];
         if (!s || s.x !== x || s.y !== y || s.z !== z) {
-          s = this.drySources[count] = { x, y, z, r: 0, gap: Infinity, centre: hf.waterAt(x, z), level: -Infinity };
+          s = this.drySources[count] = { x, y, z, r: 0, gap: Infinity, visible: false, centre: hf.waterAt(x, z), level: -Infinity };
         }
         const near = distance <= FIELD_REACH;
         if (s.r !== r || near !== (s.gap <= FIELD_REACH)) {
@@ -151,7 +152,11 @@ export class FieldShells implements FieldPass {
           s.r = r;
           resort = true;
         }
-        if (s.gap !== distance) resort = true;
+        // A turn can reveal a lake behind the nearest shells without changing their distances.
+        const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+        const visible = near && s.level !== -Infinity && (distance <= 0 || cam.boxVisible(dx - r, dy - r, dz - r, dx + r, dy + r, dz + r));
+        if (s.gap !== distance || s.visible !== visible) resort = true;
+        s.visible = visible;
         s.gap = distance;
         count++;
       }
@@ -264,7 +269,7 @@ export class FieldShells implements FieldPass {
       rows.length = 0;
       for (let i = 0; i < count; i++) {
         const s = this.drySources[i]!;
-        if (s.level === -Infinity) continue;
+        if (!s.visible) continue;
         let k = rows.length;
         while (k > 0 && rows[k - 1]!.gap > s.gap) k--;
         if (k === DRY_MOST) continue;
@@ -279,21 +284,20 @@ export class FieldShells implements FieldPass {
       this.here = hf.waterAt(cam.x, cam.z);
     }
     const here = this.here, nearest = rows[0]!, inside = nearest.gap < 0;
-    // On the dry bank inside the shell the sea datum can be far below the lake.
-    const bank = inside && here < nearest.level && here <= hf.heightAt(cam.x, cam.z);
+    // On a dry bank the sea datum can be far below the lake, even just outside the shell.
+    const bank = here < nearest.level && (inside || cam.y >= nearest.level) && here <= hf.heightAt(cam.x, cam.z);
     const level = (here === -Infinity || bank ? nearest.level : here) - cam.y;
     frame[DRY_LEVEL] = level;
     frame[DRY_INSIDE] = inside ? 1 : 0;
     const most = Math.min(rows.length, f.tier.fields.dry);
     for (let k = 0; k < most; k++) {
       const s = rows[k]!, o = DRY_SHELLS + 4 * k;
-      if (s.gap > FIELD_REACH) break;
       frame[DRY_COUNT] = k + 1;
       frame[o] = s.x - cam.x;
       frame[o + 1] = s.y - cam.y;
       frame[o + 2] = s.z - cam.z;
       frame[o + 3] = s.r;
-      if (Math.abs(frame[o + 1]! - level) < s.r) frame[DRY_BREAKS] = 1;
+      if (Math.abs(s.y - s.level) < s.r) frame[DRY_BREAKS] = 1;
     }
     this.waterColour(f.packet);
   }
