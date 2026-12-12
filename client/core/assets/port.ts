@@ -145,7 +145,7 @@ export interface AssetPort {
    * browser gives no folder (a private window, or no file system), "full" where writes failed twice; how many disk
    * writes are under way; what it has done since it was opened; and how the parts named stand.
    */
-  readonly cache: { used: number; limit: number; mode: "disk" | "memory" | "none"; filling: number; off?: "" | "none" | "full"; writing?: number; totals?: WorkerTotals; keep?: KeepReport };
+  readonly cache: { used: number; limit: number; mode: "disk" | "memory" | "none"; filling: number; off?: "" | "none" | "full"; writing?: number; batches?: boolean; totals?: WorkerTotals; keep?: KeepReport };
   /** How the files come, as the browser names it: "http/1.1", "h2", "h3", or "" while not known. */
   readonly protocol: string;
   /** What the browser says of keeping the files and of its room for them, where there is a browser. */
