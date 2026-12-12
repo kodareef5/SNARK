@@ -282,6 +282,27 @@ test("the last step needs effects in the current view", () => {
   expect([tried(0), tried(DETAILS_DRAWN)]).toEqual([false, true]);
 });
 
+test("tracking at 50 degrees a second stays sharp even after a late frame", () => {
+  const t = JOIN_MS + 100, dt = 1000 / 60;
+  const pan = (degrees: number, fov: number) => {
+    const g = new Governor();
+    g.shares = true;
+    g.tier(tierOf("high"), true, 1, 0);
+    const cam = { yaw: 0, pitch: 0, fovY: fov * Math.PI / 180, zoom: 1, windowed: false };
+    g.turnShare(t, cam, true);
+    g.frame(t, 33, 3, false, 1);
+    cam.yaw += degrees * Math.PI / 180 * dt / 1000;
+    return g.turnShare(t + dt, cam, true);
+  };
+  for (const fov of [50, 70, 100]) {
+    expect(pan(50, fov)).toBe(1);
+    expect(pan(1.5 * fov, fov)).toBe(1);
+    expect(pan(2.25 * fov, fov)).toBeCloseTo(0.875, 3);
+    expect(pan(3 * fov, fov)).toBeCloseTo(0.75, 3);
+    expect(pan(4 * fov, fov)).toBe(0.75);
+  }
+});
+
 test("late frames soften a fast pan until the camera settles or zooms", () => {
   const g = new Governor(), tier = tierOf("high"), t = JOIN_MS + 100;
   const cam = { yaw: Math.PI, pitch: 0, fovY: 1, zoom: 1, windowed: false };
@@ -291,8 +312,8 @@ test("late frames soften a fast pan until the camera settles or zooms", () => {
   expect(move(0, 0)).toBe(1);
   expect(move(20, 0.1)).toBe(1);
   g.frame(t + 20, 33, 3, false, 1);
-  expect(move(40, 0.15)).toBe(0.75);
-  expect(move(60, 0.15)).toBe(1);
+  expect(move(40, 0.18)).toBe(0.75);
+  expect(move(60, 0.18)).toBe(1);
   expect(move(80, 0.2, false)).toBe(1);
   expect(move(100, Math.PI)).toBe(1);
   expect(move(120, -Math.PI + 0.001)).toBe(1);
@@ -301,8 +322,8 @@ test("late frames soften a fast pan until the camera settles or zooms", () => {
   expect(g.turnShare(t + 180, { ...cam, windowed: true }, true)).toBe(1);
   expect(move(200, 0)).toBe(1);
   g.share = 0.8;
-  expect(move(220, 0.04)).toBe(0.75);
-  expect(move(240, 0.04)).toBe(0.8);
+  expect(move(220, 0.04)).toBe(0.8);
+  expect(move(240, 0.12)).toBe(0.75);
   g.share = 1;
   g.held = 0;
   expect(move(260, 0.1)).toBe(1);

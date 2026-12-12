@@ -381,9 +381,9 @@ export class Governor {
     if (now >= this.turnUntil || dt <= 0 || dt > 80 || (yaw === 0 && pitch === 0)) return this.share;
     const step = Math.hypot(2 * Math.sin(yaw / 2) * Math.cos(cam.pitch), pitch);
     if (step > 0.45) return this.share;
-    // Ramp from half to one screen height per second.
+    // Ramp from full to 75% per side between 1.5 and 3 screen heights per second.
     const speed = 1000 * step / (cam.fovY * dt);
-    return Math.min(this.share, Math.max(0.75, 1.25 - 0.5 * speed));
+    return Math.min(this.share, Math.max(0.75, 1.25 - speed / 6));
   }
 
   /** The name of the step the level last took, or "" at the tier. */
