@@ -119,6 +119,8 @@ interface Life {
   serial: number;
   struck: number;
   struckBy: number;
+  /** The tick a removed dry row can be freed, or zero for a live row. */
+  drainUntil: number;
 }
 
 /** What a session was told: each row's rev, the table's version, and the standing it was sent. */
@@ -197,7 +199,7 @@ export class FieldEngine {
   private readonly ebbing = new Map<number, readonly [number, number, number, number]>();
   private ebbKey = 0;
   private readonly ebbDue: number;
-  /** Removed dry rows, standing down with the lead before they are freed: a row and the rev it was taken down at. */
+  /** Removed dry rows can still take damage and change their revision before the water returns. */
   private readonly drainDue: number;
 
   constructor(ctx: FieldsContext) {
@@ -209,8 +211,10 @@ export class FieldEngine {
       this.ebbing.delete(key);
       if (at) this.onEbb?.(at[0], at[1], at[2], at[3]);
     });
-    this.drainDue = ctx.deadlines.kind("field-drain", (i, rev) => {
-      if (!this.life[i] && this.table.used[i] === 1 && this.table.rev[i] === rev) this.table.free(i);
+    this.drainDue = ctx.deadlines.kind("field-drain", (i, until) => {
+      if (this.life[i]?.drainUntil !== until) return;
+      this.life[i] = null;
+      this.table.free(i);
     });
     ctx.fields.strike = (id, src, share, heavy, x, y, z) => this.strike(id, src, share, heavy, x, y, z);
   }
@@ -253,27 +257,32 @@ export class FieldEngine {
     const rule = ROW_OF[spec.rule];
     // A dry dome raised again where its own drains is taken back up, so the water never comes in and it needs no charge.
     const back = at < 0 && lead === FIELD_LEAD ? this.draining(spec) : -1;
-    const charge = back >= 0 ? 0 : Math.max(0, spec.charge ?? 0);
+    const charge = Math.max(0, spec.charge ?? 0);
     const i = back >= 0 ? back : t.add(spec.x, spec.y, spec.z, spec.radius, spec.owner, rule, spec.flags & FIELD_FLAGS_ALL, this.now - FIELD_LEAD + lead, charge > 0 ? FIELD_CHARGING : FIELD_UP, at);
     if (i < 0) return "There are as many fields as the map holds.";
-    if (back >= 0) {
+    const old = this.life[i];
+    if (old) {
+      this.burn(i, this.now, false);
       t.setState(i, FIELD_UP, this.now);
+      if (t.rule[i] !== rule) t.setRule(i, rule, spec.owner, this.now);
       t.setFlags(i, spec.flags & FIELD_FLAGS_ALL, this.now);
       if (t.r1[i] !== Math.fround(spec.radius)) t.resize(i, spec.radius, 0, this.now);
       this.ebb(i);
     }
-    const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, starved: false, serial: 0, struck: 0, struckBy: 0 };
+    const life: Life = { spec, module, charge, regenDelay: Math.max(0, spec.regenDelay ?? 0), lifeAt: 0, fuel: 0, perPiece: 0, piece: 0, burnAt: this.now, burning: false, starved: false, serial: old?.serial ?? 0, struck: 0, struckBy: 0, drainUntil: 0 };
     this.life[i] = life;
     t.look[i] = spec.look ?? 0;
     t.perm[i] = spec.perm ?? "";
     t.tag[i] = spec.tag;
     t.device[i] = spec.device ?? -1;
-    this.setPool(i, spec.pool, spec.pool);
+    if (old) this.scalePool(i, spec.pool);
+    else this.setPool(i, spec.pool, spec.pool);
     this.setTakes(i, spec.takes);
     t.regen[i] = spec.regen;
     if (spec.rule === "permission") this.permRows++;
     if (spec.burn) this.fuelOf(i, spec.burn.item, spec.burn.perHour);
-    if (charge > 0) life.lifeAt = this.now + lead + Math.round(charge * TICK_RATE);
+    if (old && old.fuel === life.fuel) life.piece = old.piece;
+    if (!old && charge > 0) life.lifeAt = this.now + lead + Math.round(charge * TICK_RATE);
     else this.later(i, (f, on) => on.raised?.(f));
     this.burn(i, this.now, true);
     if (life.fuel !== 0 && !life.burning) this.starve(i);
@@ -287,7 +296,9 @@ export class FieldEngine {
     if ((spec.flags & FIELD_DRY) === 0) return -1;
     const t = this.table;
     for (let i = 0; i < FIELD_MOST; i++) {
-      if (t.used[i] === 0 || this.life[i] || t.owner[i] !== spec.owner || t.stateAt(i, this.now) !== FIELD_UP) continue;
+      const old = this.life[i];
+      if (!old?.drainUntil || old.spec.device !== spec.device || old.spec.tag !== spec.tag || t.owner[i] !== spec.owner) continue;
+      if (t.stateAt(i, this.now) !== FIELD_UP || (t.flagsAt(i, this.now) & FIELD_DRY) === 0 || t.pool[i]! <= 0) continue;
       if (Math.abs(t.x[i]! - spec.x) <= FIELD_STEP && Math.abs(t.y[i]! - spec.y) <= FIELD_STEP && Math.abs(t.z[i]! - spec.z) <= FIELD_STEP) return i;
     }
     return -1;
@@ -350,21 +361,28 @@ export class FieldEngine {
   breakRow(id: number, by: number): void {
     const life = this.row(id);
     if (!life || this.table.state[id] === FIELD_DOWN) return;
+    this.broke(id, life, by);
+  }
+
+  private broke(id: number, life: Life, by: number): void {
     this.setPool(id, 0, this.table.most[id]!);
     this.burn(id, this.now, false);
     life.lifeAt = 0;
-    this.table.setState(id, FIELD_DOWN, this.now);
-    this.ebb(id);
+    if (!life.drainUntil) {
+      this.table.setState(id, FIELD_DOWN, this.now);
+      this.ebb(id);
+    }
     const keep = life.spec.wound;
     if (keep !== undefined && this.table.device[id]! >= 0) {
       // Its device loses the fuel it holds, and most of its health.
       const rec = this.deviceRec(id);
       if (rec && life.fuel !== 0) this.ctx.items.burnItem(rec, life.fuel, this.ctx.items.inv(rec).total(life.fuel));
       life.piece = 0;
-      this.ctx.wound(this.table.device[id]!, keep);
     }
+    // A broken generator may switch off or disappear before its handler runs.
+    this.later(id, (f, on) => on.broke?.(f, by), this.describe(id, life));
+    if (keep !== undefined && this.table.device[id]! >= 0) this.ctx.wound(this.table.device[id]!, keep);
     this.schedule(id);
-    this.later(id, (f, on) => on.broke?.(f, by));
     this.saved.dirty = true;
   }
 
@@ -402,12 +420,7 @@ export class FieldEngine {
       this.settlePool(id);
       t.regen[id] = patch.regen;
     }
-    if (patch.pool !== undefined && patch.pool > 0) {
-      // A new most keeps the share of the pool left.
-      const left = this.poolNow(id), was = t.most[id]!;
-      // An unbreakable pool is whole; one made breakable again starts full.
-      this.setPool(id, !Number.isFinite(patch.pool) ? Infinity : Number.isFinite(was) && was > 0 ? (left / was) * patch.pool : Math.min(left, patch.pool), patch.pool);
-    }
+    if (patch.pool !== undefined && patch.pool > 0) this.scalePool(id, patch.pool);
     if (patch.burn !== undefined) {
       if (patch.burn === null) {
         this.burn(id, this.now, false);
@@ -431,24 +444,23 @@ export class FieldEngine {
     for (let i = 0; i < FIELD_MOST; i++) if (this.life[i] && this.table.owner[i] === from) this.set(i, { owner: to });
   }
 
-  /**
-   * Takes a row away. A dry one standing now or soon stands down with the lead first and is freed FIELD_LEAD after that, so
-   * every session sees the water come back on the same tick; meanwhile it is nobody's and no question but the water's sees it.
-   */
+  /** A removed dry field still stops shots and takes damage until its water returns. */
   remove(id: number): void {
     const life = this.row(id);
     if (!life) return;
     if (life.spec.rule === "permission") this.permRows--;
     life.serial++;
-    this.life[id] = null;
     this.saved.dirty = true;
     const t = this.table;
     if (((t.flags[id]! | t.wasFlags[id]!) & FIELD_DRY) !== 0 && (t.state[id] === FIELD_UP || t.stateAt(id, this.now) === FIELD_UP)) {
-      t.setState(id, FIELD_DOWN, this.now);
+      this.settlePool(id);
+      if (t.state[id] !== FIELD_DOWN) t.setState(id, FIELD_DOWN, this.now);
       this.ebb(id);
-      this.ctx.deadlines.push(t.since[id]! + FIELD_LEAD, this.drainDue, id, t.rev[id]!);
+      life.drainUntil = t.since[id]! + FIELD_LEAD;
+      this.ctx.deadlines.push(life.drainUntil, this.drainDue, id, life.drainUntil);
       return;
     }
+    this.life[id] = null;
     t.free(id);
   }
 
@@ -463,7 +475,10 @@ export class FieldEngine {
 
   view(id: number): FieldView | null {
     const life = this.row(id);
-    if (!life) return null;
+    return life ? this.describe(id, life) : null;
+  }
+
+  private describe(id: number, life: Life): FieldView {
     const t = this.table;
     return {
       ...life.spec,
@@ -494,7 +509,7 @@ export class FieldEngine {
     const out: FieldView[] = [];
     const t = this.table;
     for (let i = 0; i < FIELD_MOST; i++) {
-      if (t.used[i] === 0 || !this.life[i]) continue;
+      if (t.used[i] === 0 || !this.row(i)) continue;
       const dx = t.x[i]! - x, dz = t.z[i]! - z;
       if (dx * dx + dz * dz <= r * r) out.push(this.view(i)!);
     }
@@ -504,7 +519,7 @@ export class FieldEngine {
   /** Rows of a module's tag, or every row. */
   rows(): number[] {
     const out: number[] = [];
-    for (let i = 0; i < FIELD_MOST; i++) if (this.life[i]) out.push(i);
+    for (let i = 0; i < FIELD_MOST; i++) if (this.row(i)) out.push(i);
     return out;
   }
 
@@ -513,7 +528,12 @@ export class FieldEngine {
   /** What a shot or blast that met row `id`'s shell took from its pool, by the blow's damage type. */
   strike(id: number, src: Source, share: number, _heavy: boolean, _x: number, _y: number, _z: number): SkyTaken {
     const t = this.table;
-    if (!this.life[id] || t.state[id] !== FIELD_UP) return STOPPED;
+    const life = this.life[id];
+    if (!life) return STOPPED;
+    if (t.state[id] !== FIELD_UP) {
+      if (!life.drainUntil || !t.solid(id, this.now) || t.pool[id]! <= 0) return STOPPED;
+      if (t.device[id]! >= 0 && !this.deviceRec(id)) return STOPPED;
+    }
     const takes = t.takes[id * FIELD_TAKES + (src.type < FIELD_TAKES ? src.type : 0)]!;
     const points = src.base * share * (src.far ?? 1) * takes;
     if (!(points > 0)) return STOPPED;
@@ -530,7 +550,7 @@ export class FieldEngine {
     life.struck += points;
     if (by !== 0) life.struckBy = by;
     if (left <= 0) {
-      this.breakRow(id, by);
+      this.broke(id, life, by);
       return true;
     }
     t.pool[id] = left;
@@ -556,6 +576,13 @@ export class FieldEngine {
     const t = this.table;
     t.pool[i] = this.poolNow(i);
     t.poolAt[i] = this.now;
+  }
+
+  /** Keep the share left when a setting changes, even during a brief outage. */
+  private scalePool(i: number, most: number): void {
+    const was = this.table.most[i]!, left = this.poolNow(i);
+    const pool = was === most ? left : Number.isFinite(was) && Number.isFinite(most) ? (left / was) * most : most;
+    this.setPool(i, pool, most);
   }
 
   private setPool(i: number, pool: number, most: number): void {
@@ -638,7 +665,7 @@ export class FieldEngine {
 
   private schedule(i: number): void {
     const life = this.life[i];
-    if (!life) return;
+    if (!life || life.drainUntil) return;
     life.serial++;
     let at = life.lifeAt > 0 ? life.lifeAt : Infinity;
     if (life.burning) at = Math.min(at, life.burnAt + Math.ceil(life.piece * life.perPiece));
@@ -654,7 +681,7 @@ export class FieldEngine {
 
   private fire(i: number, serial: number, tick: number): void {
     const life = this.life[i];
-    if (!life || life.serial !== serial) return;
+    if (!life || life.drainUntil || life.serial !== serial) return;
     const t = this.table;
     if (life.burning && life.burnAt + Math.ceil(life.piece * life.perPiece) <= tick) {
       life.piece = 0;
@@ -708,12 +735,12 @@ export class FieldEngine {
     this.queue.length = 0;
   }
 
-  private later(i: number, fn: (f: FieldView, on: FieldHandlers) => void): void {
-    const tag = this.table.tag[i]!;
+  private later(i: number, fn: (f: FieldView, on: FieldHandlers) => void, saved?: FieldView): void {
+    const tag = saved?.tag ?? this.table.tag[i]!;
     const def = this.defs.get(tag);
     if (!def) return;
     this.queue.push(() => {
-      const f = this.view(i);
+      const f = saved ?? this.view(i);
       if (!f || f.tag !== tag) return;
       this.ran++;
       try {
@@ -726,7 +753,8 @@ export class FieldEngine {
   }
 
   private row(id: number): Life | null {
-    return id >= 0 && id < FIELD_MOST && Number.isInteger(id) ? this.life[id]! : null;
+    const life = id >= 0 && id < FIELD_MOST && Number.isInteger(id) ? this.life[id] : null;
+    return life && !life.drainUntil ? life : null;
   }
 
   // ---- The orbs': one world-owned row an orb, laid as the settings say.
@@ -956,7 +984,7 @@ export class FieldEngine {
     const ids: number[] = [];
     t.at(ents.x[e]!, ents.y[e]! + h * 0.5, ents.z[e]!, this.now, ids);
     for (const i of ids) {
-      const life = this.life[i];
+      const life = this.row(i);
       if (!life?.spec.eject || (t.flagsAt(i, this.now) & FIELD_BAR_IN) === 0 || !t.solid(i, this.now) || t.passes(i, team, this.now)) continue;
       const cx = t.x[i]!, cz = t.z[i]!;
       const R = t.radiusAt(i, this.now) + r + 0.5;
@@ -984,7 +1012,7 @@ export class FieldEngine {
     const rows: SavedRow[] = [];
     const t = this.table;
     for (let i = 0; i < FIELD_MOST; i++) {
-      const life = this.life[i];
+      const life = this.row(i);
       if (!life) continue;
       this.burn(i, this.now, life.burning);
       const spec = { ...life.spec, owner: t.owner[i]!, rule: FIELD_RULES[t.rule[i]!]!, flags: t.flags[i]!, look: t.look[i]!, pool: finite(t.most[i]!), takes: Array.from(t.takes.subarray(i * FIELD_TAKES, (i + 1) * FIELD_TAKES)), regen: t.regen[i]! };
