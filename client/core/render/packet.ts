@@ -686,8 +686,8 @@ export const FIELDS_AT = SECTION.fields;
  */
 export const DRY_AT = SECTION.dry;
 /**
- * fHits and fWaterHits: how many things meeting water the frame holds (water-rings.ts) and how many of the first of them
- * rain drops, then four lanes each: its
+ * fHits holds the hit count, how many of the first hits rain drops, and the x and z reach of all hits from the first.
+ * Each hit in fWaterHits takes four lanes (water-rings.ts) for its
  * place from the eye, x and z, its level from the eye and its age in seconds; its size, its ring's slope now, its foam
  * now and the foam's radius; its drops' slope, its seed, the share of its foam's life gone and the metres it reaches;
  * its foam's outline (water-rings.ts foamLobes).

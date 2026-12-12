@@ -273,7 +273,7 @@ uint rainHash(uvec2 p, uint seed) {
 }
 void waterHits(vec3 rel, float depth, float wide, inout vec2 slope, inout float foam, inout float churn) {
   int n = int(fHits.x);
-  if (n == 0) return;
+  if (n == 0 || any(greaterThan(abs(rel.xz - fWaterHits[0].xy), fHits.zw))) return;
   float cut = max(wide, 1e-4) * ${g(1 / KMAX)}, d = max(depth, 0.01), shoal = smoothstep(${g(SHOAL[0])}, ${g(SHOAL[1])}, depth);
   for (int i = 0; i < ${MAX_WATER_HITS}; i++) {
     if (i >= n) break;
@@ -483,6 +483,7 @@ export class WaterRings {
         this.chosen[raining++] = c;
       }
     }
+    let reachX = 0, reachZ = 0;
     for (let s = 0; s < n; s++) {
       const l = this.live[this.chosen[s]!]!, age = (now - l.at) / 1000;
       const fade = unit((REACH - Math.hypot(l.x - eye.x, l.z - eye.z)) / FADE);
@@ -501,11 +502,17 @@ export class WaterRings {
       f[a + 9] = l.seed;
       f[a + 10] = Math.min(1, age / l.foamLife);
       f[a + 11] = Math.max(ringOn ? REACH_SPEED * Math.sqrt(GRAVITY * l.size) * age + 2 * l.size : 0, FOAM_EDGE * f[a + 7]!, rainOn ? RAIN_OUT * l.size : 0);
+      // Bound every ring, patch and drop from the first hit, allowing a centimetre for rounding.
+      const reach = f[a + 11]! + 0.01;
+      reachX = Math.max(reachX, Math.abs(f[a]! - f[WATER_HITS_AT]!) + reach);
+      reachZ = Math.max(reachZ, Math.abs(f[a + 1]! - f[WATER_HITS_AT + 1]!) + reach);
       foamLobes(l.seed, lobes);
       f.set(lobes, a + 12);
     }
     f[WATER_HIT_COUNT] = n;
     f[WATER_HIT_COUNT + 1] = raining;
+    f[WATER_HIT_COUNT + 2] = reachX;
+    f[WATER_HIT_COUNT + 3] = reachZ;
     return n;
   }
 }
