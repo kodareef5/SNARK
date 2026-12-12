@@ -37,6 +37,9 @@ const units = (v: number): number => Math.round(v * U);
 export class GrayzerDeck {
   private readonly near = new Found();
   private readonly extents = new WeakMap<Frame,{width:number;height:number;count:number;limitX:number;limitY:number}>();
+  private readonly driveRefs = new WeakMap<Frame, { count: number; ref: number }>();
+  private readonly head = { fr: 0, k0: 0, k1: 0 };
+  private readonly rear = [{ fr: 0, k0: 0, k1: 0 }, { fr: 0, k0: 0, k1: 0 }];
   private readonly kind: number;
   private readonly plate: number;
   private readonly drive: number;
@@ -55,6 +58,13 @@ export class GrayzerDeck {
     this.plate = reg.index.get(DECK_FLOOR) ?? -1;
     this.top = units(DECK_BED + 2 * (reg.halfY[this.plate] ?? 0));
     if (this.plate < 0 || this.kind < 0) return;
+    if (!keyAt(reg.forms, this.post, Int32Array.of(0, 0, 0, HEAD_POST / 1.5), 0, HEAD_BED / .75, 0, this.head))
+      throw Error("Invalid Grayzer head socket");
+    this.rear.forEach((key, i) => {
+      if (!keyAt(reg.forms, this.plate, Int32Array.of(2 * i - 1, 0, 0, -7), 0, 0, 0, key))
+        throw Error("Invalid Grayzer rear panel");
+    });
+    this.watchDecks();
     ctx.game.players.onMountInput.on((e, c) => {
       if (ctx.world.ents.kind[e] !== this.kind || !(c.pressed & (BTN_CROUCH | BTN_PRONE | BTN_MOD))) return;
       if ((this.installed.get(c) ?? 0) > ctx.world.tick) return;
@@ -114,18 +124,63 @@ export class GrayzerDeck {
     }
   }
 
-  private driveRef(f: Frame): number {
-    const { structs } = this.ctx.world;
-    for (const ref of structs.deck.of(f.gid).keys())
-      if (structs.chunks[ref >>> 16]?.kind[ref & 65535] === this.drive) return ref;
-    return -1;
+  private watchDecks(): void {
+    const { world, records } = this.ctx, { structs } = world;
+    structs.onCarrierChanged = f => {
+      if (!f.mount && !structs.deck.of(f.gid).size) return;
+      const drive = this.driveRef(f);
+      if (drive >= 0) structs.remove(drive);
+      structs.setFrameMount(f, 0);
+    };
+    // The last panel drops the frame's attachment list. Save the slots until the removal batch finishes.
+    const falling = new Map<number, number>();
+    structs.onRemove.on(ref => {
+      const gid = structs.frameAt(ref) || structs.deck.at(ref)?.fr;
+      if (!gid) return;
+      const f = structs.frames.get(gid);
+      if (!f?.carrier) return;
+      this.extents.delete(f);
+      this.driveRefs.delete(f);
+      if (f.live !== 1 || !structs.frameAt(ref) || records.byPid.get(f.carrier)?.kind !== this.kind) return;
+      for (const loose of structs.deck.of(gid).keys()) {
+        falling.set(loose, structs.chunks[loose >>> 16]!.mod[loose & 65535]!);
+      }
+    });
+    structs.onShape.push(() => {
+      if (!falling.size) return;
+      const batch = [...falling];
+      falling.clear();
+      for (const [ref, version] of batch) {
+        const t = structs.chunks[ref >>> 16]!, slot = ref & 65535;
+        if (t.mod[slot] === version && !structs.deck.at(ref)) structs.remove(ref, GONE_FELL, world.tick);
+      }
+    });
   }
 
-  private headKey(f: Frame) {
-    const k = { fr: f.gid, k0: 0, k1: 0 };
-    if (!keyAt(this.ctx.world.reg.forms,this.post,Int32Array.of(0,0,0,HEAD_POST/1.5),0,HEAD_BED/.75,0,k))
-      throw Error("Invalid Grayzer head socket");
-    return k;
+  private driveRef(f: Frame): number {
+    const { structs } = this.ctx.world;
+    const pieces = structs.deck.of(f.gid);
+    if (!pieces.size) return -1;
+    const old = this.driveRefs.get(f);
+    if (old?.count === pieces.size && (old.ref < 0 || pieces.has(old.ref))) return old.ref;
+    let ref = -1;
+    for (const slot of pieces.keys()) {
+      if (structs.chunks[slot >>> 16]?.kind[slot & 65535] === this.drive) {
+        ref = slot;
+        break;
+      }
+    }
+    this.driveRefs.set(f, { count: pieces.size, ref });
+    return ref;
+  }
+
+  private supported(f: Frame): boolean {
+    const { structs } = this.ctx.world;
+    for (const key of this.rear) {
+      const ref = structs.refAt(f.gid, key.k0, key.k1);
+      if (ref < 0 || structs.chunks[ref >>> 16]!.kind[ref & 65535] !== this.plate) return false;
+    }
+    return true;
   }
 
   private pillar(rec: EntityRecord, f: Frame): string {
@@ -133,7 +188,7 @@ export class GrayzerDeck {
     if (!rules.on("GrayzerHeadSupport")) return "The head support is disabled.";
     if (!rules.on("bAllowPlatformSaddleMultiFloors") || rules.num("GrayzerMaxFloors")<3)
       return "The head pillar needs three platform floors enabled.";
-    const item = reg.pieceItem[this.post]!, k = this.headKey(f);
+    const item = reg.pieceItem[this.post]!, k = this.head;
     if (structs.refAt(f.gid,k.k0,k.k1)>=0) return "The head socket is occupied.";
     if (items.inv(rec).total(item)<1) return "Put one metal pillar in Grayzer’s cargo.";
     const p = {x:0,y:0,z:0,yaw:0,tw:0};
@@ -182,13 +237,7 @@ export class GrayzerDeck {
     const prev=this.driveRef(f), a=f.yaw*TAU/65536, s=Math.sin(a), c=Math.cos(a);
     const x=f.ox/U, z=f.oz/U, y=f.oy/U;
     if(prev<0 && !rules.on("GrayzerDriveway"))return "Driveway disabled on this server.";
-    if (prev<0) {
-      const k={fr:f.gid,k0:0,k1:0};
-      for(const lane of [-1,1]){
-        keyAt(reg.forms,this.plate,Int32Array.of(lane,0,0,-7),0,0,0,k);
-        if(structs.refAt(f.gid,k.k0,k.k1)<0)return "Restore both rear deck panels before lowering the driveway.";
-      }
-    }
+    if (prev < 0 && !this.supported(f)) return "Restore both rear deck panels before lowering the driveway.";
     // Check both tyres at the toe and the entire sweep. Retracting still
     // checks traffic even if settings or terrain changed after deployment.
     for(let i=0;i<=DRIVE_RUN;i++){
@@ -290,15 +339,14 @@ export class GrayzerDeck {
       const e = records.entOf.get(rec.pid);
       if (rec.dead) { this.lost(rec.pid,rec.kind); continue; }
       if (rec.team !== f.team) {
-        const drive=this.driveRef(f);
-        if(drive>=0)world.structs.remove(drive);
         f.carrier = 0;
-        structs.setFrameMount(f, 0);
         continue;
       }
+      const ramp = this.driveRef(f);
+      const drive = ramp >= 0 && this.supported(f);
+      if (ramp >= 0 && !drive) structs.remove(ramp, GONE_FELL, world.tick);
       if (e === undefined || e < 0 || ents.pid[e] !== f.carrier || !(ents.flags[e]! & F_ALIVE)) continue;
-      const drive=this.driveRef(f)>=0;
-      const k=this.headKey(f), braced=structs.refAt(f.gid,k.k0,k.k1)>=0;
+      const braced = structs.refAt(f.gid, this.head.k0, this.head.k1) >= 0;
       const mount=(e+1)*4+Number(drive)+2*Number(braced);
       structs.setFrameMount(f, mount);
       const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, yaw = ents.yaw[e]!;
@@ -306,7 +354,7 @@ export class GrayzerDeck {
       if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) continue;
       if (!drive && !this.blocked(e, f.gid, x, y, z, yaw) &&
           (structs.slideFrame(f.gid, ox, oy, oz, yaw) || structs.moveFrame(f.gid, ox, oy, oz, yaw))) continue;
-      ents.x[e] = f.ox / U; ents.y[e] = (f.oy - this.top) / U; ents.z[e] = f.oz / U;
+      ents.setPosition(e, f.ox / U, (f.oy - this.top) / U, f.oz / U);
       ents.yaw[e] = f.yaw;
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
       for (const c of game.clients) if (c?.drive === e) {

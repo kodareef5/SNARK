@@ -4,13 +4,14 @@ import { inBase } from "../../server/base-rooms.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS as U, chunkAt } from "../../shared/coords.ts";
 import { limitWords } from "../../shared/net/limit-words.ts";
+import { BTN_CROUCH, BTN_PRONE } from "../../shared/sim/character.ts";
 import { writeRest } from "../../shared/net/place.ts";
 import { CMD_PLACE, RESULT_LIMIT, RESULT_OK } from "../../shared/net/protocol.ts";
-import { Found, type StructureStore } from "../../shared/world/structures.ts";
-import { takeInHand } from "../fixtures/gather.ts";
-import { house } from "../fixtures/house.ts";
+import { Found, GONE_DESTROYED, type StructureStore } from "../../shared/world/structures.ts";
+import { takeInHand, wood, WOOD_SPAWN } from "../fixtures/gather.ts";
+import { house, keyOf } from "../fixtures/house.ts";
 import { start } from "../fixtures/slots.ts";
-import { camp, creature, id, restart, survivor, tame } from "../kit/kit.ts";
+import { camp, creature, id, pilot, press, restart, ride, survivor, tame } from "../kit/kit.ts";
 
 function row(store: StructureStore, ref: number) {
   const chunk = Math.floor(ref / 65536), s = ref & 65535, t = store.chunks[chunk]!;
@@ -223,4 +224,105 @@ test("a restart keeps the carrier, moved pieces and the goods on deck", () => {
   expect(detached.world.structs.deck.at(cargo.ref)).toEqual(local);
   expect(detached.host.taming.count(me.team).ours).toBe(1);
   detached.host.shutdown();
+});
+
+function loweredDriveway() {
+  const { h, ada } = camp({ tribe: "Garage", place: { map: wood([]), at: () => WOOD_SPAWN } });
+  const { rec, e } = tame(h, ada, "grayzer");
+  ride(h, ada, e);
+  const { structs, ents } = h.world;
+  const p = pilot(h, ada);
+  ents.yaw[e] = p.yaw = 0;
+  h.run(600);
+  h.host.items.mint(rec, id("piece_foundation_metal"), 10);
+  press(h, ada, BTN_CROUCH);
+  h.run(1200);
+  const f = [...structs.frames.carried][0]!;
+  press(h, ada, BTN_PRONE);
+  const ramp = [...structs.deck.of(f.gid).keys()][0]!;
+  expect(row(structs, ramp).kind).toBe(id("grayzer_driveway"));
+  return { h, ada, e, rec, p, f, ramp, structs, ents };
+}
+
+test("losing a rear panel drops the driveway and releases the brake", () => {
+  const { h, ada, f, p, ramp, structs } = loweredDriveway();
+  const rear = structs.refAt(f.gid, ...keyOf("foundation_metal", -1, -7, 0, 0));
+  expect(structs.remove(rear, GONE_DESTROYED, h.world.tick)).toBe(true);
+  h.run(1200);
+  expect(row(structs, ramp).kind).toBe(0);
+  expect(f.mount & 1).toBe(0);
+  expect(ada.world!.structs.frames.get(f.gid)?.mount).toBe(f.mount);
+  press(h, ada, BTN_PRONE);
+  expect(structs.deck.of(f.gid).size).toBe(0);
+  const old = f.oz;
+  p.moveZ = 1;
+  h.run(1500);
+  expect(f.oz - old).toBeGreaterThan(U);
+  h.host.shutdown();
+});
+
+test("removing the whole platform never leaves the driveway on its own", () => {
+  const { h, f, structs, ramp } = loweredDriveway();
+  const box = structs.add(id("storage_box"), 161.5, f.oy / U + .5, 161.5, 0, f.team, 1);
+  structs.putOnDeck(box, f);
+  const found = new Found();
+  const n = structs.rowsOf(f.gid, found);
+  expect(structs.removeMany(found.refs, n, GONE_DESTROYED, 160, 10, 160, h.world.tick)).toBe(n);
+  expect(row(structs, box).kind).toBe(0);
+  h.run(500);
+  expect(structs.frames.get(f.gid)).toBeUndefined();
+  expect(row(structs, ramp).kind).toBe(0);
+  h.host.shutdown();
+});
+
+test("detaching Grayzer clears its mount and driveway but leaves the tribe's deck", () => {
+  const { h, ada, f, structs, ramp } = loweredDriveway();
+  expect(h.say(ada, `carry ${f.gid} none`)).toEqual([`frame ${f.gid} is detached`]);
+  h.run(500);
+  expect([f.carrier, f.mount, f.live]).toEqual([0, 0, 10]);
+  expect(row(structs, ramp).kind).toBe(0);
+  expect(ada.world!.structs.frames.get(f.gid)?.mount).toBe(0);
+  h.host.shutdown();
+});
+
+test("a blocked carrier goes back to its deck's chunk as well as its pose", () => {
+  const { h, f, e, ents } = loweredDriveway();
+  const original = ents.chunk[e]!;
+  ents.setPosition(e, 202, ents.y[e]!, ents.z[e]!);
+  expect(ents.chunk[e]).not.toBe(original);
+  h.run(35);
+  expect(ents.x[e]).toBeCloseTo(f.ox / U, 3);
+  expect(ents.chunk[e]).toBe(original);
+  h.host.shutdown();
+});
+
+test("a slide follows replacement panels without moving a reused slot", () => {
+  const { h } = camp();
+  const { structs } = h.world;
+  const b = house(structs);
+  const left = b.put("foundation_metal", 1, 1, 0, 0);
+  const right = b.put("foundation_metal", 3, 1, 0, 0);
+  const f = structs.frames.get(b.frame())!;
+  expect(structs.slideFrame(f.gid, f.ox + U, f.oy, f.oz, 0)).toBe(true);
+  expect(structs.remove(left)).toBe(true);
+  const spare = structs.add(id("storage_box"), 90, 0, 90, 0, f.team, 1);
+  expect(spare).toBe(left);
+  const moved = b.put("foundation_metal", 3, 3, 0, 0);
+  expect(structs.slideFrame(f.gid, f.ox, f.oy, f.oz + U, 16384)).toBe(true);
+  expect([row(structs, spare).x, row(structs, spare).z]).toEqual([90, 90]);
+  const a = row(structs, moved), c = row(structs, right);
+  expect([a.x, a.z, c.x, c.z]).toEqual([105.5, 96.5, 102.5, 96.5]);
+  expect([f.minX, f.maxX, f.minZ, f.maxZ]).toEqual([102.5 * U, 105.5 * U, 96.5 * U, 96.5 * U]);
+  h.host.shutdown();
+});
+
+test("a lost carrier leaves the old team's deck without a rider binding", () => {
+  const { h, ada, f, rec, structs, ramp } = loweredDriveway();
+  const owner = f.team;
+  rec.team = 0;
+  h.run(500);
+  expect([f.team, f.carrier, f.mount, f.live]).toEqual([owner, 0, 0, 10]);
+  expect(row(structs, ramp).kind).toBe(0);
+  expect(ada.world!.structs.frames.get(f.gid)?.mount).toBe(0);
+  h.host.shutdown();
 });
