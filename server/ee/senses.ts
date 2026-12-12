@@ -1,17 +1,20 @@
 // What a led survivor can see from where they stand.
 
 import type { ItemDef } from "../../shared/content/defs.ts";
-import { CHUNK_SIZE } from "../../shared/coords.ts";
+import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { MF_DOWN, MF_OUT, stanceEye } from "../../shared/sim/character.ts";
 import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../../shared/sim/entities.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_SWING } from "../../shared/sim/weapon.ts";
-import { HIT_NODE, HIT_NONE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { HIT_NODE, HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { TEMPER_HUNTS } from "../behavior.ts";
 import type { Client } from "../game.ts";
 import type { ServerWorld } from "../world.ts";
 import type { CareContext } from "./care.ts";
 
-const SIGHT = 24;
+const SIGHT = 72;
+const MEMORY_TICKS = 180 * TICK_RATE;
+const CLEAR_TICKS = 30 * TICK_RATE;
+const MAX_THREATS = 8;
 const TAU = Math.PI * 2;
 
 export interface Spot {
@@ -21,7 +24,7 @@ export interface Spot {
 
 export interface Source extends Spot {
   y: number;
-  kind: "plant" | "shore" | "box";
+  kind: "plant" | "shore" | "box" | "cook";
   key: number;
 }
 
@@ -33,31 +36,88 @@ export function safeFood(def: ItemDef): boolean {
   return !(use?.adds ?? []).some((a) => (a.stat === "torpidity" ? a.amount > 0 : a.amount < 0));
 }
 
-/** A nearby hunter, a pursuer, or an opposing player making an attack in our direction. */
-export function danger(ctx: CareContext, c: Client): Spot | null {
-  const { world, mind } = ctx, { ents, dims, trust } = world, me = c.ent;
-  const x = ents.x[me]!, z = ents.z[me]!;
-  const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));
-  const hi = (v: number, n: number): number => Math.min(n - 1, Math.floor((v + SIGHT) / CHUNK_SIZE));
-  let best = SIGHT * SIGHT, found = -1;
-  for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) {
-    for (let cx = lo(x); cx <= hi(x, dims.chunksX); cx++) {
-      for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
-        if (e === me || (ents.flags[e]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || (ents.mflags[e]! & (MF_DOWN | MF_OUT))) continue;
-        const dx = x - ents.x[e]!, dz = z - ents.z[e]!, d = dx * dx + dz * dz + (ents.y[e]! - ents.y[me]!) ** 2;
-        if (d >= best || !trust.isTarget(ents.team[e]!, ents.team[me]!)) continue;
-        if (ents.flags[e]! & F_PLAYER) {
-          const a = ents.act[e]!, yaw = ents.yaw[e]! * TAU / 65536;
-          if (!ctx.pvp() || !(a === ACT_SWING && d < 16 || a === ACT_DRAW || a === ACT_HOLD)) continue;
-          if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.94 * Math.hypot(dx, dz)) continue;
-        } else if (mind.targetOf(e) !== me && !(d < 64 && ents.team[e] === 0 && mind.temper(e) === TEMPER_HUNTS)) continue;
-        if (!ctx.visible(c, e) || !mind.sees(me, e)) continue;
-        best = d;
-        found = e;
+interface Threat extends Spot {
+  pid: number;
+  y: number;
+  radius: number;
+  last: number;
+}
+
+/** A wall between a pursuer and the survivor's destination makes a close hut worth entering. */
+export function covered(world: ServerWorld, from: Spot, to: Spot, floor: number, ref: number): boolean {
+  const y = world.hf.heightAt(from.x, from.z) + 1.3;
+  const dx = to.x - from.x, dz = to.z - from.z, dy = floor + 1.3 - y, d = Math.hypot(dx, dy, dz);
+  return d > 2 && castWorld(world, from.x, y, from.z, dx / d, dy / d, dz / d, d) === HIT_STRUCTURE && rayHit.ref !== ref;
+}
+
+/** Only sightings update a predator's position. An unseen site stays suspect longer than one seen clear. */
+export class Watch {
+  private readonly known: Threat[] = [];
+
+  get last(): Spot | undefined {
+    return this.known.at(-1);
+  }
+
+  /** Never take a shortcut across a hunter's range to a safe point beyond it. */
+  unsafe(ax: number, az: number, x: number, z: number, tick: number): boolean {
+    const dx = x - ax, dz = z - az, length2 = dx * dx + dz * dz;
+    for (const p of this.known) {
+      if (tick - p.last >= (p.pid ? MEMORY_TICKS : CLEAR_TICKS)) continue;
+      const near = length2 ? Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.z - az) * dz) / length2)) : 0;
+      if ((ax + dx * near - p.x) ** 2 + (az + dz * near - p.z) ** 2 < p.radius ** 2) return true;
+    }
+    return false;
+  }
+
+  /** A blow gives a direction even if its source cannot be seen. */
+  hit(from: Spot, tick: number): void {
+    this.remember(0, from.x, NaN, from.z, 14, tick);
+  }
+
+  private remember(pid: number, x: number, y: number, z: number, radius: number, tick: number): void {
+    const i = this.known.findIndex(p => p.pid === pid);
+    const p = i < 0 ? { pid, x, y, z, radius, last: tick } : this.known.splice(i, 1)[0]!;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.last = tick;
+    this.known.push(p);
+    if (this.known.length > MAX_THREATS) this.known.shift();
+  }
+
+  /** Give a moving hunter room to turn before it spots prey. Only active attacks count for other players. */
+  scan(ctx: CareContext, c: Client): Spot | null {
+    const { world, mind } = ctx, { ents, dims, trust, reg, tick } = world, me = c.ent;
+    const x = ents.x[me]!, z = ents.z[me]!;
+    const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));
+    const hi = (v: number, n: number): number => Math.min(n - 1, Math.floor((v + SIGHT) / CHUNK_SIZE));
+    let best = SIGHT * SIGHT, found = -1;
+    for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) {
+      for (let cx = lo(x); cx <= hi(x, dims.chunksX); cx++) {
+        for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+          if (e === me || (ents.flags[e]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || (ents.mflags[e]! & (MF_DOWN | MF_OUT))) continue;
+          const dx = x - ents.x[e]!, dz = z - ents.z[e]!, d = dx * dx + dz * dz + (ents.y[e]! - ents.y[me]!) ** 2;
+          if (d > SIGHT * SIGHT || !trust.isTarget(ents.team[e]!, ents.team[me]!)) continue;
+          const player = ents.flags[e]! & F_PLAYER, kind = ents.kind[e]!, chasing = mind.targetOf(e) === me;
+          if (player) {
+            const a = ents.act[e]!, yaw = ents.yaw[e]! * TAU / 65536;
+            if (!ctx.pvp() || d > 24 * 24 || !(a === ACT_SWING && d < 16 || a === ACT_DRAW || a === ACT_HOLD)) continue;
+            if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.94 * Math.hypot(dx, dz)) continue;
+          } else if (!chasing && !(ents.team[e] === 0 && mind.temper(e) === TEMPER_HUNTS)) continue;
+          if (!ctx.visible(c, e) || !mind.sees(me, e)) continue;
+          const radius = player ? 24 : Math.max(16, reg.sight[kind]! + 10);
+          this.remember(ents.pid[e]!, ents.x[e]!, ents.y[e]! + reg.bodyHeight[kind]! * 0.55, ents.z[e]!, radius, tick);
+          if ((chasing || d < radius * radius) && d < best) (best = d), (found = e);
+        }
       }
     }
+    for (let i = this.known.length - 1; i >= 0; i--) {
+      const p = this.known[i]!, since = tick - p.last;
+      if (since < CLEAR_TICKS) continue;
+      if (since >= MEMORY_TICKS || !p.pid || (Math.hypot(p.x - x, p.z - z) <= SIGHT && sees(world, me, p.x, p.y, p.z))) this.known.splice(i, 1);
+    }
+    return found < 0 ? null : { x: ents.x[found]!, z: ents.z[found]! };
   }
-  return found < 0 ? null : { x: ents.x[found]!, z: ents.z[found]! };
 }
 
 function sees(world: ServerWorld, e: number, x: number, y: number, z: number, node = -1): boolean {
@@ -69,7 +129,7 @@ function sees(world: ServerWorld, e: number, x: number, y: number, z: number, no
 }
 
 /** Only standing, loaded plants which yield edible fruit count. */
-export function berries(ctx: CareContext, e: number, origin: Spot, tried: Source[]): Source | null {
+export function berries(ctx: CareContext, e: number, origin: Spot, tried: Source[], unsafe: (x: number, z: number) => boolean): Source | null {
   const { world, harvest } = ctx;
   if (!harvest) return null;
   const { field } = harvest, reg = world.reg;
@@ -85,23 +145,32 @@ export function berries(ctx: CareContext, e: number, origin: Spot, tried: Source
       return y.max > 0 && item?.type === "item" && safeFood(item);
     })) return true;
     const { x, y, z } = fruit(key);
-    return !sees(world, e, x, y, z, key);
+    return unsafe(x, z) || !sees(world, e, x, y, z, key);
   });
   return nearest < 0 ? null : fruit(nearest);
 }
 
-/** Sample nearby shorelines. Leave room to wade a step without swimming. */
-export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source[]): Source | null {
+/** Prefer a shoreline in sight. A past drink or the public terrain map can point the way over a rise. */
+export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source[], unsafe: (x: number, z: number) => boolean, remembered?: Spot): Source | null {
   const hf = world.hf;
   if (hf.seaLevel === -Infinity && !hf.water) return null;
-  for (let r = 2; r <= 64; r += 2) {
-    for (let i = 0; i < 24; i++) {
-      const a = i * TAU / 24, x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
-      if (x < 1 || z < 1 || x > hf.sizeX - 1 || z > hf.sizeZ - 1) continue;
-      const y = hf.heightAt(x, z), top = hf.waterTop(x, y, z), depth = top - y;
-      if (depth < 0.22 || depth > 0.8 || tried.some(t => t.kind === "shore" && Math.hypot(t.x - x, t.z - z) < 4)) continue;
-      if (sees(world, e, x, top + 0.8, z)) return { kind: "shore", key: -1, x, y, z };
-    }
+  const skip = (x: number, z: number): boolean => tried.some(t => t.kind === "shore" && Math.hypot(t.x - x, t.z - z) < 4) || unsafe(x, z);
+  let known: Source | null = null, mapped: Source | null = null;
+  if (remembered && Math.hypot(remembered.x - origin.x, remembered.z - origin.z) <= 250 && !skip(remembered.x, remembered.z)) {
+    const { x, z } = remembered, y = hf.heightAt(x, z);
+    if (hf.waterAt(x, z) > y) known = { kind: "shore", x, y, z, key: -1 };
   }
-  return null;
+  for (let r = 2; r <= 128; r += r < 24 ? 1 : 2) {
+    for (let i = 0; i < 32; i++) {
+      const a = i * TAU / 32, x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
+      if (x < 1 || z < 1 || x > hf.sizeX - 1 || z > hf.sizeZ - 1) continue;
+      const y = hf.heightAt(x, z), top = hf.waterAt(x, z), depth = top - y;
+      if (depth < 0.35 || depth > 0.8 || skip(x, z)) continue;
+      const source: Source = { kind: "shore", key: -1, x, y, z };
+      if (r <= SIGHT && sees(world, e, x, top + 0.8, z)) return source;
+      mapped ??= source;
+    }
+    if (r >= SIGHT && (known || mapped)) break;
+  }
+  return known ?? mapped;
 }
