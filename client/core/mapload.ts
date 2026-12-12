@@ -897,6 +897,11 @@ export class MapLoader {
     return this.held;
   }
 
+  /** The first handoff of nearby ground and buildings is complete. */
+  get near(): boolean {
+    return this.handedOnce;
+  }
+
   /** How much of what the page wants has come, and been handed over: what a bench waits for before it measures (bench-run.ts). */
   progress(): MapProgress {
     const head = this.staged.head;

@@ -46,7 +46,7 @@ import { SkyPart } from "./sky-load.ts";
 import { WHEEL_CODE, askWheel } from "./tame-wheel-load.ts";
 import { Director } from "./view/director.ts";
 import { FallenPart } from "./ragdoll-load.ts";
-import { seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
+import { askVehicles, seatedOrDriving, waitForVehicles } from "./vehicle-load.ts";
 import { ToolHooks, autopilot, type ToolOrders } from "./tool-hooks.ts";
 import type { Mark } from "./stress.ts";
 
@@ -1170,13 +1170,12 @@ export class GameApp {
     return true;
   }
 
-  /**
-   * Asks for the app's code the first frame did not wait for, once the shell has drawn it: the sounds (a page starts
-   * muted), then the Storage tab's page. Until each comes nothing is heard and the tab is empty.
-   */
+  /** A seated player already has the drive. A shot may already have asked for the effects. */
   askLate(): void {
     if (this.lateAsked) return;
     this.lateAsked = true;
+    void askVehicles().catch(() => {});
+    wantEffects();
     this.askSounds();
     void import("./ui/storage.ts").then((m) => (this.ui.screen<MenuScreen>("menu").storage = new m.StoragePage({ textWidth, wrapText, glass })), () => {});
   }
