@@ -6,7 +6,7 @@ import type { ProgramText } from "../core/render/programs.ts";
 import { POST_VERTEX } from "../core/render/post.ts";
 import { ROCK_ATLAS_BYTES, ROCK_PEAK_BYTES, ROCK_SIDE, GRAIN_UNIT, PAINT_UNITS, ROCK_FINISH, ROCK_FINISH_FRAGMENT, ROCK_GENERATED, ROCK_HEIGHT_FRAGMENT, RockPaint, rockSurface } from "../core/render/rock-grain.ts";
 
-const SIDE = ROCK_SIDE, ROWS = 128, COMPLETE = 0x91b1;
+const SIDE = ROCK_SIDE, ROWS = 64, COMPLETE = 0x91b1;
 interface Linked { program: WebGLProgram }
 type Compile<P> = (variant: number, surface: (text: ProgramText) => ProgramText) => P;
 
@@ -44,6 +44,7 @@ export class RockGrain<P extends Linked> {
   private next = 0;
   private row = 0;
   private wanted = false;
+  private fence: WebGLSync | null = null;
 
   constructor(gl: WebGL2RenderingContext, materials: readonly PackMaterial[], compile: Compile<P>, prepare: (program: P) => boolean) {
     this.gl = gl;
@@ -100,6 +101,12 @@ export class RockGrain<P extends Linked> {
   frame(near: number, reserved: number, anisotropy: (target: number) => void): boolean {
     const gl = this.gl;
     this.paint.frame();
+    // Keep at most one strip of noise ahead of the card.
+    if (this.fence) {
+      if (near && gl.getSyncParameter(this.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+      gl.deleteSync(this.fence);
+      this.fence = null;
+    }
     if (!near) {
       if (this.atlas || this.passes.length) {
         this.clearPasses();
@@ -120,6 +127,7 @@ export class RockGrain<P extends Linked> {
     if (!this.wanted || !this.floating || this.next < 0 || this.next >= ROCK_GENERATED.length) return false;
     if (!this.passes.length) {
       this.passes = [generator(gl, ROCK_HEIGHT_FRAGMENT), generator(gl, ROCK_FINISH_FRAGMENT)];
+      this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       return false;
     }
     if (!this.atlas) {
@@ -148,6 +156,7 @@ export class RockGrain<P extends Linked> {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.row += ROWS;
     if (this.row < SIDE) {
+      this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindVertexArray(null);
       return true;
@@ -169,7 +178,7 @@ export class RockGrain<P extends Linked> {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlas);
       gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       this.clearPasses();
-    }
+    } else this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     return true;
   }
 
