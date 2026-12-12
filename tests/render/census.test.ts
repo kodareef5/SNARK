@@ -122,7 +122,8 @@ artTest("a frame on medium at the iPhone's view keeps within medium's draws and 
   // and 365,093 and 1,591,522 until the hem bands' borders kept more of the torso's coarser levels, and 365,239 and
   // 1,591,682 until hair was made on the new head, its coarse levels lighter and its cards out of the shadows. The two
   // woodland fights cast 364,787 and 1,591,242 until the refitted Parasaur's levels, 5,760 lighter in the shadows.
-  expect(Object.values(scenes).map((frames) => most(frames, (f) => f.cast))).toEqual([359027, 1585482, 207978]);
+  // Single-surface sprays and lighter crowns cut the woodland peaks from 359,027 and 1,585,482.
+  expect(Object.values(scenes).map((frames) => most(frames, (f) => f.cast))).toEqual([323641, 934074, 207978]);
 });
 
 artTest("a 20,000-piece base 30 and 60 m off on medium at the iPhone's view draws and casts what it did", () => {
