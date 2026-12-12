@@ -9,7 +9,8 @@ import type { ChoosingScreen } from "../../client/core/ui/choosing.ts";
 import type { CreatorScreen } from "../../client/core/ui/creator.ts";
 import type { StructMenu } from "../../client/core/ui/structure.ts";
 import type { NamePrompt } from "../../client/core/ui/tame.ts";
-import type { AirRadio } from "../../client/core/ui/air-support.ts";
+import { AIR_RADIO_KEY, type AirRadio } from "../../client/core/ui/air-support.ts";
+import { DASH_CODE } from "../../client/core/dash-load.ts";
 import type { TameWheel } from "../../client/core/ui/tame-wheel.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import { flatWorld } from "../fixtures/world.ts";
@@ -391,6 +392,36 @@ test("the map's key opens it while its code comes, Escape shuts it, and it stays
     expect(ui.frame.find(KEY_MAP_IMAGE)?.text).toBe("");
   } finally {
     playScreens.code = code;
+  }
+});
+
+test("the air radio has no button or key until the vehicles' code comes, then both", () => {
+  const code = DASH_CODE.code!, { session, sent } = fakeSession(), hud = new HudModel();
+  Object.assign(session, { sessionState: SESSION_ALIVE, tickClock: 10, airSupport: { ...emptyAirSupport(), pod: 1, pods: [{ id: 1, ent: 0, hitched: false, open: 1, slots: 3, selected: 0, x: 0, y: 0, z: 0, yaw: 0 }] } });
+  for (let i = 0; i < HOTBAR_SLOTS; i++) hud.hotbar.push({ label: "", tint: -1, number: "" });
+  const texts = (ui: Ui): string[] => ui.frame.nodes.slice(0, ui.frame.count).map((n) => n.text);
+  try {
+    DASH_CODE.code = null;
+    const ui = new Ui(), air = ui.screen<AirRadio>("air");
+    ui.build(16 / 9, hud, session);
+    // A rack is in reach, so the radio is there: its J is not taken yet and nothing of it is drawn.
+    expect([air.available(session), air instanceof code.AirRadio, ui.frame.find(AIR_RADIO_KEY), ui.key("KeyJ", true, false, session), air.open]).toEqual([true, false, null, false, false]);
+    DASH_CODE.code = code;
+    ui.build(16 / 9, hud, session);
+    expect([air instanceof code.AirRadio, ui.frame.find(AIR_RADIO_KEY)?.text]).toEqual([true, "J   Air support"]);
+    // The late class defines no field, so the radio made before it holds all that one made after does.
+    expect(Object.keys(air)).toEqual(Object.keys(new code.AirRadio()));
+    expect([ui.key("KeyJ", true, false, session), air.open]).toEqual([true, true]);
+    ui.build(16 / 9, hud, session);
+    expect(texts(ui)).toEqual(expect.arrayContaining(["Air support", "Drone rack connected", "Launch bay 1"]));
+    // Its orders go out, and a refusal is said, by the state the first frame's radio was made with.
+    ui.pointer(0, ui.frame.nodes.slice(0, ui.frame.count).find((n) => n.text === "Launch bay 1")!.key, 0, 0, 0, session);
+    expect([sent, air.open]).toEqual([[-2], false]);
+    ui.results(1, RESULT_DENIED);
+    ui.build(16 / 9, hud, session);
+    expect([air.open, texts(ui).includes("The equipment cannot take that order now.")]).toEqual([true, true]);
+  } finally {
+    DASH_CODE.code = code;
   }
 });
 

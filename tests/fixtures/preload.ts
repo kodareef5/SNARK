@@ -17,6 +17,8 @@ import "../../client/core/ui/menu-pages.ts";
 import "../../client/core/ui/rise-screens.ts";
 import "../../client/core/ui/play-screens.ts";
 import "../../client/core/ui/tame-wheel.ts";
+// And what /help says, which comes as a command is first typed.
+import "../../client/core/ui/chat-help.ts";
 // And the vehicles', which come after its first frame or before it for a body seated.
 import "../../client/core/vehicle-late.ts";
 // And the effects, which come after its first frame or with the first shot.

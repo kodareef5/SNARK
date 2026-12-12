@@ -35,6 +35,8 @@ import "../client/core/render/city-late.ts";
 import "../client/core/effects-late.ts";
 import "../client/core/render/orb-late.ts";
 import "../client/core/render/planted-late.ts";
+// The menu's pages, so --hud settings and --hud controls draw the pages and not their "Opening…" card.
+import "../client/core/ui/menu-pages.ts";
 import { skyFrame, theSky } from "../client/core/render/sky.ts";
 import { Falling } from "../client/core/rubble.ts";
 import { ClientSession, RemoteSample, type Rubble } from "../client/core/session.ts";
