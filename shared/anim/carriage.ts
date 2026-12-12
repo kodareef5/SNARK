@@ -30,6 +30,7 @@ export class Carriage {
   readonly bend: Uint8Array;
   readonly lead: Uint8Array;
   readonly swing: Uint8Array;
+  private readonly swingBy: number;
   readonly walk: number;
 
   constructor(rig: Rig, walk: number) {
@@ -38,6 +39,10 @@ export class Carriage {
     this.bend = Uint8Array.from(s.spine.slice(1));
     this.lead = Uint8Array.from(s.head >= 0 ? [...s.neck, s.head] : s.neck);
     this.swing = Uint8Array.from(s.tail);
+    // A tail attached to the pelvis already inherits part of the spine's turn.
+    let shared = 0;
+    for (let b = s.tail[0] ?? -1; b > 0; b = rig.parent[b]!) if (this.bend.includes(b)) shared++;
+    this.swingBy = shared ? SWING - BEND * shared / this.bend.length : SWING;
     this.walk = walk;
   }
 
@@ -54,7 +59,7 @@ export class Carriage {
     turnChain(rig, out, this.bend, k * BEND, false);
     turnChain(rig, out, this.lead, k * LEAD, true);
     // Turned the same way as the front, the tail behind swings to the outside.
-    turnChain(rig, out, this.swing, k * SWING, false);
+    turnChain(rig, out, this.swing, k * this.swingBy, false);
     // The whole body leans into the turn about a line on the ground along its length, the turn's left a roll to its left.
     const fast = (x - 1) / 2;
     const roll = k * (ROLL_WALK + (ROLL_FAST - ROLL_WALK) * (fast <= 0 ? 0 : fast >= 1 ? 1 : fast));
