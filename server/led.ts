@@ -19,7 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
-import { StairWalk, landings } from "./led-stairs.ts";
+import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -338,7 +338,7 @@ export class Led implements CourseOwner {
   }
 
   /** Nearby upper landings with a clear way to climb from here. */
-  stairs(c: Client, radius: number): readonly { x: number; y: number; z: number }[] {
+  stairs(c: Client, radius: number): readonly Stair[] {
     return c.ent < 0 ? [] : landings(this.ctx.world, c.ent, radius);
   }
 
