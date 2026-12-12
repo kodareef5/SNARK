@@ -89,8 +89,12 @@ export class SoarHearing implements SoundProducer {
       const at = (key: number, on: number, lift: number): void => {
         if (on >= h!.upTo && on < upTo) this.play(hear, who, key, id, x, y, z, lift, Math.max(0, on - tick) / TICK_RATE);
       };
-      if (flying && act === ACT_EQUIP) at(TAKE_OFF, 0, high * 0.3);
-      else if (flying && act === ACT_COOL && sinks) at(ALIGHT, 0, high * 0.5);
+      const breath = c.soar.breath;
+      if (breath && act === ACT_DRAW) at(cueKey("wyvern/" + breath.element), breath.release - 2, high * .78);
+      else if (breath && act === ACT_RELOAD) at(cueKey("wyvern/barb"), (flying ? c.soar.whip! : c.secondary!).lands - 3, high * .55);
+      else if (breath && flying && act === ACT_EQUIP) at(cueKey("wyvern/lift"), c.soar.takeOff.lifts - 4, high * .5);
+      else if (flying && act === ACT_EQUIP) at(TAKE_OFF, 0, high * 0.3);
+      else if (flying && act === ACT_COOL && sinks) at(breath ? cueKey("wyvern/lift") : ALIGHT, 0, high * 0.5);
       else if (flying && act === ACT_SWING) at(SWIPE, side ? c.soar.swoop.lands : c.soar.rake.lands, high * 0.2);
       else if (grounded && act === ACT_RELOAD && c.secondary) at(SWIPE, c.secondary.lands, high * 0.3);
       else if (grounded && act === ACT_DRAW && c.pounce) {
@@ -119,7 +123,7 @@ export class SoarHearing implements SoundProducer {
       if (!hunts || first) h.nextHunt = 0;
       else if (h.nextHunt === 0) h.nextHunt = now + this.rng.range(0, HUNT_FIRST);
       else if (now >= h.nextHunt) {
-        this.play(hear, who, HUNT, id, x, y, z, high * 0.8, 0);
+        this.play(hear, who, breath ? cueKey("wyvern/hunt") : HUNT, id, x, y, z, high * 0.8, 0);
         h.nextHunt = now + this.rng.range(HUNT_EVERY[0], HUNT_EVERY[1]);
       }
     }

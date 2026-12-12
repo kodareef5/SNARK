@@ -1,3 +1,4 @@
+import { ELEMENTS } from "../shared/sim/wyvern.ts";
 import type { Def } from "../shared/content/defs.ts";
 
 // Spawn tables. ARK's are its, at 1x, as the wiki's Spawn entries page and the data it is made from (arkutils Obelisk,
@@ -42,9 +43,11 @@ export const SPAWNS: readonly Def[] = [
       { name: "Trike (1-3)", weight: 0.075, group: [trike, trike], chances: [1, 0.6], offsets: [[0, 0], [0, 6.8]] },
       { name: "Stego (1-2)", weight: 0.025, group: [stego, stego], chances: [1, 0.5], offsets: [[0, 6.8], [0, -6.8]] },
       { name: "Street pit bull", weight: 0.055, group: ["core:pitbull"] },
+      // Each solitary arrival may be replaced by a crystal, Alpha or Queen of the same element.
+      ...ELEMENTS.map(e => ({ name: e + " wyvern", weight: .0012, group: ["core:wyvern_" + e] })),
       { name: "Solitary Rex", weight: 0.018, group: [rex] },
     ],
-    limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }],
+    limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }, ...ELEMENTS.map(e => ({ species: "core:wyvern_" + e, share: .025 }))],
   },
   { type: "spawns", id: "core:spawns_ocean", entries: [{ name: "Great white", weight: 1, group: ["core:great_white_shark"] }] },
   // The proving ground's herd and hunters, each one species, in the groups ARK's jungle gives them.

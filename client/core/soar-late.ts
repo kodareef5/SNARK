@@ -6,3 +6,4 @@ import "../../shared/anim/soared.ts";
 import "./hud/soar.ts";
 import "./view/soar-view.ts";
 import "./sound/soar.ts";
+import "./render/wyvern.ts";

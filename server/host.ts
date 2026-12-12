@@ -14,6 +14,7 @@ import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { IMPALE_SLOT } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
 import { CreatureImpale } from "./creature-impale.ts";
+import { broadcastBreath } from "./wyvern.ts";
 import { CreatureContacts, landCut, tellClash } from "./creature-combat.ts";
 import { Guards, tellCrescent, tellFell } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
@@ -1342,6 +1343,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (combat.last.through < 1) return;
     const victim = records.byPid.get(world.ents.pid[target]!);
     const slow = mode?.slow ?? attack.slow;
+    if (victim && attack.clip === "breath_fire") buffs.give(victim, reg.index.get("core:burning")!, by.pid, 1.3);
     if (victim && slow) creatureTraits.applySlow(victim, slow.multiplier, slow.seconds);
     if (attack.impale && impale.tryStart(by, target, attack)) return;
     const e = records.entOf.get(by.pid), impulse = attack.knockback ?? 0;
@@ -1358,7 +1360,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const guards = new Guards({ world, game, records, combat, creatures });
   combat.guard = (src, target, full, x, y, z) => guards.judge(src, target, full, x, y, z);
   combat.keep = (target, land) => guards.keeps(target, land);
-  const creatureContacts = new CreatureContacts({ world, records, harvest,
+  const creatureContacts = new CreatureContacts({ world, records, harvest, breath: broadcastBreath(game),
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
     hit: (by, target, attack, mode, point, zone, power, flown) => guards.contact(by, target, attack, mode, point, zone, power, flown),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),

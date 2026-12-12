@@ -26,7 +26,17 @@ function fill(m: ActionModel & { ammo: string }, session: ClientSession, c: Crea
   const b = session.own, s = c.soar!, p = session.registry.tamedMove[b.kind];
   const flying = b.mode === MODE_FLYER, speed = Math.hypot(b.vx, b.vy, b.vz);
   const sprint = p ? p.flySpeed * (b.speedQ / 1000) * p.flySprintMul : Infinity;
-  m.mountSays = flying ? [s.rake.name, "", ""] : [c.primary?.name ?? "Attack", c.secondary?.name ?? "", c.pounce ? "Pounce" : ""];
+  m.mountSays = s.breath ? [flying ? s.rake.name : c.primary!.name, s.breath.element === "fire" ? "Fireball / hold jet" : s.breath.name, (flying ? s.whip : c.secondary)?.name ?? ""] : flying ? [s.rake.name, "", ""] : [c.primary?.name ?? "Attack", c.secondary?.name ?? "", c.pounce ? "Pounce" : ""];
+  if (s.breath && b.act === ACT_DRAW) {
+    m.actionKind = ACTION_DRAW;
+    m.actionFraction = Math.min(1, b.actTicks / s.breath.ticks);
+    m.ammo = s.breath.element === "fire" && !b.creatureSide ? "Fireball" : s.breath.name;
+    return;
+  }
+  if (s.breath && b.creatureCooldown > 0) {
+    m.ammo = (s.breath.element === "fire" ? "Fire" : s.breath.name) + " · " + (b.creatureCooldown / TICK_RATE).toFixed(1) + " s";
+    return;
+  }
   if (flying) {
     if (b.act === ACT_EQUIP) {
       m.actionKind = ACTION_RELOAD;
@@ -63,6 +73,11 @@ const NAMES = [["LMB/G", "RMB/Q", "C", "Space", "Shift", "X", "E"], ["RT", "LT",
 function words(c: CreatureGroundActions, flying: boolean, inv: string, device: number, act: number): string {
   if (device === 2) return "E get off";
   const k = NAMES[device]!, s = c.soar!, name = (n: string | undefined): string => (n ?? "attack").toLowerCase();
+  if (s.breath) {
+    const attacks = [k[0], name(flying ? s.rake.name : c.primary?.name), " ", k[1], s.breath.element === "fire" ? "fireball / hold jet" : name(s.breath.name), " ", k[2], name(flying ? s.whip?.name : c.secondary?.name)].join(" ");
+    const movement = flying ? `${k[4]} + look down stoop   ${k[5]} brake   ${k[3]} land` : `${k[3]} take off   ${inv}${k[6]} get off`;
+    return attacks + "\n" + movement;
+  }
   const first = flying
     ? `${k[0]} ${name(s.rake.name)}   ${k[4]} + look down stoop   ${k[5]} brake   ${k[3]} land`
     : `${k[0]} ${name(c.primary?.name)}   ${c.secondary ? `${k[1]} ${name(c.secondary.name)}   ` : ""}${c.pounce ? `${k[2]} pounce   ` : ""}${k[3]} take off`;

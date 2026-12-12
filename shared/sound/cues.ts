@@ -128,6 +128,13 @@ soar("hunt", "vocal", "it flies at its prey: a cry now and then, as `chase` is o
 soar("swipe", "hit", "a fore foot's talons sweep, on the ground or in the air", { falls: ["{owner}/attack", "core:weapon/swing/hands"] });
 soar("pounce", "vocal", "it springs into a pounce", { falls: ["{owner}/attack"] });
 soar("pounce/land", "hit", "a pounce's fore feet strike", { falls: ["{owner}/land", "core:body/thump/medium"] });
+soar("wyvern/fire", "vocal", "a rush of cinders", { falls: ["core:boss/breath/fire@1.14"] });
+soar("wyvern/ice", "hit", "the first fan of ice splinters", { falls: ["core:boss/crystal@1.25"] });
+soar("wyvern/lightning", "hit", "the current breaks across the jaws", { falls: ["core:boss/blast@1.32"] });
+soar("wyvern/poison", "vocal", "a pressurised glob of bile", { falls: ["core:boss/spit@0.85"] });
+soar("wyvern/lift", "step", "a heavy first downstroke or landing flare", { falls: ["core:boss/wings@0.9"] });
+soar("wyvern/barb", "hit", "the barb comes over the back or sweeps sideways", { falls: ["core:boss/throw@1.15"] });
+soar("wyvern/hunt", "vocal", "a wyvern pursuing prey in flight", { falls: ["core:boss/roar@1.22"] });
 
 // ---- The survivor (species/survivor). Others hear these placed; the player hears their own at the ear.
 cue("voice/{sex}/hurt", SURVIVOR, "vocal", "body", "fire", "the player takes a hit or a driver is pulled out of a vehicle");

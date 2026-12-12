@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNARK • The wyvern roost</title><link rel="stylesheet" href="style.css?v=2">
+</head><body>
+<main><canvas id="stage"></canvas>
+<header><div class="sigil">◈</div> SNARK <span>/</span> FIELD STUDIES <span>07</span></header>
+<div id="load">Preparing the roost…</div>
+<div id="caption"><small id="strain"></small><h1 id="species">Wyvern</h1><div id="stats"></div></div>
+<div id="views"><button id="home">Reset camera</button><button id="portrait">Head</button><button id="auto">Orbit</button></div>
+</main>
+<aside>
+<section><small>01 &nbsp; Lineage</small><div id="elements"></div>
+<select id="rank" aria-label="Lineage"><option value="">Elemental</option><option value="crystal">Crystal</option><option value="alpha">Alpha · Wild</option><option value="queen">Queen · Wild</option></select>
+</section>
+<section><small>02 &nbsp; Performance</small>
+<select id="clip" aria-label="Animation"></select>
+<div id="actions"><button id="cast">Flame jet</button><button id="ball">Fireball</button><button id="vault">Barb vault</button></div>
+<div class="row"><button id="play">Pause</button><input id="timeline" aria-label="Scrub performance" type="range" min="0" max="1000" value="0"><label id="tick">00</label></div>
+<div class="row"><select id="speed" aria-label="Playback speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option selected value="1">Normal</option><option value="1.5">1.5×</option></select>
+<select id="lod" aria-label="Level of detail"><option value="0">LOD 0</option><option value="1">LOD 1</option><option value="2">LOD 2</option><option value="3">LOD 3</option><option value="4">LOD 4</option></select></div>
+<label class="line"><input id="rider" type="checkbox" checked> Bareback survivor</label>
+<label class="line"><input id="rig" type="checkbox"> Show skeleton</label>
+</section>
+<section><small>03 &nbsp; Paint study</small><div id="paints"></div><button id="restore">Restore natural colours</button></section>
+<footer>Drag to rotate &nbsp; / &nbsp; Scroll to zoom<br>Space pauses &nbsp; / &nbsp; B breath &nbsp; / &nbsp; F fireball &nbsp; / &nbsp; V vault</footer>
+</aside>
+<script type="module" src="./roost.js?v=2"></script></body></html>

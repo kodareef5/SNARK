@@ -444,6 +444,8 @@ export class Taming {
   private join(rec: EntityRecord, owner: EntityRecord, te: number, how: string): string {
     const { world, records, survival, game } = this.ctx;
     const g = rec.genome;
+    const species = world.reg.defs[rec.kind];
+    if (species?.type === "species" && species.wildOnly) return "This creature stays wild.";
     const told = { pid: rec.pid, kind: world.reg.ids[rec.kind]!, level: g ? g.level : 1, byPid: owner.pid, team: owner.team, how };
     // An animal of a Cast story is someone's already, whoever asks.
     const refused = castBeast(rec) ? "That one belongs to someone." : game.bus.before(TAME_ALLOW, { ...told });

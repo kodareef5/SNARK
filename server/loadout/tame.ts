@@ -75,7 +75,7 @@ export function giveTame(ctx: TameContext, owner: EntityRecord, kind: number, le
   const { world, records, items } = ctx;
   const reg = world.reg;
   const def = reg.defs[kind];
-  if (def?.type !== "species" || (def as SpeciesDef).class !== "creature" || reg.vehicle[kind]) return NOT_A_CREATURE;
+  if (def?.type !== "species" || (def as SpeciesDef).class !== "creature" || def.wildOnly || reg.vehicle[kind]) return NOT_A_CREATURE;
   const full = fullBall(reg);
   if (full === 0) return NO_BALL;
   const slot = slotFor(items.inv(owner), place === "hotbar");

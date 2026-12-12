@@ -1422,3 +1422,6 @@ export const EVENT_OUT = eventKind();
 export const CMD_RADIO = command();
 /** An order to Sir. EE: an op and its fields (shared/net/ee.ts). */
 export const CMD_EE = command();
+
+/** Elemental breath near a player. Phase, species, projectile serial or caster entity, origin, then velocity or clipped endpoint. */
+export const EVENT_BREATH = eventKind();

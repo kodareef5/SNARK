@@ -121,6 +121,8 @@ export const DETAIL_SWEEP = DETAIL_LAMP | 3;
 export const DETAIL_POOL = 128;
 /** A length of wire hung between two poles (street-wires.ts): the pool's flag over shape 1, as a pool has no shape of its own. */
 export const DETAIL_WIRE = DETAIL_POOL | 1;
+/** Continuous elemental surfaces. Grey selects the material and floor carries its local clock. */
+export const DETAIL_WYVERN = DETAIL_POOL | DETAIL_LIT | 2;
 export const DETAIL_GLASS = DETAIL_POOL | 2;
 export const DETAIL_TIRE = DETAIL_POOL | 3;
 /**

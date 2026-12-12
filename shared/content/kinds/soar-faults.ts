@@ -79,6 +79,35 @@ export function soarFaults(d: SpeciesDef): string[] {
   within("soar.slam.radius", s.slam?.radius, 0.1, 32);
   within("soar.slam.damage", s.slam?.damage, 0, 1e6);
   if (s.bare && !(Array.isArray(s.bare) && s.bare.every((n) => typeof n === "string" && n !== ""))) bad("soar.bare must name clips");
+  if (s.breath) {
+    const b = s.breath;
+    if (c?.pounce) bad("breath and pounce use the same action");
+    if (!s.whip) bad("a breath flyer needs its aerial tail strike");
+    if (!["fire", "ice", "lightning", "poison"].includes(b.element)) bad("unknown breath element");
+    whole("breath.ticks", b.ticks, 2, 250);
+    whole("breath.cooldown", b.cooldown, b.ticks, 1023);
+    whole("breath.count", b.count, 1, 24);
+    whole("breath.interval", b.interval, 1, 250);
+    whole("breath.release", b.release, 1, b.ticks - 1 - b.interval * (b.count - 1));
+    within("breath.radius", b.radius, .01, 8);
+    within("breath.reach", b.reach, b.radius, 100);
+    within("breath.speed", b.speed, 1, 500);
+    within("breath.gravity", b.gravity, 0, 50);
+    within("breath.splash", b.splash, 0, 16);
+    within("breath.stamina", b.stamina, 0, 1e6);
+    within("breath.damage", b.damage, 0, 1e6);
+  }
+  if (s.whip) {
+    const a = s.whip;
+    if (!a.clip || !a.socket) bad("soar.whip needs a clip and socket");
+    whole("soar.whip.ticks", a.ticks, 2, 250);
+    whole("soar.whip.lands", a.lands, 1, a.ticks - 1);
+    whole("soar.whip.through", a.through, a.lands, a.ticks - 1);
+    within("soar.whip.reach", a.reach, a.radius, 32);
+    within("soar.whip.radius", a.radius, .01, 8);
+    within("soar.whip.stamina", a.stamina, 0, 1e6);
+    within("soar.whip.damage", a.damage, 0, 1e6);
+  }
   const p = c?.pounce;
   if (p) {
     whole("combat.pounce.ticks", p.ticks, 4, 250);

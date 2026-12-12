@@ -109,7 +109,7 @@ export function stepSoar(w: CollisionWorld, b: Body, mx: number, mz: number, yaw
   const s = c.soar!, m = movesOf(p, c), flags = b.mflags;
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (quiet) mx = mz = buttons = pressed = 0;
-  if (b.mode === MODE_FLYER) return aloft(w, b, mx, mz, yaw, pitch, buttons, p, c, s, m, dt, paid);
+  if (b.mode === MODE_FLYER) return aloft(w, b, mx, mz, yaw, pitch, buttons, pressed, p, c, s, m, dt, paid);
   // Out cold, caught or in water it has no moves: it lies, falls or floats as any flyer does.
   if (b.mode !== MODE_WALK || (flags & (MF_OUT | MF_ROOTED)) !== 0 || b.stance !== STANCE_STAND) return plain(w, b, mx, mz, yaw, pitch, buttons, p, dt);
   const act = b.act;
@@ -119,6 +119,12 @@ export function stepSoar(w: CollisionWorld, b: Body, mx: number, mz: number, yaw
   // Off a ledge, it falls until its jump is held.
   if (!b.grounded) return plain(w, b, mx, mz, yaw, pitch, buttons, p, dt);
   const walk = buttons & ~(BTN_JUMP | BTN_POUNCE | BTN_BRAKE);
+  if (act === ACT_DRAW && s.breath) {
+    if (s.breath.element === "fire" && t === s.breath.release - 1) b.creatureSide = (buttons & BTN_SECONDARY) ? 1 : 0;
+    if (t >= s.breath.ticks) finish(b);
+    stepBody(w, b, mx, mz, yaw, pitch, walk & ~BTN_SPRINT, m.action, dt);
+    return;
+  }
   if (act === ACT_SWING) {
     if (t >= c.primary!.ticks) finish(b);
     stepBody(w, b, mx, mz, yaw, pitch, walk & ~BTN_SPRINT, m.action, dt);
@@ -147,10 +153,14 @@ export function stepSoar(w: CollisionWorld, b: Body, mx: number, mz: number, yaw
     return;
   }
   const q = c.pounce;
-  if (q && (pressed & BTN_POUNCE) !== 0 && b.creatureCooldown === 0 && spend(b, q.stamina, paid)) {
+  if (s.breath && (pressed & BTN_SECONDARY) && !b.creatureCooldown && spend(b, s.breath.stamina, paid)) {
+    begin(b, ACT_DRAW);
+    b.creatureSide = 0;
+    b.creatureCooldown = s.breath.cooldown;
+  } else if (q && (pressed & BTN_POUNCE) !== 0 && b.creatureCooldown === 0 && spend(b, q.stamina, paid)) {
     begin(b, ACT_DRAW);
     b.creatureCooldown = q.cooldown;
-  } else if (c.secondary && (pressed & BTN_SECONDARY) !== 0 && spend(b, c.secondary.stamina, paid)) {
+  } else if (c.secondary && (pressed & (s.breath ? BTN_POUNCE : BTN_SECONDARY)) !== 0 && spend(b, c.secondary.stamina, paid)) {
     begin(b, ACT_RELOAD);
     b.creatureSide ^= 1;
   } else if (c.primary && (buttons & BTN_PRIMARY) !== 0 && spend(b, c.primary.stamina, paid)) {
@@ -206,7 +216,7 @@ function spendFlight(b: Body, p: MoveParams, sprint: boolean): void {
   b.regenWait = p.regenWaitTicks;
 }
 
-function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, pitch: number, buttons: number, p: MoveParams, c: CreatureGroundActions, s: SoarDef, m: Moves, dt: number, paid: boolean): void {
+function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, pitch: number, buttons: number, pressed: number, p: MoveParams, c: CreatureGroundActions, s: SoarDef, m: Moves, dt: number, paid: boolean): void {
   const flags = b.mflags, hf = w.hf;
   // Knocked out or caught by a bola, it stops flying and falls as a walker does.
   if ((flags & MF_OUT) !== 0 || (flags & (MF_ROOTED | MF_NO_JUMP)) === MF_ROOTED) {
@@ -224,6 +234,7 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
   let act = b.act;
   if (act !== ACT_NONE) b.actTicks++;
   const t = b.actTicks, a = b.yaw * RAD, sy = detSin(a), cy = detCos(a);
+  if (act === ACT_DRAW && s.breath?.element === "fire" && t === s.breath.release - 1) b.creatureSide = (buttons & BTN_SECONDARY) ? 1 : 0;
   if (act === ACT_EQUIP) {
     // The take-off: along its facing by its clip's travel, on the ground until its feet leave it.
     // What speed it came in with it loses by TAKE_OFF_SLOW, and no sooner.
@@ -262,14 +273,24 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     begin(b, (act = ACT_COOL));
     b.creatureMode = SOAR_GLIDE;
   } else if (act === ACT_NONE && may && -sp >= detSin(st.enter * DEG) && speed >= base * HOVERS) begin(b, (act = ACT_HOLD));
-  else if ((act === ACT_COOL && (down || t >= st.ticks - st.open)) || (act === ACT_SWING && t >= s.rake.ticks - (b.creatureSide ? s.swoop.from : 0)) || act === ACT_DRAW || act === ACT_RELOAD) {
+  else if ((act === ACT_COOL && (down || t >= st.ticks - st.open)) || (act === ACT_SWING && t >= s.rake.ticks - (b.creatureSide ? s.swoop.from : 0)) ||
+    (act === ACT_DRAW && (down || !s.breath || t >= s.breath.ticks)) ||
+    (act === ACT_RELOAD && (down || !s.whip || t >= s.whip.ticks))) {
     finish(b);
     act = ACT_NONE;
   }
   // A long stoop's ticks go round the part of its clip that holds the wings folded, to and fro: a body's act ticks are a byte.
   else if (act === ACT_HOLD && t >= st.fold + 2 * (st.open - st.fold)) b.actTicks = t - 2 * (st.open - st.fold);
   // Its rake, and from a stoop or its pull-out the same blow with the speed it carried.
-  if (act !== ACT_SWING && !down && (buttons & BTN_PRIMARY) !== 0) {
+  const free = !down && act !== ACT_SWING && act !== ACT_DRAW && act !== ACT_RELOAD;
+  if (free && s.breath && (pressed & BTN_SECONDARY) && !b.creatureCooldown && spend(b, s.breath.stamina, paid)) {
+    begin(b, (act = ACT_DRAW));
+    b.creatureSide = 0;
+    b.creatureCooldown = s.breath.cooldown;
+  } else if (free && s.whip && (pressed & BTN_POUNCE) && spend(b, s.whip.stamina, paid)) {
+    begin(b, (act = ACT_RELOAD));
+    b.creatureSide = 0;
+  } else if (free && (buttons & BTN_PRIMARY) !== 0) {
     const swoop = act !== ACT_NONE || speed > top * 1.1;
     if (spend(b, swoop ? s.swoop.stamina : s.rake.stamina, paid)) {
       begin(b, (act = ACT_SWING));
@@ -440,6 +461,11 @@ export function soarBlow(c: CreatureGroundActions, act: number, flying: boolean,
   blow.both = flying;
   blow.power = 1;
   if (flying) {
+    if (act === ACT_RELOAD && s.whip) {
+      blow.attack = s.whip;
+      blow.both = false;
+      return blow;
+    }
     if (act !== ACT_SWING) return null;
     if (!side) blow.attack = s.rake;
     else {

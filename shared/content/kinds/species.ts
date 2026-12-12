@@ -136,6 +136,7 @@ export interface SpeciesDef extends Named {
   /** Riding view measured against the body and saddle, independently of a long tail or horn. */
   readonly camera?: { readonly height: number; readonly distance: number; readonly forward?: number; readonly avoidBody?: boolean };
   readonly knockable?: boolean;
+  readonly wildOnly?: boolean;
   /** A survivor may play as it, thrown from its soul ball in the play throw (server/play.ts). */
   readonly playable?: boolean;
   /** The species' five parameters for knockout taming (shared/sim/taming.ts). */
@@ -383,6 +384,9 @@ export interface PounceDef {
  * flares, an attack in the air and a stoop. Distances are metres, speeds metres a second, angles degrees.
  */
 export interface SoarDef {
+  /** When present, secondary casts while walking or flying. C selects the tail. */
+  readonly breath?: import("../../sim/wyvern.ts").Breath;
+  readonly whip?: CreatureAttackDef;
   /** Its take-off clip's ticks, the tick its feet leave the ground, and the travel taken off the clip. */
   readonly takeOff: { readonly ticks: number; readonly lifts: number; readonly travel: TravelDef };
   /** Its alighting clip's ticks, the tick it touches down, the travel taken off it, and the speed it sinks toward it. */
@@ -623,6 +627,7 @@ const FIELDS = {
   // `defendsEgg` by the egg rule.
   fly: f("facet", "the flying speed, sprint and stamina, the barrel roll, and a heavy flyer's moves"),
   grab: stub("flyers", "facet", "the most drag weight a flyer carries"),
+  wildOnly: f("switch", "never joins a tribe or a loadout"),
   knockable: f("switch", "a conscious creature can fall as its ragdoll"),
   playable: f("switch", "a survivor may play as it, thrown from its soul ball"),
   defendsEgg: f("switch", "a skittish flyer that turns on an egg thief"),
@@ -909,7 +914,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
+      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "wildOnly", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },

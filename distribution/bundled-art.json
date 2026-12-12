@@ -1,6 +1,7 @@
 [
   "core/creatures/pitbull",
   "core/creatures/pitbull_pup",
+  "core/creatures/wyvern",
   "core/vehicles/concept003",
   "core/vehicles/concept003_abandoned",
   "core/vehicles/jet",

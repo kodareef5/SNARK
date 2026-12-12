@@ -8,6 +8,7 @@
 // to that side; sliding sideways at a hover, its `strafe`. Its body is pitched with its flight path and rolled into its turn.
 
 import type { CreatureAttackDef } from "../content/defs.ts";
+import { quatAxis, quatMul } from "../math/quat.ts";
 import { PI } from "../math/scalar.ts";
 import { MODE_FLYER, MODE_WALK } from "../sim/character.ts";
 import { BEAK_HIGH, BEAK_LOW, SOAR_GLIDE, SOAR_SINK } from "../sim/soar.ts";
@@ -116,6 +117,26 @@ function rateOf(attack: CreatureAttackDef, height: number): number {
   return (attack.heights && (height === BEAK_HIGH || height === BEAK_LOW) ? attack.heights.rate : attack.rate) ?? 1;
 }
 
+// Additive neck compression, release, jaw and tail. The base layers continue
+// to support a rider, even when the player changes gait in the middle of a cast.
+const aim = new Float64Array(4);
+function cast(a: CreatureAnim, out: Pose, t: number, look: number, side: number): void {
+  const rig = a.rig, breath = a.combat!.soar!.breath!;
+  const clip = rig.clips.get(breath.element === "fire" && !side ? "breath_fireball" : "breath_" + breath.element);
+  if (!clip) return;
+  sampleClip(clip, t, rig.f);
+  const w = smooth(Math.min(t / breath.release, (breath.ticks - t) / 9));
+  for (let b = 0; b < rig.bones; b++) {
+    const i = b * 4;
+    if (rig.f.rot[i + 3] !== 1) quatMul(out.rot, i, out.rot, i, rig.f.rot, i);
+    const n = rig.names[b]!;
+    if (n.startsWith("neck_") || n === "head") {
+      quatAxis(aim, 0, 1, 0, 0, -w * look * (n === "head" ? .46 : .18));
+      quatMul(out.rot, i, aim, 0, out.rot, i);
+    }
+  }
+}
+
 function act(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null): boolean {
   const c = a.combat!, s = c.soar!, rig = a.rig, kind = st.action & 7, side = (st.action >> 3) & 1, how = (st.action >> 4) & 3;
   const t = kind === 0 ? 0 : since(tick, st.actionStart);
@@ -134,7 +155,13 @@ function act(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait
     }
     const look = (st.pitch / PITCH_STEPS) * (PI / 2), st2 = s.stoop;
     let pitch = (look > PITCH_UP ? PITCH_UP : look < -PITCH_DOWN ? -PITCH_DOWN : look) * (1 - now.hover) * (1 - now.diving);
-    if (a.dive && (kind === ACT_HOLD || kind === ACT_COOL)) {
+    if (kind === ACT_DRAW && s.breath) {
+      pitch = look * .32 * (1 - now.hover);
+      cast(a, out, t, look - pitch, side);
+    } else if (kind === ACT_RELOAD && s.whip) {
+      const clip = rig.clips.get(s.whip.clip);
+      if (clip) play(a, clip, t, out, s.whip.ticks - t);
+    } else if (a.dive && (kind === ACT_HOLD || kind === ACT_COOL)) {
       // The stoop: its wings fold, stay folded while it lasts, and open through the pull-out.
       const held = st2.open - st2.fold, over = t - st2.fold, round = over - Math.floor(over / (2 * held)) * 2 * held;
       const frame = kind === ACT_COOL ? st2.open + t : t <= st2.fold ? t : st2.fold + (round <= held ? round : 2 * held - round);
@@ -177,6 +204,10 @@ function act(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait
     const clip = clipOf(a, c.secondary, side, 0);
     if (clip) play(a, clip, t * rateOf(c.secondary, 0), out, c.secondary.ticks - t);
     return !!clip;
+  }
+  if (kind === ACT_DRAW && s.breath) {
+    cast(a, out, t, st.pitch / PITCH_STEPS * PI / 2, side);
+    return true;
   }
   if (kind === ACT_DRAW && c.pounce) {
     const clip = rig.clips.get(c.pounce.attack.clip);

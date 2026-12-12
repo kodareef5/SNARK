@@ -120,7 +120,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
+  EVENT_BREATH, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_RIDE,
@@ -2977,6 +2977,11 @@ export class ClientSession {
       // A survivor near whistled to its creatures: `id` its handle, `reason` the order (client/core/sound/actions.ts).
       ev.id = r.u32();
       ev.reason = r.u8();
+    } else if (kind === EVENT_BREATH) {
+      ev.id = r.u8(); ev.item = r.u16(); ev.seed = r.u32();
+      ev.x = r.f32(); ev.y = r.f32(); ev.z = r.f32();
+      ev.vx = r.f32(); ev.vy = r.f32(); ev.vz = r.f32();
+      if (!Number.isFinite(ev.x + ev.y + ev.z + ev.vx + ev.vy + ev.vz)) return;
     } else if (kind === EVENT_CLASH) {
       ev.x = r.f32();
       ev.y = r.f32();

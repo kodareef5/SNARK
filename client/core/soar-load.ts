@@ -24,11 +24,14 @@ export interface SoarSeen {
 /** What the late file gives the sounds (sound/soar.ts): what hears such flyers' moves. */
 export const SOAR_SOUND: { hearing: ((reg: Registry, seen: SoarSeen) => SoundProducer) | null } = { hearing: null };
 
+export const SOAR_FX: { make: (() => FramePart) | null } = { make: null };
+
 let asked: Promise<unknown> | null = null;
 
 /** Asks for the code once such a flyer is among the bodies in view. A fetch that fails is asked again. */
 export class SoarPart implements FramePart {
   private frame = 0;
+  private light: FramePart | null = null;
   private readonly seen: SoarSeen = { remote: null };
   private readonly sounds: () => Sounds | null;
   private heard: Sounds | null = null;
@@ -40,6 +43,7 @@ export class SoarPart implements FramePart {
 
   step(f: AppFrame): void {
     this.seen.remote = f.remote;
+    if (SOAR_FX.make) (this.light ??= SOAR_FX.make()).step(f);
     const sounds = this.sounds();
     if (SOAR_SOUND.hearing && sounds !== null && sounds !== this.heard) {
       this.heard = sounds;

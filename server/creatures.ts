@@ -459,7 +459,8 @@ export class Creatures {
       if (combat?.ai && !this.still[kind]) this.tactical(e, tick, p, combat);
       if (combat?.soar) {
         if (combat.pounce) this.opens(e, combat);
-        this.swipes(e, tick);
+        if (combat.soar.breath) this.huntFromRange(e, p, combat, tick);
+        else this.swipes(e, tick);
         // A mind that gives no way means to stop there, as a flyer with no glide does: it brakes, where a rider would coast.
         if (ents.mode[e] === MODE_FLYER && input.move === 0 && (input.buttons & BTN_JUMP) !== 0) input.buttons |= BTN_BRAKE;
       }
@@ -575,6 +576,29 @@ export class Creatures {
     if (far < (q.forward - POUNCE_SHORT) * size || far > (q.forward + POUNCE_LONG * q.attack.radius) * size || Math.abs(ents.y[target]! - ents.y[e]!) > POUNCE_LEVEL) return;
     if (Math.abs(angleDelta(Math.round(Math.atan2(dx, dz) * RAD_YAW) & 65535, ents.yaw[e]!)) > POUNCE_AHEAD) return;
     this.input.pressed |= BTN_POUNCE;
+  }
+
+  /** A wyvern can breathe on the approach and turn its barb on pursuers. */
+  private huntFromRange(e: number, p: MoveParams, c: CreatureGroundActions, tick: number): void {
+    const { ents } = this.world, target = this.mind.targetOf(e);
+    if (target < 0 || (ents.act[e] !== ACT_NONE && ents.act[e] !== ACT_DRAW)) return;
+    const b = c.soar!.breath!, input = this.input;
+    const dx = ents.x[target]! - ents.x[e]!, dz = ents.z[target]! - ents.z[e]!;
+    const range = Math.hypot(dx, dz), yaw = Math.round(Math.atan2(dx, dz) * RAD_YAW) & 65535;
+    const delta = Math.abs(angleDelta(yaw, ents.yaw[e]!));
+    if (ents.act[e] === ACT_DRAW) {
+      if (b.element === "fire" && range < b.reach * .85) input.buttons |= BTN_SECONDARY;
+      input.yaw = yaw;
+      input.pitch = this.lookAt(e, target, p);
+      input.move = 0;
+      if (ents.mode[e] === MODE_FLYER) input.buttons |= BTN_JUMP | BTN_BRAKE;
+    } else if ((tick + e) % 5 === 0 && !ents.creatureCooldown[e] && range > c.primary!.reach &&
+      range < b.reach * (b.element === "fire" ? 2 : .9) && delta < 3500 && this.visible(e, target, p)) {
+      input.pressed |= BTN_SECONDARY;
+      input.pitch = this.lookAt(e, target, p);
+    } else if (range < c.secondary!.reach && (delta > 17000 || (input.pressed & BTN_PRIMARY && Math.floor((tick + e) / SWIPE_TICKS) % 3 === 2))) {
+      input.pressed |= BTN_POUNCE;
+    }
   }
 
   /** In reach of what it hunts on the ground, a flyer with moves strikes with its beak, and one blow in three with its talons. */

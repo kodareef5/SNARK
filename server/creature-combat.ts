@@ -1,4 +1,5 @@
 // Contacts follow the same animated sockets that players see. Each attack owns its victim and node sets until it ends.
+import { WyvernFlights, type BreathEvent } from "./wyvern.ts";
 import { poseCreatureOn, type CreatureAnim } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { boneToModel } from "../shared/anim/skeleton.ts";
@@ -61,6 +62,7 @@ interface Blow {
   recoils: boolean;
 }
 export interface CreatureContactContext {
+  breath?: BreathEvent;
   world: ServerWorld;
   records: Records;
   harvest: Harvest | null;
@@ -106,9 +108,14 @@ export class CreatureContacts {
   /** The forms a felling blade's sight and a felling crescent pass over: the trees'. */
   private readonly wood: Uint8Array | undefined;
   private readonly maxTargetReach: number;
+  private readonly breath: WyvernFlights;
   readonly ctx: CreatureContactContext;
   constructor(ctx: CreatureContactContext) {
     this.ctx = ctx;
+    this.breath = new WyvernFlights(ctx, (e, a, b, r) => {
+      this.targets(e, a, b, r);
+      return this.candidates;
+    }, (a, b) => this.clear(a, b));
     this.wood = ctx.harvest ? woodForms(ctx.harvest.field.forms, ctx.world.reg) : undefined;
     this.maxTargetReach = Math.max(4, ...ctx.world.anims.map(a => a?.rig.reach ?? 0), ...ctx.world.reg.bodyRadius);
   }
@@ -118,6 +125,7 @@ export class CreatureContacts {
     const { world, records } = this.ctx, ents = world.ents;
     const seen = this.seen;
     seen.clear();
+    this.breath.step();
     if (this.flights.length > 0) this.fly();
     for (let at = 0; at < count; at++) {
       const e = active[at]!, kind = ents.kind[e]!, c = actionsOf(world.reg, kind, ents.hold[e]!);
@@ -128,6 +136,7 @@ export class CreatureContacts {
       // A flyer with moves lands its own blows (shared/sim/soar-late.ts): by its foot's side, or with both feet.
       const flying = ents.mode[e] === MODE_FLYER, side = ents.creatureSide[e]!;
       if (c.soar && rec && !rec.dead && !rec.out) this.slam(e, rec, c, act, flying);
+      if (c.soar?.breath && act === ACT_DRAW && rec && !rec.dead && !rec.out) this.breath.cast(e, rec, c.soar.breath);
       const own = c.soar ? soarBlow(c, act, flying, side, ents.creaturePower[e]!) : null;
       const attack = c.soar ? own?.attack : act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
       if (!attack || !rec || rec.dead || rec.out) continue;

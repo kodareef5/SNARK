@@ -10,7 +10,7 @@
 import type { CreatureGroundActions } from "../content/defs.ts";
 import type { CollisionWorld } from "../world/collide.ts";
 import { TAU, detAtan2 } from "../math/scalar.ts";
-import { ACT_SWING } from "./weapon.ts";
+import { ACT_DRAW, ACT_SWING } from "./weapon.ts";
 import { BTN_CROUCH, MODE_FLYER, type Body, type MoveParams } from "./character.ts";
 
 /** creatureMode in the air: beating its wings, coasting on them spread, and sinking to land. */
@@ -33,7 +33,8 @@ export const SOAR: { step: SoarStep | null } = { step: null };
 /** Pose the mount along the path it is actually travelling. The rider still steers with the full look.
  * On the first few ticks of a low rake its path can level very quickly. Let its shoulders follow. */
 export function soarPitch(b: Body, look: number): number {
-  if (b.mode !== MODE_FLYER) return look;
+  // A cast reserves the pitch word for the direction the neck aims.
+  if (b.mode !== MODE_FLYER || b.act === ACT_DRAW) return look;
   const flat = Math.sqrt(b.vx * b.vx + b.vz * b.vz);
   const path = detAtan2(b.vy, Math.max(flat, 0.1)) * 65536 / TAU;
   if (b.act === ACT_SWING && b.creatureSide && b.actTicks < 7 && look < -6000) {

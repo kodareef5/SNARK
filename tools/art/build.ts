@@ -297,7 +297,10 @@ export function buildAsset(asset: Asset): Built {
       const moved = /^model: layout moved .*$/m.exec(blender("build.py", [job], "build: done"));
       if (moved) out.layoutMoved = moved[0];
     };
-    if (spec.kind === "creature") {
+    if (spec.kind === "creature" && "native" in spec.source) {
+      Object.assign(out, spec.source.native(asset.id, asset.dir, spec));
+      for (const m of out.meshes) out.lines.push(m.id + ": triangles " + triangles(m));
+    } else if (spec.kind === "creature") {
       const glb = "glb" in spec.source ? join(asset.dir, spec.source.glb) : join(dir, "model.glb");
       if ("raw" in spec.source) blender("convert.py", [join(RAW, spec.source.raw), glb], "convert: wrote");
       else if ("scripts" in spec.source) scripted(spec.source.scripts, { out: glb });

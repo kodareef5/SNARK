@@ -7,6 +7,7 @@
 // see-through draw gives is its colour weighed by how much of it shows, which is how the card blends it (gl.ts `set`):
 // so light with no surface (DETAIL_GLOW) is added over what is behind it, in the same draw as the dust that hides it.
 
+import { WYVERN_LIGHT } from "./wyvern-light.ts";
 import { STREET_GLSL } from "./street-finish.ts";
 import { CELL, CELL_INDEX, CELL_RA, CELL_GB } from "../../../shared/pack/details.ts";
 import { AIR } from "./atmosphere.ts";
@@ -16,7 +17,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_WYVERN, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -348,6 +349,15 @@ ${WATER_GLSL}vec3 pooled(vec2 c) {
 `;
 
 /** Light from the four jaws catches the edge of the plane most strongly on their axes. */
+const BREATH_LIGHT = `  if (vFlags == ${DETAIL_WYVERN}u) {
+    vec4 field = wyvernLight(vCorner, int(vGrey*255.0+0.5), vFloor, vA, vB);
+#ifdef LIGHT_TARGET
+    field.rgb = ${UNGRADED("field.rgb * field.rgb")};
+#endif
+    o = field * covers(1.0);
+    return;
+  }
+`;
 const SWEEP_LIGHT = `  if (vFlags == ${DETAIL_SWEEP}u) {
     float r = length(vCorner), pixel = max(0.002, fwidth(r));
     float axes = abs(vCorner.x * vCorner.x - vCorner.y * vCorner.y);
@@ -366,7 +376,7 @@ ${INS}uniform vec3 uSun, uSky;
 uniform vec2 uFog;
 uniform float uLight;
 out vec4 o;
-${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}void main() {
+${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}${WYVERN_LIGHT}void main() {
   if (vFlags == ${DETAIL_TEK}u) {
     o = rippleOf() * covers(1.0);
     return;
@@ -377,7 +387,7 @@ ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_
     o = weighed(mix(DIGITS_OUTLINE, vA * g.z, g.y), g.x * vShows);
     return;
   }
-${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${BREATH_LIGHT}${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     o = vec4((1.0 - exp(-vA * (vGrey * ${f(255 / GLOW_STEPS)}))) * covers(poolOf(vCorner).x), 0.0);
     return;
@@ -400,7 +410,7 @@ uniform sampler2D uDetails;
 out vec4 o;
 ${LIGHT}${SHADOW_GLSL}${AIR}${STREET_GLSL}${poolShadeGlsl(MAX_CONTACTS)}${ROTOR_SHAPE}${LAMP_SHAPE}#ifdef SMOKE_NOISE
 ${TILED_GLSL}#endif
-${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}vec3 linear(vec3 c) {
+${POOL_SHAPE}${KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}${WYVERN_LIGHT}vec3 linear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 void main() {
@@ -419,7 +429,7 @@ void main() {
     o = weighed(shown(mix(linear(DIGITS_OUTLINE), linear(vA) * g.z, g.y) / fSunColor.w, vRel), g.x * vShows);
     return;
   }
-${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+${BREATH_LIGHT}${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     // Light with no surface, as bright as its grey says, as the finish takes it or as a display shows it.
     vec3 e = linear(vA) * (vGrey * ${f(255 / GLOW_STEPS)});

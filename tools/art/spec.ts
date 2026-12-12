@@ -30,7 +30,7 @@ export type Vec3 = readonly [number, number, number];
  * for each clip. A mesh object named "<anything>_LOD<n>" is level n. With no such names there is one level and the rest
  * are made from it.
  */
-export type ModelSource = { readonly raw: string } | { readonly scripts: readonly string[] } | { readonly glb: string };
+export type ModelSource = { readonly native: (id: string, directory: string, spec: CreatureAsset) => { meshes: SourceMesh[]; clips: Clip[]; rigs: PackRig[]; faults: string[] } } | { readonly raw: string } | { readonly scripts: readonly string[] } | { readonly glb: string };
 
 /** A hit capsule on a bone. Fitted to the mesh, or given outright. */
 export type ZoneSpec =

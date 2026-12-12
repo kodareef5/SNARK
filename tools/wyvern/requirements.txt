@@ -1,0 +1,8 @@
+bpy==5.3.1
+libigl==2.6.3
+numba==0.68.1
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==11.3.0
+scipy==1.18.1
+xatlas==0.0.11
