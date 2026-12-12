@@ -237,19 +237,21 @@ export class ShopStore {
    * A death takes `loss(wallet)` from the victim's wallet, unless it lost points less than `waitMs` ago. The points go to
    * `to` where one is named. Null where nothing was taken.
    */
-  lose(victim: string, to: string, waitMs: number, loss: (wallet: number) => number, reason: string): { taken: number; victim: Account; to: Account | null } | null {
+  lose(victim: string, to: string, waitMs: number, loss: (wallet: number) => number, reason: string): { taken: number; credited: number; victim: Account; to: Account | null } | null {
     return this.transaction(() => {
       const was = this.account(victim);
       const now = this.now();
       if (waitMs > 0 && was.lostAt > 0 && now - was.lostAt < waitMs) return null;
-      const taken = Math.min(was.wallet - this.limits(victim).floor, Math.max(0, Math.floor(loss(was.wallet))));
+      const spendable = was.wallet - this.limits(victim).floor;
+      const taken = Math.min(spendable, Math.max(0, Math.floor(loss(spendable))));
       if (taken <= 0) return null;
       const after = this.change(victim, -taken, 0, reason, to);
       if (!after) return null;
       this.open().query("UPDATE account SET lost_at = ? WHERE id = ?").run(now, victim);
       const room = to === "" ? 0 : this.limits(to).wallet - this.account(to).wallet;
-      const gained = to === "" ? null : this.change(to, Math.min(taken, room), 0, reason, victim);
-      return { taken, victim: { ...after, lostAt: now }, to: gained };
+      const credited = Math.min(taken, room);
+      const gained = credited > 0 ? this.change(to, credited, 0, reason, victim) : null;
+      return { taken, credited, victim: { ...after, lostAt: now }, to: gained };
     });
   }
 
