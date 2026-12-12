@@ -27,7 +27,8 @@ import type { Blasts } from "./render/blasts.ts";
 import type { Camera } from "./render/camera.ts";
 import type { Characters } from "./render/characters.ts";
 import type { FramePacket } from "./render/packet.ts";
-import { SOURCE_BODY, SOURCE_MOUNT, SOURCE_SADDLE, type Emitter, type ShotSource } from "./emitters.ts";
+import { PilotFeedback } from "./pilot-feedback.ts";
+import { SOURCE_BODY, SOURCE_MOUNT, SOURCE_SADDLE, SOURCE_VEHICLE, type Emitter, type ShotSource } from "./emitters.ts";
 import { PLASMA_CATCH_MS, PLASMA_FAR, boreFrom, plasmaSegment, type PlasmaBore } from "./plasma-flight.ts";
 import type { ShotEnd } from "./occasions.ts";
 import type { ClientSession, CombatEvent, RemoteSample } from "./session.ts";
@@ -274,6 +275,7 @@ function nearSquare(cx: number, cz: number): number {
 const ENDS = 32;
 
 export class Shots {
+  readonly pilot = new PilotFeedback();
   /** Where shots lately ended, newest last: where the last piece began, its way, and when, in milliseconds. */
   readonly ends: ShotEnd[] = [];
   readonly flying: Flying[] = [];
@@ -412,6 +414,11 @@ export class Shots {
     me.h = move ? stanceHeight(move, own.stance) : 0;
     me.id = handleIndex(session.ownHandle);
     for (const s of session.fired) {
+      if (s.vehicle !== undefined) {
+        const source = { kind: SOURCE_VEHICLE, id: s.vehicle, own: true, ammo: s.ammo, x: s.x, y: s.y, z: s.z };
+        if (this.placeOnGun(source, HELD_MUZZLE, this.muzzle, this.boreAxis)) this.flare(source, this.muzzle, this.boreAxis, true, false, s.seed, nowMs);
+        continue;
+      }
       // Its own shot leaves along the server's ray: the same aim, cone and seed (shared/sim/aim.ts).
       const full = reg.ammoSpeed[s.ammo]!;
       if (full <= 0) {
@@ -447,7 +454,7 @@ export class Shots {
       }
       if (ev.flies) this.fly(world, ev.x, ev.y, ev.z, ev.vx, ev.vy, ev.vz, ev.item, ev.back, ev.silenced, nowMs, ev.far, ev.wet ?? false, ev.mine ?? false, false, 0, ev.shooter, -1, ev.barrel);
       else {
-        this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
+        this.fired(world, remote, nowMs, ev.x, ev.y, ev.z, ev.item, ev.shooter ?? -1, ev.mine ?? false, ev.silenced || !!ev.previewed, ev.seed, ev.rays > 1 ? ev.rays : 0, ev.vx, ev.vy, ev.vz);
         // The sound hears a line's end by what it met (sound/actions.ts), later in the frame.
         if (ev.rays <= 1) ev.material = this.metMaterial(world);
       }

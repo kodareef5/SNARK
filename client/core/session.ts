@@ -641,6 +641,8 @@ export interface CombatEvent {
   wet?: boolean;
   /** A round that is this client's own, told back to it: a throw, or its vehicle's gun. */
   mine?: boolean;
+  /** The pilot already saw and heard this round on its input tick. */
+  previewed?: boolean;
   /** The entity that fired a shot: the body holding the weapon, or the vehicle whose gun it is. */
   shooter?: number;
   /**
@@ -700,6 +702,8 @@ export interface CombatEvent {
 
 /** A predicted shot of this client's own, from its eye. yaw and pitch are in input units. */
 export interface LocalShot {
+  /** A pilot gets just the flash and sound until the server supplies the line. */
+  vehicle?: number;
   x: number;
   y: number;
   z: number;
@@ -1447,6 +1451,7 @@ export class ClientSession {
       const t = ++this.simTick;
       steps++;
       this.inputs.set(t, qx, qz, qyaw, qpitch, this.tapped | buttons | (steps === 1 ? once : 0), fineYaw, finePitch);
+      if (this.driving >= 0 && (this.inputs.buttons[t & this.inputs.mask]! & (BTN_PRIMARY | BTN_AIR_REMOTE)) === BTN_PRIMARY) this.arms.primaryTick = t;
       this.letGo[t & (HISTORY - 1)] = 0;
       this.tapped = 0;
       this.ownPrev.copy(this.own);
@@ -3296,7 +3301,7 @@ export class ClientSession {
     this.sessionState = state;
     const changedDrive = this.driving !== driving;
     this.driving = driving;
-    if (changedDrive) this.wheelRider = -1;
+    if (changedDrive) this.wheelRider = this.arms.primaryTick = -1;
     this.riderReact = 0;
     this.heldDriverReact = 0;
     if (driving >= 0) {

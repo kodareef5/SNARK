@@ -7,7 +7,7 @@ import type { Hear } from "../../client/core/sound/bodies.ts";
 import { SOUND_SPEED } from "../../client/core/sound/supply.ts";
 import { RemoteSample, type CombatEvent, type LocalShot } from "../../client/core/session.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { EVENT_BLAST, EVENT_ROCKET } from "../../shared/net/protocol.ts";
+import { EVENT_BLAST, EVENT_ROCKET, EVENT_SHOT } from "../../shared/net/protocol.ts";
 import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
 import { CUES, KEYS, candidates } from "../../shared/sound/cues.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -139,4 +139,22 @@ test("a blast is heard by what blew and how far, as late as sound takes to come"
   e.a.absorb([event(EVENT_BLAST, { x: 0, y: 0, z: 9000, item: ROCKET, far: 7.5 })], [], 0);
   e.frame(0);
   expect(e.heard.map((h) => h.delay)).toEqual([14]);
+});
+
+test("the pilot hears one report and still hears a second jet", () => {
+  const e = ears(), item = reg.index.get("core:cannon_round")!;
+  e.frame(0);
+  e.heard.length = 0;
+  const shot = { ammo: item, weapon: reg.index.get("core:jet_cannon")!, vehicle: 12, x: 0, y: 2, z: 0, yaw: 0, pitch: 0, seed: 0, draw: 0, cone: 0 };
+  e.a.absorb([], [shot], 0);
+  e.frame(16);
+  const key = e.heard[0]!.key;
+  const reports = () => e.heard.filter(h => h.key === key).length;
+  expect(reports()).toBe(1);
+  e.a.absorb([event(EVENT_SHOT, { item, shooter: 12, mine: true, previewed: true })], [], 0);
+  e.frame(180);
+  expect(reports()).toBe(1);
+  e.a.absorb([event(EVENT_SHOT, { item, shooter: 13, mine: false })], [], 0);
+  e.frame(250);
+  expect(reports()).toBe(2);
 });

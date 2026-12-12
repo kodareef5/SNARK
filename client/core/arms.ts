@@ -17,6 +17,7 @@ export interface VehicleArms {
 export const WARN_NONE = 0, WARN_SEEKING = 1, WARN_LOCKED = 2, WARN_MISSILE = 3;
 
 export class ArmsState {
+  primaryTick = -1;
   /** The weapons of the armed vehicle this session drives, or null. */
   now: VehicleArms | null = null;
   /** A seeker on what this session drives or sits in: WARN_NONE to WARN_MISSILE. */

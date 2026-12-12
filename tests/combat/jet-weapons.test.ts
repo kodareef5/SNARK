@@ -354,3 +354,64 @@ test("weapons nobody holds cost nothing a tick", () => {
     expect([weapons.rounds, weapons.launched, weapons.flying.length, weapons.lockOf(h.client(h.sessions[0]!)!.drive).state]).toEqual([0, 0, 0, 0]);
   } finally { h.host.shutdown(); }
 });
+
+test("the pilot gets one flash before the reply and only the server draws the line", () => {
+  const h = new Harness({}, 32, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const pilot = h.join("pilot", { latencyMs: 55 });
+    h.run(1500);
+    const e = board(h, 0, 200, 200), body = pilot.own, left = pilot.arms.now!.rounds;
+    const mine = drawing(pilot, { session: pilot, remote: new RemoteSample(), reg: h.reg, car: h.reg.vehicle[body.kind], vehiclePose: predictedVehiclePose(pilot.ownPrev, body, 1, false), bx: body.x, by: body.y, bz: body.z, carYaw: body.vehicleYaw });
+    h.pilots[0]!.buttons = BTN_PRIMARY;
+    h.run(45);
+    h.pilots[0]!.buttons = 0;
+    expect(pilot.events.some(ev => ev.kind === EVENT_SHOT)).toBe(false);
+    mine.shots.pilot.frame(pilot);
+    expect(pilot.fired.map(s => s.vehicle)).toEqual([e]);
+    expect(pilot.arms.now!.rounds).toBe(left);
+    const first = mine.frame(1000);
+    expect(first.flash).toBeDefined();
+    expect(first.streak).toBeUndefined();
+    mine.shots.pilot.frame(pilot);
+    expect(pilot.fired).toHaveLength(0);
+    h.run(350);
+    const reply = pilot.events.find(ev => ev.kind === EVENT_SHOT)!;
+    expect(reply.mine).toBe(true);
+    mine.shots.pilot.frame(pilot);
+    expect(reply.previewed).toBe(true);
+    const after = mine.frame(1350);
+    expect(after.flash).toBeUndefined();
+    expect(after.streak).toBeDefined();
+    expect(pilot.arms.now!.rounds).toBe(left - 1);
+    pilot.arms.now!.rounds = 0;
+    h.pilots[0]!.buttons = BTN_PRIMARY;
+    h.run(45);
+    mine.shots.pilot.frame(pilot);
+    expect(pilot.fired).toHaveLength(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("the last jet round stays reserved until a reply, a refill or expiry", () => {
+  const h = new Harness({}, 33, 60, { dev: true, clips: NO_CLIPS, rigs: [], map: writeMap(flatMap(8)) });
+  try {
+    const s = h.join("pilot");
+    h.run(1200);
+    const e = board(h, 0, 200, 200);
+    const feedback = new Shots(h.reg).pilot;
+    const press = (ticks: number) => {
+      s.simTick += ticks;
+      s.arms.primaryTick = s.simTick;
+      feedback.frame(s);
+      return s.fired.splice(0).map(f => f.vehicle);
+    };
+    s.arms.now!.rounds = 1;
+    expect(press(0)).toEqual([e]);
+    expect(press(6)).toEqual([]);
+    expect(s.arms.now!.rounds).toBe(1);
+    expect(press(60)).toEqual([e]);
+    s.arms.now!.rounds = 2;
+    expect(press(6)).toEqual([e]);
+    s.driving = -1;
+    expect(press(6)).toEqual([]);
+  } finally { h.host.shutdown(); }
+});

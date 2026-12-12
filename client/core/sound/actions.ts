@@ -371,7 +371,7 @@ export class ActionSounds {
     }
     for (const f of this.fired) {
       const motor = reg.ammoFlame[f.ammo]! > 0, weapon = f.weapon || own.held;
-      this.shot(holdOf(weapon), weapon, f.ammo, survivor, f.x, f.y, f.z, true, true, hear, motor);
+      this.shot(holdOf(weapon), weapon, f.ammo, survivor, f.x, f.y, f.z, true, f.vehicle === undefined, hear, motor);
       if (!motor) continue;
       // Its own is heard from when it is fired, along the ray the server will cast (shared/sim/aim.ts).
       const d = this.dir, speed = launchSpeed(reg.ammoSpeed[f.ammo]!, f.draw);
@@ -440,7 +440,7 @@ export class ActionSounds {
         // A thrown weapon that is its own round, the bola, was heard as it was thrown.
         if (this.reg.weapon[e.item]?.hold === HOLD_THROW) continue;
         // One told for its round's sake, from past hearing on the ground, as the server measures it, has no report.
-        if (Math.hypot(e.x - ex, e.z - ez) <= SHOT_HEARD) {
+        if (!e.previewed && Math.hypot(e.x - ex, e.z - ez) <= SHOT_HEARD) {
           const d = Math.hypot(e.x - ex, e.y - ey, e.z - ez);
           const weapon = this.shotWeapon(e, remote);
           const h = weapon > 0 ? holdOf(weapon) : HOLD_RIFLE;
