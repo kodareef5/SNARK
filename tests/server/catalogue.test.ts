@@ -32,6 +32,7 @@ import { compileContent } from "../../shared/content/registry.ts";
 import { FEATURES } from "../../shared/features.ts";
 import { CORE_PACK } from "../../content/core.ts";
 import { CREATURES } from "../../content/creatures/index.ts";
+import { WYVERNS } from "../../content/creatures/wyvern.ts";
 import { CORPSES } from "../../content/corpses.ts";
 import { SPAWNS } from "../../content/spawns.ts";
 import { EGGS } from "../../content/eggs.ts";
@@ -123,7 +124,9 @@ test("the core pack's definitions fall into the classes, each passing its row", 
   expect(Object.keys(brought).filter((c) => !["species/creature", "prop/egg", "item/egg", "item/saddle", "item/ammo", "engram"].includes(c))).toEqual([]);
   // A file named `<species>-<part>.ts` is a part of that species' own file (rex-sword.ts: the Rex's sword clips' ticks).
   const files = readdirSync(join(import.meta.dir, "../../content/creatures")).filter((f) => f !== "index.ts" && !f.includes("-"));
-  expect(brought["species/creature"], "every file in content/creatures has one species and is listed in index.ts").toBe(files.length);
+  const expected = files.flatMap(file => file === "wyvern.ts" ? WYVERNS.map(d => d.id) : ["core:" + file.slice(0, -3)]);
+  const species = CREATURES.filter(d => classOf(d) === "species/creature").map(d => d.id);
+  expect(species.sort()).toEqual(expected.sort());
   expect(CORE_CONTENT.flatMap(defFaults)).toEqual([]);
   expect(compileContent(CORE_CONTENT).errors).toEqual([]);
 });

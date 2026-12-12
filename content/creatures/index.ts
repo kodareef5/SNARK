@@ -1,4 +1,4 @@
-// One file a creature: its species and what belongs to it alone (its egg, its saddle and how the saddle is made).
+// A file holds a creature or a family of variants with its eggs, saddles and recipes.
 // A new creature is a file here and a line below. A modelled one names a mesh and a skeleton, which its asset folder
 // makes (assets/source/README.md).
 //
