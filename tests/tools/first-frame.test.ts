@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { SERVER_CHECKED } from "../../tools/page-script.ts";
-import { afterDraw, streetReady } from "../../client/shell/after-draw.ts";
+import { afterDraw, streetReady } from "../../client/core/after-draw.ts";
 import type { GameApp } from "../../client/core/game-app.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");

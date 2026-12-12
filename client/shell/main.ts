@@ -1,5 +1,5 @@
 import { logTo } from "./early-log.ts";
-import { afterDraw, streetReady } from "./after-draw.ts";
+import { afterDraw, streetReady } from "../core/after-draw.ts";
 import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, nearGuess, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";

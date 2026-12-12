@@ -1,5 +1,5 @@
 import { chunkAt, chunkCx, chunkCz } from "../../shared/coords.ts";
-import type { GameApp } from "../core/game-app.ts";
+import type { GameApp } from "./game-app.ts";
 
 // A map part can fail or the player can outpace the stream.
 const EXTRA_WAIT_MS = 2500;
