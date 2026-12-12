@@ -1,5 +1,5 @@
-// bun tools/trees/compare.ts oak_2 var/trees B C D [--levels=0,1,2,3,4]
-// A is the installed pack. Every column uses its camera, texture sizes, light and distance.
+// bun tools/trees/compare.ts oak_2 var/trees/old.snpk [new.snpk] [--levels=0,1,2,3,4]
+// Both packs use the old camera and the current textures. The second defaults to the installed trees.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { lodSurface, lodVertices, parsePack, type Pack, type PackMesh } from "../../shared/pack/pack.ts";
@@ -46,17 +46,18 @@ async function model(pack: Pack, mesh: PackMesh): Promise<ModelView> {
 }
 
 if (import.meta.main) {
-  const [tree, dir, ...args] = process.argv.slice(2);
-  const trials = args.filter(a => !a.startsWith("--"));
+  const args = process.argv.slice(2);
+  const [tree, old, next = TREE_PACK] = args.filter(a => !a.startsWith("--"));
   const levels = (args.find(a => a.startsWith("--levels="))?.slice(9) ?? "0").split(",").map(Number);
-  if (!tree || !dir || !trials.length || trials.some(t => !/^[BCD]$/.test(t))) throw new Error("bun tools/trees/compare.ts oak_2 var/trees B C D [--levels=0,1,2,3,4]");
-  const columns = ["A", ...trials], width = SIDE * columns.length;
+  if (!tree || !old || !levels.every(l => Number.isInteger(l) && l >= 0)) throw new Error("bun tools/trees/compare.ts oak_2 var/trees/old.snpk [new.snpk] [--levels=0,1,2,3,4]");
+  const width = SIDE * 2;
   const rows = levels.flatMap(level => views.map(([around, above]) => ({ level, around, above })));
   const pixels = new Uint8ClampedArray(width * SIDE * rows.length * 4);
   const baseline: Uint8Array[] = [];
   let first: PackMesh | undefined;
-  for (const [column, variant] of columns.entries()) {
-    const pack = parsePack(new Uint8Array(readFileSync(column ? join(dir, variant + ".snpk") : TREE_PACK)));
+  for (const [column, path] of [old, next].entries()) {
+    const variant = column ? "new" : "old";
+    const pack = parsePack(new Uint8Array(readFileSync(path)));
     const mesh = pack.meshIndex.get("core:" + tree);
     if (mesh === undefined) throw new Error(`${variant} has no ${tree}`);
     const m = pack.header.meshes[mesh]!;
@@ -81,7 +82,7 @@ if (import.meta.main) {
       label(pixels, width, `${variant} L${level} ${triangles}`, column * SIDE + 6, row * SIDE + 5);
     }
   }
-  const out = join(dir, `${tree}-${columns.join("")}-${levels.join("")}.png`);
+  const out = join(dirname(old), `${tree}-${levels.join("")}.png`);
   writeFileSync(out, encodePng(width, rows.length * SIDE, pixels));
   console.log(out);
 }

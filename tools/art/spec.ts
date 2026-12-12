@@ -132,6 +132,8 @@ export interface MaterialSpec {
   /** The widest a map is stored, where its content needs less than its picture: `--check` notes the side each needs. */
   readonly tops?: Readonly<Partial<Record<TextureRole, number>>>;
   readonly twoSided?: boolean;
+  /** A two-sided cutout lit by the crown's normal on both sides. */
+  readonly spray?: boolean;
   /** Roles whose textures are another material's of the same asset, named here, whose pictures for them are these: one texture serves both. */
   readonly borrows?: { readonly from: string; readonly roles: readonly TextureRole[] };
   /** Nothing is drawn where the base colour's alpha is under this. `true` is 0.5. */

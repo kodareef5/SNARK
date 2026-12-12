@@ -11,6 +11,7 @@ import { DRAW_CUTOUT, DRAW_RANGED, DRAW_SIZED, DRAW_TEXTURED, DRAW_TWO_SIDED, Fr
 import { LATE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { NODE_BUFFERS } from "../../client/core/render/scene.ts";
 import "../../client/core/render/fell-late.ts";
+import { MATERIAL_TWO_SIDED } from "../../shared/pack/pack.ts";
 import { CUT_LOW, SIZE_UNITS, cutWord, nodeForms } from "../../shared/world/nodes.ts";
 import { crownFloor } from "../../tools/pack/split.ts";
 import { PICK_CUT, PICK_SKY } from "../../tools/snap/raster.ts";
@@ -185,8 +186,12 @@ artTest("drawn flat, a stump is clipped and its face is plain cut wood", () => {
   const stump = pixels("core:oak_1", word);
   expect(stump.length).toBeGreaterThan(2000);
   expect(Math.max(...stump.map((q) => q.over))).toBeLessThan(0.03);
-  // A run of the level's indices a section, wood showing both its faces.
-  for (let d = 0; d < p.drawCount; d++) expect([p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED), (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0]).toEqual([DRAW_RANGED, p.drawFell[d * FELL_FLOATS + FELL.code]! < 0]);
+  for (let d = 0; d < p.drawCount; d++) {
+    const wood = p.drawFell[d * FELL_FLOATS + FELL.code]! < 0;
+    const material = stage.pack.header.materials![p.drawMaterial[d]!]!;
+    expect(p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED)).toBe(DRAW_RANGED);
+    expect((p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0).toBe(wood || (material.flags & MATERIAL_TWO_SIDED) !== 0);
+  }
   // The face is where the lit program draws it, in one colour by the light on it, and no deeper or nearer than the wood behind.
   const face = [...seen.keys()].filter((i) => seen[i] === PICK_CUT), lit = shot("core:oak_1", 2, word, FELL_STUMPS);
   expect(face.length).toBeGreaterThan(300);
@@ -261,12 +266,16 @@ artTest("a cut range draws flat until its lit program arrives", () => {
   w.cut(5, slot, cutWord(1.5, 0.25, 0));
   const materials = w.scene.assets.table.materials, late = LATE.fell;
   /** The frame's draws of the cut tree: each its program's name and its flags. */
-  const cutDraws = (): { program: number; flags: number; wood: boolean }[] => {
-    const p = w.frame(), i = w.card.get(NODE_BUFFERS + 5)!.slots.indexOf(slot), out: { program: number; flags: number; wood: boolean }[] = [];
+  const cutDraws = () => {
+    const p = w.frame(), i = w.card.get(NODE_BUFFERS + 5)!.slots.indexOf(slot), out: { program: number; flags: number; wood: boolean; twoSided: boolean }[] = [];
     for (let d = 0; d < p.drawCount; d++) {
       if (p.drawBuffer[d] !== NODE_BUFFERS + 5 || p.drawFirst[d]! > i || i >= p.drawFirst[d]! + p.drawInstances[d]!) continue;
       expect(fellMode(p.drawFell[d * FELL_FLOATS + FELL.code]!)).toBe(FELL_STUMPS);
-      out.push({ program: drawProgram(p, d, materials[p.drawMaterial[d]!]), flags: p.drawFlags[d]!, wood: p.drawFell[d * FELL_FLOATS + FELL.code]! < 0 });
+      const runs = sections[mesh]![p.drawLod[d]!]!;
+      const at = runs.findIndex((first, k) => k % 3 === 1 && first === p.drawFirstIndex[d]);
+      const wood = p.drawFell[d * FELL_FLOATS + FELL.code]! < 0;
+      const twoSided = wood || (materials[runs[at - 1]!]!.flags & MATERIAL_TWO_SIDED) !== 0;
+      out.push({ program: drawProgram(p, d, materials[p.drawMaterial[d]!]), flags: p.drawFlags[d]!, wood, twoSided });
     }
     return out;
   };
@@ -274,13 +283,13 @@ artTest("a cut range draws flat until its lit program arrives", () => {
     LATE.fell = null;
     const flat = cutDraws();
     expect(flat.length).toBeGreaterThan(1);
-    for (const d of flat) expect([d.program, d.flags & (DRAW_TEXTURED | DRAW_RANGED | DRAW_CUTOUT), (d.flags & DRAW_TWO_SIDED) !== 0]).toEqual([PROGRAM.flat, DRAW_RANGED, d.wood]);
+    for (const d of flat) expect([d.program, d.flags & (DRAW_TEXTURED | DRAW_RANGED | DRAW_CUTOUT), (d.flags & DRAW_TWO_SIDED) !== 0]).toEqual([PROGRAM.flat, DRAW_RANGED, d.twoSided]);
     expect(flat.some((d) => d.wood) && flat.some((d) => !d.wood)).toBe(true);
     LATE.fell = late;
     const lit = cutDraws();
     expect(lit.length).toBeGreaterThan(1);
     // With its materials, each section's edge at the cut is smoothed as a cut-out's is, and wood still shows both faces.
-    for (const d of lit) expect([d.program, d.flags & (DRAW_TEXTURED | DRAW_CUTOUT), (d.flags & DRAW_TWO_SIDED) !== 0 || !d.wood]).toEqual([PROGRAM.surfaceFell, DRAW_TEXTURED | DRAW_CUTOUT, true]);
+    for (const d of lit) expect([d.program, d.flags & (DRAW_TEXTURED | DRAW_CUTOUT), (d.flags & DRAW_TWO_SIDED) !== 0]).toEqual([PROGRAM.surfaceFell, DRAW_TEXTURED | DRAW_CUTOUT, d.twoSided]);
     w.tell(5, []);
     w.cut(5, slot, cutWord(1, 0, 0));
     expect(cutDraws()).toEqual(lit);

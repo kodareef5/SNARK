@@ -188,7 +188,7 @@ def epiphytes(m, spec, limbs, shade, lobes, lod, beards=(9, 6), ferns=True):
             # Lit as hanging threads: mostly level, out from the trunk, a little down.
             out = unit((p[0], 0.0, p[2])) if abs(p[0]) + abs(p[2]) > 1e-3 else side
             n = unit(add(add(mul(out, 0.7), mul(normal, 0.3)), (0.0, -0.15, 0.0)))
-            sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, (0.0, 0.06, 0.0)))] * 3] * 3)
+            sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, (0.0, 0.06, 0.0)))] * 3] * 3, spray=True)
     if lod > 0 or not ferns:
         return
     u0, v0, u1, v1 = OAK_FERN
@@ -204,7 +204,7 @@ def epiphytes(m, spec, limbs, shade, lobes, lod, beards=(9, 6), ferns=True):
                 grid = [[add(foot, add(mul(side, wide * (a - 0.5) * (0.4 + 0.6 * b)), (0.0, tall * b, 0.0))) for a in (0.0, 0.5, 1.0)] for b in (0.0, 0.5, 1.0)]
                 uvs = [[(mix(u0, u1, a), mix(v1, v0, b)) for a in (0.0, 0.5, 1.0)] for b in (0.0, 0.5, 1.0)]
                 n = unit(add(mul((-side[2], 0.0, side[0]), 0.3), mul(UP, 0.7)))
-                sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, mul((-side[2], 0.0, side[0]), 0.03)))] * 3] * 3)
+                sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, mul((-side[2], 0.0, side[0]), 0.03)))] * 3] * 3, spray=True)
 
 
 def stump(name, lod):

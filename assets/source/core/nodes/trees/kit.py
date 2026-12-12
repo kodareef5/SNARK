@@ -5,11 +5,7 @@
 # Texture coordinates are as the picture is stored: u across from its left, v down from its top row.
 
 import math
-import os
 import random
-
-# Only tools/trees/variants.ts asks for a trial. The ordinary pack has closed leaves.
-TRIAL = os.environ.get("SNARK_TREE_TRIAL", "")
 
 
 def add(a, b):
@@ -225,10 +221,8 @@ def tube(m, path, radii, sides, material, uv=None, caps=(True, True), dents=None
     return rings
 
 
-def sheet(m, grid, material, uvs=None, normals=None, back_normals=None):
-    """A sheet seen from both sides: a grid of points, rows by columns, written twice back to back so it is closed and
-    each side is lit as itself. `uvs` and `normals` are grids of the same shape; the back takes the same coordinates and,
-    unless `back_normals` is given, the front's normals turned round."""
+def sheet(m, grid, material, uvs=None, normals=None, back_normals=None, *, spray=False):
+    """A grid seen from both sides. A spray shares one face, other sheets need separate back normals."""
     rows, cols = len(grid), len(grid[0])
 
     def wound(r, c):
@@ -245,7 +239,7 @@ def sheet(m, grid, material, uvs=None, normals=None, back_normals=None):
     if normals and dot(normals[rows // 2][cols // 2], wound(rows // 2, cols // 2)) < 0:
         normals, back_normals = (back_normals or [[mul(n, -1) for n in row] for row in normals]), normals
     front = [[add(p, mul(wound(r, c), lift)) if inner and 0 < r < rows - 1 and 0 < c < cols - 1 else p for c, p in enumerate(row)] for r, row in enumerate(grid)]
-    for side in ((0,) if TRIAL and material.endswith("_leaves") else (0, 1)):
+    for side in range(1 if spray else 2):
         idx = [[m.point(p) for p in row] for row in (front if side == 0 else grid)]
         for r in range(rows - 1):
             for c in range(cols - 1):

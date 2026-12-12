@@ -298,7 +298,7 @@ def curtains(m, name, limbs, lobes, lod, count=(8, 12), reach=(1.5, 4.0)):
             uvs = [[(mix(u0, u1, a), mix(v0, v1, b)) for a in (0.0, 0.5, 1.0)] for b in (0.0, 0.5, 1.0)]
             out = unit((top[0], 0.0, top[2])) if abs(top[0]) + abs(top[2]) > 1e-3 else side
             n = unit(add(mul(out, 0.7), mul(normal, 0.3)))
-            sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, (0.0, 0.06, 0.0)))] * 3] * 3)
+            sheet(m, grid, ATLAS, uvs, [[n] * 3] * 3, [[unit(add(n, (0.0, 0.06, 0.0)))] * 3] * 3, spray=True)
 
 
 def stump(name, lod):

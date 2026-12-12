@@ -90,13 +90,10 @@ def to_object(mesh, name):
 
 # TREES=palms,oaks builds only those kinds, for a quicker look in render.py. The build always makes every one.
 ONLY = [k for k in os.environ.get("TREES", "").split(",") if k]
-PIECES = os.environ.get("SNARK_TREE_PIECES", "").split(",")
 for kind in KINDS:
     if ONLY and kind.__name__ not in ONLY:
         continue
     for name, _ in kind.PIECES:
-        if PIECES[0] and name not in PIECES:
-            continue
         for lod in range(kind.levels(name)):
             mesh = kind.build(name, lod)
             to_object(mesh, name if lod == 0 else f"{name}_LOD{lod}")
