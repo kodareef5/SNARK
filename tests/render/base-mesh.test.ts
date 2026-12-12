@@ -405,6 +405,27 @@ test("a cell near the camera keeps its pieces as instances", () => {
   expect(view.raster.pickKind.filter(k => k === PICK_STRUCTURE).length).toBeGreaterThan(10);
 });
 
+test("a server hide disables a merged box for colour and shadow until its reveal", () => {
+  const w = flatWorld(8), kind = w.kind("core:storage_box");
+  const ref = w.structs.add(kind, 149, 7, 145, 0, 1, w.reg.maxHp[kind]!);
+  w.structs.add(kind, 152, 7, 145, 0, 1, w.reg.maxHp[kind]!);
+  const chunk = Math.floor(ref / 65536), slot = ref & 65535;
+  const t = w.structs.chunks[chunk]!, view = baseView(w, true);
+  const p = view.settle();
+  const d = p.drawSlot.subarray(0, p.drawCount).findIndex(isBaseSlot);
+  expect(d).toBeGreaterThanOrEqual(0);
+  const buffer = p.drawBuffer[d]!;
+  const shown = () => pieceShown(p.pieces, p.pieceRows, p.pieceRowOf.get(buffer)! * 9, baseWord(slot));
+  expect(shown()).toBe(true);
+  t.conceal(slot);
+  view.frame(true);
+  expect(hasMesh(p)).toBe(true);
+  expect([shown(), t.kind[slot]]).toEqual([false, kind]);
+  w.structs.put(chunk, slot, kind, 149, 7, 145, 0, 1, w.reg.maxHp[kind]!, t.version);
+  view.settle();
+  expect(shown()).toBe(true);
+});
+
 test("a storage box gives back its mesh and state row after the camera leaves", () => {
   const w = flatWorld(8), kind = w.kind("core:storage_box");
   w.structs.add(kind, 149, 7, 145, 0, 1, w.reg.maxHp[kind]!);
