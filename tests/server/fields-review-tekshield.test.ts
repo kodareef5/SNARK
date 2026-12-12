@@ -4,8 +4,9 @@ import { expect, test } from "bun:test";
 import tekshield from "../../modules/tekshield.ts";
 import type { FieldView } from "../../server/api/fields.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { DMG_ENERGY, DMG_EXPLOSIVE } from "../../shared/sim/damage.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
-import { camp, type CampOptions } from "../kit/kit.ts";
+import { camp, record, survivor, type CampOptions } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
 
 const FAST = { TekShieldRequiresPower: false, ShieldPowerUpTimeInSeconds: 0, TekShieldElementPerHourMin: 360, TekShieldElementPerHourMax: 720 } as const;
@@ -36,4 +37,27 @@ test("a broken shield waits out ShieldRespawnDelayInSeconds, its switch flicked 
   expect(useDevice(h, ada, ref, 1)).toBe(RESULT_OK);
   h.run(15000);
   expect(fieldAt(h, ref)?.state).not.toBe("up");
+});
+
+test("a stranger's beam and blast meet the shell but only drain it in PvP", () => {
+  const { h, ada } = shieldCamp({ rules: { serverPVE: true } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  feed(h, ref, 3);
+  h.run(11000);
+  const f = fieldAt(h, ref)!;
+  const x = f.x + f.radius + 0.5;
+  const by = record(h, survivor(h, "bob", { at: { x: x + 5, z: f.z } }));
+  const combat = h.host.combat;
+  const src = { by, x, z: f.z, item: 0, base: 100, type: DMG_ENERGY, quality: 0, draw: 1, attack: 0, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 };
+  const strike = () => {
+    const t = combat.fields.table;
+    expect(t.ray(by.team, x, f.y, f.z, -1, 0, 0, 2, h.world.tick)).toBeCloseTo(0.5);
+    const got = combat.strikeField(t.hit, src, 1, false, x - 0.5, f.y, f.z);
+    combat.blast({ ...src, type: DMG_EXPLOSIVE }, x, f.y, f.z, 2);
+    return [got.blocked, got.taken, fieldAt(h, ref)!.left];
+  };
+  expect(strike()).toEqual([true, 0, f.pool]);
+  expect(h.host.rules.assign("serverPVE", "False", "console")).toBe("");
+  expect(strike()).toEqual([true, 100, f.pool - 200]);
+  h.host.shutdown();
 });
