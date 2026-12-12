@@ -16,6 +16,7 @@ import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial 
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+import { Collector } from "../../client/core/render/collector.ts";
 import { WyvernLight } from "../../client/core/render/wyvern.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 
@@ -31,7 +32,22 @@ test("zoom keeps full facades sharp and simplified towers banded while fading", 
 /** A program's name, from its number. */
 const named = (n: number): string => Object.keys(PROGRAMS)[n]!;
 
-test("only the breath run needs the late shader, including on low poly", () => {
+test("the collector uses the late beam shader on both render paths", () => {
+  const light = new Collector(), packet = new FramePacket();
+  const draws: number[] = [];
+  light.count = 1;
+  light.draw({
+    cam: { depth: () => 0, passesOf: () => 3 }, packet,
+    put: { drawDetails: (_first: number, _count: number, flags: number) => draws.push(detailProgram(flags)) },
+  } as unknown as Frame);
+  expect(draws).toEqual([PROGRAM.wyvern]);
+  for (const tier of [tierOf("high"), tierOf("lowpoly")]) {
+    expect(PROGRAMS.details!(tier, "rgba").fragment).not.toContain("collectorLight");
+    expect(PROGRAMS.wyvern!(tier, "rgba").fragment).toContain("collectorLight");
+  }
+});
+
+test("breath uses the late shader, including on low poly", () => {
   const lights = new WyvernLight(), packet = new FramePacket();
   const draws: number[][] = [];
   lights.count = 2;

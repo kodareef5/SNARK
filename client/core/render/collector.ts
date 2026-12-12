@@ -1,3 +1,5 @@
+import "./beam-light.ts";
+import { COLLECTOR } from "./collector-load.ts";
 // One continuous, bounded set of emissive strips per active boom. A return pulse
 // travels from ore to intake only when the host confirms a productive lock.
 import { boneToModel } from "../../../shared/anim/skeleton.ts";
@@ -6,7 +8,7 @@ import { TICK_RATE } from "../../../shared/coords.ts";
 import type { CombatEvent } from "../session.ts";
 import type { Characters } from "./characters.ts";
 import type { Frame } from "./pass.ts";
-import { DETAIL, DETAIL_COLLECT, DRAW_BLEND } from "./packet.ts";
+import { DETAIL, DETAIL_COLLECT, DRAW_BLEND, DRAW_EMISSIVE } from "./packet.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
 interface Link { event: CombatEvent; start: number }
@@ -82,6 +84,8 @@ export class Collector extends VehicleCards {
   draw(f:Frame):void {
     if(!this.count)return;
     const first=f.packet.detailCount;this.write(f.packet);
-    f.put.drawDetails(first,this.count,DRAW_BLEND,this.passes(f.cam));
+    f.put.drawDetails(first,this.count,DRAW_BLEND | DRAW_EMISSIVE,this.passes(f.cam));
   }
 }
+
+COLLECTOR.make = () => new Collector();

@@ -18,6 +18,7 @@ import type { Effect } from "./passes.ts";
 import { RESOLUTIONS, sceneShare } from "./render/post.ts";
 import { toggleDebug } from "./settings.ts";
 import type { DebugPort } from "./debug/port.ts";
+import { collect } from "./render/collector-load.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
@@ -1315,7 +1316,7 @@ export class GameApp {
     made?.breaks.blows(session.events, session.serverTick);
     // Two blades that met throw sparks where they met.
     for (const e of session.events) {
-      if (e.kind === EVENT_COLLECT && !e.blown) { e.blown = true; scene.collector.pulse(e, scene.now); }
+      if (e.kind === EVENT_COLLECT && !e.blown) { e.blown = true; collect(scene, e); }
       if (e.kind !== EVENT_CLASH || e.blown) continue;
       e.blown = true;
       scene.details.clash(e.x, e.y, e.z, Math.round(e.x * 7 + e.z * 13));
