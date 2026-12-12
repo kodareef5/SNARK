@@ -2,9 +2,17 @@ import { expect, test } from "bun:test";
 import { DRAW_CUTOUT, DRAW_TWO_SIDED, texturedFlags } from "../../client/core/render/packet.ts";
 import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
+import { comparePixels } from "../../tools/trees/compare.ts";
 import { shadedLeaves, sprayMaterial } from "../../tools/trees/variants.ts";
 import { boxMesh, buildPack } from "../../tools/pack/write.ts";
 import { rankSprays } from "../../tools/pack/sprays.ts";
+
+test("the silhouette score distinguishes filled holes from missing leaves", () => {
+  const a = Uint8Array.of(0, 1, 0, 1, 1, 0);
+  const b = Uint8Array.of(0, 1, 1, 1, 0, 0);
+  expect(comparePixels(a, b)).toEqual({ overlap: 0.5, lost: 1, added: 1 });
+  expect(() => comparePixels(new Uint8Array(6), b)).toThrow("no tree");
+});
 
 test("the shader trial reuses the exact geometry and textures", () => {
   const m: PackMaterial = { id: "core:trees/oak_leaves", base: 0, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, cutoff: 0.5, span: 1, emissive: 0, flags: MATERIAL_CUTOUT };
