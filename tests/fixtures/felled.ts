@@ -125,7 +125,7 @@ export class FelledStage extends Stage {
     for (let d = from; d < p.drawCount; d++) {
       const textured = (p.drawFlags[d]! & DRAW_TEXTURED) !== 0, wood = !textured || WOOD.test(materials[p.drawMaterial[d]!]!.id), o = d * FELL_FLOATS;
       // Drawn flat, a section is a run of the level's indices in palette colours.
-      if (look.flat && textured) p.drawFlags[d] = (p.drawFlags[d]! & ~(DRAW_TEXTURED | DRAW_TWO_SIDED | DRAW_CUTOUT | DRAW_BLEND)) | DRAW_RANGED;
+      if (look.flat && textured) p.drawFlags[d] = (p.drawFlags[d]! & ~(DRAW_TEXTURED | DRAW_CUTOUT | DRAW_BLEND)) | DRAW_RANGED;
       p.drawFlags[d]! |= (wood ? DRAW_TWO_SIDED : 0) | (textured && !look.flat ? DRAW_CUTOUT : 0);
       if (side !== FELL_STUMPS) {
         p.drawFell[o + FELL.plane] = sx * c - sz * s;

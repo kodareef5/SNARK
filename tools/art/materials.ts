@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MATERIAL_BLEND, MATERIAL_CUTOUT, MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_NIGHT, MATERIAL_SHADOWLESS, MATERIAL_TWO_SIDED, parsePack, type PackMaterial, type PackTexture } from "../../shared/pack/pack.ts";
+import { MATERIAL_BLEND, MATERIAL_CUTOUT, MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_NIGHT, MATERIAL_SHADOWLESS, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, parsePack, type PackMaterial, type PackTexture } from "../../shared/pack/pack.ts";
 import { REGION_BASE, nearestColour } from "../../shared/pack/palette.ts";
 import { LAST_STEP, STEP0_SIZE, stepOf, stepSize, type TextureRole } from "../../shared/pack/texture.ts";
 import type { TextureSource } from "../pack/encode.ts";
@@ -176,6 +176,10 @@ export function describe(m: Material, top: number, palette: Uint8Array, layer = 
     id: m.id, base: place("base"), normal: place("normal"), mro: place("mro"), mask: place("mask"), mask2: place("mask2"), tint, grey, emissive: m.spec.emissive ?? 0,
     flags: (m.spec.twoSided ? MATERIAL_TWO_SIDED : 0) | (cutout ? MATERIAL_CUTOUT : 0) | (m.spec.night ? MATERIAL_NIGHT : 0) | (m.spec.indicator ? MATERIAL_INDICATOR : 0) | (m.spec.blend ? MATERIAL_BLEND : 0) | (m.spec.shadowless ? MATERIAL_SHADOWLESS : 0) | (m.spec.flare ? MATERIAL_FLARE : 0), cutoff: cutout ? (m.spec.cutout === true ? 0.5 : (m.spec.cutout as number)) : 0, span: m.spec.tiles ?? m.spec.span ?? 0,
   };
+  if (m.spec.spray) {
+    if (!cutout || !m.spec.twoSided) faults.push(`${m.id}: a spray needs a two-sided cutout`);
+    material.flags |= MATERIAL_SPRAY;
+  }
   if (layered) material.layer = place("layer");
   if (m.spec.sheet) material.sheet = m.spec.sheet;
   if (m.spec.glowRegion !== undefined) {

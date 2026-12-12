@@ -21,7 +21,7 @@ import os
 
 import canopy
 import heads as hd
-from kit import TRIAL, UP, Mesh, add, cross, dot, horizontal, interp, length, lerp, mix, mul, rng_for, rotate, smooth, sub, tube, unit
+from kit import UP, Mesh, add, cross, dot, horizontal, interp, length, lerp, mix, mul, rng_for, rotate, smooth, sub, tube, unit
 from layout import LEAVES, SPANS, head_cell, leaf_cell, picture_dir, under_cell
 
 # A broadleaf tree's near levels, finest first, by the stage each is built at: the tables keyed by stage (HEAD_LEVELS,
@@ -586,12 +586,8 @@ def outline(atlas, cell, coarse=False, cut=None):
     return ring, tris
 
 
-def card(m, atlas, cell, centre, up, normal, size, lit, coarse=False, lift=0.003, cut=None, back=None):
-    """A leaf cluster's card centred on `centre`, the picture's top along `up` and its face along `normal`, cut to the
-    cluster's outline, both sides drawn and both lit by `lit(point)`, the crown's normal there, or the back by `back`.
-    With `cut` it is only the part of the picture above that far down it, and `centre` is the middle of the cut. The
-    front's largest triangle is lifted at its middle by `lift`, so the two sides enclose something and the card is a
-    closed part."""
+def card(m, atlas, cell, centre, up, normal, size, lit, coarse=False, cut=None):
+    """A cut-out spray. Both sides take the crown's light from the same corners."""
     side = unit(cross(up, normal))
     up = unit(cross(normal, side))
     if cut is not None:
@@ -603,30 +599,13 @@ def card(m, atlas, cell, centre, up, normal, size, lit, coarse=False, lift=0.003
         x, y = (a - 0.5) * size, (0.5 - b) * size
         p = add(centre, add(mul(side, x), mul(up, y)))
         ring.append((p, (mix(u0, u1, a), mix(v0, v1, b))))
-    ns = [lit(p) for p, _ in ring] if m.textured else None
-    # The back is lit as the front, but for a hair of difference: two corners alike in place, picture and normal would
-    # be one vertex, laying the picture both ways round.
-    backs = [unit(add(back(p) if back else n, mul(side if abs(dot(n, side)) < 0.9 else up, 0.03))) for n, (p, _) in zip(ns, ring)] if m.textured and not TRIAL else None
-
-    def facing(t):
+    ns = [lit(p) for p, _ in ring]
+    pts = [m.point(p) for p, _ in ring]
+    for t in tris:
         a, b, c = (ring[i][0] for i in t)
-        return dot(cross(sub(b, a), sub(c, a)), normal)
-
-    tris = [t if facing(t) > 0 else (t[0], t[2], t[1]) for t in tris]
-    big = max(range(len(tris)), key=lambda i: abs(facing(tris[i])))
-    for sgn in ((1,) if TRIAL else (1, -1)):
-        pts = [m.point(p) for p, _ in ring]
-        for i, t in enumerate(tris):
-            t = t if sgn > 0 else (t[0], t[2], t[1])
-            if not TRIAL and sgn > 0 and i == big:
-                mid = mul(add(add(ring[t[0]][0], ring[t[1]][0]), ring[t[2]][0]), 1 / 3)
-                muv = tuple(sum(ring[j][1][k] for j in t) / 3 for k in range(2))
-                c = m.point(add(mid, mul(normal, lift)))
-                nm = lit(mid) if m.textured else None
-                for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-                    m.face([pts[a], pts[b], c], atlas, [ring[a][1], ring[b][1], muv] if m.textured else None, [ns[a], ns[b], nm] if m.textured else None)
-                continue
-            m.face([pts[j] for j in t], atlas, [ring[j][1] for j in t] if m.textured else None, [(ns if sgn > 0 else backs)[j] for j in t] if m.textured else None)
+        if dot(cross(sub(b, a), sub(c, a)), normal) <= 0:
+            t = (t[0], t[2], t[1])
+        m.face([pts[j] for j in t], atlas, [ring[j][1] for j in t], [ns[j] for j in t])
 
 
 # Which clusters show sun leaves and which shade leaves: the round clumps, and the broader clump and the spray.
@@ -689,18 +668,11 @@ LEAVES_UP = 0.5
 LEAFY = 0.55
 HEAD_LEVELS = {
     0: {"own": 0.62, "rings": 0, "inner": 1, "core": 0.55, "dim": 0.55, "jag": 1.4, "puff": 1.0, "sprays": 18, "loose": 0.7, "largest": 1.5, "more": 1.8, "low": -0.9, "spray": 1.18, "cut": 0.58, "coarse": False},
-    1: {"own": 0.62, "rings": 1, "inner": 2, "core": 0.55, "dim": 0.5, "jag": 1.4, "puff": 1.0, "sprays": 12, "loose": 0.5, "largest": 1.5, "more": 1.8, "low": -0.9, "spray": 1.2, "cut": 0.58, "coarse": True},
-    1.5: {"own": 0.62, "rings": 1.5, "inner": 4, "core": 0.62, "dim": 0.33, "jag": 1.2, "puff": 1.07, "sprays": 9, "loose": 0.25, "largest": 1.8, "more": 1.4, "low": -0.7, "spray": 1.15, "cut": 0.54, "coarse": True},
-    2: {"own": 0.62, "rings": 2, "inner": 4, "core": 0.7, "dim": 0.15, "jag": 1.0, "puff": 1.15, "sprays": 6, "loose": 0.0, "largest": 2.2, "more": 1.0, "low": -0.5, "spray": 1.1, "cut": 0.5, "coarse": True},
-    3: {"own": 0.62, "rings": 4, "inner": 4, "core": 0.8, "dim": 0.0, "jag": 1.0, "puff": 1.25, "sprays": 4, "loose": 0.0, "largest": 2.8, "more": 1.0, "low": -0.3, "spray": 1.05, "cut": 0.45, "coarse": True},
+    1: {"own": 0.62, "rings": 1, "inner": 4, "core": 0.55, "dim": 0.5, "jag": 1.4, "puff": 1.0, "sprays": 12, "loose": 0.5, "largest": 1.5, "more": 1.8, "low": -0.9, "spray": 1.2, "cut": 0.58, "coarse": True},
+    1.5: {"own": 0.62, "rings": 2, "inner": 4, "core": 0.62, "dim": 0.33, "jag": 1.2, "puff": 1.07, "sprays": 9, "loose": 0.25, "largest": 1.8, "more": 1.4, "low": -0.7, "spray": 1.15, "cut": 0.54, "coarse": True},
+    2: {"own": 0.62, "rings": 2, "inner": 4, "core": 0.7, "dim": 0.15, "jag": 1.0, "puff": 1.15, "sprays": 6, "loose": 0.0, "largest": 2.2, "more": 1.0, "low": -0.5, "spray": 1.1, "cut": 0.5, "coarse": "quad"},
+    3: {"own": 0.62, "rings": 4, "inner": 4, "core": 0.8, "dim": 0.0, "jag": 1.0, "puff": 1.25, "sprays": 4, "loose": 0.0, "largest": 2.8, "more": 1.0, "low": -0.3, "spray": 1.05, "cut": 0.45, "coarse": "quad"},
 }
-
-
-# Keep every head and spray in place. The nearest rim keeps the peaks and troughs of each scallop.
-if TRIAL in ("C", "D"):
-    for stage, rings, inner in ((0, "scalloped", 1.5), (1, 1.5, 4), (1.5, 2, 4)):
-        HEAD_LEVELS[stage].update(rings=rings, inner=inner)
-    HEAD_LEVELS[2]["coarse"] = HEAD_LEVELS[3]["coarse"] = "quad"
 
 
 def head_light(shade, own):
@@ -784,7 +756,7 @@ def head_crown(m, heads, lod, rng, atlas, material, shade, share=1.0, solid=1.0)
         core_lit = (lambda p, n, lit=lit, dim=dim: unit(add(lit(p, n), (0.0, -dim, 0.0)))) if dim else lit
         hd.mesh(m, c, at["inner"] if c.inner else at["rings"], material, head_cell(material, c.tier, c.variant), under_cell(material, c.below), core_lit)
     if at["sprays"]:
-        shade_at = dict(at, coarse="quad") if TRIAL in ("C", "D") and lod == 1.5 else at
+        shade_at = dict(at, coarse="quad") if lod == 1.5 else at
         for c in heads:
             if not c.inner:
                 sprays(m, c, shade_at if c.tier == 2 else at, atlas, lit_for(c), rng, share)

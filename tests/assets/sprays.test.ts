@@ -3,11 +3,14 @@ import { FrameBudget } from "../../client/core/render/budget.ts";
 import { Casting } from "../../client/core/render/casting.ts";
 import { Draws } from "../../client/core/render/draws.ts";
 import { DRAW_CUTOUT, DRAW_RANGED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket, texturedFlags } from "../../client/core/render/packet.ts";
-import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
 import { comparePixels } from "../../tools/trees/compare.ts";
-import { shadedLeaves, sprayMaterial } from "../../tools/trees/variants.ts";
-import { boxMesh, buildPack } from "../../tools/pack/write.ts";
+import { defaultPalette } from "../../shared/pack/palette.ts";
+import { describe } from "../../tools/art/materials.ts";
+import { artModule } from "../../tools/art/source.ts";
+import type { MaterialSpec } from "../../tools/art/spec.ts";
+import { boxMesh } from "../../tools/pack/write.ts";
 import { rankSprays } from "../../tools/pack/sprays.ts";
 
 test("the silhouette score distinguishes filled holes from missing leaves", () => {
@@ -17,10 +20,23 @@ test("the silhouette score distinguishes filled holes from missing leaves", () =
   expect(() => comparePixels(new Uint8Array(6), b)).toThrow("no tree");
 });
 
+const leaf = (spec: MaterialSpec) => describe({ id: "core:trees/oak_leaves", name: "oak_leaves", dir: ".", spec }, 256, defaultPalette());
+const spray = leaf({ spray: true, twoSided: true, cutout: true }).material;
+
+test("only broadleaf sprays share their surface and lighting", async () => {
+  const spec = (await artModule("core/nodes/trees/asset.ts")).default;
+  const marked = Object.entries<MaterialSpec>(spec.materials).filter(([, m]) => m.spray);
+  expect(marked.map(([id]) => id).sort()).toEqual(["fig_leaves", "mangrove_leaves", "oak_leaves"]);
+  for (const [, m] of marked) expect(m).toMatchObject({ twoSided: true, cutout: true });
+  expect(spray.flags).toBe(MATERIAL_SPRAY | MATERIAL_CUTOUT | MATERIAL_TWO_SIDED);
+  expect(leaf({ spray: true, cutout: true }).faults).not.toBeEmpty();
+  expect(leaf({ spray: true, twoSided: true }).faults).not.toBeEmpty();
+});
+
 test("both sides draw and cast while a spray waits for its texture", () => {
   let ready = false;
   const p = new FramePacket();
-  const materials = [{ flags: 0 }, sprayMaterial({ id: "oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial)];
+  const materials = [{ flags: 0 }, spray];
   const assets = {
     table: { materials, sections: [[[0, 0, 12, 1, 12, 6]]] },
     residency: { slot: () => 0, heldSurface: () => ready, heldBase: () => ready },
@@ -40,45 +56,26 @@ test("both sides draw and cast while a spray waits for its texture", () => {
   }
 });
 
-test("the shader trial reuses the exact geometry and textures", () => {
-  const m: PackMaterial = { id: "core:trees/oak_leaves", base: 0, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, cutoff: 0.5, span: 1, emissive: 0, flags: MATERIAL_CUTOUT };
-  const face = card(0, 0, 0, 0);
-  const lod = { positions: Float32Array.from(face.positions.slice(0, 12)), indices: Uint32Array.from(face.indices.slice(0, 6)), colors: new Uint8Array(4), uvs: Float32Array.of(0, 0, 1, 0, 1, 1, 0, 1), normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1) };
-  const original = buildPack([{ id: "core:oak", lods: [lod], flat: 1, materials: [sprayMaterial(m)], textures: [{ id: "leaf", top: 256, role: "base" }] }], new Uint8Array(1024));
-  const c = parsePack(original), d = parsePack(shadedLeaves(original));
-  expect(d.blob).toEqual(c.blob);
-  expect(d.header.textures).toEqual(c.header.textures);
-  expect(d.header.materials![0]!.flags).toBe(c.header.materials![0]!.flags | MATERIAL_LEAF_SHADER);
-});
-
 test("only a two-sided leaf spray can be open next to a closed crown", () => {
-  const base = { id: "core:trees/oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial;
-  const leaf = sprayMaterial(base);
-  expect(leaf.id).not.toBe(base.id);
-  expect(base.flags).toBe(MATERIAL_CUTOUT);
-  const both = DRAW_CUTOUT | DRAW_TWO_SIDED;
-  expect(texturedFlags(leaf.flags) & both).toBe(both);
+  const base = leaf({}).material;
   const head = boxMesh([1, 1, 1], 7);
   const front = card(3, 0, 0, head.positions.length / 3);
-  const indices = Uint32Array.from([...head.indices, ...front.indices.slice(0, 6)]);
+  const indices = Uint32Array.from([...head.indices, ...front.indices]);
   const lod = { ...head, positions: Float32Array.from([...head.positions, ...front.positions]), indices, sections: new Uint8Array(indices.length / 3).fill(1, -2) };
-  expect(measureSurface(lod, [base, leaf]).holes).toBe(0);
-  expect(measureSurface(lod, [base, { ...leaf, flags: leaf.flags & ~MATERIAL_TWO_SIDED }]).holes).toBe(1);
+  expect(measureSurface(lod, [base, spray]).holes).toBe(0);
+  expect(measureSurface(lod, [base, { ...spray, flags: spray.flags & ~MATERIAL_TWO_SIDED }]).holes).toBe(1);
   lod.sections[0] = 1;
-  expect(measureSurface(lod, [base, leaf]).holes).toBe(1);
+  expect(measureSurface(lod, [base, spray]).holes).toBe(1);
 });
 
-/** A card a metre square at (x, y, z) facing +z, both sides, as four corners and four triangles from `first`. */
+/** A card a metre square at (x, y, z) facing +z. */
 function card(x: number, y: number, z: number, first: number): { positions: number[]; indices: number[] } {
   const positions = [x - 0.5, y - 0.5, z, x + 0.5, y - 0.5, z, x + 0.5, y + 0.5, z, x - 0.5, y + 0.5, z];
-  // Each side has corners of its own, as the leaf cards do.
-  const back = positions.slice();
   const [a, b, c, d] = [first, first + 1, first + 2, first + 3];
-  const [e, f, g, h] = [first + 4, first + 5, first + 6, first + 7];
-  return { positions: [...positions, ...back], indices: [a, b, c, a, c, d, e, g, f, e, h, g] };
+  return { positions, indices: [a, b, c, a, c, d] };
 }
 
-test("a crown's cut-out triangles are put best seen first: outside its opaque heads before inside them", () => {
+test("the crown draws exposed sprays before those inside opaque heads", () => {
   // An opaque head 2 m on a side, a card deep inside it, one out in the open beside it, one behind a wall of it.
   const head = boxMesh([1, 1, 1], 7);
   const positions = [...head.positions];
@@ -90,35 +87,38 @@ test("a crown's cut-out triangles are put best seen first: outside its opaque he
     firsts.push(indices.length);
     positions.push(...c.positions);
     indices.push(...c.indices);
-    at += 8;
+    at += 4;
   }
   const idx = Uint32Array.from(indices);
   const opaque = head.indices.length;
   rankSprays(Float32Array.from(positions), idx, [0, 0, opaque, 1, opaque, indices.length - opaque], (m) => m === 1);
   // The card in the open comes first, whole; the one inside the head last.
-  const order = [0, 1, 2].map((k) => Array.from(idx.subarray(opaque + k * 12, opaque + k * 12 + 12)));
-  expect(order[0]).toEqual(indices.slice(firsts[1]!, firsts[1]! + 12));
-  expect(order[2]).toEqual(indices.slice(firsts[0]!, firsts[0]! + 12));
+  const order = [0, 1, 2].map((k) => Array.from(idx.subarray(opaque + k * 6, opaque + k * 6 + 6)));
+  expect(order[0]).toEqual(indices.slice(firsts[1]!, firsts[1]! + 6));
+  expect(order[2]).toEqual(indices.slice(firsts[0]!, firsts[0]! + 6));
   // The opaque run is as it was, and every triangle is still there once.
   expect(Array.from(idx.subarray(0, opaque))).toEqual(Array.from(head.indices));
   expect([...idx].sort((a, b) => a - b)).toEqual([...indices].sort((a, b) => a - b));
 });
 
-test("an open spray keeps the rim, UVs and crown normals of its closed front", () => {
+test("a mangrove spray keeps one copy of its outline and crown normals", () => {
   const run = Bun.spawnSync(["python3", "-B", "-c", `
 import broadleaf as bl
 from kit import Mesh, UP
-def leaf(trial):
-    bl.TRIAL = trial
-    m = Mesh(True)
-    bl.card(m, "oak_leaves", 0, (0, 0, 0), UP, (0, 0, 1), 1, lambda p: UP)
-    return m
-def corners(m):
-    return {(m.points[i], uv, n) for ids, _, uvs, normals in m.faces for i, uv, n in zip(ids, uvs, normals)}
-closed, one = leaf(""), leaf("B")
-assert one.triangles() * 2 + 2 == closed.triangles()
-assert corners(one) <= corners(closed)
-assert set(one.points) == {p for p in closed.points if p[2] == 0}
+from layout import leaf_cell
+from mangroves import ATLAS
+m = Mesh(True)
+bl.card(m, ATLAS, 0, (0, 0, 0), UP, (0, 0, 1), 1, lambda p: UP)
+rim, triangles = bl.outline(ATLAS, 0, False, None)
+assert len(m.points) == len(rim)
+assert m.triangles() == len(triangles)
+u0, v0, u1, v1 = leaf_cell(0)
+for ids, mat, uvs, normals in m.faces:
+    assert mat == "mangrove_leaves" and normals == [UP] * 3
+    for k, uv in zip(ids, uvs):
+        x, y = rim[k]
+        assert m.points[k] == (x - 0.5, 0.5 - y, 0.0)
+        assert uv == (u0 + x * (u1 - u0), v0 + y * (v1 - v0))
 `], { cwd: "assets/source/core/nodes/trees", stderr: "pipe" });
   expect(run.exitCode, run.stderr.toString()).toBe(0);
 });
@@ -136,13 +136,13 @@ def head(level):
     rect = (0, 0, 1, 1)
     heads.mesh(m, c, level, "oak_crown", rect, rect, lambda p, n: n)
     return m
-full, trial = head(0), head(bl.HEAD_LEVELS[0]["rings"])
-assert trial.triangles() < full.triangles() / 2
+crown = head(bl.HEAD_LEVELS[0]["rings"])
+assert crown.triangles() > head(bl.HEAD_LEVELS[1]["rings"]).triangles()
 for k in range(c.scallops[0]):
     peak = c.point(heads.SEAM, c.peak(k, c.scallops[0]))
-    assert all(min(dist(peak, p) for p in m.points) < 1e-9 for m in [full, trial])
-edges = Counter((trial.points[f[i-1]], trial.points[f[i]]) for f, *_ in trial.faces for i in range(3))
+    assert min(dist(peak, p) for p in crown.points) < 1e-9
+edges = Counter((crown.points[f[i-1]], crown.points[f[i]]) for f, *_ in crown.faces for i in range(3))
 assert all(count == edges[b, a] == 1 for (a, b), count in edges.items())
-`], { cwd: "assets/source/core/nodes/trees", env: { ...process.env, SNARK_TREE_TRIAL: "C" }, stderr: "pipe" });
+`], { cwd: "assets/source/core/nodes/trees", stderr: "pipe" });
   expect(run.exitCode, run.stderr.toString()).toBe(0);
 });

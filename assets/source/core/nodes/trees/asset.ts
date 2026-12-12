@@ -70,7 +70,7 @@ export default {
     { id: `core:${object}`, object, errors: tree(object, height), ...(BROADLEAF.test(object) ? { triangles: BROADLEAF_TRIANGLES } : {}) },
     { id: `core:${object}_depleted`, object: `${object}_depleted`, errors: STUMP },
   ]),
-  // Leaves are cards with both sides modelled, so they are cut out and not two-sided: each side is drawn once.
+  // Broadleaf sprays share a surface. Palm fronds have separate faces.
   materials: Object.fromEntries(Object.entries({
     royal_bark: picture("royal_bark", { tiles: 2 }),
     coconut_bark: picture("coconut_bark", { tiles: 1.6 }),
@@ -78,15 +78,15 @@ export default {
     royal_frond: picture("royal_frond", { cutout: true }),
     coconut_frond: picture("coconut_frond", { cutout: true }),
     oak_bark: picture("oak_bark", { tiles: 2 }),
-    oak_leaves: picture("oak_leaves", { cutout: true, tint: LEAVES_TINT }),
+    oak_leaves: picture("oak_leaves", { cutout: true, twoSided: true, spray: true, tint: LEAVES_TINT }),
     oak_crown: picture("oak_crown", { tint: LEAVES_TINT }),
     stump_cuts: picture("stump_cuts"),
     fig_bark: picture("fig_bark", { tiles: 2 }),
-    fig_leaves: picture("fig_leaves", { cutout: true, tint: LEAVES_TINT }),
+    fig_leaves: picture("fig_leaves", { cutout: true, twoSided: true, spray: true, tint: LEAVES_TINT }),
     fig_crown: picture("fig_crown"),
     mangrove_bark: picture("mangrove_bark", { tiles: 2 }),
     mangrove_crown: picture("mangrove_crown"),
-    mangrove_leaves: picture("mangrove_leaves", { cutout: true, tint: LEAVES_TINT }),
+    mangrove_leaves: picture("mangrove_leaves", { cutout: true, twoSided: true, spray: true, tint: LEAVES_TINT }),
   }).filter(([name]) => ONLY.length === 0 || ONLY.some((k) => USES[k]!.includes(name)))),
   budgets: { triangles: [125000, 60000, 8000, 2200, 450, 16], texture: { top: 2048, megabytes: 240 } },
 } satisfies PiecesAsset;
