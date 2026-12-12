@@ -21,8 +21,9 @@ const KEPT = 8;
 /** Milliseconds the drawn body takes from where it was predicted to where the server leads it, and back again after. */
 export const TAKE_MS = 150;
 export const BACK_MS = 300;
-/** Metres between the two places past which the body is shown at once where it is: it was set there, not walked. */
+/** Metres between the two places past which the body is shown at once where it is: it was set there, not walked. A body at speed has FAR_SECONDS of its travel more. */
 const FAR = 6;
+const FAR_SECONDS = 0.6;
 /** Ticks the body goes on as it was going when the next snapshot is late. Every other body stands then; the camera rides this one. */
 const AHEAD = 2;
 /** The led body's clock never runs back, and goes at these shares of the frame's pace at the least and the most, as the camera rides it. */
@@ -196,7 +197,8 @@ export class LedBody {
       this.oy = this.py + this.qy - (led ? this.sy : f.by);
       this.oz = this.pz + this.qz - (led ? this.sz : f.bz);
       this.oyaw = turn(this.pyaw - (led ? this.syaw : body.yaw));
-      this.left = this.span = Math.hypot(this.ox, this.oy, this.oz) > FAR ? 0 : led ? TAKE_MS : BACK_MS;
+      const far = FAR + Math.hypot(this.svx, this.svy, this.svz) * FAR_SECONDS;
+      this.left = this.span = Math.hypot(this.ox, this.oy, this.oz) > far ? 0 : led ? TAKE_MS : BACK_MS;
       // Led, the camera goes round the body where the view lets it, starting behind it and clear of its head. Handed
       // back, the view is the player's own: one from the eye at once, as the way there goes through the head.
       if (led && !d.orbit.on && d.orbitFree) {

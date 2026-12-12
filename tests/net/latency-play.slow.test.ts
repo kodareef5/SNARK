@@ -43,5 +43,8 @@ for (const [name, link, rtt] of LINKS) {
     expect(r.resumed).toBeGreaterThan(0);
     // On the lossy line a lost snapshot at the hand-back is a tick or two more.
     expect(r.resumed).toBeLessThanOrEqual(ticks + (link.loss ? 6 : 4));
+    // At flight speed the drawn body is metres behind the predicted one: it still fades across, and is not set there.
+    expect(r.offset).toBeGreaterThan(0.5);
+    expect(r.faded).toBeGreaterThan(0);
   });
 }
