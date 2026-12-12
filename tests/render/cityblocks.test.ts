@@ -323,9 +323,9 @@ test("lit views use coarser blocks and a sight refines only tiles in view", () =
   const cam = new Camera();
   const p = new FramePacket();
   const budget = { spend: () => {}, reserve: () => {} };
-  const frames = (x: number, n: number): void => {
+  const frames = (x: number, n: number, yaw = Math.PI / 2): void => {
     for (let f = 0; f < n; f++) {
-      [cam.x, cam.y, cam.z, cam.yaw] = [x, 100, 512, Math.PI / 2];
+      [cam.x, cam.y, cam.z, cam.yaw] = [x, 100, 512, yaw];
       cam.update();
       p.beginFrame();
       blocks.update(p, budget, cam, 8000, null, null);
@@ -348,10 +348,27 @@ test("lit views use coarser blocks and a sight refines only tiles in view", () =
   frames(4600, 4);
   expect(sizes().sort((a, b) => a[0] - b[0])).toEqual([[16, FAR_BLOCK], [112, FAR_BLOCK]]);
   jobs.length = 0;
-  cam.zoom = 2;
-  frames(4600, 4);
+  cam.zoom = 8;
+  frames(4600, 1);
   expect(sizes()).toEqual([[112, BLOCK]]);
+  // Replacement cells arrive while the worker still holds the old roof.
+  tops.take({ chunks: Uint32Array.of(112), top: new Uint8Array(TOP_CELLS).fill(farTopByte(8)), tint: new Uint8Array(TOP_CELLS).fill(5) });
   jobs.length = 0;
+  frames(4600, 1, 0);
+  expect(p.assetUploads).toHaveLength(0);
+  expect(sizes()).toEqual([[112, BLOCK]]);
+  expect(jobs[0]!.top[0]).toBe(farTopByte(8));
+  frames(4600, 1, 0);
+  expect(p.assetUploads).toHaveLength(1);
+  jobs.length = 0;
+  frames(4600, 2);
+  frames(4600, 2, 0);
+  frames(4600, 2);
+  cam.zoom = 1;
+  frames(4600, 2);
+  cam.zoom = 8;
+  frames(4600, 2);
+  expect(sizes()).toEqual([]);
   cam.zoom = 1;
   blocks.eye = 1400;
   frames(4600, 4);

@@ -53,6 +53,8 @@ export const GONE_EVERY = 5000;
 const FROM = [COARSER_FROM, COARSEST_FROM];
 /** The orbital and low-poly views keep their finer skyline. */
 const FULL_FROM = [4000, 4800];
+/** Keep a finer tile for as many updates as the far city holds a zoomed level. */
+const ZOOM_LINGER = 180;
 
 /** What the blocks are drawn from: the map's tops as they come, and where tiles are made (here, without a maker that makes them). */
 export interface BlocksSource {
@@ -97,6 +99,7 @@ interface Tile {
   /** A hash of the ground it was last asked of, 0 before; and the side of the blocks last asked of it, 0 before. */
   ground: number;
   size: number;
+  zoomedUntil: number;
 }
 
 /** Jobs asked of makers, counted over every city of the page, so a maker's answer to one before is known for that. */
@@ -147,6 +150,7 @@ export class CityBlocks {
   private seenFix = 0;
   private readonly asked = new Map<number, number>();
   private next = 0;
+  private updates = 0;
   private sent = false;
   private readonly made: BlocksMade[] = [];
   private readonly order: number[] = [];
@@ -164,7 +168,7 @@ export class CityBlocks {
     this.colours = colours;
     this.landmark = landmark;
     this.tilesX = Math.ceil(dims.chunksX / BLOCK_TILE);
-    this.tiles = Array.from({ length: this.tilesX * Math.ceil(dims.chunksZ / BLOCK_TILE) }, () => ({ held: null, dirty: true, asked: -1, goneAt: -1, ground: 0, size: 0 }));
+    this.tiles = Array.from({ length: this.tilesX * Math.ceil(dims.chunksZ / BLOCK_TILE) }, () => ({ held: null, dirty: true, asked: -1, goneAt: -1, ground: 0, size: 0, zoomedUntil: 0 }));
     this.seenCame = new Uint32Array(chunkCount(dims));
     this.seenGone = new Uint32Array(chunkCount(dims));
     this.landmarks = new Uint8Array(chunkCount(dims));
@@ -177,6 +181,7 @@ export class CityBlocks {
       tile.held = null;
       tile.dirty = true;
       tile.asked = -1;
+      tile.zoomedUntil = 0;
     }
     this.asked.clear();
     this.sent = false;
@@ -191,6 +196,7 @@ export class CityBlocks {
    * milliseconds. Uploads and drops go into the packet, and what they weigh is spent and reserved in `budget`.
    */
   update(p: FramePacket, budget: { spend(bytes: number): void; reserve(name: string, bytes: number): void }, cam: Camera, view: number, statics: CityStatics | null, standing: Standing | null, now = 0): void {
+    this.updates++;
     this.changed(statics, standing, now);
     const maker = this.source.maker?.blocks ? this.source.maker : null;
     if (maker) for (let m = maker.built!(); m; m = maker.built!()) this.made.push(m);
@@ -208,8 +214,9 @@ export class CityBlocks {
       }
       if (off > view) continue;
       if (tile.goneAt >= 0 && now - tile.goneAt >= GONE_EVERY) tile.dirty = true;
-      if (tile.size !== 0 && this.size(t, off, cam) !== tile.size) tile.dirty = true;
-      if (!tile.dirty) continue;
+      // Only content changes outlast the frame. A queued change of size may no longer be needed.
+      const resize = tile.size !== 0 && this.size(t, off, cam) !== tile.size;
+      if (!tile.dirty && !resize) continue;
       if (tile.asked < 0) order.push(t);
       if (!tile.held && this.seen(t, cam)) this.stats.missing++;
     }
@@ -393,11 +400,16 @@ export class CityBlocks {
   private size(t: number, off: number, cam: Camera): number {
     const tile = this.tiles[t]!;
     const from = this.eye > 0 || cam.split === 0 ? FULL_FROM : FROM;
+    const zoomed = this.eye === 0 && cam.zoom > 1 && this.seen(t, cam);
     if (this.eye > 0) off = len2(off, this.eye) / cam.zoom;
-    else if (cam.zoom > 1 && this.seen(t, cam)) off /= cam.zoom;
+    else if (zoomed) off /= cam.zoom;
     let k = 0;
     for (let i = 0; i < from.length; i++) if (off > from[i]! * (tile.size > SIZES[i]! ? 1 / HYSTERESIS : HYSTERESIS)) k = i + 1;
-    return SIZES[k]!;
+    const size = SIZES[k]!;
+    // Easing out of a zoom must let the finer size expire.
+    if (zoomed && (tile.size === 0 || size <= tile.size)) tile.zoomedUntil = this.updates + ZOOM_LINGER;
+    if (this.eye === 0 && this.updates < tile.zoomedUntil && tile.size > 0) return Math.min(size, tile.size);
+    return size;
   }
 
   /** What tile `t` is made of now, of blocks `size` metres across, or null where none of its chunks has cells, which then holds nothing. */
@@ -460,6 +472,11 @@ export class CityBlocks {
       this.asked.delete(made.id);
       const tile = t === undefined ? undefined : this.tiles[t];
       if (!tile || tile.asked !== made.id) continue;
+      // New ground or tops may have arrived while the worker was making this tile.
+      if (tile.dirty) {
+        tile.asked = -1;
+        continue;
+      }
       // A tile with no faces is made but never on the GPU.
       if (made.data.length === 0) {
         tile.asked = -1;
@@ -477,6 +494,7 @@ export class CityBlocks {
       // Let go of, or asked for again, while it went: it is dropped next frame, after this frame's part of it has gone.
       if (!tile || tile.asked !== s.made.id) return void this.cancelled.push(s.slot);
       tile.asked = -1;
+      if (tile.dirty) return void this.cancelled.push(s.slot);
       if (tile.held) p.assetDrops.push(tile.held.slot);
       tile.held = { slot: s.slot, bytes: s.made.data.length, ...this.grouped(s.t, s.made) };
       n++;
@@ -505,6 +523,7 @@ export class CityBlocks {
     if (tile.asked >= 0) this.asked.delete(tile.asked);
     tile.held = null;
     tile.asked = -1;
+    tile.zoomedUntil = 0;
     tile.dirty = true;
   }
 
