@@ -1,5 +1,6 @@
 // A pack split into the file fetched at start, the file fetched a level at a time and the file of creature clips, and the meshes made to load them.
 import { expect, test } from "bun:test";
+import { ROYAL_SCALE } from "../../content/creatures/wyvern.ts";
 import { allClips } from "../../shared/pack/clips.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
 import { Pose, blendPose, sampleClip } from "../../shared/anim/clip.ts";
@@ -265,8 +266,14 @@ artTest("the boot pack holds survivor locomotion and each creature streams its c
   const boot = parsePack(files[0]!.bytes);
   expect([...new Set(boot.header.clips.map((c) => c.id.slice(0, c.id.indexOf("/"))))]).toEqual(["human"]);
   expect(manifest.clips!.filter((e) => !e.rig.startsWith("human/")).map((e) => [e.rig, e.file, e.clips.map((c) => c.id).sort()])).toEqual(
-    CREATURE_ASSETS.filter(({ spec }) => spec.clips.length > 0).sort((a, b) => a.id.localeCompare(b.id))
-      .map(({ id, spec }) => [id, 2, spec.clips.map((c) => `${id}/${c.name}`).sort()]),
+    CREATURE_ASSETS.filter(({ spec }) => spec.clips.length > 0).flatMap(({ id, spec }) => {
+      const base = { id, clips: spec.clips };
+      if (id !== "core:wyvern") return [base];
+      // Each wild rank has a scaled rig with its own subset of the base clips.
+      const clips = spec.clips.filter(({ name }) => !/^(grab|carry|release|torpor_|idle_scratch)/.test(name));
+      return [base, ...Object.keys(ROYAL_SCALE).map((rank) => ({ id: `${id}_${rank}`, clips }))];
+    }).sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ id, clips }) => [id, 2, clips.map((c) => `${id}/${c.name}`).sort()]),
   );
   const skates = manifest.clips!.find(group => group.rig === "human/skate");
   expect(skates?.clips.map(c => c.id).sort()).toEqual(["human/skate/carve_left", "human/skate/carve_right", "human/skate/coast"]);
