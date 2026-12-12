@@ -1,6 +1,7 @@
 // A base's closed rooms and their openings (shared/world/lattice/regions.ts), on a real store: a room is what its walls
 // close with every window and doorway shut, its openings are portals, and a blown wall leaves a breach into the room.
 import { expect, test } from "bun:test";
+import { BaseRooms } from "../../server/base-rooms.ts";
 import { OUTSIDE, PORTAL_BREACH, PORTAL_DOOR, PORTAL_WINDOW, type Portal } from "../../shared/world/lattice/regions.ts";
 import { house as base } from "../fixtures/house.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -61,6 +62,24 @@ test("a wall blown out leaves a breach into the room, which stays a room; a wall
   const open = base();
   open.room(0, 0, 2, { s: () => "-", n: () => "-", w: () => "-", e: () => "-" });
   expect(open.regions().rooms).toBe(0);
+});
+
+test("an interrupted flood catches up and the next one starts small again", () => {
+  const b = base();
+  b.room(0, 0, 33, { s: i => i === 0 ? "-" : null });
+  const rooms = new BaseRooms(b.structs, reg), fr = b.frame(), region = rooms.of(fr)!;
+  expect(region.rooms).toBe(0);
+  b.put("wall_stone", 1, 0, 0, 0);
+  rooms.step();
+  expect(rooms.pending(fr)).toBe(true);
+  b.put("wall_stone", 3, 0, 4, 0);
+  rooms.step();
+  expect([rooms.pending(fr), region.rooms]).toEqual([false, 1]);
+  b.put("wall_stone", 5, 0, 4, 0);
+  rooms.step();
+  expect(rooms.pending(fr)).toBe(true);
+  rooms.step();
+  expect(rooms.pending(fr)).toBe(false);
 });
 
 test("a closing wall finishes its flood while roof pieces keep falling", () => {
