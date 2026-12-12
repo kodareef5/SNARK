@@ -1,6 +1,5 @@
 // What a renderer is handed besides draws: the programs it compiles, the units their samplers read, and the frame
 // block every lit program shares.
-import "../../client/core/render/leaves-late.ts";
 import { expect, test } from "bun:test";
 import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
@@ -9,11 +8,11 @@ import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTE
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
 import { digitFragment } from "../../client/core/render/digitize.ts";
 import { HAND_FAR, HAND_NEAR } from "../../client/core/render/hand.ts";
-import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT } from "../../client/core/render/packet.ts";
+import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANES, DRY_AT, DRY_LANES, FIRES_AT, FIRE_LIGHTS, MIRAGE_AT, ORB_AT, ORB_LANES, DROPS_AT, DROP_LANES, CAST_AT, GLASS_AT, LAMP_AT, DRAW_BLEND, DRAW_CUTOUT, DRAW_SKINNED, DRAW_PULLED, DRAW_TEXTURED, DRAW_TWO_SIDED, DRAW_WATER, texturedFlags, FRAME, FRAME_BLOCK, FRAME_FLOATS, FramePacket, MAX_CASCADES, MAX_TIRE_CONTACTS, MAX_CONTACTS, MAX_WATER_MARKS, MAX_WATER_HITS, ROOF_AT, WATER_HIT_COUNT, WATER_HIT_LANES, WATER_HITS_AT, WATER_MARK_COUNT, WATER_PATHS, WATER_BOUNDS, WATER_MARKS, SHORE_AT, OPTIC_AT, MADE_AT, WINDOW_AT, FAR_LOOK_AT } from "../../client/core/render/packet.ts";
 import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
 // The orb's program is a tier's once its late text has come, as it has here.
 import "../../client/core/render/orb-late.ts";
-import { MATERIAL_LEAF_SHADER, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
@@ -141,17 +140,18 @@ const outputs = (vertex: string): number => {
   return 4 + [...vertex.matchAll(/^(?:flat )?out (?:highp )?(\w+) ([^;]+);/gm)].reduce((sum, m) => sum + size[m[1]!]! * m[2]!.split(",").length, 0);
 };
 
-test("a leaf trial loads its shader on demand and keeps the cut program", () => {
+test("leaf sprays use the ordinary cutout and keep their light on both faces", () => {
   const tier = tierOf("high"), p = new FramePacket();
-  const material = { flags: MATERIAL_LEAF_SHADER } as PackMaterial;
-  p.drawFlags[0] = DRAW_TEXTURED | DRAW_CUTOUT;
-  expect(drawProgram(p, 0, material)).toBe(PROGRAM.surfaceLeaves);
-  expect(tierPrograms(tier)).not.toContain(PROGRAM.surfaceLeaves);
-  const f = PROGRAMS.surfaceLeaves!(tier, "rgba").fragment;
+  const material = { flags: MATERIAL_CUTOUT | MATERIAL_TWO_SIDED | MATERIAL_SPRAY, mask: -1, mask2: -1 } as PackMaterial;
+  p.drawFlags[0] = texturedFlags(material.flags);
+  expect(p.drawFlags[0]).toBe(DRAW_TEXTURED | DRAW_TWO_SIDED | DRAW_CUTOUT);
+  expect(drawProgram(p, 0, material)).toBe(PROGRAM.surfaceUndyed);
+  const f = PROGRAMS.surfaceUndyed!(tier, "rgba").fragment;
   expect(f).toContain("handDrops() || swapDrops()");
   expect(f).toContain("sunShadow(vRel");
   expect(f).toContain("base.a - uCutoff");
-  expect(f).not.toContain("wheelFinish");
+  expect(f).toContain("gl_FrontFacing || uSpray > 0.0 ? n : -n");
+  expect(f).toContain("gl_FrontFacing || uSpray > 0.0 ? vNormal : -vNormal");
   p.drawFell.fill(1);
   expect(drawProgram(p, 0, material)).toBe(PROGRAM.surfaceFell);
 });
@@ -223,7 +223,7 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       // finish reads it, water thrown up as meshes where the tier draws them, on lit desktop tiers, and a field's
       // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene;
       // and a cut tree's lit program once its late text has come (fell-late.ts).
-      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => n !== "surfaceLeaves" && (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null) && (n !== "surfaceFell" || LATE.fell !== null)));
+      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null) && (n !== "surfaceFell" || LATE.fell !== null)));
       const texts = new Set(names.map((n) => JSON.stringify(PROGRAMS[n]!(tier, "astc"))));
       expect(texts.size).toBe(names.length);
     }

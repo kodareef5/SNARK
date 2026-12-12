@@ -589,7 +589,6 @@ export interface SurfaceVariant {
   readonly printed?: boolean;
   /** Hair's shifted highlight (hairBand), in a program of its own so no other draw's holds it. */
   readonly hair?: boolean;
-  readonly leaves?: boolean;
 }
 
 export const SURFACE_ANY: SurfaceVariant = { dyed: true, drops: true, layered: false };
@@ -1056,21 +1055,6 @@ const GLASS_COVER = `  float reflected = -1.0;
   }
 `;
 
-export const BUMPED = `vec3 bumped(vec2 b) {
-  b = clamp(b * ${f(BUMP_SCALE)} - ${f(BUMP_ZERO)}, -1.0, 1.0);
-  vec3 n = normalize(b.x * vTangent.xyz + b.y * vTangent.w * cross(vNormal, vTangent.xyz) + sqrt(max(1.0 - dot(b, b), 0.0)) * vNormal);
-  return gl_FrontFacing || uSpray > 0.0 ? n : -n;
-}
-`;
-
-export const SURFACE_SHADE = `  vec3 n = bumped(bump);
-  vec3 face = normalize(gl_FrontFacing || uSpray > 0.0 ? vNormal : -vNormal);
-  float shade = sunShadow(vRel, sunward(face, uSheet));
-  float over = overGround(vRel);
-  float open = skyOpen(vRel, face, over, uSkin > 0.5 ? 0.0 : 1.0) * contact(vRel, face, uSkin > 0.5 ? 0.0 : 1.0) * roofOpen(vRel, face, over);
-  roofBounce(vRel, face, over);
-`;
-
 /**
  * The fragment text for a variant of the textures: `astc` keeps a normal's x in the colour channels and its y in
  * alpha, the others keep them in red and green. The base colour is an sRGB texture, so it is sampled as light, and
@@ -1110,7 +1094,12 @@ ${LIGHT}${THROUGH}${SKIN_GLSL}${hair ? HAIR_GLSL : ""}${BODY_MIRROR_GLSL}${drops
 uniform vec3 uWorldEye;
 ${PIECE_SPALL_TEXT}
 #endif
-${BUMPED}void main() {
+vec3 bumped(vec2 b) {
+  b = clamp(b * ${f(BUMP_SCALE)} - ${f(BUMP_ZERO)}, -1.0, 1.0);
+  vec3 n = normalize(b.x * vTangent.xyz + b.y * vTangent.w * cross(vNormal, vTangent.xyz) + sqrt(max(1.0 - dot(b, b), 0.0)) * vNormal);
+  return gl_FrontFacing || uSpray > 0.0 ? n : -n;
+}
+void main() {
 ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discard;\n" : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
     // An instrument's own light (tide-eye.ts eyeEnergy). Its strip's row is the band that says how it is lit across, a
     // tube by how it faces the eye, a band across its width; along a tube it is metres along the run, in strips of 32.
@@ -1162,7 +1151,13 @@ ${dyed ? "  vec3 mask = texture(uMask, uv).rgb;\n  vec3 mask2 = texture(uMask2, 
 ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0) : 1.0;\n" + GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0, reflected = -1.0;\n"}
   // The colour first, so the masks are let go before the shadow's loop: held past it they spilled on the Intel GPU.
   vec3 albedo = ${layered ? `wounded(${albedo}, mro)` : albedo};
-${SURFACE_SHADE}  // A built piece is darker by its stage (piece-fit.ts), as it is drawn flat.
+  vec3 n = bumped(bump);
+  vec3 face = normalize(gl_FrontFacing || uSpray > 0.0 ? vNormal : -vNormal);
+  float shade = sunShadow(vRel, sunward(face, uSheet));
+  float over = overGround(vRel);
+  float open = skyOpen(vRel, face, over, uSkin > 0.5 ? 0.0 : 1.0) * contact(vRel, face, uSkin > 0.5 ? 0.0 : 1.0) * roofOpen(vRel, face, over);
+  roofBounce(vRel, face, over);
+  // A built piece is darker by its stage (piece-fit.ts), as it is drawn flat.
   float pieceWear = max(-vWheel.w, 0.0);
   albedo *= 1.0 - ${WEAR_SHADE} * pieceWear;
 #ifdef PIECE_SPALL
