@@ -21,6 +21,10 @@ test("a stock watch yields to other orders and fills a loss on its next pass", (
   expect(until(h, () => boxOf(h, box).stone === 1, 4)).toBe(true);
   h.host.items.inv(box).remove(0, 2);
   expect(until(h, () => boxOf(h, box).wood === 10, 55)).toBe(true);
+  expect(until(h, () => st.doing === "Watching home stock", 4)).toBe(true);
+  h.host.items.burnItem(box, id("wood"), 1);
+  expect(h.say(ada, "ee unstick")[0]).toContain("Trying");
+  expect(until(h, () => boxOf(h, box).wood === 10, 20)).toBe(true);
   h.say(ada, "ee cancel");
   expect([st.leading, st.queue.length]).toEqual([false, 0]);
 });

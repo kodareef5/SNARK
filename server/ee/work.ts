@@ -175,6 +175,16 @@ export class Work {
     this.ctx.ee.touch(c);
   }
 
+  retryNow(c: Client): boolean {
+    const r = this.running.get(c);
+    if (!r || r.phase !== "ready" || r.wake <= this.ctx.world.tick) return false;
+    delete r.depleted;
+    r.attempts = 0;
+    r.st.note = "";
+    r.wake = this.ctx.world.tick + 1;
+    return true;
+  }
+
   private retry(c: Client, r: Run, why: string, depleted = false): boolean {
     if (why.includes("not yours") || why.includes("locked")) return false;
     if (!depleted && ++r.attempts > 4) return false;
@@ -267,7 +277,9 @@ export class Work {
   }
 
   private house(c: Client, r: Run, a: Assignment, task: ProductionTask): string {
-    const { st } = r, site = st.site!;
+    const { st } = r, site = st.site;
+    if (!site) return "Choose a home site to continue";
+    task.home = st.home;
     task.stores = site.boxes;
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
     if (task.opened) {
@@ -369,6 +381,7 @@ export class Work {
     }
     const tool = a.tools?.at(-1);
     if (tool) {
+      tool.home = r.st.home;
       tool.stores = r.st.boxes;
       const next = this.production.next(c, tool);
       if (next.kind !== "done") return this.act(c, r, a, next);

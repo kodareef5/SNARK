@@ -177,7 +177,7 @@ export class Orders {
     if (name === "unstick" || name === "retry") {
       if (ee.care?.busy(c)) return no("Sir. EE is getting you to safety");
       if (!led.has(c)) return answer(work.restart(c), "Sir. EE is trying again");
-      return led.unstick(c) || jobs.unstick(c) ? yes("Trying a different approach") : no("No safe detour right now");
+      return led.unstick(c) || jobs.unstick(c) || work.retryNow(c) ? yes("Trying a different approach") : no("No safe detour right now");
     }
     if (name === "queue" || name === "list") {
       return yes(st?.queue.length ? st.queue.map((a, i) => `${i + 1}. ${describe(a)}`).join(" · ") : "No work queued");
@@ -293,8 +293,12 @@ export class Orders {
     if (typeof box === "string") return no(box);
     const st = this.ctx.ee.state(c);
     if (st?.site && !st.boxes.includes(box.pid)) {
-      delete st.site;
-      st.boxes = [];
+      if (st.queue.some(a => a.house)) {
+        st.site.boxes = st.boxes = [box.pid];
+      } else {
+        delete st.site;
+        st.boxes = [];
+      }
     }
     return yes(`Sir. EE will store what he gathers in this ${box.name || "box"}, at ${Math.round(box.x)}, ${Math.round(box.z)}`);
   }
