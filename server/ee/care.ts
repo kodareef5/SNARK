@@ -20,7 +20,7 @@ import type { JobEnd, Jobs, JobsContext } from "./jobs.ts";
 import { SAY_BLOCKED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_FOOD, SAY_SPENT, SAY_WELCOME, SAY_WELCOME_OVER, inHisWords, tally } from "./lines.ts";
 import { ago } from "./orders.ts";
 import type { ProductionTask } from "./production.ts";
-import { Watch, berries, covered, safeFood, shore, type Source, type Spot } from "./senses.ts";
+import { Watch, barrier, berries, covered, hidingPlace, safeFood, shore, type Source, type Spot } from "./senses.ts";
 
 export { safeFood } from "./senses.ts";
 
@@ -47,6 +47,8 @@ const TAU = Math.PI * 2;
 interface Refuge extends Spot {
   y: number;
   home: boolean;
+  via?: Spot;
+  entry?: Spot & { y: number };
 }
 
 interface Need {
@@ -66,6 +68,8 @@ interface Escape {
   clear: number;
   failures: number;
   guarding: boolean;
+  chased?: number;
+  descending?: boolean;
   stockAt?: number;
 }
 
@@ -205,7 +209,15 @@ export class Care implements EeCare {
     if (!w || !t) return false;
     const tick = this.ctx.world.tick;
     if (t.kind === "escape") {
-      if (arrived) {
+      if (t.descending) {
+        this.resume(w);
+      } else if (arrived && t.to.via) {
+        delete t.to.via;
+        this.dash(w, t);
+      } else if (arrived && t.chased !== undefined && tick - t.chased < TICK_RATE &&
+          !covered(this.ctx.world, t.from, this.at(w), this.ctx.world.ents.y[c.ent]!, -1)) {
+        this.run(w, t);
+      } else if (arrived) {
         t.clear = tick;
         this.shelter(w, t, tick);
       } else if (++t.failures <= 2) {
@@ -567,9 +579,12 @@ export class Care implements EeCare {
     if (hit) w.watch.hit(from, tick);
     if (w.task?.kind === "escape") {
       const t = w.task;
+      if (!hit) t.chased = tick;
       if (t.failures > 2 && tick - t.sent < 2 * TICK_RATE) return;
       t.from = from;
-      if (t.clear >= 0 || (tick - t.sent >= 2 * TICK_RATE && !this.away(w, from, t.to))) {
+      const { x, z } = this.at(w), next = t.to.via ?? t.to;
+      if (t.descending || t.clear >= 0 || (tick - t.sent >= 2 * TICK_RATE &&
+          (!this.away(w, from, next) || w.watch.unsafe(x, z, next.x, next.z, tick, true)))) {
         t.failures = 0;
         this.run(w, t);
       }
@@ -581,6 +596,7 @@ export class Care implements EeCare {
       kind: "escape", from, to: this.refuge(w, from, 0), sent: tick,
       clear: -1, failures: 0, guarding: false,
     };
+    if (!hit) t.chased = tick;
     w.task = t;
     this.help(c, hit ? "under attack" : "danger nearby");
     ee.alarm(c, hit ? `Taking you ${t.to.home ? "home" : "clear"}: you were attacked` : "Danger nearby, retreating");
@@ -589,15 +605,21 @@ export class Care implements EeCare {
   }
 
   private run(w: Ward, t: Escape): void {
-    const { world, led, ee } = this.ctx;
-    if (t.clear >= 0 || t.sent !== world.tick || t.failures) {
+    const { world, ee } = this.ctx;
+    if (t.descending || t.clear >= 0 || t.sent !== world.tick || t.failures) {
+      t.descending = false;
       t.to = this.refuge(w, t.from, t.failures);
       ee.doing(w.c, "Finding another escape route");
     }
     this.close(w);
     t.clear = -1;
-    t.sent = world.tick;
-    const why = led.go(w.c, t.to.x, t.to.y, t.to.z, { run: true, fly: true });
+    this.dash(w, t);
+  }
+
+  private dash(w: Ward, t: Escape): void {
+    t.sent = this.ctx.world.tick;
+    const next = t.to.via ?? t.to;
+    const why = this.ctx.led.go(w.c, next.x, t.to.via ? NaN : t.to.y, next.z, { run: true, reach: 1, fly: !t.to.entry, urgent: true });
     if (why) this.tripped(w.c, false, why);
   }
 
@@ -607,6 +629,14 @@ export class Care implements EeCare {
     if (t.guarding && w.watch.last && tick - t.clear < REPLAN_TICKS) {
       this.ctx.ee.doing(w.c, "Keeping watch for danger");
       return;
+    }
+    const entry = t.to.entry;
+    if (entry) {
+      if (this.unsafe(w.c, entry.x, entry.z)) return this.ctx.ee.doing(w.c, "Watching the stairs");
+      t.descending = true;
+      t.clear = -1;
+      this.ctx.ee.doing(w.c, "Heading back downstairs");
+      if (!this.ctx.led.go(w.c, entry.x, entry.y, entry.z, { fly: false, reach: 1 })) return;
     }
     this.resume(w);
   }
@@ -643,22 +673,34 @@ export class Care implements EeCare {
 
   private refuge(w: Ward, from: Spot, failures: number): Refuge {
     const { world } = this.ctx, { hf, ents } = world, { x, z } = this.at(w);
+    const yaw = Math.hypot(x - from.x, z - from.z) < 0.1 ? ents.yaw[w.c.ent]! * TAU / 65536 : Math.atan2(x - from.x, z - from.z);
+    const safe = (p: Spot) => !w.watch.unsafe(x, z, p.x, p.z, world.tick, true);
     if (!failures) {
       const home = this.homeward(w, from);
-      if (home && Math.hypot(home.x - x, home.z - z) > 2) return home;
+      const usable = home && Math.hypot(home.x - x, home.z - z) > 2 && safe(home);
+      if (usable && covered(world, from, home, home.y, -1)) return home;
+      for (const landing of this.ctx.led.stairs(w.c, 24)) {
+        if (this.away(w, from, landing) && safe(landing.entry) && safe(landing)) return { ...landing, home: false };
+      }
+      if (usable) return home;
+      const hidden = hidingPlace(world, w.watch, { x, z }, from, yaw);
+      if (hidden) return { ...hidden, y: NaN, home: false };
     }
-    const yaw = Math.hypot(x - from.x, z - from.z) < 0.1 ? ents.yaw[w.c.ent]! * TAU / 65536 : Math.atan2(x - from.x, z - from.z);
     const within = (v: number, most: number): number => Math.max(EDGE, Math.min(most - EDGE, v));
     const turns = [0, 1, -1, 2, -2];
-    let best: Refuge | null = null, far = -1;
+    let best: Refuge | null = null, longest = -1;
     for (let i = failures; i < turns.length; i++) {
       const a = yaw + turns[i]! * TAU / 8;
       const tx = within(x + Math.sin(a) * AWAY, hf.sizeX), tz = within(z + Math.cos(a) * AWAY, hf.sizeZ);
-      const dist = Math.hypot(x - tx, z - tz), ground = hf.heightAt(tx, tz);
-      if (dist > far) {
-        best = { x: tx, y: NaN, z: tz, home: false };
-        if (dist >= REFUGE_NEAR && ground >= hf.waterTop(tx, ground, tz)) return best;
-        far = Math.min(dist, REFUGE_NEAR - 1);
+      const out = { x: tx, y: NaN, z: tz, home: false }, ground = hf.heightAt(tx, tz);
+      const dry = ground >= hf.waterTop(tx, ground, tz), clear = safe(out);
+      const room = Math.min(Math.hypot(x - tx, z - tz), barrier(world, { x, z }, out));
+      if (clear && dry && room >= REFUGE_NEAR) return out;
+      // In a tight spot prefer a way without another hunter, then dry ground, then room to run.
+      const score = room + (clear ? 2 * AWAY : 0) + (dry ? AWAY : 0);
+      if (score > longest) {
+        best = out;
+        longest = score;
       }
     }
     return best!;

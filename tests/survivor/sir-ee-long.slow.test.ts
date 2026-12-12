@@ -2,15 +2,17 @@
 import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
+import { covered } from "../../server/ee/senses.ts";
 import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { LINES, SAY_DOOR, SAY_HURT, SAY_NO_FOOD, SAY_SPENT, SAY_WELCOME, SAY_WELCOME_OVER, lineOf, tally } from "../../server/ee/lines.ts";
 import { DOOR_THROUGH } from "../../server/led-doors.ts";
 import { REJECT_KICKED } from "../../shared/net/protocol.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
+import { ground, wall } from "../fixtures/led-suit.ts";
 import { harvestRange } from "../fixtures/gather.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { ballast, boxOf, hut, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, creature, id, pilot, pond, pos, put, record, survivor, tame, until } from "../kit/kit.ts";
+import { camp, count, creature, id, pilot, pond, pos, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
 /** The share of a vital a survivor has, and that share set. */
@@ -478,5 +480,100 @@ test("Taking the controls stops a detour before Sir. EE reaches the water", () =
   expect([h.host.led.has(c), h.host.care.count]).toEqual([false, 0]);
   expect(pos(h, ada).z - at.z).toBeLessThan(5);
   expect(share(h, ada, V_WATER)).toBeLessThan(0.46);
+  h.host.shutdown();
+});
+
+test("He runs around a wall and waits out of sight on the far side", () => {
+  const { h, ada, me, at } = camp({ place: yard() });
+  const c = h.client(ada)!;
+  h.say(ada, `ee go ${at.x + 30} ${at.z}`);
+  h.host.combat.onHarm.emit(me, 3, null, at.x, at.z - 5);
+  let widest = 0;
+  expect(until(h, () => {
+    widest = Math.max(widest, Math.abs(pos(h, ada).x - at.x));
+    return h.host.ee.state(c)!.doing.startsWith("Sheltering");
+  }, 10)).toBe(true);
+  const hid = pos(h, ada);
+  expect(widest).toBeGreaterThan(3);
+  expect(hid.z - at.z).toBeGreaterThan(7);
+  expect(hid.z - at.z).toBeLessThan(24);
+  expect(covered(h.world, { x: at.x, z: at.z - 5 }, hid, hid.y, -1)).toBe(true);
+  h.run(28000);
+  expect(h.host.care.busy(c)).toBe(true);
+  expect(until(h, () => !h.host.led.has(c), 30)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x - 30, pos(h, ada).z - at.z)).toBeLessThan(2.5);
+  h.host.shutdown();
+});
+
+test("He keeps moving while a visible pursuer follows into the open", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!, ents = h.world.ents;
+  h.say(ada, `ee go ${at.x + 28} ${at.z}`);
+  const pursuer = creature(h, "raptor", { x: at.x, z: at.z - 8 });
+  h.host.creatures.mind.stay(pursuer.e, h.world.tick + 3000);
+  expect(until(h, () => h.host.care.busy(c), 2)).toBe(true);
+  let paused = false;
+  expect(until(h, () => {
+    const p = pos(h, ada);
+    ents.setPosition(pursuer.e, p.x, p.y, p.z - 8);
+    if (h.host.ee.state(c)!.doing.startsWith("Sheltering")) paused = true;
+    return p.z >= at.z + 70;
+  }, 22)).toBe(true);
+  expect(paused).toBe(false);
+  h.host.discardCreature(pursuer.rec);
+  expect(until(h, () => h.host.ee.state(c)!.doing.startsWith("Sheltering"), 15)).toBe(true);
+  h.run(28000);
+  expect(h.host.care.busy(c)).toBe(true);
+  expect(until(h, () => !h.host.led.has(c), 60)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x - 28, pos(h, ada).z - at.z)).toBeLessThan(2.5);
+  h.host.shutdown();
+});
+
+test("He climbs out of reach and returns to his route after a quiet spell", () => {
+  const place = ground([
+    { kind: "core:zruin_flight_concrete", x: 124, y: 2, z: 48, yaw: 0 },
+    { kind: "core:zruin_landing_concrete", x: 125.5, y: 3.8, z: 51.5, yaw: 0 },
+  ]);
+  const { h, ada, me, at } = camp({ place });
+  const c = h.client(ada)!;
+  h.say(ada, `ee go ${at.x + 30} ${at.z}`);
+  h.host.combat.onHarm.emit(me, 3, null, at.x, at.z - 6);
+  expect(until(h, () => h.host.ee.state(c)!.doing.startsWith("Sheltering"), 10)).toBe(true);
+  expect(pos(h, ada).y).toBeCloseTo(4, 1);
+  h.run(28000);
+  expect(pos(h, ada).y).toBeCloseTo(4, 1);
+  expect(until(h, () => pos(h, ada).y < 0.2, 10)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - 124, pos(h, ada).z - 45)).toBeLessThan(1.5);
+  expect(until(h, () => !h.host.led.has(c), 35)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x - 30, pos(h, ada).z - at.z)).toBeLessThan(2.5);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He turns aside if a second predator blocks the straight escape", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!;
+  const near = creature(h, "raptor", { x: at.x, z: at.z - 6 });
+  const ahead = creature(h, "raptor", { x: at.x, z: at.z + 32 });
+  h.host.creatures.mind.stay(near.e, h.world.tick + 3000);
+  h.host.creatures.mind.stay(ahead.e, h.world.tick + 3000);
+  h.say(ada, `ee go ${at.x} ${at.z + 40}`);
+  expect(until(h, () => h.host.care.busy(c), 2)).toBe(true);
+  h.run(3000);
+  expect(Math.abs(pos(h, ada).x - at.x)).toBeGreaterThan(8);
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z - 32)).toBeGreaterThan(18);
+  h.host.shutdown();
+});
+
+test("When the whole street is blocked he runs along the wall", () => {
+  const { h, ada, me, at } = camp({ place: ground(wall(128, 46, 144, 1)) });
+  const c = h.client(ada)!;
+  h.say(ada, `ee go ${at.x + 15} ${at.z}`);
+  const from = pos(h, ada);
+  h.host.combat.onHarm.emit(me, 3, null, from.x, from.z - 5);
+  h.run(2500);
+  expect(h.host.care.busy(c)).toBe(true);
+  expect(Math.abs(pos(h, ada).x - from.x)).toBeGreaterThan(10);
+  expect(pos(h, ada).z).toBeLessThan(46);
   h.host.shutdown();
 });

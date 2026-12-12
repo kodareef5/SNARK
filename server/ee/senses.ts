@@ -59,12 +59,15 @@ export class Watch {
   }
 
   /** Never take a shortcut across a hunter's range to a safe point beyond it. */
-  unsafe(ax: number, az: number, x: number, z: number, tick: number): boolean {
+  unsafe(ax: number, az: number, x: number, z: number, tick: number, escaping = false): boolean {
     const dx = x - ax, dz = z - az, length2 = dx * dx + dz * dz;
     for (const p of this.known) {
       if (tick - p.last >= (p.pid ? MEMORY_TICKS : CLEAR_TICKS)) continue;
       const near = length2 ? Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.z - az) * dz) / length2)) : 0;
-      if ((ax + dx * near - p.x) ** 2 + (az + dz * near - p.z) ** 2 < p.radius ** 2) return true;
+      // Leave room for a sidestep past an immediate pursuer.
+      const start = (ax - p.x) ** 2 + (az - p.z) ** 2;
+      const limit = escaping && start < p.radius ** 2 ? 0.8 * start : p.radius ** 2;
+      if ((ax + dx * near - p.x) ** 2 + (az + dz * near - p.z) ** 2 < limit) return true;
     }
     return false;
   }
@@ -118,6 +121,50 @@ export class Watch {
     }
     return found < 0 ? null : { x: ents.x[found]!, z: ents.z[found]! };
   }
+}
+
+/** Distance to the first solid obstruction between two standing bodies. */
+export function barrier(world: ServerWorld, a: Spot, b: Spot): number {
+  const y = world.hf.heightAt(a.x, a.z) + 1.3;
+  const dx = b.x - a.x, dy = world.hf.heightAt(b.x, b.z) + 1.3 - y, dz = b.z - a.z;
+  const d = Math.hypot(dx, dy, dz);
+  return d > 0 && castWorld(world, a.x, y, a.z, dx / d, dy / d, dz / d, d, true) !== HIT_NONE ? rayHit.t : Infinity;
+}
+
+/** Check a few ways out on each new escape, steering round the near end of a wall. */
+export function hidingPlace(world: ServerWorld, watch: Watch, here: Spot, from: Spot, yaw: number): (Spot & { via?: Spot }) | null {
+  const { hf, tick } = world;
+  const safe = (p: Spot): boolean => {
+    if (p.x < 1 || p.z < 1 || p.x > hf.sizeX - 1 || p.z > hf.sizeZ - 1) return false;
+    const y = hf.heightAt(p.x, p.z);
+    return y >= hf.waterTop(p.x, y, p.z) && !watch.unsafe(here.x, here.z, p.x, p.z, tick, true);
+  };
+  // A walker can finish a metre off centre. Require cover on either side too.
+  const hidden = (p: Spot): boolean => {
+    if (!safe(p) || barrier(world, from, p) === Infinity) return false;
+    const dx = p.x - from.x, dz = p.z - from.z, k = 1.5 / Math.max(1, Math.hypot(dx, dz));
+    return barrier(world, from, { x: p.x - dz * k, z: p.z + dx * k }) < Infinity &&
+      barrier(world, from, { x: p.x + dz * k, z: p.z - dx * k }) < Infinity;
+  };
+  for (const turn of [0, 1, -1, 2, -2]) {
+    const a = yaw + turn * TAU / 12, dx = Math.sin(a), dz = Math.cos(a);
+    const step = (along: number, side = 0): Spot => ({ x: here.x + along * dx + side * dz, z: here.z + along * dz - side * dx });
+    const far = step(20), wall = barrier(world, here, far);
+    if (wall === Infinity) {
+      if (hidden(far)) return far;
+      continue;
+    }
+    for (const shift of [0, -2.5, 2.5]) {
+      const behind = step(wall + 6, shift);
+      if (!hidden(behind)) continue;
+      for (const side of [4, -4, 7, -7, 12, -12]) {
+        const via = step(wall + 2, side);
+        if (safe(via) && barrier(world, here, via) === Infinity && barrier(world, via, behind) === Infinity) return { ...behind, via };
+      }
+      break;
+    }
+  }
+  return null;
 }
 
 function sees(world: ServerWorld, e: number, x: number, y: number, z: number, node = -1): boolean {
