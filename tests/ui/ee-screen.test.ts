@@ -356,7 +356,7 @@ test("Wood runs use the current site or a pin without sending duplicate orders",
   p.draw();
   expect(p.node(KEY_EE_PLACE + 1)?.interactive).toBe(false);
   p.key("Digit2");
-  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 3);
   p.click(KEY_EE_PLACE + 2);
   expect(p.sent).toEqual([{ op: EE_OP_WOOD }, { op: EE_OP_WOOD_PIN, pin: 37 }]);
   p.answer(P.RESULT_OK);
@@ -409,7 +409,7 @@ test("work previews a counted order before sending it from a phone", () => {
   p.click(KEY_EE_ROW + EE_ROW_WORK);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Work");
   p.click(KEY_EE_PLACE);
-  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 3);
   p.click(KEY_EE_PLACE + 2);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Review order");
   expect(p.said()).toContain("50 × Stone");
@@ -445,4 +445,67 @@ test("a recipe list and a plan picker both lead back to Work", () => {
   p.key("Escape");
   p.key("Escape");
   expect(p.ee().row).toBe(EE_ROW_WORK);
+});
+
+test("The phone lists obelisks by colour and offers two ways to travel", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  Object.assign(p.session, { world: {
+    tideEyes: ["blue", "green", "red"].map(color => ({ name: "Hidden name", x: 1900, z: 100, y: 0, color })),
+    landmarks: [{ name: "port_tower", x: 100, z: 300 }],
+  } });
+  p.session.pins.push(pin(1, 112, 100, "Camp"));
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW + EE_ROW_GO);
+  expect(p.rows(KEY_EE_PLACE).slice(0, 4)).toEqual(["Blue Obelisk · 1.8 km", "Green Obelisk · 1.8 km", "Red Obelisk · 1.8 km", "Port Tower · 200 m"]);
+  p.click(KEY_EE_PLACE + 1);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Green Obelisk");
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Use flight suit · Walk if needed", "Walk · Stay on foot"]);
+  p.click(KEY_EE_BACK);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Take me to…");
+  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 1);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "walk @red" }]);
+});
+
+test("A landmark can follow existing work without replacing it", () => {
+  const p = player(), w = new BitWriter(256);
+  Object.assign(p.session, { world: { tideEyes: [{ name: "Site", x: 120, z: 100, y: 0, color: "green" }] } });
+  p.tell(3, "Gathering");
+  writeEeNews(w, null, null, { queue: ["Gather all"], carrier: "", note: "" });
+  p.session.ee = { ...p.session.ee!, more: w.buf.slice(0, w.byteLength) };
+  p.open();
+  p.key("Digit2");
+  p.key("Digit1");
+  expect(p.rows(KEY_EE_PLACE)[0]).toContain("Queue");
+  p.key("Digit1");
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "queue go @green" }]);
+});
+
+test("Gather all offers home, the current position and saved pins", () => {
+  const p = player();
+  p.session.pins.push(pin(6, 150, 100, "Creek"));
+  p.tell(1, "", "", null, { x: 400, z: 100 });
+  p.open();
+  for (const n of [7, 1, 1]) p.key("Digit" + n);
+  expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Home", "Here", "Creek"]);
+  expect(p.said()).toContain("128 m");
+  p.key("Digit1");
+  expect(p.rows(KEY_EE_PLACE)).toHaveLength(1);
+  p.key("Digit1");
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "gather all home" }]);
+});
+
+test("Map places keep their keys when sorted and omit obelisk site names", () => {
+  const p = player();
+  Object.assign(p.session, {
+    world: { tideEyes: [{ name: "Hidden", color: "red", x: 100, y: 0, z: 112 }] },
+    chartPlaces: [{ name: "Hidden", x: 99, z: 98 }, { name: "Docks", x: 250, z: 100 }, { name: "Park", x: 120, z: 100 }],
+  });
+  p.open();
+  p.key("Digit2");
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Red Obelisk · 12 m", "Park · 20 m", "Docks · 150 m", "Where I look · Within 300 m"]);
+  p.key("Digit2");
+  p.key("Digit1");
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "go @map-2" }]);
 });

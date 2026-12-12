@@ -15,7 +15,7 @@ export const HELP: readonly string[] = [
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
   "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",
-  "F2 then 2 opens Sir. EE. Press 7 for Work. WASD or Space pauses. Try /ee call, /ee go <pin>, /ee home, /ee box, /ee wood [pin], /ee gather 50 stone, /ee queue make 2 picks, /ee settle wood, /ee stop, /ee resume or /ee unstick.",
+  "F2 then 2 opens Sir. EE. You can also tap him or hold H and click. Press 7 for Work. WASD or Space pauses. Try /ee call, /ee go <pin>, /ee walk blue obelisk, /ee home, /ee box, /ee wood [pin], /ee gather all, /ee gather 50 stone, /ee queue make 2 picks, /ee settle wood, /ee stop, /ee resume or /ee unstick.",
   "Building: the wheel or Left/Right chooses the piece on the strip, Shift with them the group. R turns, Shift+R back. G makes one, Shift+G five, hold G all; Backspace stops.",
   "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
   "In Tribe, Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",

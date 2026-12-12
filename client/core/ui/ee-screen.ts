@@ -3,6 +3,7 @@
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { EE_OP_BOX, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, RESULT_OK, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
+import { eeChart, eePlaces, type EePlace } from "../../../shared/world/ee-places.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { PIN_TINT, PIN_WORDS, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
@@ -48,7 +49,8 @@ class Orders {
   saidAt = 0;
   owed = false;
   wood = false;
-  pins: number[] = [];
+  destinations: (number | EePlace)[] = [];
+  returnTo?: { page: number; row: number };
   pages: WorkPage[] = [];
   per = 6;
 }
@@ -125,7 +127,7 @@ export class EeScreen extends EeBase {
   private work(c: ScreenCtx, s: ClientSession): void {
     if (!c.registry) return;
     const m = moreOf(this);
-    m.pins = [];
+    m.destinations = [];
     m.wood = false;
     workMenu(s, c.registry, (page) => {
       const parent = m.pages.at(-1);
@@ -141,12 +143,35 @@ export class EeScreen extends EeBase {
   }
 
   private openList(s: ClientSession, wood: boolean): void {
-    const m = moreOf(this), far = (p: PinView): number => Math.hypot(p.x - s.own.x, p.z - s.own.z);
+    const m = moreOf(this), far = (p: Pick<PinView, "x" | "z">): number => Math.hypot(p.x - s.own.x, p.z - s.own.z);
     m.wood = wood;
     m.said = "";
     m.owed = false;
     // Keep digits stable as the survivor moves and other players add or remove pins.
-    m.pins = [...s.pins].sort((a, b) => far(a) - far(b) || a.id - b.id).map((p) => p.id);
+    m.destinations = [...s.pins].sort((a, b) => far(a) - far(b) || a.id - b.id).map((p) => p.id);
+    if (!wood && s.world) {
+      m.destinations.unshift(...eePlaces(s.world));
+      m.destinations.push(...eeChart(s.world, s.chartPlaces).sort((a, b) => far(a) - far(b)));
+    }
+    this.list = this.row = 0;
+  }
+
+  private landmark(s: ClientSession, place: EePlace, walk: boolean, distance: string): void {
+    const m = moreOf(this), queued = eeNews(s.ee).work?.queue.length;
+    m.returnTo = { page: this.list, row: this.row };
+    const ways = (add: boolean) => {
+      const send = (verb: string) => this.send(s, EE_OP_ORDER, true, false, 0, (add ? "queue " : "") + verb + " " + place.key);
+      const prefix = !queued ? "" : add ? "Queue · " : "Replace · ";
+      const foot = row(prefix + "Walk", "Stay on foot", () => send("walk"));
+      const suit = row(prefix + "Use flight suit", "Walk if needed", () => send("go"));
+      return walk ? [foot, suit] : [suit, foot];
+    };
+    m.pages.push({
+      title: place.label.length > 19 ? "Review trip" : place.label, page: 0, row: 0,
+      lines: [place.label.length > 19 ? place.label + " · " + distance : distance + (place.shore ? " to the ship · Stop on dry land" : " away · Route updates as you go"),
+        queued ? "Replace clears your current work." : "Move or press Stop to take over."],
+      choices: queued ? [...ways(true), ...ways(false)] : ways(false),
+    });
     this.list = this.row = 0;
   }
 
@@ -154,8 +179,9 @@ export class EeScreen extends EeBase {
     const m = moreOf(this);
     if (m.pages.pop()) {
       const parent = m.pages.at(-1);
-      this.list = parent?.page ?? -1;
-      this.row = parent?.row ?? EE_ROW_WORK;
+      this.list = parent?.page ?? m.returnTo?.page ?? -1;
+      this.row = parent?.row ?? m.returnTo?.row ?? EE_ROW_WORK;
+      delete m.returnTo;
       return;
     }
     this.list = -1;
@@ -163,7 +189,7 @@ export class EeScreen extends EeBase {
   }
 
   private turn(by: number): void {
-    const m = moreOf(this), page = Math.max(0, Math.min(Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per) - 1, this.list + by));
+    const m = moreOf(this), page = Math.max(0, Math.min(Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per) - 1, this.list + by));
     if (page === this.list) return;
     this.list = page;
     this.row = 0;
@@ -177,7 +203,7 @@ export class EeScreen extends EeBase {
       const work = eeNews(told).work;
       const rows = [
         row(out ? "Dismiss him" : "Call him", out ? (leads ? "Stop and send away" : "Send away") : "Companion only", () => this.send(s, out ? EE_OP_DISMISS : EE_OP_CALL)),
-        row("Take me to…", pins ? `${pins} ${pins === 1 ? "pin" : "pins"} · ${home ? "Home · " : ""}Where I look` : home ? "Home or where I look" : "Where I look", () => this.openList(s, false)),
+        row("Take me to…", s.world?.tideEyes?.length ? "Obelisks · Places · Pins" : s.chartPlaces?.length ? "Places · Pins · Where I look" : pins ? `${pins} ${pins === 1 ? "pin" : "pins"} · ${home ? "Home · " : ""}Where I look` : home ? "Home or where I look" : "Where I look", () => this.openList(s, false)),
         row(pins ? "Chop wood…" : "Chop wood here", !home ? "Set a box first" : pins ? "Here or at a pin" : "Store and repeat", () => {
           if (home) return pins ? this.openList(s, true) : this.send(s, EE_OP_WOOD, true);
           this.row = EE_ROW_BOX;
@@ -205,7 +231,12 @@ export class EeScreen extends EeBase {
     const rows: Row[] = [];
     if (m.wood) rows.push(row("Here", "Store and repeat", () => this.send(s, EE_OP_WOOD, true)));
     else if (home) rows.push(row("Home box", far(home.x, home.z), () => this.send(s, EE_OP_GO_HOME, true, walk)));
-    for (const id of m.pins.slice(this.list * m.per, (this.list + 1) * m.per)) {
+    for (const id of m.destinations.slice(this.list * m.per, (this.list + 1) * m.per)) {
+      if (typeof id !== "number") {
+        const distance = far(id.x, id.z);
+        rows.push(row(id.label, distance, () => this.landmark(s, id, walk, distance), true, id.tint));
+        continue;
+      }
       const p = s.pins.find((q) => q.id === id);
       if (!p) {
         rows.push(row("Pin removed", "", () => {}, false));
@@ -335,7 +366,7 @@ export class EeScreen extends EeBase {
       const fixed = page ? 0 : !m.wood && eeNews(s.ee).home ? 2 : 1;
       const room = Math.floor((tall - above - HEAD - 8 - (touch ? 62 : 88)) / PITCH);
       m.per = Math.max(1, Math.min(9, room) - fixed);
-      this.list = Math.min(this.list, Math.max(0, Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per) - 1));
+      this.list = Math.min(this.list, Math.max(0, Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per) - 1));
     }
     const rows = this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
     if (this.row >= rows.length) this.row = rows.length - 1;
@@ -357,7 +388,7 @@ export class EeScreen extends EeBase {
       if (r.tint >= 0) f.add(from + 40 + i, K_PANEL, x + 20 * u, top + 12 * u, 4 * u, 22 * u, S_MARK_SELF).tint = r.tint;
       top += PITCH * u;
     });
-    const pages = Math.max(1, Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per));
+    const pages = Math.max(1, Math.ceil((m.pages.at(-1)?.choices.length ?? m.destinations.length) / m.per));
     if (listed) {
       panelButton(f, KEY_EE_BACK, x + 14 * u, top + 4 * u, 96 * u, 44 * u, touch ? "Back" : "Esc  Back").label = "Back to orders";
       if (pages > 1) {

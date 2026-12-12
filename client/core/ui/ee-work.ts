@@ -57,7 +57,7 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
   const order = (text: string, name: string, note: string, cost?: Choice) => {
     const rows = [choice(list.length ? "Replace queue" : "Start now", "Move to take over", () => send(text))];
     if (list.length) rows.unshift(choice("Add to queue", `${list.length} ahead`, () => send("queue " + text)));
-    if (text.startsWith("gather ")) {
+    if (/^gather \d/.test(text)) {
       const pack = text.replace("gather ", "pack ");
       rows.push(choice(list.length ? "Queue for my pack" : "Keep in my pack", "No box needed", () => send(list.length ? "queue " + pack : pack)));
     }
@@ -115,9 +115,22 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
       return choice(name, rows.length + " recipes", () => show(name, "Choose a recipe.", "Stations must be within 32 m of the site.", rows.sort((a, b) => a.text.localeCompare(b.text))));
     }));
   }
+  function gatherAll(): void {
+    const pick = (where: string, label: string) => order("gather all " + where, "Gather all · " + label,
+      "Queued work starts after the next load.");
+    const rows = [choice("Here", "Start where I stand", () => pick("here", "Here"))];
+    if (news.home) rows.unshift(choice("Home", "Around the box", () => pick("home", "Near home")));
+    for (const p of s.pins) {
+      const name = p.label || "Pin " + p.id;
+      rows.push(choice(name, "At pin", () => pick("at #" + p.id, name)));
+    }
+    show("Gather all", "Search outward from 16 m to 128 m.",
+      news.home ? "Store each load. Wait for regrowth." : "Use a carrier, build storage or fill your pack.", rows);
+  }
   function gather(mode: string): void {
     const note = mode === "gather" ? "Deliver to home or a nearby carrier." : mode === "keep" ? "Check home stock every 30 seconds." : mode === "haul" ? "Take supplies from my pack to home." : mode === "unload" ? "Bring supplies from your carrier to home." : "Top up the home box once.";
     const rows = materials.map(([name, tool]) => choice(name, mode === "haul" ? "From pack" : mode === "unload" ? "From carrier" : tool, () => quantity(mode, name.toLowerCase(), name, note)));
+    if (mode === "gather") rows.unshift(choice("Gather all", "Widen search", gatherAll));
     if (mode === "stock" || mode === "keep") rows.unshift(choice("Crafted items", "Recipes", () => recipes(mode)));
     show("Materials", note, "Sir. EE repairs worn tools and makes missing ones.", rows);
   }
@@ -169,7 +182,7 @@ export function workMenu(s: ClientSession, reg: Registry, open: (page: WorkPage)
     ]);
   }
   show("Work", list[0] || "Choose a job for Sir. EE.", news.work?.note || "Pause anytime with movement or Stop.", [
-    choice("Gather", "Seven materials", () => gather("gather")),
+    choice("Gather", "All or one material", () => gather("gather")),
     choice("Make", "Craft or cook", () => recipes("make")),
     choice("Build", "Home or plan", building),
     choice("Storage", "Haul or restock", storage),
