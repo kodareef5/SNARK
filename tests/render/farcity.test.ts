@@ -429,6 +429,37 @@ function turned(reg: Registry, statics: readonly MapStatic[]) {
   return { cols, flood: statics.map((p, i): FloodPiece => ({ kind: cols.kind[i]!, x: p.x, y: p.y, z: p.z, cos: cols.cos[i]!, sin: cols.sin[i]!, ground: 0 })) };
 }
 
+test("a tile keeps full boxes near the handover and a lattice farther away", () => {
+  const first = mid(12, 16), last = mid(12, 19);
+  const statics = [...building(...first, 0, 7, 2), ...building(...last, 0, 7, 2)];
+  const w = cityWorld({ chunks: 32, statics, tier: tierOf("high") });
+  const city = w.scene.city!;
+  const exact = (at: [number, number]) => city.exactly(w.chunkOf(...at), w.cam, 3000);
+  w.look(first[0], 12, first[1], 310, 0, 20);
+  w.frame();
+  expect([exact(first), exact(last)]).toEqual([true, false]);
+  const { drawn } = city;
+  expect(drawn[0]).toBeGreaterThan(0);
+  expect(drawn[1]).toBeGreaterThan(0);
+  const base = w.cam.fovY;
+  w.cam.fovY = zoomed(base, 4);
+  w.frame();
+  expect([exact(first), exact(last), drawn[1]]).toEqual([true, true, 0]);
+  w.cam.fovY = base;
+  w.frame();
+  expect([exact(first), exact(last)]).toEqual([true, false]);
+});
+
+test("a near-only ramp leaves no distant hull", () => {
+  const reg = farRegistry(), kind = slopeKind("ramp");
+  const pieces = [{ kind, x: 92, y: 4, z: 92, yaw: 0 }];
+  const w = cityWorld({ chunks: 4, statics: pieces });
+  const c = w.chunkOf(92, 92);
+  w.statics.near[reg.index.get(kind)!] = 1;
+  expect(mergedPart(w.statics, c, w.hf, none, 0.01, 0).faces).toBeGreaterThan(0);
+  expect(mergedPart(w.statics, c, w.hf, none, 0.5, 2.1).faces).toBe(0);
+});
+
 test("the bare level keeps posts that hold up what it draws, and no beam or step", () => {
   // Three storeys of frame: the piers of the lower two hold up the plates over them; the top storey's hold up nothing.
   const reg = farRegistry();
@@ -476,20 +507,19 @@ test("the bare level fades out over the end of its reach exactly where the mass 
   const statics: MapStatic[] = [];
   for (let k = 0; k < 6; k++) statics.push(...building(...mid(10 + k * 3, 30), 0, 6, 2, k * 2000));
   const w = cityWorld({ chunks: 48, statics, width: 480, height: 270 });
-  w.look(16 * CHUNK_SIZE, 10, 30 * CHUNK_SIZE + 32, 1430, Math.PI / 2, 30);
+  const end = tierOf("medium").city.levels.find(l => l.thin)!.to;
+  w.look(16 * CHUNK_SIZE, 10, 30 * CHUNK_SIZE + 32, end - 70, Math.PI / 2, 30);
   const p = w.frame();
-  // The tower 1,462 m off, in the fade at the end of medium's bare level, is drawn twice: the bare level fading out and
-  // the mass fading in.
+  // The tower just inside the boundary has both forms.
   const fades = cityDraws(p).map((d) => p.drawFade[d]!);
-  expect(fades.some((f) => f === 1500)).toBe(true);
-  expect(fades.some((f) => f === -1500)).toBe(true);
+  expect(fades.some((f) => f === end)).toBe(true);
+  expect(fades.some((f) => f === -end)).toBe(true);
 });
 
 test("across a fade between levels a chunk wholly past the one's end draws none of it and one wholly short of the fade none of the other, for the picture both drawn whole give", () => {
-  // Rows of towers in three rows of tiles, one in every chunk across the fade: the bare level into the mass on medium
-  // from 1,350 to 1,500 m, and the mass in 4 m cells into that in 8 m cells on high from 2,070 to 2,300 m. High's reach
-  // is set past the fade's chunks, which would else fade out at it as the city's blocks fade in.
-  for (const { tier, end, from, off } of [{ tier: "medium", end: 1500, from: 10, off: 1420 }, { tier: "high", end: 2300, from: 26, off: 2200 }]) {
+  // Three rows of tiles straddle the bare-to-mass and fine-to-coarse boundaries.
+  for (const { tier, level, from } of [{ tier: "medium", level: 2, from: 10 }, { tier: "high", level: 3, from: 26 }]) {
+    const end = tierOf(tier).city.levels[level]!.to, off = end - 80;
     const statics: MapStatic[] = [];
     for (let k = 0; k < 18; k++) for (const cz of [27, 31, 35]) statics.push(...building(...mid(from + k, cz), 0, 4 + ((k * 5) % 7), 2, (k * 2300 + cz * 700) % 16384));
     const t = tierOf(tier);

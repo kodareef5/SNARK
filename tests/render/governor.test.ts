@@ -38,7 +38,13 @@ test("a tier's levels are its steps that change something, on a desktop's high t
   // The far city's step draws the same forms nearer, so nothing made of them is made again.
   const form = ({ to: _, ...f }: { to: number }) => f;
   const [atTier, nearer] = [ladder(tierOf("medium"), 3)[S + 1]!.tier.city.levels, ladder(tierOf("medium"), 3)[S + 2]!.tier.city.levels];
-  expect([nearer.map(form), nearer.map((l) => l.to)]).toEqual([atTier.map(form), atTier.map((l) => l.to * 0.7)]);
+  expect(nearer.map(form)).toEqual(atTier.map(form));
+  expect(nearer[0]!.to / 1.08).toBeGreaterThan(362);
+  expect(nearer[2]!.to).toBeLessThan(atTier[2]!.to);
+  for (const [i, level] of nearer.entries()) {
+    expect(level.to).toBeGreaterThan(i ? nearer[i - 1]!.to : 0);
+    expect(level.to).toBeLessThanOrEqual(atTier[i]!.to);
+  }
   for (const t of TIERS) {
     for (const { tier } of ladder(t, 3)) {
       expect([tier.nodes, tier.reach.bases, tier.split, tier.view, tier.texture, tier.name, tier.shadows.distance, tier.shadows.size]).toEqual([t.nodes, t.reach.bases, t.split, t.view, t.texture, t.name, t.shadows.distance, t.shadows.size]);

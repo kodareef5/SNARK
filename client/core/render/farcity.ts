@@ -142,6 +142,8 @@ interface Tile {
   readonly height: number;
   /** The level its nearest point asks for, kept a little past where it ends; -1 before it is first asked. */
   primary: number;
+  /** Chunks past the first boundary in a tile that straddles it, one bit each. */
+  lattice: number;
   /** Its levels on the card, by their form. */
   readonly held: (Held | null)[];
   /** Frames in a row it has been in view and reach with nothing made to draw. */
@@ -347,6 +349,7 @@ export class FarCity {
         // Made of what stood for the city before: any change this one finds makes them again.
         for (const h of tile.held) if (h) h.version = -1;
         tile.primary = was.primary;
+        tile.lattice = was.lattice;
         return;
       }
       for (const h of was?.held ?? []) if (h && h.slot >= 0) this.dropping.push(h.slot);
@@ -410,7 +413,7 @@ export class FarCity {
     const base = Math.floor(box[1]!);
     const height = box[4]! - base > FAR_HEIGHT ? Math.ceil(box[4]! - base) : 0;
     for (const c of list) this.tileOfChunk[c] = t;
-    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
+    this.tiles[t] = { t, chunks: list, boxes: Float64Array.from(boxes), box, base, height, primary: -1, lattice: 0, held: [], unseen: 0, wants: 0, making: 0, epoch: (was?.epoch ?? 0) + 1, version: 0, changedAt: 0, changedFrom: -1, letGoAt: -1, entered: -1, rank: 0, zoomed: 0, zoomedUntil: 0, farReach: 0, farUntil: 0, shownReach: 0 };
   }
 
   /** Scratch: one chunk's reach. */
@@ -617,6 +620,7 @@ export class FarCity {
       }
       tile.unseen = 0;
       const drawn = this.chosen(tile, cam, near), other = this.other;
+      const split = (drawn & 3) === 3 && !this.blends(1);
       if (this.coarser) stats.coarse++;
       // Each chunk drawn far, and its pieces' box from the camera.
       for (let r = 0; r < tile.chunks.length; r++) {
@@ -657,7 +661,8 @@ export class FarCity {
           const x1 = from[o + 3]! + across, y1 = from[o + 4]! + up, z1 = from[o + 5]! + across;
           const nearest = len3(Math.max(x0, -x1, 0), Math.max(y0, -y1, 0), Math.max(z0, -z1, 0));
           const farthest = len3(Math.max(-x0, x1), Math.max(-y0, y1), Math.max(-z0, z1));
-          const left = far[r] === 0 || (out && nearest >= end) || (into && farthest < start) || !cam.boxVisible(x0, y0, z0, x1, y1, z1) || (hides !== undefined && hides.hides(x0, y0, z0, x1, y1, z1));
+          const wrong = split && ((tile.lattice >>> r) & 1) !== l;
+          const left = wrong || far[r] === 0 || (out && nearest >= end) || (into && farthest < start) || !cam.boxVisible(x0, y0, z0, x1, y1, z1) || (hides !== undefined && hides.hides(x0, y0, z0, x1, y1, z1));
           kept[r] = left ? 0 : cam.passes(x0, y0, z0, x1, y1, z1);
           nears[r] = nearest;
           band[r] = (out || into) && farthest >= start && nearest < end ? 1 : 0;
@@ -759,6 +764,7 @@ export class FarCity {
     const near = len3(Math.max(ax, -bx, 0), Math.max(ay, -by, 0), Math.max(az, -bz, 0));
     if (near >= reach || len3(Math.max(-ax, bx), Math.max(-ay, by), Math.max(-az, bz)) >= reach * (1 - this.share) || !anyHeld(tile.held)) return false;
     const drawn = this.chosen(tile, cam, near);
+    if ((drawn & 3) === 3 && !this.blends(1) && (tile.lattice & (1 << tile.chunks.indexOf(chunk))) !== 0) return false;
     const exact = (f: number): boolean => {
       const { gap, least, cell, thin = 0 } = this.forms[f]!;
       return gap <= 0.01 && least === 0 && cell === 0 && thin === 0 && tile.held[f] !== null && tile.held[f] !== undefined;
@@ -789,12 +795,27 @@ export class FarCity {
         break;
       }
     }
-    if (keep) tile.primary = l;
     let bits = 1 << l;
     const b = tile.box;
     const most = len3(Math.max(cam.x - b[0]!, b[3]! - cam.x), Math.max(cam.y - b[1]!, b[4]! - cam.y), Math.max(cam.z - b[2]!, b[5]! - cam.z)) / zoom;
+    // The nearest building should not buy full detail for the other fifteen chunks.
+    if (l === 0 && levels[1]?.cell === 0 && most >= levels[0]!.to / HYSTERESIS) {
+      const boxes = tile.boxes, end = levels[0]!.to * zoom;
+      let lattice = 0;
+      for (let r = 0; r < tile.chunks.length; r++) {
+        const a = r * 6;
+        const x = Math.max(boxes[a]! - cam.x, cam.x - boxes[a + 3]!, 0);
+        const y = Math.max(boxes[a + 1]! - cam.y, cam.y - boxes[a + 4]!, 0);
+        const z = Math.max(boxes[a + 2]! - cam.z, cam.z - boxes[a + 5]!, 0);
+        const stop = tile.primary < 0 ? end : (tile.lattice & (1 << r)) !== 0 ? end / HYSTERESIS : end * HYSTERESIS;
+        if (x * x + y * y + z * z >= stop * stop) lattice |= 1 << r;
+      }
+      if (keep) tile.lattice = lattice;
+      if (lattice) bits = lattice === (1 << tile.chunks.length) - 1 ? 2 : 3;
+    } else if (keep) tile.lattice = l === 0 ? 0 : -1;
     if (this.blends(l + 1) && most > levels[l]!.to * (1 - share)) bits |= 1 << (l + 1);
     if (this.blends(l) && at < levels[l - 1]!.to) bits |= 1 << (l - 1);
+    if (keep) tile.primary = l;
     return bits;
   }
 

@@ -1907,8 +1907,8 @@ export { bodySeed, CHUNK_CELLS, CUTOUTS, NEAR_BUCKETS, NODE_BUFFERS, type Cutout
  * stop; and the share of the split the far range then begins at, so that its picture holds the ground short of the split
  * that the near range draws, and no texel of it there is sky when it is taken up to the whole.
  */
-const HALF_ON = 200;
-const HALF_OFF = 150;
+const HALF_ON = 110;
+const HALF_OFF = 80;
 const HALF_FROM = 0.7;
 /** Where the near programs fade into the far look, as a share of the split, and the zoom past which a sight keeps the far range's detail. */
 const LOOK_FROM = 0.65;
