@@ -101,6 +101,7 @@ export class ShopScreen extends ShopBase {
     if (!session) return;
     if (this.watchedBy !== session) {
       this.watchedBy = session;
+      this.lastPress.id = "";
       this.send(session, { op: SHOP_WATCH });
     }
     const feed = shopFeedOf(session);
@@ -115,6 +116,7 @@ export class ShopScreen extends ShopBase {
     const top = f.top + (RAIL_BAND + (short ? 6 : 12)) * u;
     const pad = (short ? 12 : 18) * u, gap = 6 * u, inner = w - 2 * pad, left = x + pad;
     const narrow = inner < 500 * u;
+    const compact = !narrow && f.height - f.top - f.bottom < 380 * u;
 
     const rows = this.visible(feed.rows);
     if (!rows.some((r) => r.id === this.chosen)) {
@@ -125,7 +127,7 @@ export class ShopScreen extends ShopBase {
     const categories = this.tab === SHOP_SELLS ? [...new Set(feed.rows.filter((r) => r.section === ROW_OFFER).map((r) => r.category))] : [];
 
     // The head's height: the title, the tabs and search, the categories, then the chosen row and the last answer.
-    const titleH = (short ? 40 : 58) * u;
+    const titleH = (compact ? 22 : short ? 40 : 58) * u;
     const tabsY = top + titleH;
     const tabsH = (narrow && this.tab !== SHOP_BANK_TAB ? 94 : 44) * u;
     // A narrow or short screen has no room for them in the head: there they lead the cards and scroll with them.
@@ -133,16 +135,18 @@ export class ShopScreen extends ShopBase {
     const chips = this.chipRows(categories, inner, u, chipsScroll ? 12 : 3);
     const chipsY = tabsY + tabsH + (chips.length && !chipsScroll ? 8 * u : 0);
     const chipsH = chipsScroll ? 0 : chips.length * 38 * u;
-    const showY = chipsY + chipsH + 10 * u;
-    const showH = this.tab === SHOP_BANK_TAB || !head?.open ? 0 : (narrow ? 150 : short ? 66 : 96) * u;
+    const inset = (compact ? 4 : 10) * u;
+    const showY = chipsY + chipsH + inset;
+    const showH = this.tab === SHOP_BANK_TAB || !head?.open ? 0 : (narrow ? 150 : compact ? 48 : short ? 66 : 96) * u;
     const saidY = showY + showH;
-    const saidH = feed.said ? 26 * u : 0;
-    const headBottom = saidY + saidH + 10 * u;
+    // Reserve the reply line so a sideways phone never moves a card under a finger.
+    const saidH = compact ? 22 * u : feed.said ? 26 * u : 0;
+    const headBottom = saidY + saidH + inset;
 
     // The body first among the nodes, so the head stands over it as it scrolls.
     const start = f.count;
     const body = panelField(f, KEY_SHOP_BODY, x, headBottom, w, 1);
-    let cy = headBottom + 12 * u;
+    let cy = headBottom + (compact ? inset : 12 * u);
     this.shown = [];
     if (!head) {
       panelWords(f, KEY_SHOP_EMPTY, left, cy, inner, "Asking the server…", "muted");
@@ -164,10 +168,11 @@ export class ShopScreen extends ShopBase {
     const headStart = f.count;
     panelField(f, KEY_SHOP_HEAD, x, top, w, headBottom - top, true);
     const walletW = Math.min(inner * 0.5, 260 * u);
-    panelWords(f, KEY_SHOP_TITLE, left, top + (short ? 4 : 10) * u, inner - walletW - gap, fitText(head?.open ? head.name : "Shop", inner - walletW - gap, S_LABEL), "title");
+    const titleW = inner - walletW - gap, title = head?.open ? head.name : "Shop";
+    panelWords(f, KEY_SHOP_TITLE, left, top + (compact ? 0 : short ? 4 : 10) * u, titleW, fitText(title, titleW, S_LABEL), compact ? "label" : "title");
     if (head?.open) {
       const money = `${pointsText(head.wallet)} ${head.currency}`;
-      const wallet = panelWords(f, KEY_SHOP_WALLET, left + inner - walletW, top + (short ? 6 : 8) * u, walletW, fitText(money, walletW, S_LABEL));
+      const wallet = panelWords(f, KEY_SHOP_WALLET, left + inner - walletW, top + (compact ? 0 : short ? 6 : 8) * u, walletW, fitText(money, walletW, S_LABEL));
       wallet.panelClass = "panel-label shop-wallet";
       wallet.label = `You have ${money}`;
       if (!short) {
@@ -514,6 +519,7 @@ export class ShopScreen extends ShopBase {
     // The last answer was to a press on the tab left behind.
     if (this.watchedBy) shopFeedOf(this.watchedBy as ClientSession).said = "";
     this.tab = tab;
+    this.lastPress.id = "";
     this.chosen = "";
     this.amount = 1;
     this.searching = this.typingBank = false;
