@@ -7,7 +7,7 @@ import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { sampleShop } from "../fixtures/shop.ts";
 import { coreRegistry } from "../fixtures/world.ts";
-import { camp, count, id, look, press, record, send, survivor, until } from "../kit/kit.ts";
+import { camp, count, id, look, pilot, press, record, send, survivor, until } from "../kit/kit.ts";
 import { shopFeedOf } from "../../client/core/ui/shop.ts";
 import { CMD_SHOP, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { ROW_OFFER, ROW_SELL, SHOP_BUY, SHOP_UNWATCH, SHOP_WATCH, writeAsk } from "../../shared/net/shop.ts";
@@ -37,6 +37,30 @@ test("by default every item and every creature is for sale at 999, but what the 
   // The chat is given the headings, and the offers once a word narrows them.
   expect(h.say(ada, "shop")[1]).toMatch(/^\d+ things are for sale: Resources \d+, .*Other \d+, Creatures \d+\.$/);
   expect(h.say(ada, "shop pistol")).toContain("  pistol  pistol  999 Points");
+});
+
+test("the shop finds Grayzer by either spelling and delivers the mining mount", () => {
+  const { h, ada, me } = camp({ rules: OPEN });
+  h.say(ada, "AddPoints ada 999");
+  const offers = h.host.shop.offers();
+  expect(offers.some(o => o.id === "grazer")).toBe(false);
+  expect(h.say(ada, "shop grazer")).toEqual(h.say(ada, "shop grayzer"));
+  expect(h.say(ada, "shop grazer").join(" ")).toContain("grayzer");
+  expect(h.say(ada, "buy grazer")[0]).toContain("nothing called");
+  expect(h.say(ada, "buy grayzer")[0]).toContain("999 Points");
+  h.run(200);
+  const ball = id("soul_ball_full"), inv = h.host.items.inv(me);
+  const pid = inv.refOf(inv.item.indexOf(ball));
+  const mount = h.host.records.byPid.get(pid)!;
+  expect(mount).toMatchObject({ kind: id("grayzer"), team: me.team });
+  takeInHand(h, ada, ball);
+  h.run(700);
+  pilot(h, ada).pitch = -.2;
+  h.run(200);
+  press(h, ada, BTN_PRIMARY, 9);
+  expect(until(h, () => h.host.records.entOf.has(pid), 3)).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
 });
 
 test("the rest gives way to an offer of the same thing, and sells nothing at a price of 0", () => {

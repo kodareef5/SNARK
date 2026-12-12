@@ -2,6 +2,7 @@
 // gives already. A host prices a thing its own way by listing it, and takes one off sale by naming it in `except`. Pure.
 // `forSale` is all a catalogue sells, in the order the shop shows it.
 
+import { GRAYZER_ID } from "../grayzer.ts";
 import { isTame } from "../loadout/book.ts";
 import type { LoadoutCatalog } from "../loadout/catalog.ts";
 import { SHOP_ID, type Offer, type ShopBook } from "./book.ts";
@@ -47,8 +48,11 @@ export function restOffers(book: ShopBook, catalog: LoadoutCatalog): Offer[] {
   }
   if (rest.tame > 0) {
     for (const s of catalog.species) {
-      if (left.has(s.id)) continue;
-      const offer: Offer = { ...open, id: idFor(s.id, taken), label: `${s.label}, level ${rest.level}`, about: s.saddle ? "Saddled, in a soul ball." : "In a soul ball.", category: "Creatures", price: rest.tame, entries: [{ tame: s.id, level: rest.level, saddled: s.saddle, place: "bag" }] };
+      // The grey box is a test creature. Only a named offer may sell it.
+      if (s.id === "core:grazer" || left.has(s.id)) continue;
+      const about = s.id === GRAYZER_ID ? "Mining grazer with a buildable deck. In a soul ball."
+        : s.saddle ? "Saddled, in a soul ball." : "In a soul ball.";
+      const offer: Offer = { ...open, id: idFor(s.id, taken), label: `${s.label}, level ${rest.level}`, about, category: "Creatures", price: rest.tame, entries: [{ tame: s.id, level: rest.level, saddled: s.saddle, place: "bag" }] };
       out.push({ offer, name: s.label });
     }
   }

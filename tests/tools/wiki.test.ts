@@ -80,7 +80,7 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
 test("Grayzer has a summon command and a guide to its collector and deck", () => {
   const page = byId("core:grayzer");
   expect(page.console).toBe("gmsummon core:grayzer");
-  expect(page.facts.find(f => f.label === "Availability")?.value).toEqual(["Admin summon only"]);
+  expect(page.facts.find(f => f.label === "Availability")?.value).toEqual(["Admin summon or shop where offered. No wild spawns."]);
   expect(CORE_CONTENT.some(d => d.type === "spawns" && d.entries.some(e => e.group.includes(page.id)))).toBe(false);
   expect(page.facts.find(f => f.label === "Rideable")?.value).toEqual(["Without a saddle (1 seat)"]);
   expect(page.facts.find(f => f.label === "Collector")?.value).toContainEqual({ id: "core:element_shard" });

@@ -2,7 +2,7 @@
 
 These tools import the Grayzer model and build a local viewer. The viewer shows a scripted drive. The vehicle tests use the game simulation. Only the tools use Three.js and meshoptimizer.
 
-Grayzer is a 46.1 m mining mount with a 6 × 15 m deck. An admin can summon `core:grayzer`. It has no wild spawns. The existing Grazer keeps its own ID.
+Grayzer is a 46.1 m mining mount with a 6 × 15 m deck. An admin can summon `core:grayzer`. The default shop offers it in a soul ball when the server enables the shop. Search for Grayzer or Grazer. It has no wild spawns. The console reserves `core:grazer` for the test box.
 
 ## Local viewer
 

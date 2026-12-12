@@ -291,7 +291,7 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
         fact("Rideable", ...(rides.length ? rides : ["No"]));
         if (d.id === GRAYZER_ID) {
-          fact("Availability", "Admin summon only");
+          fact("Availability", "Admin summon or shop where offered. No wild spawns.");
           fact("Collector", "One ", { id: COLLECT_POWER }, " per successful pulse");
           e.tables.push({
             title: "Riding Grayzer", head: ["Control", "Action"],
