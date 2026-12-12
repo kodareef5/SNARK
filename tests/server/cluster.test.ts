@@ -11,7 +11,10 @@ import { LIVE_MS } from "../../server/cluster/folder.ts";
 import { clusterList } from "../../server/main.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { REJECT_TRAVEL, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { BitWriter } from "../../shared/net/codec.ts";
+import { CMD_SHOP, nextCommandSeq, REJECT_TRAVEL, SESSION_ALIVE, SESSION_DEAD, writeCommand } from "../../shared/net/protocol.ts";
+import { SHOP_BUY, SHOP_SELL, writeAsk } from "../../shared/net/shop.ts";
+import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Rng } from "../../shared/rng.ts";
@@ -243,8 +246,8 @@ for (const action of ["buy", "sell"] as const) {
     const { session, me } = survivor(a, "ada");
     const owner = idText(me);
     expect(a.h.host.shop.saveBook(sampleShop(), 0)).toBe("");
-    if (action === "buy") a.h.host.points.give(owner, 50, "AddPoints", "admin");
-    else a.h.host.items.mint(me, id("wood"), 100);
+    if (action === "buy") a.h.host.points.give(owner, 100, "AddPoints", "admin");
+    else a.h.host.items.mint(me, id("wood"), 200);
     commit(a);
     const commits = a.h.host.persistence!.commits;
     expect(a.h.host.shop[action](a.h.client(session)!, "wood", 1).ok).toBe(true);
@@ -258,9 +261,20 @@ for (const action of ["buy", "sell"] as const) {
       expect(idText(restored)).toBe(owner);
       const wallet = b.h.host.shopStore.account(owner).wallet;
       const wood = b.h.host.items.held(restored).get(id("wood")) ?? 0;
-      const before = action === "buy" ? [50, 0] : [0, 100];
-      const after = action === "buy" ? [0, 100] : [10, 0];
+      const before = action === "buy" ? [100, 0] : [0, 200];
+      const after = action === "buy" ? [50, 100] : [10, 100];
       expect([wallet, wood]).toEqual(saved ? after : before);
+      if (saved) return;
+      const again = b.h.join("ada", {}, { key: keyAt("ada", b.world) });
+      b.h.run(400);
+      const w = new BitWriter(128);
+      writeCommand(w, nextCommandSeq(b.h.client(again)!.cmdSeq), CMD_SHOP);
+      writeAsk(w, { op: action === "buy" ? SHOP_BUY : SHOP_SELL, id: "wood", n: 1 });
+      // The account can afford two trades. Both copies carry the same command number.
+      b.h.ends[0]!.send(CH_RELIABLE, w.bytes());
+      b.h.ends[0]!.send(CH_RELIABLE, w.bytes());
+      b.h.run(400);
+      expect([b.h.host.shopStore.account(owner).wallet, b.h.host.items.held(restored).get(id("wood"))]).toEqual(after);
     } finally {
       b.h.host.shutdown();
     }
