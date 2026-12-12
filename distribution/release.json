@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "e801851501a5ad91",
+    "id": "7b9a1db2c0cbf1a9",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -22,7 +22,7 @@
       {"name": "core-creatures-giga", "file": "core-creatures-giga.22ec25ccc5dc.tar.zst", "bytes": 3582566, "sha256": "22ec25ccc5dc334463e77b6c9b6bca43becc87fc58b78df857df7608d232719d"},
       {"name": "core-creatures-grazer", "file": "core-creatures-grazer.238da371acea.tar.zst", "bytes": 5796427, "sha256": "238da371aceac427c7af705498a67904d63a1da2979b71d7262e335a0927981d"},
       {"name": "core-creatures-great_white_shark", "file": "core-creatures-great_white_shark.cdb2b4e09f90.tar.zst", "bytes": 17357240, "sha256": "cdb2b4e09f90687d44f6eb6363aec5e0852b3735bcadb8bb6aa66c6c199b36b0"},
-      {"name": "core-creatures-griffin", "file": "core-creatures-griffin.a9d84830f62a.tar.zst", "bytes": 56489819, "sha256": "a9d84830f62a2e2d7c87f4770b0dc35d3376cea0106a4f0066153d79365d6205"},
+      {"name": "core-creatures-griffin", "file": "core-creatures-griffin.3b5ea29fb685.tar.zst", "bytes": 56013213, "sha256": "3b5ea29fb6853af87a540a4312c6bead66810fb48f4660124939a457d60c3816"},
       {"name": "core-creatures-ichthy", "file": "core-creatures-ichthy.7af438bd3ac3.tar.zst", "bytes": 2037722, "sha256": "7af438bd3ac34744c14134b747ba495fc91f02a59f046d3a84f34c21836dd498"},
       {"name": "core-creatures-kapro", "file": "core-creatures-kapro.3ab563d96e02.tar.zst", "bytes": 2503883, "sha256": "3ab563d96e022a0bd4cba0394f8314902b798a8dce39648cc28655b006302c0e"},
       {"name": "core-creatures-mammoth", "file": "core-creatures-mammoth.83b6a7536758.tar.zst", "bytes": 7247364, "sha256": "83b6a75367581cc19616874100ad65b1bac8fcab8ab5e3c027a7576ba94d3e5c"},
@@ -57,6 +57,7 @@
       {"name": "core-creatures-trike", "file": "core-creatures-trike.44bc81bc2a3c.tar.zst", "bytes": 47452361, "sha256": "44bc81bc2a3c758a04431496701df012e67d4cffa5233d92f56192e5c9a2965e"},
       {"name": "core-creatures-trilobite", "file": "core-creatures-trilobite.d10377bf45de.tar.zst", "bytes": 3370008, "sha256": "d10377bf45de81b6e98c855cb0c7f4585de9f38779d9d227475e0858b85c4ca8"},
       {"name": "core-creatures-troodon", "file": "core-creatures-troodon.c8ab45c4983e.tar.zst", "bytes": 2124872, "sha256": "c8ab45c4983e48d0f806086465fca140b27e961a5915bf17665daf6d29ecae14"},
+      {"name": "core-creatures-wyvern", "file": "core-creatures-wyvern.4414c52a0b56.tar.zst", "bytes": 11087125, "sha256": "4414c52a0b567405037dd290c46e93968f1682131432ce72cdcf92997781d23a"},
       {"name": "core-details", "file": "core-details.9c5f41e5ef24.tar.zst", "bytes": 191412, "sha256": "9c5f41e5ef24e786b8ed9586fd275b91bb976642e5e1cd2d568d152d41b5df98"},
       {"name": "core-details-pictures", "file": "core-details-pictures.3bb0eca47ca7.tar.zst", "bytes": 11954206, "sha256": "3bb0eca47ca771e6edaa5eb61015b19ea6ad2c8c77788b446f5757f15e6128aa"},
       {"name": "core-events-ufo", "file": "core-events-ufo.3fbc62b70442.tar.zst", "bytes": 3104684, "sha256": "3fbc62b7044237976c72b3721a61f0acdfd91e764d79d8e72d1b40f6eafe5d0c"},

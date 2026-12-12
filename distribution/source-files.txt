@@ -3417,6 +3417,15 @@ assets/source/core/creatures/troodon/sound/takes/hurt/moss-pt-9250-06355.wav
 assets/source/core/creatures/troodon/sound/takes/startled/moss-pt-9240-02325.wav
 assets/source/core/creatures/troodon/sound/takes/startled/moss-pt-9240-06575.wav
 assets/source/core/creatures/troodon/sound/takes/step/moss-pt-9280-02022.wav
+assets/source/core/creatures/wyvern/CREDIT.txt
+assets/source/core/creatures/wyvern/tex/base.png
+assets/source/core/creatures/wyvern/tex/decay.png
+assets/source/core/creatures/wyvern/tex/hurt.png
+assets/source/core/creatures/wyvern/tex/mask.png
+assets/source/core/creatures/wyvern/tex/mask2.png
+assets/source/core/creatures/wyvern/tex/normal.png
+assets/source/core/creatures/wyvern/tex/surface.png
+assets/source/core/creatures/wyvern/wyvern.snpk
 assets/source/core/details/details.snpk
 assets/source/core/details/pictures/drop.png
 assets/source/core/details/pictures/dust_1.png

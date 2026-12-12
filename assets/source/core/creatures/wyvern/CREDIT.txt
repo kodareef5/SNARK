@@ -1,0 +1,5 @@
+Wyvern
+
+The Wyvern was made for SNARK. Tencent HY 3D generated the base model with AI.
+The rig, animations and textures were made for the project. The game uses a shared
+mesh and animation set for its elemental variants.
