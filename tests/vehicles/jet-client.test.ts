@@ -2,6 +2,7 @@
 // holds its boom behind the jet at full speed.
 
 import { expect, test } from "bun:test";
+import { chasePitch } from "../../client/core/viewpoint.ts";
 import { KEY_TOUCH_BUTTON, T_DOWN, T_HOLD, T_JUMP, T_ROLL } from "../../client/core/touch.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
 import { BTN_JUMP, BTN_MOD, BTN_PRONE, BTN_SPRINT } from "../../shared/sim/character.ts";
@@ -73,7 +74,7 @@ test("the predicted jet equals the server's after each acknowledged tick at 180 
   expect([ada.stats.corrections - moved, ada.stats.stateCorrections - states]).toEqual([0, 0]);
 });
 
-test("the chase camera holds its boom behind a jet at 160 m/s", () => {
+test("the jet camera holds its distance at speed, in a climb and in a dive", () => {
   const { h, ada, at } = camp({ place: RUNWAY, screen: true });
   const view = screen(h, ada), app = view.app;
   vehicle(h, ada, "jet", { at: { x: at.x, z: at.z + 30 }, yaw: 0, drive: true });
@@ -108,4 +109,22 @@ test("the chase camera holds its boom behind a jet at 160 m/s", () => {
   expect(Math.max(...gaps)).toBeLessThan(boom * 4 / 3 + 160 / 30 + 1);
   expect(Math.min(...steps), steps.map((n) => n.toFixed(2)).join(" ")).toBeGreaterThan(.8);
   expect(Math.max(...steps), steps.map((n) => n.toFixed(2)).join(" ")).toBeLessThan(1.2);
+  // A fast climb used to leave the camera ten metres behind before it snapped back.
+  const gap = () => app.cam.y - (s.ownPrev.y + s.alpha * (s.own.y - s.ownPrev.y));
+  const vertical = (pitch: number) => {
+    app.controls.pitch = pitch;
+    expect(until(h, () => Math.sign(pitch) * s.own.vy > 70, 6)).toBe(true);
+    let previous = gap();
+    for (let i = 0; i < 24; i++) {
+      h.run(1000 / 60);
+      const current = gap();
+      expect(Math.abs(current - previous)).toBeLessThan(.25);
+      expect(app.cam.pitch).toBeCloseTo(chasePitch(pitch), 4);
+      previous = current;
+    }
+  };
+  vertical(.86);
+  h.run(1500);
+  vertical(-.92);
+  h.host.shutdown();
 });

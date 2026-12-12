@@ -123,6 +123,7 @@ function driving(d: Director, f: AppFrame): void {
     // to the side, to see the rider's stance. It turns after the travel sooner than a car's, and dips as it lands.
     let travel = board && speed > .5 ? Math.atan2(own.vx, own.vz) : carYaw - (board && own.skate?.switched ? Math.PI : 0);
     const motion = motionOf(d, own.vx, own.vy, own.vz, session.driving, board ? 3.6 : rotor || boat || jet ? Math.max(boat ? 8 : 10, car.spec.halfLength * 2) : car.spec.halfLength * 3);
+    motion.carryHeight = jet;
     if (board) {
       motion.followAfter = 350; motion.followEase = 650;
       if (own.grounded && !d.boardGrounded && d.boardFall > 2) motion.kick = Math.min(2.4, d.boardFall * .35);
