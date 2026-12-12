@@ -33,6 +33,8 @@ export class Orbit {
   private left = 0;
   private fresh = false;
   private fromShown = false;
+  /** Radians a start swings the camera round the body: half a turn to face it, or 0 to stay behind it. */
+  private swing = Math.PI;
   /** The view at a start or end less the one it went to, eased away over EASE_MS, so looking stays one to one throughout. */
   private readonly gap = rig();
   /** The rig the camera was last given. */
@@ -42,11 +44,12 @@ export class Orbit {
   /** The orbit places the camera: on, or easing back. */
   get inUse(): boolean { return this.on || this.left > 0; }
 
-  /** Starts or ends the orbit. It eases from where the camera is, so nothing changes at once. */
-  set(on: boolean): void {
+  /** Starts or ends the orbit. It eases from where the camera is, so nothing changes at once. A start swings round by `swing`. */
+  set(on: boolean, swing = Math.PI): void {
     if (on === this.on) return;
     if (!this.fresh) this.fromShown = this.inUse;
     this.on = on;
+    this.swing = swing;
     this.left = EASE_MS;
     this.fresh = true;
   }
@@ -88,12 +91,12 @@ export class Orbit {
       const from = this.fromShown ? this.shown : view;
       if (this.on) {
         // ARK's orbit begins as "an inverted third-person view" (Controls): the camera swings round to face the body.
-        this.yaw = from.yaw + Math.PI;
+        this.yaw = from.yaw + this.swing;
         this.pitch = Math.max(CHASE_DOWN, Math.min(CHASE_UP, from.pitch));
         this.zoom = this.shownZoom = 1;
       }
       const to = this.target(view, natural);
-      this.gap.yaw = this.on ? -Math.PI : angle(from.yaw - to.yaw);
+      this.gap.yaw = this.on ? -this.swing : angle(from.yaw - to.yaw);
       this.gap.pitch = from.pitch - to.pitch;
       this.gap.back = from.back - to.back;
       this.gap.side = from.side - to.side;

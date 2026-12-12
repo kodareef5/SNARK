@@ -871,6 +871,8 @@ export class Combat {
   viewTick(c: Client): number {
     const world = this.ctx.world;
     const now = world.tick;
+    // A led body's keys are pressed on the server, at the present.
+    if (c.led) return now;
     const inputs = c.inputs;
     let view = inputs.has(now) ? inputs.view[now & inputs.mask]! : c.ackTick - VIEW_BEHIND;
     if (view > c.lastSnapshot) view = c.lastSnapshot;

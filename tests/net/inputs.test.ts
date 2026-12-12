@@ -6,7 +6,7 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { InputBuffer, OWN_HELD, PROTOCOL_VERSION, RESULT_BUSY, RESULT_OK, S_OWN, S_SNAPSHOT, writeHello, writeInputs } from "../../shared/net/protocol.ts";
 import { CH_RELIABLE, CH_UNRELIABLE } from "../../shared/net/transport.ts";
 import { VIEW_RING } from "../../shared/net/view.ts";
-import { BTN_PRIMARY, BTN_PRONE, BTN_SPRINT, BTN_USE, STANCE_PRONE } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_PRONE, BTN_SECONDARY, BTN_SPRINT, BTN_USE, STANCE_PRONE } from "../../shared/sim/character.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
 
 test("a survivor stops a quarter of a second after its inputs stop, and stays in its stance", () => {
@@ -30,6 +30,71 @@ test("a survivor stops a quarter of a second after its inputs stop, and stays in
   h.run(1000, (now) => s.update(now, 0, 0, 0, 0, BTN_PRONE));
   h.run(1000);
   expect([ents.stance[e], c.heldButtons]).toEqual([STANCE_PRONE, BTN_PRONE]);
+});
+
+test("a led body is taken back by a movement key or Space pressed, on that key's tick", () => {
+  const h = new Harness();
+  try {
+    const s = h.join("ada", { latencyMs: 40 }, { manual: true });
+    const keys = { z: 0, buttons: 0 };
+    // The first tick this page sampled with the keys as they are now.
+    let since = 0;
+    const set = (z: number, buttons: number): void => {
+      keys.z = z;
+      keys.buttons = buttons;
+      since = s.simTick + 1;
+    };
+    const run = (ms: number): void => h.run(ms, (now) => s.update(now, 0, keys.z, 0, 0, keys.buttons));
+    run(500);
+    const c = h.client(s)!, led = h.host.led, ents = h.world.ents, e = h.ent(s);
+    let ended = 0;
+    led.onEnd.on(() => (ended = h.world.tick));
+    // W held from before the take does not take the body back.
+    set(1, 0);
+    run(300);
+    expect(led.take(c)).toBe("");
+    run(500);
+    expect(led.has(c)).toBe(true);
+    // Let go, a mouse button changes nothing; W pressed again takes it back on the first tick that has it.
+    set(0, BTN_PRIMARY | BTN_SECONDARY);
+    run(500);
+    expect(led.has(c)).toBe(true);
+    const z = ents.z[e]!;
+    set(1, 0);
+    run(500);
+    expect([led.has(c), ended]).toEqual([false, since]);
+    expect(ents.z[e]! - z).toBeGreaterThan(1);
+    // Space takes it back too.
+    set(0, 0);
+    run(300);
+    expect(led.take(c)).toBe("");
+    run(300);
+    set(0, BTN_JUMP);
+    run(500);
+    expect([led.has(c), ended]).toEqual([false, since]);
+    // An input that comes after its tick was stepped takes nothing back, whatever it holds.
+    set(0, 0);
+    run(500);
+    expect(led.take(c)).toBe("");
+    run(300);
+    const late = new InputBuffer(64), w = new BitWriter(256), t = h.world.tick - 1;
+    late.set(t, 0, 127, 0, 0, BTN_JUMP);
+    late.set(t + 1, 0, 127, 0, 0, BTN_JUMP);
+    writeInputs(w, late, c.lastSnapshot, t + 1, 2);
+    h.ends[0]!.send(CH_UNRELIABLE, w.bytes());
+    run(500);
+    expect([led.has(c), h.server.stats.malformed]).toEqual([true, 0]);
+    // A hidden tab sends nothing: the body is led on, and stands where the lead ends, the keys pressed for it let go.
+    expect(led.go(c, ents.x[e]!, NaN, ents.z[e]! + 40, { run: true })).toBe("");
+    h.run(1500);
+    const run2 = ents.z[e]!;
+    led.release(c, "the test ends it");
+    h.run(1000);
+    expect(run2 - z).toBeGreaterThan(5);
+    expect(ents.z[e]! - run2).toBeLessThan(0.5);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("a press shorter than a tick reaches the server once, whatever the frame rate", () => {

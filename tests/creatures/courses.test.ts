@@ -352,3 +352,18 @@ test("a detour near the way is visited once on the way, and a picker that acts c
   courses.pick = null;
   expect([went, picks]).toEqual([[1, 0], [2, 1]]);
 });
+
+test("a player's body the server leads is given a course and walks it", () => {
+  const { h, ada, at } = ground();
+  const c = h.client(ada)!, e = h.ent(ada), courses = h.host.courses, mind = h.host.creatures.mind;
+  expect(h.host.led.take(c)).toBe("");
+  expect(h.host.led.go(c, at.x + 6, NaN, at.z + 18)).toBe("");
+  expect([courses.has(e), courses.of(e)?.points.length, mind.goalPace[e]]).toEqual([true, 1, GOAL_WALK]);
+  // Its leg has its time as any other's: two minutes at the least.
+  expect(courses.legEnds(e) - h.world.tick).toBe(LEG_LEAST * TICK_RATE);
+  // The creatures' step does not step it: its session's does, with the keys the mind chose.
+  expect(h.host.creatures.awake.subarray(0, h.host.creatures.awakeCount)).not.toContain(e);
+  h.run(8000);
+  expect(flat(h, e, at.x + 6, at.z + 18)).toBeLessThan(1.5);
+  expect([courses.has(e), mind.goalPace[e]]).toEqual([false, GOAL_NONE]);
+});

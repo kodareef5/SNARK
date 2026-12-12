@@ -26,6 +26,7 @@ import { TELEPORT_WIDGET } from "../teleport/part.ts";
 import type { FighterModel } from "./fighter.ts";
 import { askJet, JET_CODE, KEY_FIGHTER, KEY_LOCK_WARNING } from "../jet-load.ts";
 import { FEED_SLICE, lateWidget, SKATE_SLICE, TRACKS_SLICE, VEHICLE_SLICE } from "../dash-load.ts";
+import { KEY_EE, LED, type EeModel } from "../led-load.ts";
 
 /**
  * The jet's glass (fighter.ts), which comes with the jet's code: until then its fields stand and nothing is drawn. Armed
@@ -50,6 +51,15 @@ const VEHICLE = lateWidget(VEHICLE_SLICE, (c) => c.widgets.vehicle, (m) => { m.v
 const SKATE = lateWidget(SKATE_SLICE, (c) => c.widgets.skate, (m) => { m.skateFeed.active = false; });
 const TRACKS = lateWidget(TRACKS_SLICE, (c) => c.widgets.tracks, (m) => { m.trackCount = 0; m.trackLock = -1; });
 const FEED = lateWidget(FEED_SLICE, (c) => c.widgets.feed, (m) => { m.feed = false; });
+
+// Sir. EE's chip (ee-late.ts), which comes with the led body's code: until then nothing is drawn.
+const EE: HudWidget<EeModel> = {
+  name: "ee",
+  bands: [band(KEY_EE, 24)],
+  make: () => ({ ee: "" }),
+  fill: (m, c) => LED.chip?.fill(m, c),
+  build: (f, m, at) => LED.chip?.build(f, m, at),
+};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const HUD_WIDGETS: readonly HudWidget<any>[] = [
@@ -81,5 +91,6 @@ export const HUD_WIDGETS: readonly HudWidget<any>[] = [
   FORMS,
   ACTION,
   RESTART,
+  EE,
   WORDS,
 ];

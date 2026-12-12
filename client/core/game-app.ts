@@ -74,6 +74,7 @@ import { DashPart, FeedPart, PlacementPart, SeatAimPart } from "./dash-load.ts";
 import { SeatNotice, type Ridden } from "./seat-notice.ts";
 import { Lasers } from "./render/laser.ts";
 import { Viewpoint } from "./viewpoint.ts";
+import { ledStep } from "./led-load.ts";
 import { Orbit } from "./orbit.ts";
 import { CLOSED_BAD_CONTENT, CLOSED_BAD_VERSION, RemoteSample, type ClientSession } from "./session.ts";
 import type { Builder } from "./build.ts";
@@ -1026,6 +1027,8 @@ export class GameApp {
       ["soar", this.soar],
       // With the view decided: the own body as it is drawn, then the camera placed.
       ["body", this.director.body],
+      // A body the server leads, drawn between its last server bodies, before the camera is placed on it.
+      ["led", { step: (f) => ledStep(f, this.director) }],
       ["fallen", this.fallen],
       // The view from the sky: its middle, zoom and look, before the camera is placed over it.
       ["sky view", this.skyView],

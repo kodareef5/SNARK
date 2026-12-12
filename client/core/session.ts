@@ -178,7 +178,7 @@ import type { MotionSource } from "./render/motion.ts";
 import { TOKEN_BYTES } from "../../shared/voice/packet.ts";
 import { CH_RELIABLE, CH_UNRELIABLE, type Connection } from "../../shared/net/transport.ts";
 import { EntityView, MAX_VIEW, POS_UNITS, VIEW_RING, ViewRing, dequantX, dequantY, readViewDelta, viewIndex, type MakePerson } from "../../shared/net/view.ts";
-import { BTN_AIR_REMOTE, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_PRIMARY, BTN_RELOAD, BTN_SECONDARY, BTN_SPRINT, Body, MF_DOWN, MF_LED, MODE_SWIM, stanceEye, stepBody, stepOut, stillJet, type MoveParams } from "../../shared/sim/character.ts";
 import { REACT_RULES } from "../../shared/sim/react.ts";
 import { B_CHEST, ZONE_NONE } from "../../shared/anim/human.ts";
 import { quatNlerp } from "../../shared/math/quat.ts";
@@ -1521,8 +1521,8 @@ export class ClientSession {
     this.recenterNodes();
     this.makeDrive();
     // Knocked down, the body lies where the server's ragdoll has it, and is predicted again once it gets up. A vehicle is
-    // predicted once the vehicles' code has come.
-    const held = !this.airCamera.id && this.groundHeld() && (this.own.mflags & MF_DOWN) === 0 && (this.vehicleContacts !== null || !this.registry.vehicle[this.own.kind]);
+    // predicted once the vehicles' code has come. Led, the server presses its keys (MF_LED).
+    const held = !this.airCamera.id && this.groundHeld() && (this.own.mflags & (MF_DOWN | MF_LED)) === 0 && (this.vehicleContacts !== null || !this.registry.vehicle[this.own.kind]);
     if (held && !this.predicting && this.latestSnapshot > 0 && this.latestSnapshot < this.simTick) {
       this.predicting = true;
       this.told.copy(this.own);
@@ -3418,7 +3418,7 @@ export class ClientSession {
       this.bodyTick[slot] = tick;
       return;
     }
-    if ((sb.mflags & MF_DOWN) !== 0) this.predicting = false;
+    if ((sb.mflags & (MF_DOWN | MF_LED)) !== 0) this.predicting = false;
     if (!this.predicting) {
       // Drawn from snapshots, as nothing is predicted.
       this.own.copy(sb);

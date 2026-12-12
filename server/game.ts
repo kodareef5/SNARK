@@ -94,6 +94,15 @@ export interface GameStats {
   faults: number;
 }
 
+/** The keys the server presses on a led body for a tick, as an input carries them (server/led.ts). */
+export interface LedKeys {
+  moveX: number;
+  moveZ: number;
+  yaw: number;
+  pitch: number;
+  buttons: number;
+}
+
 /** One survivor's session, made when its hello is accepted. It outlives its connection by lingerTicks, and a reconnect with the same name and key takes it over. */
 export class Client {
   /** Slot in `GameServer.clients`. */
@@ -150,6 +159,8 @@ export class Client {
   driveGen = 0;
   /** While it drives, its own body stands apart and is stepped as an idle player's (server/play.ts), not left still. */
   apart = false;
+  /** While the server leads its body: the keys its step takes this tick in place of its input (server/led.ts). */
+  led: LedKeys | null = null;
   /** With an entity, a copy of its columns after the latest tick. Without one, the only copy. */
   readonly body = new Body();
   /** Centre of this session's interest. */

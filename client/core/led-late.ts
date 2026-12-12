@@ -1,0 +1,220 @@
+// The led body as its own player sees it (planning/workstreams/sir-ee.md). While the server presses its keys the page
+// predicts nothing, and a body copied from each snapshot moves at the snapshots' pace, which is not smooth to watch.
+// This part draws it as every other body is drawn: between the server's last bodies, at the tick the jitter buffer
+// shows. It runs after the own body is posed and before the camera is placed on it.
+
+import { predictedStride } from "../../shared/anim/pose.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { TAU } from "../../shared/math/scalar.ts";
+import { MF_LED } from "../../shared/sim/character.ts";
+import { FISTS, HOLD_CARRY, poseHold } from "../../shared/sim/weapon.ts";
+import type { AppFrame } from "./frame.ts";
+import { EE_CHIP } from "./hud/ee-late.ts";
+import { LED } from "./led-load.ts";
+import type { ClientSession } from "./session.ts";
+import type { Director } from "./view/director.ts";
+
+/** Server bodies kept. */
+const KEPT = 8;
+/** Milliseconds the drawn body takes from where it was predicted to where the server leads it, and back again after. */
+export const TAKE_MS = 150;
+export const BACK_MS = 300;
+/** Metres between the two places past which the body is shown at once where it is: it was set there, not walked. */
+const FAR = 6;
+/** Ticks the body goes on as it was going when the next snapshot is late. Every other body stands then; the camera rides this one. */
+const AHEAD = 2;
+/** The led body's clock never runs back, and goes at these shares of the frame's pace at the least and the most, as the camera rides it. */
+const PACE_LEAST = 0.5;
+const PACE_MOST = 1.4;
+/** Ticks its clock may be from the tick other bodies are drawn at before it is set there at once. */
+const OFF = 8;
+
+const turn = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** One page's led body. */
+export class LedBody {
+  // The server's bodies, oldest first from `first`: the tick, the place and the speed, the facing, and how it is posed.
+  private readonly at = new Float64Array(KEPT);
+  private readonly x = new Float64Array(KEPT);
+  private readonly y = new Float64Array(KEPT);
+  private readonly z = new Float64Array(KEPT);
+  private readonly vx = new Float32Array(KEPT);
+  private readonly vy = new Float32Array(KEPT);
+  private readonly vz = new Float32Array(KEPT);
+  private readonly yaw = new Uint16Array(KEPT);
+  private readonly act = new Uint8Array(KEPT);
+  private readonly acted = new Uint8Array(KEPT);
+  private readonly mode = new Uint8Array(KEPT);
+  private readonly stance = new Uint8Array(KEPT);
+  private readonly grounded = new Uint8Array(KEPT);
+  private first = 0;
+  private count = 0;
+  /** The snapshot last kept, the tick the body is drawn at, and whether it was led at the last frame. */
+  private kept = 0;
+  private t = 0;
+  led = false;
+  /** The place and facing drawn at the last frame, and how far the place moved in that frame. */
+  private px = 0;
+  private py = 0;
+  private pz = 0;
+  private pyaw = 0;
+  private qx = 0;
+  private qy = 0;
+  private qz = 0;
+  /** Left of the last change between predicted and led: the place and facing drawn then less the new ones, fading. `offset` is its metres now. */
+  private ox = 0;
+  private oy = 0;
+  private oz = 0;
+  private oyaw = 0;
+  private left = 0;
+  private span = 1;
+  offset = 0;
+  /** This part turned the orbit camera on, and turns it off at the hand-back. */
+  private orbited = false;
+  /** The body sampled: its place, its facing in radians, its speed, and the kept body at or before the moment. */
+  private sx = 0;
+  private sy = 0;
+  private sz = 0;
+  private syaw = 0;
+  private svx = 0;
+  private svy = 0;
+  private svz = 0;
+  private si = 0;
+
+  private keep(s: ClientSession): void {
+    const b = s.own;
+    if (this.count === KEPT) {
+      this.first = (this.first + 1) % KEPT;
+      this.count--;
+    }
+    const i = (this.first + this.count++) % KEPT;
+    this.at[i] = s.latestSnapshot;
+    this.x[i] = b.x;
+    this.y[i] = b.y;
+    this.z[i] = b.z;
+    this.vx[i] = b.vx;
+    this.vy[i] = b.vy;
+    this.vz[i] = b.vz;
+    this.yaw[i] = b.yaw;
+    this.act[i] = b.act;
+    this.acted[i] = b.actTicks;
+    this.mode[i] = b.mode;
+    this.stance[i] = b.stance;
+    this.grounded[i] = b.grounded ? 1 : 0;
+  }
+
+  /** The body at tick `t`, between the two kept bodies round it. Before the oldest it stands as that has it; past the newest it keeps that one's speed. */
+  private sample(t: number): void {
+    const { at, x, y, z, vx, vy, vz, yaw } = this;
+    let a = this.first, b = a;
+    for (let k = 0; k < this.count; k++) {
+      const i = (this.first + k) % KEPT;
+      b = i;
+      if (at[i]! > t) break;
+      a = i;
+    }
+    const k = a !== b ? (t - at[a]!) / (at[b]! - at[a]!) : 0;
+    this.sx = x[a]! + (x[b]! - x[a]!) * k;
+    this.sy = y[a]! + (y[b]! - y[a]!) * k;
+    this.sz = z[a]! + (z[b]! - z[a]!) * k;
+    this.svx = vx[a]! + (vx[b]! - vx[a]!) * k;
+    this.svy = vy[a]! + (vy[b]! - vy[a]!) * k;
+    this.svz = vz[a]! + (vz[b]! - vz[a]!) * k;
+    this.syaw = ((yaw[a]! + (((yaw[b]! - yaw[a]! + 32768) & 65535) - 32768) * k) * TAU) / 65536;
+    this.si = a;
+    const late = a === b ? (t - at[a]!) / TICK_RATE : 0;
+    if (late > 0) {
+      this.sx += this.svx * late;
+      this.sy += this.svy * late;
+      this.sz += this.svz * late;
+    }
+  }
+
+  step(f: AppFrame, d: Director): void {
+    const s = f.session, c = f.controls, body = f.body;
+    const led = f.alive && s.driving < 0 && (s.own.mflags & MF_LED) !== 0;
+    if (led) {
+      if (!this.led) this.count = this.kept = 0;
+      if (s.latestSnapshot !== this.kept) {
+        this.kept = s.latestSnapshot;
+        this.keep(s);
+      }
+      // Its clock makes for the tick other bodies are drawn at, at an even pace: a burst of late snapshots sets that tick back and on.
+      const most = s.latestSnapshot + AHEAD, want = Math.min(most, s.renderClock - s.remoteDelay), pace = (f.dt * TICK_RATE) / 1000;
+      this.t = !this.led || Math.abs(want - this.t) > OFF ? want : Math.min(most, Math.max(this.t + pace * PACE_LEAST, Math.min(this.t + pace * PACE_MOST, want)));
+      this.sample(this.t);
+    }
+    if (led !== this.led) {
+      // A take or a hand-back: the body goes on from where it was drawn, a frame further as it was moving, and what is between fades.
+      this.ox = this.px + this.qx - (led ? this.sx : f.bx);
+      this.oy = this.py + this.qy - (led ? this.sy : f.by);
+      this.oz = this.pz + this.qz - (led ? this.sz : f.bz);
+      this.oyaw = turn(this.pyaw - (led ? this.syaw : body.yaw));
+      this.left = this.span = Math.hypot(this.ox, this.oy, this.oz) > FAR ? 0 : led ? TAKE_MS : BACK_MS;
+      // Led, the camera goes round the body where the view lets it, starting behind it. Handed back, the view is the player's own.
+      if (led && !d.orbit.on && d.orbitFree) {
+        this.orbited = true;
+        d.orbit.set(true, 0);
+      } else if (!led && this.orbited) {
+        this.orbited = false;
+        d.orbit.set(false);
+      }
+    } else if (led) {
+      // The input carries the camera's look, so a key that takes the body back goes into the screen; with no orbit, the body's facing.
+      if (d.orbit.on) {
+        c.yaw = d.orbit.yaw;
+        c.pitch = d.orbit.pitch;
+      } else c.yaw = this.syaw;
+    }
+    this.led = led;
+    const u = this.left > 0 ? this.left / this.span : 0, k = u * u * (3 - 2 * u);
+    this.left = Math.max(0, this.left - f.dt);
+    this.offset = k * Math.hypot(this.ox, this.oy, this.oz);
+    if (led) {
+      const st = body.state, i = this.si;
+      f.bx = this.sx;
+      f.by = this.sy;
+      f.bz = this.sz;
+      body.yaw = this.syaw;
+      // Posed at the moment drawn, as the server had it then: a swing begins where the server began it.
+      body.tick = this.t;
+      st.mode = this.mode[i]!;
+      st.stance = this.stance[i]!;
+      st.grounded = this.grounded[i] !== 0;
+      st.setMotion(this.svx, this.svz, this.syaw, 0, this.svy);
+      st.setAction(this.act[i]!, f.holding >= 0 ? HOLD_CARRY : poseHold(f.reg.weapon[s.own.held] ?? FISTS), this.at[i]! - this.acted[i]!, s.own.sportGrip, s.own.sportPower);
+      st.stride = predictedStride(s.ownStride, st);
+    }
+    if (k > 0) {
+      f.bx += this.ox * k;
+      f.by += this.oy * k;
+      f.bz += this.oz * k;
+      body.yaw += this.oyaw * k;
+    }
+    if (led || k > 0) {
+      body.x = f.bx;
+      body.y = f.by;
+      body.z = f.bz;
+    }
+    this.qx = f.bx - this.px;
+    this.qy = f.by - this.py;
+    this.qz = f.bz - this.pz;
+    this.px = f.bx;
+    this.py = f.by;
+    this.pz = f.bz;
+    this.pyaw = body.yaw;
+  }
+}
+
+/** Each page has one director, and so one led body; a test may run several pages. */
+const bodies = new WeakMap<Director, LedBody>();
+
+/** The led body drawn for the director `d`. */
+export function ledBody(d: Director): LedBody {
+  let b = bodies.get(d);
+  if (!b) bodies.set(d, (b = new LedBody()));
+  return b;
+}
+
+LED.chip = EE_CHIP;
+LED.step = (f, d) => ledBody(d).step(f, d);

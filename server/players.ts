@@ -33,7 +33,7 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_WALK, stepBody, stepOut, stillJet, suitCoasting } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_WALK, stepBody, stepOut, stillJet, suitCoasting, type MoveParams } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
@@ -139,6 +139,8 @@ export class Players {
   pairStep: ((e: number, b: Body, moveX: number, moveZ: number, buttons: number, def: VehicleDefinition, pilot: boolean) => boolean) | null = null;
   /** A remote operator's input belongs to its aircraft while the survivor stays in place. */
   remoteInput: ((c: Client, tick: number) => boolean) | null = null;
+  /** A led session's body has stepped (dx, dz) by `moves`, and stepOut still holds what it met (server/led.ts). */
+  ledStepped: ((c: Client, dx: number, dz: number, moves: MoveParams) => void) | null = null;
   /** Where a remote operator's camera is while it flies, radians for its turn and tilt: what its look and its marks start from. */
   remoteEye: ((c: Client) => RemoteEye | null) | null = null;
   /** The pid whose session's vehicle is being stepped, for whoever is asked what it broke. 0 outside that step. */
@@ -222,7 +224,7 @@ export class Players {
       } else if (inputs.has(T)) {
         const i = T & inputs.mask;
         // Any change of input counts as activity.
-        if (c.heldX !== inputs.moveX[i] || c.heldZ !== inputs.moveZ[i] || c.heldYaw !== inputs.yaw[i] || c.heldPitch !== inputs.pitch[i] || c.heldButtons !== inputs.buttons[i]) c.activeAt = T;
+        if (!c.led && (c.heldX !== inputs.moveX[i] || c.heldZ !== inputs.moveZ[i] || c.heldYaw !== inputs.yaw[i] || c.heldPitch !== inputs.pitch[i] || c.heldButtons !== inputs.buttons[i])) c.activeAt = T;
         c.heldX = inputs.moveX[i]!;
         c.heldZ = inputs.moveZ[i]!;
         c.heldYaw = inputs.yaw[i]!;
@@ -251,6 +253,17 @@ export class Players {
         c.heldYaw = c.body.yaw;
         c.heldPitch = c.ent >= 0 ? ents.pitch[c.ent]! : 0;
         c.heldFineYaw = c.heldFinePitch = 0;
+      }
+      // A led body takes the server's keys as its input. The player's own were read for a take-back already (server/led.ts).
+      const led = c.led;
+      if (led) {
+        c.heldX = led.moveX;
+        c.heldZ = led.moveZ;
+        c.heldYaw = led.yaw;
+        c.heldPitch = led.pitch;
+        c.heldButtons = led.buttons;
+        c.heldFineYaw = c.heldFinePitch = c.carried = 0;
+        c.inputAt = T;
       }
       c.edges();
       if (c.ent >= 0 && ents.seatSlot[c.ent] === IMPALE_SLOT && ents.seat[c.ent] !== 0) {
@@ -302,7 +315,8 @@ export class Players {
           const moving = world.reg.tamedMove[b.kind]!;
           // The bodies about it as the snapshot its client stepped this tick with showed them, where it says which.
           const ack = c.inputs.has(T) ? c.inputAcks[T & c.inputs.mask]! : 0;
-          const seen = ack !== 0 ? c.views.find(ack) : null;
+          // A led body's keys were chosen by where the bodies are now, not by a view its client held.
+          const seen = ack !== 0 && !led ? c.views.find(ack) : null;
           // Its tribe is the survivor's, riding or not, as its client knows it (OWN_TRIBE).
           const team = c.ent >= 0 ? ents.team[c.ent]! : ents.team[e]!;
           world.blockers = seen ? this.blocking.inView(e, seen, b.x, b.y, b.z, moving.radius, team) : this.blocking.around(e, b.x, b.y, b.z, moving.radius, team);
@@ -310,6 +324,7 @@ export class Players {
           else {
             stepBody(world, b, resting ? 0 : c.heldX, resting ? 0 : c.heldZ, resting ? b.yaw : c.heldYaw, c.heldPitch, resting ? 0 : c.heldButtons, moving, TICK_DT);
             punch = stepOut.punch;
+            if (led) this.ledStepped?.(c, b.x - this.footBefore.x, b.z - this.footBefore.z, moving);
           }
           world.blockers = null;
           hitVehicle = this.feet.meet(e, this.footBefore, b, moving);

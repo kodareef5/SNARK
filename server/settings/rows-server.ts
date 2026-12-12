@@ -361,6 +361,9 @@ new Sheet(SERVER_ROWS, "snark", "Decide")
   .i("DecideSample", 256, "One answer in this many is written to the decision log, with what became of the mover; 0 writes none.", live({ live: true, min: 0, max: 1000000, note: "Ours." }))
   .i("DecideLogMegabytes", 64, "Megabytes of decision log a world may write in a day.", live({ live: true, min: 0, max: 4096, note: "Ours." }));
 
+new Sheet(SERVER_ROWS, "snark", "Sir. EE")
+  .b("SirEE", true, "Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
+
 new Sheet(SERVER_ROWS, "snark", "Flight")
   .i("FlightReactionTicks", 6, "Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s.", live({ live: true, min: 0, max: 15, note: "Ours (planning/workstreams/flight.md). Fairness for flyers in a fight." }))
   .f("FlightTurnRate", 720, "Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit.", live({ live: true, min: 0, max: 100000, note: "Ours. It strafes freely, so this limits where it looks and aims, not where it goes." }))

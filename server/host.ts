@@ -142,6 +142,7 @@ import { VehicleWeapons } from "./vehicle-weapons.ts";
 import { walk, type System } from "./system.ts";
 import { Items } from "./items.ts";
 import { COMMAND_FAMILIES } from "./commands/families.ts";
+import { Led } from "./led.ts";
 import { addOwnCommands, addOwnState, syncOwn, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
 import { Loose } from "./loose.ts";
@@ -327,6 +328,8 @@ export interface Host {
   readonly creatures: Creatures;
   /** Bodies the server flies with a player's keys (server/flight.ts). */
   readonly flight: Flight;
+  /** Players' own survivors the server walks with a player's keys (server/led.ts). */
+  readonly led: Led;
   /** Boards the server rides with a player's keys (server/flight-skate.ts). */
   readonly skating: Skating;
   readonly impale: CreatureImpale;
@@ -1629,6 +1632,20 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   flight.moves = (e) => creatures.movesOf(e);
   courses.flight = flight;
   flight.safeLanding = (kind) => survival.safeLanding(kind);
+  // A player's own survivor walked by the server, with the keys a player has (server/led.ts).
+  const led = new Led({
+    world, mind: creatures.mind, courses,
+    allowed: () => rules.on("SirEE"),
+    eyeAway: (c) => game.eyes.holder(c) !== null,
+    tell: (c, text) => void (c.conn.open && game.sendText(c, TEXT_NOTICE, text)),
+  });
+  game.players.ledStepped = (c, dx, dz, moves) => led.stepped(c, dx, dz, moves);
+  game.sessions.onBodyGone.on((c) => led.release(c, "you have no living body", true));
+  // A trip asked for at the console ends the lead as it ends, until Sir. EE has jobs of his own to go on with.
+  led.onTrip.on((c, arrived, why) => {
+    game.sendText(c, TEXT_NOTICE, arrived ? "Sir. EE: here we are." : `Sir. EE stopped: ${why}.`);
+    led.release(c, arrived ? "arrived" : why);
+  });
   if (persistence) {
     if (!loaded!.fresh) plans.load(persistence.store.loadPlans());
     persistence.plans = plans;
@@ -3444,6 +3461,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     physics(sportsBalls, LANE_ROW.sports),
     clouds,
     mark(PART.combat),
+    led,
     flight,
     mark(PART.flight),
     courses,
@@ -3716,6 +3734,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     spawnVehicle,
     refreshBody,
     flight,
+    led,
     skating,
     exec: (line, client) => con.exec({ host, client: client ?? null }, line),
     idle: (spareMs = 0) => {

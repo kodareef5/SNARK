@@ -80,14 +80,18 @@ export function cleanLabel(s: string): string {
 const NOTHING: readonly Pin[] = [];
 const lookDir = [0, 0, 0];
 
-/** Whether body `e`'s look from its own eye meets the ground or anything built or grown within `reach` metres; where, into `out`. */
-export function lookPlace(world: ServerWorld, e: number, reach: number, out: { x: number; z: number }): boolean {
+/**
+ * Whether body `e`'s look from its own eye meets the ground or anything built or grown within `reach` metres; where, into
+ * `out`, with the height where `out` has a `y`. The look is the body's own unless `yaw` and `pitch` give another.
+ */
+export function lookPlace(world: ServerWorld, e: number, reach: number, out: { x: number; z: number; y?: number }, yaw = world.ents.yaw[e]!, pitch = world.ents.pitch[e]!): boolean {
   const ents = world.ents, d = lookDir;
   const ex = ents.x[e]!, ey = ents.y[e]! + stanceEye(world.reg.move[ents.kind[e]!]!, ents.stance[e]!), ez = ents.z[e]!;
-  lookDirection(ents.yaw[e]!, ents.pitch[e]!, d);
+  lookDirection(yaw, pitch, d);
   if (castWorld(world, ex, ey, ez, d[0]!, d[1]!, d[2]!, reach) === HIT_NONE) return false;
   out.x = ex + d[0]! * rayHit.t;
   out.z = ez + d[2]! * rayHit.t;
+  if (out.y !== undefined) out.y = ey + d[1]! * rayHit.t;
   return true;
 }
 

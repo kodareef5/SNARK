@@ -1,5 +1,6 @@
 // A survivor in a real session, walked through the HUD's states, for tests that look at every frame's nodes.
 import { App } from "../../client/core/app.ts";
+import "../../client/core/led-late.ts";
 import { HUD_WIDGETS } from "../../client/core/hud/widgets.ts";
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { WIDGET_OWNER, baseKey, type UiNode } from "../../client/core/ui/nodes.ts";
@@ -53,6 +54,12 @@ export function walkHudStates(look: (app: App, state: string) => void): void {
     app.ui.inputDevice = 0; [w, ht] = [1440, 810]; run();
   };
   both("at rest");
+  // Sir. EE's chip, which comes with the led body's code.
+  h.host.led.take(h.client(app.session)!);
+  run(300);
+  both("led");
+  h.host.led.release(h.client(app.session)!, "the walk is over");
+  run(300);
   const rec = h.host.records.byPid.get(h.client(app.session)!.pid)!;
   h.host.survival.add(rec, V_TORPOR, 40);
   h.host.survival.add(rec, V_OXYGEN, -30);

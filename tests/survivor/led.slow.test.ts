@@ -1,0 +1,99 @@
+// Every state in which the server will not lead a survivor's body (server/led.ts): refused when asked, and where the
+// state can come to a body already led, the lead ended with the reason. One of them is in led.test.ts.
+
+import { expect, test } from "bun:test";
+import type { ClientSession } from "../../client/core/session.ts";
+import type { Client } from "../../server/game.ts";
+import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { V_TORPOR } from "../../shared/sim/vitals.ts";
+import type { Harness } from "../fixtures/net.ts";
+import { camp, id, pos, put, record, ride, room, tame, until, vehicle } from "../kit/kit.ts";
+
+interface Refusal {
+  name: string;
+  why: string;
+  /** Puts ada in the state. */
+  into(h: Harness, ada: ClientSession, c: Client): void;
+  /** The state can come while the body is led: a lead under way ends with it. Not one a player enters with a key of their own. */
+  led: boolean;
+  /** No notice reaches it. */
+  silent?: boolean;
+}
+
+const ROOTED = "you carry too much to move, or are held fast";
+
+const REFUSALS: readonly Refusal[] = [
+  { name: "dead", why: "you have no living body", led: true, into: (h, ada) => void h.say(ada, "suicide") },
+  { name: "knocked down", why: "you are knocked down", led: true, into: (h, _ada, c) => void expect(h.host.falls.knock(c.ent, 0, 1, 2, 0, 0, 0)).toBe(true) },
+  { name: "unconscious", why: "you are unconscious", led: true, into: (h, ada) => (h.host.survival.add(record(h, ada), V_TORPOR, 1e6), h.run(200)) },
+  { name: "stunned", why: ROOTED, led: true, into: (h, ada) => void h.say(ada, "buff stunned 30") },
+  { name: "carrying too much", why: ROOTED, led: true, into: (h, ada) => void h.say(ada, "give core:stone 5000") },
+  {
+    name: "with its eye away", why: "your eye is away from your body", led: true,
+    into: (h, _ada, c) => void h.server.eyes.claim(c, { name: "a test's eye", keepBody: true, chunk: () => c.chunk, eye: () => ({ x: c.body.x, y: c.body.y + 30, z: c.body.z, yaw: 0, pitch: 0 }), input: () => true }),
+  },
+  {
+    name: "away as its tame", why: "you are away as your tame", led: true,
+    // Its tame is made by the server's own hands: a led body cannot look at one to tame it.
+    into: (h, ada, c) => {
+      const e = h.host.spawnCreature("core:raptor", pos(h, ada).x + 4, pos(h, ada).z, 1);
+      expect(h.host.taming.give(h.host.records.byPid.get(h.world.ents.pid[e]!)!, record(h, ada), 0.9, "forced")).toBe(true);
+      expect(h.server.take(c, e, true)).toBe(true);
+    },
+  },
+  { name: "riding", why: "you are riding or driving", led: false, into: (h, ada) => ride(h, ada, tame(h, ada, "raptor", { saddled: true }).e) },
+  { name: "driving", why: "you are riding or driving", led: false, into: (h, ada) => void vehicle(h, ada, "compact", { drive: true }) },
+  {
+    name: "a passenger", why: "you are seated", led: false,
+    into: (h, ada) => {
+      const car = vehicle(h, ada, "compact").e;
+      expect(h.host.urban.seatNpc(h.host.spawnCreature("core:civilian", pos(h, car).x + 1.5, pos(h, car).z, 1), car, "driver")).toBe(0);
+      const door = [0, 0, 0];
+      h.host.urban.door(car, h.reg.vehicle[id("compact")]!.seats.find((seat) => !seat.driver)!, h.reg.move[id("survivor")]!.radius, door);
+      put(h, ada, { x: door[0]!, z: door[2]! });
+      ride(h, ada, car);
+    },
+  },
+  { name: "offline", why: "the connection closed", led: true, silent: true, into: (h) => (h.ends[0]!.close(), h.run(100)) },
+];
+
+const notices = (s: ClientSession): string[] => s.log.filter((l) => l.channel === TEXT_NOTICE).map((l) => l.text);
+
+for (const r of REFUSALS) {
+  test(`a survivor ${r.name} is refused in words${r.led ? ", and a lead under way ends" : ""}`, () => {
+    for (const under of r.led ? [false, true] : [false]) {
+      const { h, ada, at } = camp({ god: r.name !== "dead" && r.name !== "unconscious" });
+      try {
+        const c = h.client(ada)!, lead = h.host.led, go = `ee go ${at.x + 40} ${at.z + 40}`;
+        if (under) {
+          expect(h.say(ada, go)[0]).toStartWith("Sir. EE is taking you");
+          h.run(500);
+        }
+        r.into(h, ada, c);
+        h.run(300);
+        expect([under, lead.has(c)]).toEqual([under, false]);
+        if (under) {
+          if (!r.silent) expect(notices(ada)).toContain(`Sir. EE hands you the controls: ${r.why}.`);
+        } else if (r.silent) expect(lead.take(c)).toBe(r.why);
+        else expect(h.say(ada, go)).toEqual([`Sir. EE cannot lead you: ${r.why}`]);
+      } finally {
+        h.host.shutdown();
+      }
+    }
+  });
+}
+
+test("a led survivor shut in a room climbs the stuck ladder and is given up", () => {
+  const { h, ada, at } = camp({ place: room(), cheats: false, rules: { DecidePolicy: "*=rule" } });
+  try {
+    const c = h.client(ada)!, e = h.ent(ada), mind = h.host.creatures.mind;
+    expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is taking you");
+    let rung = 0;
+    expect(until(h, () => ((rung = Math.max(rung, mind.rung[e]!)), !h.host.led.has(c)), 45)).toBe(true);
+    h.run(300);
+    expect([rung, mind.rung[e], notices(ada).at(-1)]).toEqual([3, 0, "Sir. EE stopped: he found no way there."]);
+    expect(Math.abs(pos(h, ada).z - at.z)).toBeLessThan(3);
+  } finally {
+    h.host.shutdown();
+  }
+});

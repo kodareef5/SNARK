@@ -163,6 +163,8 @@ export const MF_OUT = 16;
 export const MF_DOWN = 32;
 /** Carrying too much to move, in greaves that walk it on the suit's reserve while Sprint is held (Body.jetSpent). */
 export const MF_LADEN = 64;
+/** The server presses its keys (server/led.ts): its client follows the server and does not predict it. */
+export const MF_LED = 128;
 /** The share of its walking speed a laden body keeps, the pace of one heavy but not over (server/survival.ts HEAVY_SPEED). */
 export const LADEN_PACE = 0.6;
 

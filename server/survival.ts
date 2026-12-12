@@ -8,7 +8,7 @@ import type { SpeciesDef } from "../shared/content/defs.ts";
 import { drainAt, torporAt } from "../shared/content/wild.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { TICK_RATE } from "../shared/coords.ts";
-import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, MF_LED, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { ARMOR_SLOTS, type Inventory } from "../shared/sim/items.ts";
 import type { EntityStore } from "../shared/sim/entities.ts";
 import { Genome, STAT_NAMES, points, statValue, type StatName, type TameTerms } from "../shared/sim/genome.ts";
@@ -123,8 +123,8 @@ export function refreshMods(reg: Registry, ents: EntityStore, e: number, body: S
   const max = Math.round(body ? statOf(reg, body, STAT_STAMINA, 100) : 100);
   ents.staminaMax[e] = max < 1 ? 1 : max > 65535 ? 65535 : max;
   if (ents.stamina[e]! > ents.staminaMax[e]! * STAMINA_UNITS) ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
-  // The server's flags are recomputed here. MF_WINDED belongs to the step and MF_DOWN to a fall (server/falls.ts): both are kept.
-  ents.mflags[e] = (ents.mflags[e]! & (MF_WINDED | MF_DOWN)) | flags;
+  // The server's flags are recomputed here. Three are kept: MF_WINDED is the step's, MF_DOWN a fall's (server/falls.ts), MF_LED a lead's (server/led.ts).
+  ents.mflags[e] = (ents.mflags[e]! & (MF_WINDED | MF_DOWN | MF_LED)) | flags;
   return capacity;
 }
 

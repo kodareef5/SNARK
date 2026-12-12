@@ -10,13 +10,14 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { EntityView, readViewDelta } from "../../shared/net/view.ts";
 import { NO_CLIPS } from "../../shared/anim/clip.ts";
 import { ANIM_ACTION_BITS } from "../../shared/anim/pose.ts";
-import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
+import { PROTOCOL_VERSION, REJECT_VERSION, S_REJECT, S_SNAPSHOT, readBody, stampWire, writeBody, writeHello } from "../../shared/net/protocol.ts";
 import { JACK_WIND, packSeatMove } from "../../shared/anim/reactions.ts";
 import { Body } from "../../shared/sim/character.ts";
 import { DOOR_SLOT } from "../../shared/sim/seats.ts";
 import { CH_RELIABLE } from "../../shared/net/transport.ts";
 import { wireOf } from "../../shared/net/wire.ts";
 import { Harness, testKey } from "../fixtures/net.ts";
+import { yard } from "../kit/places.ts";
 
 const root = join(import.meta.dir, "../..");
 const names = wireFiles(root);
@@ -53,6 +54,64 @@ test("the owner's snapshot carries the door slot and the full pull word", () => 
   expect(reader.overflow || writer.overflow).toBe(false);
   expect([seen.seat, seen.seatGen, seen.seatSlot, seen.react, seen.reactTicks])
     .toEqual([51, 3456, DOOR_SLOT + 3, body.react, 30]);
+});
+
+/** The keys a tick was stepped with, as an input carries them. */
+type Keys = [x: number, z: number, yaw: number, pitch: number, buttons: number];
+
+/**
+ * Ada walks round the yard's wall while bob watches from the side: led by the server, or with `keys` given her as her own
+ * input for each tick. Returns every snapshot bob was sent, the keys each tick stepped her with, and how far she went.
+ */
+function watchedWalk(keys: ReadonlyMap<number, Keys> | null): { sent: number[][]; stepped: Map<number, Keys>; went: number } {
+  const h = new Harness({}, 1, 60, { dev: true, wild: false, map: yard().map! });
+  try {
+    const ada = h.join("ada"), bob = h.join("bob");
+    h.run(500);
+    for (const s of [ada, bob]) s.text("enablecheats");
+    h.run(300);
+    bob.text("tp 120 132");
+    h.run(500);
+    const c = h.client(ada)!, e = h.ent(ada), ents = h.world.ents;
+    const sent: number[][] = [], stepped = new Map<number, Keys>();
+    const end = h.ends[1]!, heard = end.onMessage!;
+    end.onMessage = (channel, data) => {
+      if (data[0] === S_SNAPSHOT) sent.push([...data]);
+      heard(channel, data);
+    };
+    const tick = h.server.tick.bind(h.server);
+    const held = (): Keys => [c.heldX, c.heldZ, c.heldYaw, c.heldPitch, c.heldButtons];
+    // A led tick's keys are read as its body steps: a lead that ends in the tick lets go of them before the tick is over.
+    const told = h.server.players.ledStepped!;
+    h.server.players.ledStepped = (who, dx, dz, moves) => {
+      stepped.set(h.world.tick, held());
+      told(who, dx, dz, moves);
+    };
+    h.server.tick = () => {
+      const k = keys?.get(h.world.tick + 1);
+      if (k) c.inputs.set(h.world.tick + 1, ...k);
+      tick();
+      if (!stepped.has(h.world.tick)) stepped.set(h.world.tick, held());
+    };
+    const from = ents.z[e]!;
+    if (!keys) {
+      expect(h.host.led.take(c)).toBe("");
+      expect(h.host.led.go(c, 128, NaN, 142, { run: true })).toBe("");
+    }
+    h.run(4000);
+    return { sent, stepped, went: ents.z[e]! - from };
+  } finally {
+    h.host.shutdown();
+  }
+}
+
+test("a watcher is sent the same bytes of a led body as of one played by its keys", () => {
+  const led = watchedWalk(null);
+  expect(led.went).toBeGreaterThan(12);
+  const played = watchedWalk(led.stepped);
+  expect(played.went).toBe(led.went);
+  expect(played.sent.length).toBeGreaterThan(100);
+  expect(played.sent).toEqual(led.sent);
 });
 
 test("the wire version changes with any source that lays out the wire", () => {

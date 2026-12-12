@@ -6,6 +6,7 @@ import { addClusterCommands } from "./cluster.ts";
 import { addCombatCommands } from "./combat.ts";
 import { addCoreCommands } from "./core.ts";
 import { addCreatureCommands } from "./creatures.ts";
+import { addEeCommands } from "./ee.ts";
 import { addFlightCommands } from "./flight.ts";
 import { addCreatureFlightCommands } from "./flight-creature.ts";
 import { addGliderCommands } from "./flight-glider.ts";
@@ -33,4 +34,5 @@ export const COMMAND_FAMILIES: readonly (readonly [family: string, add: (con: Co
   ["Shop", addShopCommands],
   ["Gliders", addGliderCommands],
   ["Flown creatures", addCreatureFlightCommands],
+  ["Sir. EE", addEeCommands],
 ];
