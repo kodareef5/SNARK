@@ -4,6 +4,7 @@
 // be given out or taken in.
 
 import type { Registry } from "../../../shared/content/registry.ts";
+import { GRUNT_TEMPLATES } from "../grunt-templates.ts";
 import { TEMPLATES_MOST } from "../templates.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import type { Hammer } from "../hammer.ts";
@@ -22,6 +23,7 @@ export const KEY_HAMMER_LINE = 8210;
 export const KEY_HAMMER_BUTTON = 8230;
 /** The list: a row's title, its cost, and its buttons to set down, give out and delete. */
 export const KEY_HAMMER_LIST = 8250;
+export const KEY_HAMMER_DESIGN = 8252;
 export const KEY_HAMMER_ROW = 8260;
 export const KEY_HAMMER_COST = 8300;
 export const KEY_HAMMER_PLACE = 8340;
@@ -107,7 +109,8 @@ export class HammerPanel extends HammerBase {
       return true;
     }
     if (!h.panel) return false;
-    if (key === KEY_HAMMER_IMPORT) h.takeText();
+    if (key >= KEY_HAMMER_DESIGN && key < KEY_HAMMER_DESIGN + GRUNT_TEMPLATES.length) h.choose(TEMPLATES_MOST + key - KEY_HAMMER_DESIGN);
+    else if (key === KEY_HAMMER_IMPORT) h.takeText();
     else if (key >= KEY_HAMMER_ROW && key < KEY_HAMMER_ROW + ROWS_MOST) h.selected = key - KEY_HAMMER_ROW;
     else if (key >= KEY_HAMMER_PLACE && key < KEY_HAMMER_PLACE + ROWS_MOST) h.choose(key - KEY_HAMMER_PLACE);
     else if (key >= KEY_HAMMER_EXPORT && key < KEY_HAMMER_EXPORT + ROWS_MOST) h.export((h.selected = key - KEY_HAMMER_EXPORT));
@@ -159,7 +162,7 @@ export class HammerPanel extends HammerBase {
     const titleH = lineHeight(S_TITLE);
     const rowH = 26;
     const placing = h.chosen >= 0;
-    const t = placing ? h.templates.list[h.chosen] : undefined;
+    const t = h.template(h.chosen);
     const lines: string[] = [];
     const wrapped: string[] = [];
     for (const line of h.lines(session, reg, (kind) => structName(reg, kind))) {
@@ -208,9 +211,24 @@ export class HammerPanel extends HammerBase {
     const pad=16*u,gap=5*u,left=x+pad,inner=w-2*pad,right=left+inner;
     panelField(f,KEY_HAMMER_PANEL,x,y,w,78*u,true);
     panelWords(f,KEY_HAMMER_LIST,left,y+7*u,inner,"Template hammer","muted");
-    panelWords(f,KEY_HAMMER_TITLE,left,y+30*u,inner,"Templates: "+h.templates.list.length,"title");
+    panelWords(f,KEY_HAMMER_TITLE,left,y+30*u,inner,"Building plans","title");
     const body=panelField(f,KEY_HAMMER_PANEL+3,x,y+78*u,w,1);
     let cy=body.y+pad;
+    const cols=compact?1:2,cell=(inner-(cols-1)*gap)/cols,hh=174*u;
+    panelWords(f,KEY_HAMMER_LIST+1,left,cy,inner,"Grunt designs","title");
+    cy+=34*u;
+    GRUNT_TEMPLATES.forEach((t,i)=>{
+      const xx=left+i%cols*(cell+gap),yy=cy+Math.floor(i/cols)*(44*u+gap);
+      const button=panelButton(f,KEY_HAMMER_DESIGN+i,xx,yy,cell,44*u,t.name,true,h.chosen===TEMPLATES_MOST+i);
+      button.label=`Preview ${t.name}, ${t.pieces} pieces`;
+    });
+    cy+=Math.ceil(GRUNT_TEMPLATES.length/cols)*(44*u+gap);
+    const help=panelWords(f,KEY_HAMMER_PANEL+7,left,cy,inner,"Set down a plan, then choose Build in Sir. EE’s Work menu.","muted");
+    help.h=(compact?44:24)*u;
+    help.panelClass="panel-muted panel-wrap";
+    cy+=help.h+12*u;
+    panelWords(f,KEY_HAMMER_PANEL+8,left,cy,inner,`Saved templates (${h.templates.list.length})`,"title");
+    cy+=34*u;
     const textbox=(key:number,xx:number,ww:number,value:string,label:string,enabled=true)=>{
       const n=f.add(key,K_INPUT,xx,cy,ww,44*u,S_INPUT);
       n.text=value;n.label=label;n.interactive=enabled;n.panelClass="panel-search";
@@ -237,7 +255,6 @@ export class HammerPanel extends HammerBase {
     if(!h.templates.list.length) {
       panelWords(f,KEY_HAMMER_PANEL+6,left,cy,inner,"Look at a structure and use the hammer to copy it.");cy+=32*u;
     }
-    const cols=compact?1:2,cell=(inner-(cols-1)*gap)/cols,hh=174*u;
     h.templates.list.forEach((t,i)=>{
       const xx=left+i%cols*(cell+gap),yy=cy+Math.floor(i/cols)*(hh+gap);
       const tile=panelButton(f,KEY_HAMMER_ROW+i,xx,yy,cell,89*u,t.name,true,h.selected===i);
@@ -254,6 +271,6 @@ export class HammerPanel extends HammerBase {
     });
     const bottom=cy+Math.ceil(h.templates.list.length/cols)*(hh+gap)+pad;
     body.h=bottom-body.y;
-    finishPanel(f,"templates","Saved templates",start,bottom,touch);
+    finishPanel(f,"templates","Building plans",start,bottom,touch);
   }
 }

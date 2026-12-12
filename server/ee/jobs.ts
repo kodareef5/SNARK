@@ -1,17 +1,16 @@
-// Sir. EE's jobs (planning/workstreams/sir-ee.md). A job is data: a kind, a site, the home box, what is kept, and counts.
-// One machine works every kind. The first kind is the wood run: to the site, chop to four fifths of a load, home to the
-// box, store, and again. He presses the keys a player has, on the led body (server/led.ts): the swing is the player's
-// swing, the box opens by the use key, and a stack moves by the rule CMD_MOVE obeys. A job has its turn where a trip of
-// it ends, where a swing of it lands, and once a second. A player with no job costs nothing.
+// Orders and production steps share the player's gather, open and move actions.
 
 import type { ItemDef } from "../../shared/content/defs.ts";
-import { TICK_RATE } from "../../shared/coords.ts";
+import { chunkCx, chunkCz, TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
-import { EE_JOB_WOOD } from "../../shared/net/ee.ts";
+import { EE_JOB_BERRIES, EE_JOB_FIBER, EE_JOB_FLINT, EE_JOB_METAL, EE_JOB_STONE, EE_JOB_THATCH, EE_JOB_WOOD } from "../../shared/net/ee.ts";
 import { BOX_OPEN, BOX_SELF, EE_WHY_BYTES, MOVE_AUTO, RESULT_FULL, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, stanceEye } from "../../shared/sim/character.ts";
+import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { capsuleFree, groundUnder } from "../../shared/world/collide.ts";
 import { HIT_NODE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { castBeast } from "../cast/mark.ts";
 import type { Client } from "../game.ts";
 import type { Gathered, Harvest } from "../harvest.ts";
 import type { Items } from "../items.ts";
@@ -20,9 +19,12 @@ import { DID_STRIKE } from "../players.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { EE, EE_SENT, EE_TOLD, type Ee, type EeJobs, type EeState } from "./ee.ts";
-import { SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
+import { available, canHaul, carrierRoom, fits, kilograms, nextYield, pending } from "./loads.ts";
+import { SAY_ARRIVED, SAY_OFF_TO, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
 
-/** A kind of job. Stone or fiber is another row here, and no other code. */
+export { pending };
+
+/** The first item in keeps is the one a production step asks for. */
 export interface JobKind {
   /** Its number in OWN_EE and in a save (EE_JOB_). */
   readonly id: number;
@@ -30,8 +32,8 @@ export interface JobKind {
   readonly name: string;
   /** What Harvest.nearest finds for it, and the material its tool works (ToolFacet.on). */
   readonly gathers: Gathered;
-  readonly tool: string;
-  /** The items he stores, by id. The first is the one the chip counts. */
+  readonly tool: "wood" | "stone" | "";
+  /** Kinds of cargo in transfer order. */
   readonly keeps: readonly string[];
   /** The chip's words: at work, where the work is, and what he carries home. */
   readonly doing: string;
@@ -46,11 +48,45 @@ export interface JobKind {
   readonly noTool: string;
 }
 
+const ROCK = {
+  gathers: "stone", tool: "stone", place: "the rocks", sayOff: SAY_OFF_TO, sayNone: SAY_BLOCKED, sayNoTool: SAY_BLOCKED,
+  none: "he found no rock to mine", noTool: "no pick is left",
+} as const;
+const PLANT = {
+  gathers: "fiber", tool: "", place: "the bushes", sayOff: SAY_OFF_TO, sayNone: SAY_BLOCKED, sayNoTool: SAY_BLOCKED,
+  none: "he found no plants with fiber", noTool: "",
+} as const;
+
 export const JOB_KINDS: readonly JobKind[] = [
   {
     id: EE_JOB_WOOD, name: "wood", gathers: "wood", tool: "wood", keeps: ["core:wood", "core:thatch"],
     doing: "Chopping wood", place: "the trees", load: "wood",
     sayOff: SAY_CHOP, sayNone: SAY_NO_TREE, sayNoTool: SAY_NO_TOOL, none: "he found no tree to chop", noTool: "no wood tool is left",
+  },
+  {
+    id: EE_JOB_THATCH, name: "thatch", gathers: "wood", tool: "wood", keeps: ["core:thatch", "core:wood"],
+    doing: "Gathering thatch", place: "the trees", load: "thatch",
+    sayOff: SAY_OFF_TO, sayNone: SAY_NO_TREE, sayNoTool: SAY_NO_TOOL, none: "he found no tree to chop", noTool: "no wood tool is left",
+  },
+  {
+    ...ROCK, id: EE_JOB_STONE, name: "stone", doing: "Mining stone", load: "stone",
+    keeps: ["core:stone", "core:flint", "core:ore", "core:obsidian"],
+  },
+  {
+    ...ROCK, id: EE_JOB_FLINT, name: "flint", doing: "Mining flint", load: "flint", none: "he found no flint-bearing rocks",
+    keeps: ["core:flint", "core:stone", "core:ore"],
+  },
+  {
+    ...PLANT, id: EE_JOB_FIBER, name: "fiber", doing: "Picking fiber", load: "fiber",
+    keeps: ["core:fiber", "core:berry", "core:narcoberry", "core:stimberry"],
+  },
+  {
+    ...PLANT, id: EE_JOB_BERRIES, name: "berries", doing: "Picking berries", load: "berries", none: "he found no berry bushes",
+    keeps: ["core:berry", "core:fiber", "core:narcoberry", "core:stimberry"],
+  },
+  {
+    ...ROCK, id: EE_JOB_METAL, name: "metal", gathers: "metal", doing: "Mining metal", load: "metal ore",
+    keeps: ["core:ore", "core:stone", "core:obsidian"], none: "he found no metal deposits",
   },
 ];
 
@@ -81,11 +117,13 @@ const IDLE_TICKS = 4 * TICK_RATE;
 /** Metres from a site, and from the home box, that count as there. */
 const SITE_REACH = 4;
 const STORE_REACH = 1.5;
+const CARRIER_NEAR = 24;
+const BAG_FULL = "your bag is too full of other things to carry more";
 /** Metres out from where a swing meets a node that he walks to, and once he has stepped in. A trip ends a metre short. */
 const STAND = 0.6;
 const STEP_IN = -0.2;
 /** Heights above a node's foot he looks for its shape at: the chest first. */
-const AIM_HEIGHTS: readonly number[] = [1.2, 0.6, 1.8];
+const AIM_HEIGHTS: readonly number[] = [1.2, 0.6, 1.8, 0.25, 0.1];
 /** Metres into the shape he aims, so the look does not graze it. */
 const AIM_INTO = 0.05;
 /** Metres over which he runs to a node; nearer, he walks. */
@@ -98,7 +136,32 @@ const BOX_FULL = "the box is full";
 const NO_JOBS = "he takes no jobs on this server";
 const REPLACED = "you gave him another order";
 
+export interface GatherOptions {
+  amount?: number;
+  bag?: boolean;
+  homeOnly?: boolean;
+  cargo?: Map<number, number>;
+  resume?: boolean;
+  clear?: boolean;
+  onGain?: (units: number) => void;
+  onDone?: (why: string, pending?: Map<number, number>) => void;
+}
+
 export interface Job {
+  readonly options: GatherOptions;
+  /** Units of the requested resource still owed. */
+  remaining: number;
+  /** Primary units in the pack at the start of the last swing. */
+  before: number;
+  /** Existing supplies that must stay with the survivor. */
+  readonly reserve: Map<number, number>;
+  /** A storage destination is pinned by persistent id for the duration of the trip. */
+  destination: number;
+  /** The last personal carrier seen at the work site. */
+  backup: number;
+  readonly triedStores: Set<number>;
+  /** A final drop still due after a site ran out or the last tool broke. */
+  ending: { occasion: number; why: string } | null;
   readonly kind: JobKind;
   readonly c: Client;
   readonly rec: EntityRecord;
@@ -125,7 +188,7 @@ export interface Job {
   swungAt: number;
   near: boolean;
   /** Nodes given up on this job. */
-  readonly gaveUp: number[];
+  readonly gaveUp: Set<number>;
   /** Looks that found no node, running. */
   none: number;
   /** Going home: how many of the first kept item he carries. */
@@ -138,8 +201,7 @@ export interface Job {
   refused: boolean;
   /** Track when unloading started and how many stacks are due. */
   opened: number;
-  stacks: number;
-  tried: number;
+  readonly stacks: number[];
   /** His line for why it stopped (SAY_), -1 until it has, and the reason in words. */
   occasion: number;
   why: string;
@@ -168,6 +230,11 @@ export interface JobsContext {
   mayOpen(c: Client, ref: number): boolean;
   /** The record of the built piece at `ref`, made where it had none (Fixtures.ensure). */
   boxAt(ref: number): EntityRecord;
+  carrierAhead(c: Client, yaw: number, pitch: number): number;
+  canCarry(c: Client, rec: EntityRecord): boolean;
+  personal(rec: EntityRecord): boolean;
+  openCarrier(c: Client, e: number): number;
+  pickPlant(c: Client, key: number): boolean;
   /** As CMD_MOVE, CMD_SELECT and CMD_CLOSE do for `c` (server/own.ts). */
   move(c: Client, fromBox: number, fromSlot: number, toBox: number, toSlot: number, count: number, expect: number): number;
   select(c: Client, slot: number): number;
@@ -202,37 +269,164 @@ export class Jobs implements EeJobs {
     return JOB_KINDS.find((k) => k.name === name) ?? null;
   }
 
+  material(kind: number): number {
+    const id = JOB_KINDS.find((k) => k.id === kind)?.keeps[0];
+    return id ? this.ctx.world.reg.index.get(id) ?? 0 : 0;
+  }
+
+  setCarrier(c: Client, yaw: number, pitch: number): EntityRecord | string {
+    const rec = this.ctx.records.byPid.get(c.pid);
+    if (!rec || c.ent < 0) return "you have no living body";
+    const e = this.ctx.carrierAhead(c, yaw, pitch);
+    if (e < 0) return "look at a tame or parked vehicle within reach";
+    const target = this.carrier(c, this.ctx.world.ents.pid[e]!);
+    if (typeof target === "string") return target;
+    rec.own(EE).carrier = target.pid;
+    this.ctx.ee.touch(c);
+    return target;
+  }
+
+  /** Assignment can name shared property. Automatic selection is personal only. */
+  carrier(c: Client, pid: number): EntityRecord | string {
+    const { world, records } = this.ctx, { ents, reg } = world;
+    const actor = records.byPid.get(c.pid), rec = records.byPid.get(pid), e = records.entOf.get(pid);
+    if (!rec || e === undefined || ents.pid[e] !== pid || rec.dead || rec.stored !== 0) return "the carrier is gone";
+    const def = reg.defs[rec.kind];
+    if (def?.type !== "species" || (def.class !== "creature" && def.class !== "vehicle") || rec.keyHash || castBeast(rec)) return "that is no tame or vehicle";
+    if (!actor || !world.trust.sameTribe(actor.team, rec.team)) return "that carrier is not yours to use";
+    if ((ents.flags[e]! & (F_ALIVE | F_HELD | F_PLAYER | F_PROP)) !== F_ALIVE || rec.out || ents.driven[e] ||
+        Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) > 0.2 || !this.ctx.canCarry(c, rec)) return "the carrier must be awake, still and unoccupied";
+    if (this.ctx.items.inv(rec).bag === 0) return "that carrier has no storage";
+    return rec;
+  }
+
+  /** Fetch one stack from an assigned carrier, leaving room to walk home. */
+  collect(c: Client, pid: number, item: number, want: number): string | number | { x: number; y: number; z: number; reach: number } {
+    const target = this.carrier(c, pid);
+    if (typeof target === "string") return target;
+    const { items, records, world, led } = this.ctx, { ents, reg } = world;
+    const rec = records.byPid.get(c.pid)!, e = records.entOf.get(pid)!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, reach = STORE_REACH + reg.bodyRadius[target.kind]!;
+    if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!) > reach + 0.4) return { x, y, z, reach };
+    if (c.open && c.open !== pid) return "Close the other inventory first";
+    const opened = !c.open;
+    if (opened) {
+      led.face(c, x, y + reg.bodyHeight[target.kind]! / 2, z);
+      if (this.ctx.openCarrier(c, e) !== RESULT_OK || c.open !== pid) return "I cannot reach the carrier";
+    }
+    try {
+      const inv = items.inv(target), bag = items.inv(rec);
+      const room = (rec.carryWeight?.[1] ?? 0) * LOAD_SHARE - this.ctx.load(rec);
+      const weight = items.table.weight[item]!, limit = weight ? Math.floor(room / weight) : want;
+      const n = Math.min(want, limit, bag.room(item, 0, items.table));
+      if (n < 1) return "Make room in your pack for the load";
+      for (let i = 0; i < inv.bag; i++) {
+        if (inv.item[i] !== item || inv.flags[i]! & FLAG_BLUEPRINT) continue;
+        const before = bag.total(item);
+        this.ctx.move(c, BOX_OPEN, i, BOX_SELF, MOVE_AUTO, Math.min(n, inv.count[i]!), item);
+        return bag.total(item) - before || "The carrier refused the transfer";
+      }
+      return "The carrier has no more of that material";
+    } finally {
+      if (opened && c.open === pid) this.ctx.close(c);
+    }
+  }
+
+  private nearby(c: Client, rec: EntityRecord, st: EeState, tried: Set<number>, item: number, backup = 0): EntityRecord | null {
+    const { world, items } = this.ctx, { ents, dims } = world, e = c.ent;
+    const fit = (pid: number): EntityRecord | null => {
+      if (tried.has(pid)) return null;
+      const target = this.carrier(c, pid);
+      if (typeof target === "string" || !items.inv(target).room(item, 0, items.table)) return null;
+      return carrierRoom(world, target, item, this.ctx.load(target)) > 0 ? target : null;
+    };
+    if (st.carrier) {
+      const assigned = fit(st.carrier);
+      if (assigned) return assigned;
+    }
+    if (!this.ctx.personal(rec)) return null;
+    const x = chunkCx(dims, ents.chunk[e]!), z = chunkCz(dims, ents.chunk[e]!);
+    let nearest: EntityRecord | null = null, best = CARRIER_NEAR;
+    for (let cz = Math.max(0, z - 1); cz <= Math.min(z + 1, dims.chunksZ - 1); cz++) {
+      for (let cx = Math.max(0, x - 1); cx <= Math.min(x + 1, dims.chunksX - 1); cx++) {
+        for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
+          if (i === e || ents.team[i] !== rec.team) continue;
+          const d = Math.hypot(ents.x[i]! - ents.x[e]!, ents.y[i]! - ents.y[e]!, ents.z[i]! - ents.z[e]!);
+          if (d > best) continue;
+          const target = fit(ents.pid[i]!);
+          if (target) (nearest = target), (best = d);
+        }
+      }
+    }
+    if (nearest || !backup) return nearest;
+    const last = this.ctx.records.entOf.get(backup);
+    if (last === undefined || Math.hypot(ents.x[last]! - ents.x[e]!, ents.z[last]! - ents.z[e]!) > SITE_RADIUS + CARRIER_NEAR) return null;
+    return fit(backup);
+  }
+
   /** Starts a job of `kind` for `c` about (x, z). "" or why not, in words. */
-  begin(c: Client, kind: JobKind, x: number, z: number): string {
+  begin(c: Client, kind: JobKind, x: number, z: number, options: GatherOptions = {}): string {
     const { world, records, led, ee, harvest } = this.ctx;
     const rec = records.byPid.get(c.pid);
     if (!rec || c.ent < 0) return "Sir. EE cannot work for you: you have no living body";
     if (!this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     if (!harvest) return "Sir. EE finds nothing to gather on this map";
+    if (options.amount !== undefined && !(Number.isSafeInteger(options.amount) && options.amount > 0)) return "Ask for a whole number above zero";
     const st = rec.own(EE);
-    if (st.home === 0) return "Sir. EE has no home box to store in: look at a storage box of yours and say ee box";
-    const home = this.home(c, st);
-    if (typeof home === "string") return `Sir. EE cannot work for you: ${home}; look at a storage box of yours and say ee box`;
-    if (this.best(rec, kind) < 0) return `Sir. EE cannot work for you: you carry no tool for ${kind.load}`;
+    const keep = kind.keeps.map((id) => world.reg.index.get(id) ?? 0);
+    if (!keep[0]) return "Sir. EE cannot find that resource on this map";
+    let backup = 0;
+    if (!options.bag) {
+      const home = this.home(c, st);
+      if (typeof home === "string") {
+        const target = options.homeOnly ? null : this.nearby(c, rec, st, new Set(), keep[0]);
+        if (!target) {
+          if (st.home === 0) return "Sir. EE has no home box to store in: look at a storage box of yours and say ee box";
+          return `Sir. EE cannot work for you: ${home}; look at a storage box of yours and say ee box`;
+        }
+        if (target.pid !== st.carrier) backup = target.pid;
+      }
+    }
+    if (kind.tool && !options.cargo?.size && this.best(rec, kind) < 0) return `Sir. EE cannot work for you: you carry no tool for ${kind.load}`;
     this.drop(c, REPLACED);
     const refused = led.take(c);
     if (refused !== "") return `Sir. EE cannot lead you: ${refused}`;
-    const keep = kind.keeps.map((id) => world.reg.index.get(id) ?? 0).filter((k) => k !== 0);
+    const inv = this.ctx.items.inv(rec), reserve = new Map<number, number>();
+    for (const item of keep) {
+      const def = world.reg.defs[item];
+      if (options.amount !== undefined || def?.type === "item" && def.class === "consumable") reserve.set(item, Math.max(0, inv.total(item) - (options.cargo?.get(item) ?? 0)));
+    }
     const job: Job = {
+      options, backup, remaining: options.amount ?? Infinity, before: 0, reserve, destination: 0, triedStores: new Set(), ending: null,
       kind, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
-      hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: [], none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: 0, tried: 0, occasion: -1, why: "",
+      hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: new Set(), none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: [], occasion: -1, why: "",
     };
     this.list.push(job);
     this.byClient.set(c, job);
     st.job = job;
     st.jobKind = kind.id;
-    st.trips = st.stored = 0;
+    if (!options.resume) st.trips = st.stored = 0;
     st.jobWhy = "";
     st.jobAt = world.tick;
     records.dirty.add(rec.pid);
-    ee.works(c, this.words(job), kind.sayOff);
-    this.out(job);
+    ee.works(c, this.words(job), kind.sayOff, kind.place);
+    if (options.cargo?.size && pending(job).size) this.unload(job);
+    else this.out(job);
     return "";
+  }
+
+  /** A player can abandon a bad approach without losing the batch or its count. */
+  unstick(c: Client): boolean {
+    const job = this.of(c);
+    if (!job) return false;
+    this.ctx.led.halt(c);
+    if (job.step >= JOB_HOME) {
+      this.close(job);
+      if (job.remaining <= 0) this.stop(job, SAY_ARRIVED, "");
+      else if (!this.otherSide(job)) this.homeward(job);
+    } else if (job.step === JOB_OUT) this.out(job);
+    else this.giveUp(job);
+    return true;
   }
 
   /** Ends `c`'s job, not its lead, where another order takes its place. He says nothing of it. */
@@ -274,7 +468,7 @@ export class Jobs implements EeJobs {
     for (let i = list.length - 1; i >= 0; i--) {
       const job = list[i]!;
       if (job.step === JOB_STORE) this.storing(job, tick);
-      else if (job.step === JOB_WORK && (job.c.did & DID_STRIKE) !== 0) this.struck(job, tick);
+      else if (job.step === JOB_WORK && job.kind.tool && (job.c.did & DID_STRIKE) !== 0) this.struck(job, tick);
       else if (tick >= job.wake) this.look(job, tick);
     }
   }
@@ -288,6 +482,7 @@ export class Jobs implements EeJobs {
     const job = this.byClient.get(c);
     if (!job) return false;
     if (job.step === JOB_NEAR) arrived ? this.work(job) : this.giveUp(job);
+    else if (!arrived && job.step === JOB_HOME) this.reroute(job, SAY_BLOCKED, why);
     else if (!arrived) this.stop(job, SAY_BLOCKED, why);
     else if (job.step === JOB_OUT) this.pick(job);
     else if (job.step === JOB_HOME) this.arrive(job);
@@ -306,10 +501,16 @@ export class Jobs implements EeJobs {
     return { occasion: job.occasion, word: inHisWords(job.why), tail: tally(job.st.trips, job.st.stored) };
   }
 
-  /** Ends the job and its lead: `why` in words, and `occasion` his line for it. */
+  /** An order owns its lead across steps. A standalone job gives control back. */
   private stop(job: Job, occasion: number, why: string): void {
     job.occasion = occasion;
     job.why = why;
+    if (job.options.onDone) {
+      const cargo = why ? pending(job) : undefined;
+      this.ctx.led.halt(job.c);
+      this.finish(job, why);
+      return job.options.onDone(why, cargo);
+    }
     this.ctx.led.release(job.c, why);
     // A lead that was gone already told nobody.
     if (job.st.job === job) this.finish(job, why);
@@ -322,10 +523,7 @@ export class Jobs implements EeJobs {
     this.list.splice(i, 1);
     this.byClient.delete(job.c);
     this.unclaim(job);
-    if (job.step === JOB_STORE) {
-      if (job.c.open !== 0 && job.c.open === st.home) this.ctx.close(job.c);
-      this.countLoad(job);
-    }
+    if (job.step === JOB_STORE) this.close(job);
     st.job = null;
     st.jobWhy = fitBytes(why, EE_WHY_BYTES);
     st.jobAt = this.ctx.world.tick;
@@ -335,7 +533,12 @@ export class Jobs implements EeJobs {
   /** The chip's words for the step he is on. */
   private words(job: Job): string {
     const k = job.kind, trip = job.st.trips + 1;
-    return job.step === JOB_OUT ? `To ${k.place} · trip ${trip}` : job.step >= JOB_HOME ? `Carrying ${job.carried.toLocaleString("en-US")} ${k.load} home` : `${k.doing} · trip ${trip}`;
+    if (job.step === JOB_OUT) return `To ${k.place} · trip ${trip}`;
+    if (job.step < JOB_HOME) return `${k.doing} · trip ${trip}`;
+    const target = this.ctx.records.byPid.get(job.destination);
+    const where = job.destination === job.st.home ? "home" : this.ctx.world.reg.vehicle[target?.kind ?? 0] ? "to your vehicle" : "to your tame";
+    if (!job.carried) return `Taking the load ${where}`;
+    return `Carrying ${job.carried.toLocaleString("en-US")} ${k.load} ${where}`;
   }
 
   private enter(job: Job, step: number): void {
@@ -353,35 +556,55 @@ export class Jobs implements EeJobs {
   /** To the site, or to work at once where he stands in it. */
   private out(job: Job): void {
     const ents = this.ctx.world.ents, e = job.c.ent;
+    if (this.full(job)) return this.unload(job);
     this.enter(job, JOB_OUT);
     if (Math.hypot(ents.x[e]! - job.x, ents.z[e]! - job.z) <= SITE_REACH) this.pick(job);
     else this.go(job, job.x, NaN, job.z, SITE_REACH);
   }
 
-  /** Chooses the nearest node to the site that stands, that no other Sir. EE has, and that he has not given up; and sets off for it. */
+  private claimed(c: Client, key: number): boolean {
+    const held = this.claims.get(key);
+    return !!held && held.pid !== c.pid && held.t > this.ctx.world.tick - CLAIM_TICKS;
+  }
+
+  /** A foraging survivor honours the same claims and aim checks as a worker. */
+  pickPlant(c: Client, key: number): boolean {
+    return !this.claimed(c, key) && this.ctx.pickPlant(c, key);
+  }
+
+  /** The closest usable node may already be claimed by another worker. */
   private pick(job: Job): void {
     const { world, led } = this.ctx, harvest = this.ctx.harvest!, tick = world.tick;
     this.unclaim(job);
     led.halt(job.c);
     this.enter(job, JOB_PICK);
     job.wake = tick + LOOK_TICKS;
-    if (this.full(job)) return this.homeward(job);
-    if (this.best(job.rec, job.kind) < 0) return this.stop(job, job.kind.sayNoTool, job.kind.noTool);
-    const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp, stale = tick - CLAIM_TICKS;
+    if (this.full(job)) return this.unload(job);
+    const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp;
+    let blocked = false;
     const skip = (key: number): boolean => {
-      const held = claims.get(key);
-      return (held !== undefined && held.pid !== pid && held.t > stale) || gave.includes(key);
+      const def = world.reg.defs[harvest.field.standing(key >> 8, key & 255)];
+      if (def?.type !== "node" || !def.yields.some((y) => y.item === job.kind.keeps[0] && y.max > 0)) return true;
+      if (this.claimed(job.c, key) || gave.has(key)) {
+        blocked = true;
+        return true;
+      }
+      return false;
     };
-    for (;;) {
+    for (let attempt = 0; ; attempt++) {
+      if (attempt >= 8) return;
       const key = harvest.nearest(job.x, job.z, SITE_RADIUS, job.kind.gathers, skip);
       if (key < 0) {
-        if (++job.none >= NONE_MOST) this.stop(job, job.kind.sayNone, job.kind.none);
+        if (job.options.clear && !blocked) return this.last(job, SAY_ARRIVED, "");
+        if (++job.none >= NONE_MOST) this.last(job, job.kind.sayNone, job.kind.none);
         else job.wake = tick + RETRY_TICKS;
         return;
       }
+      if (job.kind.tool && this.best(job.rec, job.kind) < 0) return this.last(job, job.kind.sayNoTool, job.kind.noTool);
       job.node = key;
       if (this.aim(job)) break;
-      gave.push(key);
+      gave.add(key);
+      job.node = -1;
     }
     job.none = 0;
     claims.set(job.node, { pid, t: tick });
@@ -430,11 +653,11 @@ export class Jobs implements EeJobs {
     return false;
   }
 
-  /** At the node: the tool in hand, the look on it, and the attack button held. A look that would swing at air steps in, once. */
+  /** Try stepping closer once if the first approach leaves the node out of reach. */
   private work(job: Job): void {
     const { world, led } = this.ctx, c = job.c;
     if (this.hitsLeft(job) === 0) return this.pick(job);
-    if (!this.arm(job)) return;
+    if (job.kind.tool && !this.arm(job)) return;
     const x = job.ax - job.ux * AIM_INTO, z = job.az - job.uz * AIM_INTO;
     led.face(c, x, job.ay, z);
     if (!this.meets(job, x, z)) return job.near ? this.giveUp(job) : this.approach(job, true);
@@ -442,12 +665,12 @@ export class Jobs implements EeJobs {
     job.hits = this.hitsLeft(job);
     job.idle = 0;
     job.swungAt = world.tick;
-    job.wake = world.tick + LOOK_TICKS;
-    led.press(c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
+    job.wake = world.tick + (job.kind.tool ? LOOK_TICKS : 2);
+    this.ready(job);
   }
 
   /** The harvest store packs a node into fewer bits than the world ray. */
-  private treeRef(job: Job): number {
+  private nodeRef(job: Job): number {
     return (job.node >> 8) * 65536 + (job.node & 255);
   }
 
@@ -457,28 +680,47 @@ export class Jobs implements EeJobs {
     const ex = ents.x[e]!, ey = ents.y[e]! + stanceEye(reg.move[ents.kind[e]!]!, ents.stance[e]!), ez = ents.z[e]!;
     const dx = x - ex, dy = job.ay - ey, dz = z - ez, l = Math.hypot(dx, dy, dz);
     if (l < 1e-3) return true;
-    const reach = reg.reach[job.rec.held >= 0 ? inv.item[inv.hotbar + job.rec.held]! : ents.kind[e]!]!;
-    return castWorld(world, ex, ey, ez, dx / l, dy / l, dz / l, reach) === HIT_NODE && rayHit.ref === this.treeRef(job);
+    const reach = !job.kind.tool ? 3.5 : reg.reach[job.rec.held >= 0 ? inv.item[inv.hotbar + job.rec.held]! : ents.kind[e]!]!;
+    return castWorld(world, ex, ey, ez, dx / l, dy / l, dz / l, reach) === HIT_NODE && rayHit.ref === this.nodeRef(job);
   }
 
-  /** A swing of his landed this tick, and combat has resolved it: what it gained says what he does next. */
+  /** Check every possible drop before committing a swing or a pick. */
+  private ready(job: Job): void {
+    const { world, harvest, items, led } = this.ctx, inv = items.inv(job.rec);
+    if (job.kind.tool) {
+      const held = inv.hotbar + job.rec.held;
+      const heldTool = job.rec.held >= 0 && inv.dur[held]! > 0 ? (world.reg.defs[inv.item[held]!] as ItemDef)?.tool : undefined;
+      if (heldTool?.on !== job.kind.tool && !this.arm(job)) return;
+    }
+    const tool = job.kind.tool ? inv.item[inv.hotbar + job.rec.held]! : 0;
+    const next = nextYield(world, harvest!, job.node, tool);
+    if (!next.has(job.keep[0]!)) return this.last(job, SAY_BLOCKED, "the harvest settings give none of that resource");
+    if (!fits(inv, items.table, next) || this.full(job, next)) return this.unload(job);
+    job.before = inv.total(job.keep[0]!);
+    if (tool) led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.nodeRef(job));
+  }
+
+  /** Production counts gains in the pack. Deliveries count what the destination accepted. */
+  private gain(job: Job, units: number): void {
+    if (units <= 0) return;
+    job.remaining -= units;
+    job.options.onGain?.(units);
+  }
+
   private struck(job: Job, tick: number): void {
-    const { led } = this.ctx, c = job.c, rec = job.rec, inv = rec.inv!;
-    const left = this.hitsLeft(job);
+    const rec = job.rec, inv = rec.inv!, left = this.hitsLeft(job);
     job.idle = left < job.hits ? 0 : job.idle + 1;
     job.hits = left;
     job.swungAt = tick;
     const claim = this.claims.get(job.node);
     if (claim?.pid === rec.pid) claim.t = tick;
+    if (job.options.bag) {
+      this.gain(job, inv.total(job.keep[0]!) - job.before);
+      if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
+    } else if (available(job, job.keep[0]!) >= job.remaining) return this.unload(job);
     if (left === 0) return this.pick(job);
-    if (this.full(job)) return this.homeward(job);
-    // The tool that wore out with this swing is changed before the next begins: bare hands are not used.
-    if (rec.held < 0 || inv.dur[inv.hotbar + rec.held] === 0) {
-      if (this.best(rec, job.kind) < 0) return this.stop(job, job.kind.sayNoTool, job.kind.noTool);
-      if (!this.arm(job)) return;
-    }
     if (job.idle >= IDLE_SWINGS) return this.missed(job);
-    led.press(c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
+    this.ready(job);
   }
 
   /** Swings that gained nothing: he steps in and tries once more, then gives the node up. */
@@ -488,7 +730,7 @@ export class Jobs implements EeJobs {
   }
 
   private giveUp(job: Job): void {
-    if (job.node >= 0) job.gaveUp.push(job.node);
+    if (job.node >= 0) job.gaveUp.add(job.node);
     this.pick(job);
   }
 
@@ -498,46 +740,123 @@ export class Jobs implements EeJobs {
     const claim = job.node >= 0 ? this.claims.get(job.node) : undefined;
     if (claim?.pid === job.rec.pid) claim.t = tick;
     if (job.step === JOB_PICK) return this.pick(job);
+    if (job.step === JOB_HOME) {
+      const target = this.destination(job);
+      if (typeof target === "string") return this.reroute(job, SAY_NO_BOX, target);
+    }
     if (job.step !== JOB_NEAR && job.step !== JOB_WORK) return;
     if (this.hitsLeft(job) === 0) return this.pick(job);
     if (job.step !== JOB_WORK) return;
     if (tick - job.swungAt >= IDLE_TICKS) return this.missed(job);
-    this.ctx.led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.treeRef(job));
+    if (job.kind.tool) return this.ctx.led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.nodeRef(job));
+    job.wake = tick + Math.ceil(TICK_RATE / 2);
+    if (this.pickPlant(job.c, job.node)) this.struck(job, tick);
+    else this.missed(job);
   }
 
-  /** Sets off for the home box with what he gathered. */
-  private homeward(job: Job): void {
-    const box = this.home(job.c, job.st);
-    if (typeof box === "string") return this.stop(job, SAY_NO_BOX, box);
+  pending(c: Client): Map<number, number> {
+    const job = this.of(c);
+    return job ? pending(job) : new Map();
+  }
+
+  private last(job: Job, occasion: number, why: string): void {
+    if (!pending(job).size) return this.stop(job, occasion, why);
+    job.ending = { occasion, why };
+    this.unload(job);
+  }
+
+  private unload(job: Job): void {
+    if (!pending(job).size) return this.stop(job, SAY_BLOCKED, BAG_FULL);
+    job.triedStores.clear();
+    this.homeward(job);
+  }
+
+  private reroute(job: Job, occasion: number, why: string): void {
+    this.close(job);
+    if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
+    job.triedStores.add(job.destination);
+    if (job.triedStores.size > 3) return this.stop(job, occasion, why);
+    this.homeward(job, occasion, why);
+  }
+
+  /** A full, missing or inaccessible box can leave a partial load for a carrier. */
+  private homeward(job: Job, occasion = SAY_NO_BOX, why = ""): void {
+    const { world, led, records } = this.ctx, c = job.c, st = job.st;
+    const home = this.home(c, st), item = pending(job).keys().next().value;
+    let box = typeof home !== "string" && !job.triedStores.has(home.pid) ? home : null;
+    if (item !== undefined && !job.options.homeOnly) {
+      const spare = this.nearby(c, job.rec, st, job.triedStores, item, job.backup);
+      if (spare && spare.pid !== st.carrier) job.backup = spare.pid;
+      if (!box || (spare && !this.ctx.items.inv(box).room(item, 0, this.ctx.items.table))) box = spare;
+    }
+    if (!box) return this.stop(job, occasion, why || (st.home && typeof home === "string" ? home : "no carrier nearby can take the load"));
     this.unclaim(job);
-    job.carried = job.keep.length > 0 ? job.rec.inv!.total(job.keep[0]!) : 0;
+    job.destination = box.pid;
+    job.carried = available(job, job.keep[0]!);
     this.enter(job, JOB_HOME);
-    this.ctx.ee.speak(job.c, SAY_BAG_FULL);
-    // The floor it stands on: a box on a storey he cannot walk to is not arrived at from under it.
-    this.go(job, box.x, box.y - this.ctx.world.reg.halfY[box.kind]!, box.z, STORE_REACH);
+    const heavy = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
+    if (box.at >= 0) {
+      this.ctx.ee.speak(c, SAY_BAG_FULL);
+      const y = box.y - world.reg.halfY[box.kind]!;
+      const refused = led.go(c, box.x, y, box.z, { run: true, reach: STORE_REACH, fly: !heavy });
+      if (refused) this.reroute(job, SAY_BLOCKED, refused);
+    } else {
+      const e = records.entOf.get(box.pid)!, ents = world.ents;
+      const reach = STORE_REACH + world.reg.bodyRadius[box.kind]!;
+      const refused = led.go(c, ents.x[e]!, ents.y[e]!, ents.z[e]!, { run: true, reach });
+      if (refused) this.reroute(job, SAY_BLOCKED, refused);
+    }
   }
 
-  /** At the home box: he faces it and presses the use key. */
+  /** Aim for another open side when the straight approach put an obstacle in front of the lid. */
+  private otherSide(job: Job): boolean {
+    const { world, led } = this.ctx, { ents, reg } = world, c = job.c, e = c.ent;
+    const box = this.destination(job);
+    if (typeof box === "string" || box.at < 0 || this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity)) return false;
+    const p = reg.tamedMove[ents.kind[e]!]!, from = Math.atan2(ents.z[e]! - box.z, ents.x[e]! - box.x);
+    for (const turn of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
+      const x = box.x + Math.cos(from + turn) * STORE_REACH, z = box.z + Math.sin(from + turn) * STORE_REACH;
+      const y = groundUnder(world.hf, x, z, p.radius);
+      if (Math.abs(y - box.y + reg.halfY[box.kind]!) > p.stepUp || !capsuleFree(world, x, y, z, p.radius, p.height)) continue;
+      if (led.go(c, x, y, z, { reach: 1 })) continue;
+      this.enter(job, JOB_HOME);
+      return true;
+    }
+    return false;
+  }
+
+  private destination(job: Job): EntityRecord | string {
+    if (job.destination === job.st.home) return this.home(job.c, job.st);
+    if (job.destination !== job.st.carrier && !this.ctx.personal(job.rec)) return "the carrier needs an assignment";
+    return this.carrier(job.c, job.destination);
+  }
+
   private arrive(job: Job): void {
-    const box = this.home(job.c, job.st);
-    if (typeof box === "string") return this.stop(job, SAY_NO_BOX, box);
+    const box = this.destination(job);
+    if (typeof box === "string") return this.reroute(job, SAY_NO_BOX, box);
     this.enter(job, JOB_STORE);
-    job.tries = job.slot = job.moved = job.opened = job.stacks = job.tried = 0;
+    job.tries = job.slot = job.moved = job.opened = job.stacks.length = 0;
     job.stuck = job.refused = false;
-    // Pressed on a box that is open already, the use key would shut it.
-    if (job.c.open === 0 || job.c.open !== job.st.home) this.knock(job, box);
+    if (job.c.open !== job.destination) this.knock(job, box);
   }
 
   private knock(job: Job, box: EntityRecord): void {
-    const led = this.ctx.led;
-    led.face(job.c, box.x, box.y, box.z);
-    led.use(job.c, box.at, box.kind);
+    const { led, world, records } = this.ctx;
+    if (box.at >= 0) {
+      led.face(job.c, box.x, box.y, box.z);
+      led.use(job.c, box.at, box.kind);
+    } else {
+      const e = records.entOf.get(box.pid)!, ents = world.ents;
+      led.face(job.c, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[box.kind]! / 2, ents.z[e]!);
+      this.ctx.openCarrier(job.c, e);
+    }
     job.tries++;
-    job.wake = this.ctx.world.tick + USE_TICKS;
+    job.wake = world.tick + USE_TICKS;
   }
 
-  /** An interruption can leave part of the load in the box. */
-  private countLoad(job: Job): number {
+  /** An interruption can leave part of the load in storage. */
+  private close(job: Job): number {
+    if (job.destination && job.c.open === job.destination) this.ctx.close(job.c);
     const moved = job.moved;
     if (moved > 0) {
       job.st.trips++;
@@ -549,55 +868,64 @@ export class Jobs implements EeJobs {
     return moved;
   }
 
-  /** The box stays open for one second. At most MOVES_A_TICK stacks move in one tick. */
+  /** Recheck identity and access while open. At most MOVES_A_TICK stacks move in one tick. */
   private storing(job: Job, tick: number): void {
-    const { items, ee } = this.ctx, c = job.c, st = job.st, rec = job.rec;
-    if (c.open === 0 || c.open !== st.home) {
+    const { items, ee } = this.ctx, c = job.c, rec = job.rec, box = this.destination(job);
+    if (typeof box === "string") return this.reroute(job, SAY_NO_BOX, box);
+    if (c.open !== job.destination) {
       if (tick < job.wake) return;
-      // The use key did not open it: it is his to open or it is not, and a look that missed is tried again.
-      const box = this.home(c, st);
-      if (typeof box === "string") return this.stop(job, SAY_NO_BOX, box);
-      if (job.tries >= USE_TRIES) return this.stop(job, SAY_NO_BOX, "he could not reach the home box");
+      if (job.tries >= USE_TRIES) return this.reroute(job, SAY_NO_BOX, box.at >= 0 ? "he could not reach the home box" : "he could not reach the carrier");
       return this.knock(job, box);
     }
-    const inv = items.inv(rec), kept = (s: number): boolean => inv.item[s] !== 0 && (inv.flags[s]! & FLAG_BLUEPRINT) === 0 && job.keep.includes(inv.item[s]!);
+    const inv = items.inv(rec), kept = (s: number): boolean => inv.item[s] !== 0 && !(inv.flags[s]! & FLAG_BLUEPRINT) && job.keep.includes(inv.item[s]!);
     if (job.opened === 0) {
       job.opened = tick;
-      for (let s = 0; s < inv.bag; s++) if (kept(s)) job.stacks++;
+      // Give the ordered item first claim on a last empty slot.
+      for (const item of job.keep) for (let s = 0; s < inv.bag; s++) if (inv.item[s] === item && kept(s)) job.stacks.push(s);
     }
     const since = tick - job.opened - BOX_BEAT_TICKS;
     if (since < 0) return;
-    // So many of the load's stacks are due by now.
-    const due = since >= BOX_MOVE_TICKS ? Infinity : Math.ceil((job.stacks * (since + 1)) / BOX_MOVE_TICKS);
-    for (let moves = 0; job.slot < inv.bag; job.slot++) {
-      const s = job.slot, item = inv.item[s]!;
+    const due = Math.min(job.stacks.length, Math.ceil((job.stacks.length * (since + 1)) / BOX_MOVE_TICKS));
+    for (let moves = 0; job.slot < due && moves < MOVES_A_TICK; job.slot++, moves++) {
+      const s = job.stacks[job.slot]!, item = inv.item[s]!;
       if (!kept(s)) continue;
-      // The rest go in their turn.
-      if (job.tried >= due || moves++ === MOVES_A_TICK) return;
-      job.tried++;
-      const had = inv.count[s]!;
-      const code = this.ctx.move(c, BOX_SELF, s, BOX_OPEN, MOVE_AUTO, 0, item);
-      const left = inv.item[s] === item ? inv.count[s]! : 0;
-      job.moved += had - left;
-      // The box took none of the stack, or a part of it: he goes on to the stacks it may still take.
-      if (left > 0) job.stuck = true;
+      const had = inv.count[s]!, want = Math.min(had, available(job, item));
+      const send = box.at >= 0 ? want : Math.min(want, carrierRoom(this.ctx.world, box, item, this.ctx.load(box)));
+      if (send < want) job.stuck = true;
+      if (!send) continue;
+      const code = this.ctx.move(c, BOX_SELF, s, BOX_OPEN, MOVE_AUTO, send, item);
+      const moved = had - (inv.item[s] === item ? inv.count[s]! : 0);
+      job.moved += moved;
+      if (item === job.keep[0]) this.gain(job, moved);
+      if (moved < send) job.stuck = true;
       if (code !== RESULT_OK && code !== RESULT_FULL) job.refused = true;
     }
-    if (since < BOX_MOVE_TICKS + BOX_BEAT_TICKS) return;
-    this.ctx.close(c);
-    const moved = this.countLoad(job);
-    if (job.refused) return this.stop(job, SAY_NO_BOX, "the home box would not take the load");
-    if (job.stuck) return this.stop(job, SAY_BOX_FULL, BOX_FULL);
+    if (job.slot < job.stacks.length || since < BOX_MOVE_TICKS + BOX_BEAT_TICKS) return;
+    const moved = this.close(job);
+    if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
+    if (job.refused) return this.reroute(job, SAY_NO_BOX, "the destination would not take the load");
+    if (job.stuck) return this.reroute(job, box.at >= 0 ? SAY_BOX_FULL : SAY_BLOCKED, box.at >= 0 ? BOX_FULL : "the carrier is full");
+    if (job.ending) return this.stop(job, job.ending.occasion, job.ending.why);
     if (moved > 0) ee.speak(c, SAY_STORED, moved.toLocaleString("en-US"));
-    // What else the bag holds leaves no room to gather more.
-    if (this.full(job)) return this.stop(job, SAY_BLOCKED, "your bag is too full of other things to carry more");
+    if (!moved || this.full(job)) return this.stop(job, SAY_BLOCKED, BAG_FULL);
     this.out(job);
   }
 
-  /** Whether he should go home: the load is at LOAD_SHARE of what the survivor carries, or the bag has no empty slot. */
-  private full(job: Job): boolean {
-    const rec = job.rec, most = rec.carryWeight?.[1] ?? Infinity;
-    return this.ctx.items.inv(rec).free() < 0 || this.ctx.load(rec) >= LOAD_SHARE * most;
+  /** Overweight travel is only for a short, clear walk to a box that can hold the entire load. */
+  private full(job: Job, next?: Map<number, number>): boolean {
+    const { items, world } = this.ctx, rec = job.rec, limit = rec.carryWeight?.[1] ?? Infinity;
+    const kg = Math.max(this.ctx.load(rec), rec.carryWeight?.[0] ?? 0);
+    const after = kg + (next ? kilograms(items.table, next) : 0);
+    if (job.options.bag) return after >= limit;
+    if (kg < LOAD_SHARE * limit && after < limit) return false;
+    if ((!next && kg >= limit) || after > 1.5 * limit) return true;
+    const box = this.home(job.c, job.st);
+    if (typeof box === "string" || !canHaul(world, job.c.ent, box, STORE_REACH)) return true;
+    const load = pending(job);
+    if (next) for (const [item, n] of next) load.set(item, (load.get(item) ?? 0) + n);
+    const item = job.keep[0]!;
+    if ((load.get(item) ?? 0) > job.remaining) load.set(item, job.remaining);
+    return after - kilograms(items.table, load) >= limit || !fits(items.inv(box), items.table, load);
   }
 
   /** The hits the job's node has left, 0 where it no longer stands. */
@@ -619,7 +947,7 @@ export class Jobs implements EeJobs {
     const rec = job.rec, c = job.c, inv = this.ctx.items.inv(rec);
     let slot = this.best(rec, job.kind);
     if (slot < 0) {
-      this.stop(job, job.kind.sayNoTool, job.kind.noTool);
+      this.last(job, job.kind.sayNoTool, job.kind.noTool);
       return false;
     }
     if (slot < inv.hotbar) {
@@ -632,6 +960,10 @@ export class Jobs implements EeJobs {
       slot = to;
     }
     if (rec.held !== slot - inv.hotbar) this.ctx.select(c, slot - inv.hotbar);
+    if (rec.held !== slot - inv.hotbar) {
+      this.stop(job, SAY_BLOCKED, "he could not take the tool in hand");
+      return false;
+    }
     return true;
   }
 

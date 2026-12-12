@@ -7,13 +7,17 @@ import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { InventoryScreen } from "../../client/core/ui/inventory.ts";
+import { dress } from "../../server/commands/combat.ts";
 import { EE, EE_QUIET_TICKS } from "../../server/ee/ee.ts";
 import { LINES, SAY_ARRIVED, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_CHOP, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
+import { canHaul, fits } from "../../server/ee/loads.ts";
 import { SAVED } from "../../server/saved.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { EE_JOB_WOOD, EE_OP_BOX, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../shared/net/ee.ts";
 import { CMD_EE, CMD_STRUCT, EE_END_ARRIVED, EE_END_STOPPED, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { JET_CAPACITY } from "../../shared/sim/character.ts";
+import { Inventory } from "../../shared/sim/items.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, count, id, look, pilot, pos, put, record, restart, room, screen, send, survivor, tap, until } from "../kit/kit.ts";
@@ -381,4 +385,54 @@ test("the inventory screen never comes up as he opens the box, and one she has o
   expect(until(h, () => (bag.isOpen() || closed++, st.trips === 2), 60)).toBe(true);
   h.run(500);
   expect([closed, bag.isOpen(), h.host.led.has(c)]).toEqual([0, true, true]);
+});
+
+test("One free slot cannot hold both wood and thatch", () => {
+  const { h } = camp();
+  const inv = new Inventory(2), table = h.host.items.table;
+  const load = new Map([[id("wood"), 6], [id("thatch"), 4]]);
+  expect(fits(inv, table, load)).toBe(true);
+  inv.add(id("wood"), 94, 0, 0, h.world.tick, table);
+  expect(fits(inv, table, load)).toBe(true);
+  inv.add(id("wood"), 1, 0, 0, h.world.tick, table);
+  expect(fits(inv, table, load)).toBe(false);
+  h.host.shutdown();
+});
+
+test("The greaves need reserve and a clear walk before taking extra weight", () => {
+  const { h, c, me, box, site } = woods({ off: 12 });
+  const ready = () => canHaul(h.world, c.ent, box, 1.5);
+  expect(ready()).toBe(false);
+  expect(dress(h.host, me, id("meridian_pants"))).toBe(true);
+  h.host.refreshBody(me);
+  expect(ready()).toBe(true);
+  h.world.ents.jetSpent[c.ent] = JET_CAPACITY;
+  expect(ready()).toBe(false);
+  h.world.ents.jetSpent[c.ent] = 0;
+  const y = h.world.hf.heightAt(site.x, site.z + 5) + 1.5;
+  h.world.structs.add(id("wall_wood"), site.x, y, site.z + 5, 0, me.team, 1000);
+  expect(ready()).toBe(false);
+  h.host.shutdown();
+});
+
+test("An unstick order releases the current tree and keeps the assignment", () => {
+  const { h, c, site } = woods(), jobs = h.host.jobs;
+  const ended: string[] = [];
+  expect(jobs.begin(c, jobs.kind("wood")!, site.x, site.z, { amount: 10, onDone: why => ended.push(why) })).toBe("");
+  const first = jobs.of(c)!.node;
+  expect(jobs.unstick(c)).toBe(true);
+  expect(jobs.of(c)!.node).not.toBe(first);
+  expect(jobs.of(c)!.remaining).toBe(10);
+  h.host.led.release(c, "test");
+  expect([jobs.count, ended]).toEqual([0, []]);
+  h.host.shutdown();
+});
+
+test("A harvest multiplier cannot turn a swing into an immovable load", () => {
+  const { h, c, site, me } = woods({ rules: { HarvestAmountMultiplier: 50 } }), jobs = h.host.jobs;
+  let reason = "";
+  expect(jobs.begin(c, jobs.kind("wood")!, site.x, site.z, { amount: 100, onDone: why => reason = why })).toBe("");
+  expect(until(h, () => reason !== "", 8)).toBe(true);
+  expect([h.host.harvest!.hits, me.inv!.total(id("wood")), h.host.items.audit()]).toEqual([0, 0, []]);
+  h.host.shutdown();
 });

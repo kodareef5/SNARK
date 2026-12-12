@@ -49,7 +49,8 @@ import { PlanSlots, open, plansOf, reportWords, type PlanView } from "./plans.ts
 import { MAX_HOLOGRAMS } from "./render/packet.ts";
 import type { Ghost } from "./render/passes/ghost.ts";
 import type { ClientSession } from "./session.ts";
-import { Templates, copyBase, copyBox, faultWords } from "./templates.ts";
+import { GRUNT_TEMPLATES } from "./grunt-templates.ts";
+import { TEMPLATES_MOST, Templates, copyBase, copyBox, faultWords, type Template } from "./templates.ts";
 
 export { HAMMER_ITEM } from "./editor-load.ts";
 import { HAMMER_ITEM } from "./editor-load.ts";
@@ -116,7 +117,7 @@ export class Hammer {
   active = false;
   readonly templates = new Templates();
   readonly slots = new PlanSlots();
-  /** The template being set down, by its place in the list, or -1; and how it is turned. `turn` is quarter turns on a base and steps of 30 degrees on open ground. */
+  /** Saved templates come first, then the built-in designs. Nothing chosen is -1. */
   chosen = -1;
   turn = 0;
   mirror = false;
@@ -205,7 +206,7 @@ export class Hammer {
     this.looked = hit === HIT_STRUCTURE ? rayHit.ref : -1;
     const reach = rayHit.t;
     this.aim(session, world, ox, oy, oz, dx, dy, dz);
-    const t = this.chosen >= 0 ? this.templates.list[this.chosen] : undefined;
+    const t = this.template(this.chosen);
     const bp = t ? this.templates.blueprint(t, this.book!) : null;
     if (!bp) {
       this.chosen = -1;
@@ -427,14 +428,23 @@ export class Hammer {
     const why = this.templates.add(got.blueprint, this.book!);
     if (why !== "") return this.say(why);
     this.selected = 0;
-    if (this.chosen >= 0) this.chosen++;
+    this.inserted();
     this.say(`Copied ${got.blueprint.pieces.length} pieces as "${got.blueprint.name}"`);
     this.heard?.("template/copy");
   }
 
+  /** Built-in plans never occupy a saved slot or evict a player's work. */
+  template(i: number): Template | undefined {
+    return i >= TEMPLATES_MOST ? GRUNT_TEMPLATES[i - TEMPLATES_MOST] : this.templates.list[i];
+  }
+
+  private inserted(): void {
+    if (this.chosen >= 0 && this.chosen < TEMPLATES_MOST) this.chosen = this.chosen + 1 < this.templates.list.length ? this.chosen + 1 : -1;
+  }
+
   /** Takes template `i` in hand to set down, or puts the one in hand away with -1. */
   choose(i: number): void {
-    this.chosen = i >= 0 && i < this.templates.list.length ? i : -1;
+    this.chosen = this.template(i) ? i : -1;
     this.turn = this.raise = 0;
     this.mirror = false;
     this.preview = null;
@@ -470,7 +480,7 @@ export class Hammer {
     if (why !== "") return this.say(why);
     this.importText = "";
     this.selected = 0;
-    if (this.chosen >= 0) this.chosen++;
+    this.inserted();
     this.say(`Imported "${this.templates.list[0]!.name}", ${this.templates.list[0]!.pieces} pieces`);
   }
 
@@ -486,7 +496,7 @@ export class Hammer {
   remove(i = this.selected): void {
     this.templates.remove(i);
     if (this.chosen === i) this.choose(-1);
-    else if (this.chosen > i) this.chosen--;
+    else if (this.chosen > i && this.chosen < TEMPLATES_MOST) this.chosen--;
     this.selected = Math.max(0, Math.min(this.selected, this.templates.list.length - 1));
   }
 
@@ -694,8 +704,9 @@ export class Hammer {
 
   /** What template `i` costs to build whole, the most first; null where it has a piece this game does not build. */
   templateCost(reg: Registry, i: number): readonly { item: number; count: number }[] | null {
-    const book = pieceBook(reg);
-    const bp = this.templates.blueprint(this.templates.list[i]!, book);
+    const book = pieceBook(reg), template = this.template(i);
+    if (!template) return null;
+    const bp = this.templates.blueprint(template, book);
     const placed = bp ? placePieces(book, bp, false, 0, [0, 0, 0, 0], 0) : null;
     return placed?.ok ? planCost(reg, placed.placed, () => false) : null;
   }

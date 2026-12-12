@@ -92,17 +92,23 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
       m.ee = "";
       return;
     }
-    const job = eeNews(told).job;
+    const { job, work } = eeNews(told);
     if (led) {
       b.title = "Sir. EE in control";
       b.task = told?.doing || "";
-      if (job?.runs && job.stored) b.task += ` · ${job.stored.toLocaleString("en-US")} stored`;
+      const progress = work?.queue[0]?.match(/\d+\/\d+$/)?.[0];
+      if (progress) b.task += " · " + progress;
+      else if (job?.runs && job.stored) b.task += ` · ${job.stored.toLocaleString("en-US")} stored`;
       b.action = device === 2 ? "Stop" : device === 1 ? "Move or jump to take over" : "WASD or Space to take over";
     } else {
       const last = job && !job.runs && job.why === told!.why;
       const did = last ? ` · ${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${job.stored.toLocaleString("en-US")} stored` : "";
       b.title = ended === EE_END_ARRIVED ? "Sir. EE has arrived" : "Sir. EE stopped";
       b.task = told!.why + did;
+      if (ended === EE_END_ARRIVED && work?.note) {
+        b.title = "Sir. EE finished work";
+        b.task = work.note;
+      }
     }
     m.ee = [b.title, b.task, b.action].filter(Boolean).join(" · ");
   },

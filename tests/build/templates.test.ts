@@ -6,12 +6,13 @@ import { expect, test } from "bun:test";
 import "../../client/core/editor.ts";
 import { App } from "../../client/core/app.ts";
 import { GHOST_OK } from "../../client/core/build.ts";
+import { GRUNT_TEMPLATES } from "../../client/core/grunt-templates.ts";
 import { HAMMER_KEYS } from "../../client/core/editor-keys.ts";
 import { plansOf } from "../../client/core/plans.ts";
 import { DRAW_BLEND, MAX_HOLOGRAMS, type FramePacket } from "../../client/core/render/packet.ts";
 import { TEMPLATES_MOST, Templates, copyBox } from "../../client/core/templates.ts";
 import { HAMMER_BAND } from "../../client/core/ui/hammer-base.ts";
-import { HAMMER_ACT, HAMMER_FILL, HAMMER_LIST, HAMMER_MIRROR, HAMMER_TURN, KEY_HAMMER_BUTTON, KEY_HAMMER_COST, KEY_HAMMER_DELETE, KEY_HAMMER_EXPORT, KEY_HAMMER_IMPORT, KEY_HAMMER_IMPORT_INPUT, KEY_HAMMER_LINE, KEY_HAMMER_META, KEY_HAMMER_NAME_INPUT, KEY_HAMMER_NOTICE, KEY_HAMMER_PANEL, KEY_HAMMER_PLACE, KEY_HAMMER_ROW, KEY_HAMMER_TEXT, KEY_HAMMER_TITLE } from "../../client/core/ui/hammer.ts";
+import { HAMMER_ACT, HAMMER_FILL, HAMMER_LIST, HAMMER_MIRROR, HAMMER_TURN, KEY_HAMMER_BUTTON, KEY_HAMMER_COST, KEY_HAMMER_DELETE, KEY_HAMMER_DESIGN, KEY_HAMMER_EXPORT, KEY_HAMMER_IMPORT, KEY_HAMMER_IMPORT_INPUT, KEY_HAMMER_LINE, KEY_HAMMER_META, KEY_HAMMER_NAME_INPUT, KEY_HAMMER_NOTICE, KEY_HAMMER_PANEL, KEY_HAMMER_PLACE, KEY_HAMMER_ROW, KEY_HAMMER_TEXT, KEY_HAMMER_TITLE } from "../../client/core/ui/hammer.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { PLACE_PLAN } from "../../shared/net/place.ts";
@@ -22,6 +23,7 @@ import { BLUEPRINT_PREFIX, captureBlueprint, encodeBlueprintText, makeBlueprint,
 import { keyFlip, keyLvl } from "../../shared/world/lattice/module.ts";
 import { PIECE_FINE, filledAt, pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
+import { gruntTemplates } from "../../tools/grunt/templates.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
@@ -348,7 +350,7 @@ test("templates are shared as text, kept between visits, renamed and deleted fro
   // The strip's own button opens the list, as T does.
   press(KEY_HAMMER_BUTTON + HAMMER_LIST);
   run(50);
-  expect([hammer.panel, text(KEY_HAMMER_TITLE), app.ui.frame.find(KEY_HAMMER_PANEL) !== null]).toEqual([true, "Templates: 0", true]);
+  expect([hammer.panel, text(KEY_HAMMER_TITLE), app.ui.frame.find(KEY_HAMMER_PANEL) !== null]).toEqual([true, "Building plans", true]);
   // A pasted text is taken in. One damaged on the way is refused with the reason, and so is one that is no template.
   app.textInput(KEY_HAMMER_IMPORT_INPUT, shared.slice(0, -3) + "AAA");
   press(KEY_HAMMER_IMPORT);
@@ -439,6 +441,52 @@ test("each of the hammer's actions has a key, a pad button and a button a finger
   expect(hammer.corner).toBe(hammer.looked);
   tap("KeyG");
   expect([hammer.corner, hammer.templates.list[0]!.name, hammer.templates.list.length]).toEqual([-1, "Part 3", 3]);
+});
+
+test("The hammer previews Grunt designs without occupying a saved slot", () => {
+  const { app, tap, look, run, press, text } = client();
+  const hammer = app.hammer!;
+  expect(GRUNT_TEMPLATES).toEqual(gruntTemplates(reg));
+  tap("Digit8");
+  look(7);
+  run(300);
+  const saved = hammer.templates.serialize();
+  GRUNT_TEMPLATES.forEach((t, i) => {
+    tap("KeyT");
+    run(50);
+    expect(text(KEY_HAMMER_DESIGN + i)).toBe(t.name);
+    press(KEY_HAMMER_DESIGN + i);
+    run(300);
+    expect(text(KEY_HAMMER_TITLE)).toContain(t.name);
+    expect([hammer.judge.done, hammer.judge.counts[PIECE_FINE]]).toEqual([true, t.pieces]);
+    expect(hammer.templateCost(reg, hammer.chosen)?.length).toBeGreaterThan(0);
+    tap("KeyX");
+  });
+  expect(hammer.templates.serialize()).toBe(saved);
+});
+
+test("Sir. EE builds the Grunt hut set down by the hammer", () => {
+  const { h, app, s, tap, look, run, press, click, stock, carried } = client();
+  const hammer = app.hammer!;
+  tap("Digit8");
+  look(7);
+  run(300);
+  tap("KeyT");
+  run(100);
+  press(KEY_HAMMER_DESIGN, 1);
+  run(500);
+  expect(hammer.preview).not.toBeNull();
+  click();
+  run(800);
+  expect([hammer.answer.code, hammer.answer.fine, hammer.chosen]).toEqual([PLAN_OK, 17, -1]);
+  expect([plansOf(s).plans.size, h.host.plans.byId.size, hammer.templates.list.length]).toEqual([1, 1, 0]);
+  const plan = [...h.host.plans.byId.values()][0]!, before = h.world.structs.count;
+  const hut = hammer.templates.blueprint(GRUNT_TEMPLATES[0]!, book)!;
+  stock(hut);
+  s.text("ee build " + plan.id);
+  run(6000);
+  expect([plan.left, h.world.structs.count - before, carried(hut)]).toEqual([0, 17, 0]);
+  expect(h.host.items.audit()).toEqual([]);
 });
 
 test("the hammer's place in the screens holds every key its panel draws with", () => {

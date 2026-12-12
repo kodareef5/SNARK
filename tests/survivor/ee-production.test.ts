@@ -1,0 +1,293 @@
+import { expect, test } from "bun:test";
+import type { ProductionTask } from "../../server/ee/production.ts";
+import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
+import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
+import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
+import { poseOf } from "../../shared/world/lattice/frames.ts";
+import { toldHealth } from "../../shared/world/structures.ts";
+import { cost, repairCostOf } from "../../shared/world/upkeep.ts";
+import { pieceBook, placePieces, planFrame, planGround } from "../../shared/world/plan.ts";
+import { THATCH, WOOD, giveHammer, house, uploadParts } from "../fixtures/plans.ts";
+import { homeBox } from "../fixtures/wood-run.ts";
+import { camp, id, put } from "../kit/kit.ts";
+
+function workshop() {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!;
+  const { items, fixtures } = h.host;
+  const production = h.host.ee.work!.production!;
+  const make = (name: string, amount = 1): ProductionTask => ({ mode: "make", item: id(name), amount, plan: 0 });
+  const give = (name: string, n: number) => items.mint(me, id(name), n);
+  const station = (name: string, dx = 2, owner = me.team) => {
+    const kind = id(name);
+    const ref = h.world.structs.add(kind, at.x + dx, at.y + h.reg.halfY[kind]!, at.z, 0, owner, 2000);
+    return fixtures.ensure(ref);
+  };
+  const next = (task: ProductionTask) => production.next(c, task);
+  return { h, me, ada, c, production, make, next, give, station, at, items };
+}
+
+test("a hand order gathers the shortage and counts only completed new units", () => {
+  const { h, me, next, give, make, items } = workshop();
+  const task = make("pick", 2);
+  me.engrams.push(id("engram-pick"));
+  give("pick", 1);
+  give("wood", 2);
+  give("stone", 2);
+  give("thatch", 7);
+  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 3, progress: 0 });
+  give("thatch", 3);
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 0 });
+  expect(next(task).kind).toBe("wait");
+  expect(me.jobs).toHaveLength(1);
+  h.run(2200);
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
+  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 10 });
+  give("thatch", 10);
+  expect(next(task).kind).toBe("wait");
+  h.run(2200);
+  expect(next(task)).toMatchObject({ kind: "done", progress: 2 });
+  expect(items.inv(me).total(id("pick"))).toBe(3);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a blueprint pays its recipe cost and survives making a locked item", () => {
+  const { h, me, next, give, make, items } = workshop();
+  const task = make("hatchet");
+  expect(next(task).kind).toBe("blocked");
+  items.mint(me, task.item, 1, 0, 0, -1, "", FLAG_BLUEPRINT);
+  give("flint", 1);
+  give("wood", 1);
+  give("thatch", 10);
+  expect(next(task).kind).toBe("wait");
+  expect(me.jobs[0]?.bp).toBe(0);
+  h.run(2200);
+  expect(next(task).kind).toBe("done");
+  expect(items.inv(me).blueprint(task.item, 0)).toBeGreaterThanOrEqual(0);
+  expect(items.inv(me).total(task.item)).toBe(1);
+});
+
+test("the forge supplies a smithy and a saved job collects only its own output", () => {
+  const { h, me, c, production, make, next, give, station, items } = workshop();
+  const smithy = station("smithy"), forge = station("forge", -2);
+  const task = make("pick_metal");
+  me.engrams.push(id("engram-pick_metal"));
+  give("wood", 2);
+  give("hide", 10);
+  expect(next(task).kind).toBe("wait");
+  expect(next(task)).toMatchObject({ kind: "gather", material: "metal", amount: 2 });
+  expect(c.open).toBe(0);
+  give("ore", 2);
+  expect(next(task).kind).toBe("wait");
+  expect(next(task).kind).toBe("wait");
+  expect(forge.fire).toBeTruthy();
+  production.interrupt(c, task);
+  expect(c.open).toBe(0);
+  h.world.tick += 20 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 0 });
+  expect(forge.fire).toBeNull();
+  expect(items.inv(me).total(id("ingot"))).toBe(1);
+  items.mint(smithy, task.item, 1, 2);
+  for (let i = 0; i < 4; i++) expect(next(task).kind).toBe("wait");
+  expect(smithy.jobs[0]?.by).toBe(me.pid);
+  const saved = JSON.parse(JSON.stringify(task)) as ProductionTask;
+  h.world.tick = smithy.jobs[0]!.doneAt;
+  h.host.progression.due(smithy.pid, h.world.tick);
+  expect(next(saved)).toMatchObject({ kind: "done", progress: 1 });
+  expect(items.inv(me).total(task.item)).toBe(1);
+  expect(items.inv(smithy).total(task.item)).toBe(1);
+  expect(smithy.inv!.quality[smithy.inv!.item.indexOf(task.item)]).toBe(2);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a campfire cooks a meal and leaves the previous meal inside", () => {
+  const { h, make, me, next, give, station, items } = workshop();
+  const fire = station("campfire");
+  const task = make("meat_cooked");
+  items.mint(fire, task.item, 1);
+  give("meat", 1);
+  give("wood", 1);
+  for (let i = 0; i < 3; i++) expect(next(task).kind).toBe("wait");
+  expect(fire.fire).toBeTruthy();
+  h.world.tick += h.reg.cookTicks[id("meat")]!;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 1 });
+  expect(items.inv(fire).total(task.item)).toBe(1);
+  expect(items.inv(me).total(task.item)).toBe(1);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a named home supplies a shortage and a stranger's station stays untouched", () => {
+  const { me, make, next, station, items } = workshop();
+  const box = station("storage_box"), forge = station("forge", -2, me.team + 7);
+  const task = make("hatchet");
+  me.engrams.push(id("engram-hatchet"));
+  items.mint(box, id("flint"), 20);
+  task.home = box.pid;
+  expect(next(task).kind).toBe("wait");
+  expect(items.inv(box).total(id("flint"))).toBe(19);
+  expect(next(task)).toMatchObject({ kind: "gather", material: "wood" });
+  expect(next(make("ingot")).kind).toBe("blocked");
+  expect(forge.inv).toBeNull();
+  expect(items.audit()).toEqual([]);
+});
+
+function commitPlan({ h, ada, at }: ReturnType<typeof workshop>, width = 2, depth = 1, floors = 0) {
+  const book = pieceBook(h.reg);
+  const bp = makeBlueprint("Pad", "ada", "", house(h.reg, width, depth, floors, floors ? WOOD : THATCH));
+  const encoded = encodeBlueprint(bp, book.forms), placed = placePieces(book, bp, false, 0, [0, 0, 0, 0], 0);
+  if (!encoded.ok || !placed.ok) throw new Error("invalid pad");
+  const commit = makePlanCommit();
+  expect(planGround((x, z) => h.world.hf.heightAt(x, z), h.reg, h.reg.forms, placed.placed, at.x + 7, at.z, 0, 0, commit)).toBe(true);
+  giveHammer(h, ada);
+  ada.command(CMD_SELECT, (w) => w.u8(7));
+  h.run(200);
+  uploadParts(h, ada, encoded.bytes);
+  ada.command(CMD_PLAN_COMMIT, (w) => writePlanCommit(w, commit));
+  h.run(400);
+  const plan = [...h.host.plans.byId.values()][0]!;
+  return plan;
+}
+
+test("a tribe plan consumes one real piece per fill and ends at the last cell", () => {
+  const shop = workshop(), plan = commitPlan(shop);
+  const { h, me, next, give, items } = shop;
+  expect(plan.left).toBe(2);
+  const task: ProductionTask = { mode: "build", item: 0, amount: 2, plan: plan.id };
+  give("piece_foundation_thatch", 1);
+  const team = me.team;
+  me.team++;
+  expect(next(task).kind).toBe("blocked");
+  me.team = team;
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
+  expect(plan.left).toBe(1);
+  expect(items.inv(me).total(id("piece_foundation_thatch"))).toBe(0);
+  me.engrams.push(id("engram-piece_foundation_thatch"));
+  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 20 });
+  give("thatch", 20);
+  give("wood", 6);
+  give("fiber", 15);
+  expect(next(task).kind).toBe("wait");
+  h.world.tick = me.jobs[0]!.doneAt;
+  h.host.progression.due(me.pid, h.world.tick);
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
+  expect(next(task)).toMatchObject({ kind: "done", progress: 2 });
+  expect(h.host.plans.byId.has(plan.id)).toBe(false);
+  expect(items.audit()).toEqual([]);
+});
+
+test("the builder finishes a house in support order despite a temporary blocker", () => {
+  const shop = workshop(), plan = commitPlan(shop, 3, 2, 1);
+  const { h, me, ada, items, next } = shop;
+  const task: ProductionTask = { mode: "build", item: 0, amount: plan.left, plan: plan.id };
+  for (const k of plan.placed.kind) items.mint(me, h.reg.pieceItem[k]!, 1);
+  const first = plan.order[0]!, p = plan.placed;
+  const pose = { x: 0, y: 0, z: 0, tw: 0, yaw: 0 };
+  poseOf(planFrame(h.world.structs, plan), p.k0[first]!, p.k1[first]!, h.reg.forms, p.kind[first]!, pose);
+  put(h, ada, { x: pose.x / STRUCT_UNITS, z: pose.z / STRUCT_UNITS });
+  let step = next(task);
+  expect(step.kind).toBe("go");
+  for (let i = 0; i < task.amount + 8 && step.kind !== "done"; i++) {
+    if (step.kind === "go") put(h, ada, step);
+    else expect(step.kind).toBe("wait");
+    step = next(task);
+  }
+  expect(step).toMatchObject({ kind: "done", progress: task.amount });
+  expect(plan.left).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("an approved box accepts exact counts and refuses transfers after capture", () => {
+  const { c, make, production, station, give, h, me, items } = workshop();
+  const box = station("storage_box"), task = make("wood");
+  give("wood", 12);
+  expect(production.store(c, task, box.pid, task.item, 0).kind).toBe("done");
+  expect(c.open).toBe(box.pid);
+  expect(production.store(c, task, box.pid, task.item, 9).kind).toBe("wait");
+  expect(production.stocked(c, box.pid, task.item)).toBe(9);
+  expect(items.inv(me).total(task.item)).toBe(3);
+  h.world.structs.chunks[box.at >>> 16]!.owner[box.at & 0xffff] = me.team + 1;
+  expect(production.stocked(c, box.pid, task.item)).toBeNull();
+  expect(production.store(c, task, box.pid, task.item, 1, true).kind).toBe("blocked");
+  expect(items.inv(me).total(task.item)).toBe(3);
+  production.interrupt(c, task);
+  expect(c.open).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("repairs pay the menu cost, respect cooldown and spare foreign structures", () => {
+  const { h, me, station, give, next, items } = workshop();
+  const box = station("storage_box"), other = station("storage_box", -1, me.team + 1);
+  const task: ProductionTask = { mode: "repair", item: 0, plan: 0, amount: 0 };
+  const kind = box.kind, hp = h.reg.maxHp[kind]!;
+  for (const ref of [box.at, other.at]) {
+    h.world.structs.mend(ref, hp);
+    h.world.structs.damage(ref, Math.round(hp / 2), h.world.tick);
+    h.host.build.hurt(ref, h.world.tick);
+  }
+  expect(next(task).kind).toBe("gather");
+  const table = h.world.structs.chunks[box.at >>> 16]!;
+  expect(repairCostOf(h.reg, kind, toldHealth(table.hp[box.at & 0xffff]!, hp))).toBe(true);
+  for (let i = 0; i < cost.n; i++) give(h.reg.ids[cost.item[i]!]!, cost.count[i]!);
+  expect(next(task).kind).toBe("blocked");
+  h.world.tick += 181 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
+  expect(table.hp[box.at & 0xffff]).toBe(hp);
+  expect(next(task).kind).toBe("done");
+  expect(h.host.build.repaired).toBe(1);
+  for (let i = 0; i < cost.n; i++) expect(items.inv(me).total(cost.item[i]!)).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a player order uses a station, collects a batch and returns control", () => {
+  const { h, ada, c, me, station, give, items } = workshop();
+  const mortar = station("mortar");
+  me.engrams.push(id("engram-sparkpowder"));
+  give("flint", 2);
+  give("stone", 1);
+  h.say(ada, "ee make 2 sparkpowder");
+  expect(h.host.led.has(c)).toBe(true);
+  h.run(2500);
+  expect(items.inv(me).total(id("sparkpowder"))).toBe(2);
+  expect(items.inv(mortar).total(id("sparkpowder"))).toBe(0);
+  expect([c.open, h.host.led.has(c), h.host.ee.state(c)?.queue]).toEqual([0, false, []]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a player order walks to the home box and takes only the recipe shortfall", () => {
+  const { h, ada, c, me, give, items, at } = workshop();
+  const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+  me.engrams.push(id("engram-pick"));
+  items.mint(box, id("thatch"), 20);
+  give("thatch", 3);
+  give("wood", 1);
+  give("stone", 1);
+  h.say(ada, "ee make 1 pick");
+  expect(h.host.led.has(c)).toBe(true);
+  h.run(3800);
+  expect(items.inv(box).total(id("thatch"))).toBe(13);
+  expect(items.inv(me).total(id("pick"))).toBe(1);
+  expect([c.open, h.host.led.has(c), h.host.ee.state(c)?.queue]).toEqual([0, false, []]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("the fabricator runs a second unit on the same gasoline", () => {
+  const { h, me, station, give, make, next, items } = workshop();
+  const fab = station("fabricator");
+  const task = make("electronics", 2);
+  me.engrams.push(id("engram-electronics"));
+  give("gasoline", 1);
+  give("ingot", 2);
+  give("silica_pearls", 6);
+  for (let unit = 1; unit <= 2; unit++) {
+    for (let i = 0; i < 5 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+    expect(fab.jobs[0]?.by).toBe(me.pid);
+    h.world.tick = fab.jobs[0]!.doneAt;
+    h.host.progression.due(fab.pid, h.world.tick);
+    expect(next(task)).toMatchObject({ kind: unit === 1 ? "wait" : "done", progress: unit });
+  }
+  expect(fab.fire).toBeNull();
+  expect(items.inv(me).total(id("electronics"))).toBe(2);
+  expect(items.audit()).toEqual([]);
+});

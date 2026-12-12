@@ -146,7 +146,9 @@ import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
 import { Ee } from "./ee/ee.ts";
 import { Care } from "./ee/care.ts";
-import { Jobs } from "./ee/jobs.ts";
+import { Jobs, type JobsContext } from "./ee/jobs.ts";
+import { Work } from "./ee/work.ts";
+import { Production } from "./ee/production.ts";
 import { Orders } from "./ee/orders.ts";
 import { addOwnCommands, addOwnState, moveStack, selectSlot, syncOwn, useSlot, type OwnContext } from "./own.ts";
 import { Persistence, type LoadReport } from "./persist/persistence.ts";
@@ -3098,28 +3100,52 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   addOwnCommands(own);
   addOwnState(own);
   // Sir. EE's jobs press the keys a player has: the use key opens the box, and a stack moves by CMD_MOVE's own rule.
+  const moveForEe: JobsContext["move"] = (c, a, i, b, j, n, k) => moveStack(own, c, a, i, b, j, n, k);
   const jobs = new Jobs({
     world, records, items, harvest, led, ee,
     allowed: () => rules.on("SirEEJobs"),
     builtAhead: (c, yaw, pitch) => containers.builtAhead(c, yaw, pitch),
     mayOpen: (c, ref) => build.keeps(c, ref),
     boxAt: (ref) => fixtures.ensure(ref),
-    move: (c, fromBox, fromSlot, toBox, toSlot, count, expect) => moveStack(own, c, fromBox, fromSlot, toBox, toSlot, count, expect),
+    move: moveForEe,
+    personal: (rec) => !tribes.of(rec),
+    canCarry: (c, rec) => containers.canOpen.ask(c, rec) && (reg.vehicle[rec.kind] ? urban.parked(records.entOf.get(rec.pid)!) : riding.riders(records.entOf.get(rec.pid)!).length === 0),
+    carrierAhead: (c, yaw, pitch) => containers.target(c, 3.5, yaw, pitch),
+    openCarrier: (c, e) => reg.vehicle[world.ents.kind[e]!] ? vehicles.inspect(c, world.ents.handleOf(e)) : taming.openNear(c, e),
+    pickPlant: (c, key) => harvest?.target(c) === key && containers.target(c, 3.5) < 0 && harvest.pick(c) === true,
     select: (c, slot) => selectSlot(own, c, slot),
     close: (c) => containers.close(c),
     load: (rec) => inventoryEffectiveWeight(world.reg, rec, items.table),
   });
   ee.jobs = jobs;
+  const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, move: moveForEe });
+  const work = new Work({ world, records, items, led, ee, jobs, allowed: () => rules.on("SirEEJobs") }, production);
+  ee.work = work;
   // Meals and drinks follow the same rules as player actions.
   const care = new Care({
-    world, records, items, led, ee, jobs,
+    world, records, items, led, ee, jobs, harvest, mind: creatures.mind, move: moveForEe,
+    visible: (c, e) => skySight.maySee(c, e),
+    pvp: () => !rules.on("serverPVE"),
+    close: (c) => containers.close(c),
+    suspend: (c) => work.suspend(c),
+    resume: (c) => work.resume(c),
+    distress(c, why) {
+      const me = records.byPid.get(c.pid);
+      if (!me || !tribes.of(me) || c.ent < 0) return;
+      const x = Math.round(world.ents.x[c.ent]!), z = Math.round(world.ents.z[c.ent]!);
+      for (const to of game.clients) {
+        if (to?.active && !to.closed && to !== c && records.byPid.get(to.pid)?.team === me.team) {
+          game.sendText(to, TEXT_NOTICE, `Sir. EE needs help at ${x}, ${z} for ${me.name || "a tribemate"}. ${why}`);
+        }
+      }
+    },
     harm: combat.onHarm,
     use: (c, slot, expect) => useSlot(own, c, slot, expect),
     drink: (c) => use.drink(c),
     beds: (rec) => beds.places(rec, CHOOSE_TRAVEL).filter((p) => p.ref >= 0),
   });
   ee.care = care;
-  const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs });
+  const eeOrders = new Orders({ world, game, records, pins, led, ee, jobs, work, plans });
   tribes.tell(game, pid => sessionOf(pid) !== null, (world, id) => cluster?.online.get(world)?.has(id) ?? false,
     id => id === records.worldId ? rules.text("SessionName") || mapLabel(world.reg, world.mapId) : cluster?.serverName(id) ?? `world ${id}`);
   tellStation(game, records);

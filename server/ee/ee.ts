@@ -6,7 +6,7 @@
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, writeEeNews } from "../../shared/net/ee.ts";
+import { EE_JOB_NONE, EE_QUEUE_MAX, writeEeNews } from "../../shared/net/ee.ts";
 import { EE_DOING_BYTES, EE_END_ARRIVED, EE_END_OWN, EE_END_STOPPED, EE_WHY_BYTES, MAX_CHAT_CHARS, OWN_EE, TEXT_LOCAL } from "../../shared/net/protocol.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import type { Chat } from "../chat.ts";
@@ -15,6 +15,8 @@ import { LED_TOOK, type Led } from "../led.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
+import { pending } from "./loads.ts";
+import type { Assignment, Work } from "./work.ts";
 import type { Job, JobEnd } from "./jobs.ts";
 import { SAY_ARRIVED, SAY_BLOCKED, SAY_CALLED, SAY_DISMISSED, SAY_DOOR, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick } from "./lines.ts";
 
@@ -33,13 +35,16 @@ export const ALARM_TICKS = TICK_RATE;
 export const EE_TOLD = "you told him to stop";
 export const EE_SENT = "you dismissed him";
 const TURNED_OFF = "he is turned off on this server";
-/** Why a job is over that was running as a save was made: nothing of it is taken up again. */
+/** The player must resume work after a restart. */
 const RESTARTED = "the server restarted";
 
 export interface EeState {
   /** He is out beside the survivor. Saved. */
   out: boolean;
   /** The home box: its record's id, 0 for none, and where it stands. Saved. */
+  carrier: number;
+  queue: Assignment[];
+  note: string;
   home: number;
   homeX: number;
   homeZ: number;
@@ -72,22 +77,29 @@ export interface EeState {
 }
 
 export const EE = part<EeState>(() => ({
-  out: false, home: 0, homeX: 0, homeZ: 0, job: null, jobKind: EE_JOB_NONE, trips: 0, stored: 0, jobWhy: "", jobAt: 0,
+  out: false, queue: [], note: "", carrier: 0, home: 0, homeX: 0, homeZ: 0, job: null, jobKind: EE_JOB_NONE, trips: 0, stored: 0, jobWhy: "", jobAt: 0,
   leading: false, doing: "", ended: EE_END_OWN, why: "", endedAt: 0, ending: -1, alarmAt: -ALARM_TICKS, rev: 0, said: 0, saidAt: -EE_QUIET_TICKS,
 }));
 
-const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4;
+const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8;
 
-// A byte of what follows: he is out, a home box, a job. A save from before he had jobs is the byte alone.
+// References into the content registry change with the save's dictionary.
+function remap(a: Assignment, table: Uint16Array): Assignment {
+  const task = a.task ? { ...a.task, opened: undefined, item: table[a.task.item] ?? 0 } : undefined;
+  if (task?.pending) task.pending = { ...task.pending, item: table[task.pending.item] ?? 0 };
+  const cargo = a.cargo?.map(([item, units]): [number, number] => [table[item] ?? 0, units]).filter(([item]) => item !== 0);
+  return { ...a, task, cargo };
+}
 saved({
   name: "sir_ee",
   has: (rec) => {
     const st = rec.part(EE);
-    return !!st && (st.out || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
+    return !!st && (st.out || st.queue.length > 0 || st.carrier !== 0 || st.home !== 0 || st.jobKind !== EE_JOB_NONE);
   },
-  write(rec, w) {
+  write(rec, w, to) {
     const st = rec.part(EE)!;
-    w.u8((st.out ? SAVED_OUT : 0) | (st.home !== 0 ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
+    const work = st.queue.length > 0 || st.carrier !== 0;
+    w.u8((work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (st.home !== 0 ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
     if (st.home !== 0) {
       w.uint53(st.home);
       w.f32(st.homeX);
@@ -101,8 +113,16 @@ saved({
       w.uint53(st.jobAt);
       w.string(st.jobWhy);
     }
+    if (work) {
+      w.uint53(st.carrier);
+      const orders = st.queue.map((a, i) => {
+        if (!i && st.job && !st.job.options.bag) a = { ...a, cargo: [...pending(st.job)] };
+        return remap(a, to.toSaved);
+      });
+      w.string(JSON.stringify(orders));
+    }
   },
-  read(rec, r) {
+  read(rec, r, from) {
     const st = rec.own(EE), has = r.u8();
     st.out = (has & SAVED_OUT) !== 0;
     if ((has & SAVED_HOME) !== 0) {
@@ -117,11 +137,33 @@ saved({
       st.jobAt = r.uint53();
       st.jobWhy = r.string(EE_WHY_BYTES) || RESTARTED;
     }
+    if ((has & SAVED_WORK) !== 0) {
+      st.carrier = r.uint53();
+      const raw = r.string(32768);
+      if (r.overflow) return;
+      try {
+        const queue: Assignment[] = JSON.parse(raw);
+        if (!Array.isArray(queue) || queue.length > EE_QUEUE_MAX) {
+          from.refused = true;
+          return;
+        }
+        st.queue = queue.map(a => remap(a, from.toRuntime));
+      } catch {
+        from.refused = true;
+        return;
+      }
+      if (st.queue.length) st.note = "Paused after restart";
+    }
     st.rev = 1;
   },
   rebase(rec, delta) {
     const st = rec.part(EE);
-    if (st) st.jobAt = moved(st.jobAt, delta);
+    if (!st) return;
+    st.jobAt = moved(st.jobAt, delta);
+    for (const a of st.queue) {
+      const wait = a.task?.pending;
+      if (wait) wait.until = moved(wait.until, delta);
+    }
   },
 });
 
@@ -143,6 +185,7 @@ export interface EeCare {
   step(tick: number): void;
   /** He leads `c` from now, or on a new order. */
   began(c: Client): void;
+  busy(c: Client): boolean;
   /** A trip of `c`'s ended. Whether it was one he took it to safety by, whose lead then ends. */
   tripped(c: Client, arrived: boolean, why: string): boolean;
   /** A retreat may have a final report. */
@@ -170,6 +213,7 @@ export class Ee {
   private seen: number;
   /** His jobs, and his care for whom he leads, once the host has made them. */
   jobs: EeJobs | null = null;
+  work: Work | null = null;
   care: EeCare | null = null;
 
   constructor(ctx: EeContext) {
@@ -224,12 +268,12 @@ export class Ee {
   }
 
   /** A job of his for `c` has begun: he is out, he leads, the chip has `words`, and he says `occasion`'s line. */
-  works(c: Client, words: string, occasion: number): void {
+  works(c: Client, words: string, occasion: number, word = ""): void {
     const rec = this.ctx.records.byPid.get(c.pid);
     if (!rec) return;
     const st = rec.own(EE);
     this.sets(c, rec, st, words);
-    this.say(c, st, occasion);
+    this.say(c, st, occasion, word);
   }
 
   /** What he is doing for `c` is now `words`: the owner is told where they changed. */
@@ -297,12 +341,13 @@ export class Ee {
     }
     this.jobs?.step(tick);
     this.care?.step(tick);
+    this.work?.step(tick);
     if (this.who.length > 0) this.flush();
   }
 
   /** Jobs and retreats handle their own arrivals. */
   private tripped(c: Client, arrived: boolean, why: string): void {
-    if (this.jobs?.tripped(c, arrived, why) || this.care?.tripped(c, arrived, why)) return;
+    if (this.jobs?.tripped(c, arrived, why) || this.care?.tripped(c, arrived, why) || this.work?.tripped(c, arrived, why)) return;
     const st = this.state(c);
     if (st?.leading) {
       st.ending = arrived ? EE_END_ARRIVED : EE_END_STOPPED;
@@ -315,6 +360,7 @@ export class Ee {
   private ended(c: Client, why: string): void {
     const rec = this.ctx.records.byPid.get(c.pid), st = rec?.part(EE);
     if (!rec || !st?.leading) return;
+    this.work?.ended(c, why);
     // A retreat keeps the report for the job it interrupted.
     const job = this.care?.over(c, why) ?? this.jobs?.over(c, why) ?? null;
     const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
@@ -405,7 +451,7 @@ export class Ee {
     w.string(told ? st.why : "");
     // From here, on a byte's edge, his page reads once its late code has come.
     const job = st.jobKind === EE_JOB_NONE ? null : { kind: st.jobKind, runs: st.job !== null, trips: st.trips, stored: st.stored, ago: Math.max(0, Math.floor((tick - st.jobAt) / TICK_RATE)), why: st.jobWhy };
-    writeEeNews(w, job, st.home === 0 ? null : { x: st.homeX, z: st.homeZ });
+    writeEeNews(w, job, st.home === 0 ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st));
   }
 }
 

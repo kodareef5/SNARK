@@ -261,3 +261,19 @@ test("a led flight is drawn and heard on its own page as a played one: thrust, c
     h.host.shutdown();
   }
 });
+
+test("a manual detour keeps the final destination and gives control back", () => {
+  const { h, ada, at } = camp({ cheats: false });
+  const c = h.client(ada)!, lead = h.host.led;
+  h.say(ada, `ee go ${at.x} ${at.z + 16}`);
+  expect(lead.unstick(c)).toBe(true);
+  let aside = 0;
+  const reached = () => {
+    aside = Math.max(aside, Math.abs(pos(h, ada).x - at.x));
+    return !led(h, ada);
+  };
+  expect(until(h, reached, 16)).toBe(true);
+  expect(aside).toBeGreaterThan(1);
+  expect(Math.abs(pos(h, ada).z - at.z - 16)).toBeLessThan(1.6);
+  expect(lead.unstick(c)).toBe(false);
+});

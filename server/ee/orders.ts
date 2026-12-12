@@ -1,9 +1,10 @@
 // What a player asks of Sir. EE (planning/workstreams/sir-ee.md): the console's `ee` (server/commands/ee.ts) and CMD_EE,
 // which his screen sends, call the same functions here. Each answers in words, and says whether it was done.
 
+import { find } from "../../shared/content/find.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { BitReader } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_OP_BOX, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../shared/net/ee.ts";
+import { EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import type { Client, GameServer } from "../game.ts";
 import { LED_REACH, LED_STATES, type Led } from "../led.ts";
@@ -12,6 +13,8 @@ import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import type { Ee } from "./ee.ts";
 import { JOB_KINDS, type JobKind, type Jobs } from "./jobs.ts";
+import type { Plans } from "../plans.ts";
+import { describe, type Assignment, type Work } from "./work.ts";
 import { tally } from "./lines.ts";
 
 /** An order's answer: whether it was done, and the words for the one who asked. "" where he says it himself. */
@@ -35,6 +38,8 @@ export interface OrdersContext {
   readonly led: Led;
   readonly ee: Ee;
   readonly jobs: Jobs;
+  readonly work: Work;
+  readonly plans: Plans;
 }
 
 /** How long ago, in words: "40 seconds", "14 minutes", "2 hours". */
@@ -57,9 +62,10 @@ export class Orders {
     const op = r.bits(4);
     const walk = (op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME) && r.bool();
     const pin = op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN ? r.varint() : 0;
-    if (r.overflow || op > EE_OP_BOX) return RESULT_INVALID;
+    const order = op === EE_OP_ORDER ? r.string(EE_ORDER_BYTES) : "";
+    if (r.overflow || op > EE_OP_ORDER) return RESULT_INVALID;
     const said =
-      op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c) : op === EE_OP_STOP ? this.stop(c) : op === EE_OP_GO_LOOK ? this.goLook(c, walk) :
+      op === EE_OP_ORDER ? this.request(c, order) : op === EE_OP_CALL ? this.call(c) : op === EE_OP_DISMISS ? this.dismiss(c) : op === EE_OP_STOP ? this.stop(c) : op === EE_OP_GO_LOOK ? this.goLook(c, walk) :
       op === EE_OP_GO_PIN ? this.goPin(c, this.pin(c, pin), walk) : op === EE_OP_GO_HOME ? this.goHome(c, walk) : op === EE_OP_WOOD ? this.work(c, JOB_KINDS[0]!) :
       op === EE_OP_WOOD_PIN ? this.work(c, JOB_KINDS[0]!, this.pin(c, pin)) : this.box(c);
     if (said.ok) return RESULT_OK;
@@ -71,6 +77,10 @@ export class Orders {
   status(c: Client): string {
     const { led, ee, world } = this.ctx, st = ee.state(c), s = led.state(c);
     const home = st && st.home !== 0 ? ` His home box is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : "";
+    if (st?.queue.length && st.queue[0]!.mode !== "trip" && (st.queue[0]!.mode !== "gather" || st.queue[0]!.amount)) {
+      return `${st.leading ? st.doing : st.note}. ${st.queue.map(describe).join(" → ")}.${home}`;
+    }
+    if (st?.note && !st.queue.length && !st.leading) return st.note + "." + home;
     if (st?.job) return `Sir. EE is ${lower(st.job.kind.doing)} for you: trip ${st.trips + 1}, ${st.stored.toLocaleString("en-US")} stored so far.${home}`;
     if (s) return `Sir. EE is leading you: ${LED_STATES[s.state]}${s.why !== "" ? `, ${s.why}` : ""}`;
     if (st && st.jobKind !== EE_JOB_NONE) return `Sir. EE stopped ${ago(world.tick - st.jobAt)} ago: ${st.jobWhy}. ${tally(st.trips, st.stored)}${home}`;
@@ -147,8 +157,120 @@ export class Orders {
     const ents = this.ctx.world.ents, x = pin ? pin.x : ents.x[c.ent]!, z = pin ? pin.z : ents.z[c.ent]!;
     const refused = this.ctx.jobs.begin(c, kind, x, z);
     if (refused !== "") return no(refused);
+    this.ctx.work.track(c, { mode: "gather", started: true, label: kind.doing, material: kind.name, x, z });
     const where = pin ? `at ${pin.label || "your pin"}` : "here";
     return yes(`Sir. EE is ${lower(kind.doing)} for you ${where}; a movement key or Space takes over`);
+  }
+
+  /** Both the menu and typed requests use this small grammar. No request runs a console command. */
+  request(c: Client, input: string): Said {
+    const { work, ee, led, jobs, records, plans, world } = this.ctx, { reg, ents } = world;
+    const st = ee.state(c);
+    const answer = (why: string, ok: string): Said => why ? no(why) : yes(ok);
+    if (input.length > EE_ORDER_BYTES || /[\u0000-\u001f;]/.test(input)) return no("Use one short order at a time");
+    const words = input.trim().toLowerCase().replace(/^(?:please |can you )/, "").replace(/[.?!]$/, "").split(/\s+/);
+    const name = words.join(" ");
+    if (name === "stop" || name === "pause") return this.stop(c);
+    if (name === "resume" || name === "continue") return answer(work.restart(c), "Sir. EE resumed work");
+    if (name === "unstick" || name === "retry") {
+      if (ee.care?.busy(c)) return no("Sir. EE is getting you to safety");
+      if (!led.has(c)) return answer(work.restart(c), "Sir. EE is trying again");
+      return led.unstick(c) || jobs.unstick(c) ? yes("Trying a different approach") : no("No safe detour right now");
+    }
+    if (name === "queue" || name === "list") {
+      return yes(st?.queue.length ? st.queue.map((a, i) => `${i + 1}. ${describe(a)}`).join(" · ") : "No work queued");
+    }
+    if (name === "cancel" || name === "skip" || /^cancel [1-8]$/.test(name)) {
+      const at = name === "cancel" ? -1 : name === "skip" ? 0 : Number(words[1]) - 1;
+      return answer(work.cancel(c, at), at < 0 ? "Queue cleared" : "Order removed");
+    }
+    if (c.ent < 0) return no(NO_BODY);
+    const rec = records.byPid.get(c.pid);
+    if (!rec) return no(NO_BODY);
+    if (name === "carrier off") {
+      if (st) st.carrier = 0;
+      ee.touch(c);
+      return yes("Released the assigned carrier");
+    }
+    if (name === "carrier") {
+      const [yaw, pitch] = this.look(c), target = jobs.setCarrier(c, yaw, pitch);
+      return typeof target === "string" ? no(target) : yes(`Assigned ${target.name || "carrier"} for storage`);
+    }
+    const add = words[0] === "queue" || words[0] === "then";
+    if (add) words.shift();
+    const verb = words.shift();
+    let x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const at = words.indexOf("at");
+    if (at !== -1) {
+      const place = words.splice(at).slice(1).join(" ");
+      const pin = /^#\d+$/.test(place) ? this.pin(c, Number(place.slice(1))) : this.pinCalled(c, place);
+      if (!pin) return no("You have no such pin");
+      x = pin.x;
+      z = pin.z;
+    }
+    const submit = (a: Assignment) => answer(work.order(c, a, add), (add && st?.queue.length ? "Queued " : "Starting ") + describe(a));
+    if (verb === "go" || verb === "walk") {
+      const pin = this.pinCalled(c, words.join(" "));
+      if (!pin) return no("You have no such pin");
+      return submit({ mode: "trip", x: pin.x, z: pin.z, reach: Math.max(pin.radius, LED_REACH), fly: verb === "go", label: pin.label || "Your pin" });
+    }
+    if (verb === "build") {
+      const plan = plans.byId.get(Number(words.join(" ")));
+      if (!plan || !plan.left || !world.trust.sameTribe(rec.team, plan.team)) return no("Choose an active plan your tribe placed with the hammer");
+      return submit({ mode: "build", plan: plan.id, label: "Build plan " + plan.id, amount: plan.left, x, z });
+    }
+    if (verb === "repair" && !words.length) {
+      return submit({ mode: "repair", label: st?.home ? "Repair near home" : "Repair nearby", x: st?.home ? st.homeX : x, z: st?.home ? st.homeZ : z });
+    }
+    const mode = verb === "craft" || verb === "cook" ? "make" : verb === "harvest" || verb === "collect" || verb === "get" ? "gather"
+      : verb === "maintain" ? "keep" : verb === "store" || verb === "unload" ? "haul" : verb;
+    if (mode !== "make" && mode !== "pack" && mode !== "gather" && mode !== "clear" && mode !== "stock" && mode !== "keep" && mode !== "haul") {
+      return no("Try ee gather 50 wood, ee make 2 picks, ee keep 100 stone or ee queue");
+    }
+    if (words[0] === "me") words.shift();
+    const quantity = /^\d+$/.test(words[0] ?? "") ? words.shift() : /^\d+$/.test(words.at(-1) ?? "") ? words.pop() : undefined;
+    const asked = words.join(" ");
+    const material = jobs.kind(asked === "berry" ? "berries" : asked === "fibre" ? "fiber" : asked === "ore" ? "metal" : asked);
+    const item = material ? jobs.material(material.id) : this.item(asked);
+    if (mode === "pack" && (!quantity || !material)) return no("Try ee pack 10 berries");
+    if (mode === "gather" || mode === "clear") {
+      if (!material) return no("Gather wood, thatch, stone, flint, fiber, berries or metal");
+      if (mode === "clear" && quantity) return no("Use gather for a fixed amount");
+      if (!quantity) return submit({ mode: "clear", label: "Clear " + material.name, material: material.name, x, z });
+    }
+    if (!item) return no("Name one item or use its full item ID");
+    const def = reg.defs[item];
+    if (def?.type !== "item") return no("That item is unavailable");
+    if (mode === "make" && !def.craft && !reg.cooksInto.includes(item)) return no("That item has no recipe");
+    if ((mode === "stock" || mode === "keep" || mode === "haul") && !st?.home) return no("Set your home box first");
+    if (verb === "unload") {
+      if (!st?.carrier || !material) return no("Assign a carrier and choose a raw material");
+      if (!quantity) return no("Choose an amount to unload from the carrier");
+    }
+    const amount = quantity === undefined ? mode === "haul" ? this.ctx.work.bag(c, item) : 1 : Number(quantity);
+    if (!(amount >= 1 && amount <= 10000)) return no("Choose a quantity from 1 to 10,000 that you can supply");
+    const title = material?.name ?? def.label ?? reg.ids[item]!.split(":").at(-1)!.replaceAll("_", " ");
+    const label = (verb === "unload" ? "Unload" : mode[0]!.toUpperCase() + mode.slice(1)) + " " + title;
+    const carrier = verb === "unload" ? st!.carrier : undefined;
+    return submit({ mode, label, x, z, carrier, material: material?.name, item: reg.ids[item]!, amount });
+  }
+
+  private item(asked: string): number {
+    const reg = this.ctx.world.reg;
+    for (const word of [asked, asked.replace(/(?:es|s)$/, ""), asked.replace(/s$/, "")]) {
+      const found = find(reg, word.replaceAll(" ", "_"), "item");
+      if (found.kinds.length === 1) return found.kinds[0]!;
+      let match = 0;
+      for (let k = 1; k < reg.defs.length; k++) {
+        const def = reg.defs[k];
+        if (!(def?.type === "item" || def?.type === "engram") || def.label?.toLowerCase() !== word) continue;
+        const item = def.type === "engram" ? reg.index.get(def.item) ?? 0 : k;
+        if (match && item !== match) return 0;
+        match = item;
+      }
+      if (match) return match;
+    }
+    return 0;
   }
 
   /** The storage box `c` looks at becomes its home box. */
@@ -168,6 +290,7 @@ export class Orders {
       return no(`Sir. EE cannot lead you: ${refused}`);
     }
     ee.leads(c, chip, spoken);
+    this.ctx.work.track(c, { mode: "trip", label: chip, x, y, z, reach, fly: !walk });
     return yes(`Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}; a movement key or Space takes over`);
   }
 }

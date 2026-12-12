@@ -8,7 +8,7 @@ const b=(group:number,title:string,detail=""):Binding=>({group,title,detail});
 const choice=(n:number,ee=""):Binding=>b(5,`Choice ${n}`,ee ? `Open Sir. EE with F2 then 2. Press ${n} to ${ee}` : "Choose this number in the field menu.");
 const FIELD_KEYS: Readonly<Record<string,Binding>>={
   Backslash:b(5,"Tribe","Open the roster, alliances and log. Tab or arrows move, Enter selects or saves, and Escape backs out."),
-  F2:b(5,"Field menus","Use arrows and Enter or a number key. Press 2 for Sir. EE to take a trip or gather wood."),
+  F2:b(5,"Field menus","Use arrows and Enter or a number key. Press 2 for Sir. EE to travel or work."),
   Comma:b(5,"Field menus","Opens the same menu as F2. Press 2 for Sir. EE."),
   Digit1:choice(1,"call or dismiss him."),
   Digit2:choice(2,"travel to your home box, a pin or the spot you aim at."),
@@ -16,7 +16,9 @@ const FIELD_KEYS: Readonly<Record<string,Binding>>={
   Digit4:choice(4,"stop. WASD or Space takes control too."),
   Digit5:choice(5,"set the storage box you aim at as your home box."),
   Digit6:choice(6,"switch between walking only and automatic suit flight on trips."),
-  Digit7:choice(7),Digit8:choice(8),Digit9:choice(9),Digit0:choice(0),
+  Digit7:choice(7,"choose Work for gathering, recipes, plans, storage and repairs."),
+  Digit8:choice(8,"resume a paused order or retry a blocked approach."),
+  Digit9:choice(9),Digit0:choice(0),
   F3:b(5,"Diagnostics","Show frame rate and coordinates. Shift+F3 opens the debug drawer."),
   F4:b(5,"Action menus","Choose a family and command with the arrows and Enter, or with digits: 1 whistles, 2 field kit, 3 gestures, 4 moves, then a digit in the tray. Escape returns. Semicolon does the same."),
   Semicolon:b(5,"Action menus","As F4, where the F keys need Fn: ; then 1 opens the whistles, ; then 2 the field kit."),

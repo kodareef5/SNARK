@@ -1,0 +1,359 @@
+// An order survives breaks in control. Only a live lead can act on it.
+
+import { TICK_RATE } from "../../shared/coords.ts";
+import { fitBytes } from "../../shared/net/codec.ts";
+import { EE_LABEL_BYTES, EE_QUEUE_MAX, type EeNews } from "../../shared/net/ee.ts";
+import { EE_END_ARRIVED, EE_WHY_BYTES } from "../../shared/net/protocol.ts";
+import type { Client } from "../game.ts";
+import { EE, type EeState } from "./ee.ts";
+import type { Jobs, JobsContext } from "./jobs.ts";
+import { SAY_OFF_TO } from "./lines.ts";
+import type { Production, ProductionStep, ProductionTask } from "./production.ts";
+
+interface Context extends Pick<JobsContext, "world" | "records" | "items" | "ee" | "led" | "allowed"> {
+  jobs: Jobs;
+}
+
+export interface Assignment {
+  mode: "trip" | "gather" | "pack" | "clear" | "make" | "build" | "stock" | "keep" | "haul" | "repair";
+  label: string;
+  x: number;
+  z: number;
+  y?: number;
+  reach?: number;
+  fly?: boolean;
+  material?: string;
+  item?: string;
+  plan?: number;
+  amount?: number;
+  done?: number;
+  cargo?: [number, number][];
+  task?: ProductionTask;
+  carrier?: number;
+  deposit?: number;
+  preparing?: boolean;
+  started?: boolean;
+}
+
+interface Run {
+  st: EeState;
+  phase: "trip" | "job" | "care" | "ready" | "walk";
+  wake: number;
+  last: number;
+  attempts: number;
+}
+
+export class Work {
+  private readonly running = new Map<Client, Run>();
+  readonly production: Production;
+  private readonly ctx: Context;
+
+  constructor(ctx: Context, production: Production) {
+    this.ctx = ctx;
+    this.production = production;
+  }
+
+  bag(c: Client, item: number): number {
+    const rec = this.ctx.records.byPid.get(c.pid);
+    return rec ? this.ctx.items.inv(rec).total(item) : 0;
+  }
+
+  news(st: EeState): EeNews["work"] {
+    if (!st.queue.length && !st.carrier && !st.note) return;
+    const carrier = st.carrier ? this.ctx.records.byPid.get(st.carrier)?.name || "Assigned carrier" : "";
+    return { queue: st.queue.map(describe), carrier: fitBytes(carrier, EE_LABEL_BYTES), note: fitBytes(st.note, EE_WHY_BYTES) };
+  }
+
+  track(c: Client, a: Assignment): void {
+    const st = this.ctx.ee.state(c);
+    if (!st?.leading) return;
+    this.leave(c, st);
+    st.queue = [a];
+    this.run(c, st, a.mode === "trip" ? "trip" : "job");
+  }
+
+  private run(c: Client, st: EeState, phase: Run["phase"]): void {
+    st.note = "";
+    this.running.set(c, { st, phase, wake: 0, last: this.ctx.world.tick, attempts: 0 });
+    this.ctx.ee.touch(c);
+  }
+
+  /** New orders take the lead. Adding to a paused queue leaves the player in control. */
+  order(c: Client, a: Assignment, add: boolean): string {
+    const { ee, records, led } = this.ctx, rec = records.byPid.get(c.pid);
+    if (!rec || c.ent < 0) return "you need a living survivor";
+    if (a.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
+    const st = rec.own(EE);
+    if (add && st.queue.length) {
+      if (st.queue.length >= EE_QUEUE_MAX) return "The work queue is full";
+      st.queue.push(a);
+      const r = this.running.get(c);
+      if (r && r.phase === "ready" && r.wake > this.ctx.world.tick + TICK_RATE) {
+        st.queue.push(st.queue.shift()!);
+        r.wake = 0;
+      }
+      ee.touch(c);
+      return "";
+    }
+    const why = led.take(c);
+    if (why) return why;
+    this.leave(c, st);
+    this.ctx.jobs.drop(c, "you gave him another order");
+    led.halt(c);
+    st.queue = [a];
+    this.start(c, st);
+    return "";
+  }
+
+  private start(c: Client, st: EeState): void {
+    const label = st.queue[0]!.label;
+    this.run(c, st, "ready");
+    this.ctx.ee.works(c, label, SAY_OFF_TO, "work");
+  }
+
+  restart(c: Client): string {
+    const { ee, led } = this.ctx, st = ee.state(c);
+    if (!st?.queue.length) return "There is no paused work";
+    if (st.leading) return "Sir. EE is already leading";
+    if (st.queue[0]!.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
+    const why = led.take(c);
+    if (!why) this.start(c, st);
+    return why;
+  }
+
+  cancel(c: Client, at: number): string {
+    const { ee } = this.ctx, st = ee.state(c);
+    if (!st?.queue.length || at >= st.queue.length) return "There is no such order";
+    const was = st.leading;
+    if (at <= 0 && was) ee.stop(c);
+    if (at < 0) st.queue.length = 0;
+    else st.queue.splice(at, 1);
+    if (at <= 0) st.note = st.queue.length ? "Paused" : "Work cancelled";
+    ee.touch(c);
+    return at === 0 && was && st.queue.length ? this.restart(c) : "";
+  }
+
+  private leave(c: Client, st: EeState): void {
+    const a = st.queue[0];
+    if (a?.task) this.production.interrupt(c, a.task);
+    if (a && st.job && !st.job.options.bag) a.cargo = [...this.ctx.jobs.pending(c)];
+  }
+
+  suspend(c: Client): void {
+    const r = this.running.get(c);
+    if (r) {
+      this.leave(c, r.st);
+      r.phase = "care";
+    }
+    this.ctx.jobs.drop(c, "taking you to safety");
+    this.ctx.led.halt(c);
+  }
+
+  resume(c: Client): boolean {
+    const r = this.running.get(c);
+    if (r?.phase !== "care" || !r.st.queue.length) return false;
+    r.phase = "ready";
+    r.wake = this.ctx.world.tick + 1;
+    r.last = r.wake;
+    return true;
+  }
+
+  ended(c: Client, why: string): void {
+    const r = this.running.get(c);
+    if (!r) return;
+    this.leave(c, r.st);
+    this.running.delete(c);
+    if (r.st.queue.length) r.st.note = "Paused. " + why;
+    this.ctx.ee.touch(c);
+  }
+
+  tripped(c: Client, arrived: boolean, _why: string): boolean {
+    const r = this.running.get(c);
+    if (!r || !arrived) return false;
+    if (r.phase === "trip") {
+      r.st.queue.shift();
+      r.st.note = "";
+      this.ctx.ee.touch(c);
+      if (!r.st.queue.length) return false;
+    } else if (r.phase !== "walk") return false;
+    r.phase = "ready";
+    r.wake = this.ctx.world.tick + 1;
+    r.last = r.wake;
+    return true;
+  }
+
+  step(tick: number): void {
+    for (const [c, r] of this.running) {
+      const a = r.st.queue[0];
+      if (!a || (a.mode !== "trip" && !this.ctx.allowed())) {
+        this.ctx.led.release(c, "jobs are turned off");
+        continue;
+      }
+      if (r.phase !== "ready" || tick < r.wake) continue;
+      r.wake = tick + Math.ceil(TICK_RATE / 4);
+      const why = this.advance(c, r, a);
+      if (why) this.ctx.led.release(c, why, true);
+    }
+  }
+
+  private complete(c: Client, r: Run, words: string): void {
+    const { ee, led, world } = this.ctx, st = r.st;
+    this.leave(c, st);
+    const finished = st.queue.shift()!;
+    st.note = words;
+    r.last = world.tick;
+    r.attempts = 0;
+    r.phase = "ready";
+    if (finished.mode === "keep") {
+      delete finished.task;
+      st.queue.push(finished);
+      if (st.queue.every((a) => a.mode === "keep" && (a.done ?? 0) >= a.amount!)) {
+        ee.doing(c, "Watching home stock");
+        r.wake = world.tick + 30 * TICK_RATE;
+      }
+    }
+    ee.touch(c);
+    if (!st.queue.length) {
+      st.ending = EE_END_ARRIVED;
+      led.release(c, words);
+    }
+  }
+
+  private advance(c: Client, r: Run, a: Assignment): string {
+    const { led, ee, jobs, world } = this.ctx;
+    if (a.mode === "trip") {
+      r.phase = "trip";
+      ee.doing(c, "To " + a.label);
+      return led.go(c, a.x, a.y ?? NaN, a.z, { reach: a.reach, run: true, fly: a.fly });
+    }
+    if (a.mode === "gather" || a.mode === "clear" || a.mode === "pack") {
+      const left = a.amount && a.amount - (a.done ?? 0);
+      if (left !== undefined && left <= 0) {
+        this.complete(c, r, "Delivery complete");
+        return "";
+      }
+      return this.gather(c, r, a, a.material!, left, a.mode === "pack");
+    }
+    const item = world.reg.index.get(a.item ?? "") ?? 0;
+    if (a.item && !item) return "That item is no longer available";
+    const home = r.st.home;
+    const task: ProductionTask = a.task ??= { mode: a.mode === "build" || a.mode === "repair" ? a.mode : "make",
+      item, plan: a.plan ?? 0, amount: a.amount ?? 0, home, anchor: { x: a.x, z: a.z } };
+    task.home = home;
+    if (task.item !== item || (task.pending && !task.pending.item)) return "The recipe changed. Please place this order again";
+    const production = this.production;
+    const stock = a.mode === "stock" || a.mode === "keep";
+    if ((stock && !a.preparing) || a.mode === "haul" || a.deposit) {
+      const box = jobs.home(c, r.st);
+      if (typeof box === "string") return box;
+      if (a.carrier && !a.deposit && (a.done ?? 0) < a.amount!) {
+        if (r.st.carrier !== a.carrier) return "Your assigned carrier changed";
+        production.interrupt(c, task);
+        const got = jobs.collect(c, a.carrier, item, a.amount! - (a.done ?? 0));
+        if (typeof got === "string") return got;
+        if (typeof got !== "number") return this.act(c, r, a, { kind: "go", ...got, words: "Going to your carrier" });
+        a.deposit = got;
+        ee.doing(c, "Carrying " + got + " home");
+        this.progress(c, r);
+        return "";
+      }
+      const access = production.store(c, task, home, item, 0);
+      if (access.kind !== "done") return this.act(c, r, a, access);
+      const held = production.stocked(c, home, item);
+      if (held === null) return "I lost access to the home box";
+      const goal = a.amount!;
+      if (stock) a.done = held;
+      const need = goal - (a.done ?? 0);
+      if (need <= 0) {
+        this.complete(c, r, a.label + " complete");
+        return "";
+      }
+      if (a.mode === "haul" || a.deposit) {
+        const put = production.store(c, task, home, item, Math.min(need, a.deposit ?? need));
+        const moved = (production.stocked(c, home, item) ?? held) - held;
+        if (moved > 0) {
+          a.done = (a.done ?? 0) + moved;
+          if (a.deposit) a.deposit -= moved;
+          if (!a.deposit) {
+            task.made = 0;
+            a.preparing = false;
+          }
+          this.progress(c, r);
+        }
+        return this.act(c, r, a, put);
+      }
+      production.interrupt(c, task);
+      ee.touch(c);
+      if (a.material) return this.gather(c, r, a, a.material, need, false);
+      task.amount = 1;
+      a.preparing = true;
+    }
+    const next = production.next(c, task);
+    if (next.progress !== undefined && !stock && a.done !== next.progress) {
+      a.done = next.progress;
+      this.progress(c, r);
+    }
+    if (next.kind === "done" && stock) {
+      a.deposit = task.made;
+      if (!a.deposit) return "No product to store";
+      this.progress(c, r);
+      return "";
+    }
+    if (world.tick - r.last > 300 * TICK_RATE && !task.pending) return "No progress in five minutes";
+    return this.act(c, r, a, next);
+  }
+
+  private progress(c: Client, r: Run): void {
+    r.attempts = 0;
+    r.last = this.ctx.world.tick;
+    this.ctx.ee.touch(c);
+  }
+
+  private act(c: Client, r: Run, a: Assignment, step: ProductionStep): string {
+    const { led, ee, records } = this.ctx;
+    ee.doing(c, step.words);
+    if (step.kind === "blocked") return step.words;
+    if (step.kind === "done") this.complete(c, r, step.words);
+    if (step.kind === "go") {
+      if (++r.attempts > 12) return "I need help reaching the work site";
+      r.phase = "walk";
+      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true });
+    }
+    if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true);
+    if (step.kind === "wait") records.dirty.add(c.pid);
+    return "";
+  }
+
+  private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean): string {
+    const { jobs, led } = this.ctx, kind = jobs.kind(material);
+    if (!kind) return "Unknown material";
+    const stock = a.mode === "stock" || a.mode === "keep";
+    r.phase = "job";
+    const resume = a.started;
+    a.started = true;
+    const cargo = new Map(a.cargo);
+    delete a.cargo;
+    const why = jobs.begin(c, kind, a.x, a.z, {
+      amount, bag, resume, clear: a.mode === "clear", cargo, homeOnly: stock,
+      onGain: (units) => {
+        if (!bag || a.mode === "pack") a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
+        this.progress(c, r);
+      },
+      onDone: (reason, pending?: Map<number, number>) => {
+        if (this.running.get(c) !== r) return;
+        r.phase = "ready";
+        r.wake = this.ctx.world.tick + 1;
+        if (pending) a.cargo = [...pending];
+        if (reason) led.release(c, reason, true);
+        else if (a.mode === "pack" || (!bag && !stock)) this.complete(c, r, describe(a) + " complete");
+      },
+    });
+    if (why) a.cargo = [...cargo];
+    return why;
+  }
+}
+
+export function describe(a: Assignment): string {
+  const count = a.amount ? ` · ${a.done ?? 0}/${a.amount}` : a.done ? ` · ${a.done}` : "";
+  return fitBytes(a.label + count, EE_LABEL_BYTES);
+}

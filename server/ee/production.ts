@@ -1,0 +1,450 @@
+// A turn checks the live recipe, inventory and plan again. The supervisor owns walking and harvesting.
+import type { ItemDef } from "../../shared/content/defs.ts";
+import { stationMakes } from "../../shared/content/kinds/stations.ts";
+import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { writeFill } from "../../shared/net/place.ts";
+import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_WAIT, SESSION_ALIVE } from "../../shared/net/protocol.ts";
+import { FLAG_BLUEPRINT, blueprintCost, type Inventory } from "../../shared/sim/items.ts";
+import { poseOf } from "../../shared/world/lattice/frames.ts";
+import { PLAN_FILL_REACH, filledAt, planFrame } from "../../shared/world/plan.ts";
+import { Found, toldHealth } from "../../shared/world/structures.ts";
+import { NO_PIN, STRUCT_LIGHT, STRUCT_REPAIR, STRUCT_USE, cost, repairCostOf } from "../../shared/world/upkeep.ts";
+import type { Build } from "../build.ts";
+import type { Containers } from "../containers.ts";
+import type { Fixtures } from "../fixtures.ts";
+import type { Client } from "../game.ts";
+import type { Items } from "../items.ts";
+import type { Led } from "../led.ts";
+import type { Plan, Plans } from "../plans.ts";
+import type { Progression } from "../progression.ts";
+import type { EntityRecord, Records } from "../records.ts";
+import type { ServerWorld } from "../world.ts";
+import type { JobsContext } from "./jobs.ts";
+
+export interface ProductionContext {
+  readonly world: ServerWorld;
+  readonly records: Records;
+  readonly items: Items;
+  readonly led: Led;
+  readonly build: Build;
+  readonly plans: Plans;
+  readonly containers: Containers;
+  readonly fixtures: Fixtures;
+  readonly progression: Progression;
+  readonly move: JobsContext["move"];
+}
+
+interface Pending {
+  pid: number;
+  item: number;
+  count: number;
+  total: number;
+  before: number;
+  until: number;
+  fired: boolean;
+  lit: boolean;
+  prior: Record<number, number>;
+}
+
+export interface ProductionTask {
+  mode: "make" | "build" | "repair";
+  item: number;
+  amount: number;
+  plan: number;
+  home?: number;
+  made?: number;
+  cursor?: number;
+  retry?: number;
+  deferred?: number;
+  retried?: boolean;
+  opened?: number;
+  fire?: number;
+  pending?: Pending;
+  anchor?: { x: number; z: number };
+}
+
+export type ProductionStep = { words: string; progress?: number } & (
+  { kind: "go"; x: number; y: number; z: number; reach: number }
+  | { kind: "gather"; material: string; amount: number }
+  | { kind: "wait" } | { kind: "blocked" } | { kind: "done" }
+);
+
+const gather = new Map([
+  ["core:wood", "wood"], ["core:thatch", "thatch"], ["core:stone", "stone"], ["core:flint", "flint"],
+  ["core:fiber", "fiber"], ["core:berry", "berries"], ["core:ore", "metal"],
+]);
+
+const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
+const wait = (words: string): ProductionStep => ({ kind: "wait", words });
+const done = (words: string): ProductionStep => ({ kind: "done", words });
+const STATION_RADIUS = 32;
+const MAX_DEPTH = 8;
+
+function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<number, number>): number {
+  for (let s = 0; s < inv.cap; s++) {
+    if (inv.item[s] === item && ((inv.flags[s]! & FLAG_BLUEPRINT) !== 0) === blueprint && inv.count[s]! > (prior?.[s] ?? 0)) return s;
+  }
+  return -1;
+}
+
+export class Production {
+  private readonly ctx: ProductionContext;
+  private readonly found = new Found();
+
+  constructor(ctx: ProductionContext) {
+    this.ctx = ctx;
+  }
+
+  interrupt(c: Client, task: ProductionTask): void {
+    if (task.fire) {
+      const box = this.ctx.records.byPid.get(task.fire), me = this.ctx.records.byPid.get(c.pid);
+      if (box?.fire && me && c.open === box.pid && !box.jobs.length && this.owns(c, me, box)) this.act(c, box.at, STRUCT_LIGHT);
+      delete task.fire;
+    }
+    if (task.opened && c.open === task.opened) this.ctx.containers.close(c);
+    delete task.opened;
+  }
+
+  next(c: Client, task: ProductionTask): ProductionStep {
+    const { records, world, plans } = this.ctx;
+    const me = records.byPid.get(c.pid);
+    if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE) return blocked("I need you awake to work");
+    const plan = task.mode === "build" ? plans.byId.get(task.plan) : undefined;
+    if (task.mode === "build" && (!plan || !world.trust.sameTribe(me.team, plan.team))) {
+      this.interrupt(c, task);
+      return blocked("I need an active plan from your tribe");
+    }
+    task.anchor ??= { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
+    const result = task.pending ? this.finish(c, me, task, task.pending)
+      : plan ? this.fill(c, me, task, plan)
+      : task.mode === "repair" ? this.repair(c, me, task)
+      : (task.made ?? 0) >= task.amount ? this.completed(task)
+      : this.make(c, me, task, task.item, []);
+    if (result.kind !== "wait") this.interrupt(c, task);
+    result.progress = task.made ?? 0;
+    return result;
+  }
+
+  private completed(task: ProductionTask): ProductionStep {
+    return done(`Made ${task.made} × ${this.ctx.progression.made(task.item)}`);
+  }
+
+  stocked(c: Client, pid: number, item: number): number | null {
+    const { records, items } = this.ctx;
+    const me = records.byPid.get(c.pid), box = records.byPid.get(pid);
+    if (!me || !box || !this.owns(c, me, box) || this.ctx.containers.openOf(c) !== box) return null;
+    return items.inv(box).total(item);
+  }
+
+  store(c: Client, task: ProductionTask, pid: number, item: number, amount: number, take = false): ProductionStep {
+    const { records } = this.ctx;
+    const me = records.byPid.get(c.pid), box = records.byPid.get(pid);
+    if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE || !box || !this.owns(c, me, box)) return blocked("I need access to that store");
+    if (amount === 0) return this.open(c, me, task, box) ?? done("Checking supplies");
+    if (!(amount > 0) || !item) return blocked("I need an item and quantity to move");
+    const step = this.transfer(c, me, task, box, item, amount, take);
+    if (step.kind === "blocked" || step.kind === "go") this.interrupt(c, task);
+    return step;
+  }
+
+  private repair(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
+    const { world, items, progression, led } = this.ctx, { structs, reg, ents } = world;
+    const home = this.home(c, me, task);
+    if (task.home && !home) return blocked("I need access to the home box");
+    const { x, z } = home ?? task.anchor!, r = 20;
+    const n = structs.query(x - r, z - r, x + r, z + r, this.found);
+    let best = -1, distance = Infinity;
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, k = t.kind[s]!;
+      if (t.hp[s]! >= reg.maxHp[k]! || !world.trust.sameTribe(me.team, t.owner[s]!)) continue;
+      if (Math.hypot(t.x[s]! - x, t.z[s]! - z) > r || !repairCostOf(reg, k, toldHealth(t.hp[s]!, reg.maxHp[k]!))) continue;
+      const d = Math.hypot(t.x[s]! - ents.x[c.ent]!, t.z[s]! - ents.z[c.ent]!, t.y[s]! - ents.y[c.ent]!);
+      if (d < distance) {
+        distance = d;
+        best = ref;
+      }
+    }
+    if (best < 0) return done(task.made ? `Repaired ${task.made} pieces` : "No damaged tribe pieces nearby");
+    const s = best & 0xffff, t = structs.chunks[best >>> 16]!, k = t.kind[s]!;
+    const name = progression.made(reg.pieceItem[k]!);
+    const inv = items.inv(me);
+    repairCostOf(reg, k, toldHealth(t.hp[s]!, reg.maxHp[k]!));
+    for (let i = 0; i < cost.n; i++) {
+      const item = cost.item[i]!, short = cost.count[i]! - inv.total(item);
+      if (short > 0) return this.source(c, me, task, item, short, []);
+    }
+    const tx = t.x[s]!, ty = t.y[s]!, tz = t.z[s]!;
+    led.face(c, tx, ty, tz);
+    const code = this.act(c, best, STRUCT_REPAIR);
+    if (code === RESULT_FAR && Math.hypot(tx - ents.x[c.ent]!, tz - ents.z[c.ent]!) > 2.5) {
+      return { kind: "go", x: tx, y: ty - reg.halfY[k]!, z: tz, reach: 2.5, words: `Going to repair ${name}` };
+    }
+    if (code === RESULT_WAIT) return blocked(`${name} took damage too recently to repair`);
+    if (code !== RESULT_OK) return blocked(`I couldn't repair ${name}`);
+    task.made = (task.made ?? 0) + 1;
+    return task.amount > 0 && task.made >= task.amount ? done(`Repaired ${name}`) : wait(`Repaired ${name}`);
+  }
+
+  private fill(c: Client, me: EntityRecord, task: ProductionTask, plan: Plan): ProductionStep {
+    const { items, world, build, progression } = this.ctx;
+    const { reg, ents } = world;
+    let cursor = task.cursor ?? 0;
+    while (cursor < plan.order.length && filledAt(plan.filled, plan.order[cursor]!)) cursor++;
+    if (cursor >= plan.order.length && task.deferred !== undefined) {
+      cursor = task.deferred;
+      delete task.deferred;
+      task.retried = true;
+      while (cursor < plan.order.length && filledAt(plan.filled, plan.order[cursor]!)) cursor++;
+    }
+    if (task.cursor !== cursor) task.retry = 0;
+    task.cursor = cursor;
+    if (plan.left === 0) return done("Plan complete");
+    if (cursor >= plan.order.length) return blocked("I lost the next piece of the plan");
+    const i = plan.order[cursor]!, p = plan.placed, kind = p.kind[i]!, item = reg.pieceItem[kind]!;
+    if (!item) return blocked("The next piece has no matching item");
+    if (!items.inv(me).total(item)) return this.source(c, me, task, item, 1, []);
+    const pose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+    poseOf(planFrame(world.structs, plan), p.k0[i]!, p.k1[i]!, reg.forms, kind, pose);
+    const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
+    const name = progression.made(item);
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+    if (Math.hypot(flat, y - ents.y[c.ent]!) > PLAN_FILL_REACH - 2) {
+      if (flat < 6) return blocked(`${name} is out of vertical reach`);
+      return { kind: "go", x, y: world.hf.heightAt(x, z), z, reach: 6, words: `Approaching the plan for ${name}` };
+    }
+    const w = new BitWriter(32);
+    writeFill(w, plan.id, i);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return wait("Waiting for the next building turn");
+    if (code === RESULT_BODY && flat < 3 && (task.retry ?? 0) < 2) {
+      task.retry = (task.retry ?? 0) + 1;
+      const dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
+      const sx = x + (flat ? dx / flat : 1) * 4, sz = z + (flat ? dz / flat : 0) * 4;
+      return { kind: "go", x: sx, y: world.hf.heightAt(sx, sz), z: sz, reach: 1, words: `Stepping clear of ${name}` };
+    }
+    if (code === RESULT_BODY || code === RESULT_OBSTRUCTED || code === RESULT_NO_SUPPORT) {
+      if (!task.retried && cursor + 1 < plan.order.length) {
+        task.deferred ??= cursor;
+        task.cursor++;
+        task.retry = 0;
+        return wait(`I'll come back to ${name} once the way is clear`);
+      }
+      if ((task.retry ?? 0) < 4) {
+        task.retry = (task.retry ?? 0) + 1;
+        return wait(`Waiting for space or support for ${name}`);
+      }
+    }
+    if (code !== RESULT_OK || !filledAt(plan.filled, i)) {
+      const reason = code === RESULT_BODY ? "someone is in the way" : code === RESULT_NO_SUPPORT ? "support is missing"
+        : code === RESULT_OBSTRUCTED ? "another structure is in the way" : code === RESULT_FAR ? "out of reach"
+        : code === RESULT_LIMIT ? "structure limit reached" : code === RESULT_ENEMY_NEAR ? "enemy base nearby"
+        : code === RESULT_TERRAIN ? "ground in the way" : "placement refused";
+      return blocked(`${name} — ${reason}`);
+    }
+    task.cursor++;
+    task.retry = 0;
+    task.made = (task.made ?? 0) + 1;
+    return plan.left === 0 ? done("Plan complete") : wait(`Placed ${name}, ${plan.left} left`);
+  }
+
+  private owns(c: Client, me: EntityRecord, box: EntityRecord): boolean {
+    const { world, build } = this.ctx;
+    const t = world.structs.chunks[box.at >>> 16], s = box.at & 0xffff;
+    return !!t && box.at >= 0 && t.kind[s] === box.kind && world.trust.sameTribe(me.team, t.owner[s]!) && build.keeps(c, box.at);
+  }
+
+  private home(c: Client, me: EntityRecord, task: ProductionTask): EntityRecord | undefined {
+    const box = task.home ? this.ctx.records.byPid.get(task.home) : undefined;
+    return box && this.owns(c, me, box) ? box : undefined;
+  }
+
+  private station(me: EntityRecord, center: { x: number; z: number } | undefined, item: number, cook: boolean): EntityRecord | undefined {
+    if (!center) return undefined;
+    const { world, fixtures } = this.ctx;
+    const { reg, structs } = world;
+    const { x, z } = center, r = STATION_RADIUS;
+    const n = structs.query(x - r, z - r, x + r, z + r, this.found);
+    let best = -1, distance = r;
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, kind = t.kind[s]!;
+      if (!reg.structSlots[kind]) continue;
+      if (cook ? !reg.lights[kind] || !reg.stationCooks[kind] : reg.firedAt[item] ? reg.stationBase[kind] !== reg.firedAt[item] : !stationMakes(reg, kind, item)) continue;
+      if (!world.trust.sameTribe(me.team, t.owner[s]!) || fixtures.find(ref)?.jobs.length) continue;
+      const d = Math.hypot(t.x[s]! - x, t.z[s]! - z);
+      if (d >= distance) continue;
+      best = ref;
+      distance = d;
+    }
+    return best < 0 ? undefined : fixtures.ensure(best);
+  }
+
+  private act(c: Client, ref: number, action: number): number {
+    const w = new BitWriter(8);
+    w.u32(ref);
+    w.u8(action);
+    if (action === STRUCT_USE) w.u16(NO_PIN);
+    return this.ctx.build.act(c, new BitReader(w.bytes()));
+  }
+
+  private open(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord): ProductionStep | null {
+    if (box === me) return null;
+    if (!this.owns(c, me, box)) return blocked("I lost access to that station or box");
+    const { world, led, containers } = this.ctx, { ents, reg } = world;
+    const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
+    if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!) > 2.8) {
+      return { kind: "go", x, y, z, reach: 1.6, words: `Going to ${box.name || "the box"}` };
+    }
+    if (c.open !== box.pid) {
+      this.interrupt(c, task);
+      if (c.open) return blocked("Close the other inventory to continue");
+      led.face(c, x, box.y, z);
+      if (this.act(c, box.at, STRUCT_USE) !== RESULT_OK || c.open !== box.pid) return blocked(`I can't reach ${box.name || "that box"}`);
+      task.opened = box.pid;
+    }
+    return containers.openOf(c) === box ? null : blocked("I lost access to the inventory");
+  }
+
+  private transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean, prior?: Record<number, number>): ProductionStep {
+    const action = this.open(c, me, task, box);
+    if (action) return action;
+    const inv = this.ctx.items.inv(take ? box : me), slot = slotOf(inv, item, false, prior);
+    if (slot < 0) return blocked("The supplies moved");
+    const count = Math.min(n, inv.count[slot]! - (prior?.[slot] ?? 0));
+    const code = this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
+    const name = this.ctx.progression.made(item);
+    if (code === RESULT_FULL) return blocked(take ? "My pack is full" : "The station is full");
+    return code === RESULT_OK ? wait(`${take ? "Taking" : "Loading"} ${name}`) : blocked(`I couldn't move ${name}`);
+  }
+
+  private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[]): ProductionStep {
+    const home = this.home(c, me, task);
+    if (home && home.inv?.total(item)) return this.transfer(c, me, task, home, item, n, true);
+    const { world, progression } = this.ctx, name = progression.made(item);
+    const material = gather.get(world.reg.ids[item]!);
+    if (material) return { kind: "gather", material, amount: n, words: `Gathering ${n} more ${name}` };
+    return this.make(c, me, task, item, path, n);
+  }
+
+  private make(c: Client, me: EntityRecord, task: ProductionTask, item: number, path: number[], short = 1): ProductionStep {
+    const { world, items, progression } = this.ctx, { reg } = world;
+    const def = reg.defs[item] as ItemDef | undefined, name = progression.made(item);
+    if (def?.type !== "item") return blocked("I don't know that item");
+    if (path.includes(item) || path.length >= MAX_DEPTH) return blocked(`The recipe chain for ${name} is too long or circular`);
+    const craft = def.craft, raw = craft ? -1 : reg.cooksInto.indexOf(item);
+    if (!craft && raw <= 0) return blocked(`I need ${short} more ${name} in my pack or home box`);
+    const cook = raw > 0, fired = cook || !!craft?.fired;
+    const station = reg.craftAt[item]!;
+    const on = cook || station ? this.station(me, task.anchor, item, cook) ?? this.station(me, this.home(c, me, task), item, cook) : me;
+    if (!on) {
+      const where = cook ? "campfire" : progression.made(reg.pieceItem[station]!);
+      return blocked(`I need a free tribe ${where} within ${STATION_RADIUS} m`);
+    }
+    if (on !== me && !this.owns(c, me, on)) return blocked("I lost access to the station");
+    if (on.jobs.length) return blocked(`Finish the existing craft before making ${name}`);
+    const bag = items.inv(me), inv = items.inv(on);
+    const needLevel = craft?.level && progression.level(me) < craft.level;
+    let bp = -1;
+    if (!fired && (!progression.knowsRecipe(me, item) || needLevel)) {
+      bp = slotOf(inv, item, true);
+      if (bp < 0) {
+        const where = on === me ? "your pack" : "the station";
+        const unlock = needLevel ? `level ${craft!.level}` : "the engram";
+        return blocked(`${name} needs ${unlock} or a blueprint in ${where}`);
+      }
+    }
+    const needs = craft ? craft.needs.map((n) => ({
+      item: reg.index.get(n.item)!,
+      count: bp < 0 ? n.count : blueprintCost(n.count, inv.quality[bp]!),
+    })) : [{ item: raw, count: 1 }];
+    const ticks = craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
+    const power = fired || !!reg.powered[on.kind];
+    if (power) {
+      const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks;
+      let need = ticks - (on.fire?.fuel ?? 0);
+      for (let s = 0; s < inv.bag; s++) {
+        if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
+      }
+      if (need > 0) {
+        let k = reg.index.get("core:wood") ?? 0;
+        if (!fuel[k]) k = fuel.findIndex((t) => t > 0);
+        const thatch = reg.index.get("core:thatch") ?? 0;
+        if (!bag.total(k) && fuel[thatch]! * bag.total(thatch) >= need) k = thatch;
+        if (k <= 0) return blocked(`I can't fuel the station for ${name}`);
+        needs.unshift({ item: k, count: inv.total(k) + Math.ceil(need / fuel[k]!) });
+      }
+    }
+    // Check for rare materials before spending supplies on the parts we can make.
+    for (const n of needs) {
+      const stock = on === me ? 0 : inv.total(n.item);
+      const lack = n.count - stock - bag.total(n.item);
+      if (lack <= 0 || gather.has(reg.ids[n.item]!) || (reg.defs[n.item] as ItemDef).craft || reg.cooksInto.includes(n.item)) continue;
+      const available = this.home(c, me, task)?.inv?.total(n.item) ?? 0;
+      if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
+    }
+    path.push(item);
+    for (const n of needs) {
+      const missing = n.count - inv.total(n.item);
+      if (missing <= 0) continue;
+      if (on !== me && bag.total(n.item)) return this.transfer(c, me, task, on, n.item, missing, false);
+      return this.source(c, me, task, n.item, missing, path);
+    }
+    const action = this.open(c, me, task, on);
+    if (action) return action;
+    const count = craft?.count ?? 1;
+    if (on !== me && inv.room(item, 0, items.table) < count) return blocked(`Make room in the station for ${name}`);
+    const prior: Record<number, number> = {};
+    if (on !== me) {
+      for (let s = 0; s < inv.cap; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) prior[s] = inv.count[s]!;
+    }
+    const before = inv.total(item), lit = power && !on.fire;
+    if (lit && this.act(c, on.at, STRUCT_LIGHT) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
+    if (!fired) {
+      const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
+        : on === me ? progression.craft(me, item, 1) : progression.craftAt(me, on, item, 1);
+      if (result !== RESULT_OK) {
+        if (lit && !on.jobs.length && on.fire) this.act(c, on.at, STRUCT_LIGHT);
+        return blocked(`The ${name} recipe was refused`);
+      }
+    }
+    task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
+    delete task.fire;
+    return wait(`Making ${name}`);
+  }
+
+  private finish(c: Client, me: EntityRecord, task: ProductionTask, pending: Pending): ProductionStep {
+    const { records, items, progression, world } = this.ctx;
+    const { item, count, before, pid, prior } = pending, name = progression.made(item);
+    const on = records.byPid.get(pid);
+    if (!on || (on !== me && !this.owns(c, me, on))) return blocked(`I lost the station making ${name}`);
+    const inv = items.inv(on);
+    const working = !pending.fired && on.jobs.some((j) => j.item === item && (j.by ?? pid) === me.pid);
+    if (working || inv.total(item) - before < count) {
+      if (!working && !pending.fired) return blocked(`The ${name} job ended without its output`);
+      if ((pending.fired || world.reg.powered[on.kind]) && !on.fire) return blocked(`The station went out making ${name}`);
+      if (world.tick > pending.until) return blocked(`Check fuel, ingredients and space for ${name}`);
+      return wait(`Making ${name}`);
+    }
+    if (on !== me) {
+      const action = this.open(c, me, task, on);
+      if (action) return action;
+      // A powered station keeps the same piece of fuel between units of this order.
+      if (pending.lit && !on.jobs.length && on.fire) task.fire = on.pid;
+      pending.lit = false;
+      const old = inv.total(item);
+      const step = this.transfer(c, me, task, on, item, count, true, prior);
+      if (step.kind !== "wait") return step;
+      const left = count - (old - inv.total(item));
+      if (left > 0) {
+        pending.count = left;
+        return step;
+      }
+    }
+    delete task.pending;
+    if (task.mode === "make" && item === task.item) {
+      task.made = (task.made ?? 0) + pending.total;
+      if (task.made >= task.amount) return this.completed(task);
+    } else if (task.fire) this.interrupt(c, task);
+    return wait(`Made ${name}`);
+  }
+}

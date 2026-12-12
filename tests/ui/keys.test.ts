@@ -265,12 +265,12 @@ test("The Menus guide shows the field, diagnostics, action and tribe shortcuts",
 
 test("Only the Menus guide shows Sir. EE’s controls on the number keys", () => {
   expect(["F2", "Comma"].map((code) => keyBinding(code, 5)!.detail.includes("2") && keyBinding(code, 5)!.detail.includes("Sir. EE"))).toEqual([true, true]);
-  const rows = ["call or dismiss", "travel to", "chop wood here or at a pin", "stop", "home box", "suit flight"];
+  const rows = ["call or dismiss", "travel to", "chop wood here or at a pin", "stop", "home box", "suit flight", "choose Work", "resume"];
   rows.forEach((words, i) => {
     const row = keyBinding(`Digit${i + 1}`, 5)!;
     expect([row.group, row.title, row.detail.includes("Sir. EE with F2 then 2"), row.detail.includes(words)], words).toEqual([5, `Choice ${i + 1}`, true, true]);
   });
-  expect(keyBinding("Digit7", 5)).toEqual({ group: 5, title: "Choice 7", detail: "Choose this number in the field menu." });
+  expect(keyBinding("Digit9", 5)).toEqual({ group: 5, title: "Choice 9", detail: "Choose this number in the field menu." });
   expect([0, 1, 2, 3, 4, 6].map((tab) => keyBinding("Digit3", tab)?.title)).toEqual(Array(6).fill("Hotbar 3"));
 });
 

@@ -155,6 +155,10 @@ export class Progression {
     return Math.max(0, have);
   }
 
+  knowsRecipe(rec: EntityRecord, item: number): boolean {
+    return this.knows(rec, this.engramOf[item]!);
+  }
+
   /** An automatic engram is known from its level on. */
   knows(rec: EntityRecord, engram: number): boolean {
     if (rec.engrams.includes(engram)) return true;
@@ -298,7 +302,7 @@ export class Progression {
 
   /** Queues a job on `on` for the crafter `by`, who may be `on` itself. `bp` is the quality of the blueprint it is made from, or -1 for the engram. */
   private queue(on: EntityRecord, by: EntityRecord, craft: CraftFacet, item: number, count: number, bp = -1): number {
-    if (bp < 0 && !this.knows(by, this.engramOf[item]!)) {
+    if (bp < 0 && !this.knowsRecipe(by, item)) {
       this.onNotice?.(by.pid, `Learn the ${this.made(item)} engram first.`);
       return RESULT_DENIED;
     }
@@ -451,7 +455,7 @@ export class Progression {
   }
 
   /** An item's name, or its engram's where the item has none (the stone pick's is the engram's). */
-  private made(item: number): string {
+  made(item: number): string {
     const def = this.world.reg.defs[item] as ItemDef | null, engram = this.world.reg.defs[this.engramOf[item] ?? 0] as EngramDef | null;
     return def?.label ?? engram?.label ?? this.label(item);
   }

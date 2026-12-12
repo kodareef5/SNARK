@@ -16,7 +16,7 @@ const TOUCH: readonly (readonly [string, string])[] = [
   ["Right side", "Tap to use your held item. Drag to look while moving with your other thumb."],
   ["Bottom dock", "Slide along the items. Lift on a slot to equip it. Slide away to cancel."],
   ["Left wheel", "Turn the wheel and lift to open a menu. Tap outside the menu to go back."],
-  ["Sir. EE", "Choose a trip or wood run from the left wheel. Move or tap Stop at the top to take control."],
+  ["Sir. EE", "Open the drone on the left wheel. Choose Work to gather, craft or build. Move or tap Stop to pause. Resume continues the job."],
   ["Right rim", "Tap it to jump. Pull it in for the other actions; the one you choose becomes what a tap does. Slide up or down on the rim to turn to another move."],
   ["Play controls", "In the right fan, open Field kit, then Play controls for a full set of buttons: held attack, aim and stance."],
   ["World prompt", "Tap to ride, open or exit. Hold on a structure for its actions."],

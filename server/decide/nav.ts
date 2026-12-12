@@ -12,7 +12,8 @@ import { MODES, RING_FAR, RING_MID, RING_NEAR, SNAG, SURE, SURE_SECONDS } from "
 import type { Profile } from "../../shared/decide/profile.ts";
 import { Table, tableFor } from "../../shared/decide/table.ts";
 import { soon, unit } from "../../shared/decide/units.ts";
-import { F_AWAKE } from "../../shared/sim/entities.ts";
+import { MF_LED } from "../../shared/sim/character.ts";
+import { F_AWAKE, F_PLAYER } from "../../shared/sim/entities.ts";
 import { PINNED_TICKS, STUCK_TICKS, THINK_TICKS, WAY_NONE, WAY_ON, type Behavior, type Ladder } from "../behavior.ts";
 import type { BodyBlocking } from "../blocking.ts";
 import type { ServerWorld } from "../world.ts";
@@ -300,6 +301,8 @@ export class Nav implements Ladder, Held {
 
   private moving(e: number): boolean {
     const ents = this.world.ents;
+    // A queued heading can arrive after the player took the controls back.
+    if ((ents.flags[e]! & F_PLAYER) && !(ents.mflags[e]! & MF_LED)) return false;
     return (ents.flags[e]! & F_AWAKE) !== 0 && ents.driven[e] === 0 && !this.mind.flies(e);
   }
 

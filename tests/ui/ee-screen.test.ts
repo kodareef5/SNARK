@@ -6,7 +6,7 @@ import { HudModel } from "../../client/core/hud.ts";
 import type { EeTold } from "../../client/core/led-load.ts";
 import type { PinView } from "../../client/core/pins.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { EE_ROW_BOX, EE_ROW_CALL, EE_ROW_GO, EE_ROW_STOP, EE_ROW_WALK, EE_ROW_WOOD, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
+import { EE_ROW_BOX, EE_ROW_CALL, EE_ROW_GO, EE_ROW_STOP, EE_ROW_WORK, EE_ROW_WALK, EE_ROW_WOOD, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
 import { KEY_FIELD_LEAF, type FieldDock } from "../../client/core/ui/field-dock.ts";
 import { FIELD_EE, installFieldIcons } from "../../client/core/ui/field-icons.ts";
 import { canvasHeight, type UiNode } from "../../client/core/ui/nodes.ts";
@@ -19,7 +19,7 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_JOB_WOOD, EE_OP_BOX, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN, writeEeNews, type EeJob } from "../../shared/net/ee.ts";
+import { EE_JOB_NONE, EE_JOB_WOOD, EE_OP_BOX, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN, writeEeNews, type EeJob } from "../../shared/net/ee.ts";
 import * as P from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
@@ -27,10 +27,11 @@ import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 const reg = compileContent(CORE_CONTENT).registry!;
 
 /** An order as the server reads it (server/ee/orders.ts). */
-interface Order { op: number; walk?: boolean; pin?: number }
+interface Order { op: number; request?: string; walk?: boolean; pin?: number }
 
 function readOrder(r: BitReader): Order {
   const op = r.bits(4), go = op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME;
+  if (op === EE_OP_ORDER) return { op, request: r.string(128) };
   const walk = go ? r.bool() : undefined, pin = op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN ? r.varint() : undefined;
   expect(r.overflow).toBe(false);
   return { op, ...(walk === undefined ? {} : { walk }), ...(pin === undefined ? {} : { pin }) };
@@ -117,8 +118,8 @@ test("The second field menu entry opens Sir. EE and leaves movement keys free", 
 test("Numbers and arrows choose orders and trip mode survives the next visit", () => {
   const p = player();
   p.open();
-  expect(p.rows()).toEqual(["Call him · Companion only", "Take me to… · Where I look", "Chop wood here · Set a box first", "Stop · You’re in control", "Set home box · Aim at storage", "Suit flight on trips · Automatic"]);
-  expect(p.says()).toEqual(["Choose a trip or a wood run to start", "Press WASD or Space to take over"]);
+  expect(p.rows()).toEqual(["Call him · Companion only", "Take me to… · Where I look", "Chop wood here · Set a box first", "Stop · You’re in control", "Set home box · Aim at storage", "Suit flight on trips · Automatic", "Work · Gather · Make · Build"]);
+  expect(p.says()).toEqual(["Choose a trip or open Work to start", "Press WASD or Space to take over"]);
   p.key("Digit1");
   expect(p.sent).toEqual([{ op: EE_OP_CALL }]);
   p.answer(P.RESULT_OK);
@@ -143,7 +144,10 @@ test("Numbers and arrows choose orders and trip mode survives the next visit", (
   expect(p.ee().row).toBe(EE_ROW_BOX);
   p.key("ArrowDown");
   p.key("ArrowDown");
+  expect(p.ee().row).toBe(EE_ROW_WORK);
+  p.key("ArrowDown");
   expect(p.ee().row).toBe(EE_ROW_CALL);
+  p.key("ArrowUp");
   p.key("ArrowUp");
   expect(p.ee().row).toBe(EE_ROW_WALK);
   // The switch is the page's own setting, kept, and sends nothing.
@@ -319,7 +323,7 @@ test("Every row fits a thumb and keeps its note clear of its label", () => {
       if (listed) p.click(KEY_EE_ROW + EE_ROW_GO);
       const f = p.ui.frame, from = listed ? KEY_EE_PLACE : KEY_EE_ROW;
       const buttons = p.nodes().filter((n) => n.key >= from && n.key < from + 20);
-      expect(buttons.length, where).toBe(listed ? 7 : 6);
+      expect(buttons.length, where).toBe(listed ? 7 : 8);
       for (const b of buttons) {
         expect(b.h * f.unit, where).toBeGreaterThanOrEqual(44);
         // A digit by keys, none by touch.
@@ -396,4 +400,40 @@ test("A later map pin respects walk mode and a refusal keeps the map open", () =
   p.answer(P.RESULT_DENIED);
   expect(map.isOpen()).toBe(true);
   expect(map.pins.note).toContain("Sir. EE");
+});
+
+test("work previews a counted order before sending it from a phone", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW + EE_ROW_WORK);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Work");
+  p.click(KEY_EE_PLACE);
+  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 2);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Review order");
+  expect(p.said()).toContain("50 × Stone");
+  expect(p.sent).toHaveLength(0);
+  p.click(KEY_EE_PLACE);
+  p.click(KEY_EE_PLACE);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "gather 50 stone" }]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+});
+
+test("a recipe list and a plan picker both lead back to Work", () => {
+  const p = player();
+  p.open();
+  p.key("Digit7");
+  p.key("Digit2");
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Recipes");
+  p.key("Digit1");
+  expect(p.rows(KEY_EE_PLACE).length).toBeGreaterThan(0);
+  p.key("Escape");
+  p.key("Escape");
+  p.key("Digit3");
+  expect(p.rows(KEY_EE_PLACE)[0]).toContain("No plans nearby");
+  p.key("Escape");
+  p.key("Escape");
+  expect(p.ee().row).toBe(EE_ROW_WORK);
 });

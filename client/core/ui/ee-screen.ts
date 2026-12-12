@@ -1,11 +1,12 @@
 // The server accepts or refuses each order before this screen leaves the field.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EE_OP_BOX, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../../shared/net/ee.ts";
+import { EE_OP_BOX, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_GO_HOME, EE_OP_GO_LOOK, EE_OP_GO_PIN, EE_OP_STOP, EE_OP_WOOD, EE_OP_WOOD_PIN } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, RESULT_OK, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { PIN_TINT, PIN_WORDS, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
+import { workMenu, type WorkPage } from "./ee-work.ts";
 import { EE_ROW_STOP, EeBase, KEY_EE_SCREEN } from "./ee-base.ts";
 import { K_PANEL, fitText, textWidth, wrapText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -20,7 +21,7 @@ const KEY_EE_ICON = KEY_EE_SCREEN + 7;
 // Each row owns a button, a note at +20 and a pin colour at +40.
 export const KEY_EE_ROW = KEY_EE_SCREEN + 10, KEY_EE_PLACE = KEY_EE_SCREEN + 100;
 export const KEY_EE_BACK = KEY_EE_SCREEN + 200;
-export const EE_ROW_CALL = 0, EE_ROW_GO = 1, EE_ROW_WOOD = 2, EE_ROW_BOX = 4, EE_ROW_WALK = 5;
+export const EE_ROW_CALL = 0, EE_ROW_GO = 1, EE_ROW_WOOD = 2, EE_ROW_BOX = 4, EE_ROW_WALK = 5, EE_ROW_WORK = 6, EE_ROW_RETRY = 7;
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const NO_WORDS = "Sir. EE cannot do that now";
 const NO_HOME = "Aim at nearby storage and choose Set home box. Bring a hatchet.";
@@ -48,6 +49,7 @@ class Orders {
   owed = false;
   wood = false;
   pins: number[] = [];
+  pages: WorkPage[] = [];
   per = 6;
 }
 
@@ -64,18 +66,21 @@ const ago = (seconds: number): string => (seconds < 60 ? `${Math.floor(seconds)}
 const stored = (count: number): string => `${count.toLocaleString("en-US")} stored`;
 
 export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
-  const told = s.ee, bits = told?.bits ?? 0, job = eeNews(told).job;
+  const told = s.ee, bits = told?.bits ?? 0, { job, work } = eeNews(told);
   const over = touch ? "Move or tap Stop to take over" : "Press WASD or Space to take over";
   if ((bits & 2) !== 0) {
     const words = told!.doing;
+    if (work?.queue[0]?.includes("/")) return [words, work.queue[0]];
     if (job?.runs) return [words, `${stored(job.stored)} · ${over}`];
     return [words === "" ? "Sir. EE is in control" : words.startsWith("To ") ? `Leading you to ${words.slice(3)}` : words, over];
   }
   const since = told ? Math.max(0, (s.tickClock - told.at) / TICK_RATE) : 0;
-  if ((bits >> 2) === EE_END_ARRIVED && since < 10) return ["You’ve arrived", "You’re in control"];
+  if ((bits >> 2) === EE_END_ARRIVED && since < 10) return [work?.note || "You’ve arrived", "You’re in control"];
+  if (work?.note && !work.queue.length) return [work.note, "You’re in control"];
+  if (work?.queue.length && work.note) return [work.note, "Resume · " + work.queue[0]];
   if (told?.why && job?.why !== told.why) return [`Stopped ${ago(since)} ago · ${told.why}`, "You’re in control"];
   if (job && !job.runs) return [`Stopped ${ago(job.ago + since)} ago · ${job.why}`, `${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${stored(job.stored)}`];
-  return [(bits & 1) !== 0 ? "At your service" : "Choose a trip or a wood run to start", over];
+  return [(bits & 1) !== 0 ? "At your service" : "Choose a trip or open Work to start", over];
 }
 
 const lines: string[] = [];
@@ -86,12 +91,13 @@ export class EeScreen extends EeBase {
     kept.delete(this);
   }
 
-  private send(s: ClientSession, op: number, shuts = false, walk = false, pin = 0): void {
+  private send(s: ClientSession, op: number, shuts = false, walk = false, pin = 0, request = ""): void {
     const m = moreOf(this);
     // One tap can start a run. Repeated taps must not restart it while the answer is in flight.
     if (m.asked && op !== EE_OP_STOP) return;
     m.asked = s.command(CMD_EE, (w) => {
       w.bits(op, 4);
+      if (op === EE_OP_ORDER) w.string(request);
       if (op === EE_OP_GO_LOOK || op === EE_OP_GO_PIN || op === EE_OP_GO_HOME) w.bool(walk);
       if (op === EE_OP_GO_PIN || op === EE_OP_WOOD_PIN) w.varint(pin);
     });
@@ -116,6 +122,24 @@ export class EeScreen extends EeBase {
     c.hear("error");
   }
 
+  private work(c: ScreenCtx, s: ClientSession): void {
+    if (!c.registry) return;
+    const m = moreOf(this);
+    m.pins = [];
+    m.wood = false;
+    workMenu(s, c.registry, (page) => {
+      const parent = m.pages.at(-1);
+      if (parent) {
+        parent.row = this.row;
+        parent.page = this.list;
+      }
+      m.pages.push(page);
+      m.said = "";
+      m.owed = false;
+      this.list = this.row = 0;
+    }, text => this.send(s, EE_OP_ORDER, true, false, 0, text));
+  }
+
   private openList(s: ClientSession, wood: boolean): void {
     const m = moreOf(this), far = (p: PinView): number => Math.hypot(p.x - s.own.x, p.z - s.own.z);
     m.wood = wood;
@@ -128,12 +152,18 @@ export class EeScreen extends EeBase {
 
   private back(): void {
     const m = moreOf(this);
+    if (m.pages.pop()) {
+      const parent = m.pages.at(-1);
+      this.list = parent?.page ?? -1;
+      this.row = parent?.row ?? EE_ROW_WORK;
+      return;
+    }
     this.list = -1;
     this.row = m.wood ? EE_ROW_WOOD : EE_ROW_GO;
   }
 
   private turn(by: number): void {
-    const m = moreOf(this), page = Math.max(0, Math.min(Math.ceil(m.pins.length / m.per) - 1, this.list + by));
+    const m = moreOf(this), page = Math.max(0, Math.min(Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per) - 1, this.list + by));
     if (page === this.list) return;
     this.list = page;
     this.row = 0;
@@ -144,7 +174,8 @@ export class EeScreen extends EeBase {
     const far = (x: number, z: number): string => metres(Math.hypot(x - s.own.x, z - s.own.z));
     if (this.list < 0) {
       const out = (bits & 1) !== 0, leads = (bits & 2) !== 0, pins = s.pins.length;
-      return [
+      const work = eeNews(told).work;
+      const rows = [
         row(out ? "Dismiss him" : "Call him", out ? (leads ? "Stop and send away" : "Send away") : "Companion only", () => this.send(s, out ? EE_OP_DISMISS : EE_OP_CALL)),
         row("Take me to…", pins ? `${pins} ${pins === 1 ? "pin" : "pins"} · ${home ? "Home · " : ""}Where I look` : home ? "Home or where I look" : "Where I look", () => this.openList(s, false)),
         row(pins ? "Chop wood…" : "Chop wood here", !home ? "Set a box first" : pins ? "Here or at a pin" : "Store and repeat", () => {
@@ -161,8 +192,16 @@ export class EeScreen extends EeBase {
           c.settings.changed();
           c.hear("toggle");
         }),
+        row("Work", work?.queue.length ? `${work.queue.length} in queue` : "Gather · Make · Build", () => this.work(c, s)),
       ];
+      if (leads || work?.queue.length) {
+        rows.push(row(leads ? "Unstick" : "Resume", leads ? "Retry approach" : "Continue work",
+          () => this.send(s, EE_OP_ORDER, true, false, 0, leads ? "unstick" : "resume")));
+      }
+      return rows;
     }
+    const page = m.pages.at(-1);
+    if (page) return page.choices.slice(this.list * m.per, (this.list + 1) * m.per);
     const rows: Row[] = [];
     if (m.wood) rows.push(row("Here", "Store and repeat", () => this.send(s, EE_OP_WOOD, true)));
     else if (home) rows.push(row("Home box", far(home.x, home.z), () => this.send(s, EE_OP_GO_HOME, true, walk)));
@@ -237,14 +276,15 @@ export class EeScreen extends EeBase {
     if (!s) return;
     const m = moreOf(this), start = f.count, touch = c.inputDevice === 2, listed = this.list >= 0;
     const tall = (f.height - f.top - panelClearance(f, touch)) * f.unit, narrow = (f.width - f.left - f.right) * f.unit < 640;
-    const above = Math.max(12, Math.min(narrow ? 190 : 84, tall - HEAD - 6 * PITCH - (touch ? 18 : 44)));
+    const above = Math.max(12, Math.min(narrow ? 190 : 84, tall - HEAD - 8 * PITCH - (touch ? 18 : 44)));
     const { x, y, w, u } = panelBox(f, WIDE, true, above);
     const pad = 16 * u, inner = w - 2 * pad, right = x + w - 14 * u;
     const head = panelField(f, KEY_EE_SCREEN, x, y, w, HEAD * u, true);
     head.panelClass += " ee-panel";
     head.interactive = true;
     head.label = "Sir. EE";
-    const title = listed ? (m.wood ? "Chop wood" : "Take me to…") : "Sir. EE";
+    const page = m.pages.at(-1);
+    const title = page ? page.title : listed ? (m.wood ? "Chop wood" : "Take me to…") : "Sir. EE";
     const portrait = !listed && f.picture(KEY_EE_ICON, x + pad, y + 5 * u, 44 * u, 44 * u, S_MARK_SELF, "ui:glass-ee");
     const inset = portrait ? 50 * u : 0;
     panelWords(f, KEY_EE_TITLE, x + pad + inset, y + 10 * u, inner - inset - 60 * u, title, "title");
@@ -268,9 +308,11 @@ export class EeScreen extends EeBase {
     if (refused || m.asked) {
       first = refused ? m.said : "Waiting for Sir. EE…";
       second = "";
+    } else if (page) {
+      [first, second] = page.lines;
     } else if (listed) {
       first = m.wood ? "Bring a hatchet. He stores each load." : c.settings.eeWalk ? "Walk to your destination" : "Walk or fly in a powered suit";
-      second = "He uses your food and water and flees when hit.";
+      second = "He finds food and water and avoids danger.";
     }
     const space = inner * f.unit * STYLES[S_MENU_NOTE]!.font / 14;
     lines.length = 0;
@@ -287,13 +329,13 @@ export class EeScreen extends EeBase {
     const body = panelField(f, KEY_EE_BODY, x, y + HEAD * u, w, 0);
     body.panelClass += " ee-panel";
     body.interactive = true;
-    body.label = listed ? "Places" : "Orders";
+    body.label = page ? page.title : listed ? "Places" : "Orders";
     let top = body.y + 8 * u;
     if (listed) {
-      const fixed = !m.wood && eeNews(s.ee).home ? 2 : 1;
+      const fixed = page ? 0 : !m.wood && eeNews(s.ee).home ? 2 : 1;
       const room = Math.floor((tall - above - HEAD - 8 - (touch ? 62 : 88)) / PITCH);
       m.per = Math.max(1, Math.min(9, room) - fixed);
-      this.list = Math.min(this.list, Math.max(0, Math.ceil(m.pins.length / m.per) - 1));
+      this.list = Math.min(this.list, Math.max(0, Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per) - 1));
     }
     const rows = this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
     if (this.row >= rows.length) this.row = rows.length - 1;
@@ -315,7 +357,7 @@ export class EeScreen extends EeBase {
       if (r.tint >= 0) f.add(from + 40 + i, K_PANEL, x + 20 * u, top + 12 * u, 4 * u, 22 * u, S_MARK_SELF).tint = r.tint;
       top += PITCH * u;
     });
-    const pages = Math.max(1, Math.ceil(m.pins.length / m.per));
+    const pages = Math.max(1, Math.ceil((m.pages.at(-1)?.choices.length ?? m.pins.length) / m.per));
     if (listed) {
       panelButton(f, KEY_EE_BACK, x + 14 * u, top + 4 * u, 96 * u, 44 * u, touch ? "Back" : "Esc  Back").label = "Back to orders";
       if (pages > 1) {

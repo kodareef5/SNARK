@@ -7,9 +7,11 @@
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, BTN_USE, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
+import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
+import { capsuleFree, groundStands, groundUnder } from "../shared/world/collide.ts";
 import { course } from "../shared/world/course.ts";
 import { GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from "./behavior.ts";
 import type { CourseOwner, Courses } from "./courses.ts";
@@ -45,6 +47,23 @@ const SILENT_TICKS = 2 * TICK_RATE;
 const REST_PITCH = Math.round((LED_REST_PITCH / (Math.PI / 2)) * PITCH_LIMIT);
 const BARRED = "a door on the way is not yours to open";
 const TAU = Math.PI * 2;
+
+/** Metres of uninterrupted footing ahead in the given unit direction. */
+export function clearWalk(world: ServerWorld, e: number, dx: number, dz: number, range: number, step: number): number {
+  const { ents, reg, hf } = world, p = reg.tamedMove[ents.kind[e]!]!;
+  const x = ents.x[e]!, z = ents.z[e]!;
+  let y = ents.y[e]!, distance = 0;
+  for (let i = 1; i * step <= range; i++) {
+    const t = i * step, px = x + dx * t, pz = z + dz * t;
+    if (px < p.radius || pz < p.radius || px > hf.sizeX - p.radius || pz > hf.sizeZ - p.radius) break;
+    const floor = groundUnder(hf, px, pz, p.radius);
+    if (!groundStands(p.slopeCos) || floor > y + p.stepUp || floor < y - p.stepDown || hf.waterTop(px, floor, pz) > floor) break;
+    if (!capsuleFree(world, px, floor, pz, p.radius, p.height)) break;
+    y = floor;
+    distance = t;
+  }
+  return distance;
+}
 
 /** What chooses a led body's keys while it is on a trip: the walker here, or the suit pilot (server/led-suit.ts). */
 export interface KeySource {
@@ -84,6 +103,9 @@ export class Lead {
   wz = 0;
   best = 0;
   bestAt = 0;
+  retries = 0;
+  sideStep = false;
+  charging = false;
   /** Where the body was at the walk's last look, NaN before one. */
   px = NaN;
   pz = NaN;
@@ -187,6 +209,13 @@ export class Led implements CourseOwner {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
           buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
         }
+        if ((ents.mflags[e]! & MF_LADEN) !== 0) {
+          const suit = world.reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
+          const spent = ents.jetSpent[e]!;
+          l.charging = l.charging ? spent > JET_CAPACITY / 2 : spent + suit.haulCost > JET_CAPACITY;
+          if (l.charging) keys.moveZ = 0;
+          buttons = keys.moveZ ? BTN_SPRINT : 0;
+        } else l.charging = false;
         keys.buttons = buttons;
       },
       stepped(l, dx, dz, p) {
@@ -406,6 +435,10 @@ export class Led implements CourseOwner {
   arrived(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
+    if (l.sideStep) {
+      l.sideStep = false;
+      return;
+    }
     if (l.door) return this.doors!.arrived(l);
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
@@ -418,7 +451,11 @@ export class Led implements CourseOwner {
     const l = this.byEnt.get(e);
     if (!l) return;
     if (l.door) return this.doors!.stuck(l);
-    if (this.doors?.begin(l)) return;
+    if (l.sideStep) {
+      l.sideStep = false;
+      return;
+    }
+    if (this.doors?.begin(l) || this.unstick(l.c)) return;
     // No way out from under the roof: the whole trip on foot.
     if (l.suit) this.afoot(l);
     else this.tripEnd(l, false, this.barred("he found no way there in the time a walk there takes"));
@@ -432,7 +469,12 @@ export class Led implements CourseOwner {
     const d = Math.hypot(l.wx - x, l.wz - z), stands = Math.hypot(x - l.px, z - l.pz) < STAND_METRES;
     l.px = x;
     l.pz = z;
+    if (l.charging) {
+      l.bestAt += TICK_RATE;
+      return;
+    }
     if (d <= l.best - STALL_METRES) {
+      l.retries = 0;
       l.best = d;
       l.bestAt = tick;
       return;
@@ -447,9 +489,33 @@ export class Led implements CourseOwner {
       l.doorAt = tick;
       if (this.doors.begin(l)) return;
     }
-    if (still < STALL_TICKS) return;
+    if (still < STALL_TICKS) {
+      if (stands && still >= (l.retries + 1) * DOOR_LOOK_TICKS) this.unstick(l.c);
+      return;
+    }
     if (l.suit) this.afoot(l);
     else this.tripEnd(l, false, this.barred("he found no way there"));
+  }
+
+  /** Try a short way around either side. Neither a retry nor its waypoint resets the deadline. */
+  unstick(c: Client): boolean {
+    const l = this.byClient.get(c);
+    if (!l || l.door || l.source !== this.walk || l.charging || l.retries >= 2) return false;
+    const { world, courses } = this.ctx, { ents } = world, e = l.e;
+    if (ents.mode[e] === MODE_SWIM || (ents.mflags[e]! & MF_LADEN) !== 0) return false;
+    const x = ents.x[e]!, z = ents.z[e]!;
+    const a = Math.atan2(l.wz - z, l.wx - x), sign = l.retries++ ? -1 : 1;
+    for (const turn of [1.65, 2.25, -1.65, -2.25, 3.14]) {
+      const dx = Math.cos(a + turn * sign), dz = Math.sin(a + turn * sign);
+      const d = clearWalk(world, e, dx, dz, 3.2, 0.4);
+      if (d < 2) continue;
+      const via = { x: x + d * dx, z: z + d * dz, radius: REACH_LEAST, kind: 0, priority: 0, pull: 0 };
+      const goal = { x: l.wx, z: l.wz, radius: l.suit ? REACH_LEAST : l.reach, kind: 0, priority: 0, pull: 0 };
+      if (courses.give(e, course([via, goal]), this, l.pace)) return false;
+      l.sideStep = true;
+      return true;
+    }
+    return false;
   }
 
   /** A locked door explains why the walk failed. */
@@ -500,6 +566,8 @@ export class Led implements CourseOwner {
     const why = this.ctx.courses.give(e, course([{ x, z, radius: reach, kind: 0, priority: 0, pull: 0 }]), this, l.pace);
     if (why !== "") return why;
     l.source = this.walk;
+    l.retries = 0;
+    l.sideStep = l.charging = false;
     l.wx = x;
     l.wz = z;
     l.px = l.pz = NaN;

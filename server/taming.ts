@@ -580,6 +580,11 @@ export class Taming {
   open(c: Client, r: BitReader): number {
     const which = r.u32();
     if (r.overflow) return RESULT_INVALID;
+    return this.openNear(c, which);
+  }
+
+  /** Players and Sir. EE must both reach the same live tame. */
+  openNear(c: Client, which: number): number {
     const { world, records, tribes } = this.ctx;
     const ents = world.ents;
     const me = records.byPid.get(c.pid);
