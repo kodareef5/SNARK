@@ -696,6 +696,13 @@ HEAD_LEVELS = {
 }
 
 
+# Keep every head and spray in place. The nearest rim keeps the peaks and troughs of each scallop.
+if TRIAL in ("C", "D"):
+    for stage, rings, inner in ((0, "scalloped", 1.5), (1, 1.5, 4), (1.5, 2, 4)):
+        HEAD_LEVELS[stage].update(rings=rings, inner=inner)
+    HEAD_LEVELS[2]["coarse"] = HEAD_LEVELS[3]["coarse"] = "quad"
+
+
 def head_light(shade, own):
     """The normals a head is lit by: its own shape's, pressed toward its axis, `own` of it, and the rest its bough's and
     the crown's, which turn down into shade deep in the crown and under it; and leaves turn their faces a little up to
@@ -777,9 +784,10 @@ def head_crown(m, heads, lod, rng, atlas, material, shade, share=1.0, solid=1.0)
         core_lit = (lambda p, n, lit=lit, dim=dim: unit(add(lit(p, n), (0.0, -dim, 0.0)))) if dim else lit
         hd.mesh(m, c, at["inner"] if c.inner else at["rings"], material, head_cell(material, c.tier, c.variant), under_cell(material, c.below), core_lit)
     if at["sprays"]:
+        shade_at = dict(at, coarse="quad") if TRIAL in ("C", "D") and lod == 1.5 else at
         for c in heads:
             if not c.inner:
-                sprays(m, c, at, atlas, lit_for(c), rng, share)
+                sprays(m, c, shade_at if c.tier == 2 else at, atlas, lit_for(c), rng, share)
     for c in heads:
         c.core, c.jag, c.puff = 1.0, 1.0, 1.0
 

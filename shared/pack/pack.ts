@@ -111,6 +111,8 @@ export const MATERIAL_SHADOWLESS = 128;
 export const MATERIAL_FLARE = 256;
 /** A single leaf spray keeps the crown's light on both faces. */
 export const MATERIAL_SPRAY = 512;
+/** Use the dedicated leaf shader on a standing tree. */
+export const MATERIAL_LEAF_SHADER = 1024;
 
 export interface PackMaterial {
   id: string;

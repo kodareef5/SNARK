@@ -12,7 +12,7 @@ import { ROAD_LIGHT_AT, ROAD_LIGHT_CARS, ROAD_LIGHT_LANES, FIELDS_AT, FIELD_LANE
 import { LATE, PROGRAM, PROGRAMS, UNIT, drawProgram, tierPrograms, type ProgramText } from "../../client/core/render/programs.ts";
 // The orb's program is a tier's once its late text has come, as it has here.
 import "../../client/core/render/orb-late.ts";
-import type { PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_LEAF_SHADER, type PackMaterial } from "../../shared/pack/pack.ts";
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
@@ -140,6 +140,21 @@ const outputs = (vertex: string): number => {
   return 4 + [...vertex.matchAll(/^(?:flat )?out (?:highp )?(\w+) ([^;]+);/gm)].reduce((sum, m) => sum + size[m[1]!]! * m[2]!.split(",").length, 0);
 };
 
+test("a leaf trial loads its shader on demand and keeps the cut program", () => {
+  const tier = tierOf("high"), p = new FramePacket();
+  const material = { flags: MATERIAL_LEAF_SHADER } as PackMaterial;
+  p.drawFlags[0] = DRAW_TEXTURED | DRAW_CUTOUT;
+  expect(drawProgram(p, 0, material)).toBe(PROGRAM.surfaceLeaves);
+  expect(tierPrograms(tier)).not.toContain(PROGRAM.surfaceLeaves);
+  const f = PROGRAMS.surfaceLeaves!(tier, "rgba").fragment;
+  expect(f).toContain("handDrops() || swapDrops()");
+  expect(f).toContain("sunShadow(vRel");
+  expect(f).toContain("base.a - uCutoff");
+  expect(f).not.toContain("wheelFinish");
+  p.drawFell.fill(1);
+  expect(drawProgram(p, 0, material)).toBe(PROGRAM.surfaceFell);
+});
+
 test("textured meshes pick dye and clipping programs for the draw", () => {
   const p = new FramePacket();
   p.split = 384;
@@ -207,7 +222,7 @@ test("a tier's programs are every one its frames may draw with, each once, the s
       // finish reads it, water thrown up as meshes where the tier draws them, on lit desktop tiers, and a field's
       // shell once its late texts have come; the far range's picture put under the near where the finish reads the scene;
       // and a cut tree's lit program once its late text has come (fell-late.ts).
-      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null) && (n !== "surfaceFell" || LATE.fell !== null)));
+      else expect(names).toEqual(Object.keys(PROGRAMS).filter((n) => n !== "surfaceLeaves" && (tier.post !== null || !["bloomDown", "bloomUp", "finish", "farUp"].includes(n)) && (n !== "mirage" || tier.post?.mirage === true) && (!n.startsWith("surfacePrinted") || LATE.prints) && (n !== "splash" || (LATE.splash !== null && tier.splashMeshes > 0)) && (n !== "field" || LATE.field !== null) && (n !== "surfaceFell" || LATE.fell !== null)));
       const texts = new Set(names.map((n) => JSON.stringify(PROGRAMS[n]!(tier, "astc"))));
       expect(texts.size).toBe(names.length);
     }

@@ -1,10 +1,21 @@
 import { expect, test } from "bun:test";
 import { DRAW_CUTOUT, DRAW_TWO_SIDED, texturedFlags } from "../../client/core/render/packet.ts";
-import { MATERIAL_CUTOUT, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { measureSurface } from "../../tools/art/check.ts";
-import { sprayMaterial } from "../../tools/trees/variants.ts";
-import { boxMesh } from "../../tools/pack/write.ts";
+import { shadedLeaves, sprayMaterial } from "../../tools/trees/variants.ts";
+import { boxMesh, buildPack } from "../../tools/pack/write.ts";
 import { rankSprays } from "../../tools/pack/sprays.ts";
+
+test("the shader trial reuses the exact geometry and textures", () => {
+  const m: PackMaterial = { id: "core:trees/oak_leaves", base: 0, normal: -1, mro: -1, mask: -1, mask2: -1, tint: [1, 1, 1], grey: 1, cutoff: 0.5, span: 1, emissive: 0, flags: MATERIAL_CUTOUT };
+  const face = card(0, 0, 0, 0);
+  const lod = { positions: Float32Array.from(face.positions.slice(0, 12)), indices: Uint32Array.from(face.indices.slice(0, 6)), colors: new Uint8Array(4), uvs: Float32Array.of(0, 0, 1, 0, 1, 1, 0, 1), normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1) };
+  const original = buildPack([{ id: "core:oak", lods: [lod], flat: 1, materials: [sprayMaterial(m)], textures: [{ id: "leaf", top: 256, role: "base" }] }], new Uint8Array(1024));
+  const c = parsePack(original), d = parsePack(shadedLeaves(original));
+  expect(d.blob).toEqual(c.blob);
+  expect(d.header.textures).toEqual(c.header.textures);
+  expect(d.header.materials![0]!.flags).toBe(c.header.materials![0]!.flags | MATERIAL_LEAF_SHADER);
+});
 
 test("only a two-sided leaf spray can be open next to a closed crown", () => {
   const base = { id: "core:trees/oak_leaves", flags: MATERIAL_CUTOUT } as PackMaterial;
@@ -57,4 +68,47 @@ test("a crown's cut-out triangles are put best seen first: outside its opaque he
   // The opaque run is as it was, and every triangle is still there once.
   expect(Array.from(idx.subarray(0, opaque))).toEqual(Array.from(head.indices));
   expect([...idx].sort((a, b) => a - b)).toEqual([...indices].sort((a, b) => a - b));
+});
+
+test("an open spray keeps the rim, UVs and crown normals of its closed front", () => {
+  const run = Bun.spawnSync(["python3", "-B", "-c", `
+import broadleaf as bl
+from kit import Mesh, UP
+def leaf(trial):
+    bl.TRIAL = trial
+    m = Mesh(True)
+    bl.card(m, "oak_leaves", 0, (0, 0, 0), UP, (0, 0, 1), 1, lambda p: UP)
+    return m
+def corners(m):
+    return {(m.points[i], uv, n) for ids, _, uvs, normals in m.faces for i, uv, n in zip(ids, uvs, normals)}
+closed, one = leaf(""), leaf("B")
+assert one.triangles() * 2 + 2 == closed.triangles()
+assert corners(one) <= corners(closed)
+assert set(one.points) == {p for p in closed.points if p[2] == 0}
+`], { cwd: "assets/source/core/nodes/trees", stderr: "pipe" });
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+});
+
+test("a lighter head keeps its reach and a closed seam between the UV discs", () => {
+  const run = Bun.spawnSync(["python3", "-B", "-c", `
+import broadleaf as bl
+import heads
+from math import dist
+from collections import Counter
+from kit import Mesh, UP, rng_for
+c = heads.Head((0, 0, 0), UP, (1, 0, 0), 1, 0.7, 0.5, 0, 0, None, UP, None, rng_for("test"))
+def head(level):
+    m = Mesh(True)
+    rect = (0, 0, 1, 1)
+    heads.mesh(m, c, level, "oak_crown", rect, rect, lambda p, n: n)
+    return m
+full, trial = head(0), head(bl.HEAD_LEVELS[0]["rings"])
+assert trial.triangles() < full.triangles() / 2
+for k in range(c.scallops[0]):
+    peak = c.point(heads.SEAM, c.peak(k, c.scallops[0]))
+    assert all(min(dist(peak, p) for p in m.points) < 1e-9 for m in [full, trial])
+edges = Counter((trial.points[f[i-1]], trial.points[f[i]]) for f, *_ in trial.faces for i in range(3))
+assert all(count == edges[b, a] == 1 for (a, b), count in edges.items())
+`], { cwd: "assets/source/core/nodes/trees", env: { ...process.env, SNARK_TREE_TRIAL: "C" }, stderr: "pipe" });
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
 });

@@ -1,11 +1,11 @@
 // Rebuild only the selected standing trees. The result includes the other pieces from the installed pack.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_CUTOUT, MATERIAL_LEAF_SHADER, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, parsePack, type PackMaterial } from "../../shared/pack/pack.ts";
 import { buildAsset } from "../art/build.ts";
 import { artModule } from "../art/source.ts";
 import type { PiecesAsset } from "../art/spec.ts";
-import { buildPack } from "../pack/write.ts";
+import { PackBlob, buildPack } from "../pack/write.ts";
 import { TREE_PACK, theTrees } from "./trees.ts";
 
 /** The old material and its textures can also be in use by another tree in this pack. */
@@ -13,6 +13,17 @@ export function sprayMaterial(m: PackMaterial): PackMaterial {
   if (!m.id.endsWith("_leaves")) return m;
   if (!(m.flags & MATERIAL_CUTOUT)) throw new Error(`${m.id} needs a cutout`);
   return { ...m, id: m.id.replace(/_leaves$/, "_trial_leaves"), flags: m.flags | MATERIAL_SPRAY | MATERIAL_TWO_SIDED };
+}
+
+/** D differs from C only in its material flag. Preserve even the order of its indices. */
+export function shadedLeaves(bytes: Uint8Array): Uint8Array {
+  const { header, blob } = parsePack(bytes);
+  const leaves = header.materials?.filter(m => m.flags & MATERIAL_SPRAY);
+  if (!leaves?.length) throw new Error("the trial pack has no single-surface sprays");
+  for (const m of leaves) m.flags |= MATERIAL_LEAF_SHADER;
+  const out = new PackBlob();
+  out.append(blob);
+  return out.file(header);
 }
 
 async function make(variant: string, tree: string): Promise<Uint8Array> {
@@ -44,8 +55,8 @@ async function make(variant: string, tree: string): Promise<Uint8Array> {
 
 if (import.meta.main) {
   const [variant, tree, out] = process.argv.slice(2);
-  if (!out || !tree || !variant || !/^[AB]$/.test(variant)) throw new Error("bun tools/trees/variants.ts B oak_2|all var/trees/B.snpk");
-  const bytes = await make(variant, tree);
+  if (!out || !tree || !variant || !/^[ABCD]$/.test(variant)) throw new Error("bun tools/trees/variants.ts B oak_2|all var/trees/B.snpk");
+  const bytes = variant === "D" ? shadedLeaves(tree.endsWith(".snpk") ? readFileSync(tree) : await make("C", tree)) : await make(variant, tree);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes, { flag: "wx" });
   console.log(out, bytes.length, "bytes");
