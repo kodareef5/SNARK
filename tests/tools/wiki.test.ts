@@ -10,6 +10,7 @@ import { findRows, mapTransform, type SearchRow } from "../../client/core/wiki/f
 import { RATE_DEFAULTS, changed, rated, tamingLevels, tamingRows } from "../../client/core/wiki/rates.ts";
 import { liveMaps, worldPath, type LiveWorld, type ServerSaid } from "../../client/core/wiki/world.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
+import { WYVERNS } from "../../content/creatures/wyvern.ts";
 import { LANDMARKS } from "../../content/landmarks/index.ts";
 import type { Host } from "../../server/host.ts";
 import { worldSettings } from "../../server/main.ts";
@@ -40,8 +41,8 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
     "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:great_white_shark", "core:griffin", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
     "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
-    "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard",
-  ]);
+    "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard", ...WYVERNS.map((d) => d.id),
+  ].sort());
   expect(entries.filter((e) => e.kind === "landmarks").map((e) => e.id).sort()).toEqual(LANDMARKS.map((l) => l.name).sort());
   const foundation = byId("core:piece_foundation_wood");
   expect([foundation.label, foundation.group, foundation.console]).toEqual(["Wooden foundation", "Building", "give core:piece_foundation_wood 1"]);
@@ -74,6 +75,19 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
   expect(raptor.facts.find((f) => f.label === "Maturation")!.value).toEqual([{ rate: "mature", v: "133333", text: "1 d 13 h" }]);
   expect(raptor.console).toBe("spawn core:raptor");
   expect([time(7199), time(59), time(3600)]).toEqual(["1 h 59 min", "59 s", "1 h"]);
+});
+
+test("flyer pages distinguish bareback seats and wild-only wyverns", () => {
+  const fact = (id: string, label: string) => byId(id).facts.find(f => f.label === label)?.value;
+  expect(fact("core:griffin", "Rideable")).toEqual(["Without a saddle (2 seats)"]);
+  expect(fact("core:wyvern_fire", "Rideable")).toEqual(["Without a saddle (1 seat)"]);
+  expect(fact("core:wyvern_fire", "Breath")).toEqual(["Fireball (32.2 m), Flame jet (14 m)"]);
+  expect(fact("core:crystal_wyvern_ice", "Breath immunity")).toEqual(["Ice breath"]);
+  const queen = "core:queen_wyvern_lightning";
+  expect(fact(queen, "Rideable")).toEqual(["No"]);
+  expect(fact(queen, "Tameable")).toEqual(["No"]);
+  expect(byId(queen).tables.some(t => t.title === "Taming")).toBe(false);
+  expect(byId(queen).tables.find(t => t.title === "Stats")?.head).toEqual(["Stat", "Base", "Wild level"]);
 });
 
 test("the Rex lists both saddles and its powered saddle tells how to fire", () => {

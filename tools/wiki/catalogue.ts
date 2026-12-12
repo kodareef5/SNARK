@@ -19,6 +19,7 @@ import { catalogOf } from "../../shared/supply/catalog.ts";
 import { reachOf } from "../../shared/supply/reach.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { STAT_NAMES, type StatName } from "../../shared/sim/genome.ts";
+import { fireball } from "../../shared/sim/wyvern.ts";
 import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
 import type { Landmark } from "../../shared/world/landmark.ts";
 import { iconSubjects, type IconFraming } from "../pack/icons.ts";
@@ -126,9 +127,12 @@ function statTable(d: SpeciesDef, survivor: boolean): Table | null {
     const share = SHARE_STATS.has(stat);
     const shown = (n: number): string => (share ? pct(n) : num(n, 1));
     const gain = (g: number): string => (g === 0 ? "" : share ? per(base * g * 100, "%") : `${per(base * g)} (${pct(g)})`);
-    rows.push(survivor ? [STAT_LABELS[stat], shown(base), gain(tamedGain)] : [STAT_LABELS[stat], shown(base), gain(wildGain), tamedGain === 0 ? "" : `+${pct(tamedGain)}`]);
+    const row = [STAT_LABELS[stat], shown(base), gain(survivor ? tamedGain : wildGain)];
+    if (!survivor && !d.wildOnly) row.push(tamedGain === 0 ? "" : `+${pct(tamedGain)}`);
+    rows.push(row);
   }
   if (rows.length === 0) return null;
+  if (d.wildOnly) return { title: "Stats", head: ["Stat", "Base", "Wild level"], rows, note: ["This creature stays wild."] };
   const note = survivor ? "A point spent on a stat at a level-up adds what its row says." : "A wild level adds to the base; a level gained when tamed adds to what the wild levels made.";
   return { title: "Stats", head: survivor ? ["Stat", "Base", "A point"] : ["Stat", "Base", "Wild level", "Tamed level"], rows, note: [note] };
 }
@@ -281,7 +285,16 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         fact("Tameable", d.taming && d.stats?.torpidity ? "By knockout" : "No");
         if (d.family) fact("Wild variant", pct(d.family.chance) + " of ", { id: d.family.base }, ` spawns, at ${num(d.family.levelScale)}× wild level`);
         const saddles = items.filter((s) => s.saddle?.fits === (d.family?.base ?? d.id));
-        fact("Rideable", ...(saddles.length ? saddles.flatMap((s, i): Cell[] => [i ? " or a " : "With a ", { id: s.id }]) : ["No"]));
+        const rides: Cell[] = [];
+        if (d.seats?.length) rides.push(`Without a saddle (${d.seats.length} ${d.seats.length === 1 ? "seat" : "seats"})`);
+        for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
+        fact("Rideable", ...(rides.length ? rides : ["No"]));
+        const breath = d.fly?.soar?.breath;
+        if (breath) {
+          const modes = breath.element === "fire" ? [fireball(breath), breath] : [breath];
+          fact("Breath", modes.map((b) => `${b.name} (${num(b.reach)} m)`).join(", "));
+          fact("Breath immunity", `${sentence(breath.element)} breath`);
+        }
         if (d.breeds) {
           const egg = d.breeds.egg ? byId.get(d.breeds.egg) : undefined;
           fact("Breeds", ...(egg?.type === "prop" && egg.item ? ["Lays a ", { id: egg.item }] : ["Bears live young"]));
