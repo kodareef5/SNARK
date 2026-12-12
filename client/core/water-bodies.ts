@@ -61,6 +61,7 @@ class Track {
   y = 0;
   z = 0;
   level = 0;
+  column = -1;
   /** The chassis forward axis at the last sample for interpolating first contact. */
   frontX = 0;
   frontY = 0;
@@ -110,6 +111,11 @@ export class WaterHits implements FramePart {
   private readonly tracks = new Map<number, Track>();
   private readonly spare: Track[] = [];
   private readonly st = new AnimState();
+  private anim = -1;
+  private cue = -1;
+  private water: Heightfield["water"] = null;
+  private sea = NaN;
+  private column = 0;
   private readonly shark = new Body();
   private readonly nose = new Float64Array(4);
   private readonly tail = new Float64Array(4);
@@ -150,6 +156,11 @@ export class WaterHits implements FramePart {
       this.clear();
     }
     this.hf = hf;
+    if (this.water !== hf.water || this.sea !== hf.seaLevel) {
+      this.water = hf.water;
+      this.sea = hf.seaLevel;
+      this.column++;
+    }
     this.eyeX = ex;
     this.eyeY = ey;
     this.eyeZ = ez;
@@ -184,19 +195,27 @@ export class WaterHits implements FramePart {
           }
           continue;
         }
+        const x = remote.x[i]!, y = remote.y[i]!, z = remote.z[i]!;
+        if (this.distant(x, y, z)) continue;
         const kind = remote.kind[i]!;
         let g = NO_GAIT;
         if (kind === this.survivor || reg.tamedMove[kind]?.breach) {
-          remote.pose(st, i);
+          // Only gait and pitch matter here. They do not need emotes, riders or a seat lookup.
+          const anim = remote.anim[i]!, cue = remote.cue[i]!;
+          if (this.anim !== anim || this.cue !== cue) {
+            st.unpack(anim, cue);
+            this.anim = anim;
+            this.cue = cue;
+          }
           g = this.gait;
           g.walker = kind === this.survivor;
           g.grounded = st.grounded;
           g.swimming = st.mode === MODE_SWIM;
           g.stance = st.stance;
-          g.yaw = remote.yaw[i]!; g.pitch = st.pitch;
+          g.yaw = remote.yaw[i]!; g.pitch = Number.isFinite(remote.tilt[i]) ? remote.tilt[i]! : st.pitch;
         }
         const scale = remote.grown[i] !== 0 ? youngScale(reg.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, tick) : 1;
-        this.follow(id, remote.gen[i]!, REMOTE, tick, kind, remote.x[i]!, remote.y[i]!, remote.z[i]!, scale, g, remote, i);
+        this.follow(id, remote.gen[i]!, REMOTE, tick, kind, x, y, z, scale, g, remote, i);
       }
       for (const c of corpses) {
         // One come upon dead, or still being laid to rest, is no splash.
@@ -210,7 +229,7 @@ export class WaterHits implements FramePart {
   /** A round of `ammo` going at (vx, vy, vz) crossed the surface at (x, y, z) (shots.ts). */
   readonly shot = (x: number, y: number, z: number, vx: number, vy: number, vz: number, ammo: number): void => {
     const hf = this.hf;
-    if (!hf || -vy <= 0 || (x - this.eyeX) ** 2 + (y - this.eyeY) ** 2 + (z - this.eyeZ) ** 2 > REACH * REACH) return;
+    if (!hf || -vy <= 0 || this.distant(x, y, z)) return;
     const level = hf.waterAt(x, z);
     // A shell that holds the water out there leaves no surface to cross.
     if (!Number.isFinite(level) || level - hf.heightAt(x, z) <= MIN_DEPTH || hf.waterTop(x, level - MIN_DEPTH, z) < level) return;
@@ -220,6 +239,10 @@ export class WaterHits implements FramePart {
   /** Every body is followed afresh. */
   clear(): void {
     for (const id of [...this.tracks.keys()]) this.drop(id);
+  }
+
+  private distant(x: number, y: number, z: number): boolean {
+    return (x - this.eyeX) ** 2 + (y - this.eyeY) ** 2 + (z - this.eyeZ) ** 2 > REACH * REACH;
   }
 
   private drop(id: number): void {
@@ -241,7 +264,7 @@ export class WaterHits implements FramePart {
   /** Body `id` of `kind` is at (x, y, z) at `tick` of its `clock`; `scale` is its size as drawn. */
   private follow(id: number, gen: number, clock: number, tick: number, kind: number, x: number, y: number, z: number, scale: number, g: Gait, sample?: RemoteSample, index = 0): void {
     const hf = this.hf!;
-    if ((x - this.eyeX) ** 2 + (y - this.eyeY) ** 2 + (z - this.eyeZ) ** 2 > REACH * REACH) return;
+    if (!sample && this.distant(x, y, z)) return;
     const reg = this.reg!, vehicle = reg.vehicle[kind];
     const road = sample && vehicle && isWheelVehicle(vehicle) && vehicle.frame !== "skateboard" ? vehicle.spec : null;
     let probeX = x, probeZ = z, aspect = 1;
@@ -253,11 +276,12 @@ export class WaterHits implements FramePart {
       probeX += this.carFront[0]! * arm; probeZ += this.carFront[2]! * arm;
       y -= Math.abs(fy) * road.halfLength;
     }
-    const level = hf.waterTop(probeX, y, probeZ);
-    // The foot of a vacuum shell ends the water below it but has no open surface.
-    if (!Number.isFinite(level) || (hf.dry?.dry && level < hf.waterAt(probeX, probeZ))) return;
-    const t = tick / TICK_RATE;
     let s = this.tracks.get(id);
+    // A streamed water page replaces the map. A moving bumper and a live vacuum still need their own probes.
+    const level = !road && s && s.column === this.column && x === s.x && z === s.z ? s.level : hf.waterAt(probeX, probeZ);
+    const dry = hf.dry;
+    if (!Number.isFinite(level) || (dry?.dry && dry.waterTop(probeX, y, probeZ, level, hf.dryTick) < level)) return;
+    const t = tick / TICK_RATE;
     if (!s || s.gen !== gen || s.clock !== clock) {
       if (s) this.drop(id);
       s = this.spare.pop() ?? new Track();
@@ -266,6 +290,7 @@ export class WaterHits implements FramePart {
       s.gen = gen;
       s.clock = clock;
       s.stride = 0;
+      s.column = road ? -1 : this.column;
       this.rebase(s, t, x, y, z, level, g);
       return;
     }
@@ -274,8 +299,9 @@ export class WaterHits implements FramePart {
     const dt = t - s.t;
     // Its clock stood still: nothing new of it.
     if (dt === 0) return;
-    const moved = Math.hypot(x - s.x, y - s.y, z - s.z);
-    if (dt < 0 || dt > GAP || moved > SNAP_SPEED * dt + SNAP_SLACK) {
+    s.column = road ? -1 : this.column;
+    const moved2 = (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2;
+    if (dt < 0 || dt > GAP || moved2 > (SNAP_SPEED * dt + SNAP_SLACK) ** 2) {
       this.rebase(s, t, x, y, z, level, g);
       return;
     }
@@ -348,7 +374,7 @@ export class WaterHits implements FramePart {
       s.frontX = this.carFront[0]!; s.frontY = this.carFront[1]!; s.frontZ = this.carFront[2]!;
     }
     if (y > level + REARM) s.armed = true;
-    if (g.walker) this.wade(s, g, kind, x, y, z, level, tick, Math.hypot(vx, vz), vx, vz);
+    if (g.walker) this.wade(s, g, kind, x, y, z, level, tick, vx, vz);
     s.swimming = g.swimming; s.airborne = !g.swimming && !g.grounded;
     s.yaw = g.yaw; s.pitch = g.pitch;
     s.t = t;
@@ -359,7 +385,7 @@ export class WaterHits implements FramePart {
   }
 
   /** A survivor on its feet: a step hit at each stride it covers with its feet in shallow water. */
-  private wade(s: Track, g: Gait, kind: number, x: number, y: number, z: number, level: number, tick: number, across: number, vx: number, vz: number): void {
+  private wade(s: Track, g: Gait, kind: number, x: number, y: number, z: number, level: number, tick: number, vx: number, vz: number): void {
     if (!g.grounded || g.swimming) {
       s.stride = 0;
       return;
@@ -374,7 +400,7 @@ export class WaterHits implements FramePart {
     if (under < WADE_LEAST || under > WADE_MOST || level - hf.heightAt(x, z) <= MIN_DEPTH) return;
     // On a beach, only while the wash covers the feet.
     if (!washed(hf, x, z, level, y, this.sceneMs, Math.hypot(x - this.eyeX, y - this.eyeY, z - this.eyeZ))) return;
-    this.ring.push("step", x, z, level, this.sceneMs, tick, FOOT, across * 0.5, vx, vz, s.id, kind);
+    this.ring.push("step", x, z, level, this.sceneMs, tick, FOOT, Math.hypot(vx, vz) * 0.5, vx, vz, s.id, kind);
   }
 
   private rebase(s: Track, t: number, x: number, y: number, z: number, level: number, g: Gait): void {
