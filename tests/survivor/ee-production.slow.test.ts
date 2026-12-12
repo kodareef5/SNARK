@@ -1,0 +1,42 @@
+import { expect, test } from "bun:test";
+import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
+import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
+import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
+import { pieceBook, placePieces, planGround } from "../../shared/world/plan.ts";
+import { WOOD, giveHammer, house, uploadParts } from "../fixtures/plans.ts";
+import { homeBox } from "../fixtures/wood-run.ts";
+import { camp, until } from "../kit/kit.ts";
+
+test("a builder carries a house from storage in at most two trips", () => {
+  const { h, at, ada } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, { items } = h.host;
+  const book = pieceBook(h.reg);
+  const bp = makeBlueprint("Pad", "ada", "", house(h.reg, 2, 2, 1, WOOD));
+  const encoded = encodeBlueprint(bp, book.forms), placed = placePieces(book, bp, false, 0, [0, 0, 0, 0], 0);
+  if (!encoded.ok || !placed.ok) throw new Error("invalid pad");
+  const commit = makePlanCommit();
+  expect(planGround((x, z) => h.world.hf.heightAt(x, z), h.reg, h.reg.forms, placed.placed, at.x + 24, at.z, 0, 0, commit)).toBe(true);
+  giveHammer(h, ada);
+  ada.command(CMD_SELECT, (w) => w.u8(7));
+  h.run(200);
+  uploadParts(h, ada, encoded.bytes);
+  ada.command(CMD_PLAN_COMMIT, (w) => writePlanCommit(w, commit));
+  h.run(400);
+  const plan = [...h.host.plans.byId.values()][0]!;
+  const { box } = homeBox(h, ada, { x: at.x - 30, z: at.z });
+  for (const k of plan.placed.kind) expect(items.mint(box, h.reg.pieceItem[k]!, 1)).toBe(1);
+  h.say(ada, `ee build ${plan.id}`);
+  let went = false, visits = 0;
+  const done = () => {
+    if (c.open === box.pid && !went) visits++;
+    went = c.open === box.pid;
+    return !h.host.led.has(c);
+  };
+  expect(until(h, done, 90)).toBe(true);
+  expect(c.body.x - at.x).toBeGreaterThan(10);
+  expect(plan.left).toBe(0);
+  expect(visits).toBeGreaterThan(0);
+  expect(visits).toBeLessThanOrEqual(2);
+  expect(h.host.ee.state(c)?.queue).toEqual([]);
+  expect(items.audit()).toEqual([]);
+});

@@ -1,17 +1,16 @@
 import { expect, test } from "bun:test";
 import type { ProductionTask } from "../../server/ee/production.ts";
-import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
 import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { encodeBlueprint, makeBlueprint } from "../../shared/world/blueprint.ts";
-import { poseOf } from "../../shared/world/lattice/frames.ts";
 import { toldHealth } from "../../shared/world/structures.ts";
 import { cost, repairCostOf } from "../../shared/world/upkeep.ts";
-import { pieceBook, placePieces, planFrame, planGround } from "../../shared/world/plan.ts";
+import { pieceBook, placePieces, planGround } from "../../shared/world/plan.ts";
 import { THATCH, WOOD, giveHammer, house, uploadParts } from "../fixtures/plans.ts";
 import { homeBox } from "../fixtures/wood-run.ts";
-import { camp, id, put } from "../kit/kit.ts";
+import { camp, id } from "../kit/kit.ts";
 
 function workshop() {
   const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
@@ -37,15 +36,13 @@ test("a hand order gathers the shortage and counts only completed new units", ()
   give("wood", 2);
   give("stone", 2);
   give("thatch", 7);
-  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 3, progress: 0 });
-  give("thatch", 3);
+  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 13, progress: 0 });
+  give("thatch", 13);
   expect(next(task)).toMatchObject({ kind: "wait", progress: 0 });
   expect(next(task).kind).toBe("wait");
   expect(me.jobs).toHaveLength(1);
   h.run(2200);
   expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
-  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 10 });
-  give("thatch", 10);
   expect(next(task).kind).toBe("wait");
   h.run(2200);
   expect(next(task)).toMatchObject({ kind: "done", progress: 2 });
@@ -174,27 +171,6 @@ test("a tribe plan consumes one real piece per fill and ends at the last cell", 
   expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
   expect(next(task)).toMatchObject({ kind: "done", progress: 2 });
   expect(h.host.plans.byId.has(plan.id)).toBe(false);
-  expect(items.audit()).toEqual([]);
-});
-
-test("the builder finishes a house in support order despite a temporary blocker", () => {
-  const shop = workshop(), plan = commitPlan(shop, 3, 2, 1);
-  const { h, me, ada, items, next } = shop;
-  const task: ProductionTask = { mode: "build", item: 0, amount: plan.left, plan: plan.id };
-  for (const k of plan.placed.kind) items.mint(me, h.reg.pieceItem[k]!, 1);
-  const first = plan.order[0]!, p = plan.placed;
-  const pose = { x: 0, y: 0, z: 0, tw: 0, yaw: 0 };
-  poseOf(planFrame(h.world.structs, plan), p.k0[first]!, p.k1[first]!, h.reg.forms, p.kind[first]!, pose);
-  put(h, ada, { x: pose.x / STRUCT_UNITS, z: pose.z / STRUCT_UNITS });
-  let step = next(task);
-  expect(step.kind).toBe("go");
-  for (let i = 0; i < task.amount + 8 && step.kind !== "done"; i++) {
-    if (step.kind === "go") put(h, ada, step);
-    else expect(step.kind).toBe("wait");
-    step = next(task);
-  }
-  expect(step).toMatchObject({ kind: "done", progress: task.amount });
-  expect(plan.left).toBe(0);
   expect(items.audit()).toEqual([]);
 });
 

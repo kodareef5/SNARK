@@ -1,0 +1,218 @@
+import { expect, test } from "bun:test";
+import { Homestead, type HomeSite } from "../../server/ee/homestead.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { boxOf, woods, type Woods } from "../fixtures/wood-run.ts";
+import { camp, id, pos, restart, survivor, until } from "../kit/kit.ts";
+
+test("a led builder walks home and opens the boxes in both rooms", () => {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+  const { led, items, records, containers } = h.host, c = h.client(ada)!;
+  const builder = new Homestead(h.host), { structs } = h.world;
+  const site: HomeSite = { tier: "wood", x: at.x, z: at.z + 16, boxes: [] };
+  let trips = 0;
+  const walk = (x: number, y: number, z: number, reach: number) => {
+    if (!led.has(c)) expect(led.take(c)).toBe("");
+    expect(led.go(c, x, y, z, { reach, run: true })).toBe("");
+    expect(until(h, () => !led.has(c), 60)).toBe(true);
+    const p = pos(h, ada);
+    if (Math.hypot(p.x - x, p.z - z) > reach + 0.5) throw new Error(`Trip to ${x}, ${z} stopped at ${p.x}, ${p.z}`);
+    trips++;
+  };
+  for (let n = 0; n < 3; n++) {
+    for (let i = 0; i < 60 && site.boxes.length === n; i++) {
+      const next = builder.next(c, site);
+      if (next.kind === "blocked") throw new Error(next.words);
+      if (next.kind === "need") {
+        for (const { item, count } of next.bill) expect(items.mint(me, item, count)).toBe(count);
+      }
+      if (next.kind === "go") walk(next.x, next.y, next.z, next.reach);
+      h.run(100);
+    }
+    expect(site.boxes).toHaveLength(n + 1);
+    expect(site.depth).toBe(n < 2 ? 2 : 3);
+    if (n === 0) expect(trips).toBeGreaterThan(0);
+    const box = records.byPid.get(site.boxes[n]!)!;
+    walk(box.x, box.y - h.reg.halfY[box.kind]!, box.z, 1.5);
+    expect(led.take(c)).toBe("");
+    led.face(c, box.x, box.y, box.z);
+    led.use(c, box.at, box.kind);
+    expect(until(h, () => c.open === box.pid, 1)).toBe(true);
+    containers.close(c);
+    walk(at.x, at.y, at.z, 1.5);
+  }
+  const rows = new Found();
+  const n = structs.rowsOf(site.fr!, rows);
+  let floors = 0, roofs = 0;
+  for (let i = 0; i < n; i++) {
+    const ref = rows.refs[i]!, kind = structs.chunks[ref >>> 16]!.kind[ref & 65535]!;
+    if (kind === id("foundation_wood")) floors++;
+    if (kind === id("ceiling_wood")) roofs++;
+  }
+  expect([floors, roofs]).toEqual([6, 6]);
+  expect(items.audit()).toEqual([]);
+});
+
+function supply(w: Woods, tier: "wood" | "stone", carried = false): void {
+  const { h, me, box } = w, dest = carried ? me : box;
+  const give = (name: string, count: number) => expect(h.host.items.mint(dest, id(name), count)).toBe(count);
+  give(`piece_foundation_${tier}`, 4);
+  give(`piece_wall_${tier}`, 8);
+  give(`piece_ceiling_${tier}`, 4);
+  give(`piece_door_${tier}`, 2);
+  if (tier === "wood" && !carried) {
+    me.engrams.push(id("engram-piece_storage_box"));
+    give("wood", 25);
+    give("thatch", 20);
+    give("fiber", 10);
+  } else give("piece_storage_box", 1);
+}
+
+function order(w: Woods, command: string, maxVisits?: number) {
+  const { h, ada, st, box } = w;
+  const reply = h.say(ada, command);
+  if (!st.leading) throw new Error(reply.join(" "));
+  let visits = 0, open = false;
+  const finished = () => {
+    if (w.c.open === box.pid && !open) visits++;
+    open = w.c.open === box.pid;
+    return !st.leading;
+  };
+  if (!until(h, finished, 300)) throw new Error(st.doing);
+  if (st.queue.length) throw new Error(st.note || st.why);
+  if (maxVisits) {
+    expect(visits).toBeGreaterThan(0);
+    expect(visits).toBeLessThanOrEqual(maxVisits);
+  }
+  expect(st.home).not.toBe(box.pid);
+  expect(st.boxes).toContain(st.home);
+  const store = h.host.records.byPid.get(st.home)!;
+  expect(store.kind).toBe(id("storage_box"));
+  expect(h.host.items.audit()).toEqual([]);
+  return store;
+}
+
+test("settling in wood collects pieces from home and crafts an indoor box", () => {
+  const w = woods({ off: 12 });
+  supply(w, "wood");
+  order(w, "ee settle wood");
+  expect(boxOf(w.h, w.box)).toEqual({});
+  w.h.host.shutdown();
+});
+
+test("settling from raw supplies crafts every piece at its normal cost", () => {
+  const w = woods({ off: 12, level: 15 });
+  const { h, me, box } = w;
+  const kit = ["foundation_wood", "wall_wood", "ceiling_wood", "door_wood", "storage_box"];
+  for (const name of kit) me.engrams.push(id(`engram-piece_${name}`));
+  for (const [name, count] of Object.entries({ wood: 945, thatch: 254, fiber: 174 })) {
+    expect(h.host.items.mint(box, id(name), count)).toBe(count);
+  }
+  order(w, "ee settle wood");
+  expect(boxOf(h, box)).toEqual({});
+  for (const name of kit) expect(h.host.items.inv(me).total(id(`piece_${name}`))).toBe(0);
+  h.host.shutdown();
+});
+
+test("a shortfall sends a builder to the grove before finishing the box", () => {
+  const w = woods({ off: 12 });
+  supply(w, "wood");
+  w.h.host.items.burnItem(w.box, id("wood"), 25);
+  const store = order(w, "ee settle wood");
+  expect(store.pid).not.toBe(w.box.pid);
+  expect(boxOf(w.h, w.box).wood).toBeUndefined();
+  w.h.host.shutdown();
+});
+
+test("settling in stone carries the pieces in batches from the old box", () => {
+  const w = woods({ off: 12 });
+  supply(w, "stone");
+  order(w, "ee settle stone", 2);
+  expect(boxOf(w.h, w.box)).toEqual({});
+  w.h.host.shutdown();
+});
+
+test("a restart keeps the unfinished frame and the load it was built for", () => {
+  const w = woods({ off: 12, save: true });
+  supply(w, "wood", true);
+  w.h.host.items.mint(w.box, id("stone"), 1500);
+  w.h.say(w.ada, "ee gather 20 wood");
+  expect(until(w.h, () => !!w.st.site?.fr, 60)).toBe(true);
+  const frame = w.st.site!.fr;
+  const h = restart(w.h);
+  try {
+    const ada = survivor(h, "ada", { cheats: false });
+    const st = h.host.ee.state(h.client(ada)!)!;
+    expect(st.site?.fr).toBe(frame);
+    expect(st.leading).toBe(false);
+    h.say(ada, "ee resume");
+    expect(until(h, () => !st.leading, 120)).toBe(true);
+    if (st.queue.length) throw new Error(st.note);
+    expect(st.site?.fr).toBe(frame);
+    expect(st.boxes).toEqual([w.box.pid, st.home]);
+    expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(20);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a full outdoor box triggers construction and delivery to the new house", () => {
+  const w = woods({ off: 12 });
+  supply(w, "wood", true);
+  expect(w.h.host.items.mint(w.box, id("stone"), 1500)).toBe(1500);
+  const store = order(w, "ee gather 20 wood");
+  expect(boxOf(w.h, store).wood).toBe(20);
+  expect(boxOf(w.h, w.box)).toEqual({ stone: 1500 });
+  const { items } = w.h.host;
+  const fill = (dest: typeof store): void => {
+    items.mint(dest, id("stone"), 1500);
+    expect(items.mint(dest, id("wood"), 80)).toBe(80);
+  };
+  fill(store);
+  items.mint(w.me, id("piece_storage_box"), 1);
+  const second = order(w, "ee gather 20 wood");
+  expect(boxOf(w.h, second).wood).toBe(20);
+  expect(second.pid).not.toBe(store.pid);
+  fill(second);
+  items.mint(w.me, id("piece_storage_box"), 1);
+  items.mint(w.me, id("piece_foundation_wood"), 2);
+  items.mint(w.me, id("piece_wall_wood"), 4);
+  items.mint(w.me, id("piece_door_wood"), 2);
+  items.mint(w.me, id("piece_ceiling_wood"), 2);
+  const third = order(w, "ee gather 20 wood");
+  expect(boxOf(w.h, third).wood).toBe(20);
+  expect(w.st.boxes).toEqual([w.box.pid, store.pid, second.pid, third.pid]);
+  w.h.host.shutdown();
+});
+
+test("a survivor settling beside an old box can walk in from the grove", () => {
+  const w = woods({ off: 12, items: { hatchet: 1, pick: 1 } });
+  const { h, ada, st } = w;
+  supply(w, "wood");
+  h.say(ada, "ee home");
+  expect(until(h, () => !st.leading, 12)).toBe(true);
+  const store = order(w, "ee settle wood");
+  h.say(ada, "ee gather 10 stone");
+  expect(until(h, () => !st.leading, 60)).toBe(true);
+  expect(boxOf(h, store).stone).toBe(10);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("stock counts both indoor boxes and builds only for the shortfall", () => {
+  const w = woods({ off: 12 });
+  const { h, ada, me, st, box } = w, { items } = h.host;
+  supply(w, "wood");
+  const first = order(w, "ee settle wood");
+  items.mint(box, id("stone"), 1500);
+  items.mint(first, id("wood"), 100);
+  items.mint(first, id("stone"), 1400);
+  items.mint(me, id("piece_storage_box"), 1);
+  h.say(ada, "ee stock 120 wood");
+  expect(until(h, () => !st.leading, 150)).toBe(true);
+  expect(st.queue).toEqual([]);
+  expect(st.home).not.toBe(first.pid);
+  expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(20);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

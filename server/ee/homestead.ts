@@ -1,0 +1,305 @@
+// Each turn reads the frame again in case someone built or removed a piece.
+import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
+import { RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { groundUnder } from "../../shared/world/collide.ts";
+import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
+import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
+import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
+import { GID_UNMADE, pieceBook, type PieceBook } from "../../shared/world/plan.ts";
+import { freePose, restPose } from "../../shared/world/snap.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
+import type { Client } from "../game.ts";
+import { clearFault } from "../keep-clear.ts";
+import { placeFree } from "../place.ts";
+import type { ProductionContext, ProductionStep } from "./production.ts";
+
+type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression">;
+const MAX_DEPTH = Math.floor(M_MOST / 2);
+
+export interface HomeSite {
+  tier: "wood" | "stone";
+  x: number;
+  z: number;
+  boxes: number[];
+  fr?: number;
+  depth?: number;
+  adopted?: boolean;
+  retries?: number;
+}
+
+export function validSite(value: unknown): value is HomeSite {
+  if (!value || typeof value !== "object") return false;
+  const site = value as HomeSite;
+  return (site.tier === "wood" || site.tier === "stone") && Number.isFinite(site.x) && Number.isFinite(site.z)
+    && Array.isArray(site.boxes) && site.boxes.every(pid => Number.isSafeInteger(pid) && pid > 0)
+    && (site.fr === undefined || (Number.isSafeInteger(site.fr) && site.fr > 0 && site.fr < GID_UNMADE))
+    && (site.depth === undefined || (!!site.fr && Number.isInteger(site.depth) && site.depth >= 2 && site.depth <= MAX_DEPTH))
+    && (site.adopted === undefined || typeof site.adopted === "boolean")
+    && (site.retries === undefined || (Number.isInteger(site.retries) && site.retries >= 0 && site.retries <= 2));
+}
+
+type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
+  | { kind: "need"; item: number; amount: number; bill: { item: number; count: number }[]; words: string };
+
+interface Piece {
+  kind: number;
+  k0: number;
+  k1: number;
+  storage: boolean;
+  floor?: number;
+}
+
+const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
+
+export class Homestead {
+  private readonly ctx: Context;
+  private readonly book: PieceBook;
+  private readonly verdict = makeVerdict();
+  private readonly near = new Found();
+
+  constructor(ctx: Context) {
+    this.ctx = ctx;
+    this.book = pieceBook(ctx.world.reg);
+  }
+
+  // The first room has a through aisle. Each extra row gets a side entrance and shares the previous end wall.
+  private room(site: HomeSite, depth: number): Piece[] {
+    const forms = this.ctx.world.reg.forms, tier = site.tier === "stone" ? 2 : 1;
+    const pieces: Piece[] = [];
+    const put = (form: string, x: number, z: number, dir = 0, turn = 0) => {
+      const kind = this.book.kindOf(form, tier);
+      const keyX = key0(forms.cls[kind]!, 2 * x, 0, 0);
+      const keyZ = key1(2 * z, form === "ceiling" ? 4 : 0, dir, forms.layer[kind]!, turn, 0);
+      pieces.push({ kind, k0: keyX, k1: keyZ, storage: form === "foundation" && x === 1 });
+    };
+    const door = (x: number, z: number, dir: number, turn: number) => {
+      put("doorframe", x, z, dir, turn);
+      put("door", x, z, dir, turn);
+    };
+    const first = depth === 2 ? 0 : depth - 1;
+    for (let z = first; z < depth; z++) for (let x = 0; x < 2; x++) put("foundation", x, z);
+    if (first === 0) {
+      door(0, 0, 0, 1);
+      put("wall", 1, 0, 0, 1);
+    }
+    for (let z = first; z < depth; z++) {
+      if (first === 0) put("wall", 0, z, 3);
+      else door(0, z, 3, 0);
+      put("windowframe", 2, z, 3, 1);
+    }
+    if (site.adopted && first === 0) put("wall", 0, depth);
+    else door(0, depth, 0, 0);
+    put("wall", 1, depth);
+    for (let z = first; z < depth; z++) for (let x = 0; x < 2; x++) put("ceiling", x, z);
+    return pieces;
+  }
+
+  private missing(frame: Frame, pieces: Piece[]): Piece[] | null {
+    const { structs } = this.ctx.world;
+    const out: Piece[] = [];
+    for (const p of pieces) {
+      const ref = structs.refAt(frame.gid, p.k0, p.k1);
+      if (ref < 0) {
+        out.push(p);
+        continue;
+      }
+      const kind = structs.chunks[ref >>> 16]!.kind[ref & 65535]!;
+      const have = this.book.name[kind], want = this.book.name[p.kind];
+      if (this.book.tier[kind]! < this.book.tier[p.kind]!) return null;
+      if (have !== want && !((want === "wall" || want === "windowframe") && (have === "wall" || have === "windowframe"))) return null;
+    }
+    return out;
+  }
+
+  private pose(frame: Frame, piece: Piece) {
+    const p = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+    poseOf(frame, piece.k0, piece.k1, this.ctx.world.reg.forms, piece.kind, p);
+    return p;
+  }
+
+  private space(frame: Frame, pieces: Piece[]): boolean {
+    const { world, build } = this.ctx, { hf, structs, reg, claims } = world;
+    const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
+    for (const p of pieces) {
+      if (!p.kind || validatePlan(site, p.kind, frame.team, frame, p.k0, p.k1, NaN, NaN, NaN, this.verdict) !== RESULT_OK) return false;
+      const { x: ux, y: uy, z: uz, yaw } = this.verdict.pose;
+      const x = ux / U, y = uy / U, z = uz / U;
+      if (x <= 2 || z <= 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2 || clearFault(world, p.kind, x, y, z, yaw) || build.keepClear.ask(x, z)) return false;
+      if (this.book.name[p.kind] !== "foundation") continue;
+      const floor = frame.oy / U;
+      if (hf.waterTop(x, floor, z) >= floor || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return false;
+      if (!placeFree(world, x, floor, z, 1.35, 2.5)) return false;
+    }
+    return true;
+  }
+
+  private plot(site: HomeSite, team: number): Frame | null {
+    const { reg, hf } = this.ctx.world;
+    const pieces = this.room(site, 2), foundation = pieces[0]!.kind, addition = this.room(site, 3);
+    const pose = { x: 0, y: 0, z: 0, yaw: 0 }, origin = { ox: 0, oy: 0, oz: 0 };
+    let fallback: Frame | null = null;
+    for (const distance of [4, 7, 10]) for (const side of [0, -5, 5]) for (let i = 0; i < 4; i++) {
+      const dx = [0, 1, 0, -1][i]!, dz = [1, 0, -1, 0][i]!;
+      const x = site.x + distance * dx + side * dz, z = site.z + distance * dz - side * dx;
+      if (!(x > 2 && z > 2 && x < hf.sizeX - 2 && z < hf.sizeZ - 2)) continue;
+      if (!freePose((gx, gz) => hf.heightAt(gx, gz), reg, foundation, x, z, i * YAW_UNITS / 4, 0, pose)) continue;
+      baseOrigin(reg.forms, foundation, pose.x, pose.y, pose.z, pose.yaw, origin);
+      const frame = new Frame(GID_UNMADE, origin.ox, origin.oy, origin.oz, pose.yaw, team);
+      const front = groundUnder(hf, x - dx * 2, z - dz * 2, 0.5);
+      if (Math.abs(front - frame.oy / U) > 0.35 || !placeFree(this.ctx.world, x - dx * 2, front, z - dz * 2, 0.5, 2)) continue;
+      // Leave the approach clear of any old box by the new entrance.
+      if (![3, 4].every(d => placeFree(this.ctx.world, x - dx * d, front, z - dz * d, 0.65, 2))) continue;
+      if (!this.space(frame, pieces)) continue;
+      if (this.space(frame, addition)) return frame;
+      fallback ??= frame;
+    }
+    return fallback;
+  }
+
+  // Only reuse a complete, compatible house at the selected home.
+  private existing(site: HomeSite, team: number): Frame | null {
+    const { structs } = this.ctx.world;
+    const { x, z } = site;
+    const n = structs.query(x - 4, z - 4, x + 4, z + 4, this.near), seen = new Set<number>();
+    const pieces = this.room(site, 2), singleDoor = this.room({ ...site, adopted: true }, 2);
+    for (let i = 0; i < n; i++) {
+      const fr = structs.frameAt(this.near.refs[i]!);
+      if (!fr || seen.has(fr)) continue;
+      seen.add(fr);
+      const frame = structs.frames.get(fr);
+      if (!frame || frame.team !== team || frame.carrier) continue;
+      const adopted = this.missing(frame, pieces)?.length !== 0;
+      if (adopted && this.missing(frame, singleDoor)?.length !== 0) continue;
+      const centre = this.pose(frame, pieces[0]!);
+      if (Math.hypot(x - centre.x / U, z - centre.z / U) > 6) continue;
+      site.fr = fr;
+      site.adopted = adopted;
+      return frame;
+    }
+    return null;
+  }
+
+  private shelf(frame: Frame, pieces: Piece[]): Piece | null {
+    const { reg, hf, structs } = this.ctx.world;
+    const kind = reg.index.get("core:storage_box")!;
+    const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
+    for (const p of pieces) {
+      if (!p.storage) continue;
+      const floor = structs.refAt(frame.gid, p.k0, p.k1);
+      if (floor < 0) continue;
+      const pos = this.pose(frame, p);
+      if (restPose(structs, reg, floor, kind, pos.x / U, pos.z / U, frame.yaw, pos)
+        && validateFree(site, kind, pos, NaN, NaN, NaN, this.verdict, frame) === RESULT_OK) return { ...p, floor };
+    }
+    return null;
+  }
+
+  private totals(missing: Piece[]): Map<number, number> {
+    const { reg } = this.ctx.world;
+    const totals = new Map<number, number>();
+    for (const part of missing) {
+      const key = reg.pieceItem[part.kind]!;
+      totals.set(key, (totals.get(key) ?? 0) + 1);
+    }
+    totals.set(reg.pieceItem[reg.index.get("core:storage_box")!]!, 1);
+    return totals;
+  }
+
+  // A full store may trigger a build only when the survivor can supply the whole room.
+  ready(c: Client, site: HomeSite): boolean {
+    if (site.fr) return true;
+    const { records, world, progression, items, build } = this.ctx;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return false;
+    const stocks = [items.inv(me)];
+    for (const pid of new Set(site.boxes)) {
+      const box = records.byPid.get(pid);
+      if (!box?.inv || box.at < 0 || !build.keeps(c, box.at)) continue;
+      const row = world.structs.chunks[box.at >>> 16], slot = box.at & 65535;
+      if (row?.kind[slot] === box.kind && world.trust.sameTribe(me.team, row.owner[slot]!)) stocks.push(box.inv);
+    }
+    const level = progression.level(me), bag = stocks[0]!;
+    const existing = this.existing({ ...site }, me.team);
+    let parts = this.room(site, 2);
+    if (existing) parts = this.shelf(existing, parts) ? [] : this.room(site, 3);
+    for (const [item, count] of this.totals(parts)) {
+      if (stocks.reduce((n, inv) => n + inv.total(item), 0) >= count) continue;
+      const def = world.reg.defs[item];
+      if (def?.type !== "item" || !def.craft) return false;
+      if (progression.knowsRecipe(me, item) && level >= (def.craft.level ?? 0)) continue;
+      if (!bag.item.some((kind, i) => kind === item && !!(bag.flags[i]! & FLAG_BLUEPRINT))) return false;
+    }
+    return true;
+  }
+
+  next(c: Client, site: HomeSite, prefetch = false): HomeStep {
+    const { records, world, items, progression, fixtures, build } = this.ctx;
+    const { reg, structs, ents, hf } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return blocked("I need a survivor to build");
+    const frame = site.fr ? structs.frames.get(site.fr) : this.existing(site, me.team) ?? this.plot(site, me.team);
+    if (!frame) return blocked(site.fr ? "My house is gone" : "I need a clear, level 2×2 plot near home");
+    if (frame.team !== me.team || frame.carrier) return blocked("I need a house of ours on solid ground");
+    const fresh = frame.gid === GID_UNMADE;
+    let depth = site.depth ?? 2, pieces = this.room(site, depth);
+    let missing = fresh ? pieces : this.missing(frame, pieces);
+    if (!missing) return blocked("Another structure occupies the next part of the house");
+    let shelf: Piece | null = null;
+    if (missing.length === 0) {
+      shelf = this.shelf(frame, pieces);
+      if (!shelf) {
+        if (depth >= MAX_DEPTH) return blocked("The house has reached the edge of its building grid");
+        pieces = this.room(site, ++depth);
+        missing = this.missing(frame, pieces);
+        if (!missing || !this.space(frame, missing)) return blocked("I need a clear 2×1 strip behind the house to extend it");
+        if (!missing.length) shelf = this.shelf(frame, pieces);
+      }
+    }
+    const p = missing[0] ?? shelf;
+    if (!p) return blocked("No clear floor left inside the house");
+    const box = reg.index.get("core:storage_box")!;
+    const kind = shelf ? box : p.kind;
+    const item = reg.pieceItem[kind]!, inv = items.inv(me);
+    const name = progression.made(item);
+    if (prefetch || !inv.total(item)) {
+      const totals = this.totals(missing);
+      const bill = [...totals].map(([item, n]) => ({ item, count: n - inv.total(item) })).filter(entry => entry.count > 0);
+      const need = bill[0];
+      if (need) return { kind: "need", item: need.item, amount: need.count, bill, words: `Preparing ${progression.made(need.item)} for the house` };
+    }
+    const pos = this.pose(frame, p), x = pos.x / U, z = pos.z / U;
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+    if (Math.hypot(flat, frame.oy / U - ents.y[c.ent]!) > PLACE_REACH - 2) {
+      if (flat < 5) return blocked("The house is out of vertical reach");
+      return { kind: "go", x, y: hf.heightAt(x, z), z, reach: 7, words: `Approaching home to place ${name}` };
+    }
+    const w = new BitWriter(32), variant = reg.places[item]!.indexOf(kind);
+    if (shelf) writeRest(w, variant, shelf.floor!, pos.x, pos.z, frame.yaw, item);
+    else if (fresh) writeNew(w, variant, pos.x, pos.z, frame.yaw, 0, item);
+    else writeJoin(w, variant, frame.gid, p.k0, p.k1, 1, 0, item);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
+    if (code === RESULT_BODY && flat < 3 && (site.retries ?? 0) < 2) {
+      site.retries = (site.retries ?? 0) + 1;
+      const dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
+      const sx = x + (flat ? dx / flat : 1) * 4, sz = z + (flat ? dz / flat : 0) * 4;
+      return { kind: "go", x: sx, y: hf.heightAt(sx, sz), z: sz, reach: 1, words: `Stepping clear of ${name}` };
+    }
+    if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
+    if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
+    if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
+    if (fresh) site.fr = structs.frameAt(build.last);
+    site.depth = depth;
+    delete site.retries;
+    if (shelf) {
+      const { pid } = fixtures.ensure(build.last);
+      site.boxes.push(pid);
+      return { kind: "box", pid, words: `Storage ready inside the 2×${depth} house` };
+    }
+    return { kind: "wait", words: `Building the 2×${depth} ${site.tier} house` };
+  }
+}

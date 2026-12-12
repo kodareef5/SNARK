@@ -573,6 +573,26 @@ export function useSlot(ctx: OwnContext, c: Client, slot: number, expect: number
   return RESULT_OK;
 }
 
+export function repairPrice(ctx: Pick<OwnContext, "world" | "items">, inv: Inventory, slot: number) {
+  if (slot < 0 || slot >= inv.cap || !inv.item[slot] || (inv.flags[slot]! & FLAG_BLUEPRINT) !== 0) return null;
+  const item = inv.item[slot]!, max = ctx.items.maxDur(item, inv.quality[slot]!);
+  const craft = (ctx.world.reg.defs[item] as ItemDef).craft;
+  if (!max || !craft || inv.dur[slot]! >= max) return null;
+  const worn = 1 - inv.dur[slot]! / max;
+  return craft.needs.map(n => ({ item: ctx.world.reg.index.get(n.item)!, count: Math.max(1, Math.ceil(n.count * 0.5 * worn)) }));
+}
+
+export function repairSlot(ctx: Pick<OwnContext, "world" | "items" | "records">, c: Client, slot: number): number {
+  const rec = c.ent >= 0 && ctx.records.byPid.get(c.pid);
+  if (!rec || rec.out) return RESULT_DENIED;
+  const inv = ctx.items.inv(rec), cost = repairPrice(ctx, inv, slot);
+  if (!cost) return RESULT_INVALID;
+  for (const n of cost) if (inv.total(n.item) < n.count) return RESULT_SHORT;
+  for (const n of cost) if (!ctx.items.burnItem(rec, n.item, n.count)) throw new Error("the ingredients were counted");
+  ctx.items.mend(rec, slot);
+  return RESULT_OK;
+}
+
 export function addOwnCommands(ctx: OwnContext): void {
   ctx.game.handle(CMD_MOVE, (c: Client, r: BitReader) => {
     const fromBox = r.bits(1);
@@ -706,23 +726,7 @@ export function addOwnCommands(ctx: OwnContext): void {
 
   ctx.game.handle(CMD_REPAIR, (c: Client, r: BitReader) => {
     const slot = r.varint();
-    const own = bagOf(c);
-    if (r.overflow) return RESULT_INVALID;
-    if (!own) return RESULT_DENIED;
-    const { rec, inv } = own;
-    // A blueprint does not wear.
-    if (slot >= inv.cap || inv.item[slot] === 0 || (inv.flags[slot]! & FLAG_BLUEPRINT) !== 0) return RESULT_INVALID;
-    const item = inv.item[slot]!;
-    const max = ctx.items.maxDur(item, inv.quality[slot]!);
-    const craft = (ctx.world.reg.defs[item] as ItemDef).craft;
-    if (max === 0 || !craft || inv.dur[slot]! >= max) return RESULT_INVALID;
-    // Half of what it is made of, scaled by wear, and at least one of each.
-    const worn = 1 - inv.dur[slot]! / max;
-    const cost = craft.needs.map((n) => ({ item: ctx.world.reg.index.get(n.item)!, count: Math.max(1, Math.ceil(n.count * 0.5 * worn)) }));
-    for (const n of cost) if (inv.total(n.item) < n.count) return RESULT_SHORT;
-    for (const n of cost) if (!ctx.items.burnItem(rec, n.item, n.count)) throw new Error("the ingredients were counted");
-    ctx.items.mend(rec, slot);
-    return RESULT_OK;
+    return r.overflow ? RESULT_INVALID : repairSlot(ctx, c, slot);
   });
 
   ctx.game.handle(CMD_DROP, (c: Client, r: BitReader) => {

@@ -20,7 +20,9 @@ import type { Plan, Plans } from "../plans.ts";
 import type { Progression } from "../progression.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
-import type { JobsContext } from "./jobs.ts";
+import { repairPrice, repairSlot } from "../own.ts";
+import { Homestead } from "./homestead.ts";
+import type { JobKind, JobsContext } from "./jobs.ts";
 
 export interface ProductionContext {
   readonly world: ServerWorld;
@@ -53,6 +55,8 @@ export interface ProductionTask {
   amount: number;
   plan: number;
   home?: number;
+  stores?: number[];
+  slot?: number;
   made?: number;
   cursor?: number;
   retry?: number;
@@ -89,11 +93,13 @@ function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<
 }
 
 export class Production {
+  readonly homestead: Homestead;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
 
   constructor(ctx: ProductionContext) {
     this.ctx = ctx;
+    this.homestead = new Homestead(ctx);
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -117,17 +123,120 @@ export class Production {
     }
     task.anchor ??= { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
     const result = task.pending ? this.finish(c, me, task, task.pending)
+      : task.slot !== undefined ? this.mend(c, me, task, task.slot)
       : plan ? this.fill(c, me, task, plan)
       : task.mode === "repair" ? this.repair(c, me, task)
       : (task.made ?? 0) >= task.amount ? this.completed(task)
-      : this.make(c, me, task, task.item, []);
+      : this.make(c, me, task, task.item, [], task.amount - (task.made ?? 0));
     if (result.kind !== "wait") this.interrupt(c, task);
     result.progress = task.made ?? 0;
     return result;
   }
 
+  private supplies(c: Client, me: EntityRecord, task: ProductionTask, item: number): EntityRecord[] {
+    const boxes: EntityRecord[] = [];
+    const pids = new Set([task.home, ...task.stores ?? []]);
+    for (const pid of pids) {
+      const box = pid && this.ctx.records.byPid.get(pid);
+      if (box && box.inv?.total(item) && this.owns(c, me, box)) boxes.push(box);
+    }
+    return boxes;
+  }
+
+  private freePick(me: EntityRecord, item: number): number {
+    const { world, progression } = this.ctx, { reg } = world;
+    if (reg.ids[item] !== "core:pick") return 0;
+    const key = reg.index.get("core:engram-pick") ?? 0, def = reg.defs[key];
+    return def?.type === "engram" && def.item === reg.ids[item] && !def.hidden && def.cost === 0 && progression.level(me) >= def.level ? key : 0;
+  }
+
+  tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number): ProductionTask | undefined {
+    const { records, items, world, progression } = this.ctx, { reg } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || !kind.tool) return;
+    const inv = items.inv(me);
+    const item = reg.index.get(kind.tool === "wood" ? "core:hatchet" : "core:pick") ?? 0;
+    const task: ProductionTask = { mode: "make", amount: 1, item, plan: 0, home, stores, anchor: { x, z } };
+    const known = (id: number) => {
+      const def = reg.defs[id];
+      return def?.type === "item" && !!def.craft && (((progression.knowsRecipe(me, id) || this.freePick(me, id))
+        && progression.level(me) >= (def.craft.level ?? 0)) || slotOf(inv, id, true) >= 0);
+    };
+    const canSupply = (id: number, n: number) => {
+      if (inv.total(id) + this.supplies(c, me, task, id).reduce((sum, b) => sum + b.inv!.total(id), 0) >= n) return true;
+      const raw = gather.get(reg.ids[id]!);
+      if (raw === "thatch" || raw === "wood" || raw === "stone") return true;
+      if (raw !== "flint") return false;
+      return known(reg.index.get("core:pick") ?? 0) || inv.item.some((k, i) =>
+        inv.dur[i]! > 0 && (reg.defs[k] as ItemDef | null)?.tool?.on === "stone");
+    };
+    let power = 0, best: ProductionTask | undefined;
+    for (let slot = 0; slot < inv.cap; slot++) {
+      const id = inv.item[slot]!, def = reg.defs[id];
+      if (inv.dur[slot]! > 1 || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
+      if (!repairPrice(this.ctx, inv, slot)?.every(n => canSupply(n.item, n.count))) continue;
+      best = { ...task, item: id, slot };
+      power = def.tool.power;
+    }
+    if (best) return best;
+    const def = reg.defs[item];
+    if (known(item) && def?.type === "item" && def.craft?.needs.every(n => canSupply(reg.index.get(n.item)!, n.count))) return task;
+  }
+
+  private mend(c: Client, me: EntityRecord, task: ProductionTask, slot: number): ProductionStep {
+    const inv = this.ctx.items.inv(me);
+    if (inv.item[slot] !== task.item || inv.dur[slot]! > 1) return done("Checking tools");
+    const cost = repairPrice(this.ctx, inv, slot);
+    if (!cost) return blocked("I cannot repair that tool");
+    for (const n of cost) {
+      const short = n.count - inv.total(n.item);
+      if (short > 0) return this.source(c, me, task, n.item, short, []);
+    }
+    const name = this.ctx.progression.made(task.item);
+    return repairSlot(this.ctx, c, slot) === RESULT_OK ? done(`Repaired ${name}`) : blocked(`I could not repair ${name}`);
+  }
+
+  // Take the pieces for a whole stretch while the store is open. Leave room for walking.
+  prefetch(c: Client, task: ProductionTask, bill: { item: number; count: number }[]): ProductionStep | undefined {
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (!me || me.out || c.ent < 0) return;
+    const { items } = this.ctx, inv = items.inv(me), room = (me.carryWeight?.[1] ?? Infinity) * .9 - inv.weight(items.table);
+    for (const n of bill) {
+      const box = this.supplies(c, me, task, n.item)[0];
+      if (!box || (task.opened && box.pid !== task.opened)) continue;
+      const kg = items.table.weight[n.item]!;
+      const take = Math.min(n.count, inv.room(n.item, 0, items.table), kg ? Math.floor(room / kg) : n.count);
+      if (take > 0) return this.transfer(c, me, task, box, n.item, take, true);
+    }
+  }
+
+  prepare(c: Client, task: ProductionTask, bill: { item: number; count: number }[]): ProductionStep {
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (!me || me.out || c.ent < 0) return blocked("I need you awake to build");
+    const first = bill[0];
+    const result = task.pending ? this.finish(c, me, task, task.pending) : first ?
+      this.prefetch(c, task, bill) ?? this.source(c, me, task, first.item, first.count, []) : done("Pieces ready");
+    if (result.kind !== "wait") this.interrupt(c, task);
+    return result;
+  }
+
   private completed(task: ProductionTask): ProductionStep {
     return done(`Made ${task.made} × ${this.ctx.progression.made(task.item)}`);
+  }
+
+  inventory(c: Client, task: ProductionTask, item: number): { pid: number; count: number; space: number } {
+    const { records, items } = this.ctx, me = records.byPid.get(c.pid);
+    let count = 0, pid = 0, space = 0;
+    for (const id of new Set([task.home, ...task.stores ?? []])) {
+      const box = id && records.byPid.get(id);
+      if (!me || !box || !this.owns(c, me, box)) continue;
+      const inv = items.inv(box);
+      count += inv.total(item);
+      const room = inv.room(item, 0, items.table);
+      if (room > 0 && !pid) pid = id;
+      space += room;
+    }
+    return { pid, count, space };
   }
 
   stocked(c: Client, pid: number, item: number): number | null {
@@ -203,7 +312,21 @@ export class Production {
     if (cursor >= plan.order.length) return blocked("I lost the next piece of the plan");
     const i = plan.order[cursor]!, p = plan.placed, kind = p.kind[i]!, item = reg.pieceItem[kind]!;
     if (!item) return blocked("The next piece has no matching item");
-    if (!items.inv(me).total(item)) return this.source(c, me, task, item, 1, []);
+    const bag = items.inv(me);
+    if (!bag.total(item) || task.opened) {
+      const totals = new Map<number, number>();
+      for (let j = cursor; j < plan.order.length; j++) {
+        const index = plan.order[j]!;
+        if (filledAt(plan.filled, index)) continue;
+        const part = reg.pieceItem[p.kind[index]!]!;
+        totals.set(part, (totals.get(part) ?? 0) + 1);
+      }
+      const bill = [...totals].map(([item, n]) => ({ item, count: n - bag.total(item) })).filter(n => n.count > 0);
+      if (!bag.total(item)) return this.prepare(c, task, bill);
+      const more = this.prefetch(c, task, bill);
+      if (more) return more;
+      this.interrupt(c, task);
+    }
     const pose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
     poseOf(planFrame(world.structs, plan), p.k0[i]!, p.k1[i]!, reg.forms, kind, pose);
     const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
@@ -259,22 +382,31 @@ export class Production {
     return box && this.owns(c, me, box) ? box : undefined;
   }
 
+  canCook(c: Client, item: number, anchor: { x: number; z: number }, home: number): boolean {
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return false;
+    const fire = this.station(me, anchor, item, true) ?? this.station(me, this.ctx.records.byPid.get(home), item, true);
+    return !!fire && this.owns(c, me, fire);
+  }
+
   private station(me: EntityRecord, center: { x: number; z: number } | undefined, item: number, cook: boolean): EntityRecord | undefined {
     if (!center) return undefined;
     const { world, fixtures } = this.ctx;
     const { reg, structs } = world;
     const { x, z } = center, r = STATION_RADIUS;
     const n = structs.query(x - r, z - r, x + r, z + r, this.found);
-    let best = -1, distance = r;
+    let best = -1, distance = Infinity;
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, kind = t.kind[s]!;
       if (!reg.structSlots[kind]) continue;
       if (cook ? !reg.lights[kind] || !reg.stationCooks[kind] : reg.firedAt[item] ? reg.stationBase[kind] !== reg.firedAt[item] : !stationMakes(reg, kind, item)) continue;
-      if (!world.trust.sameTribe(me.team, t.owner[s]!) || fixtures.find(ref)?.jobs.length) continue;
+      if (!world.trust.sameTribe(me.team, t.owner[s]!)) continue;
       const d = Math.hypot(t.x[s]! - x, t.z[s]! - z);
-      if (d >= distance) continue;
+      if (d > r) continue;
+      const score = d + (fixtures.find(ref)?.jobs.length ? r + 1 : 0);
+      if (score >= distance) continue;
       best = ref;
-      distance = d;
+      distance = score;
     }
     return best < 0 ? undefined : fixtures.ensure(best);
   }
@@ -318,8 +450,8 @@ export class Production {
   }
 
   private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[]): ProductionStep {
-    const home = this.home(c, me, task);
-    if (home && home.inv?.total(item)) return this.transfer(c, me, task, home, item, n, true);
+    const home = this.supplies(c, me, task, item)[0];
+    if (home) return this.transfer(c, me, task, home, item, n, true);
     const { world, progression } = this.ctx, name = progression.made(item);
     const material = gather.get(world.reg.ids[item]!);
     if (material) return { kind: "gather", material, amount: n, words: `Gathering ${n} more ${name}` };
@@ -341,10 +473,14 @@ export class Production {
       return blocked(`I need a free tribe ${where} within ${STATION_RADIUS} m`);
     }
     if (on !== me && !this.owns(c, me, on)) return blocked("I lost access to the station");
-    if (on.jobs.length) return blocked(`Finish the existing craft before making ${name}`);
+    if (on.jobs.length) return wait(`Waiting to make ${name}`);
     const bag = items.inv(me), inv = items.inv(on);
     const needLevel = craft?.level && progression.level(me) < craft.level;
     let bp = -1;
+    if (!fired && !progression.knowsRecipe(me, item)) {
+      const pick = this.freePick(me, item);
+      if (pick) progression.learn(me, pick);
+    }
     if (!fired && (!progression.knowsRecipe(me, item) || needLevel)) {
       bp = slotOf(inv, item, true);
       if (bp < 0) {
@@ -357,6 +493,21 @@ export class Production {
       item: reg.index.get(n.item)!,
       count: bp < 0 ? n.count : blueprintCost(n.count, inv.quality[bp]!),
     })) : [{ item: raw, count: 1 }];
+    if (craft && !fired && short > (craft.count ?? 1)) {
+      const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
+      const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
+      const units = Math.ceil(short / (craft.count ?? 1));
+      const loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
+        ...needs.map(n => Math.floor((bag.total(n.item) + bag.room(n.item, 0, items.table)) / n.count))));
+      // Gather a packful, then use the normal single craft so a pause cannot spend the rest.
+      if (loads > 1) for (const n of needs) {
+        const have = bag.total(n.item) + (on === me ? 0 : inv.total(n.item));
+        const missing = n.count * loads - have;
+        if (missing <= 0 || !gather.has(reg.ids[n.item]!)) continue;
+        if (have >= n.count && path.length) continue;
+        return this.source(c, me, task, n.item, missing, [...path, item]);
+      }
+    }
     const ticks = craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
     const power = fired || !!reg.powered[on.kind];
     if (power) {
@@ -379,7 +530,7 @@ export class Production {
       const stock = on === me ? 0 : inv.total(n.item);
       const lack = n.count - stock - bag.total(n.item);
       if (lack <= 0 || gather.has(reg.ids[n.item]!) || (reg.defs[n.item] as ItemDef).craft || reg.cooksInto.includes(n.item)) continue;
-      const available = this.home(c, me, task)?.inv?.total(n.item) ?? 0;
+      const available = this.supplies(c, me, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0);
       if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
     }
     path.push(item);
