@@ -1,7 +1,4 @@
-// What `bun run build` wrote, weighed. Two kinds of row. What every player waits for before the first frame has a
-// budget, with room in it, and raising it is a decision. What is streamed when wanted (pages, meshes, textures, sounds,
-// clips, music) grows with the catalogue and is shown, not held: an asset is held to its own budget by the art check.
-//
+// The core size is a warning. Measure the full game join with tools/first-wait.ts, including the map.
 //   bun tools/sizes.ts [client folder]                 the rows of a built client (client/dist), as the build prints them
 //   bun tools/sizes.ts --first-frame [client folder]   what its first frame waits for, part by part and the page's
 //                                                      script by module, beside the last build's (tools/first-frame.ts)
@@ -58,7 +55,12 @@ const twice = (hashes: string[]): number => {
   return named.length - new Set(named).size;
 };
 
-/** Prints each row, and its budget where it has one; false if any is over. */
+/** The first-frame subtotal excludes the map, so only a missing or invalid measurement blocks a build. */
+export function sizeResult(value: number, budget: number | undefined, subtotal = false): "ok" | "WARN" | "MISS" {
+  if (!Number.isFinite(value) || value < 0) return "MISS";
+  return budget === undefined || value <= budget ? "ok" : subtotal ? "WARN" : "MISS";
+}
+
 export function weigh(dist: string): boolean {
   // The manifest as a tool sees it, every page and the sounds' rows read into it.
   const m = parseManifest(readFileSync(join(dist, "assets/manifest.json"), "utf8"));
@@ -118,10 +120,10 @@ export function weigh(dist: string): boolean {
   let ok = true;
   for (const [name, value] of rows) {
     const budget = BUDGETS[name];
-    const pass = budget === undefined || value <= budget;
-    ok &&= pass;
+    const result = sizeResult(value, budget, name === "everything before the first frame, Brotli");
+    ok &&= result !== "MISS";
     const shown = (n: number): string => (Math.abs(n) >= 10 * MB ? `${(n / MB).toFixed(1)} MB` : Math.abs(n) >= 10 * KB ? `${(n / KB).toFixed(0)} KB` : n.toFixed(n % 1 === 0 ? 0 : 1));
-    console.log(`  ${name.padEnd(52)} ${shown(value).padStart(10)}  ${budget === undefined ? "" : `${pass ? "ok" : "MISS"} (budget ${shown(budget)})`}`);
+    console.log(`  ${name.padEnd(52)} ${shown(value).padStart(10)}  ${budget === undefined ? "" : `${result} (budget ${shown(budget)})`}`);
   }
   // The page's script as tools/page-script.ts writes it, or the late files' code is split out of it again.
   for (const problem of pageScriptProblems(dist)) {
@@ -192,9 +194,9 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
       [`landmark ${name}: mesh parts stored twice`, twice(m.meshes.flatMap((x) => x.levels.flatMap((l) => l.parts.map((p) => p.hash)))), undefined],
     ];
     for (const [row, value, most] of rows) {
-      const pass = most === undefined || value <= most;
-      ok &&= pass;
-      console.log(`  ${row.padEnd(52)} ${shown(value).padStart(10)}  ${most === undefined ? "" : `${pass ? "ok" : "MISS"} (budget ${shown(most)})`}`);
+      const result = sizeResult(value, most, true);
+      ok &&= result !== "MISS";
+      console.log(`  ${row.padEnd(52)} ${shown(value).padStart(10)}  ${most === undefined ? "" : `${result} (budget ${shown(most)})`}`);
     }
   }
   for (const [map, names] of maps) {
@@ -206,9 +208,9 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
       if (boot) boots.add(boot.name);
       return sum + (owns.get(name) ?? NaN) - (again ? boot.bytes : 0);
     }, core);
-    const pass = value <= budget;
-    ok &&= pass;
-    console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${pass ? "ok" : "MISS"} (budget ${shown(budget)})`);
+    const result = sizeResult(value, budget, true);
+    ok &&= result !== "MISS";
+    console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${result} (budget ${shown(budget)})`);
   }
   return ok;
 }

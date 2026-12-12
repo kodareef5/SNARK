@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { audioCatalogues, brotli } from "../../tools/build-client.ts";
+import { FIRST_FRAME_BUDGET, sizeResult } from "../../tools/sizes.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 
 test("the build compresses only the audio lists that shipped", () => {
@@ -35,4 +36,11 @@ test("the quick Brotli copy reads back the same as the best one, and is a little
   // Less work shows as a larger copy, though not by much.
   expect(quick.length).toBeGreaterThan(best.length);
   expect(quick.length).toBeLessThan(best.length * 1.3);
+});
+
+test("a large first-frame subtotal warns and missing measurements fail", () => {
+  expect(sizeResult(FIRST_FRAME_BUDGET + 1, FIRST_FRAME_BUDGET, true)).toBe("WARN");
+  expect(sizeResult(NaN, FIRST_FRAME_BUDGET, true)).toBe("MISS");
+  expect(sizeResult(1, 0)).toBe("MISS");
+  expect(sizeResult(0, 0)).toBe("ok");
 });

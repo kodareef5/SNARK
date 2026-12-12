@@ -3,7 +3,7 @@
 // a second while the Frame tab shows and once for a save.
 
 import type { FramePacket } from "../render/packet.ts";
-import { BEND_BUFFERS, DRAW_BLEND, DRAW_NEAR, DRAW_RANGED, DRAW_TEXTURED, TRANSIENT_BUFFER } from "../render/packet.ts";
+import { BEND_BUFFERS, DRAW_BLEND, DRAW_DETAILS, DRAW_NEAR, DRAW_PULLED, DRAW_RANGED, DRAW_SCREENS, DRAW_TEXTURED, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER } from "../render/packet.ts";
 import { FAR_BUFFER } from "../render/far.ts";
 import { FAR_NODE_BUFFERS } from "../render/farnodes.ts";
 import { NODE_BUFFERS } from "../render/scene.ts";
@@ -45,7 +45,8 @@ function stepOf(p: FramePacket, d: number): number {
  * column holds another frame's: its level's count is read instead, where the table has it.
  */
 export function trianglesOf(p: FramePacket, d: number, tris: readonly (readonly number[])[]): number {
-  const level = (p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED)) === 0 ? tris[p.drawMesh[d]!]?.[p.drawLod[d]!] : undefined;
+  if ((p.drawFlags[d]! & (DRAW_DETAILS | DRAW_SCREENS)) !== 0) return 2;
+  const level = (p.drawFlags[d]! & (DRAW_TEXTURED | DRAW_RANGED | DRAW_PULLED)) === 0 ? tris[p.drawMesh[d]!]?.[p.drawLod[d]!] : undefined;
   return level ?? p.drawIndexCount[d]! / 3;
 }
 
@@ -58,18 +59,26 @@ export function census(p: FramePacket, shot: number, tris: readonly (readonly nu
     c.triangles += triangles;
     c.instances += instances;
   };
+  const quad = (d: number) => (p.drawFlags[d]! & (DRAW_DETAILS | DRAW_SCREENS)) !== 0;
+  const store = (d: number) => quad(d) ? "quads" : storeOf(p.drawBuffer[d]!);
   const each: { d: number; triangles: number }[] = [];
   for (let d = 0; d < p.drawCount; d++) {
     const instances = p.drawInstances[d]!;
     const triangles = Math.round(trianglesOf(p, d, tris) * Math.max(1, instances));
     add(steps, STEP_NAMES[stepOf(p, d)] ?? "?", triangles, instances);
-    add(stores, storeOf(p.drawBuffer[d]!), triangles, instances);
+    add(stores, store(d), triangles, instances);
     each.push({ d, triangles });
   }
   // The ground's tiles are not draws, and are told as one.
-  if (p.tileCount > 0) stores.set("ground tiles", { name: "ground tiles", draws: p.tileCount, triangles: 0, instances: p.tileCount });
+  let tiles = 0;
+  for (let i = 0; i < p.tileCount; i++) if (p.tilePass[i]! & (TILE_CASTS - 1)) tiles++;
+  if (tiles) {
+    const ground = { name: "ground tiles", draws: tiles, triangles: tiles * TILE_QUADS ** 2 * 2, instances: tiles };
+    stores.set(ground.name, ground);
+    steps.set(ground.name, ground);
+  }
   each.sort((a, b) => b.triangles - a.triangles);
-  const largest = each.slice(0, 20).map(({ d, triangles }) => ({ mesh: ids(p.drawMesh[d]!), level: p.drawLod[d]!, instances: p.drawInstances[d]!, triangles, store: storeOf(p.drawBuffer[d]!), step: STEP_NAMES[stepOf(p, d)] ?? "?" }));
+  const largest = each.slice(0, 20).map(({ d, triangles }) => ({ mesh: quad(d) || (p.drawFlags[d]! & DRAW_PULLED) ? store(d) : ids(p.drawMesh[d]!), level: quad(d) ? 0 : p.drawLod[d]!, instances: p.drawInstances[d]!, triangles, store: store(d), step: STEP_NAMES[stepOf(p, d)] ?? "?" }));
   const sorted = (m: Map<string, Count>): Count[] => [...m.values()].sort((a, b) => b.triangles - a.triangles);
   return { shot, steps: sorted(steps), stores: sorted(stores), largest };
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { census, trianglesOf } from "../../client/core/debug/census.ts";
-import { DRAW_RANGED, FramePacket, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
+import { DRAW_DETAILS, DRAW_PULLED, DRAW_RANGED, DRAW_SCREENS, TILE_CASTS, TILE_QUADS, FramePacket, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
 
 test("a flat draw of a whole level counts its level's triangles, not the index count another frame left", () => {
   const p = new FramePacket();
@@ -22,4 +22,17 @@ test("a flat draw of a whole level counts its level's triangles, not the index c
   p.drawCount = 2;
   expect([trianglesOf(p, 0, tris), trianglesOf(p, 1, tris)]).toEqual([42, 100]);
   expect(census(p, 0, tris, String).largest.map((d) => d.triangles)).toEqual([42 * 24, 100]);
+});
+
+test("only visible terrain, pulled atlas rows and actual cards count", () => {
+  const p = new FramePacket();
+  p.drawCount = 3;
+  p.drawFlags.set([DRAW_PULLED, DRAW_SCREENS, DRAW_DETAILS]);
+  p.drawInstances.set([100, 1, 4]);
+  p.drawIndexCount.set([48, 30, 45]);
+  p.tileCount = 2;
+  p.tilePass.set([3, TILE_CASTS]);
+  const shot = census(p, 1, [[120000]], String);
+  expect(shot.largest.map((d) => d.triangles)).toEqual([1600, 8, 2]);
+  expect(shot.stores.reduce((sum, row) => sum + row.triangles, 0)).toBe(1610 + 2 * TILE_QUADS ** 2);
 });
