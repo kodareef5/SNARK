@@ -191,10 +191,7 @@ export class FieldEngine {
   private permRows = 0;
   /** The orb settings the orb rows were last laid by. */
   private orbKey = "";
-  /**
-   * Told, once a change to a dry row has taken effect, where it stood: its middle and its largest radius, for what the
-   * water came back to (Stations.flood). Every change to a dry row tells it, so a growth too.
-   */
+  /** Stations check for flooding when a dry field drops, changes type or finishes resizing. */
   onEbb: ((x: number, y: number, z: number, r: number) => void) | null = null;
   private readonly ebbing = new Map<number, readonly [number, number, number, number]>();
   private ebbKey = 0;
@@ -323,8 +320,10 @@ export class FieldEngine {
     void seconds;
     this.burn(id, this.now, false);
     life.lifeAt = 0;
-    this.table.setState(id, FIELD_DOWN, this.now);
-    this.ebb(id);
+    if (this.table.state[id] !== FIELD_DOWN) {
+      this.table.setState(id, FIELD_DOWN, this.now);
+      this.ebb(id);
+    }
     this.schedule(id);
     this.later(id, (f, on) => on.lowered?.(f));
     this.saved.dirty = true;
@@ -346,10 +345,16 @@ export class FieldEngine {
     this.saved.dirty = true;
   }
 
+  // Edits to a falling field must take effect with the drop, or they can keep a broken shell standing.
+  private editTick(id: number): number {
+    const t = this.table;
+    return t.state[id] === FIELD_DOWN && this.now < t.since[id]! ? t.since[id]! - FIELD_LEAD : this.now;
+  }
+
   resize(id: number, radius: number, metresPerSecond: number): void {
     if (!this.row(id) || !(radius > 0) || !Number.isFinite(radius)) return;
-    this.table.resize(id, radius, metresPerSecond, this.now);
-    this.ebb(id);
+    this.table.resize(id, radius, metresPerSecond, this.editTick(id));
+    if (this.table.state[id] !== FIELD_DOWN) this.ebb(id);
     this.saved.dirty = true;
   }
 
@@ -403,12 +408,11 @@ export class FieldEngine {
       if (!FIELD_RULES.includes(rule)) return;
       if (life.spec.rule === "permission") this.permRows--;
       if (rule === "permission") this.permRows++;
-      t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.now);
+      t.setRule(id, ROW_OF[rule], patch.owner ?? life.spec.owner, this.editTick(id));
     }
-    if (patch.flags !== undefined) {
-      t.setFlags(id, patch.flags & FIELD_FLAGS_ALL, this.now);
-      this.ebb(id);
-    }
+    if (patch.flags !== undefined) t.setFlags(id, patch.flags & FIELD_FLAGS_ALL, this.editTick(id));
+    const edited = patch.rule !== undefined || patch.owner !== undefined || patch.flags !== undefined;
+    if (edited && t.state[id] !== FIELD_DOWN && ((t.wasFlags[id]! ^ t.flags[id]!) & FIELD_DRY) !== 0) this.ebb(id);
     // What its break does to its device, and whether it sets strangers out, are read when they happen.
     if (patch.wound !== undefined || patch.eject !== undefined) life.spec = { ...life.spec, ...(patch.wound !== undefined ? { wound: patch.wound } : {}), ...(patch.eject !== undefined ? { eject: patch.eject } : {}) };
     if (patch.perm !== undefined) {
@@ -456,8 +460,10 @@ export class FieldEngine {
     const t = this.table;
     if (((t.flags[id]! | t.wasFlags[id]!) & FIELD_DRY) !== 0 && (t.state[id] === FIELD_UP || t.stateAt(id, this.now) === FIELD_UP)) {
       this.settlePool(id);
-      if (t.state[id] !== FIELD_DOWN) t.setState(id, FIELD_DOWN, this.now);
-      this.ebb(id);
+      if (t.state[id] !== FIELD_DOWN) {
+        t.setState(id, FIELD_DOWN, this.now);
+        this.ebb(id);
+      }
       life.drainUntil = t.since[id]! + FIELD_LEAD;
       this.ctx.deadlines.push(life.drainUntil, this.drainDue, id, life.drainUntil);
       return;
@@ -472,7 +478,9 @@ export class FieldEngine {
     if (this.onEbb === null || ((t.flags[i]! | t.wasFlags[i]!) & FIELD_DRY) === 0) return;
     const key = ++this.ebbKey;
     this.ebbing.set(key, [t.x[i]!, t.y[i]!, t.z[i]!, Math.max(t.r0[i]!, t.r1[i]!, t.wasR0[i]!, t.wasR1[i]!)]);
-    this.ctx.deadlines.push(Math.max(t.since[i]!, t.t1[i]!, this.now + 1), this.ebbDue, key, 0);
+    const resizing = t.state[i] === FIELD_UP && (t.flags[i]! & FIELD_DRY) !== 0;
+    const at = resizing ? Math.max(t.since[i]!, t.t1[i]!) : t.since[i]!;
+    this.ctx.deadlines.push(Math.max(at, this.now + 1), this.ebbDue, key, 0);
   }
 
   view(id: number): FieldView | null {

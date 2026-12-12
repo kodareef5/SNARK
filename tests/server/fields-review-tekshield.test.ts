@@ -119,7 +119,7 @@ function vacuum() {
     const src = { by: null, x: f.x, z: f.z, item: 0, base: points, type: DMG_ENERGY, quality: 0, draw: 1, attack: 0, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0 };
     return h.host.combat.strikeField(f.id, src, 1, false, f.x + f.radius, f.y, f.z);
   };
-  return { h, ref, f, engine, toggle, hit };
+  return { h, ada, ref, f, engine, toggle, hit };
 }
 
 test("a brief vacuum outage keeps damage, fuel credit and the next charge", () => {
@@ -187,5 +187,46 @@ test("a removed generator leaves only a draining shell until the water returns",
   h.run(1000);
   expect(engine.table.used[f.id]).toBe(0);
   expect(engine.threw).toBe(0);
+  h.host.shutdown();
+});
+
+test("editing a broken dome cannot postpone its drop", () => {
+  const { h, ada, ref, f, engine, hit } = vacuum();
+  expect(hit(f.pool).killed).toBe(true);
+  const drop = h.world.tick + FIELD_LEAD;
+  expect(useDevice(h, ada, ref, 3)).toBe(RESULT_OK);
+  expect(useDevice(h, ada, ref, 2, 90)).toBe(RESULT_OK);
+  expect(h.world.tick).toBeLessThan(drop);
+  expect(engine.table.since[f.id]).toBe(drop);
+  expect(engine.table.solid(f.id, drop - 1)).toBe(true);
+  expect(engine.table.solid(f.id, drop)).toBe(false);
+  h.host.shutdown();
+});
+
+test("water floods on time when a growing shield breaks", () => {
+  const { h, ada, ref, f, engine, hit } = vacuum();
+  expect(useDevice(h, ada, ref, 2, 300)).toBe(RESULT_OK);
+  h.run(1000);
+  const drop = h.world.tick + FIELD_LEAD;
+  expect(engine.table.t1[f.id]).toBeGreaterThan(drop);
+  const floods: number[] = [];
+  engine.onEbb = () => floods.push(h.world.tick);
+  expect(hit(f.pool).killed).toBe(true);
+  h.run(500);
+  expect(floods).toContain(drop);
+  h.host.shutdown();
+});
+
+test("a door edit skips the water check and changing type still floods", () => {
+  const { h, ada, ref, f, engine } = vacuum();
+  const floods: number[] = [];
+  engine.onEbb = () => floods.push(h.world.tick);
+  expect(useDevice(h, ada, ref, 3)).toBe(RESULT_OK);
+  h.run(500);
+  expect(floods).toEqual([]);
+  expect(useDevice(h, ada, ref, 4, 0)).toBe(RESULT_OK);
+  const at = engine.table.since[f.id]!;
+  h.run(500);
+  expect(floods).toEqual([at]);
   h.host.shutdown();
 });
