@@ -134,7 +134,8 @@ export async function buildPageScript(dist: string, define: Record<string, strin
       if (file === null || !exportsOf.has(file)) return undefined;
       const all = exportsOf.get(file)!;
       const names = a.kind === "dynamic-import" ? all : taken(readFileSync(a.importer, "utf8"), a.path, all);
-      return { path: `${file}?${names.join(",")}`, namespace: "page" };
+      // Give each importer its own re-export so Bun shares the code in page.js without a chunk for the alias.
+      return { path: `${file}?${names.join(",")}?${relative(root, a.importer)}`, namespace: "page" };
     });
     b.onLoad({ filter: /.*/, namespace: "page" }, (a) => {
       const [file, list] = a.path.split("?") as [string, string];

@@ -3,10 +3,10 @@
 // script and asks these questions of it; here they are asked of small folders made to pass and to fail.
 
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pageScriptProblems, preloaded } from "../../tools/page-script.ts";
+import { buildPageScript, pageScriptProblems, preloaded } from "../../tools/page-script.ts";
 
 /** A folder of the given files, each page.js given a map that names its sources. */
 function folder(files: Record<string, string>, pageSources = ["../core/app.ts"]): string {
@@ -20,6 +20,23 @@ function folder(files: Record<string, string>, pageSources = ["../core/app.ts"])
 const LATE = "imp" + "ort";
 const MAIN = `import{$a as x,$b as y}from"./page.js";import{$c as z}from"./page.js";x(y,z);${LATE}("./late.js");`;
 const PAGE = `var a=1;function b(){return ${LATE}("./other.js")}let c=\`import{q}from"./nowhere.js"\`;export{a as $a,b as $b,c as $c};`;
+
+test("two late files take the same state directly from the page", async () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-alias-"));
+  try {
+    const src = join(root, "client/shell"), dist = join(root, "dist");
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(src, "state.ts"), "export const state = { value: 0 };");
+    const take = 'import { state } from "./state.ts";';
+    writeFileSync(join(src, "main.ts"), `${take} state.value++; ${LATE}("./one.ts"); ${LATE}("./two.ts");`);
+    for (const name of ["one", "two"]) writeFileSync(join(src, `${name}.ts`), `${take} export const shared = state;`);
+    await buildPageScript(dist, {}, root, []);
+    expect(pageScriptProblems(dist, [])).toEqual([]);
+    for (const file of ["one.js", "two.js"]) expect(preloaded(dist, file)).toEqual(["page.js"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("a script as the build writes it passes", () => {
   const dir = folder({ "main.js": MAIN, "page.js": PAGE, "late.js": 'import{$a as q}from"./page.js";import{w}from"./chunk-x.js";q(w);', "chunk-x.js": "export const w=2;" });
