@@ -14,8 +14,8 @@ import { camp, put, restart } from "../kit/kit.ts";
 
 const FAST = { TekShieldRequiresPower: false, ShieldPowerUpTimeInSeconds: 0, TekShieldElementPerHourMin: 360, TekShieldElementPerHourMax: 720 } as const;
 
-function standing(fuel = 5) {
-  const c = camp({ items: { piece_tek_shield: 1 }, rules: FAST, host: { modules: [tekshield] } });
+function standing(fuel = 5, module = tekshield) {
+  const c = camp({ items: { piece_tek_shield: 1 }, rules: FAST, host: { modules: [module] } });
   const ref = setDown(c.h, c.ada, "core:piece_tek_shield", 0, 4);
   c.h.host.items.mint(c.h.host.fixtures.ensure(ref), c.h.reg.index.get("core:element")!, fuel);
   c.h.run(11000);
@@ -168,4 +168,39 @@ test("a lower radius limit reaches a saved dome when the server resumes", () => 
   expect(fieldAt(next, ref)?.now).toBe(7);
   expect(next.host.devices.at(ref)!.bag.radius).toBe(7);
   next.host.shutdown();
+});
+
+test("a switch on the break tick cannot replace a shield during its cooldown", () => {
+  const { h, me, ref } = standing();
+  const { fieldEngine, devices } = h.host;
+  fieldEngine.breakRow(fieldAt(h, ref)!.id, 0);
+  h.host.items.mint(h.host.fixtures.ensure(ref), h.reg.index.get("core:element")!, 5);
+  devices.act(me, ref, 1, 0, "");
+  devices.act(me, ref, 1, 0, "");
+  devices.step();
+  fieldEngine.step();
+  h.run(1000);
+  expect(h.host.devices.at(ref)!.bag.downUntil).toBeGreaterThan(h.world.tick);
+  expect(fieldAt(h, ref)?.state).not.toBe("up");
+});
+
+test("panel changes share one timer while a shield waits to rise", () => {
+  let timers = 0;
+  const { h, ada, ref } = standing(5, {
+    ...tekshield,
+    setup(m) {
+      tekshield.setup({ ...m, after(ticks, fn) {
+        timers++;
+        return m.after(ticks, fn);
+      } });
+    },
+  });
+  h.host.fieldEngine.breakRow(fieldAt(h, ref)!.id, 0);
+  h.run(300);
+  useDevice(h, ada, ref, 2, 90);
+  useDevice(h, ada, ref, 3);
+  useDevice(h, ada, ref, 4, 1);
+  h.run(300);
+  expect(fieldAt(h, ref)?.radius).toBe(9);
+  expect(timers).toBe(1);
 });

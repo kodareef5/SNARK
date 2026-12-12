@@ -98,13 +98,17 @@ function tekShield(m: ModuleContext): void {
     wound: wound(), eject: m.rules.on("TekShieldEjectsOnLogin"),
   });
 
-  /** Looks at a broken shield again as its wait ends: timers are not saved, so a restart asks again through resume. */
+  // Each broken shield keeps one wakeup across panel changes. Resume restores it after a restart.
+  const wakeups = new Map<number, number>();
   const waitOut = (d: DeviceView, until: number): void => {
     const id = d.id;
-    m.after(Math.max(1, until - m.world.tick), () => {
+    if (wakeups.has(id)) return;
+    const timer = m.after(Math.max(1, until - m.world.tick), () => {
+      wakeups.delete(id);
       const now = devices.get(id);
       if (now) sync(now);
     });
+    wakeups.set(id, timer);
   };
 
   // A lower ceiling shrinks a dome. A higher minimum must never grow one over a neighbour.
@@ -215,6 +219,11 @@ function tekShield(m: ModuleContext): void {
         sync(d, { on: true, radius: minR(), open: false, vacuum: false, field: -1, downUntil: 0 });
       },
       removed: (d, cause) => {
+        const timer = wakeups.get(d.id);
+        if (timer !== undefined) {
+          m.cancel(timer);
+          wakeups.delete(d.id);
+        }
         const f = fieldOf(d, bagOf(d));
         if (f) m.fields.remove(f.id);
         log(d.team, `${where(d)} was ${cause}.`);
@@ -270,8 +279,14 @@ function tekShield(m: ModuleContext): void {
         log(d.team, `${where(d)} was broken by ${who}.`);
         if (m.rules.on("TekShieldBreaksGenerator")) return;
         const delay = num("ShieldRespawnDelayInSeconds");
-        // It rises again through sync, held to the same rules as any rise, once the delay is out.
-        sync(d, { ...bagOf(d), downUntil: m.world.tick + Math.round(delay * TICK_RATE) });
+        const bag = bagOf(d), current = fieldOf(d, bag);
+        // Device actions can replace the field, even in the same row, before its break handler runs.
+        if (current && (current.id !== f.id || current.left > 0)) {
+          m.fields.remove(current.id);
+          bag.field = -1;
+        }
+        bag.downUntil = m.world.tick + Math.round(delay * TICK_RATE);
+        sync(d, bag);
       },
       respawned: (f) => {
         const d = devices.get(f.device ?? -1);
