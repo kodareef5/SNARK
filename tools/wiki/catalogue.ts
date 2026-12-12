@@ -18,6 +18,7 @@ import { starterBook } from "../../content/supply/starter.ts";
 import { catalogOf } from "../../shared/supply/catalog.ts";
 import { reachOf } from "../../shared/supply/reach.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { COLLECT_POWER, COLLECT_REACH, DECK_COST, DECK_FLOOR, DRIVE_RUN, GRAYZER_ID } from "../../shared/grayzer.ts";
 import { STAT_NAMES, type StatName } from "../../shared/sim/genome.ts";
 import { fireball } from "../../shared/sim/wyvern.ts";
 import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
@@ -289,6 +290,23 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         if (d.seats?.length) rides.push(`Without a saddle (${d.seats.length} ${d.seats.length === 1 ? "seat" : "seats"})`);
         for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
         fact("Rideable", ...(rides.length ? rides : ["No"]));
+        if (d.id === GRAYZER_ID) {
+          fact("Availability", "Admin summon only");
+          fact("Collector", "One ", { id: COLLECT_POWER }, " per successful pulse");
+          e.tables.push({
+            title: "Riding Grayzer", head: ["Control", "Action"],
+            rows: [
+              ["F", "Open cargo to load shards and building materials."],
+              ["Left click", "Stomp with the front leg."],
+              ["Hold right mouse", `Gather stone, wood and plants up to ${COLLECT_REACH} m from the jaw.`],
+              ["C", [`Fit the deck using ${DECK_COST} × `, { id: made(DECK_FLOOR) }, " from cargo."]],
+              ["X", `Extend or retract the driveway. Leave ${DRIVE_RUN} m clear behind the deck. Grayzer stays parked while it is down.`],
+              ["N", ["Fit one ", { id: made("core:pillar_metal") }, " from cargo on the head. The server must allow head support and at least three floors."]],
+              ["E", "Step onto the deck if clear. Hold Shift to get off on the ground."],
+            ],
+            note: ["Park on dry ground before using C, X or N. Fit the deck first, then dismount to build."],
+          });
+        }
         const breath = d.fly?.soar?.breath;
         if (breath) {
           const modes = breath.element === "fire" ? [fireball(breath), breath] : [breath];
@@ -314,7 +332,7 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
       if (taming) e.tables.push(taming);
       const drops = dropTable(d, tools);
       if (drops) e.tables.push(drops);
-      if (creature) e.console = line("spawn", d.id);
+      if (creature) e.console = line(d.id === GRAYZER_ID ? "gmsummon" : "spawn", d.id);
     }
   }
 
