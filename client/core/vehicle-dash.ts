@@ -9,6 +9,7 @@ import { TRACKS } from "./hud/tracks.ts";
 import { Dash, VEHICLE } from "./hud/vehicle.ts";
 import { AirSupport } from "./render/passes/air-support.ts";
 import { SeatedAim } from "./seated-aim.ts";
+import { AirRadioScreen } from "./ui/air-radio.ts";
 import { VehiclePlacement } from "./vehicle-placement.ts";
 import { nearbyBoard, vehiclePrompt } from "./vehicle-prompt.ts";
 
@@ -23,4 +24,5 @@ DASH_CODE.code = {
   seatedAim: (reg, pack) => new SeatedAim(reg, pack),
   vehiclePrompt,
   nearbyBoard,
+  AirRadio: AirRadioScreen,
 };

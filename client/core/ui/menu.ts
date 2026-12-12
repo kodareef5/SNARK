@@ -29,6 +29,14 @@ export const KEY_CONTROL_GROUP = 5440;
 export const KEY_CONTROL_GLYPHS = 5450;
 /** The Creative page's password field (creative.ts). */
 export const KEY_CREATIVE_PASSWORD = 7050;
+/** The settings page's tabs, panel and rows (settings.ts). */
+export const KEY_SETTINGS_TAB = 2270;
+export const KEY_SETTINGS_PANEL = 2300;
+export const KEY_SETTINGS_ROW = 6200;
+/** The keys the settings page's parts are given: PART_KEYS for each tab, from here (screen.ts PartKeys). */
+export const KEY_SETTINGS_PARTS = 970000;
+/** The most tabs the settings page has, its own and its parts'. */
+export const MOST_SETTING_TABS = 16;
 
 export function menuButton(f: UiFrame, key: number, x: number, y: number, width: number, text: string, primary = false, height = 44): void {
   if (primary) f.add(70000 + key, K_PANEL, x - 12, y + 2, width + 12, height - 4, S_MENU_FOCUS);

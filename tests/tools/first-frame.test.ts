@@ -110,6 +110,7 @@ const VEHICLE_FILES = [
   "client/core/hud/skate.ts",
   "client/core/hud/tracks.ts",
   "client/core/hud/air-feed.ts",
+  "client/core/ui/air-radio.ts",
   "client/core/air-feed.ts",
   "client/core/air-camera.ts",
   "client/core/render/passes/air-support.ts",
@@ -193,6 +194,10 @@ test("code a page needs only after its first frame is not in the script the firs
     "shared/anim/human-fall.ts",
     "shared/sim/loose.ts",
     "client/core/ui/menu-pages.ts",
+    "client/core/ui/settings.ts",
+    "client/core/ui/settings-rows.ts",
+    "client/core/ui/settings-input.ts",
+    "client/core/ui/chat-help.ts",
     "client/core/ui/controls-help.ts",
     "client/core/ui/controls-guide.ts",
     "client/core/ui/keyboard.ts",
@@ -266,6 +271,7 @@ test("code a page needs only after its first frame is not in the script the firs
   expect(fetchedBy("core/game-app.ts")).toEqual(expect.arrayContaining(["./ui/storage.ts", "./debug/debug.ts", "./sound-late.ts"]));
   expect(fetchedBy("core/ui/bag-load.ts")).toContain("./bag-panels.ts");
   expect(fetchedBy("core/ui/screens-load.ts")).toEqual(["./menu-pages.ts", "./rise-screens.ts", "./play-screens.ts", "./screen-rail.ts"]);
+  expect(fetchedBy("core/ui/chat.ts")).toEqual(["./chat-help.ts"]);
 });
 
 test("the browser requests city rendering after it draws the first world frame", () => {

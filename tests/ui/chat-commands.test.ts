@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
-import { ChatState } from "../../client/core/ui/chat.ts";
+import { ChatState, chatHelp } from "../../client/core/ui/chat.ts";
 import { TEXT_CONSOLE, TEXT_GLOBAL, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 
 test("a chat line that begins with a slash is a command: /help says the keys there and then, any other is the console's line, answered in the box", () => {
@@ -42,4 +42,45 @@ test("a chat line that begins with a slash is a command: /help says the keys the
   expect(chat.lines.length).toBe(guide * 2 + 2);
   type("hello, island");
   expect([sent, said]).toEqual([["help give"], ["hello, island"]]);
+});
+
+test("/help before its text has come is said once it has; a failed fetch says so", async () => {
+  const lines = chatHelp.code!, late = chatHelp as unknown as { load: () => Promise<readonly string[]> }, load = late.load;
+  const s = { serverTick: 100, state: "active", log: [], logVersion: 0, motdSeconds: 20, globalChat: true, tribe: { name: "" }, text: () => 1, chat: () => 1 };
+  const session = s as unknown as ClientSession;
+  const chat = new ChatState();
+  const help = (): void => { chat.begin(TEXT_GLOBAL, session); chat.edit("/help"); chat.submit(session); };
+  try {
+    chatHelp.code = null;
+    // The text is asked for as the command is typed. Until it comes nothing is said.
+    help();
+    chat.absorb(session);
+    expect(chat.lines).toEqual([]);
+    await Bun.sleep(0);
+    s.serverTick = 130;
+    chat.absorb(session);
+    chat.absorb(session);
+    expect(chatHelp.code as unknown).toBe(lines);
+    expect(chat.lines.map((l) => [l.channel, l.text, l.at])).toEqual(lines.map((text) => [TEXT_NOTICE, text, 130]));
+    // Once it has come /help answers there and then.
+    help();
+    expect(chat.lines.length).toBe(lines.length * 2);
+    // A fetch that fails says so once, and the next /help asks again.
+    chatHelp.code = null;
+    chat.lines.length = 0;
+    late.load = () => Promise.reject(new Error("offline"));
+    help();
+    await Bun.sleep(0);
+    chat.absorb(session);
+    chat.absorb(session);
+    expect(chat.lines.map((l) => l.text)).toEqual(["The help could not be fetched. Say /help to try again."]);
+    late.load = load;
+    help();
+    await Bun.sleep(0);
+    chat.absorb(session);
+    expect(chat.lines.map((l) => l.text).slice(1)).toEqual([...lines]);
+  } finally {
+    late.load = load;
+    chatHelp.code = lines;
+  }
 });

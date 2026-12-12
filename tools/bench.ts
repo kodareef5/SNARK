@@ -10,6 +10,8 @@ import { Scene } from "../client/core/render/scene.ts";
 import "../client/core/render/city-late.ts";
 import "../client/core/effects-late.ts";
 import "../client/core/render/bases-late.ts";
+// The menu's pages, so the HUD rows for settings and controls measure the pages and not their "Opening…" card.
+import "../client/core/ui/menu-pages.ts";
 import { Falling } from "../client/core/rubble.ts";
 import { ClientSession, RemoteSample, type Rubble } from "../client/core/session.ts";
 import { AnimState, HumanAnim } from "../shared/anim/pose.ts";

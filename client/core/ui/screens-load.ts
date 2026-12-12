@@ -49,7 +49,7 @@ export function grow(s: object, view: { prototype: object }): boolean {
   return true;
 }
 
-/** The menu's controls guide and Creative page (menu-pages.ts), asked for as the menu opens. */
+/** The menu's settings, controls guide and Creative page (menu-pages.ts), asked for as the menu opens. */
 export const menuPages = new LateScreens(() => import("./menu-pages.ts").then((m) => m.MENU_PAGES));
 
 /** The creator and the places to rise at (rise-screens.ts), asked for as the session goes to the creator or dies. */

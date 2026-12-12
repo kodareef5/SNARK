@@ -1,7 +1,8 @@
 // The dash, placement, the use key's words at a vehicle, the seated aim and air support come with the vehicles' code
 // (vehicle-dash.ts fills DASH_CODE). Until it comes: no vehicle, skate or drone widget is drawn, no vehicle is placed,
 // a vehicle with seats says "E  get in" and the press still goes to the server, a seated body is aimed at as one standing,
-// a drone flown is not predicted and the camera stays with the body, and the carriers, pods and drones are not drawn.
+// a drone flown is not predicted and the camera stays with the body, the carriers, pods and drones are not drawn, and
+// the air radio has no button or key.
 
 import type { Registry } from "../../shared/content/registry.ts";
 import { handleIndex } from "../../shared/ids.ts";
@@ -25,6 +26,7 @@ import type { Frame, Pass } from "./render/pass.ts";
 import type { RotorBlur } from "./render/rotor-blur.ts";
 import type { SeatedAim } from "./seated-aim.ts";
 import { T_CANCEL, T_ROTATE, T_SNAP } from "./touch.ts";
+import type { AirRadioScreen } from "./ui/air-radio.ts";
 import type { UiFrame } from "./ui/nodes.ts";
 import { S_SKATE_GOOD } from "./ui/style.ts";
 import { askVehicles } from "./vehicle-load.ts";
@@ -101,6 +103,8 @@ export interface DashCode {
   seatedAim(reg: Registry, pack: Pack): SeatedAim;
   vehiclePrompt: typeof vehiclePrompt;
   nearbyBoard: typeof nearbyBoard;
+  /** The air radio with its drawing, keys and presses, which the first frame's radio becomes (ui/air-support.ts). */
+  readonly AirRadio: typeof AirRadioScreen;
 }
 
 /** The dash's code, once it has come. */

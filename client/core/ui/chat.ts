@@ -8,6 +8,7 @@ import type { TouchPlan } from "./touch.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { glass } from "./skin.ts";
 import { lineHeight, wrapRuns, wrapText, K_BUTTON, K_INPUT, K_PANEL, type UiFrame } from "./nodes.ts";
+import { LateScreens } from "./screens-load.ts";
 import { S_CHAT, S_CHAT_LOCAL, S_CHAT_NOTICE, S_CHAT_PANEL, S_CHAT_TRIBE, S_HUD_HIT, S_HUD_KEY, S_ICE, S_INPUT } from "./style.ts";
 
 export const KEY_CHAT_PANEL = 13;
@@ -33,29 +34,9 @@ const MARGIN = 12;
 /** Ticks a line stays up with the box shut, and the ticks at the end of that over which it fades. */
 const SHOW_TICKS = 12 * 30;
 const FADE_TICKS = 2 * 30;
-/** What `/help` says, each line held this long, and the ticks after a slash command over which the console's answer shows here. */
-const HELP: readonly string[] = [
-  "Enter opens chat. Tab changes the channel (Global, Local, Tribe, Alliance).",
-  "A line that begins with / is a command: /who, /pos, /time, /help give. The ` key opens the console.",
-  "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings, Shift+O the shop where the server has one (or /shop).",
-  "In the inventory, over a stack or on the chosen one: E use or wear (a saddle fits the open tame), T across (Shift+T half, Ctrl+T one), Q or O drop, 1-0 or Shift+1-0 hotbar; Ctrl+1-0 empties that hotbar slot. Drag a stack, or double-click to send it across. E or a drag off a worn slot takes it off.",
-  "Sort orders a side of the inventory by name, type, weight, spoil time or quality. Take all and Store all move what that side's search finds.",
-  "On Engrams and Hand crafting the arrows pick a tile (up from the top row, the search). Enter or a double-click learns or makes one; E does it over a tile and A makes all. At a station E over a recipe queues one, A all.",
-  "Riding, F opens the creature's inventory and its sheet. On a sheet, + spends a point; click a tame's name to rename it.",
-  "Hold E on your creature (or hold a finger on it) for its wheel: ride, inventory, follow, wander, stance, mating, rename. 1-9 picks a cell; Escape or E shuts it.",
-  "With a menu open, [ and ] step through the tabs across its top.",
-  "V changes the view and F3 shows diagnostics.",
-  "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
-  "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",
-  "Building: the wheel or Left/Right chooses the piece on the strip, Shift with them the group. R turns, Shift+R back. G makes one, Shift+G five, hold G all; Backspace stops.",
-  "Hold N (or the middle button) to raise the helmet's visor: the wheel zooms it, a tap of N changes its view (plain, night, heat).",
-  "In Tribe, Tab and arrows reach every action. Enter chooses or saves a field. Escape backs out.",
-  "E talks to a person in the street: 1 to 4 answer, and E or Escape says goodbye.",
-  "E at a greatsword's hilt drags it, slowly; E lets go. Riding a creature bigger than a dodo, E with its mouth at the hilt drags it, and a Rex at the grip lifts it in its jaws to fight.",
-  "Riding a griffin, Space takes off and lands: it runs to take off, and comes down where you let it. W flies along the look, A and D slide sideways, Shift flies fast and X brakes to a hover. With no key held it glides. Shift with the look well below level is a stoop: it folds its wings and gains speed, and pulls out when you look up. The left button or G strikes: its beak on the ground, high, level or low by where you look, and its rake in the air, which from a stoop hits harder the faster it came. The right button or Q is a talon swipe on the ground, and C a pounce. The prompt lists the moves it has.",
-  "With a greatsword in your mount's jaws, Space or the left button cuts, and a press just after a cut lands starts the next of three. Q or the right button held winds a sweep: look up or down for its height, and let go as the blade glints for a perfect sweep, which throws a crescent. R tosses the sword to the other side. C held guards, and raised just before a blow lands it parries. E drops the sword. The prompt lists the moves your mount has.",
-  "Carrying too much, you stand still. In Meridian greaves, hold Shift while moving to walk on suit power; stand to recharge it.",
-];
+/** What `/help` says (chat-help.ts), once its file has come: asked for as a draft begins with a slash, or at `/help`. */
+export const chatHelp = new LateScreens<readonly string[]>(() => import("./chat-help.ts").then((m) => m.HELP));
+/** Ticks each line of it is held, and the ticks after a slash command over which the console's answer shows here. */
 const HELP_TICKS = 20 * 30;
 const ANSWER_TICKS = 4 * 30;
 /** Ticks a line said here waits to come back from the server as the player's own. */
@@ -107,6 +88,8 @@ export class ChatState {
   private answers = 0;
   /** Lines said here that the server has yet to send back, as it sends them to everyone, with their channel and tick. */
   private readonly echoes: { channel: number; text: string; at: number }[] = [];
+  /** `/help` was said before its text had come: `absorb` says it once it has. */
+  private helpOwed = false;
 
   private usable(channel: number, session: ClientSession | null): boolean {
     if (!session) return true;
@@ -136,8 +119,10 @@ export class ChatState {
   }
 
   edit(value: string): void {
-    const limit = value.trimStart().startsWith("/") ? MAX_TEXT_BYTES + 1 : MAX_CHAT_CHARS;
-    this.input = value.slice(0, limit);
+    const command = value.trimStart().startsWith("/");
+    // A command is being typed, which may be /help.
+    if (command && !chatHelp.failed) chatHelp.ask();
+    this.input = value.slice(0, command ? MAX_TEXT_BYTES + 1 : MAX_CHAT_CHARS);
   }
 
   recall(by: number): void {
@@ -190,12 +175,21 @@ export class ChatState {
     const at = session ? session.serverTick : 0;
     const answer = line === "" || line === "help" ? null : (this.local?.(line) ?? null);
     if (line === "" || line === "help") {
-      for (const text of HELP) this.print(TEXT_NOTICE, text, at, HELP_TICKS);
+      // A fetch that failed is tried again.
+      chatHelp.ask();
+      this.help(at);
     } else if (answer) this.print(TEXT_NOTICE, answer, at);
     else if (answer === "") return;
     else if (!session || (session.text(line) === 0 && session.state !== "active")) {
       this.print(TEXT_NOTICE, "Not connected; nothing was done.", at);
     } else this.answers = at + ANSWER_TICKS;
+  }
+
+  /** Says what `/help` says once its text has come, or that it could not be fetched. Until then `absorb` calls it each frame. */
+  private help(at: number): void {
+    const lines = chatHelp.code;
+    this.helpOwed = !lines && !chatHelp.failed;
+    if (!this.helpOwed) for (const text of lines ?? ["The help could not be fetched. Say /help to try again."]) this.print(TEXT_NOTICE, text, at, HELP_TICKS);
   }
 
   private rememberDraft(): void {
@@ -225,6 +219,7 @@ export class ChatState {
    * line someone else said came, and NOTICE_HEARD where a notice of the server's did.
    */
   absorb(session: ClientSession): number {
+    if (this.helpOwed) this.help(session.serverTick);
     const fresh = session.logVersion - this.seen;
     if (fresh <= 0) return 0;
     this.seen = session.logVersion;

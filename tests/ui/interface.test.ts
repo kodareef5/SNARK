@@ -4,7 +4,7 @@ import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
 import { Settings, SETTING_ROWS } from "../../client/core/settings.ts";
 import { KEY_CONTROL_DETAIL } from "../../client/core/ui/controls-help.ts";
 import { KEY_CONTROL_PAD } from "../../client/core/ui/controller.ts";
-import { KEY_SETTINGS_PAGE, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, SETTING_GROUPS } from "../../client/core/ui/settings.ts";
+import { KEY_SETTINGS_PAGE, KEY_SETTINGS_ROW, KEY_SETTINGS_SLIDER, KEY_SETTINGS_TAB, SETTING_GROUPS } from "../../client/core/ui/settings.ts";
 import { siteLinks } from "../../client/core/travel.ts";
 import { KEY_HOTBAR_NUMBER } from "../../client/core/hud/hotbar.ts";
 import { KEY_BUFF, KEY_CLOCK, KEY_HOTBAR, KEY_MINIMAP, KEY_MINIMAP_TOGGLE, KEY_READOUT, KEY_VEHICLE, KEY_VITAL } from "../../client/core/ui/hud.ts";
@@ -18,6 +18,7 @@ import { IMAGE_SKIN, ICON_SIZE, SKIN_HEIGHT, SKIN_WIDTH } from "../../client/cor
 import { drawUi } from "../../tools/snap/ui.ts";
 import { bindTextInput } from "../../client/core/ui/events.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
+import type { ScreenCtx } from "../../client/core/ui/screen.ts";
 import { LateScreens, menuPages } from "../../client/core/ui/screens-load.ts";
 
 test("the quiet HUD keeps ten numbered slots fixed when status and contextual vitals change", () => {
@@ -367,6 +368,51 @@ test("the controls guide says it is opening until its code comes, and a failed f
     expect(title()).toBeUndefined();
     expect(ui.frame.find(KEY_CONTROL_DETAIL + 2)).not.toBeNull();
   } finally {
+    menuPages.code = code;
+  }
+});
+
+test("the settings page says it is opening until its code comes; Retry asks again", async () => {
+  const code = menuPages.code!, ui = new Ui(), hud = new HudModel(), menu = ui.screen<MenuScreen>("menu");
+  const late = menuPages as unknown as { load: () => Promise<typeof code> }, load = late.load;
+  const title = (): string | undefined => ui.frame.nodes.slice(0, ui.frame.count).find((n) => n.text.startsWith("Opening") || n.text.startsWith("Could not"))?.text;
+  try {
+    menuPages.code = null;
+    late.load = () => Promise.reject(new Error("offline"));
+    ui.escaped();
+    ui.pointer(0, KEY_MENU_SETTINGS, 0, 0, 0, null);
+    ui.build(16 / 9, hud, null);
+    expect([menu.options, title(), ui.frame.find(KEY_SETTINGS_TAB)]).toEqual([true, "Opening the settings…", null]);
+    // The page's keys do nothing until it has come.
+    ui.pointer(0, KEY_SETTINGS_TAB + 1, 0, 0, 0, null);
+    const c = { settings: ui.settings, frame: ui.frame } as unknown as ScreenCtx;
+    expect([ui.settings.tab, menu.adjust(KEY_SETTINGS_ROW + 11 * 4 + 2, 1, false, c), menu.value(KEY_SETTINGS_SLIDER + 5, 0.5, c), ui.settings.revision]).toEqual([0, false, false, new Ui().settings.revision]);
+    // The fetch failed: the card says so, and its Retry asks again.
+    await Bun.sleep(0);
+    ui.build(16 / 9, hud, null);
+    expect(title()).toBe("Could not open the settings");
+    late.load = load;
+    ui.pointer(0, ui.frame.nodes.slice(0, ui.frame.count).find((n) => n.text === "Retry")!.key, 0, 0, 0, null);
+    await Bun.sleep(0);
+    ui.build(16 / 9, hud, null);
+    expect(menuPages.code as unknown).toBe(code);
+    expect([menu.options, title(), ui.frame.find(KEY_SETTINGS_TAB) !== null, ui.frame.find(KEY_MENU_BACK)?.focus]).toEqual([true, undefined, true, true]);
+    ui.pointer(0, KEY_SETTINGS_TAB + 1, 0, 0, 0, null);
+    expect(ui.settings.tab).toBe(1);
+    // O opens the page the same way while the code comes, and Escape goes back to the menu.
+    menuPages.code = null;
+    ui.key("Escape", true, false, null);
+    ui.key("Escape", true, false, null);
+    ui.build(16 / 9, hud, null);
+    expect(menu.isOpen()).toBe(false);
+    ui.key("KeyO", true, false, null);
+    ui.build(16 / 9, hud, null);
+    expect([menu.menu, menu.options, title()]).toEqual([true, true, "Opening the settings…"]);
+    ui.key("Escape", true, false, null);
+    ui.build(16 / 9, hud, null);
+    expect([menu.menu, menu.options, title()]).toEqual([true, false, undefined]);
+  } finally {
+    late.load = load;
     menuPages.code = code;
   }
 });

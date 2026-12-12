@@ -3,10 +3,9 @@
 
 import { SETTING_ROWS } from "../settings.ts";
 import type { CreativeScreen } from "./creative.ts";
-import { buildMenu, KEY_CONTROLS_DEVICE, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP, KEY_CREATIVE_PASSWORD, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_DISCONNECT, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, menuLink } from "./menu.ts";
+import { buildMenu, KEY_CONTROLS_DEVICE, KEY_CONTROL_GLYPHS, KEY_CONTROL_GROUP, KEY_CREATIVE_PASSWORD, KEY_MENU, KEY_MENU_BACK, KEY_MENU_CONTROLS, KEY_MENU_CREATIVE, KEY_MENU_DISCONNECT, KEY_MENU_LEAVE, KEY_MENU_RESUME, KEY_MENU_SETTINGS, KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS, menuLink } from "./menu.ts";
 import { K_INPUT, K_SECRET, K_SLIDER, type UiFrame } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { buildSettings, KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS, settingsAdjust, settingsClick, settingsPart, settingsValue } from "./settings.ts";
 import { PART_KEYS } from "./screen.ts";
 import { buildWaiting, menuPages, retried } from "./screens-load.ts";
 import type { StoragePage } from "./storage.ts";
@@ -39,7 +38,7 @@ export class MenuScreen implements Screen {
     { from: 7000, count: 200 },
     // The storage page's (storage.ts), to 8101.
     { from: 8000, count: 200 },
-    // The keys of the settings page's parts (settings.ts KEY_SETTINGS_PARTS).
+    // The keys of the settings page's parts (menu.ts KEY_SETTINGS_PARTS).
     { from: KEY_SETTINGS_PARTS, count: MOST_SETTING_TABS * PART_KEYS },
     // The keyboard's and the pad's pictures on the controls page (keyboard.ts, controller.ts).
     { from: 3100000, count: 20000 },
@@ -62,6 +61,12 @@ export class MenuScreen implements Screen {
     if (code && !this.creativeMade) this.creativeMade = new code.CreativeScreen(this.held);
     return this.creativeMade;
   }
+  /** The settings page's code (settings.ts), while that page is up and its code has come. */
+  private get page(): typeof menuPages.code {
+    return this.options ? menuPages.code : null;
+  }
+  /** The last build drew a page's "Opening…" card. */
+  private waited = false;
   /** The hour the sundial holds, which the sky shows: NaN for none. */
   readonly held = { hour: NaN };
   /** The Storage tab's page (ui/storage.ts), which the app fetches after the first frame. */
@@ -163,12 +168,12 @@ export class MenuScreen implements Screen {
   /** Left and right on the focused control. Undefined leaves it to a slider. */
   adjust(key: number, by: number, end: boolean, c: ScreenCtx): boolean | undefined {
     if (this.menu && this.creative) return !end && !!this.creativeScreen?.adjust(key, by, this.shift);
-    const part = this.options ? settingsPart(key, c.settings) : null;
+    const page = this.page, part = page ? page.settingsPart(key, c.settings) : null;
     if (part === "stale") return false;
     // Undefined from the part leaves the step to a slider, as the page's own rows do.
     if (part) return part.part.adjust ? part.part.adjust(part.local, by, end, c) : undefined;
     if (c.frame.find(key)?.kind === K_SLIDER) return undefined;
-    return !end && this.options && settingsAdjust(key, by, c.settings, c.hear);
+    return !end && !!page && page.settingsAdjust(key, by, c.settings, c.hear);
   }
 
   play(f: UiFrame, c: ScreenCtx): void {
@@ -185,7 +190,7 @@ export class MenuScreen implements Screen {
       return true;
     }
     // A part of the settings page has its own presses, and none once its tab has been left.
-    const part = this.options ? settingsPart(key, c.settings) : null;
+    const page = this.page, part = page ? page.settingsPart(key, c.settings) : null;
     if (part === "stale") return true;
     if (part) {
       if (kind === 2 && interactive) c.hover(key);
@@ -193,12 +198,12 @@ export class MenuScreen implements Screen {
       part.part.pointer?.(kind, part.local, x, y, button, c);
       return true;
     }
-    if (!this.menu) return kind === 0 && this.options && settingsClick(key, c.settings, c.hear);
-    if (kind === 2 && interactive) c.hover(key);
-    if ((this.creative || this.help) && menuPages.failed && retried(kind, key, button, KEY_PAGE_WAITING)) {
+    if ((this.creative || this.help || this.options) && menuPages.failed && retried(kind, key, button, KEY_PAGE_WAITING)) {
       menuPages.ask();
       return true;
     }
+    if (!this.menu) return kind === 0 && !!page && page.settingsClick(key, c.settings, c.hear);
+    if (kind === 2 && interactive) c.hover(key);
     if (this.creative && session && (kind !== 0 || button === 0) && this.creativeScreen?.pointer(kind, key, x, y, session)) {
       if (kind === 0 && interactive) c.focusTo(key);
       return true;
@@ -213,6 +218,7 @@ export class MenuScreen implements Screen {
       this.creative = true;
       c.focusTo(this.creativeScreen?.first(session) ?? KEY_MENU_BACK);
     } else if (key === KEY_MENU_SETTINGS) {
+      menuPages.ask();
       this.options = true;
       c.focusTo(KEY_MENU_BACK);
     } else if (key === KEY_MENU_CONTROLS) {
@@ -246,12 +252,12 @@ export class MenuScreen implements Screen {
       c.settings.padGlyphs = 1 - c.settings.padGlyphs;
       c.settings.changed();
       c.hear("toggle");
-    } else if (this.options && !settingsClick(key, c.settings, c.hear)) this.storage?.click(key, c.settings);
+    } else if (page && !page.settingsClick(key, c.settings, c.hear)) this.storage?.click(key, c.settings);
     return true;
   }
 
   text(key: number, value: string, c: ScreenCtx): boolean {
-    const part = this.options ? settingsPart(key, c.settings) : null;
+    const part = this.page?.settingsPart(key, c.settings) ?? null;
     if (part === "stale") return true;
     if (part) return part.part.text?.(part.local, value, c) ?? false;
     if (key !== KEY_CREATIVE_PASSWORD) return false;
@@ -260,21 +266,31 @@ export class MenuScreen implements Screen {
   }
 
   value(key: number, value: number, c: ScreenCtx): boolean {
-    if (!this.options) return false;
-    const part = settingsPart(key, c.settings);
+    const page = this.page;
+    if (!page) return false;
+    const part = page.settingsPart(key, c.settings);
     if (part === "stale") return false;
     if (part) return part.part.value?.(part.local, value, c) ?? false;
-    return settingsValue(key, value, c.settings);
+    return page.settingsValue(key, value, c.settings);
   }
 
   build(f: UiFrame, c: ScreenCtx): void {
-    const session = c.session, hud = c.hud;
+    const session = c.session, hud = c.hud, code = menuPages.code;
     if (!hud) return;
-    if (!this.menu) return buildSettings(f, c.settings, hud.micLevel, 0, null, c);
-    if (this.options) buildSettings(f, c.settings, hud.micLevel, c.focus, this.storage, c);
-    else if (this.help || (this.creative && session)) {
-      const code = menuPages.code, creative = this.creativeScreen;
-      if (!code) buildWaiting(f, c, KEY_PAGE_WAITING, this.help ? "controls" : "creative", this.help ? "the controls" : "Creative", menuPages.failed);
+    // A page that takes its card's place takes the focus its opening asked for, which the card had no Back to give.
+    if (code && this.waited && (this.options || this.help || this.creative)) c.focusTo(KEY_MENU_BACK);
+    this.waited = false;
+    const waiting = (id: string, label: string): void => {
+      this.waited = true;
+      buildWaiting(f, c, KEY_PAGE_WAITING, id, label, menuPages.failed);
+    };
+    if (this.options || !this.menu) {
+      if (!code) waiting("settings", "the settings");
+      else if (this.menu) code.buildSettings(f, c.settings, hud.micLevel, c.focus, this.storage, c);
+      else code.buildSettings(f, c.settings, hud.micLevel, 0, null, c);
+    } else if (this.help || (this.creative && session)) {
+      const creative = this.creativeScreen;
+      if (!code) waiting(this.help ? "controls" : "creative", this.help ? "the controls" : "Creative");
       else if (this.help) code.buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs, c.inputDevice === 2);
       else if (creative && session) {
         creative.build(f, session, hud, c.focus);

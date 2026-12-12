@@ -1,7 +1,7 @@
 import type { Settings } from "../settings.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
-import { KEY_MENU_BACK } from "./menu.ts";
+import { KEY_MENU_BACK, KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS } from "./menu.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 import { S_ICE, S_LABEL } from "./style.ts";
 import type { StoragePage } from "./storage.ts";
@@ -9,19 +9,14 @@ import { PART_KEYS, PartKeys, partOf, type ScreenCtx, type ScreenPart } from "./
 import { INPUT_ROWS, INPUT_SETTINGS } from "./settings-input.ts";
 import { adjustRow, drawRows, pressRow, ROW, slideRow, type RowRoom } from "./settings-rows.ts";
 
-export const KEY_SETTINGS_PANEL = 2300;
+// The keys the menu's bands name are in menu.ts, which the first frame holds. This file comes with the menu's pages.
+export { KEY_SETTINGS_PANEL, KEY_SETTINGS_PARTS, KEY_SETTINGS_ROW, KEY_SETTINGS_TAB, MOST_SETTING_TABS };
 export const KEY_SETTINGS_TITLE = 2301;
-export const KEY_SETTINGS_ROW = 6200;
 /** The microphone's meter and the Input tab's note: clear of the rows' keys (KEY_SETTINGS_ROW, four a row). */
 export const KEY_SETTINGS_MIC = 5950;
-export const KEY_SETTINGS_TAB = 2270;
 /** Page back, page on, and "1 / 2", shown where a tab's rows do not all fit. */
 export const KEY_SETTINGS_PAGE = 2290;
 export const KEY_SETTINGS_SLIDER = 5900;
-/** The keys the page's parts are given: PART_KEYS for each tab, from here (screen.ts PartKeys). */
-export const KEY_SETTINGS_PARTS = 970000;
-/** The most tabs the page has, its own and its parts'. */
-export const MOST_SETTING_TABS = 16;
 /**
  * A tab of the page: its rows of SETTING_ROWS, drawn by the page, or by a part written in a file of its own (screen.ts
  * ScreenPart), which then draws them and answers for them.
