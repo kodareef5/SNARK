@@ -102,6 +102,15 @@ interface Tile {
   zoomedUntil: number;
 }
 
+interface GroundSample {
+  tile: number;
+  i0: number;
+  j0: number;
+  w: number;
+  heights: Uint16Array;
+  hash: number;
+}
+
 /** Jobs asked of makers, counted over every city of the page, so a maker's answer to one before is known for that. */
 let jobsAsked = 0;
 
@@ -132,8 +141,8 @@ export class CityBlocks {
   private seenChanges = 0;
   /** The heightfield's changes taken in. */
   private seenGround: number;
-  /** The ground a tile's hash is taken over, kept between tiles. */
-  private hashed = new Uint16Array(0);
+  /** A tile compared this update can use those samples for its job. */
+  private readonly checked: GroundSample[] = [];
   /** Tiles going onto the GPU a part a frame, and the slots of those no longer wanted when their last part went, dropped the frame after. */
   private readonly sender = new MeshSender<{ t: number; made: BlocksMade; slot: number }>();
   private readonly cancelled: number[] = [];
@@ -369,31 +378,30 @@ export class CityBlocks {
         }
       }
     }
+    for (const sample of this.checked) sample.tile = -1;
     let checks = 0;
     for (const t of this.unchecked) {
-      if (checks++ >= CHECKS) break;
+      if (checks >= CHECKS) break;
       this.unchecked.delete(t);
       const tile = this.tiles[t]!;
-      if (tile.ground !== 0 && tile.ground !== this.groundHash(t)) tile.dirty = true;
+      if (tile.ground === 0 || tile.dirty) continue;
+      const sample = this.ground(t, this.checked[checks]?.heights);
+      this.checked[checks++] = sample;
+      if (tile.ground !== sample.hash) tile.dirty = true;
     }
   }
 
-  /** The tile's corner sample of the ground every COARSE-th, and its side in those samples, short of the map's edge. */
-  private groundOf(t: number): { i0: number; j0: number; w: number; rows: number } {
+  /** Sample every COARSE-th point through the tile's far edge and hash those same heights. */
+  private ground(t: number, scratch?: Uint16Array): GroundSample {
     const hf = this.hf;
     const lastI = Math.floor((hf.nx - 1) / COARSE), lastJ = Math.floor((hf.nz - 1) / COARSE);
     const i0 = Math.min(lastI, this.cornerX(t) / BLOCK), j0 = Math.min(lastJ, this.cornerZ(t) / BLOCK);
-    return { i0, j0, w: Math.min(lastI, i0 + GROUND - 1) - i0 + 1, rows: Math.min(lastJ, j0 + GROUND - 1) - j0 + 1 };
-  }
-
-  /** A hash of the ground tile `t`'s blocks stand on, never 0. */
-  private groundHash(t: number): number {
-    const hf = this.hf, { i0, j0, w, rows } = this.groundOf(t);
-    const heights = (this.hashed.length >= w * rows ? this.hashed : (this.hashed = new Uint16Array(w * rows))).subarray(0, w * rows);
+    const w = Math.min(GROUND, lastI - i0 + 1), rows = Math.min(GROUND, lastJ - j0 + 1);
+    const heights = scratch?.length === w * rows ? scratch : new Uint16Array(w * rows);
     hf.every(i0 * COARSE, j0 * COARSE, COARSE, w, rows, heights, null);
     let h = 2166136261;
     for (let k = 0; k < heights.length; k++) h = Math.imul(h ^ heights[k]!, 16777619);
-    return h >>> 0 || 1;
+    return { tile: t, i0, j0, w, heights, hash: h >>> 0 || 1 };
   }
 
   /** A sight brings only the tiles in its window closer. */
@@ -439,10 +447,12 @@ export class CityBlocks {
     const id = jobsAsked++;
     this.asked.set(id, t);
     tile.asked = id;
-    tile.ground = this.groundHash(t);
-    const hf = this.hf, { i0, j0, w, rows } = this.groundOf(t);
-    const heights = new Uint16Array(w * rows);
-    hf.every(i0 * COARSE, j0 * COARSE, COARSE, w, rows, heights, null);
+    this.unchecked.delete(t);
+    const hf = this.hf, checked = this.checked.find((sample) => sample.tile === t);
+    const ground = checked ?? this.ground(t);
+    tile.ground = ground.hash;
+    // The worker takes ownership of the buffer. Keep the comparison scratch here.
+    const { i0, j0, w } = ground, heights = checked ? checked.heights.slice() : ground.heights;
     return { id, chunksX, ox: cx0 * CHUNK_SIZE, oz: cz0 * CHUNK_SIZE, chunks: Int32Array.from(chunks), size, top, tint, i0, j0, w, heights, minY: hf.minY, stepY: hf.stepY };
   }
 
