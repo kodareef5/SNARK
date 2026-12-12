@@ -17,6 +17,15 @@ test("gl.ts makes no blocking GPU call in a frame except the one memory check", 
   expect(text).toMatch(/const asked = memoryCheckDue\(caught && this\.askFrame === this\.serial - 1, /);
 });
 
+test("the near clear restores depth writes after blended far draws in flight", () => {
+  const text = readFileSync(join(import.meta.dir, "../../client/shell/gl.ts"), "utf8");
+  const far = text.indexOf("this.drawFarHalf(");
+  const clear = text.indexOf("gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)", far);
+  expect(far).toBeGreaterThan(0);
+  expect(clear).toBeGreaterThan(far);
+  expect(text.slice(far, clear)).toContain("this.set(false, false, false)");
+});
+
 test("rock draws use locations found before the shadow passes", () => {
   const source = readFileSync(join(import.meta.dir, "../../client/shell/rock-grain.ts"), "utf8");
   const draws = source.slice(source.indexOf("  choose("));

@@ -1721,6 +1721,8 @@ export class GlRenderer {
     const half = finish && p.farHalf && samples > 0 && p.window[2]! <= 0 && !this.transparentStage;
     if (half) {
       this.drawFarHalf(p, sky, tw, th, samples);
+      // Blended far water leaves depth writes off, which would mask the near depth clear.
+      this.set(false, false, false);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.post.fbs[0]!);
     }
     gl.viewport(0, 0, ...this.post.drawn);
