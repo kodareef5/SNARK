@@ -5,7 +5,7 @@
 import type { Registry } from "../content/registry.ts";
 import { detCos, detSin } from "../math/scalar.ts";
 import { MAX_SEATS, type Seat } from "../sim/seats.ts";
-import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "./rider-targets.ts";
+import { RIDER_HANDS, RIDER_FEET, RIDER_KNEES, RIDER_SOLES, RIDER_SOLE_L, RIDER_SOLE_HALF, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT, RIDER_LEAN, RIDER_LAP } from "./rider-targets.ts";
 import type { Rig } from "./rigs.ts";
 import { poseCreatureOn, type CreatureAnim } from "./creature.ts";
 import type { Socket } from "./human.ts";
@@ -120,9 +120,28 @@ export function seatOn(anim: CreatureAnim | null, seat: Seat, st: AnimState, tic
 export function riderTargets(rig: Rig, solved: Solved, seat: Seat, out: Float64Array): boolean {
   out[0] = 0;
   out[RIDER_FOREARM_ALIGNMENT] = 0;
+  out[RIDER_LEAN] = 0;
+  if (seat.lap) {
+    const [x, y, z] = seat.lap;
+    out[0] = RIDER_HANDS | RIDER_LAP;
+    out[1] = x; out[4] = -x;
+    out[2] = out[5] = SEAT_DROP + y;
+    out[3] = out[6] = z;
+    return true;
+  }
   const controls = seat.rider, socket = seat.socket ? rig.sockets.get(seat.socket) : undefined;
   if (!controls || !socket) return false;
   seatFrame(solved, socket, 0, 0, 0, 0, fitFrame);
+  if (controls.headRoom) {
+    const head = rig.sockets.get("head");
+    if (head) {
+      boneToModel(solved, head.bone, head.x, head.y, head.z, fitPoint);
+      const ahead = fitFrame[5]! * (fitPoint[0]! - fitFrame[0]!) + fitFrame[8]! * (fitPoint[1]! - fitFrame[1]!) + fitFrame[11]! * (fitPoint[2]! - fitFrame[2]!);
+      // Over the last 32 cm the rider rocks back half a radian, still within reach of both grips.
+      const t = Math.max(0, Math.min(1, (controls.headRoom - ahead) / .32));
+      out[RIDER_LEAN] = .5 * t * t * (3 - 2 * t);
+    }
+  }
   // A family saddle may name knee poles that only some of its bodies carry; the others bend their knees as before.
   const knees = !!controls.knees && controls.knees.every(name => rig.sockets.has(name));
   const count = knees ? 6 : 4;

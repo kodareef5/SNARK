@@ -73,7 +73,7 @@ import type { ShotSource } from "../emitters.ts";
 import { SOURCE_SADDLE } from "../shot-kinds.ts";
 import type { Camera } from "./camera.ts";
 import { nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
-import { RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../shared/anim/rider-targets.ts";
+import { riderHands, RIDER_LEAN, RIDER_TARGET_FLOATS, RIDER_SOLES, RIDER_GRIPS, RIDER_GRIP_RADIUS, RIDER_GRIP_LOW, RIDER_GRIP_HIGH, RIDER_FOREARM_ALIGNMENT } from "../../../shared/anim/rider-targets.ts";
 import { anchorFrame, mountSeat, profileFrom, profileSeat, riderTargets, seatFrame, seatProfile } from "../../../shared/anim/seat.ts";
 import { GEAR_HELD, GEAR_WORN, WORN_FIELDS, WORN_LENGTH } from "../../../shared/sim/entities.ts";
 import { BONE_FLOATS, DRAW_HEAT_SHIFT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_PRINTED, DRAW_SKINNED, HEAT_COLD, HEAT_WARM, HEAT_WORLD, MAX_BONES, MAX_SKINNED, type FramePacket, type InstanceWriter } from "./packet.ts";
@@ -1409,7 +1409,11 @@ export class Characters {
       const ride = RIDE_CODE.code;
       if (rider?.profile && ride) {
         const t = rider.targets, grip = hand < 0 ? null : (this.neutralGrip ??= ride.grips()).update(body.grips.get(hand) ?? null, null, t[RIDER_GRIP_RADIUS]!, t[RIDER_GRIP_LOW]!, t[RIDER_GRIP_HIGH]!, 0, t[RIDER_FOREARM_ALIGNMENT] ?? 0);
+        // This pose is shared across clips. A passing lean belongs to the live rider.
+        const lean = t[RIDER_LEAN]!;
+        t[RIDER_LEAN] = 0;
         ride.fitRiderControls(this.pose, solved, body.rest, null, t, true, undefined, solesOf(body, ride).neutral.get(foot) ?? null, grip);
+        t[RIDER_LEAN] = lean;
       }
       rest = body.rest;
     }
@@ -3165,7 +3169,7 @@ export class Characters {
       sportCenter(st, tick, this.sportCenter, eye);
       solved.pos.set(this.sportCenter, B_PROP_R * 3);
     }
-    if (rider?.profile && seat) ride?.fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, steers, undefined, soles, grips);
+    if (rider?.profile && seat) ride?.fitRiderControls(this.pose, solved, set.rest, scales, rider.targets, riderHands(steers, rider.targets, st), undefined, soles, grips);
     if (vehicleSeat?.definition) ride?.fitSeatControls(this.pose, solved, set.rest, scales, vehicleSeat.definition, vehicleSeat.steering);
   }
 
