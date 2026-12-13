@@ -326,8 +326,8 @@ export class Players {
           else {
             stepBody(world, b, resting ? 0 : c.heldX, resting ? 0 : c.heldZ, resting ? b.yaw : c.heldYaw, c.heldPitch, resting ? 0 : c.heldButtons, moving, TICK_DT);
             punch = stepOut.punch;
-            if (led) this.ledStepped?.(c, b.x - this.footBefore.x, b.z - this.footBefore.z, moving);
           }
+          if (led) this.ledStepped?.(c, b.x - this.footBefore.x, b.z - this.footBefore.z, moving);
           world.blockers = null;
           hitVehicle = this.feet.meet(e, this.footBefore, b, moving);
           if (driving && world.stride?.kind === b.kind) world.stride.move(e, b, c.heldZ, c);

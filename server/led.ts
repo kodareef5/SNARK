@@ -18,6 +18,7 @@ import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
+import { chooseRide, type LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
@@ -95,6 +96,9 @@ export class Lead {
   gy = 0;
   gz = 0;
   route: LedRoute | null = null;
+  ride: LedRide | null = null;
+  allowRide = false;
+  readonly tried = new Set<number>();
   /** On foot: the trip's pace (a GOAL_), and the metres from its end that count as there. */
   pace = GOAL_WALK;
   reach = LED_REACH;
@@ -156,6 +160,7 @@ export interface LedContext {
   readonly courses: Courses;
   /** The server's flyers (server/flight.ts). Without them every trip is walked. */
   readonly flight?: Flight;
+  readonly rides?: RideContext;
   /** Doors stay shut unless the host supplies the player's rights. */
   readonly doors?: DoorRights;
   /** The setting (SirEE). */
@@ -173,7 +178,7 @@ export interface TripOptions {
   urgent?: boolean;
   /** Metres from the place that count as there. */
   reach?: number;
-  /** In the flight suit, where it is ready and the way is over FLY_OVER metres (server/led-suit.ts). */
+  /** True allows short suit flights. False keeps even a long journey on foot. */
   fly?: boolean;
 }
 
@@ -308,10 +313,7 @@ export class Led implements CourseOwner {
     if (l) this.end(l, why, tell);
   }
 
-  /**
-   * Sends `c`'s led body to a place: on foot, round what is in the way, or with `fly` in the suit where that is ready and
-   * the way is long. `y` is NaN where any height will do. "" or why not.
-   */
+  /** Sends the survivor to a place, using allowed transport. NaN accepts any height. */
   go(c: Client, x: number, y: number, z: number, o: TripOptions = {}): string {
     const l = this.byClient.get(c);
     if (!l) return "it is not led";
@@ -322,12 +324,19 @@ export class Led implements CourseOwner {
     l.pace = o.run ? GOAL_RUN : GOAL_WALK;
     l.urgent = !!o.urgent;
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
-    l.fly = !!o.fly;
-    l.tryFlight = o.fly !== false;
+    const suit = this.ctx.rides?.policy(c).suit ?? true;
+    const { ents } = this.ctx.world, distance = Math.hypot(x - ents.x[l.e]!, z - ents.z[l.e]!);
+    l.tryFlight = o.fly !== false && suit;
+    l.fly = l.tryFlight && (!!o.fly || distance > LONG_TRIP);
+    l.allowRide = o.fly !== false && !l.urgent;
+    if (!l.urgent) l.tried.clear();
     l.flew = "";
-    const { ents } = this.ctx.world;
-    const direct = l.fly && this.suits?.ready(l.e) ? LONG_FLIGHT : LONG_TRIP;
-    if (Math.hypot(x - ents.x[l.e]!, z - ents.z[l.e]!) > direct) l.route = new LedRoute();
+    if (l.ride) {
+      l.ride.redirect(o.fly === false && !l.urgent, l.urgent);
+      l.state = LED_GOING;
+      return "";
+    }
+    if (distance > (l.fly && this.suits?.ready(l.e) ? LONG_FLIGHT : LONG_TRIP)) l.route = new LedRoute();
     l.doorUses.clear();
     // A door he opened is shut first, and the trip sets off from there.
     if (l.door?.open) {
@@ -357,9 +366,21 @@ export class Led implements CourseOwner {
     return this.byClient.get(c)?.door ?? null;
   }
 
-  /** Whether `c`'s trip is one in the suit that has not landed yet. */
+  /** A seat action or a borrowed ride keeps its own controls until the survivor is on foot. */
+  riding(c: Client): boolean {
+    const r = this.byClient.get(c)?.ride;
+    return !!r && r.stage !== "approach";
+  }
+
+  /** Whether the current trip uses a flying tame or the suit. */
   flying(c: Client): boolean {
-    return !!this.byClient.get(c)?.suit;
+    const l = this.byClient.get(c);
+    return !!l?.suit || l?.ride?.mode === "fly";
+  }
+
+  transport(c: Client): "walking" | "flying" | "driving" | "riding" {
+    const mode = this.byClient.get(c)?.ride?.mode;
+    return mode === "car" ? "driving" : mode === "ride" ? "riding" : this.flying(c) ? "flying" : "walking";
   }
 
   /** Horizontal metres to the destination, including the legs after this one. */
@@ -406,6 +427,9 @@ export class Led implements CourseOwner {
     const l = this.byClient.get(c);
     if (!l) return;
     l.route = null;
+    l.allowRide = false;
+    if (l.ride?.stage === "approach") l.ride = null;
+    else l.ride?.redirect(true);
     l.held = 0;
     l.keys.gatherRef = undefined;
     l.keys.use = undefined;
@@ -433,7 +457,8 @@ export class Led implements CourseOwner {
       }
       // What it refuses is checked every tick but for the words: a body in none of these states is the common case.
       // A disconnected body lingers long enough to finish crossing a doorway.
-      if ((c.closed && !l.door?.open) || c.drive >= 0 || c.state !== SESSION_ALIVE || (ents.flags[e]! & F_ALIVE) === 0 || (ents.mflags[e]! & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0 || ents.seat[e] !== 0 || chainedEmote(ents.emote[e]!) || this.ctx.eyeAway(c)) {
+      const outside = (c.drive >= 0 || ents.seat[e] !== 0) && !l.ride?.ownsSeat();
+      if ((c.closed && !l.door?.open) || outside || c.state !== SESSION_ALIVE || (ents.flags[e]! & F_ALIVE) === 0 || (ents.mflags[e]! & (MF_DOWN | MF_OUT | MF_ROOTED)) !== 0 || chainedEmote(ents.emote[e]!) || this.ctx.eyeAway(c)) {
         this.end(l, this.refuse(c), !c.closed);
         continue;
       }
@@ -441,7 +466,8 @@ export class Led implements CourseOwner {
       const inputs = c.inputs;
       if (inputs.has(T)) {
         const k = T & inputs.mask, buttons = inputs.buttons[k]!, pitch = inputs.pitch[k]!;
-        const quiet = inputs.moveX[k] === 0 && inputs.moveZ[k] === 0 && (buttons & BTN_JUMP) === 0;
+        const keys = l.ride && l.ride.stage !== "approach" ? BTN_JUMP | BTN_USE : BTN_JUMP;
+        const quiet = inputs.moveX[k] === 0 && inputs.moveZ[k] === 0 && (buttons & keys) === 0;
         if (quiet) l.armed = true;
         else if (l.armed) {
           this.end(l, LED_TOOK, false);
@@ -460,6 +486,15 @@ export class Led implements CourseOwner {
       if (l.door) {
         this.doors!.turn(l, T);
         if (c.led === null) continue;
+      }
+      if (l.ride && !l.door) {
+        if (l.ride.stage === "approach" && l.ride.near()) this.board(l);
+        if (l.ride && l.ride.stage !== "approach") {
+          const state = l.ride.turn(l);
+          if (state === "release") this.end(l, "he cannot safely continue or leave the ride", true);
+          else if (state !== "wait") this.afootAgain(l, state === "retry");
+          continue;
+        }
       }
       if (l.source instanceof StairWalk) {
         const done = l.source.advance(l, T);
@@ -487,6 +522,7 @@ export class Led implements CourseOwner {
   stepped(c: Client, dx: number, dz: number, p: MoveParams): void {
     const l = this.byClient.get(c);
     if (l?.source?.stepped) l.source.stepped(l, dx, dz, p);
+    l?.ride?.stepped();
   }
 
   arrived(e: number): void {
@@ -497,6 +533,7 @@ export class Led implements CourseOwner {
       return;
     }
     if (l.door) return this.doors!.arrived(l);
+    if (l.ride?.stage === "approach") return this.board(l);
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
     if (l.route?.hop) return this.follow(l);
@@ -586,8 +623,46 @@ export class Led implements CourseOwner {
     return this.doors?.barred ? `${why}: ${BARRED}` : why;
   }
 
-  /** Recheck the suit before each new leg. */
+  private board(l: Lead): void {
+    const e = l.ride!.e, { ents, reg } = this.ctx.world;
+    this.stand(l);
+    this.face(l.c, ents.x[e]!, ents.y[e]! + reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!);
+    if (!l.ride!.board(l)) this.afootAgain(l, true);
+  }
+
+  private afootAgain(l: Lead, retry: boolean): void {
+    const ride = l.ride!, { ents } = this.ctx.world, x = ents.x[l.e]!, z = ents.z[l.e]!;
+    ride.stop();
+    this.stand(l);
+    l.ride = null;
+    l.tried.add(ride.pid);
+    if (retry && ride.stage === "exiting" && l.state === LED_GOING) {
+      const what = this.ctx.rides!.records.byPid.get(ride.pid)?.name || (ride.mode === "car" ? "the vehicle" : "the tame");
+      this.ctx.tell(l.c, `Sir. EE left ${what} at ${Math.round(x)}, ${Math.round(z)} and will look for another way.`);
+    }
+    if (l.state !== LED_GOING) return;
+    if (!retry) l.allowRide = false;
+    const direct = l.fly && this.suits?.ready(l.e) ? LONG_FLIGHT : LONG_TRIP;
+    l.route = Math.hypot(l.gx - x, l.gz - z) > direct ? new LedRoute() : null;
+    this.follow(l);
+  }
+
+  /** Recheck available transport before each new leg. */
   private setOff(l: Lead): string {
+    const { rides, world } = this.ctx, { ents } = world;
+    if (rides && l.tryFlight && !rides.policy(l.c).suit) l.fly = l.tryFlight = false;
+    if (rides && l.allowRide && (l.ride || Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!) > LONG_TRIP)) {
+      l.ride ??= chooseRide(rides, l, l.fly && !!this.suits?.ready(l.e));
+      if (l.ride) {
+        const d = l.ride.door;
+        if (!this.walkTo(l, d[0]!, d[2]!, REACH_LEAST)) {
+          l.state = LED_GOING;
+          return "";
+        }
+        l.tried.add(l.ride.pid);
+        l.ride = null;
+      }
+    }
     if (l.route) {
       if (!l.route.plan(this.ctx.world, l, l.fly && !!this.suits?.equipped(l.e))) return "he found no way there";
       l.flew = "";
@@ -687,6 +762,7 @@ export class Led implements CourseOwner {
   }
 
   private tripEnd(l: Lead, arrived: boolean, why: string, retry = true): void {
+    if (!arrived && l.ride?.stage === "approach") return this.afootAgain(l, true);
     if (retry && !arrived && l.tryFlight && !l.door && !l.suit && !l.flew && this.suits) {
       l.tryFlight = false;
       l.suit = this.suits.plan(l, true);
@@ -708,6 +784,7 @@ export class Led implements CourseOwner {
     this.list.splice(i, 1);
     this.byClient.delete(c);
     this.byEnt.delete(e);
+    l.ride?.stop();
     c.led = null;
     this.doors?.ended(l);
     // The last keys pressed for it are let go: with no input of its own, as from a hidden tab, the body stands.

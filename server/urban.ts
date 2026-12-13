@@ -1069,6 +1069,7 @@ export class Urban {
     if (isSkateboard(host.definition)) best = Math.hypot(ents.x[c.ent]! - state.x, ents.z[c.ent]! - state.z);
     if (best > (isSkateboard(host.definition) ? BOARD_REACH : 2)) return RESULT_FAR;
     const occupant = this.occupancy.occupant(pid, nearest.id);
+    if (c.led && (!nearest.driver || occupant || this.busy(e))) return RESULT_BUSY;
     if (isSkateboard(host.definition) && occupant) return RESULT_BUSY;
     if (!nearest.driver) {
       const access = this.access(c.pid, pid, 0);
@@ -1958,9 +1959,17 @@ export class Urban {
     const seat = host.definition.seats.find(s => s.id === action.seat);
     if (!seat) return { ok: false, reason: 'missing-seat' };
     const actorClient = this.client(action.actor);
+    if (actorClient?.led && (!(ents.flags[host.entity]! & F_GROUNDED) ||
+        Math.hypot(ents.vx[host.entity]!, ents.vy[host.entity]!, ents.vz[host.entity]!) >= .45)) return { ok: false, reason: 'host-moving' };
     if (action.kind !== 'exit' && actorClient && (actorClient.drive >= 0 || actorClient.state !== SESSION_ALIVE || actorClient.closed)) return { ok: false, reason: 'actor-busy' };
     // Re-checked at commit: a tribe change during the door action still refuses it.
     if (action.kind !== 'exit') {
+      if (actorClient?.led) {
+        const car = this.ctx.records.byPid.get(action.host);
+        if (!car || !seat.driver || action.kind !== 'enter') return { ok: false, reason: 'not-yours' };
+        this.ctx.settleClaim(car);
+        if (!world.trust.sameTribe(ents.team[ae]!, car.team)) return { ok: false, reason: 'not-yours' };
+      }
       const access = this.access(action.actor, action.host, action.victim);
       if (access !== RESULT_OK) return { ok: false, reason: access === RESULT_BUSY ? 'occupied' : 'not-yours' };
     }

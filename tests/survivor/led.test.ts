@@ -9,6 +9,7 @@ import { soundView } from "../../client/core/sound/view.ts";
 import { LINES, SAY_BLOCKED, SAY_SETTING, lineOf } from "../../server/ee/lines.ts";
 import { LED_GOING, LED_IDLE, STALL_TICKS } from "../../server/led.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, MF_LED, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { KEYS } from "../../shared/sound/cues.ts";
@@ -16,7 +17,7 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, until, yard } from "../kit/kit.ts";
+import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
 
 const led = (h: Harness, s: ClientSession): boolean => h.host.led.has(h.client(s)!);
 /** The last thing Sir. EE said to `s` (server/ee/ee.ts), and every way he may say `occasion` of `word`. */
@@ -452,6 +453,93 @@ test("A survivor follows the turn of a wooden stair to a raised deck", () => {
     expect(lead.go(c, 137, 3, 40, { fly: false })).toBe("");
     expect(until(h, () => !lead.has(c), 8)).toBe(true);
     expect(pos(h, ada).y).toBeCloseTo(3, 1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The player can take over a borrowed saddle without dismounting", () => {
+  const { h, ada } = camp({ place: ground([]) });
+  const { led, ee } = h.host, c = h.client(ada)!;
+  try {
+    const { e } = tame(h, ada, "raptor", { saddled: true });
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, ride: true };
+    h.say(ada, "ee go 128 224");
+    expect(led.transport(c)).toBe("riding");
+    expect(until(h, () => ada.driving === e && pos(h, ada).z > 48, 3)).toBe(true);
+    expect([led.riding(c), ada.predicting, ada.own.mflags & MF_LED]).toEqual([true, false, MF_LED]);
+    expect(h.world.ents.mflags[e]! & MF_LED).toBe(0);
+    pilot(h, ada).moveZ = 1;
+    h.run(300);
+    expect([led.has(c), c.drive, ada.predicting, ada.own.mflags & MF_LED]).toEqual([false, e, true, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Road trips require permission, a current tribe claim and fuel", () => {
+  const { h, ada } = camp({ place: ground([]) });
+  const { led, ee } = h.host, c = h.client(ada)!, { ents } = h.world;
+  try {
+    const { e, rec } = vehicle(h, ada, "compact", { yaw: 0 });
+    const owner = rec.team, v = ents.vrow[e]!;
+    ee.call(c);
+    expect(led.take(c)).toBe("");
+    const route = (z: number, fly?: boolean) => {
+      expect(led.go(c, 128, 0, z, { run: true, fly })).toBe("");
+      return led.transport(c);
+    };
+    expect(route(224)).toBe("walking");
+    ee.state(c)!.policy = { ...EE_DEFAULTS, car: true };
+    expect(route(74)).toBe("walking");
+    expect(route(224, false)).toBe("walking");
+    expect(route(224)).toBe("driving");
+    ee.state(c)!.carrier = rec.pid;
+    expect(route(224)).toBe("walking");
+    ee.state(c)!.carrier = 0;
+    rec.team = owner + 1;
+    expect(route(224)).toBe("walking");
+    rec.team = 0;
+    expect(route(224)).toBe("walking");
+    rec.team = owner;
+    ents.fuel[v] = 0;
+    expect(route(224)).toBe("walking");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A disabled suit stays on the ground even when the route permits flight", () => {
+  const { h, ada } = suitedCamp({ place: ground([]) });
+  const { led, ee, flight } = h.host, c = h.client(ada)!;
+  try {
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, suit: false };
+    h.say(ada, "ee go 128 224");
+    h.run(1000);
+    expect([led.transport(c), flight.count]).toEqual(["walking", 0]);
+    expect(pos(h, ada).z).toBeGreaterThan(42);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("An emergency detour keeps the saddle and turns away from the old goal", () => {
+  const { h, ada } = camp({ place: ground([]) });
+  const { led, ee } = h.host, c = h.client(ada)!;
+  try {
+    const { e } = tame(h, ada, "raptor", { saddled: true });
+    put(h, ada, { x: 128, z: 26 });
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, ride: true };
+    h.say(ada, "ee go 128 224");
+    expect(until(h, () => c.drive === e && pos(h, ada).z > 50, 7)).toBe(true);
+    led.halt(c);
+    expect(led.go(c, 180, 0, 50, { run: true, urgent: true })).toBe("");
+    h.run(2600);
+    expect([led.riding(c), c.drive]).toEqual([true, e]);
+    expect(pos(h, ada).x).toBeGreaterThan(136);
   } finally {
     h.host.shutdown();
   }

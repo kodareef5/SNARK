@@ -197,7 +197,7 @@ export class Riding {
       return action?.host === rec.pid && action.seat === seat.id;
     });
     const seat = host.seats.find((s) => s.driver && drives && free(s)) ?? host.seats.find((s) => !s.driver && free(s));
-    if (!seat) return RESULT_BUSY;
+    if (!seat || (c.led && (!seat.driver || this.occupied(e)))) return RESULT_BUSY;
     const refused = game.bus.before(RIDE_MOUNT, { pid: me.pid, mount: rec.pid });
     if (refused !== "") {
       game.sendText(c, TEXT_NOTICE, refused);
@@ -535,13 +535,16 @@ export class Riding {
     const seat = host?.seats.find((s) => s.id === action.seat);
     const rec = records.byPid.get(action.host), me = records.byPid.get(action.actor);
     if (!host || e < 0 || ae < 0 || !seat || !rec || !me) return { ok: false, reason: "missing" };
+    const c = this.client(action.actor);
+    if (c?.led && (ents.mode[e] !== MODE_WALK || !(ents.flags[e]! & F_GROUNDED) ||
+        Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) >= 0.45)) return { ok: false, reason: "landing-required" };
     if (action.kind === "exit") {
       const found = this.landing(e, seat, ae);
       if (!found) return { ok: false, reason: "landing-blocked" };
       if (phase === "commit") this.landed = { action: action.id, stance: found.stance };
       return { ok: true, landing: { x: found.x, y: found.y, z: found.z, yaw: (ents.yaw[e]! / 65536) * TAU } };
     }
-    const c = this.client(action.actor);
+    if (c?.led && (!seat.driver || !world.trust.sameTribe(me.team, rec.team))) return { ok: false, reason: "not-yours" };
     if (c && (c.drive >= 0 || c.state !== SESSION_ALIVE || c.closed || ents.seat[ae] !== 0)) return { ok: false, reason: "actor-busy" };
     // The rider can lose the right to this seat while getting on.
     if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat)) return { ok: false, reason: "not-yours" };

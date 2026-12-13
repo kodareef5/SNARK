@@ -5,6 +5,7 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Client } from "../../server/game.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { JET_CAPACITY, MODE_SWIM } from "../../shared/sim/character.ts";
 import { V_TORPOR } from "../../shared/sim/vitals.ts";
@@ -316,6 +317,68 @@ test("A long suit trip recharges on a nearby roof and ends on the ground", () =>
     expect(rested).toBe(true);
     expect(pos(h, ada).y).toBeCloseTo(0, 1);
     expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 230)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+for (const mode of ["car", "ride"] as const) {
+  test(`A tribe ${mode} completes a long leg and the survivor walks the last metres`, () => {
+    const { h, ada } = camp({ place: ground([]) });
+    const { led, ee } = h.host, c = h.client(ada)!;
+    try {
+      const { e, rec } = mode === "car" ? vehicle(h, ada, "compact", { yaw: 0 }) : tame(h, ada, "raptor", { saddled: true });
+      const team = rec.team;
+      ee.call(c);
+      ee.state(c)!.policy = { ...EE_DEFAULTS, [mode]: true };
+      h.say(ada, "ee go 128 224");
+      expect(until(h, () => ada.driving === e, 5)).toBe(true);
+      expect([led.riding(c), ada.predicting]).toEqual([true, false]);
+      expect(until(h, () => !led.has(c), 48)).toBe(true);
+      expect([c.drive, rec.team, led.riding(c)]).toEqual([-1, team, false]);
+      expect(h.world.ents.z[e]!).toBeGreaterThan(210);
+      expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 224)).toBeLessThan(1.5);
+    } finally {
+      h.host.shutdown();
+    }
+  });
+}
+
+test("A car changing tribes during entry stays with its owner even in PvP", () => {
+  const { h, ada } = camp({ place: ground([]), rules: { serverPVE: false } });
+  const { urban, led, ee } = h.host, c = h.client(ada)!;
+  try {
+    const { e, rec } = vehicle(h, ada, "compact", { yaw: 0 });
+    const team = rec.team + 1;
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, car: true };
+    h.say(ada, "ee go 128 224");
+    expect(until(h, () => !!urban.occupancy.pending(c.pid), 3)).toBe(true);
+    rec.team = team;
+    h.world.ents.setTeam(e, team);
+    h.run(2700);
+    expect([rec.team, c.drive, led.transport(c), led.has(c)]).toEqual([team, -1, "walking", true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("An engine failure stops the car and the survivor continues on foot", () => {
+  const { h, ada } = camp({ place: ground([]) });
+  const { led, ee } = h.host, c = h.client(ada)!, { ents } = h.world;
+  try {
+    const { e } = vehicle(h, ada, "compact", { yaw: 0 });
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, car: true };
+    h.say(ada, "ee go 128 224");
+    expect(until(h, () => c.drive === e && ents.z[e]! > 65, 9)).toBe(true);
+    ents.fuel[ents.vrow[e]!] = 0;
+    expect(until(h, () => !led.riding(c), 10)).toBe(true);
+    expect([led.has(c), c.drive, led.transport(c)]).toEqual([true, -1, "walking"]);
+    const here = ents.z[e]!;
+    h.run(3000);
+    expect(pos(h, ada).z).toBeGreaterThan(here + 5);
+    expect(ada.log.some(l => l.channel === TEXT_NOTICE && l.text.includes("Sir. EE left"))).toBe(true);
   } finally {
     h.host.shutdown();
   }

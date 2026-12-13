@@ -92,6 +92,7 @@ export class LedBody {
   private kept = 0;
   private t = 0;
   led = false;
+  private driven = -1;
   /** The place and facing drawn at the last frame, and how far the place moved in that frame. */
   private px = 0;
   private py = 0;
@@ -138,7 +139,7 @@ export class LedBody {
     this.vx[i] = b.vx;
     this.vy[i] = b.vy;
     this.vz[i] = b.vz;
-    this.yaw[i] = b.yaw;
+    this.yaw[i] = s.registry.vehicle[b.kind] ? Math.round(b.vehicleYaw * 65536 / TAU) : b.yaw;
     this.act[i] = b.act;
     this.acted[i] = b.actTicks;
     this.mode[i] = b.mode;
@@ -180,16 +181,19 @@ export class LedBody {
 
   step(f: AppFrame, d: Director): void {
     const s = f.session, c = f.controls, body = f.body;
-    const led = f.alive && s.driving < 0 && (s.own.mflags & MF_LED) !== 0;
+    const led = f.alive && (s.own.mflags & MF_LED) !== 0;
+    const switched = this.driven !== s.driving;
+    this.driven = s.driving;
+    if (switched) this.left = 0;
     if (led) {
-      if (!this.led) this.count = this.kept = 0;
+      if (!this.led || switched) this.count = this.kept = 0;
       if (s.latestSnapshot !== this.kept) {
         this.kept = s.latestSnapshot;
         this.keep(s);
       }
       // Its clock makes for the tick other bodies are drawn at, at an even pace: a burst of late snapshots sets that tick back and on.
       const most = s.latestSnapshot + AHEAD, want = Math.min(most, s.renderClock - s.remoteDelay), pace = (f.dt * TICK_RATE) / 1000;
-      this.t = !this.led || Math.abs(want - this.t) > OFF ? want : Math.min(most, Math.max(this.t + pace * PACE_LEAST, Math.min(this.t + pace * PACE_MOST, want)));
+      this.t = !this.led || switched || Math.abs(want - this.t) > OFF ? want : Math.min(most, Math.max(this.t + pace * PACE_LEAST, Math.min(this.t + pace * PACE_MOST, want)));
       this.sample(this.t);
     }
     if (led !== this.led) {
@@ -249,12 +253,14 @@ export class LedBody {
       st.grounded = this.grounded[i] !== 0;
       // A boost leans along its aim (boostAim). Out of one the look is not known, and the head is level.
       st.setMotion(this.svx, this.svz, this.syaw, this.aim[i]!, this.svy);
-      // The suit as it flew at the moment drawn, not at the newest snapshot: its thrust, a glider open, a coast.
-      st.setJet(this.jet[i]!, s.own.jetGear);
-      st.setGlide(this.glide[i] !== 0, glidePhase(this.svx, this.svy, this.svz));
-      st.setCoast(this.coast[i] !== 0);
-      st.setAction(this.act[i]!, f.holding >= 0 ? HOLD_CARRY : poseHold(f.reg.weapon[s.own.held] ?? FISTS), this.at[i]! - this.acted[i]!, s.own.sportGrip, s.own.sportPower);
-      st.stride = predictedStride(s.ownStride, st);
+      if (s.driving < 0) {
+        // The suit as it flew at the moment drawn, not at the newest snapshot: its thrust, a glider open, a coast.
+        st.setJet(this.jet[i]!, s.own.jetGear);
+        st.setGlide(this.glide[i] !== 0, glidePhase(this.svx, this.svy, this.svz));
+        st.setCoast(this.coast[i] !== 0);
+        st.setAction(this.act[i]!, f.holding >= 0 ? HOLD_CARRY : poseHold(f.reg.weapon[s.own.held] ?? FISTS), this.at[i]! - this.acted[i]!, s.own.sportGrip, s.own.sportPower);
+        st.stride = predictedStride(s.ownStride, st);
+      }
     }
     if (k > 0) {
       f.bx += this.ox * k;
