@@ -1067,7 +1067,8 @@ export class Work {
     if (!ee.safeTrip(c, found.x, found.z, false)) return "";
     ee.doing(c, "To clear ground for the house · " + Math.round(distance) + " m");
     r.phase = "walk";
-    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: false })) r.phase = "ready";
+    // The ground he goes to is clear, so a flight can land on it.
+    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: distance > 100 })) r.phase = "ready";
     return "";
   }
 
