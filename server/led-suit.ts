@@ -139,7 +139,7 @@ export class LedSuit {
     const p = world.reg.tamedMove[ents.kind[e]!]!, distance = Math.hypot(gx - x, gz - z);
     if (l.urgent && !blocked && distance > 2 * LAND_ROUND && distance <= FLY_OVER) {
       const eye = ents.y[e]! + p.height / 2;
-      if (this.open(p, x, ents.y[e]!, z) && !reachBarredTo(world, e, x, eye, z, gx, eye, gz)) {
+      if (this.launch(p, x, ents.y[e]!, z) && !reachBarredTo(world, e, x, eye, z, gx, eye, gz)) {
         blocked = castWorld(world, x, eye, z, (gx - x) / distance, 0, (gz - z) / distance, distance, true) !== HIT_NONE;
       }
     }
@@ -150,8 +150,8 @@ export class LedSuit {
     if (!(hop && this.roof(l, p, gx, gz, t)) && !this.landing(p, x, z, gx, hop ? NaN : l.gy, gz, t, !!hop)) return null;
     if (Math.hypot(t.x - x, t.z - z) <= least) return null;
     // Under a roof it cannot take off: it walks out to open sky first.
-    if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.open(p, x, ents.y[e]!, z)) {
-      const out = this.openGround(p, x, z, gx, gz);
+    if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.launch(p, x, ents.y[e]!, z)) {
+      const out = this.roofExit(p, x, ents.y[e]!, z, gx, gz) ?? this.openGround(p, x, z, gx, gz);
       if (!out) return null;
       t.part = SUIT_OUT;
       t.ox = out.x;
@@ -221,6 +221,29 @@ export class LedSuit {
       }
     }
     return null;
+  }
+
+  // A landing needs room to miss. On a rooftop the suit can lift straight past a parapet.
+  private launch(p: MoveParams, x: number, y: number, z: number): boolean {
+    const { hf } = this.world;
+    if (y > hf.heightAt(x, z) + 2 && hf.waterAt(x, z) <= y + WADE) return openSky(this.world, p.radius, x, y, z);
+    return this.open(p, x, y, z);
+  }
+
+  // Step away from a rooftop obstruction before looking for an exit on the street below.
+  private roofExit(p: MoveParams, x: number, y: number, z: number, gx: number, gz: number) {
+    if (y < this.world.hf.heightAt(x, z) + 2) return;
+    const away = Math.atan2(x - gx, z - gz);
+    for (let k = 0; k < 8; k++) {
+      const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 4;
+      const dx = Math.sin(a), dz = Math.cos(a);
+      for (let j = 1; j <= 6; j++) {
+        const px = x + dx * j / 2, pz = z + dz * j / 2;
+        if (!capsuleFree(this.world, px, y + LIFT, pz, p.radius, p.height) ||
+            Math.abs(this.under(px, pz, y + FLOOR_LEVEL, y - 1) - y) > FLOOR_LEVEL) break;
+        if (j === 6 && this.launch(p, px, y, pz)) return { x: px, z: pz };
+      }
+    }
   }
 
   /**

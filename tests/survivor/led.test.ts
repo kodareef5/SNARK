@@ -444,6 +444,45 @@ test("A suit skips a roof above its climb reserve and the floor under it", () =>
   }
 });
 
+test("A suit steps back from a rooftop sign and lifts over the parapet", () => {
+  const roof = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 40, yaw: 0 };
+  const parapet = wall(128, 41, 15, 1).map(w => ({ ...w, y: 5.5 }));
+  const sign = wall(128, 40, 15, 1).map(w => ({ ...w, y: 8.5 }));
+  const { h, ada } = suitedCamp({ place: ground([roof, ...parapet, ...sign]) });
+  const c = h.client(ada)!, { led, flight } = h.host;
+  try {
+    h.world.ents.y[c.ent] = 4.05;
+    h.run(250);
+    expect(pos(h, ada).y).toBeCloseTo(4, 1);
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 138, { fly: true, run: true })).toBe("");
+    expect(flight.get(c.ent)).toBeFalsy();
+    expect(until(h, () => !!flight.get(c.ent), 2)).toBe(true);
+    expect(pos(h, ada).z).toBeLessThan(39);
+    expect(until(h, () => !led.has(c), 20)).toBe(true);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 138)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A covered upper floor cannot launch a suit through its ceiling", () => {
+  const floor = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 40, yaw: 0 };
+  const { h, ada } = suitedCamp({ place: ground([floor, { ...floor, y: 7.8 }]) });
+  const c = h.client(ada)!, { led, flight } = h.host;
+  try {
+    h.world.ents.y[c.ent] = 4.05;
+    h.run(250);
+    expect(pos(h, ada).y).toBeCloseTo(4, 1);
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 138, { fly: true })).toBe("");
+    h.run(200);
+    expect(flight.get(c.ent)).toBeFalsy();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An escape flies across a short blocked route with permission", () => {
   const { h, ada } = suitedCamp({ place: ground(wall(128, 51, 42, 1)) });
   const c = h.client(ada)!, lead = h.host.led;
