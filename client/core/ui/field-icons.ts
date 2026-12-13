@@ -27,8 +27,8 @@ export const FIELD_EQUIPMENT: FieldSheet = { image: 37, cell: 384, columns: 4, n
 export const FIELD_PARTS: FieldSheet = { image: 38, cell: 512, columns: 2, names: words("ui:part-", "tile tile-lit mount dial") };
 /** The thumbs' pads by touch. */
 export const FIELD_TOUCH: FieldSheet = { image: 35, cell: 256, columns: 2, names: words("ui:glass-touch-", "move look look-lit knob") };
-/** Sir. EE's portrait comes from his world model. */
-export const FIELD_EE: FieldSheet = { image: 60, cell: 128, columns: 1, names: ["ui:glass-ee"] };
+/** The field portraits use Sir. EE's metal and lights. */
+export const FIELD_EE: FieldSheet = { image: 60, cell: 128, columns: 3, names: words("ui:glass-", "ee build shop") };
 
 export const sheetWidth = (s: FieldSheet): number => s.cell * s.columns;
 export const sheetHeight = (s: FieldSheet): number => s.cell * Math.ceil(s.names.length / s.columns);
