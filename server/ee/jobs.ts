@@ -935,9 +935,8 @@ export class Jobs implements EeJobs {
       if (!fits(inv, items.table, load) || this.full(job, load)) return this.stop(job, SAY_ARRIVED, "");
     }
     if (!fits(inv, items.table, next)) return this.unload(job);
-    const mixed = job.st.active && !job.st.home && !!job.options.bag;
-    if (mixed) this.portion(job, next, true);
-    if (!job.portion && this.full(job, next) && (mixed || !this.portion(job, next))) return this.unload(job);
+    const full = this.full(job, next), mixed = job.st.active && !job.st.home && !!job.options.bag;
+    if ((mixed || full) && !this.portion(job, next, mixed) && full) return this.unload(job);
     if (tool && job.options.returnAt && inv.dur[slot] === 1) return this.last(job, SAY_ARRIVED, "");
     if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.target, slot) < 0) {
       if (!job.options.bag && this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity) && pending(job).size) return this.unload(job);
@@ -1000,6 +999,7 @@ export class Jobs implements EeJobs {
     job.wake = tick + LOOK_TICKS;
     const claim = job.node >= 0 ? this.claims.get(job.node) : undefined;
     if (claim?.pid === job.rec.pid) claim.t = tick;
+    if (job.options.crafting && job.rec.jobs[0]?.item !== job.options.crafting.item) return this.stop(job, SAY_ARRIVED, "");
     if (job.step === JOB_WATCH) return this.guard(job);
     if (job.options.returnAt && tick >= job.options.returnAt && job.step < JOB_HOME) return this.last(job, SAY_ARRIVED, "");
     if (job.step === JOB_PICK) return this.pick(job);
@@ -1010,12 +1010,11 @@ export class Jobs implements EeJobs {
     if (job.step !== JOB_NEAR && job.step !== JOB_WORK) return;
     if (this.unsafe(job, job.ax, job.az)) return this.pick(job);
     if (this.hitsLeft(job) === 0) return this.pick(job);
-    if (job.options.bulk && job.step === JOB_NEAR) {
+    if ((job.st.active || job.options.bulk) && job.step === JOB_NEAR) {
       const { led } = this.ctx, distance = led.progress(job.c);
-      if (distance !== null) {
-        if (!job.approachBest || distance < job.approachBest.distance - 1 || led.resting(job.c)) job.approachBest = { distance, tick };
-        else if (tick - job.approachBest.tick >= 9 * TICK_RATE) return this.giveUp(job);
-      }
+      if (distance === null) return this.approach(job, job.near);
+      if (!job.approachBest || distance < job.approachBest.distance - 1 || led.resting(job.c)) job.approachBest = { distance, tick };
+      else if (tick - job.approachBest.tick >= 6 * TICK_RATE) return this.giveUp(job);
     }
     if (job.step !== JOB_WORK) return;
     if (tick - job.swungAt >= IDLE_TICKS) return this.missed(job);
@@ -1295,12 +1294,12 @@ export class Jobs implements EeJobs {
     this.out(job);
   }
 
-  // A boosted hit can outweigh an empty pack. Put only the new surplus in a harvest bag.
+  // Put excess from the new hit in a harvest bag. Never drop existing inventory.
   private portion(job: Job, next: Map<number, number>, mixed = false): boolean {
     const { items, harvest } = this.ctx, limit = job.rec.carryWeight?.[1];
     if (!job.st.active || !job.options.amount || !limit || !items.spillHarvest || !harvest || job.options.sweep || pending(job).size) return false;
     const clearing = mixed && job.options.node !== undefined;
-    if (!clearing && (harvest.rules?.num("HarvestAmountMultiplier") ?? 1) <= 1) return false;
+    if (!mixed && (harvest.rules?.num("HarvestAmountMultiplier") ?? 1) <= 1) return false;
     if (job.st.home && kilograms(items.table, next) < limit * LOAD_SHARE) return false;
     let free = limit * .9 - this.ctx.load(job.rec);
     if (free < limit * .05) return false;

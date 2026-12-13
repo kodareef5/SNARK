@@ -19,7 +19,7 @@ import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
 import { Provisions, type ProvisionsContext } from "./provisions.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
-import { sweepResources, type Sweep } from "./foraging.ts";
+import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
 import type { HomeSite } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
@@ -81,6 +81,8 @@ interface Run {
   moved?: { x: number; z: number; tick: number };
   checkSite?: number;
   search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
+  grove?: ReturnType<typeof starterGrove>;
+  destination?: { x: number; z: number };
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
@@ -692,6 +694,13 @@ export class Work {
       }
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
+      const { led, jobs } = this.ctx;
+      if (r.st.active && (r.outing && r.phase === "walk" || r.phase === "trip" || r.phase === "job") &&
+          led.progress(c) !== null && !led.resting(c) && this.activity.stalled(c, tick)) {
+        if (r.phase === "job" && jobs.unstick(c)) continue;
+        led.halt(c);
+        if (this.tripped(c, false, "Route blocked")) continue;
+      }
       if (r.outing) {
         this.outing(c, r, r.outing);
         continue;
@@ -1510,11 +1519,45 @@ export class Work {
     return "";
   }
 
+  private seekWood(c: Client, r: Run, a: Assignment): string | undefined {
+    const { world, led, ee } = this.ctx;
+    const x = world.ents.x[c.ent]!, z = world.ents.z[c.ent]!;
+    if (r.destination && Math.hypot(x - r.destination.x, z - r.destination.z) <= 80) {
+      a.x = x;
+      a.z = z;
+      const site = r.st.site;
+      if (site) Object.assign(site, { x, z });
+      for (const t of [a.house, a.task, ...(a.tools ?? [])]) if (t) t.anchor = { x, z };
+      delete r.grove;
+      delete r.destination;
+      this.progress(c, r);
+      return;
+    }
+    r.grove ??= starterGrove(world, x, z);
+    const scan = r.grove.next();
+    if (scan.done) return "No woodland in walking range";
+    r.wake = world.tick + 1;
+    const target = scan.value;
+    if (!target || !ee.safeTrip(c, target.x, target.z, false)) return "";
+    const why = led.go(c, target.x, NaN, target.z, { reach: 65, run: true, fly: permission(r.st, "suit") });
+    if (!why) {
+      r.destination = target;
+      r.phase = "walk";
+      ee.doing(c, "Seeking trees for the first camp");
+    }
+    return "";
+  }
+
   private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean, keep?: Supplies, node?: number): string {
     if (!permission(r.st, "gather")) return "Gathering is disabled";
     r.keep = keep;
     const { jobs } = this.ctx, kind = jobs.supply(material);
     if (!kind) return "Unknown material";
+    if (a.auto && bag && kind.gathers === "wood" && node === undefined && !r.st.home && !r.st.anchored &&
+        !r.st.site?.fr && !r.st.boxes.length && (r.grove || jobs.depleted(c, kind, a.x, a.z))) {
+      const seeking = this.seekWood(c, r, a);
+      if (seeking !== undefined) return seeking;
+    }
     const stock = a.mode === "stock" || a.mode === "keep";
     if (!bag && a.menu && !r.st.carrier && !a.cargo?.length && !a.relay?.stacks.length) {
       const boxes = jobs.stores.list(c, a), item = jobs.material(kind.id);

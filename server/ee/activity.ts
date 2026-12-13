@@ -36,7 +36,7 @@ function reason(words: string, fallback: string): string {
 }
 
 // An equipment clock can change the inventory version every second without changing a stack.
-function stacks(bag?: Inventory): number {
+export function stackHash(bag?: Inventory | null): number {
   let hash = 0;
   if (bag) for (let i = 0; i < bag.cap; i++) hash = Math.imul(hash ^ (bag.item[i]! << 16) ^ bag.count[i]!, 16777619);
   return hash;
@@ -46,6 +46,7 @@ interface Session {
   began: number; start: number; job: string; starts: number; done: number; failed: number;
   x: number; y: number; z: number; version: number; hash: number; since: number; next: number;
   total: number; longest: number; quiet: number; report: number; muted: number;
+  redirect?: number;
   sent: Map<string, number>;
 }
 
@@ -67,7 +68,7 @@ export class Activity {
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>() };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
-      version: bag?.version ?? 0, hash: stacks(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
+      version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
   }
 
   private event(c: Client, s: Session, event: string, cause: string): void {
@@ -98,6 +99,14 @@ export class Activity {
     s.job = "";
   }
 
+  // A new assignment can still be stuck behind the very same wall.
+  stalled(c: Client, tick: number): boolean {
+    const s = this.pilots.get(c);
+    if (!s || tick - Math.max(s.since, s.redirect ?? 0) < 8 * TICK_RATE) return false;
+    s.redirect = tick;
+    return true;
+  }
+
   still(c: Client): number {
     return this.pilots.get(c)?.total ?? 0;
   }
@@ -107,7 +116,7 @@ export class Activity {
     if (!s || tick < s.next || c.ent < 0) return;
     s.next = tick + TICK_RATE;
     const { ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv, version = bag?.version ?? 0;
-    const hash = version === s.version ? s.hash : stacks(bag);
+    const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
     s.version = version;
     if (hash !== s.hash || (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1) {

@@ -1,7 +1,7 @@
 // Mixed gathering expands around one fixed point. Finish a sample of each resource before repeating one.
 
 import type { Registry } from "../../shared/content/registry.ts";
-import { CHUNK_SIZE } from "../../shared/coords.ts";
+import { CHUNK_SIZE, chunkAt, chunkCx, chunkCz } from "../../shared/coords.ts";
 import { EE_JOB_METAL } from "../../shared/net/ee.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import type { EntityRecord } from "../records.ts";
@@ -108,6 +108,41 @@ export function findInSweep(ctx: JobsContext, job: Job, kinds: readonly JobKind[
     else {
       sweep.ring++;
       widened = true;
+    }
+  }
+}
+
+// Sample the original landscape, never distant player structures. Local harvest rechecks the living trees.
+export function* starterGrove(world: JobsContext["world"], x: number, z: number) {
+  const { nodeField, dims, hf, reg } = world;
+  if (!nodeField) return;
+  const { source } = nodeField, size = CHUNK_SIZE;
+  const queue = [chunkAt(dims, x, z)], seen = new Set(queue);
+  const spot = { x: 0, y: 0, z: 0, yaw: 0, kind: 0, form: 0 };
+  const walk = (x: number, z: number) => {
+    const y = hf.heightAt(x, z);
+    return hf.waterTop(x, y, z) - y <= .7;
+  };
+  for (let i = 0; i < queue.length && i < 1200; i++) {
+    if (i && i % 48 === 0) yield;
+    const q = queue[i]!, cx = (chunkCx(dims, q) + .5) * size, cz = (chunkCz(dims, q) + .5) * size;
+    if (Math.hypot(cx - x, cz - z) > 2 * size) {
+      for (let slot = 0; slot < source.perChunk; slot += 4) {
+        source.at(q, slot, spot);
+        const def = reg.defs[spot.kind];
+        if (def?.type !== "node" || def.material !== "wood" || !def.yields.some(y => y.item === "core:wood" && y.max)) continue;
+        if (hf.waterTop(spot.x, spot.y, spot.z) > spot.y || Math.hypot(spot.x - x, spot.z - z) <= 2 * size) continue;
+        yield { x: spot.x, z: spot.z };
+        break;
+      }
+    }
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const px = cx + dx * size, pz = cz + dz * size;
+      if (px < 0 || pz < 0 || px >= hf.sizeX || pz >= hf.sizeZ) continue;
+      const next = q + dx + dz * dims.chunksX;
+      if (seen.has(next) || !walk(px, pz) || !walk((cx + px) / 2, (cz + pz) / 2)) continue;
+      seen.add(next);
+      queue.push(next);
     }
   }
 }

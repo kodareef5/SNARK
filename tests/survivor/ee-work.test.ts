@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
+import { JOB_NEAR } from "../../server/ee/jobs.ts";
 import { Advice } from "../../server/ee/advice.ts";
 import { goalMoment } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -1011,5 +1012,18 @@ test("a patrol follows the chosen pins in order and loops until stopped", () => 
   h.say(ada, "ee stop");
   expect(st.leading).toBe(false);
   expect(st.queue.length).toBe(0);
+  h.host.shutdown();
+});
+
+test("a gatherer resumes the approach when the walker loses its route", () => {
+  const { h, c, ada, st } = woods({ off: 12 });
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.job?.step === JOB_NEAR, 18)).toBe(true);
+  const node = st.job!.node;
+  h.host.led.halt(c);
+  expect(h.host.led.progress(c)).toBeNull();
+  expect(until(h, () => h.host.led.progress(c) !== null, 2)).toBe(true);
+  expect(st.job?.node).toBe(node);
+  expect(until(h, () => h.host.harvest!.hits > 0, 12)).toBe(true);
   h.host.shutdown();
 });

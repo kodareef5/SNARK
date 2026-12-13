@@ -631,3 +631,24 @@ test("autopilot grows an empty camp into a wood home and two stone floors", () =
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("a fresh pilot walks beyond the local tree search to start a home", () => {
+  const map = writeMap(flatMap(6, {
+    nodes: [{
+      kinds: ["core:tree", "core:rock", "core:bush"],
+      first: Uint32Array.from({ length: 37 }, (_, c) => c > 10 ? 6 : c > 7 ? 1 : 0),
+      kind: Uint8Array.of(1, 0, 1, 2, 0, 2),
+      x: Uint16Array.from([20, 30, 28, 25, 40, 36], x => x * 1024),
+      z: Uint16Array.from([30, 30, 26, 28, 40, 29], z => z * 1024),
+      yaw: new Uint16Array(6),
+    }],
+    spawns: [{ name: "Beach", x: 80, z: 94, yaw: 0 }],
+  }));
+  const { h, ada, me } = camp({ place: { map, at: h => h.world.spawn }, host: { startingCreatures: 0 }, rules: boosted });
+  const st = me.own(EE);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.home, 130)).toBe(true);
+  expect(st.homeX).toBeGreaterThan(190);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
