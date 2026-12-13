@@ -192,6 +192,8 @@ const STAIRS_ROUND = 32, STAIR_HEAD = 0.8, STOREY_CELLS = 1500;
 const LEVEL_ROUND = 1;
 /** A search that ends in under this many cells without a way began in a nook: somewhere too narrow for it to leave. */
 const NOOK_CELLS = 48;
+/** Cells a search may expand to learn whether a body can leave where it stands: more than lie within 8 m of it. */
+const LEAVE_CELLS = 256;
 /**
  * The steps out of a nook are FINE metres long, at the body's own width, and go at most OUT_STEPS of them each way. They
  * end at a cell the search can begin in, and the first OUT_TRIES such cells are tried.
@@ -490,6 +492,34 @@ export class LedWays {
     return state !== GROUND_STEEP && y - Math.max(groundUnder(hf, x, z, p.radius), hf.waterAt(x, z) - p.height) > p.stepUp;
   }
 
+  /**
+   * Whether `c`'s body `e` can walk to nowhere `far` metres from where it stands, through its own doors or by its own
+   * steps out of a nook. On a roof or a rock it is not judged: there it walks straight.
+   */
+  shut(c: Client, e: number, far: number): boolean {
+    const { ents } = this.world, x = ents.x[e]!, z = ents.z[e]!;
+    this.mine.finder.forget();
+    this.aim(c, e, x, NaN, z, undefined);
+    if (this.lost(e) || this.leaves(x, z, far)) return false;
+    return this.out(e, x, NaN, z, 0, far) !== WAY_FOUND;
+  }
+
+  /** Whether a walk from (x, z) comes to a cell `far` metres off. */
+  private leaves(x: number, z: number, far: number): boolean {
+    const s = this.mine, f = s.finder;
+    s.floors.back = false;
+    f.near = 0;
+    f.level = NaN;
+    f.budget = LEAVE_CELLS;
+    f.away = far;
+    // Its goal is beyond the grid, so that only a cell far enough off ends it.
+    const begun = f.begin(x, z, x + 2 * PATH_REACH, z);
+    if (begun) f.run(LEAVE_CELLS);
+    f.away = 0;
+    this.cells += f.expanded;
+    return begun && (f.ended || f.expanded >= LEAVE_CELLS);
+  }
+
   /** Whether `c`'s body `e` stands on a roof: over `over` metres up, on what the search does not know. */
   roofed(c: Client, e: number, over: number): boolean {
     const { ents, reg, hf } = this.world, x = ents.x[e]!, z = ents.z[e]!;
@@ -556,9 +586,9 @@ export class LedWays {
    * The way for a body in a nook. The search stands a body wider than it is in the middle of each cell, so between two
    * rocks or in a narrow passage it has nowhere to go. Steps at the body's own width are tried from where it stands to
    * the nearest cells the search did not come to, and the way goes on from the first that has one. Walled in, it has no
-   * such steps.
+   * such steps. With `far`, no way is made: it is found where a walk from one of those cells comes that far off.
    */
-  private out(e: number, gx: number, gy: number, gz: number, near: number): number {
+  private out(e: number, gx: number, gy: number, gz: number, near: number, far = 0): number {
     const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!, floors = this.truth, f = this.mine.finder;
     const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, r = p.radius;
     const i0 = Math.round(x / FINE) - OUT_STEPS, j0 = Math.round(z / FINE) - OUT_STEPS;
@@ -596,6 +626,10 @@ export class LedWays {
     }
     for (const end of ends) {
       const ei = end % OUT_SIDE, ej = (end - ei) / OUT_SIDE;
+      if (far > 0) {
+        if (this.leaves((i0 + ei) * FINE, (j0 + ej) * FINE, far)) return WAY_FOUND;
+        continue;
+      }
       const found = this.from(e, (i0 + ei) * FINE, (j0 + ej) * FINE, gx, gy, gz, near);
       // That cell is in a nook of its own.
       if (found === WAY_NONE && this.nook) continue;

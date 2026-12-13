@@ -39,6 +39,8 @@ const REACH_LEAST = 1;
 export const LED_HEIGHT = 1.5;
 /** Standing this far over the height a place is given at is at it too: a plot lifts its house's floor up to 2 m over the ground. */
 export const LED_OVER = 2.5;
+/** A body that can walk this far from where it stands is not shut in. */
+export const SHUT_FAR = 6;
 /** A trip that gets no nearer by STALL_METRES in STALL_TICKS is blocked. */
 export const STALL_TICKS = 20 * TICK_RATE;
 const STALL_METRES = 1;
@@ -354,8 +356,8 @@ export class Led implements CourseOwner {
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
           buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
-        } else if (!l.fly && !(ents.flags[e]! & F_GROUNDED)) {
-          // A new Sprint press while stepping off a bank would engage the boost.
+        } else if (!(ents.flags[e]! & F_GROUNDED)) {
+          // In the air Sprint is the suit's boost and Jump its jet: off a bank or over a ledge he would fly on.
           buttons &= ~(BTN_JUMP | BTN_SPRINT);
         }
         const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
@@ -535,6 +537,17 @@ export class Led implements CourseOwner {
    */
   reachable(c: Client, x: number, y: number, z: number, reach: number): boolean {
     return c.ent >= 0 && this.ways.reachable(c, c.ent, x, y, z, Math.max(REACH_LEAST, reach));
+  }
+
+  /**
+   * Whether `c`'s body is shut in where it stands: no walk from there, through its own doors, comes to anywhere SHUT_FAR
+   * metres off, and no suit it may use lifts it out. For whoever builds beside it, after each piece.
+   */
+  shut(c: Client): boolean {
+    const e = c.ent;
+    if (e < 0) return false;
+    if ((this.ctx.rides?.policy(c).suit ?? true) && this.suits?.lifts(e)) return false;
+    return this.ways.shut(c, e, SHUT_FAR);
   }
 
   /** Last sign of player input during a lead, or -1. */

@@ -129,6 +129,12 @@ export class LedSuit {
     return true;
   }
 
+  /** Whether the suit of body `e` is ready and there is open sky to take off into where it stands. */
+  lifts(e: number): boolean {
+    const { ents, reg } = this.world;
+    return this.ready(e) && (ents.flags[e]! & F_GROUNDED) !== 0 && this.launch(reg.tamedMove[ents.kind[e]!]!, ents.x[e]!, ents.y[e]!, ents.z[e]!);
+  }
+
   rested(l: Lead): boolean {
     return this.world.tick >= l.suit!.until || !this.equipped(l.e) || this.world.ents.jetSpent[l.e] === 0;
   }
