@@ -6,10 +6,10 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { starterBook } from "../../content/supply/starter.ts";
 import { TICK_RATE, STRUCT_UNITS as U } from "../../shared/coords.ts";
 import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
-import { CMD_PLACE, CMD_STRUCT, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_STRUCT, MOVE_AUTO, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { writeNew } from "../../shared/net/place.ts";
 import { tableKey } from "../../shared/supply/book.ts";
-import { STRUCT_DEMOLISH, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
+import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { start } from "../fixtures/slots.ts";
@@ -52,6 +52,38 @@ const skip = (h: Harness, ticks: number, each?: () => void): void => {
     each?.();
   }
 };
+
+test("a survivor fuels an open Tek generator from the bag and switches it on and off", () => {
+  const { h, ada, ref } = generator({ items: { element: 2 } }, 0);
+  const fuel = id("element"), off = id("tek_generator");
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)))).toBe(RESULT_OK);
+  h.run(200);
+  expect(ada.station).toMatchObject({ ref, kind: off, out: 0 });
+  expect(ada.open!.inventory.total(fuel)).toBe(0);
+  expect(light(h, ada, ref)).toBe(RESULT_SHORT);
+  const slot = ada.inventory!.item.indexOf(fuel);
+  expect(send(h, ada, CMD_MOVE, (w) => {
+    w.bits(BOX_SELF, 1);
+    w.varint(slot);
+    w.bits(BOX_OPEN, 1);
+    w.varint(MOVE_AUTO);
+    w.u16(0);
+    w.u16(fuel);
+  })).toBe(RESULT_OK);
+  h.run(200);
+  expect([ada.inventory!.total(fuel), ada.open!.inventory.total(fuel)]).toEqual([0, 2]);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.run(200);
+  expect(ada.station).toMatchObject({ ref, kind: id("tek_generator_lit") });
+  expect(ada.station!.out).toBeGreaterThan(ada.serverTick);
+  expect([ada.open!.inventory.total(fuel), h.host.tekPower.count]).toEqual([1, 1]);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.run(200);
+  expect(ada.station).toMatchObject({ ref, kind: off, out: 0 });
+  expect([ada.open!.inventory.total(fuel), h.host.tekPower.count]).toEqual([1, 0]);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
 
 test("an element burns its hours whether its generator is read every tick or never", () => {
   const { h, ada, me, at } = camp({ rules: { TekGeneratorElementHours: HOURS }, items: { piece_tek_generator: 2 } });
