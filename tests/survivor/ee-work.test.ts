@@ -880,6 +880,27 @@ test("autopilot keeps spare stone in a full pack when stocking is off", () => {
   h.host.shutdown();
 });
 
+test("a loaded survivor sees why the first home must wait until its retry", () => {
+  const { h, ada, me, at } = camp({ items: { stone: 215, pick: 1, hatchet: 1 } });
+  const c = h.client(ada)!, st = me.own(EE), auto = h.host.ee.work!.pilot;
+  st.active = true;
+  st.site = { tier: "wood", progressive: true, starter: true, x: at.x, z: at.z, boxes: [] };
+  const order = auto.next(c, st);
+  expect(order).toMatchObject({ auto: "wood" });
+  if (!order || order === "thinking") throw new Error("Expected a starter order");
+  const why = "No clear home site nearby";
+  auto.finish(c, st, order, why);
+  st.note = "";
+  expect(auto.next(c, st)).toBeUndefined();
+  expect(st.doing).toBe(why);
+  st.note = "Tool ready";
+  expect(auto.next(c, st)).toBeUndefined();
+  expect(st.doing).toBe(why);
+  auto.retry(st, "wood");
+  expect(auto.next(c, st)).toMatchObject({ auto: "wood" });
+  h.host.shutdown();
+});
+
 test("starting autopilot can unload a rooted survivor beside storage", () => {
   const { h, ada, me, box, st } = woods({ off: 1.8 });
   h.host.items.mint(me, id("stone"), 215);

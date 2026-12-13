@@ -458,10 +458,11 @@ export class Autopilot {
     // Urgent actions and prerequisites never wait for a model.
     const best = chooseGoal(options);
     if (!best) {
+      const starter = next === "wood" && !site?.finished && memory.barred("wood", now) ? memory.failure("wood") : undefined;
       const words = st.proposal ? "Review engrams to unlock more work"
         : loaded && !p.stock ? "Turn on stocking to unload supplies"
         : loaded && !boxes.length && !p.build ? "No box · Choose Home + storage"
-        : loaded && !boxes.length ? st.note || "Need storage to unload supplies"
+        : loaded && !boxes.length ? starter || st.note || "Need storage to unload supplies"
         : noRoom || loaded && !jobs.stores.free(c, home, 1) ? "Need space in home storage"
         : loaded ? st.note || "Waiting to unload supplies"
         : st.note || (low.length ? "Waiting for supplies or tools" : p.gather ? "Stock ready. Watching for work" : "Watching for work");
