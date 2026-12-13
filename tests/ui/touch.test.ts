@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../shared/net/protocol.ts";
-import { protectPlay, edgeDrag } from "../../client/core/touch-guard.ts";
+import { protectPlay, TouchBack } from "../../client/core/touch-guard.ts";
 // The editor's code at once, as a page has it once it has come (client/core/editor-load.ts).
 import "../../client/core/editor.ts";
 import { Builder } from "../../client/core/build.ts";
@@ -22,13 +22,24 @@ import { CANVAS_HEIGHT, MIN_HEIGHT, MIN_WIDTH, SCALE_FLOOR, UiFrame, canvasHeigh
 import { usePrompt } from "../../client/core/ui/touch.ts";
 import { BODY, ICON, ICON_COLUMNS, ICON_Y, I_PRONE, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_RING, P_ROUND, P_SQUARE_LIT, TOUCH_HEIGHT, TOUCH_WIDTH, touchPixels } from "../../client/core/ui/touch-art.ts";
 
-test("The edge guard leaves controls, panels and the middle of the field alone", () => {
-  expect(edgeDrag(KEY_ZONE_MOVE, 5, 390)).toBe(true);
-  expect(edgeDrag(KEY_ZONE_LOOK, 836, 844)).toBe(true);
-  expect(edgeDrag(KEY_ZONE_MOVE, 75, 390)).toBe(false);
-  expect(edgeDrag(KEY_ZONE_LOOK, 700, 844)).toBe(false);
-  expect(edgeDrag(KEY_TOUCH_BUTTON + T_BAG, 8, 390)).toBe(false);
-  expect(edgeDrag(KEY_STRIP, 388, 390)).toBe(false);
+test("Touch play gets one Back step until the next tap, even after reload", () => {
+  let added = 0;
+  const h = { state: null as string | null, pushState(value: string) { this.state = value; added++; } };
+  const step = new TouchBack(h.state);
+  step.enter(h);
+  step.enter(h);
+  const reload = new TouchBack(h.state);
+  reload.enter(h);
+  expect(added).toBe(1);
+  const field = h.state;
+  h.state = null;
+  expect(reload.moved(null)).toBe(true);
+  expect(reload.moved(null)).toBe(false);
+  expect(reload.moved(field)).toBe(false);
+  expect(reload.moved(null)).toBe(true);
+  reload.enter(h);
+  expect(added).toBe(2);
+  expect(reload.moved("another page")).toBe(false);
 });
 
 test("Only live touch play asks before leaving, even across a restart", () => {
