@@ -116,6 +116,8 @@ const SEARCH_RADIUS = 2 * CHUNK_SIZE;
 const JOB_WATCH = -1;
 /** The share of what the survivor carries at which he goes home: the heavy mark is 0.85 (server/survival.ts). */
 export const LOAD_SHARE = 0.8;
+/** The share of his limit a gather beside his own crafting stops at, what his hands are making counted in. */
+const CRAFT_SHARE = 0.7;
 /** Stacks moved into the box in a tick, at the most. */
 export const MOVES_A_TICK = 4;
 /** An unload takes one second, including a pause before and after the moves. */
@@ -1329,6 +1331,8 @@ export class Jobs implements EeJobs {
     const after = kg + (next ? kilograms(items.table, next) : 0);
     if (job.options.bag) {
       if (job.options.sweep) return after >= LOAD_SHARE * limit;
+      // Beside his own crafting he stays light enough to run back with what his hands make.
+      if (job.options.crafting) return after >= CRAFT_SHARE * limit;
       if (after < limit) return false;
       // A starter can lack ingredients before there is anywhere to unload.
       if (job.st.active && !job.st.home && !job.options.starter) return true;
