@@ -1224,7 +1224,13 @@ export class Jobs implements EeJobs {
     const { items, world } = this.ctx, rec = job.rec, limit = rec.carryWeight?.[1] ?? Infinity;
     const kg = Math.max(this.ctx.load(rec), rec.carryWeight?.[0] ?? 0);
     const after = kg + (next ? kilograms(items.table, next) : 0);
-    if (job.options.bag) return after >= (job.options.sweep ? LOAD_SHARE : 1) * limit;
+    if (job.options.bag) {
+      if (job.options.sweep) return after >= LOAD_SHARE * limit;
+      if (after < limit) return false;
+      // One hit may put a finite order over the limit if the greaves can walk it back to the site.
+      if (!next || kg >= limit || !job.options.amount || !this.ctx.ee.safeTrip(job.c, job.x, job.z, false)) return true;
+      return !canHaul(world, job.c.ent, job, SITE_REACH, ref => this.ctx.led.mayPass(job.c, ref), undefined, undefined, this.ctx.mind);
+    }
     if (kg < LOAD_SHARE * limit && after < limit) return false;
     if (!next && kg >= limit && !pending(job).size) return true;
     const load = pending(job);

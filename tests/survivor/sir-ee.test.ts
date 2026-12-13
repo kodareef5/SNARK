@@ -16,7 +16,7 @@ import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { EE_JOB_WOOD, EE_OP_CALL, EE_OP_DISMISS, EE_OP_ORDER, EE_OP_STOP } from "../../shared/net/ee.ts";
 import { CMD_EE, CMD_STRUCT, EE_END_ARRIVED, EE_END_STOPPED, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
-import { JET_CAPACITY } from "../../shared/sim/character.ts";
+import { JET_CAPACITY, MF_LADEN, MF_ROOTED } from "../../shared/sim/character.ts";
 import { Inventory } from "../../shared/sim/items.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import type { Harness } from "../fixtures/net.ts";
@@ -337,9 +337,16 @@ test("The greaves need reserve and a clear walk before taking extra weight", () 
   expect(dress(h.host, me, id("meridian_pants"))).toBe(true);
   h.host.refreshBody(me);
   expect(ready()).toBe(true);
+  const pack = () => canHaul(h.world, c.ent, site, 4);
+  expect(pack()).toBe(true);
   h.world.ents.jetSpent[c.ent] = JET_CAPACITY;
   expect(ready()).toBe(false);
+  expect(pack()).toBe(false);
   h.world.ents.jetSpent[c.ent] = 0;
+  const sea = h.world.hf.seaLevel;
+  h.world.hf.seaLevel = h.world.ents.y[c.ent]! + 0.1;
+  expect(pack()).toBe(false);
+  h.world.hf.seaLevel = sea;
   const y = h.world.hf.heightAt(site.x, site.z + 5) + 1.5;
   h.world.structs.add(id("wall_wood"), site.x, y, site.z + 5, 0, me.team, 1000);
   expect(ready()).toBe(true);
@@ -347,6 +354,64 @@ test("The greaves need reserve and a clear walk before taking extra weight", () 
   expect(canHaul(h.world, c.ent, box, 1.5, () => false)).toBe(false);
   expect(canHaul(h.world, c.ent, box, 1.5, ref => ref === door)).toBe(true);
   expect(kindAt(h, door)).toBe(shut);
+  h.host.shutdown();
+});
+
+function flintCamp(meridian: boolean) {
+  const made = camp({
+    place: grovePlace(), items: { pick: 1 }, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  const { h, ada } = made;
+  if (meridian) {
+    h.say(ada, "armor meridian");
+    ballast(h, ada, 84);
+  }
+  return made;
+}
+
+test("Greaves carry a single 50× flint harvest without a home box", () => {
+  const { h, ada, me, at } = flintCamp(true);
+  const c = h.client(ada)!, { jobs, harvest, led } = h.host;
+  expect(me.carryWeight![0]).toBeCloseTo(107, 0);
+  expect(me.carryWeight![1]).toBe(150);
+  const result: string[] = [];
+  const gather = (amount: number) => jobs.begin(c, jobs.kind("flint")!, at.x, at.z, { bag: true, amount, onDone: why => result.push(why) });
+  expect(gather(1)).toBe("");
+  expect(until(h, () => result.length > 0, 12)).toBe(true);
+  expect(result).toEqual([""]);
+  expect(count(h, ada, "flint")).toBeGreaterThan(0);
+  expect(me.carryWeight![0]).toBeGreaterThan(150);
+  expect(h.world.ents.mflags[c.ent]! & (MF_LADEN | MF_ROOTED)).toBe(MF_LADEN);
+  h.run(1500);
+  expect(harvest!.hits).toBe(1);
+  expect(gather(1)).toContain("your bag is too full");
+  expect(led.go(c, at.x, at.y, at.z, { run: true, fly: false })).toBe("");
+  expect(until(h, () => Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z) < 2, 18)).toBe(true);
+  expect([harvest!.hits, jobs.count, h.host.items.audit()]).toEqual([1, 0, []]);
+  h.host.shutdown();
+});
+
+test("A heavy first hit releases the pick even with more flint owed", () => {
+  const { h, ada, at } = flintCamp(true);
+  const { jobs } = h.host;
+  let reason = "";
+  expect(jobs.begin(h.client(ada)!, jobs.kind("flint")!, at.x, at.z, { bag: true, amount: 500, onDone: why => reason = why })).toBe("");
+  expect(until(h, () => !!reason, 12)).toBe(true);
+  expect(reason).toContain("your bag is too full");
+  h.run(1500);
+  expect(count(h, ada, "flint")).toBeGreaterThan(0);
+  expect([h.host.harvest!.hits, jobs.count, h.host.items.audit()]).toEqual([1, 0, []]);
+  h.host.shutdown();
+});
+
+test("A pack without greaves refuses the same heavy harvest", () => {
+  const { h, ada, at } = flintCamp(false);
+  const { jobs } = h.host;
+  let reason = "";
+  expect(jobs.begin(h.client(ada)!, jobs.kind("flint")!, at.x, at.z, { bag: true, amount: 1, onDone: why => reason = why })).toBe("");
+  expect(until(h, () => !!reason, 12)).toBe(true);
+  expect(reason).toContain("your bag is too full");
+  expect([h.host.harvest!.hits, count(h, ada, "flint"), h.host.items.audit()]).toEqual([0, 0, []]);
   h.host.shutdown();
 });
 
