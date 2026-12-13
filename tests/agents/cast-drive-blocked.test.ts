@@ -136,3 +136,14 @@ test("a car parked at an angle stops rubbing sideways along the wall", () => {
   expect(urban.stepped - before).toBeLessThan(9);
   expect(Math.abs(h.world.ents.x[vehicle]! - x)).toBeLessThan(.03);
 });
+
+test("a stalled car holding cargo stays after everyone looks away", () => {
+  const { h, car, vehicle } = atWall(310);
+  h.run(25_000);
+  const rec = h.host.records.byPid.get(car)!, wood = h.reg.index.get("core:wood")!;
+  h.host.items.mint(rec, wood, 5);
+  h.pilots[0]!.yaw = Math.PI;
+  h.run(35_000);
+  expect(h.host.records.entOf.get(car)).toBe(vehicle);
+  expect(rec.inv?.total(wood)).toBe(5);
+});
