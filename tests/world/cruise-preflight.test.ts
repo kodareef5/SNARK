@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { compileContent } from "../../shared/content/registry.ts";
+import { compileContent, MAX_STRUCTURE_HALF } from "../../shared/content/registry.ts";
 import { shapeHalf, type Def, type ShapeDef } from "../../shared/content/defs.ts";
 import { MapStatics, placeStatics, type MapStatic } from "../../shared/world/mapfile.ts";
 import { MAX_SLOTS_PER_CHUNK, StructureStore } from "../../shared/world/structures.ts";
@@ -51,27 +51,27 @@ test("cruise preflight catches a full vertical chunk before native add can silen
 });
 
 test("cruise preflight enforces exact native collision spread with lattice stretch and the largest body", () => {
-  const make = (halfX: number, radius = 1, visual = false) => {
+  const halfAtLimit = MAX_STRUCTURE_HALF, walker = ROUTE_MARGIN - halfAtLimit;
+  const make = (halfX: number, radius = walker, visual = false) => {
     const shape: ShapeDef = { id: "cruise:margin_shape", type: "shape", role: "thing",
       boxes: [{ at: [0, 0, 0], half: [halfX, 1, .1] }], ...(visual ? { look: { boxes: [{ at: [0, 0, 0], half: [15, 1, 1] as const }] } } : {}) };
     const made = compileContent([shape,
       { id: "cruise:margin", type: "structure", class: "static", mesh: "shape", shape: shape.id, half: shapeHalf(shape.boxes, shape.hulls, shape.look), hp: 10000, color: 1 },
-      { id: "test:walker", type: "species", class: "creature", mesh: "box", color: 1, radius, height: 3, eyeHeight: 2.7, walkSpeed: 3, sprintMul: 1.6, jumpSpeed: 5, stats: { health: [100, 0, 0] } },
+      { id: "test:walker", type: "species", class: "creature", mesh: "box", color: 1, radius, height: 2 * radius + 1, eyeHeight: 2 * radius + .7, walkSpeed: 3, sprintMul: 1.6, jumpSpeed: 5, stats: { health: [100, 0, 0] } },
     ]);
     expect(made.errors).toEqual([]); return made.registry!;
   };
   const map = { ...flatMap(1), statics: [] }; // Even an unplaced state must not invalidate the global native route assumption.
-  const halfAtLimit = ROUTE_MARGIN - 1;
   const edge = make(halfAtLimit - .01), native = new StructureStore(map.dims, edge.halfX, edge.halfY, edge.halfZ, null, edge.parts);
-  expect(Math.hypot(halfAtLimit - .01, .1) + 1).toBeLessThan(ROUTE_MARGIN);
-  expect(native.spread[edge.index.get("cruise:margin")!]! + 1).toBeGreaterThan(ROUTE_MARGIN);
+  expect(Math.hypot(halfAtLimit - .01, .1) + walker).toBeLessThan(ROUTE_MARGIN);
+  expect(native.spread[edge.index.get("cruise:margin")!]! + walker).toBeGreaterThan(ROUTE_MARGIN);
   const report = cruiseMapPreflight(map, edge);
   expect(report.faults).toHaveLength(1);
   expect(report.faults[0]).toContain("native collision spread");
   expect(report.faults[0]).toContain(`route invalidation margin ${ROUTE_MARGIN} m`);
   expect(cruiseMapPreflight(map, edge)).toEqual(report); // Cached registry validation preserves the same refusal.
   expect(cruiseMapPreflight(map, make(halfAtLimit - .04)).faults).toEqual([]);
-  expect(cruiseMapPreflight(map, make(halfAtLimit - .04, 1.05)).faults).toHaveLength(1);
+  expect(cruiseMapPreflight(map, make(halfAtLimit - .04, walker + .05)).faults).toHaveLength(1);
   // A distant visual proxy does not enlarge actual collision or require a larger route invalidation region.
   expect(cruiseMapPreflight(map, make(.2, 1, true)).faults).toEqual([]);
 });
