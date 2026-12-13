@@ -769,7 +769,8 @@ export class Work {
           this.outing(c, r, trip);
           continue;
         }
-        const choice = recovery ?? collect ?? this.pilot.next(c, r.st);
+        // With no job open he gathers somewhere new, and asks again when that pack is home.
+        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.away(c, r.st, true);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -876,6 +877,7 @@ export class Work {
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
       // Danger on his work: he gathers clear of it and does not stand to wait it out.
+      if (a.auto === "away") this.mind.rest(c);
       const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
       if (away) {
         r.st.queue.unshift(away);

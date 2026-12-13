@@ -247,10 +247,16 @@ export class Production {
         lack.set(item, (lack.get(item) ?? 0) + n.count * Math.ceil(part.count / (craft!.count ?? 1)));
       }
     }
+    // A pack holds part of the bill. He gathers each material up to that part, the least covered first.
+    let kg = 0;
+    for (const [item, count] of lack) kg += count * items.table.weight[item]!;
+    const part = Math.min(1, (me.carryWeight?.[1] ?? Infinity) * .6 / Math.max(kg, 1e-6));
+    let best: HandCraft["ingredient"], least = 1;
     for (const [item, count] of lack) {
-      const material = gather.get(reg.ids[item]!), amount = count - bag.total(item);
-      if (material && amount > 0) return { material, amount };
+      const material = gather.get(reg.ids[item]!), want = Math.ceil(count * part), have = bag.total(item);
+      if (material && have < want && have / want < least) least = have / want, best = { material, amount: want - have };
     }
+    return best;
   }
 
   prefetch(c: Client, task: ProductionTask, bill: { item: number; count: number }[]): ProductionStep | undefined {
