@@ -191,7 +191,7 @@ export class EeScreen extends EeBase {
   private jobs(c: ScreenCtx, s: ClientSession, append = false): Choice[] {
     const send = (text: string) => this.send(s, EE_OP_ORDER, true, (append ? "then " : "") + text);
     const menu = (section: Section) => {
-      if (c.registry) workMenu(s, c.registry, section, page => this.push(page), send);
+      if (c.registry) workMenu(s, c.registry, section, page => this.push(page), send, append ? undefined : () => this.packup(s));
     };
     const home = eeNews(s.ee).home, pins = s.pins.length;
     const places = s.world?.tideEyes?.length ? "Obelisks · Places · Pins" : s.chartPlaces?.length ? "Places · Pins · Where I look"
@@ -203,6 +203,44 @@ export class EeScreen extends EeBase {
       row("Store…", "Empty pack · Sort · Stock", () => menu("store")),
       row("Take me to…", places, () => this.travel(c, s, send)),
     ];
+  }
+
+  private packup(s: ClientSession): void {
+    const m = moreOf(this);
+    if (m.asked) return;
+    const latest = () => eeNews(s.ee).pilot?.packup;
+    const previous = latest()?.token;
+    const cancel = row("Cancel", "Keep this base", () => this.back());
+    const page: WorkPage = { title: "Pack up base?", lines: ["Checking the nearby base…", "Review before removing anything."], choices: [cancel] };
+    const stop = (reason: string) => {
+      page.lines = [reason, "Open Pack up base again to retry."];
+      page.choices = [row("Back", "Return to Build", () => this.back())];
+      delete page.above;
+      delete page.refresh;
+    };
+    page.refresh = () => {
+      if (m.asked) return;
+      if (m.said) return stop(m.said);
+      const preview = latest();
+      if (!preview || preview.token === previous) return;
+      if (preview.error) return stop(preview.error);
+      const { count, x, z, token } = preview;
+      // Never replace the base under a finger or key after showing the review.
+      const current = () => latest()?.token === token;
+      page.lines = [`${count} ${count === 1 ? "piece" : "pieces"} · X ${Math.round(x)} · Z ${Math.round(z)}`, "Pick up or demolish for partial materials."];
+      page.above = cancel;
+      page.choices = [
+        row("Storage → pack", "Stops if full", () => {}, false),
+        row("Pack up now", "Cannot undo", () => {
+          if (!current() || m.asked) return;
+          this.send(s, EE_OP_ORDER, true, "packup confirm " + token);
+          stop("That preview has been used.");
+        }),
+      ];
+      page.refresh = () => { if (!current()) stop("The preview has expired."); };
+    };
+    this.push(page);
+    this.send(s, EE_OP_ORDER, false, "packup preview");
   }
 
   private queue(c: ScreenCtx, s: ClientSession, list: string[]): void {
@@ -473,6 +511,7 @@ export class EeScreen extends EeBase {
     head.interactive = true;
     head.label = "Sir. EE";
     const page = m.pages.at(-1);
+    page?.refresh?.();
     const later = page && !page.append && m.pages.some(p => p.append);
     const title = (later ? "Then · " : "") + (page?.title ?? "Sir. EE");
     const portrait = !listed && f.picture(KEY_EE_ICON, x + pad, y + 5 * u, 44 * u, 44 * u, S_MARK_SELF, "ui:glass-ee");
