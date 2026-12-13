@@ -738,6 +738,9 @@ test("a piece in the bag is built and the hotbar keeps its order: Build in the f
   app.ui.startBuilding(0);
   run(300);
   expect([choice.item, b.active, s.held, choice.recent]).toEqual([foundation, true, -1, [foundation, wall]]);
+  tap("Escape");
+  run(300);
+  expect([choice.item, b.active, app.ui.wantsPointerLock]).toEqual([0, false, true]);
   expect(h.host.items.audit()).toEqual([]);
 });
 
