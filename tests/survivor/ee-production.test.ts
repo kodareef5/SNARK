@@ -333,7 +333,7 @@ test("an automatic forge run pays for the whole batch and leaves old ingots", ()
 });
 
 test("automatic processing requests only animal supplies missing from stock", () => {
-  const { h, me, next, give, make, station, items } = workshop();
+  const { me, next, give, make, station, items } = workshop();
   station("mortar");
   const box = station("storage_box", -2), task = make("paste", 3);
   me.engrams.push(id("engram-paste"));
@@ -347,7 +347,7 @@ test("automatic processing requests only animal supplies missing from stock", ()
 });
 
 test("disabling construction leaves the station kit in the pack", () => {
-  const { h, me, at, next, give, make, items } = workshop();
+  const { me, at, next, give, make, items } = workshop();
   me.own(EE).site = { tier: "metal", progressive: true, finished: "stone", boxes: [], x: at.x, z: at.z };
   give("piece_forge", 1);
   const task = make("ingot");

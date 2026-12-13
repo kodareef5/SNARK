@@ -22,6 +22,15 @@ export interface Spot {
   z: number;
 }
 
+/** A seat can be reused before the next look. */
+export function carrier(world: ServerWorld, c: Client): number {
+  const { ents } = world;
+  if (c.ent < 0) return -1;
+  if (c.drive >= 0 && ents.gen[c.drive] === c.driveGen) return c.drive;
+  const e = ents.seat[c.ent]! - 1;
+  return e >= 0 && ents.gen[e] === ents.seatGen[c.ent] ? e : -1;
+}
+
 export interface Source extends Spot {
   y: number;
   kind: "plant" | "shore" | "box" | "cook";
@@ -91,17 +100,18 @@ export class Watch {
   /** Give a moving hunter room to turn before it spots prey. Only active attacks count for other players. */
   scan(ctx: CareContext, c: Client): Spot | null {
     const { world, mind } = ctx, { ents, dims, trust, reg, tick } = world, me = c.ent;
-    const x = ents.x[me]!, z = ents.z[me]!;
+    const x = ents.x[me]!, z = ents.z[me]!, ride = carrier(world, c);
     const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));
     const hi = (v: number, n: number): number => Math.min(n - 1, Math.floor((v + SIGHT) / CHUNK_SIZE));
     let best = SIGHT * SIGHT, found = -1;
     for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) {
       for (let cx = lo(x); cx <= hi(x, dims.chunksX); cx++) {
         for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
-          if (e === me || (ents.flags[e]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || (ents.mflags[e]! & (MF_DOWN | MF_OUT))) continue;
+          if (e === me || e === ride || (ents.flags[e]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || (ents.mflags[e]! & (MF_DOWN | MF_OUT))) continue;
           const dx = x - ents.x[e]!, dz = z - ents.z[e]!, d = dx * dx + dz * dz + (ents.y[e]! - ents.y[me]!) ** 2;
           if (d > SIGHT * SIGHT || !trust.isTarget(ents.team[e]!, ents.team[me]!)) continue;
-          const player = ents.flags[e]! & F_PLAYER, kind = ents.kind[e]!, chasing = mind.targetOf(e) === me;
+          const player = ents.flags[e]! & F_PLAYER, kind = ents.kind[e]!, prey = mind.targetOf(e);
+          const chasing = prey === me || ride >= 0 && prey === ride;
           if (player) {
             const a = ents.act[e]!, yaw = ents.yaw[e]! * TAU / 65536;
             if (!ctx.pvp() || d > 24 * 24 || !(a === ACT_SWING && d < 16 || a === ACT_DRAW || a === ACT_HOLD)) continue;
@@ -198,16 +208,16 @@ export function berries(ctx: CareContext, e: number, origin: Spot, tried: Source
 }
 
 /** Prefer a shoreline in sight. A past drink or the public terrain map can point the way over a rise. */
-export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source[], unsafe: (x: number, z: number) => boolean, remembered?: Spot): Source | null {
+export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source[], unsafe: (x: number, z: number) => boolean, remembered?: Spot, radius = 250): Source | null {
   const hf = world.hf;
   if (hf.seaLevel === -Infinity && !hf.water) return null;
   const skip = (x: number, z: number): boolean => tried.some(t => t.kind === "shore" && Math.hypot(t.x - x, t.z - z) < 4) || unsafe(x, z);
   let known: Source | null = null, mapped: Source | null = null;
-  if (remembered && Math.hypot(remembered.x - origin.x, remembered.z - origin.z) <= 250 && !skip(remembered.x, remembered.z)) {
+  if (remembered && Math.hypot(remembered.x - origin.x, remembered.z - origin.z) <= radius && !skip(remembered.x, remembered.z)) {
     const { x, z } = remembered, y = hf.heightAt(x, z);
     if (hf.waterTop(x, y, z) > y) known = { kind: "shore", x, y, z, key: -1 };
   }
-  for (let r = 2; r <= 128; r += r < 24 ? 1 : 2) {
+  for (let r = 2; r <= Math.min(128, radius); r += r < 24 ? 1 : 2) {
     for (let i = 0; i < 32; i++) {
       const a = i * TAU / 32, x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
       if (x < 1 || z < 1 || x > hf.sizeX - 1 || z > hf.sizeZ - 1) continue;

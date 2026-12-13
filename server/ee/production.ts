@@ -61,6 +61,7 @@ export interface ProductionTask {
   autopilot?: boolean;
   noBuild?: boolean;
   noProcess?: boolean;
+  noStores?: boolean;
   approved?: number[] | "menu";
   home?: number;
   stores?: number[];
@@ -150,6 +151,7 @@ export class Production {
   }
 
   private supplies(c: Client, task: ProductionTask, item: number): EntityRecord[] {
+    if (task.noStores) return [];
     return this.ctx.stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
   }
 
@@ -511,6 +513,22 @@ export class Production {
     return this.make(c, me, task, item, path, n);
   }
 
+  /** Extra fuel to put in a station before starting the next run. */
+  fuelFor(me: EntityRecord, on: EntityRecord, ticks: number) {
+    const { world, items } = this.ctx, { reg } = world;
+    const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, inv = items.inv(on), bag = items.inv(me);
+    let need = ticks - (on.fire?.fuel ?? 0);
+    for (let s = 0; s < inv.bag; s++) {
+      if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
+    }
+    if (need <= 0) return;
+    let item = reg.index.get("core:wood") ?? 0;
+    if (!fuel[item]) item = fuel.findIndex((t) => t > 0);
+    const thatch = reg.index.get("core:thatch") ?? 0;
+    if (!bag.total(item) && fuel[thatch]! * bag.total(thatch) >= need) item = thatch;
+    return { item, count: item > 0 ? Math.ceil(need / fuel[item]!) : 0 };
+  }
+
   private make(c: Client, me: EntityRecord, task: ProductionTask, item: number, path: number[], short = 1): ProductionStep {
     const { world, items, progression } = this.ctx, { reg } = world;
     const def = reg.defs[item] as ItemDef | undefined, name = progression.made(item);
@@ -602,18 +620,10 @@ export class Production {
     const ticks = craft ? runs * Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
     const power = fired || !!reg.powered[on.kind];
     if (power) {
-      const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks;
-      let need = ticks - (on.fire?.fuel ?? 0);
-      for (let s = 0; s < inv.bag; s++) {
-        if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
-      }
-      if (need > 0) {
-        let k = reg.index.get("core:wood") ?? 0;
-        if (!fuel[k]) k = fuel.findIndex((t) => t > 0);
-        const thatch = reg.index.get("core:thatch") ?? 0;
-        if (!bag.total(k) && fuel[thatch]! * bag.total(thatch) >= need) k = thatch;
-        if (k <= 0) return blocked(`I can't fuel the station for ${name}`);
-        needs.unshift({ item: k, count: inv.total(k) + Math.ceil(need / fuel[k]!) });
+      const fuel = this.fuelFor(me, on, ticks);
+      if (fuel) {
+        if (fuel.item <= 0) return blocked(`I can't fuel the station for ${name}`);
+        needs.unshift({ item: fuel.item, count: inv.total(fuel.item) + fuel.count });
       }
     }
     // Check for rare materials before spending supplies on the parts we can make.

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { covered } from "../../server/ee/senses.ts";
+import { EE } from "../../server/ee/ee.ts";
 import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { LINES, SAY_DOOR, SAY_HURT, SAY_NO_FOOD, SAY_SPENT, SAY_WELCOME, SAY_WELCOME_OVER, lineOf, tally } from "../../server/ee/lines.ts";
 import { DOOR_THROUGH } from "../../server/led-doors.ts";
@@ -577,5 +578,82 @@ test("When the whole street is blocked he runs along the wall", () => {
   expect(h.host.care.busy(c)).toBe(true);
   expect(Math.abs(pos(h, ada).x - from.x)).toBeGreaterThan(10);
   expect(pos(h, ada).z).toBeLessThan(46);
+  h.host.shutdown();
+});
+
+test("An enabled wildlife errand collects supplies and releases care", () => {
+  const { h, ada, me, at } = camp();
+  const c = h.client(ada)!;
+  creature(h, "dodo", { x: at.x + 5, z: at.z });
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("hide"))).toBe(false);
+  h.say(ada, "ee auto hunt on");
+  expect(h.host.care.supply(c, id("hide"))).toBe(true);
+  expect(until(h, () => !h.host.care.busy(c), 40)).toBe(true);
+  expect(count(h, ada, "hide")).toBeGreaterThan(0);
+  expect([me.own(EE).active, h.host.care.busy(c)]).toEqual([true, false]);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He cooks the food he finds at an existing campfire", () => {
+  const { h, ada, me, at } = camp({ items: { wood: 2 } });
+  const c = h.client(ada)!, kind = id("campfire");
+  const ref = h.world.structs.add(kind, at.x - 6, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000);
+  const fire = h.host.fixtures.ensure(ref);
+  creature(h, "dodo", { x: at.x + 5, z: at.z });
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto hunt on");
+  setShare(h, ada, V_FOOD, 0.4);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!fire.fire, 30)).toBe(true);
+  expect(until(h, () => share(h, ada, V_FOOD) > 0.55, 30)).toBe(true);
+  expect([h.host.care.busy(c), !!fire.fire, count(h, ada, "meat_cooked")]).toEqual([false, false, 0]);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("Care keeps serving meals past half until the recovery goal", () => {
+  const { h, ada } = camp({ items: { meat_cooked: 5 } });
+  h.say(ada, "ee auto gather off");
+  setShare(h, ada, V_FOOD, 0.44);
+  h.say(ada, "ee auto");
+  h.run(11000);
+  expect(count(h, ada, "meat_cooked")).toBe(3);
+  expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.8);
+  h.host.shutdown();
+});
+
+test("A distant box only interrupts autopilot for a critical need", () => {
+  const { h, ada, at, c, box } = woods({ off: 58 });
+  h.host.items.mint(box, id("meat_cooked"), 5);
+  h.say(ada, "ee auto berries off");
+  h.say(ada, "ee auto gather off");
+  setShare(h, ada, V_FOOD, 0.26);
+  h.say(ada, "ee auto");
+  h.run(1400);
+  expect(h.host.care.busy(c)).toBe(false);
+  setShare(h, ada, V_FOOD, 0.04);
+  expect(until(h, () => h.host.care.busy(c), 3)).toBe(true);
+  expect(until(h, () => share(h, ada, V_FOOD) > 0.2, 22)).toBe(true);
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeGreaterThan(24);
+  h.host.shutdown();
+});
+
+test("A chitin errand stays with the visible trilobite", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!;
+  const bird = creature(h, "dodo", { x: at.x, z: at.z + 3 });
+  const before = h.host.survival.value(bird.rec, V_HEALTH);
+  creature(h, "trilobite", { x: at.x + 5, z: at.z });
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("chitin"))).toBe(true);
+  expect(until(h, () => !h.host.care.busy(c), 40)).toBe(true);
+  expect(count(h, ada, "chitin")).toBeGreaterThan(0);
+  expect(h.host.survival.value(bird.rec, V_HEALTH)).toBe(before);
+  expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });
