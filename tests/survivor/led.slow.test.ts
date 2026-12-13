@@ -91,17 +91,18 @@ for (const r of REFUSALS) {
   });
 }
 
-test("a led survivor walled in after it set off climbs the stuck ladder and is given up", () => {
-  const { h, ada, at } = camp({ cheats: false, rules: { DecidePolicy: "*=rule" } });
+test("a led survivor walled in after it set off is told there is no way a second after it meets the wall", () => {
+  const { h, ada, at } = camp({ cheats: false });
   try {
-    const c = h.client(ada)!, e = h.ent(ada), mind = h.host.creatures.mind;
+    const c = h.client(ada)!;
     expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is walking you");
     shutIn(h, at.x, at.z);
-    let rung = 0;
-    expect(until(h, () => ((rung = Math.max(rung, mind.rung[e]!)), !h.host.led.has(c)), 45)).toBe(true);
+    // The wall is 3 m off: under a second's walk, then a second stood against it.
+    expect(until(h, () => !h.host.led.has(c), 4)).toBe(true);
     h.run(300);
     // He says why himself (server/ee/lines.ts), in one of his ways.
-    expect([rung, mind.rung[e], ada.log.at(-1)!.text.startsWith("Sir. EE: ") && ada.log.at(-1)!.text.includes("I found no way there")]).toEqual([3, 0, true]);
+    expect(ada.log.at(-1)!.text.startsWith("Sir. EE: ") && ada.log.at(-1)!.text.includes("I found no way there")).toBe(true);
+    expect(h.host.led.fault(c)).toEqual({ code: "unreachable", x: at.x, z: at.z + 20 });
     expect(Math.abs(pos(h, ada).z - at.z)).toBeLessThan(3);
   } finally {
     h.host.shutdown();

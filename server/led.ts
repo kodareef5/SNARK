@@ -7,7 +7,7 @@
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
@@ -17,7 +17,7 @@ import { GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from ".
 import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
-import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
+import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
@@ -42,8 +42,23 @@ export const STALL_TICKS = 20 * TICK_RATE;
 const STALL_METRES = 1;
 /** A stalled walk checks for doors at most once every four seconds. */
 export const DOOR_LOOK_TICKS = 4 * TICK_RATE;
-/** A walk that moves under this many metres in a second stands: it looks for a door at once. */
+/** A walk that moves under this many metres in a second stands. */
 const STAND_METRES = 0.3;
+/**
+ * The stall ladder: ticks a walker has stood against something since it last came nearer, at which it jumps what is
+ * ahead, steps aside, looks for another way, and gives the trip up.
+ */
+export const STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
+/** A walker that goes under this share of its walking pace in a tick stands. */
+const STAND_SHARE = 0.3;
+/** Stopped on a leg of a door's passage this long, the passage is told: its legs are a few steps each. */
+const DOOR_STALL = TICK_RATE;
+/** A point of the way is reached within this many metres, or once passed. */
+const WAY_AT = 0.5;
+/** A walker stops this far along its way before a shut door, for the passage to begin from. */
+const DOOR_OFF = 1.2;
+/** Metres from a ledge at which a walker bound up it jumps, and ticks before it jumps again. */
+const JUMP_FROM = 1.3, JUMP_AGAIN = 20;
 /** Ease off at a fifth of a bar. Keep walking until four fifths are back. */
 const LOW_RESERVE = 0.2, RESTED = 0.8;
 /** An open door delays the next leg until he can shut it. */
@@ -53,10 +68,22 @@ const SILENT_TICKS = 2 * TICK_RATE;
 /** The pitch a led body's camera rests at, in the input's units. */
 const REST_PITCH = Math.round((LED_REST_PITCH / (Math.PI / 2)) * PITCH_LIMIT);
 const BARRED = "a door on the way is not yours to open";
+/** The same for a door of his that he could not get through on this trip. */
+const HELD = "a door on the way would not let him through";
+/** Metres from a passage's standing point that count as on it. */
+const DOOR_REACH = 0.5;
+/** How a leg finds its way: to the trip's end (no way ends the trip), to a place on the way (no way known is walked straight), or straight. */
+const WALK_END = 0, WALK_ON = 1, WALK_STRAIGHT = 2;
 const NO_WAY = "he found no way there";
 /** A place given at the ground's height under a floor this far over it is taken as on the floor. */
 const HINT_SPAN = 3;
 const TAU = Math.PI * 2;
+/** Metres a step aside goes at the most. */
+const ASIDE = 3.2;
+/** The share of a jump's rise that what is jumped may stand, and the deepest fall beyond it. */
+const HOP_SHARE = 0.85, HOP_DROP = 3;
+/** Metres between the places a jump's way is tried at. */
+const HOP_STEP = 0.3;
 
 /** Why a trip failed: no way on foot, a door on the only way that is not his to open, or stopped on the way. */
 export type TripFaultCode = "unreachable" | "barred" | "stalled";
@@ -118,6 +145,29 @@ export class Lead {
   route: LedRoute | null = null;
   /** Why its last trip failed or was refused, null since a trip began. */
   fault: TripFault | null = null;
+  /**
+   * The way the walker follows to its leg's end: `wayN` points with the height stood at each, the first where it began,
+   * and the next to reach. None (0) on a straight leg.
+   */
+  readonly wayX: number[] = [];
+  readonly wayY: number[] = [];
+  readonly wayZ: number[] = [];
+  wayN = 0;
+  wayNext = 0;
+  /** The shut door the leg stops before, or -1; and whether the leg ends short of its place, to be planned again there. */
+  wayDoor = -1;
+  wayShort = false;
+  /** The leg is the straight line from somewhere the search does not know. */
+  wayBlind = false;
+  /** Doors that would not open on this trip, and cells the walker was stopped at. */
+  readonly closed = new Set<number>();
+  readonly avoid: number[] = [];
+  /** Ticks stood against something since it last came nearer, and the tick of its last jump. */
+  stood = 0;
+  jumpedAt = -TICK_RATE;
+  /** A jump over what stands ahead: the tick it is pressed and the way it faces. */
+  hopAt = -TICK_RATE;
+  hopYaw = 0;
   ride: LedRide | null = null;
   pad: LedTeleport | null = null;
   allowPad = false;
@@ -136,8 +186,12 @@ export class Lead {
   /** The trip may be flown, where the suit is ready. */
   fly = false;
   tryFlight = false;
-  /** Walking progress is measured against the current leg. */
+  /** The leg walked: its own end, the metres from it that count as there, and how its way is found (a WALK_). */
+  tx = 0;
+  tz = 0;
   walkReach = LED_REACH;
+  walkMode = WALK_STRAIGHT;
+  /** Where the walker is bound now, which progress is measured to: the leg's end, or a point before a door on the way. */
   wx = 0;
   wz = 0;
   best = 0;
@@ -240,16 +294,21 @@ export class Led implements CourseOwner {
     this.ways = new LedWays(world, ctx.doors ?? null, LED_HEIGHT);
     this.doors = ctx.doors
       ? new LedDoors(world, ctx.doors, {
-          walk: (l, x, z) => this.walkTo(l, x, z, REACH_LEAST),
+          walk: (l, x, z, via) => this.walkTo(l, x, z, DOOR_REACH, WALK_STRAIGHT, via),
           look: (l, x, y, z) => {
             this.stand(l);
             this.face(l.c, x, y, z);
           },
           use: (c, ref, kind, done) => this.use(c, ref, kind, done),
-          done: (l) => this.passed(l),
+          done: (l, ref, through) => {
+            // A door that would not let him through is a wall for the rest of the trip.
+            if (!through) l.closed.add(ref);
+            this.passed(l);
+          },
           left: (l, why) => this.onDoorLeft.emit(l.c, why),
         })
       : null;
+    const led = this;
     this.walk = {
       keys(l, tick, keys) {
         const e = l.e;
@@ -259,6 +318,7 @@ export class Led implements CourseOwner {
         keys.yaw = mind.look[e]!;
         keys.pitch = mind.pitch[e]!;
         let buttons = mind.buttons[e]! | mind.pressed[e]!;
+        const ledge = keys.moveZ !== 0 && led.along(l, keys);
         // In water it comes up for air and swims at its swim speed, as a creature the mind walks does (server/creatures.ts).
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
@@ -267,10 +327,15 @@ export class Led implements CourseOwner {
           // A new Sprint press while stepping off a bank would engage the boost.
           buttons &= ~(BTN_JUMP | BTN_SPRINT);
         }
-        if (l.route && !l.suit && !l.door && tick - l.route.jumpAt <= TICK_RATE / 2) {
+        const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
+        if (!l.door && tick >= l.hopAt && tick - l.hopAt <= TICK_RATE / 2) {
+          // A single tap clears what stands ahead. Jump is never held: that would start the jet.
           keys.moveZ = 127;
-          keys.yaw = l.route.jumpYaw;
-          buttons = tick === l.route.jumpAt && (ents.flags[e]! & F_GROUNDED) ? BTN_JUMP : 0;
+          keys.yaw = l.hopYaw;
+          buttons = tick === l.hopAt && grounded ? BTN_JUMP : 0;
+        } else if (ledge && grounded && tick - l.jumpedAt >= JUMP_AGAIN && (ents.mflags[e]! & (MF_NO_JUMP | MF_LADEN)) === 0) {
+          buttons = (buttons & ~BTN_SPRINT) | BTN_JUMP;
+          l.jumpedAt = tick;
         }
         // Swimming needs no greaves charge, and waiting underwater cannot refill it.
         if ((ents.mflags[e]! & MF_LADEN) !== 0 && ents.mode[e] !== MODE_SWIM) {
@@ -288,9 +353,11 @@ export class Led implements CourseOwner {
         keys.buttons = buttons;
       },
       stepped(l, dx, dz, p) {
-        // Counting a recharge as six steps in place sends the walker on a needless detour.
+        // A recharge is a wait, not a stall.
         if (l.charging) return;
-        mind.moved(l.e, dx, dz, p.walkSpeed * (ents.speedQ[l.e]! / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
+        const pace = p.walkSpeed * (ents.speedQ[l.e]! / 1000) * TICK_DT;
+        mind.moved(l.e, dx, dz, pace, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
+        led.stall(l, dx, dz, pace);
       },
       stop(l) {
         courses.stop(l.e);
@@ -338,6 +405,7 @@ export class Led implements CourseOwner {
     this.byClient.set(c, l);
     this.byEnt.set(e, l);
     this.calm(e);
+    this.ctx.mind.guided[e] = 1;
     c.led = l.keys;
     ents.mflags[e] = ents.mflags[e]! | MF_LED;
     this.stand(l);
@@ -357,6 +425,9 @@ export class Led implements CourseOwner {
     this.halt(c);
     l.fault = null;
     this.faults.delete(c);
+    l.closed.clear();
+    l.avoid.length = 0;
+    l.stood = 0;
     l.gx = x;
     l.gy = y;
     l.gz = z;
@@ -390,7 +461,10 @@ export class Led implements CourseOwner {
       l.state = LED_GOING;
       return "";
     }
-    return this.setOff(l);
+    const why = this.setOff(l);
+    // Refused for want of a way: the fault says which.
+    if (why !== "" && l.fault) this.faults.set(c, l.fault);
+    return why;
   }
 
   /** Board at the driver door. The garage order stays in charge until ordinary dismount. */
@@ -642,33 +716,54 @@ export class Led implements CourseOwner {
   arrived(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
-    if (l.sideStep) {
-      l.sideStep = false;
-      return;
-    }
+    // Aside of what stopped it, the leg is walked again from here.
+    if (l.sideStep) return this.resume(l);
     if (l.door) return this.doors!.arrived(l);
+    if (l.wayDoor >= 0) return this.atDoor(l);
+    // The way stopped short of the leg's end: the rest is found from here, and with none he does not walk on at a wall.
+    if (l.wayShort) return this.resume(l, true);
     if (l.ride?.stage === "approach") return this.board(l);
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
     if (l.route?.hop) return this.follow(l);
     if (l.pad) return this.checkPad(l, true);
     const y = this.ctx.world.ents.y[e]!;
-    if (!l.atHeight(y)) this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
-    else this.tripEnd(l, true, "");
+    if (l.atHeight(y)) return this.tripEnd(l, true, "");
+    l.fault = { code: "unreachable", x: l.gx, z: l.gz };
+    this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
+  }
+
+
+  /** At the door its way goes through: the passage begins, or the way is found again where the door is shut no more. */
+  private atDoor(l: Lead): void {
+    const ref = l.wayDoor;
+    l.wayDoor = -1;
+    l.source?.stop(l);
+    l.source = null;
+    l.stood = 0;
+    if (this.doors?.enter(l, ref)) return;
+    l.closed.add(ref);
+    this.follow(l);
+  }
+
+  /** Walks the leg it was on again from where it stands, by a way found now. `known` refuses a leg no way is found for. */
+  private resume(l: Lead, known = false): void {
+    const why = this.walkTo(l, l.tx, l.tz, l.walkReach, l.walkMode, undefined, known);
+    if (why !== "") this.blocked(l, why);
+  }
+
+  /** The walk cannot go on. Out from under a roof for a flight, the whole trip is walked instead; else the trip ends. */
+  private blocked(l: Lead, why: string): void {
+    if (l.suit) this.afoot(l);
+    else this.tripEnd(l, false, why);
   }
 
   failed(e: number): void {
     const l = this.byEnt.get(e);
     if (!l) return;
     if (l.door) return this.doors!.stuck(l);
-    if (l.sideStep) {
-      l.sideStep = false;
-      return;
-    }
-    if (this.doors?.begin(l) || this.unstick(l.c)) return;
-    // No way out from under the roof: the whole trip on foot.
-    if (l.suit) this.afoot(l);
-    else this.tripEnd(l, false, this.barred("he found no way there in the time a walk there takes"));
+    if (l.sideStep) return this.resume(l);
+    this.blocked(l, "he found no way there in the time a walk there takes");
   }
 
   /** Once a second on foot: a walk that gets no nearer for long is blocked. */
@@ -676,7 +771,7 @@ export class Led implements CourseOwner {
     const l = this.byEnt.get(e);
     if (!l) return;
     const world = this.ctx.world, ents = world.ents, tick = world.tick, x = ents.x[e]!, z = ents.z[e]!;
-    const d = Math.hypot(l.wx - x, l.wz - z), stands = Math.hypot(x - l.px, z - l.pz) < STAND_METRES;
+    const d = this.left(l), stands = Math.hypot(x - l.px, z - l.pz) < STAND_METRES;
     l.px = x;
     l.pz = z;
     if (l.charging) {
@@ -685,57 +780,166 @@ export class Led implements CourseOwner {
     }
     if (d <= l.best - STALL_METRES) {
       l.retries = 0;
+      l.stood = 0;
       l.best = d;
       l.bestAt = tick;
       return;
     }
     const still = tick - l.bestAt;
-    const retry = l.urgent ? TICK_RATE : DOOR_LOOK_TICKS;
-    const stall = l.urgent ? 4 * TICK_RATE : STALL_TICKS;
     if (l.door) {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
     }
-    // Look for a door once more before giving up.
-    if (this.doors && (stands || still >= DOOR_LOOK_TICKS) && (tick - l.doorAt >= DOOR_LOOK_TICKS || still >= STALL_TICKS)) {
-      l.doorAt = tick;
-      if (this.doors.begin(l)) return;
-    }
+    // Down from what the search did not know, its way is found.
+    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
-    if (still < stall) {
-      if (stands && still >= (l.retries + 1) * retry && !this.unstick(l.c) && !l.suit) l.route?.climb(world, l);
-      return;
-    }
-    if (l.suit) this.afoot(l);
-    else this.tripEnd(l, false, this.barred("he found no way there"));
+    if (still >= (l.urgent ? 4 * TICK_RATE : STALL_TICKS)) this.blocked(l, NO_WAY);
   }
 
-  /** Try a short way around either side. Neither a retry nor its waypoint resets the deadline. */
+  /** Metres left of the leg `l` walks: along its way, then to the leg's end. */
+  private left(l: Lead): number {
+    const { ents } = this.ctx.world;
+    let x = ents.x[l.e]!, z = ents.z[l.e]!, d = 0;
+    if (!l.sideStep) for (let i = l.wayNext; i < l.wayN; i++) {
+      d += Math.hypot(l.wayX[i]! - x, l.wayZ[i]! - z);
+      x = l.wayX[i]!;
+      z = l.wayZ[i]!;
+    }
+    return d + Math.hypot(l.wx - x, l.wz - z);
+  }
+
+  /**
+   * Turns the walker to the next point of its way. True where that point is up a ledge it is now near enough to jump.
+   * Past the last point the mind's look stands: straight at the leg's end.
+   */
+  private along(l: Lead, keys: LedKeys): boolean {
+    if (l.wayN === 0 || l.sideStep) return false;
+    const { ents, reg } = this.ctx.world, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
+    while (l.wayNext < l.wayN) {
+      const i = l.wayNext, px = l.wayX[i]!, pz = l.wayZ[i]!, dx = x - px, dz = z - pz;
+      if (dx * dx + dz * dz > WAY_AT * WAY_AT && dx * (px - l.wayX[i - 1]!) + dz * (pz - l.wayZ[i - 1]!) < 0) break;
+      l.wayNext++;
+    }
+    if (l.wayNext >= l.wayN) return false;
+    const i = l.wayNext, dx = l.wayX[i]! - x, dz = l.wayZ[i]! - z, step = reg.tamedMove[ents.kind[e]!]!.stepUp;
+    keys.yaw = Math.round((Math.atan2(dx, dz) / TAU) * 65536) & 0xffff;
+    return l.wayY[i]! - ents.y[e]! > step && l.wayY[i]! - l.wayY[i - 1]! > step && dx * dx + dz * dz <= JUMP_FROM * JUMP_FROM;
+  }
+
+  /** The point the walker makes for now: the next of its way, or its leg's end. */
+  private ahead(l: Lead): { x: number; z: number } {
+    const i = l.wayNext;
+    return !l.sideStep && i < l.wayN ? { x: l.wayX[i]!, z: l.wayZ[i]! } : { x: l.wx, z: l.wz };
+  }
+
+  /**
+   * After a walker's step: counts the ticks it means to go and barely does, and at each rung of the stall ladder does
+   * the next thing. A wait it chose (a door opening, a rest for the suit) is not counted: it presses no key then.
+   */
+  private stall(l: Lead, dx: number, dz: number, pace: number): void {
+    const { ents } = this.ctx.world, e = l.e;
+    if (l.keys.moveZ === 0 || dx * dx + dz * dz >= STAND_SHARE * STAND_SHARE * pace * pace || ents.mode[e] === MODE_SWIM) return;
+    l.stood++;
+    if (l.door) {
+      if (l.stood < DOOR_STALL) return;
+      l.stood = 0;
+      return this.doors!.stuck(l);
+    }
+    if (l.stood === STALL_JUMP) this.hop(l);
+    else if (l.stood === STALL_ASIDE) this.unstick(l.c);
+    else if (l.stood === STALL_PLAN) this.around(l);
+    else if (l.stood >= STALL_END) this.stopped(l);
+  }
+
+  /**
+   * Stopped a second: one jump over what stands ahead, where that clears it. Where it does not, over it in the suit,
+   * where one is ready and the trip may fly; else by a way found now, which knows what was built since he set off.
+   */
+  private hop(l: Lead): void {
+    if (this.leap(l)) return;
+    if (l.tryFlight && !l.flew && !l.suit && this.suits?.ready(l.e)) {
+      const suit = this.suits.plan(l, true);
+      if (suit) {
+        l.tryFlight = false;
+        l.suit = suit;
+        if (this.part(l) === "") return;
+      }
+    }
+    this.resume(l, true);
+  }
+
+  /** Whether a jump is begun: he could stand beyond what stops him, and at the height a jump reaches the way there is free. */
+  private leap(l: Lead): boolean {
+    const world = this.ctx.world, { ents, reg } = world, e = l.e;
+    if ((ents.flags[e]! & F_GROUNDED) === 0 || (ents.mflags[e]! & (MF_NO_JUMP | MF_LADEN)) !== 0) return false;
+    const p = reg.tamedMove[ents.kind[e]!]!, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, to = this.ahead(l);
+    const rise = (HOP_SHARE * p.jumpSpeed * p.jumpSpeed) / (2 * p.gravity), heading = Math.atan2(to.x - x, to.z - z);
+    for (const turn of [0, 0.5, -0.5]) {
+      const a = heading + turn, ux = Math.sin(a), uz = Math.cos(a);
+      for (const d of [1.2, 1.7, 2.2]) {
+        const floor = this.ways.stands(e, x + ux * d, z + uz * d);
+        if (!(floor - y <= rise && y - floor <= HOP_DROP)) continue;
+        let free = true;
+        for (let t = HOP_STEP; free && t <= d; t += HOP_STEP) free = capsuleFree(world, x + ux * t, y + rise, z + uz * t, p.radius, p.height);
+        if (!free) continue;
+        l.hopAt = world.tick + 1;
+        l.hopYaw = Math.round((a / TAU) * 65536) & 0xffff;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Stopped three seconds: the cell ahead is kept out of the search, and the leg is found again. With no other way he
+   * presses on by the one through that cell; with no way at all the walk is over.
+   */
+  private around(l: Lead): void {
+    const { ents, reg } = this.ctx.world, e = l.e, x = ents.x[e]!, z = ents.z[e]!, to = this.ahead(l);
+    const d = Math.hypot(to.x - x, to.z - z), ahead = reg.tamedMove[ents.kind[e]!]!.radius + 0.6;
+    if (d <= 0.1) return;
+    l.avoid.push(x + ((to.x - x) / d) * ahead, z + ((to.z - z) / d) * ahead);
+    if (this.walkTo(l, l.tx, l.tz, l.walkReach, l.walkMode, undefined, true) === "") return;
+    l.avoid.length -= 2;
+    this.resume(l, true);
+  }
+
+  /** Stopped six seconds: the trip ends where it stands, and the fault says where. */
+  private stopped(l: Lead): void {
+    const { ents } = this.ctx.world, x = ents.x[l.e]!, z = ents.z[l.e]!;
+    l.fault = { code: "stalled", x, z };
+    this.blocked(l, `he was stopped at ${Math.round(x)}, ${Math.round(z)}`);
+  }
+
+  /**
+   * A short step aside of what stops the walker, to the side with more room, at the height it stands. From there the
+   * leg is walked again. Neither the step nor its end resets the deadline.
+   */
   unstick(c: Client): boolean {
     const l = this.byClient.get(c);
     if (!l || l.door || l.source !== this.walk || l.charging || l.retries >= 2) return false;
     const { world, courses } = this.ctx, { ents } = world, e = l.e;
     if (ents.mode[e] === MODE_SWIM) return false;
-    const x = ents.x[e]!, z = ents.z[e]!;
-    const a = Math.atan2(l.wz - z, l.wx - x), sign = l.retries++ ? -1 : 1;
-    for (const turn of [1.65, 2.25, -1.65, -2.25, 3.14]) {
+    const x = ents.x[e]!, z = ents.z[e]!, to = this.ahead(l);
+    const a = Math.atan2(to.z - z, to.x - x), sign = l.retries++ ? -1 : 1;
+    let best = 0, bx = 0, bz = 0;
+    for (const turn of [1.65, -1.65, 2.25, -2.25, 3.14]) {
       const dx = Math.cos(a + turn * sign), dz = Math.sin(a + turn * sign);
-      const d = clearWalk(world, e, dx, dz, 3.2, 0.4);
-      if (d < 2) continue;
-      const via = { x: x + d * dx, z: z + d * dz, radius: REACH_LEAST, kind: 0, priority: 0, pull: 0 };
-      const goal = { x: l.wx, z: l.wz, radius: l.walkReach, kind: 0, priority: 0, pull: 0 };
-      if (courses.give(e, course([via, goal]), this, l.pace)) return false;
-      l.sideStep = true;
-      return true;
+      const d = this.ways.clear(e, dx, dz, ASIDE, 0.4);
+      if (d < 2 || d <= best) continue;
+      best = d;
+      bx = x + d * dx;
+      bz = z + d * dz;
+      if (d >= ASIDE - 0.4) break;
     }
-    return false;
-  }
-
-  /** A locked door explains why the walk failed. */
-  private barred(why: string): string {
-    return this.doors?.barred ? `${why}: ${BARRED}` : why;
+    if (best === 0) return false;
+    const via = { x: bx, z: bz, radius: REACH_LEAST, kind: 0, priority: 0, pull: 0 };
+    const goal = { x: l.wx, z: l.wz, radius: l.walkReach, kind: 0, priority: 0, pull: 0 };
+    if (courses.give(e, course([via, goal]), this, l.pace)) return false;
+    l.sideStep = true;
+    return true;
   }
 
   private board(l: Lead): void {
@@ -816,7 +1020,7 @@ export class Led implements CourseOwner {
       }
       if (l.ride) {
         const d = l.ride.door;
-        if (!this.walkTo(l, d[0]!, d[2]!, REACH_LEAST)) {
+        if (!this.walkTo(l, d[0]!, d[2]!, REACH_LEAST, WALK_ON)) {
           l.state = LED_GOING;
           return "";
         }
@@ -840,6 +1044,7 @@ export class Led implements CourseOwner {
   private passed(l: Lead): void {
     const after = l.after;
     l.after = AFTER_NONE;
+    l.stood = 0;
     if (after === AFTER_STAND) {
       this.stand(l);
       l.state = LED_IDLE;
@@ -849,7 +1054,9 @@ export class Led implements CourseOwner {
     this.follow(l);
   }
 
+  /** The trip goes on from where the body stands, by a way found now: after a door, a pad, a ride or a leg of a long way. */
   private follow(l: Lead): void {
+    l.stood = 0;
     const why = this.setOff(l);
     if (why !== "") this.tripEnd(l, false, why, false);
   }
@@ -859,7 +1066,7 @@ export class Led implements CourseOwner {
     const t = l.suit;
     l.source?.stop(l);
     l.source = null;
-    if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST);
+    if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST, WALK_ON);
     if (t && l.route && this.suits!.rest(l)) return "";
     if (t && this.suits!.takeOff(l)) {
       l.tryFlight = false;
@@ -872,15 +1079,14 @@ export class Led implements CourseOwner {
       l.source = StairWalk.plan(world, l);
       if (l.source) return "";
     }
-    if (hop) return this.walkTo(l, hop.x, hop.z, 3);
-    const why = this.walkTo(l, l.gx, l.gz, l.reach, true);
+    if (hop) return this.walkTo(l, hop.x, hop.z, 3, WALK_ON);
+    const why = this.walkTo(l, l.gx, l.gz, l.reach, WALK_END);
     // No way on foot: over it in the suit, where one is ready.
     if (why !== "" && l.fault && l.tryFlight && !l.flew && this.suits) {
       l.tryFlight = false;
       l.suit = this.suits.plan(l, true);
       if (l.suit) {
         l.fault = null;
-        this.faults.delete(l.c);
         return this.part(l);
       }
     }
@@ -888,30 +1094,108 @@ export class Led implements CourseOwner {
   }
 
   /**
-   * The led body walks to within `reach` of (x, z). "" or why not. With `end` it is the trip's own end: a way there is
-   * looked for first, and the fault says why there is none.
+   * The led body walks to within `reach` of (x, z). "" or why not. The way is searched for first, but on a WALK_STRAIGHT
+   * leg, which goes by the `via` points given. A WALK_END leg with no way is refused, and the fault says why; a WALK_ON
+   * leg with none known is walked straight, unless `known` asks for a way. A leg whose way goes through a shut door
+   * ends before the door.
    */
-  private walkTo(l: Lead, x: number, z: number, reach: number, end = false): string {
-    const world = this.ctx.world, ents = world.ents, e = l.e;
-    if (end) {
-      const found = this.ways.plan(l.c, e, x, l.gy, z, reach);
-      if (found !== WAY_FOUND) {
-        this.faults.set(l.c, (l.fault = this.ways.fault));
-        return found === WAY_BARRED ? `${NO_WAY}: ${BARRED}` : NO_WAY;
+  private walkTo(l: Lead, x: number, z: number, reach: number, mode = WALK_ON, via?: readonly number[], known = false): string {
+    const world = this.ctx.world, ents = world.ents, e = l.e, ways = this.ways;
+    let tx = x, tz = z, radius = reach, n = 0, door = -1, short = false, blind = false;
+    if (mode !== WALK_STRAIGHT) {
+      const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid);
+      if (found !== WAY_FOUND && (mode === WALK_END || known)) {
+        // A leg on the way that fails leaves the fault to say where he stood.
+        if (mode === WALK_END) l.fault = ways.fault;
+        if (found !== WAY_BARRED) return NO_WAY;
+        return `${NO_WAY}: ${l.closed.has(ways.fault.door!) ? HELD : BARRED}`;
+      }
+      if (found === WAY_FOUND && ways.doors.length > 0 && (l.doorUses.get(ways.doors[0]!) ?? 0) >= DOOR_MOST) {
+        // Back and forth through one door gets nowhere.
+        l.closed.add(ways.doors[0]!);
+        return this.walkTo(l, x, z, reach, mode, via, known);
+      }
+      if (found === WAY_FOUND) {
+        n = ways.count;
+        blind = ways.blind;
+        short = ways.partial;
+        let cut = Infinity;
+        if (ways.doors.length > 0) {
+          door = ways.doors[0]!;
+          cut = Math.max(0, ways.doorAt[0]! - DOOR_OFF);
+        }
+        // The points up to the door, then the place DOOR_OFF short of it.
+        let along = 0;
+        l.wayX[0] = ways.x[0]!;
+        l.wayY[0] = ways.y[0]!;
+        l.wayZ[0] = ways.z[0]!;
+        for (let i = 1; i < n; i++) {
+          const ax = ways.x[i - 1]!, az = ways.z[i - 1]!, length = Math.hypot(ways.x[i]! - ax, ways.z[i]! - az);
+          if (along + length >= cut) {
+            const t = length > 0 ? (cut - along) / length : 0;
+            l.wayX[i] = ax + (ways.x[i]! - ax) * t;
+            l.wayY[i] = ways.y[i - 1]!;
+            l.wayZ[i] = az + (ways.z[i]! - az) * t;
+            n = i + 1;
+            break;
+          }
+          along += length;
+          l.wayX[i] = ways.x[i]!;
+          l.wayY[i] = ways.y[i]!;
+          l.wayZ[i] = ways.z[i]!;
+        }
+        if (door >= 0 || short) {
+          tx = l.wayX[n - 1]!;
+          tz = l.wayZ[n - 1]!;
+          radius = DOOR_REACH;
+        }
+      }
+    } else if (via) {
+      l.wayX[0] = ents.x[e]!;
+      l.wayY[0] = l.wayY[1] = ents.y[e]!;
+      l.wayZ[0] = ents.z[e]!;
+      n = 1;
+      for (let i = 0; i + 1 < via.length; i += 2, n++) {
+        l.wayX[n] = via[i]!;
+        l.wayY[n] = ents.y[e]!;
+        l.wayZ[n] = via[i + 1]!;
       }
     }
-    const why = this.ctx.courses.give(e, course([{ x, z, radius: reach, kind: 0, priority: 0, pull: 0 }]), this, l.pace);
+    // Already at the door: the passage begins from here.
+    if (door >= 0 && Math.hypot(tx - ents.x[e]!, tz - ents.z[e]!) <= DOOR_REACH && this.doors) {
+      l.source?.stop(l);
+      l.source = null;
+      this.legOf(l, x, z, reach, mode);
+      if (this.doors.enter(l, door)) return "";
+      l.closed.add(door);
+      return this.walkTo(l, x, z, reach, mode, via, known);
+    }
+    const why = this.ctx.courses.give(e, course([{ x: tx, z: tz, radius, kind: 0, priority: 0, pull: 0 }]), this, l.pace);
     if (why !== "") return why;
     l.source = this.walk;
     l.retries = 0;
     l.sideStep = l.charging = false;
-    l.walkReach = reach;
-    l.wx = x;
-    l.wz = z;
+    l.fault = null;
+    this.legOf(l, x, z, reach, mode);
+    l.wayN = n;
+    l.wayNext = 1;
+    l.wayDoor = door;
+    l.wayShort = short && door < 0;
+    l.wayBlind = blind;
+    l.wx = tx;
+    l.wz = tz;
     l.px = l.pz = NaN;
-    l.best = Math.hypot(x - ents.x[e]!, z - ents.z[e]!);
+    l.best = this.left(l);
     l.bestAt = world.tick;
     return "";
+  }
+
+  /** Notes the leg `l` walks, to be walked again from wherever it is stopped. */
+  private legOf(l: Lead, x: number, z: number, reach: number, mode: number): void {
+    l.tx = x;
+    l.tz = z;
+    l.walkReach = reach;
+    l.walkMode = mode;
   }
 
   /** The trip's next part begins; one that cannot ends the trip. */

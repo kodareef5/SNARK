@@ -1,21 +1,16 @@
 // A led body's way on foot (server/led-route.ts LedWays): through doors that open for it and over floors built above the
-// ground, and a trip with no way refused before it sets out, with the fault that says why (server/led.ts).
+// ground, and a trip with no way refused before it sets out, with the fault that says why (server/led.ts). Then the way
+// walked: each shut door on it opened, passed and shut behind him (server/led-doors.ts). More doors are in the slow file.
 
 import { expect, test } from "bun:test";
 import { LED_HEIGHT } from "../../server/led.ts";
 import { LedWays, WAY_FOUND } from "../../server/led-route.ts";
 import { ground, walls } from "../fixtures/led-suit.ts";
-import type { Harness } from "../fixtures/net.ts";
+import { floor, walk, yard } from "../fixtures/led-ways.ts";
 import { hut } from "../fixtures/wood-run.ts";
 import { camp, id, pos, put, record, survivor } from "../kit/kit.ts";
 
 const NO_WAY = "he found no way there";
-
-/** A floor of foundations `n` by `n` with its middle at (x, z) and its top `top` metres over the ground. */
-function floor(h: Harness, team: number, x: number, z: number, n: number, top: number): void {
-  const kind = id("foundation_wood"), half = h.reg.halfY[kind]!;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) h.world.structs.add(kind, x + 3 * (i - (n - 1) / 2), top - half, z + 3 * (j - (n - 1) / 2), 0, team, 1000);
-}
 
 test("A place walled in with no door is refused at once, and he does not walk", () => {
   const { h, ada, at } = camp({ place: ground(walls(80, 6, 1)), host: { wild: false } });
@@ -97,6 +92,36 @@ test("A search for a way is bounded: a far place, a wood of walls, a sealed plac
     // Open ground 90 m off, and a place past broken walls.
     expect(cost(128, 130)).toBeLessThan(1500);
     expect(cost(140, 70)).toBeLessThan(6500);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("He goes in at his own shut door and out again, and shuts it behind him each time", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const inside = { x: at.x, z: at.z + 12 }, own = hut(h, me.team, inside);
+    const went = walk(h, ada, inside, { fly: false, reach: 1, door: own.door });
+    expect([went.refused, went.arrived, went.opened, went.open]).toEqual(["", true, true, false]);
+    expect(Math.hypot(pos(h, ada).x - inside.x, pos(h, ada).z - inside.z)).toBeLessThan(1.1);
+    // The leaf swings into the hut: on the way out it swings toward him.
+    const back = walk(h, ada, at, { fly: false, reach: 1, door: own.door });
+    expect([back.refused, back.arrived, back.opened, back.open]).toEqual(["", true, true, false]);
+    expect(went.seconds + back.seconds).toBeLessThan(25);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A gate on the way into a yard is opened, passed and shut, in and out", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const inside = { x: at.x, z: at.z + 14 }, own = yard(h, me.team, inside);
+    const went = walk(h, ada, inside, { fly: false, reach: 1, door: own.gate });
+    expect([went.refused, went.arrived, went.opened, went.open]).toEqual(["", true, true, false]);
+    const back = walk(h, ada, at, { fly: false, reach: 1, door: own.gate });
+    expect([back.refused, back.arrived, back.opened, back.open]).toEqual(["", true, true, false]);
+    expect(went.seconds + back.seconds).toBeLessThan(25);
   } finally {
     h.host.shutdown();
   }

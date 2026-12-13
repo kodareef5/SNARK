@@ -406,8 +406,9 @@ export class PathFinder {
   /** `sight` with a footing: each sample within a stride of the last, none across a shore, and none in a cell kept out. */
   private even(foot: Footing, ax: number, az: number, dx: number, dz: number, n: number, r: number): boolean {
     const stride = this.body.stepUp + LEVEL_SLACK;
-    // Where the line starts tells only its height: a body may start where the search would not stand it.
-    let last = this.ground(ax, az, r) === GROUND_FREE ? foot.y : NaN;
+    // Where the line starts tells only its height, a body may start where the search would not stand it. The body's own
+    // width is tried there: a wider one beside a ledge would hang on its edge.
+    let last = this.ground(ax, az, this.body.radius) === GROUND_FREE ? foot.y : NaN;
     let wet = Number.isNaN(last) ? -1 : foot.wet ? 1 : 0;
     for (let k = 1; k <= n; k++) {
       const x = ax + (dx * k) / n;
