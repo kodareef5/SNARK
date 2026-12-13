@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
-import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { EE_OP_ORDER } from "../../shared/net/ee.ts";
+import { CMD_EE, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { floorTop, units } from "../../shared/world/snap.ts";
 import { cost, refundOf } from "../../shared/world/upkeep.ts";
 import { listener } from "../fixtures/module.ts";
 import { house, raise } from "../fixtures/plans.ts";
-import { camp, id, survivor, type CampOptions } from "../kit/kit.ts";
+import { camp, id, send, survivor, until, type CampOptions } from "../kit/kit.ts";
 
 function site(options: CampOptions = {}, width = 1) {
   const { h, ada, me, at } = camp({ ...options, rules: { AlwaysAllowStructurePickup: true, ...options.rules } });
@@ -140,4 +141,35 @@ test("pack-up waits for someone standing on a floor to step off", () => {
   expect(structs.frameAt(floor)).toBe(base.fr);
   h.world.ents.setPosition(h.ent(bob), x + 6, at.y, z);
   expect(salvage.step(c, plan).kind).toBe("done");
+});
+
+test("only a fresh manual preview can pack up the selected base once", () => {
+  const { h, ada, me, base, structs, chest } = site();
+  const st = me.own(EE), box = chest();
+  h.host.items.mint(box, id("wood"), 4);
+  st.home = box.pid;
+  st.site = { x: box.x, z: box.z, tier: "wood", fr: base.fr, boxes: [box.pid] };
+  const ask = (order: string) => send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string(order);
+  });
+  expect(ask("packup preview")).toBe(RESULT_OK);
+  expect(st.packup?.count).toBe(2);
+  const old = st.packup!.token;
+  expect(ask("packup preview")).toBe(RESULT_OK);
+  const confirm = "packup confirm " + st.packup!.token;
+  expect(ask("packup confirm " + old)).toBe(RESULT_DENIED);
+  expect(ask("queue " + confirm)).toBe(RESULT_DENIED);
+  h.say(ada, "ee " + confirm);
+  h.run(400);
+  expect(st.leading).toBe(false);
+  expect(structs.frames.get(base.fr)).toBeDefined();
+  expect(ask(confirm)).toBe(RESULT_OK);
+  expect(ask(confirm)).toBe(RESULT_DENIED);
+  expect(until(h, () => !st.leading, 8)).toBe(true);
+  expect(structs.frames.get(base.fr)).toBeUndefined();
+  expect([st.home, st.site, st.queue.length]).toEqual([0, undefined, 0]);
+  expect(h.host.items.inv(me).total(id("wood"))).toBe(4);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
 });

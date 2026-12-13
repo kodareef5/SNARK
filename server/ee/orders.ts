@@ -5,7 +5,7 @@ import { parseNumber } from "../../shared/console.ts";
 import { find } from "../../shared/content/find.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitReader } from "../../shared/net/codec.ts";
-import { EE_DEFAULTS, EE_LABEL_BYTES, EE_PAD_PAGE, EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_LABEL_BYTES, EE_PAD_PAGE, EE_PATROL_MAX, EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../shared/world/ee-places.ts";
 import type { MapLandmark } from "../../shared/world/mapfile.ts";
@@ -196,6 +196,20 @@ export class Orders {
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
     if (words[0] === "pads" || words[0] === "pad") return this.pads(c, rec.own(EE), words);
+    if (name === "packup preview" && menu) {
+      work.outings.preview(c, rec.own(EE));
+      return yes("Review the pieces");
+    }
+    if (menu && /^packup confirm [1-9]\d*$/.test(name)) {
+      return answer(work.depart(c, work.outings.pack(c, rec.own(EE), Number(words[2]))), "Packing the base");
+    }
+    if (words[0] === "patrol") {
+      const ids = words.slice(1).map(id => /^#?[1-9]\d*$/.test(id) ? Number(id.replace("#", "")) : 0);
+      if (ids.length < 2 || ids.length > EE_PATROL_MAX || ids.includes(0) || new Set(ids).size !== ids.length) {
+        return no("Choose 2 to 12 different pins");
+      }
+      return answer(work.depart(c, work.outings.patrol(c, ids, id => this.pin(c, id))), "Patrolling");
+    }
     if (name === "auto" || name === "auto on") return answer(work.automatic(c), "Autopilot started");
     if (name === "auto home") {
       const state = rec.own(EE), old = state.policy, active = state.active;

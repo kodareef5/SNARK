@@ -53,6 +53,7 @@ export interface EeState {
   policy?: EePolicy;
   pads?: { pid: number; team: number; safe: boolean }[];
   directory?: EePilot["directory"];
+  packup?: EePilot["packup"];
   listed?: Map<number, number>;
   active?: boolean;
   resumeAfterUpdate?: boolean;
@@ -128,7 +129,8 @@ saved({
   },
   write(rec, w, to) {
     const st = rec.part(EE)!;
-    writePolicy(w, st.policy ?? EE_DEFAULTS);
+    const policy = st.policy ?? EE_DEFAULTS;
+    writePolicy(w, policy, true);
     w.varint(st.pads?.length ?? 0);
     for (const p of st.pads ?? []) {
       w.uint53(p.pid);
@@ -139,10 +141,11 @@ saved({
     const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
-    if (st.resumeAfterUpdate) w.u8(1);
+    if (st.resumeAfterUpdate || policy.drops) w.u8(st.resumeAfterUpdate ? 1 : 0);
+    if (policy.drops) w.u8(1);
   },
   read(rec, r, from) {
-    const st = rec.own(EE), policy = readPolicy(r);
+    const st = rec.own(EE), policy = readPolicy(r, true);
     if (!policy) {
       from.refused = true;
       return;
@@ -166,6 +169,7 @@ saved({
     }
     // Older records end with at most seven padding bits.
     if (r.remainingBits >= 8 && r.u8() === 1) st.resumeAfterUpdate = true;
+    if (r.remainingBits >= 8) policy.drops = r.u8() === 1;
   },
 });
 
@@ -591,6 +595,7 @@ export class Ee {
     writeEeNews(w, job, !st.home && !st.anchored ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st), {
       policy: st.policy ?? EE_DEFAULTS, active: !!st.active, stage: st.stage ?? "",
       directory: st.directory,
+      packup: st.packup,
       failures: st.failures?.map(f => fitBytes(f.key + " · " + f.why, EE_LABEL_BYTES)),
     });
   }

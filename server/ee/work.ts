@@ -13,6 +13,7 @@ import type { Advice } from "./advice.ts";
 import { permission } from "./settings.ts";
 import type { EntityRecord } from "../records.ts";
 import { Recovery, type AfterDeath } from "./recovery.ts";
+import { Outings, type Outing } from "./outings.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { sweepResources, type Sweep } from "./foraging.ts";
@@ -65,6 +66,7 @@ export interface Assignment {
 
 interface Run {
   st: EeState;
+  outing?: Outing;
   phase: "trip" | "job" | "care" | "ready" | "walk";
   wake: number;
   last: number;
@@ -87,6 +89,7 @@ export class Work {
   private readonly recovery: Recovery;
   readonly production: Production;
   readonly pilot: Autopilot;
+  readonly outings: Outings;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
@@ -94,6 +97,7 @@ export class Work {
     this.ctx = ctx;
     this.production = production;
     this.pilot = new Autopilot(ctx);
+    this.outings = new Outings(ctx, production.salvage);
     this.recovery = new Recovery(ctx);
     this.advice = ctx.advice;
   }
@@ -116,6 +120,22 @@ export class Work {
     this.activate(st);
     st.note = me.dead ? "Waiting to respawn" : "Waiting to recover";
     this.waiting.set(c, { st, wake: this.ctx.world.tick + 1 });
+  }
+
+  depart(c: Client, trip: Outing | string): string {
+    if (typeof trip === "string") return trip;
+    const { ee, led, jobs, records } = this.ctx, st = records.byPid.get(c.pid)?.own(EE);
+    if (!st || c.ent < 0) return "You need a living survivor";
+    if (!this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
+    if (ee.care?.busy(c) || led.riding(c)) return "Finish the current trip to safety first";
+    if (st.leading || st.active) ee.stop(c);
+    const why = led.take(c);
+    if (why) return why;
+    jobs.drop(c, trip.label);
+    this.run(c, st, "ready");
+    this.running.get(c)!.outing = trip;
+    ee.works(c, trip.label, SAY_OFF_TO, "work");
+    return "";
   }
 
   automatic(c: Client): string {
@@ -158,6 +178,7 @@ export class Work {
   }
 
   private run(c: Client, st: EeState, phase: Run["phase"]): void {
+    this.running.get(c)?.outing?.cancel?.();
     st.note = "";
     this.running.set(c, { st, phase, wake: 0, last: this.ctx.world.tick, attempts: 0 });
     this.ctx.ee.touch(c);
@@ -418,7 +439,7 @@ export class Work {
 
   resume(c: Client): boolean {
     const r = this.running.get(c);
-    if (r?.phase !== "care" || !r.st.queue.length && !r.st.active) return false;
+    if (r?.phase !== "care" || !r.st.queue.length && !r.st.active && !r.outing) return false;
     r.phase = "ready";
     r.wake = this.ctx.world.tick + 1;
     r.last = r.wake;
@@ -503,6 +524,7 @@ export class Work {
   ended(c: Client, why: string): void {
     const r = this.running.get(c);
     if (!r) return;
+    r.outing?.cancel?.();
     this.leave(c, r.st);
     this.running.delete(c);
     if (r.st.active) {
@@ -519,7 +541,7 @@ export class Work {
         this.pause(c, st);
         if (!own && why) st.note = "Paused. " + why;
       }
-    } else if (r.st.queue.length) r.st.note = "Paused. " + why;
+    } else if (!r.outing && r.st.queue.length) r.st.note = "Paused. " + why;
     this.ctx.ee.touch(c);
   }
 
@@ -548,6 +570,13 @@ export class Work {
   tripped(c: Client, arrived: boolean, why: string): boolean {
     const r = this.running.get(c);
     if (!r) return false;
+    if (r.outing && r.phase === "walk") {
+      r.phase = "ready";
+      r.wake = this.ctx.world.tick + 1;
+      if (arrived) r.outing.arrived?.();
+      else if (!r.outing.failed?.(why)) this.finishOuting(c, r, why, true);
+      return true;
+    }
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
       if (r.phase === "walk" && r.search?.target) {
@@ -577,11 +606,47 @@ export class Work {
     return true;
   }
 
+  private finishOuting(c: Client, r: Run, words: string, failed = false): void {
+    const { st } = r, { led, ee } = this.ctx;
+    if (st.active) {
+      if (failed) this.pilot.log(st, "outing", words);
+      this.run(c, st, "ready");
+      st.note = words;
+      ee.doing(c, words);
+      return;
+    }
+    st.note = words;
+    if (!failed) st.ending = EE_END_ARRIVED;
+    led.release(c, words, failed);
+  }
+
+  private outing(c: Client, r: Run, trip: Outing): void {
+    const { led, ee, world } = this.ctx;
+    r.wake = world.tick + Math.ceil(TICK_RATE / 4);
+    if (r.phase === "walk") {
+      if (trip.check && !trip.check()) {
+        led.halt(c);
+        this.tripped(c, false, "Destination no longer safe or available");
+      }
+      return;
+    }
+    if (r.phase !== "ready") return;
+    const step = trip.step();
+    ee.doing(c, step.words);
+    if (step.kind === "go") {
+      r.phase = "walk";
+      const why = !ee.safeTrip(c, step.x, step.z, !trip.walk) ? "Unsafe destination"
+        : led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: !trip.walk });
+      if (why) this.tripped(c, false, why);
+    } else if (step.kind === "wait") r.wake = Math.max(r.wake, step.wake ?? 0);
+    else this.finishOuting(c, r, step.words, step.kind !== "done");
+  }
+
   step(tick: number): void {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
       let a = r.st.queue[0];
-      if (!a && !r.st.active || (r.st.active || a?.mode !== "trip") && !this.ctx.allowed()) {
+      if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
       }
@@ -594,6 +659,10 @@ export class Work {
       }
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
+      if (r.outing) {
+        this.outing(c, r, r.outing);
+        continue;
+      }
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const choice = this.recovery.next(c, r.st) ?? this.pilot.next(c, r.st);

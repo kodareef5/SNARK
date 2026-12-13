@@ -812,3 +812,25 @@ test("a pending recipe leaves autopilot on and approval resumes the task", () =>
   expect(st.active).toBe(true);
   h.host.shutdown();
 });
+
+test("a patrol follows the chosen pins in order and loops until stopped", () => {
+  const { h, ada, me, at } = camp();
+  const st = me.own(EE), pins = h.host.pins;
+  const a = pins.place(me.team, me.pid, at.x + 9, at.z, 0, false, "East");
+  const b = pins.place(me.team, me.pid, at.x - 9, at.z, 0, false, "West");
+  const other = pins.place(me.team, me.pid + 1, at.x, at.z + 8, 0, false, "Private");
+  const ask = (order: string) => send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string(order);
+  });
+  expect(ask("patrol " + a.id + " " + other.id)).toBe(RESULT_DENIED);
+  expect(ask("patrol " + a.id + " " + a.id)).toBe(RESULT_DENIED);
+  expect(ask("patrol " + b.id + " " + a.id)).toBe(RESULT_OK);
+  expect(until(h, () => pos(h, ada).x < at.x - 7, 6)).toBe(true);
+  expect(until(h, () => pos(h, ada).x > at.x + 7, 9)).toBe(true);
+  expect(until(h, () => pos(h, ada).x < at.x - 7, 9)).toBe(true);
+  h.say(ada, "ee stop");
+  expect(st.leading).toBe(false);
+  expect(st.queue.length).toBe(0);
+  h.host.shutdown();
+});
