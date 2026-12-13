@@ -8,6 +8,7 @@ import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { LINES, SAY_JOB_YOURS, lineOf, tally } from "../../server/ee/lines.ts";
 import { EE_END_STOPPED } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import { listener } from "../fixtures/module.ts";
@@ -234,7 +235,7 @@ test("A hit on the occupied seat redirects travel before starting a meal", () =>
 });
 
 test("Looking for supplies leaves the pilot in place and ignores a tame", () => {
-  const { h, ada, at } = camp();
+  const { h, ada, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!, { care } = h.host;
   tame(h, ada, "parasaur");
   h.say(ada, "ee auto hunt on");
@@ -251,8 +252,53 @@ test("Looking for supplies leaves the pilot in place and ignores a tame", () => 
   h.host.shutdown();
 });
 
+test("A supply trip needs working tools and never replaces a full hotbar", () => {
+  const { h, ada, me, at } = camp();
+  try {
+    const c = h.client(ada)!, { care, items } = h.host, inv = items.inv(me);
+    creature(h, "trilobite", { x: at.x + 5, z: at.z });
+    h.say(ada, "ee auto");
+    const ready = () => care.canSupply(c, id("chitin"));
+    expect(ready()).toBe(false);
+    items.mint(me, id("pick"), 1, 3, 0, -1, "", FLAG_BLUEPRINT);
+    items.mint(me, id("sickle"), 1);
+    expect(ready()).toBe(false);
+    items.mintAt(me, inv.hotbar, id("hatchet"), 1);
+    items.wear(me, inv.hotbar, inv.dur[inv.hotbar]!);
+    for (let i = 1; i < HOTBAR_SLOTS; i++) items.mintAt(me, inv.hotbar + i, id("fiber"), 1);
+    items.mint(me, id("pick"), 1);
+    expect(ready()).toBe(false);
+    items.mint(me, id("hatchet"), 1, 2);
+    expect(ready()).toBe(true);
+    expect(care.supply(c, id("chitin"))).toBe(true);
+    expect(inv.quality[inv.hotbar]).toBe(2);
+    expect(inv.total(id("fiber"))).toBe(HOTBAR_SLOTS - 1);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Worn tools qualify for short trips under boosted settings", () => {
+  const { h, ada, me, at } = camp({ rules: { PlayerDamageMultiplier: 5, PlayerHarvestingDamageMultiplier: 5 } });
+  try {
+    const c = h.client(ada)!, { care, items } = h.host;
+    creature(h, "trilobite", { x: at.x + 5, z: at.z });
+    h.say(ada, "ee auto");
+    items.mint(me, id("hatchet"), 1, 0, 2);
+    expect(care.canSupply(c, id("chitin"))).toBe(false);
+    items.mint(me, id("hatchet"), 1, 0, 4);
+    expect(care.canSupply(c, id("chitin"))).toBe(true);
+    h.say(ada, "ee auto inventory off");
+    expect(care.canSupply(c, id("chitin"))).toBe(false);
+    expect(care.supply(c, id("chitin"))).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An immediate danger rules out a wildlife errand", () => {
-  const { h, ada, at } = camp();
+  const { h, ada, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!;
   creature(h, "dodo", { x: at.x + 4, z: at.z });
   creature(h, "raptor", { x: at.x + 7, z: at.z + 5 });
@@ -264,7 +310,7 @@ test("An immediate danger rules out a wildlife errand", () => {
 });
 
 test("Turning off hunting cancels even a pending action", () => {
-  const { h, ada, at } = camp();
+  const { h, ada, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!, bird = creature(h, "dodo", { x: at.x + 3, z: at.z });
   const before = h.host.survival.value(bird.rec, V_HEALTH);
   h.say(ada, "ee auto hunt on");
@@ -279,7 +325,7 @@ test("Turning off hunting cancels even a pending action", () => {
 });
 
 test("A newly owned animal cannot supply a pending wildlife action", () => {
-  const { h, ada, me, at } = camp();
+  const { h, ada, me, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!, { ents } = h.world;
   const dodo = creature(h, "dodo", { x: at.x + 3, z: at.z });
   const before = h.host.survival.value(dodo.rec, V_HEALTH);
@@ -296,7 +342,7 @@ test("A newly owned animal cannot supply a pending wildlife action", () => {
 });
 
 test("Wildlife errands exclude Cast and animals someone is taming", () => {
-  const { h, ada, at } = camp();
+  const { h, ada, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!;
   const actor = creature(h, "dodo", { x: at.x + 4, z: at.z });
   actor.rec.extra.set(COMP_CAST, castTag("Pip", true));
@@ -324,7 +370,7 @@ test("Disabling processing leaves the campfire and carried meat alone", () => {
 });
 
 test("A sealed fuel supply rules out a wildlife trip for dinner", () => {
-  const { h, ada, me, at } = camp();
+  const { h, ada, me, at } = camp({ items: { hatchet: 1 } });
   const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
   h.host.items.mint(box, id("wood"), 2);
   const kind = id("campfire");

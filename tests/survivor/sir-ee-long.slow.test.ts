@@ -604,7 +604,7 @@ test("When the whole street is blocked he runs along the wall", () => {
 });
 
 test("An enabled wildlife errand collects supplies and releases care", () => {
-  const { h, ada, me, at } = camp();
+  const { h, ada, me, at } = camp({ items: { hatchet: 1 } });
   const c = h.client(ada)!;
   creature(h, "dodo", { x: at.x + 5, z: at.z });
   h.say(ada, "ee auto gather off");
@@ -621,7 +621,7 @@ test("An enabled wildlife errand collects supplies and releases care", () => {
 });
 
 test("A fed survivor brings hide home and cooks a reserve from wild game", () => {
-  const { h, ada, me, at } = camp({ items: { wood: 10 } });
+  const { h, ada, me, at } = camp({ items: { hatchet: 1, wood: 10 } });
   try {
     const { box } = homeBox(h, ada, { x: at.x, z: at.z - 4 });
     put(h, ada, at);
@@ -639,7 +639,7 @@ test("A fed survivor brings hide home and cooks a reserve from wild game", () =>
   }
 });
 
-test("He cooks the food he finds at an existing campfire", () => {
+test("At critical hunger he can gather without a tool and cook at the fire", () => {
   const { h, ada, me, at } = camp({ items: { wood: 2 } });
   const c = h.client(ada)!, kind = id("campfire");
   const ref = h.world.structs.add(kind, at.x - 6, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000);
@@ -647,10 +647,11 @@ test("He cooks the food he finds at an existing campfire", () => {
   creature(h, "dodo", { x: at.x + 5, z: at.z });
   h.say(ada, "ee auto gather off");
   h.say(ada, "ee auto hunt on");
-  setShare(h, ada, V_FOOD, 0.4);
+  setShare(h, ada, V_FOOD, 0.04);
   h.say(ada, "ee auto");
   expect(until(h, () => !!fire.fire, 30)).toBe(true);
-  expect(until(h, () => share(h, ada, V_FOOD) > 0.55, 30)).toBe(true);
+  expect(h.host.corpses.count).toBe(0);
+  expect(until(h, () => share(h, ada, V_FOOD) > 0.2, 30)).toBe(true);
   expect([h.host.care.busy(c), !!fire.fire, count(h, ada, "meat_cooked")]).toEqual([false, false, 0]);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
@@ -684,7 +685,7 @@ test("A distant box only interrupts autopilot for a critical need", () => {
 });
 
 test("A pantry trip follows one fleeing parasaur for meat and hide at 50×", () => {
-  const { h, ada, me, at } = camp({ rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 } });
+  const { h, ada, me, at } = camp({ items: { hatchet: 1 }, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 } });
   const c = h.client(ada)!, st = me.own(EE);
   creature(h, "parasaur", { x: at.x + 5, z: at.z }, 5);
   h.say(ada, "ee auto gather off");
@@ -703,7 +704,7 @@ test("A pantry trip follows one fleeing parasaur for meat and hide at 50×", () 
 test("A refused wildlife action gives up and lets other work resume", () => {
   const safe = listener("animalzone", ["damage"]);
   safe.heard.each = e => e.refuse("Safe zone");
-  const { h, ada, at } = camp({ host: { modules: [safe.def] } });
+  const { h, ada, at } = camp({ items: { hatchet: 1 }, host: { modules: [safe.def] } });
   const c = h.client(ada)!;
   creature(h, "dodo", { x: at.x + 4, z: at.z });
   h.say(ada, "ee auto hunt on");
@@ -716,9 +717,39 @@ test("A refused wildlife action gives up and lets other work resume", () => {
   h.host.shutdown();
 });
 
-test("A chitin errand stays with the visible trilobite", () => {
-  const { h, ada, at } = camp();
+test("The best pack tool gives way to the favoured tool for chitin", () => {
+  const { h, ada, me, at } = camp({ rules: { HarvestHealthMultiplier: 4 } });
+  try {
+    const c = h.client(ada)!, { care, corpses, items } = h.host, inv = items.inv(me);
+    items.mintAt(me, inv.hotbar, id("hatchet"), 1);
+    items.mint(me, id("pick"), 1, 3);
+    creature(h, "trilobite", { x: at.x + 5, z: at.z });
+    h.say(ada, "ee auto tools off");
+    h.say(ada, "ee auto");
+    expect(care.supply(c, id("chitin"))).toBe(true);
+    expect([me.held, inv.item[inv.hotbar + 1], inv.quality[inv.hotbar + 1]]).toEqual([1, id("pick"), 3]);
+    expect(until(h, () => corpses.count > 0, 15)).toBe(true);
+    const worn = inv.dur[inv.hotbar + 1];
+    expect(worn).toBeLessThan(items.maxDur(id("pick"), 3));
+    expect(until(h, () => !care.busy(c), 30)).toBe(true);
+    expect([inv.dur[inv.hotbar + 1], me.held, corpses.count]).toEqual([worn, 0, 0]);
+    expect(count(h, ada, "chitin")).toBeGreaterThan(0);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A chitin errand uses the selected hatchet and finishes the trilobite", () => {
+  const { h, ada, me, at } = camp();
   const c = h.client(ada)!;
+  const { items } = h.host, inv = items.inv(me), pick = inv.hotbar + 1, axe = inv.hotbar + 2;
+  items.mintAt(me, pick, id("pick"), 1);
+  items.mintAt(me, axe, id("hatchet"), 1);
+  items.wear(me, pick, inv.dur[pick]! - 16);
+  items.wear(me, axe, inv.dur[axe]! - 32);
+  me.held = axe - inv.hotbar;
+  h.host.refreshBody(me);
   const bird = creature(h, "dodo", { x: at.x, z: at.z + 3 });
   const before = h.host.survival.value(bird.rec, V_HEALTH);
   creature(h, "trilobite", { x: at.x + 5, z: at.z });
@@ -727,7 +758,12 @@ test("A chitin errand stays with the visible trilobite", () => {
   h.say(ada, "ee auto");
   expect(h.host.care.canSupply(c, id("silica_pearls"))).toBe(true);
   expect(h.host.care.supply(c, id("chitin"))).toBe(true);
+  expect(until(h, () => h.host.corpses.count > 0, 15)).toBe(true);
+  expect(inv.dur[axe]).toBeLessThan(32);
+  const left = inv.dur[axe]!;
   expect(until(h, () => !h.host.care.busy(c), 40)).toBe(true);
+  expect(inv.dur[axe]).toBeLessThan(left);
+  expect([inv.dur[pick], me.held, h.host.corpses.count]).toEqual([16, 2, 0]);
   expect(count(h, ada, "chitin")).toBeGreaterThan(0);
   expect(h.host.survival.value(bird.rec, V_HEALTH)).toBe(before);
   expect(h.host.items.audit()).toEqual([]);

@@ -17,6 +17,7 @@ import type { Client } from "../game.ts";
 import type { Items } from "../items.ts";
 import { LED_TOOK, type Led } from "../led.ts";
 import type { EntityRecord, Records } from "../records.ts";
+import type { Rules } from "../settings/rules.ts";
 import type { Signal } from "../signal.ts";
 import type { ServerWorld } from "../world.ts";
 import { ALARM_TICKS, EE, EE_SENT, EE_TOLD, type Ee, type EeCare, type EeState } from "./ee.ts";
@@ -27,7 +28,7 @@ import { ago } from "./orders.ts";
 import type { ProductionTask } from "./production.ts";
 import { Watch, barrier, berries, carrier, covered, hidingPlace, safeFood, shore, type Source, type Spot } from "./senses.ts";
 import { permission } from "./settings.ts";
-import { wildlife, type WildSource } from "./wildlife.ts";
+import { takeTool, wildBudget, wildlife, wildSlot, wildTool, type WildSource } from "./wildlife.ts";
 
 export { safeFood } from "./senses.ts";
 
@@ -131,7 +132,8 @@ interface Ward {
   door: boolean;
 }
 
-export interface CareContext extends Pick<JobsContext, "harvest" | "close" | "select"> {
+export interface CareContext extends Pick<JobsContext, "harvest" | "close" | "select" | "move"> {
+  readonly rules: Rules;
   readonly corpses: Corpses;
   readonly mind: Behavior;
   visible(c: Client, e: number): boolean;
@@ -253,8 +255,19 @@ export class Care implements EeCare {
     const list = this.list;
     for (let i = list.length - 1; i >= 0; i--) {
       const w = list[i]!;
-      if (w.task?.kind === "hunt" && (!w.st.active || !permission(w.st, "hunt"))) this.resume(w);
-      else if (tick >= w.wake) this.look(w, tick);
+      if (w.task?.kind === "hunt") {
+        if (!w.st.active || !permission(w.st, "hunt") || !permission(w.st, "inventory")) {
+          this.resume(w);
+          continue;
+        }
+        // A broken or replaced tool must not hold primary on an unrelated item.
+        if (w.c.led?.gatherRef !== undefined && (w.rec.held >= 0 || !w.task.meal) && !wildTool(this.ctx.world, w.rec)) {
+          this.ctx.led.halt(w.c);
+          w.task.moving = false;
+          w.wake = tick;
+        }
+      }
+      if (tick >= w.wake) this.look(w, tick);
     }
     if (this.waiting.length > 0 && tick % LOOK_TICKS === 0) this.returned(tick);
   }
@@ -582,19 +595,23 @@ export class Care implements EeCare {
     this.walk(w, t);
   }
 
-  private prey(w: Ward, item: number, origin: Spot): WildSource | undefined {
+  private prey(w: Ward, item: number, origin: Spot, emergency = false): WildSource | undefined {
     const { world, items } = this.ctx, { c, st } = w;
-    if (!st.active || !permission(st, "hunt") || world.tick < (w.huntAt ?? 0) || !item || !items.inv(w.rec).room(item, 0, items.table)) return;
+    if (!st.active || !permission(st, "hunt") || !permission(st, "inventory") || world.tick < (w.huntAt ?? 0) || !item) return;
     const { ents } = world;
     if (!safeHands(w.rec) || (ents.mflags[c.ent]! & MF_LADEN) && !(ents.jetGear[c.ent]! & JET_GREAVES)) return;
-    const p = wildlife(this.ctx, c, item, origin, DETOUR, (x, z) => this.unsafe(c, x, z));
+    const inv = items.inv(w.rec);
+    if (!inv.room(item, 0, items.table)) return;
+    const budget = emergency ? undefined : wildBudget(this.ctx, w.rec);
+    if (budget && !(budget.available > 0 && budget.harvest > 0 && budget.live > 0)) return;
+    const p = wildlife(this.ctx, c, item, origin, DETOUR, (x, z) => this.unsafe(c, x, z), undefined, budget);
     if (p && !w.watch.scan(this.ctx, c) && !this.unsafe(c, p.x, p.z)) return p;
   }
 
   private hunt(w: Ward, item: number, meal: boolean): boolean {
     const { ee, world, items } = this.ctx, { c, st } = w, { reg, tick } = world;
     const origin = this.at(w);
-    const source = this.prey(w, item, origin);
+    const source = this.prey(w, item, origin, meal && this.status(w, w.food) === "critical");
     if (!source) return false;
     if (meal) {
       if (!permission(st, "process") || !permission(st, "inventory") || items.inv(w.rec).total(item)) return false;
@@ -626,31 +643,43 @@ export class Care implements EeCare {
     this.resume(w);
   }
 
+  private harvested(w: Ward, t: Hunt): void {
+    if (this.ctx.items.inv(w.rec).total(t.item) <= t.before) return this.missed(w, t);
+    if (!t.meal) return this.resume(w);
+    this.close(w);
+    this.search(w, w.food, t.origin);
+  }
+
   private follow(w: Ward, t: Hunt): void {
     const { c, st } = w, { items, world, led } = this.ctx;
-    const gained = items.inv(w.rec).total(t.item) > t.before;
-    if (gained && t.meal) {
-      this.close(w);
-      return this.search(w, w.food, t.origin);
-    }
-    if (!st.active || !permission(st, "hunt")) return this.resume(w);
+    const inv = items.inv(w.rec);
+    if (!st.active || !permission(st, "hunt") || !permission(st, "inventory")) return this.resume(w);
     const here = this.at(w);
     const p = wildlife(this.ctx, c, t.item, here, DETOUR, (x, z) => this.unsafe(c, x, z), t.source.animal);
     // Follow only the same animal beyond the initial search area.
-    if (!p || Math.hypot(p.x - t.origin.x, p.z - t.origin.z) > CHASE_LIMIT || world.tick - t.started >= 35 * TICK_RATE ||
-        !items.inv(w.rec).room(t.item, 0, items.table)) {
-      return gained ? this.resume(w) : this.missed(w, t);
-    }
+    if (!p || Math.hypot(p.x - t.origin.x, p.z - t.origin.z) > CHASE_LIMIT ||
+        p.pid === p.animal.pid && world.tick - t.started >= 35 * TICK_RATE ||
+        !inv.room(t.item, 0, items.table)) return this.harvested(w, t);
     const species = world.reg.ids[p.animal.kind]!.slice(5);
     const need = t.meal ? "food" : world.reg.ids[t.item]!.slice(5).replaceAll("_", " ");
     this.ctx.ee.doing(c, p.pid === p.animal.pid ? `Hunting a ${species} for ${need}` : `Gathering ${need} from a ${species}`);
     w.wake = world.tick + Math.ceil(TICK_RATE / 4);
     const distance = Math.hypot(here.x - p.x, here.z - p.z);
-    if (distance < t.distance - 0.5 || p.left < t.left) {
+    if (distance < t.distance - 0.5 || p.left < t.left || t.source.pid !== p.pid) {
       t.progress = world.tick;
       t.distance = distance;
       t.left = p.left;
-    } else if (world.tick - t.progress > 5 * TICK_RATE) return gained ? this.resume(w) : this.missed(w, t);
+      if (t.source.pid !== p.pid) {
+        led.halt(c);
+        t.moving = false;
+        t.source = p;
+      }
+    } else if (world.tick - t.progress > 5 * TICK_RATE) return this.harvested(w, t);
+    const slot = wildSlot(world, inv, p, t.item);
+    if (slot >= 0) {
+      if (!takeTool(this.ctx, c, w.rec, slot)) return this.harvested(w, t);
+    } else if (!t.meal || this.status(w, w.food) !== "critical" || !safeHands(w.rec) ||
+        w.rec.held >= 0 && this.ctx.select(c, 255) !== RESULT_OK) return this.harvested(w, t);
     const radius = world.reg.bodyRadius[p.animal.kind]!;
     if (distance > 1.15) {
       if (!t.moving || Math.hypot(t.source.x - p.x, t.source.z - p.z) >= 0.6) {
@@ -659,12 +688,12 @@ export class Care implements EeCare {
         if (led.go(c, p.x, NaN, p.z, { run: true, fly: false, reach: 1 })) return this.missed(w, t);
       }
       // A running parasaur's body is within reach before its centre is.
-      if (radius < 1 || distance > world.reg.reach[w.rec.kind]! + radius) return;
+      const hand = w.rec.held < 0 ? w.rec.kind : inv.item[inv.hotbar + w.rec.held]!;
+      if (radius < 1 || distance > world.reg.reach[hand]! + radius) return;
     } else {
       if (t.moving) led.halt(c);
       t.moving = false;
     }
-    if (w.rec.held >= 0 && this.ctx.select(c, 255) !== RESULT_OK) return this.missed(w, t);
     led.face(c, p.x, p.y, p.z);
     led.press(c, BTN_PRIMARY, w.wake - world.tick, -p.pid);
   }
