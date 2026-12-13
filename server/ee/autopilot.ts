@@ -25,6 +25,7 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
   switch (a.mode) {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
     case "repair": return p.build && p.repair;
+    case "storage": return p.build && p.stock;
     case "empty": return p.stock;
     case "stock": return p.stock && p.gather;
     case "pack": return p.gather;
@@ -34,9 +35,13 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
   }
 }
 
+export function starterFloor(site: EeState["site"]): boolean {
+  return !!site?.corner && !!site.fr && !site.finished && !site.adopted && site.parts?.length === 1;
+}
+
 function stage(st: EeState, policy: EePolicy) {
   const s = st.site;
-  if (!policy.build || s && !s.progressive) return;
+  if (!policy.build || s && !s.progressive && !starterFloor(s)) return;
   return nextStage(s?.finished, { ...policy, vault: !!s?.vault, compound: s?.compound });
 }
 
@@ -98,6 +103,7 @@ export class Autopilot {
       return status.ready ? 0 : status.missing || 1;
     }
     if (a.mode === "repair") return this.damaged(st);
+    if (a.mode === "storage") return -st.boxes.length;
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
     if (a.mode === "empty") return bag.weight(items.table);
@@ -133,15 +139,30 @@ export class Autopilot {
     const options: Candidate[] = [];
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       if (!permitted(action, p) || memory.barred(key, now) || st.proposal?.order.auto === key) return;
-      options.push({ key, score, when, action, remaining: remaining ?? this.left(c, st, action, me) });
+      const candidate = { key, score, when, action, remaining: remaining ?? this.left(c, st, action, me) };
+      options.push(candidate);
+      return candidate;
     };
     const boxes = p.stock || p.tools && p.stores ? jobs.stores.list(c, home) : [];
-    const loaded = items.inv(me).weight(items.table) >= .85 * (me.carryWeight?.[1] ?? Infinity);
+    const bag = items.inv(me), limit = me.carryWeight?.[1] ?? Infinity;
+    const load = bag.weight(items.table) / limit;
+    const loaded = load >= .85 || !bag.item.subarray(0, bag.bag).includes(0);
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     let next: keyof typeof NAMES | undefined = stage(st, p);
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
+    if (p.stock && p.build && site?.progressive && site.fr) {
+      const large = homeBuilder.container(c, st.engram);
+      const upgrade = reg.ids[large] === "core:storage_large" && boxes.every(b => b.kind !== large && b.pid !== site.vault);
+      const free = boxes.reduce((n, b) => {
+        const inv = items.inv(b);
+        return n + inv.bag - inv.used();
+      }, 0);
+      if ((upgrade || free < 6) && homeBuilder.hasShelf(c, site, free < 6)) {
+        add("storage", 97, "Add storage before the last slots fill", { ...pos, mode: "storage", label: "Adding storage" });
+      }
+    }
     if (p.build && site?.progressive && site.finished && p.repair && site.finished === site.tier) {
       if (!homeBuilder.status(c, site).ready) next = site.project ?? site.tier;
       else if (site.vault && !homeBuilder.status(c, { ...site, project: "vault" }).ready) next = "vault";
@@ -173,20 +194,56 @@ export class Autopilot {
       });
     }
     const low: string[] = [];
-    if (p.gather && !loaded) {
+    const shortages: Record<string, number> = {};
+    const nearby: string[] = [];
+    let noRoom = false;
+    if (p.gather && !loaded && !options.length) {
       const stocking = p.stock && boxes.length > 0;
+      const trips = new Map<number, Candidate>();
       for (const [material, amount] of Object.entries(PAR)) {
         const kind = jobs.kind(material)!, id = jobs.material(kind.id);
-        const held = stocking ? boxes.reduce((n, b) => n + (b.inv?.total(id) ?? 0), 0) : items.inv(me).total(id);
+        const held = stocking ? boxes.reduce((n, b) => n + (b.inv?.total(id) ?? 0), 0) : bag.total(id);
         const target = stocking ? amount : Math.min(20, amount);
         if (held >= target) continue;
         low.push(material);
-        if (jobs.depleted(c, kind, pos.x, pos.z)) continue;
-        const goal = stocking ? Math.min(target, held + 60) : target - held;
-        add("stock-" + material, 40 - held / target, "Restock " + material + " when building is blocked", {
+        if (stocking && !boxes.some(box => items.inv(box).room(id, 0, items.table))) {
+          noRoom = true;
+          continue;
+        }
+        if (stocking && bag.total(id) >= Math.min(target - held, target / 4)) {
+          if (!options.some(o => o.key === "empty")) {
+            add("empty", 70, "Store supplies already carried", { ...pos, mode: "empty", label: "Unloading supplies" });
+          }
+          continue;
+        }
+        if (stocking && kind.tool && jobs.best(me, kind) < 0) continue;
+        const source = jobs.source(kind, pos.x, pos.z);
+        if (!source) continue;
+        const close = source.distance <= 24;
+        if (close) nearby.push(material);
+        const goal = stocking ? target : target - held;
+        const missing = Math.ceil(10 * (target - held) / target);
+        shortages[material] = missing;
+        const score = 40 + missing + (close ? .4 : 0) - .1 * held / target;
+        const errand = (name: string) => "Gather " + name + " from " + kind.place + ".";
+        const candidate = add("stock-" + material, score, errand(material) + (missing >= 8 ? " Covers one major shortage." : ""), {
           ...pos, mode: stocking ? "stock" : "pack", item: reg.ids[id]!, material, label: "Collecting " + material,
           amount: goal,
         }, stocking ? goal - held : -held);
+        if (!candidate) continue;
+        // One tree or rock is one errand even when two of its drops are low.
+        const other = trips.get(source.node);
+        if (!other) {
+          trips.set(source.node, candidate);
+          continue;
+        }
+        const [first, second] = other.score >= score ? [other, candidate] : [candidate, other];
+        options.splice(options.indexOf(second), 1);
+        trips.set(source.node, first);
+        if (shortages[second.action.material!]! >= 8) {
+          first.when = errand(first.action.material!) + " Also covers a second major shortage of " + second.action.material + ".";
+          first.score += .2;
+        }
       }
     }
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
@@ -194,12 +251,23 @@ export class Autopilot {
     }
     // Urgent actions and prerequisites never wait for a model.
     const best = chooseGoal(options);
-    if (!best) return;
+    if (!best) {
+      const words = st.proposal ? "Review engrams to unlock more work"
+        : loaded && !p.stock ? "Turn on stocking to unload supplies"
+        : loaded && !boxes.length ? "Need storage to unload supplies"
+        : noRoom || loaded && !jobs.stores.free(c, home, 1) ? "Need space in home storage"
+        : loaded ? st.note || "Waiting to unload supplies"
+        : st.note || (low.length ? "Waiting for supplies or tools" : p.gather ? "Stock ready. Watching for work" : "Watching for work");
+      this.ctx.ee.doing(c, words);
+      return;
+    }
     const top = options.find(o => o.key === best)!;
-    const ranked = options.filter(o => o === top || top.score <= 80 && o.score >= 35);
+    // Only comparable shortages justify waiting for advice about travel and byproducts.
+    const ranked = options.filter(o => o === top || top.key.startsWith("stock-") && o.key.startsWith("stock-")
+      && shortages[o.action.material!]! >= shortages[top.action.material!]! - 2);
     const moment = ranked.length > 1 && advice ? goalMoment(ranked, {
       has_tools: !missing.length, base: st.site?.finished ? [st.site.finished] : [],
-      stores_low: low, next_base_step: next ?? null,
+      stores_low: low, next_base_step: next ?? null, shortages, nearby,
     }) : undefined;
     const suggested = moment && advice?.pick(c, me.pid, moment, "goal", best);
     if (suggested === null) return "thinking";

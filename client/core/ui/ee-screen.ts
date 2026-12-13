@@ -63,7 +63,7 @@ const stored = (count: number): string => `${count.toLocaleString("en-US")} stor
 export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
   const told = s.ee, bits = told?.bits ?? 0, { job, work, pilot } = eeNews(told);
   const over = touch ? "Move or tap Stop to take over" : "Press WASD or Space to take over";
-  if (pilot?.active) return [told?.doing || "Checking supplies", over];
+  if (pilot?.active) return [told?.doing || work?.note || "Checking supplies", work?.approval ? "Review engrams to unlock more work" : over];
   if ((bits & 2) !== 0) {
     const words = told!.doing;
     if (work?.queue[0]?.includes("/")) return [words, work.queue[0]];
@@ -221,7 +221,7 @@ export class EeScreen extends EeBase {
   private options(c: ScreenCtx, s: ClientSession): void {
     const { work, home } = eeNews(s.ee), out = !!((s.ee?.bits ?? 0) & 1);
     const send = (text: string) => this.send(s, EE_OP_ORDER, true, text);
-    const policy = work?.engram ?? "ask";
+    const policy = work?.engram ?? "default";
     const travel = () => c.settings.eeWalk ? "Walk only" : "Automatic";
     const route = row("Manual trips", travel(), () => {
       c.settings.eeWalk = !c.settings.eeWalk;
@@ -233,10 +233,11 @@ export class EeScreen extends EeBase {
       row("Home is here", home ? "Move home here" : "Set home", () => send("home here")),
       work?.carrier ? row("Release carrier", work.carrier, () => send("carrier off")) : row("Assign carrier", "Aim at tame or vehicle", () => send("carrier")),
       route,
-      row("Engram points…", policy === "ask" ? "Menu orders" : policy === "auto" ? "Automatic" : "Never", () => this.push({
-        title: "Engram points", lines: ["Menu jobs learn the recipes they need.", "Automatic also covers autopilot recipes."],
+      row("Engram points…", policy === "default" ? "Menu + autopilot" : policy === "ask" ? "Menu orders" : policy === "auto" ? "Automatic" : "Never", () => this.push({
+        title: "Engram points", lines: ["Menu and autopilot recipes are learned", "as needed unless you restrict spending."],
         choices: [
-          row("Menu orders", "Ask for chat jobs", () => send("engram ask")),
+          row("Menu + autopilot", "Default · Ask for chat", () => send("engram default")),
+          row("Menu orders", "Ask on autopilot", () => send("engram ask")),
           row("Automatic", "Chat and autopilot", () => send("engram auto")),
           row("Never spend", "Use known recipes", () => send("engram never")),
           row("Mind wipe…", "Reset points", () => this.push({
@@ -361,13 +362,13 @@ export class EeScreen extends EeBase {
     const rows = [
       pilot?.active ? row("Pause autopilot", "Take control", () => this.send(s, EE_OP_ORDER, false, "auto off"))
         : bits & 2 ? row("Stop", "Take control", () => this.send(s, EE_OP_STOP))
-        : row("Start autopilot", "Use my settings", () => this.send(s, EE_OP_ORDER, true, "auto")),
+        : row("Start autopilot", policy.build ? "Build + stock" : "Use my settings", () => this.send(s, EE_OP_ORDER, true, "auto")),
       row("Survival…", "Food · Water", () => this.permissions(s, "Survival",
         ["Set when to eat and drink.", "Choose where to get supplies."], ["inventory", "stores", "berries", "hunt"], true)),
       row("Gathering & supplies…", "Tools · Stock", () => this.permissions(s, "Gathering & supplies",
         ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process"])),
       row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
-        ["Enable home building to start.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
+        ["Build a home and add storage.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
       row("Travel…", modes.join(" · ") || (policy.teleport ? "Walk · Safe pads" : "Walk only"), () => this.permissions(s, "Travel",
         ["Choose how to travel.", "Mark safe stops under Teleporters."], ["suit", "car", "ride", "fly", "teleport"])),
       row("Manual orders…", "Jobs · Destinations", () => this.manual(c, s)),

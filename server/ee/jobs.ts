@@ -188,6 +188,7 @@ function byHand(kind: JobKind, options: GatherOptions): boolean {
 }
 
 export interface Job {
+  portion?: Map<number, number>;
   readonly options: GatherOptions;
   /** Units of the requested resource still owed. */
   remaining: number;
@@ -299,6 +300,13 @@ export class Jobs implements EeJobs {
   constructor(ctx: JobsContext) {
     this.ctx = ctx;
     this.stores = ctx.stores;
+    if (ctx.harvest) ctx.harvest.portion = (rec, node) => {
+      const job = rec.part(EE)?.job;
+      if (job?.step !== JOB_WORK || job.node !== node || !job.st.active) return;
+      const portion = job.portion;
+      delete job.portion;
+      return portion;
+    };
   }
 
   /** Jobs that run. */
@@ -337,7 +345,16 @@ export class Jobs implements EeJobs {
       const rec = this.ctx.records.byPid.get(c.pid);
       return !rec || JOB_KINDS.every(k => k.tool && !safeHands(rec) && this.best(rec, k) < 0 || this.depleted(c, k, x, z));
     }
-    return !harvest || c.ent < 0 || harvest.nearest(x, z, SEARCH_RADIUS, kind.gathers, key => !this.yields(key, kind)) < 0;
+    return !harvest || c.ent < 0 || !this.source(kind, x, z);
+  }
+
+  source(kind: JobKind, x: number, z: number): { node: number; distance: number } | undefined {
+    const harvest = this.ctx.harvest;
+    if (!harvest) return;
+    const key = harvest.nearest(x, z, SEARCH_RADIUS, kind.gathers, k => !this.yields(k, kind));
+    if (key < 0) return;
+    const table = harvest.field.store.chunks[key >> 8]!, i = key & 255;
+    return { node: key, distance: Math.hypot(table.x[i]! - x, table.z[i]! - z) };
   }
 
   setCarrier(c: Client, yaw: number, pitch: number): EntityRecord | string {
@@ -882,7 +899,9 @@ export class Jobs implements EeJobs {
     if (job.options.sweep) {
       if (!job.keep.some(item => next.has(item))) return this.giveUp(job);
     } else if (!next.has(job.keep[0]!)) return this.last(job, SAY_BLOCKED, "the harvest settings give none of that resource");
-    if (!fits(inv, items.table, next) || this.full(job, next)) return this.unload(job);
+    delete job.portion;
+    if (!fits(inv, items.table, next)) return this.unload(job);
+    if (this.full(job, next) && !this.portion(job, next)) return this.unload(job);
     if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.target, slot) < 0) {
       if (!job.options.bag && this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity) && pending(job).size) return this.unload(job);
       const why = job.target.tool === "wood" ? "the last wood tool has one use left" : "the last pick has one use left";
@@ -1215,7 +1234,7 @@ export class Jobs implements EeJobs {
     if (job.refused) return this.reroute(job, SAY_NO_BOX, "the destination would not take the load");
     if (job.stuck) return this.reroute(job, box.at >= 0 ? SAY_BOX_FULL : SAY_BLOCKED, box.at >= 0 ? BOX_FULL : "the carrier is full");
     if (job.options.relay?.stacks.length) return this.shuttle(job);
-    if (moved > 0 && this.handOver(job) && !pending(job).size) return this.stop(job, SAY_ARRIVED, "");
+    if (moved > 0 && (job.options.bulk || this.handOver(job)) && !pending(job).size) return this.stop(job, SAY_ARRIVED, "");
     if (job.ending) return this.stop(job, job.ending.occasion, job.ending.why);
     if (job.options.grow && moved && box.at >= 0 && !job.st.carrier && !this.stores.free(c, job, 2)) {
       return this.stop(job, SAY_BOX_FULL, BOX_FULL);
@@ -1224,6 +1243,26 @@ export class Jobs implements EeJobs {
     if (!moved || this.full(job)) return this.stop(job, SAY_BLOCKED, BAG_FULL);
     job.haulTo = 0;
     this.out(job);
+  }
+
+  // A boosted hit can outweigh an empty pack. Put only the new surplus in a harvest bag.
+  private portion(job: Job, next: Map<number, number>): boolean {
+    const { items, harvest } = this.ctx, limit = job.rec.carryWeight?.[1];
+    if (!job.st.active || !job.options.amount || !limit || !items.spillHarvest || !harvest || job.options.sweep || pending(job).size) return false;
+    if ((harvest.rules?.num("HarvestAmountMultiplier") ?? 1) <= 1) return false;
+    if (job.st.home && kilograms(items.table, next) < limit * LOAD_SHARE) return false;
+    let free = limit * .9 - this.ctx.load(job.rec);
+    if (free < limit * .05) return false;
+    const primary = job.keep[0]!, take = new Map<number, number>();
+    for (const item of new Set([primary, ...next.keys()])) {
+      const kg = items.table.weight[item]!, max = next.get(item) ?? 0;
+      const units = kg > 0 ? Math.min(max, Math.max(0, Math.floor(free / kg))) : max;
+      if (item === primary && units < 1) return false;
+      take.set(item, units);
+      free -= units * kg;
+    }
+    job.portion = take;
+    return true;
   }
 
   /** Check the charge for a dry route to a box with room for the entire load. */

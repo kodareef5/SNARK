@@ -81,6 +81,8 @@ export interface GoalFacts {
   base: string[];
   /** Items whose tribe stock is under target. */
   stores_low: string[];
+  shortages?: Record<string, number>;
+  nearby?: string[];
   /** The rung of the base ladder the survivor is on. */
   next_base_step: string | null;
 }
@@ -94,12 +96,16 @@ export function goalMoment(options: { key: string; when: string }[], facts: Goal
       has_tools: facts.has_tools,
       base_standing: facts.base.length ? facts.base : "none",
       stores_low: facts.stores_low.length ? facts.stores_low : "none",
+      ...(facts.shortages && { missing_tenths: facts.shortages }),
+      ...(facts.nearby && { near_home: facts.nearby }),
       next_base_step: facts.next_base_step ?? "none",
     },
     questions: {
       goal: {
         type: "choice",
-        instructions: "Pick the goal whose condition fits the survivor's situation best.",
+        instructions: facts.shortages
+          ? "Choose the trip for the largest missing share (10 means empty). If tied, prefer near_home. If still tied, prefer a trip covering two major shortages."
+          : "Pick the goal whose condition fits the survivor's situation best.",
         criteria: Object.fromEntries(options.map((o) => [o.key, o.when])),
       },
     },

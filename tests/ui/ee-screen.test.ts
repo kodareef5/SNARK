@@ -550,20 +550,20 @@ test("A mind wipe explains the reset and keeps the safe choice in focus", () => 
   p.open();
   p.choose(7, 4);
   expect(p.said()).toContain("autopilot recipes");
-  expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Menu orders", "Automatic", "Never spend", "Mind wipe…"]);
-  p.choose(4);
+  expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Menu + autopilot", "Menu orders", "Automatic", "Never spend", "Mind wipe…"]);
+  p.choose(5);
   expect(p.said()).toContain("24 hours");
   expect(p.said()).toContain("spent stats");
   p.key("Enter");
   expect(p.sent).toEqual([]);
-  p.choose(4, 2);
+  p.choose(5, 2);
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "wipe confirm" }]);
 });
 
 test("Review asks before learning and never spends with the option off", () => {
   const p = player();
   p.open();
-  p.choose(7, 4, 3);
+  p.choose(7, 4, 4);
   expect(p.sent.at(-1)?.request).toBe("engram never");
   p.answer(P.RESULT_OK);
   p.tell(1, "", "", null, null, { queue: [], carrier: "", note: "", engram: "never" });
@@ -650,7 +650,7 @@ test("Survival, supplies and construction each change one setting", () => {
   p.answer(P.RESULT_OK);
   p.key("Escape");
   p.choose(4, 1);
-  expect(p.sent.at(-1)?.request).toBe("auto build on");
+  expect(p.sent.at(-1)?.request).toBe("auto build off");
 });
 
 test("Recent failures show complete reasons without sending orders", () => {

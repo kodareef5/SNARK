@@ -5,7 +5,7 @@ import { goalMoment } from "../../shared/autopilot/index.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { validOrder } from "../../server/ee/saved-work.ts";
-import { EE_OP_ORDER } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { boxOf, grovePlace, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, id, pilot, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
@@ -394,7 +394,7 @@ test("autopilot pauses on a fresh movement and leaves manual work alone", () => 
   h.run(300);
   const st = h.host.ee.state(c)!;
   expect(st.active).toBe(true);
-  expect(st.policy).toMatchObject({ fly: true, build: false, car: false });
+  expect(st.policy).toMatchObject({ fly: true, build: true, car: false });
   expect(st.manual?.[0]?.mode).toBe("make");
   pilot(h, ada).moveZ = 1;
   h.run(300);
@@ -470,6 +470,7 @@ test("a lost pack sends the survivor from the nearest spawn to home", () => {
 
 test("a restart resumes the same survivor with the chosen permissions", () => {
   const { h, ada } = camp({ save: true });
+  h.say(ada, "ee engram ask");
   h.say(ada, "ee auto build off");
   h.say(ada, "ee auto water critical");
   h.say(ada, "ee auto car on");
@@ -480,9 +481,11 @@ test("a restart resumes the same survivor with the chosen permissions", () => {
     const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
     const st = again.host.ee.state(c)!;
     expect(st.policy).toMatchObject({ water: "critical", build: false, car: true });
+    expect(st.engram).toBe("ask");
     expect(st.leading).toBe(true);
     again.run(500);
     expect(told(back).pilot).toMatchObject({ active: true, policy: { build: false, car: true } });
+    expect(told(back).work?.engram).toBe("ask");
     expect(st.site).toBeUndefined();
     expect(st.resumeAfterUpdate).toBeUndefined();
   } finally {
@@ -515,6 +518,24 @@ test("ordinary logout leaves autopilot paused across the next restart", () => {
   try {
     const back = survivor(again, "ada", { cheats: false });
     expect(again.host.ee.state(again.client(back)!)!.active).toBeFalsy();
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("a server disabling jobs on restart keeps control with the survivor", () => {
+  const { h, ada } = camp({ save: true });
+  h.say(ada, "ee auto");
+  const again = restart(h);
+  try {
+    again.host.pageSetting("SirEEJobs", "False");
+    const back = survivor(again, "ada", { cheats: false });
+    const st = again.host.ee.state(again.client(back)!)!;
+    expect(st.active).toBeFalsy();
+    expect(st.resumeAfterUpdate).toBeUndefined();
+    again.host.pageSetting("SirEEJobs", "True");
+    again.run(500);
+    expect(st.leading).toBe(false);
   } finally {
     again.host.shutdown();
   }
@@ -593,12 +614,99 @@ test("a survivor leaves an inaccessible cache and takes a spare tool at home", (
 
 test("one restock decision searches the survivor and home once each", () => {
   const { h, c, st } = woods({ off: 14, items: { pick: 1, hatchet: 1 } });
+  st.policy = { ...EE_DEFAULTS, build: false };
   const scan = spyOn(h.world.structs, "query");
   try {
-    expect(h.host.ee.work!.pilot.next(c, st)).toMatchObject({ mode: "stock", amount: 60 });
+    expect(h.host.ee.work!.pilot.next(c, st)).toMatchObject({ mode: "stock", amount: 1000 });
     expect(scan).toHaveBeenCalledTimes(2);
   } finally {
     scan.mockRestore();
+    h.host.shutdown();
+  }
+});
+
+test("autopilot stores a carried surplus before harvesting more", () => {
+  const { h, ada, box, st } = woods({ off: 8, items: { fiber: 2025 }, rules: { ItemStackSizeMultiplier: 10 } });
+  for (const key of ["build", "tools", "mend"]) h.say(ada, "ee auto " + key + " off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => box.inv?.total(id("fiber")) === 2025, 10)).toBe(true);
+  expect(h.host.harvest!.hits).toBe(0);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("automatic fiber deliveries fill up on the way to a stock target", () => {
+  const { h, ada, box, st } = woods({
+    off: 8, items: {}, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  for (const name of ["wood", "thatch", "stone", "flint"]) h.host.items.mint(box, id(name), 1000);
+  for (const key of ["build", "tools", "mend"]) h.say(ada, "ee auto " + key + " off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => (box.inv?.total(id("fiber")) ?? 0) > 0, 20)).toBe(true);
+  expect(boxOf(h, box).fiber).toBeGreaterThan(250);
+  expect(count(h, ada, "fiber")).toBe(0);
+  expect(h.host.harvest!.hits).toBeGreaterThan(1);
+  expect(until(h, () => !st.queue.length, 8)).toBe(true);
+  expect(st.failures).toBeUndefined();
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("an invalid queue removal cannot stop a running autopilot", () => {
+  const { h, ada, me } = camp();
+  h.say(ada, "ee auto");
+  expect(h.say(ada, "ee cancel 8")[0]).toContain("no such order");
+  expect(me.own(EE)).toMatchObject({ active: true, leading: true });
+  h.host.shutdown();
+});
+
+test("Jev gets eligible stock choices and rounded shortages after urgent work", () => {
+  const { h, c, st, me, box } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  const { pilot, advice } = h.host.ee.work!;
+  const spy = spyOn(advice!, "pick").mockReturnValue("stock-stone");
+  try {
+    h.host.items.mint(box, id("fiber"), 310);
+    st.policy = { ...EE_DEFAULTS, build: false };
+    expect(pilot.next(c, st)).toMatchObject({ mode: "stock", material: "stone" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const m = spy.mock.calls[0]![2];
+    expect(m.state).toMatchObject({ missing_tenths: { fiber: 7, stone: 10 } });
+    expect(m.questions.goal!.criteria).not.toHaveProperty("stock-fiber");
+    expect(m.questions.goal!.criteria).not.toHaveProperty("stock-thatch");
+    expect(m.questions.goal!.criteria?.["stock-wood"]).toContain("thatch");
+    expect(m.questions.goal!.criteria?.["stock-stone"]).toContain("flint");
+    expect(JSON.stringify(m.state)).not.toContain(me.name);
+    h.host.items.mint(me, id("stone"), 180);
+    expect(pilot.next(c, st)).toMatchObject({ mode: "empty" });
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally {
+    spy.mockRestore();
+    h.host.shutdown();
+  }
+});
+
+test("the fallback prefers one trip that supplies two equal shortages", () => {
+  const { h, c, st, box } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  st.policy = { ...EE_DEFAULTS, build: false };
+  h.host.items.mint(box, id("thatch"), 900);
+  h.host.items.mint(box, id("flint"), 20);
+  expect(h.host.ee.work!.pilot.next(c, st)).toMatchObject({ mode: "stock", material: "stone" });
+  h.host.shutdown();
+});
+
+test("a clear shortage starts locally even while an older choice is pending", () => {
+  const { h, c, st, box } = woods({ off: 8, items: { pick: 1, hatchet: 1 }, rules: { ItemStackSizeMultiplier: 10 } });
+  const { pilot, advice } = h.host.ee.work!;
+  const spy = spyOn(advice!, "pick").mockReturnValue(null);
+  try {
+    st.policy = { ...EE_DEFAULTS, build: false };
+    expect(pilot.next(c, st)).toBe("thinking");
+    for (const name of ["wood", "thatch", "stone", "flint"]) h.host.items.mint(box, id(name), 900);
+    expect(pilot.next(c, st)).toMatchObject({ mode: "stock", material: "fiber" });
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally {
+    spy.mockRestore();
     h.host.shutdown();
   }
 });
@@ -661,6 +769,7 @@ test("starting autopilot can unload a rooted survivor beside storage", () => {
 test("a pending recipe leaves autopilot on and approval resumes the task", () => {
   const { h, ada, me } = camp({ items: { wood: 3, flint: 2, thatch: 20, pick: 1 } });
   h.say(ada, "addxp 450");
+  h.say(ada, "ee engram ask");
   h.say(ada, "ee auto");
   const st = me.own(EE);
   expect(until(h, () => !!st.proposal, 5)).toBe(true);

@@ -368,7 +368,7 @@ test("Sir. EE shows the current job and how much he stored", () => {
   expect([eeNews(s.ee).job?.ago, eeNews({ bits: 1, doing: "", why: "", at: 6 }), eeNews(null)]).toEqual([600, { job: null, home: null }, { job: null, home: null }]);
 });
 
-test("Sir. EE hides prompts and the control chip stops him with one tap", () => {
+test("only the Stop end of the touch strip takes control from Sir. EE", () => {
   const { view, s, fill, lead } = ledView(390, 844, true);
   const sent: number[][] = [];
   (view.session as unknown as { command(op: number, body?: (w: BitWriter) => void): number }).command = (op, body) => {
@@ -386,7 +386,8 @@ test("Sir. EE hides prompts and the control chip stops him with one tap", () => 
   const f = view.build(), stop = f.find(KEY_EE_STOP)!, words = f.find(KEY_EE + 1)!;
   expect([stop.interactive, stop.label]).toEqual([true, "Stop Sir. EE"]);
   expect(Math.min(stop.w, stop.h) * f.unit).toBeGreaterThanOrEqual(44 - 1e-6);
-  expect(stop.x <= words.x && stop.x + stop.w >= words.x + words.w && stop.y <= words.y && stop.y + stop.h >= words.y + words.h && stop.y >= 0).toBe(true);
+  expect(stop.x).toBeGreaterThanOrEqual(words.x + words.w);
+  expect(stop.y <= words.y && stop.y + stop.h >= words.y + words.h && stop.y >= 0).toBe(true);
   expect(pressHud(view.hud, KEY_EE_STOP, view.ui.settings)).toBe(true);
   expect(sent).toEqual([[CMD_EE, EE_OP_STOP]]);
   // The body is the player's again: no button, a late press on it sends nothing, and the prompt is back.

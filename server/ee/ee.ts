@@ -101,6 +101,7 @@ export const EE = part<EeState>(() => ({
 }));
 
 const SAVED_OUT = 1, SAVED_HOME = 2, SAVED_JOB = 4, SAVED_WORK = 8, SAVED_SITE = 16, SAVED_AUTO = 32, SAVED_NEVER = 64, SAVED_ANCHOR = 128;
+const SAVED_ASK = SAVED_AUTO | SAVED_NEVER;
 
 // References into the content registry change with the save's dictionary.
 function remap(a: Assignment, table: Uint16Array): Assignment {
@@ -178,7 +179,7 @@ saved({
     const st = rec.part(EE)!;
     const queue = st.manual ?? st.queue;
     const work = queue.length > 0 || st.carrier !== 0;
-    const policy = st.engram === "auto" ? SAVED_AUTO : st.engram === "never" ? SAVED_NEVER : 0;
+    const policy = st.engram === "auto" ? SAVED_AUTO : st.engram === "never" ? SAVED_NEVER : st.engram === "ask" ? SAVED_ASK : 0;
     const home = st.home !== 0 || st.anchored;
     w.u8(policy | (st.anchored ? SAVED_ANCHOR : 0) | (st.site ? SAVED_SITE : 0) | (work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (home ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
     if (home) {
@@ -206,8 +207,9 @@ saved({
   },
   read(rec, r, from) {
     const st = rec.own(EE), has = r.u8();
-    if (has & SAVED_AUTO) st.engram = "auto";
-    if (has & SAVED_NEVER) st.engram = "never";
+    if ((has & SAVED_ASK) === SAVED_ASK) st.engram = "ask";
+    else if (has & SAVED_AUTO) st.engram = "auto";
+    else if (has & SAVED_NEVER) st.engram = "never";
     if (has & SAVED_ANCHOR) st.anchored = true;
     st.out = (has & SAVED_OUT) !== 0;
     if ((has & SAVED_HOME) !== 0) {

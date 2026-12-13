@@ -92,11 +92,11 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
       m.ee = "";
       return;
     }
-    const { job, work } = eeNews(told);
+    const { job, work, pilot } = eeNews(told);
     if (led) {
       b.title = "Sir. EE in control";
       b.task = told?.doing || "";
-      const progress = work?.queue[0]?.match(/\d+\/\d+$/)?.[0];
+      const progress = !pilot?.active && work?.queue[0]?.match(/\d+\/\d+$/)?.[0];
       if (progress) b.task += " · " + progress;
       else if (job?.runs && job.stored) b.task += ` · ${job.stored.toLocaleString("en-US")} stored`;
       b.action = device === 2 ? "Stop" : device === 1 ? "Move or jump to take over" : "WASD or Space to take over";
@@ -152,7 +152,8 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
     if (!active) return;
     f.text(KEY_EE_ACTION, x + width - action - 7, y + (h - lineHeight(ACTION)) / 2, action, ACTION, hint);
     const bh = touch ? Math.max(h, 44 / f.unit) : h;
-    const stop = f.add(KEY_EE_STOP, K_BUTTON, x, y - (bh - h) / 2, width, bh, S_HUD_HIT);
+    const bw = touch ? Math.min(width, Math.max(action + 7, 44 / f.unit)) : width;
+    const stop = f.add(KEY_EE_STOP, K_BUTTON, x + width - bw, y - (bh - h) / 2, bw, bh, S_HUD_HIT);
     stop.interactive = true;
     stop.label = "Stop Sir. EE";
   },

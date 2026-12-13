@@ -222,9 +222,9 @@ export class Orders {
     }
     if (words[0] === "engram" || words[0] === "engrams") {
       const policy = words[1];
-      if (policy !== "ask" && policy !== "auto" && policy !== "never") return no("Choose ee engram ask, auto or never");
+      if (policy !== "ask" && policy !== "auto" && policy !== "never" && policy !== "default") return no("Choose ee engram default, ask, auto or never");
       const state = rec.own(EE);
-      state.engram = policy;
+      state.engram = policy === "default" ? undefined : policy;
       work.revoke(c);
       if (state.active) {
         work.pilot.clearApprovals(state);

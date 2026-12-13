@@ -8,7 +8,7 @@ import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
 import { LED_ROOTED, LED_TOOK } from "../led.ts";
-import { Autopilot, permitted } from "./autopilot.ts";
+import { Autopilot, permitted, starterFloor } from "./autopilot.ts";
 import type { Advice } from "./advice.ts";
 import { permission } from "./settings.ts";
 import type { EntityRecord } from "../records.ts";
@@ -266,9 +266,9 @@ export class Work {
     if (!rec || c.ent < 0) return "you need a living survivor";
     if (a.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     const st = rec.own(EE);
+    if ((st.manual ?? st.queue).length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
     if (st.active) ee.stop(c);
     const failed = !st.leading && st.queue.length === 1 && st.queue[0]?.failed;
-    if (st.queue.length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
     if (add && !failed && st.queue.length) {
       st.queue.push(a);
       const r = this.running.get(c);
@@ -368,14 +368,20 @@ export class Work {
 
   cancel(c: Client, at: number): string {
     const { ee } = this.ctx, st = ee.state(c);
-    if (st?.active) ee.stop(c);
-    if (!st?.queue.length || at >= st.queue.length) {
+    const queue = st?.manual ?? st?.queue;
+    if (!st || !queue?.length || at >= queue.length) {
       if (at === -1 && st?.proposal) {
         delete st.proposal;
         ee.touch(c);
         return "";
       }
       return "There is no such order";
+    }
+    if (st.active) {
+      if (at < 0) queue.length = 0;
+      else queue.splice(at, 1);
+      ee.touch(c);
+      return "";
     }
     delete st.proposal;
     const was = st.leading;
@@ -506,7 +512,10 @@ export class Work {
         if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
         st.note = dead ? "Waiting to respawn" : "Waiting to recover";
         this.waiting.set(c, { st, wake: world.tick + TICK_RATE });
-      } else this.pause(c, st);
+      } else {
+        this.pause(c, st);
+        if (!own && why) st.note = "Paused. " + why;
+      }
     } else if (r.st.queue.length) r.st.note = "Paused. " + why;
     this.ctx.ee.touch(c);
   }
@@ -577,7 +586,7 @@ export class Work {
         }
         if (!choice || choice === "thinking") {
           r.wake = tick + (choice ? Math.ceil(TICK_RATE / 10) : 5 * TICK_RATE);
-          this.ctx.ee.doing(c, choice ? "Choosing a task" : r.st.note || "Watching for work");
+          if (choice) this.ctx.ee.doing(c, "Choosing a task");
           continue;
         }
         r.st.queue.push(choice);
@@ -618,6 +627,10 @@ export class Work {
   private fail(c: Client, r: Run, why: string): void {
     const { led, ee } = this.ctx;
     if (r.st.active) {
+      if (why === BAG_FULL) {
+        const bag = this.ctx.records.byPid.get(c.pid)?.inv;
+        why = bag?.item.subarray(0, bag.bag).includes(0) ? "Next harvest exceeds safe carry weight" : "Need free pack slots for the harvest";
+      }
       this.leave(c, r.st);
       const a = r.st.queue.shift()!;
       if (a.auto === "recover") this.recovery.abandon(r.st);
@@ -685,7 +698,9 @@ export class Work {
 
   private stage(c: Client, st: EeState, a: Assignment): HomeSite {
     if (a.auto) {
-      if (st.site?.progressive) return { ...st.site, tier: a.tier!, project: a.project };
+      if (st.site && (st.site.progressive || starterFloor(st.site))) {
+        return { ...st.site, progressive: true, tier: a.tier!, project: a.project };
+      }
       return { x: a.x, z: a.z, tier: "wood", boxes: [], starter: true, progressive: true };
     }
     if (a.starter) return this.storageSite(st, a);
@@ -750,10 +765,11 @@ export class Work {
     if (a.mode === "settle" && (site.progressive || site.corner) && site.fr && site.boxes.length && !site.starter && !a.preparing) {
       const reserve = site.finished === "stone" ? 12 : 6;
       // Leave slots for the byproducts of gathering the next box or floor.
-      if ((!site.progressive || (site.parts?.length ?? 0) >= 9) && !this.ctx.jobs.stores.free(c, site, reserve)) a.preparing = true;
+      if (permission(st, "stock") && !this.ctx.jobs.stores.free(c, site, reserve) &&
+          (!site.progressive || this.production.homestead.hasShelf(c, site, true))) a.preparing = true;
     }
     if (a.mode === "settle" && a.preparing) {
-      const extra = this.production.homestead.extra(c, site, st.engram);
+      const extra = this.production.homestead.extra(c, site, st.engram, true);
       if (extra?.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, extra.bill));
       if (extra && extra.kind !== "box") return this.act(c, r, a, extra);
       delete a.preparing;
@@ -887,7 +903,8 @@ export class Work {
       }
       return this.act(c, r, a, step);
     }
-    const approval = a.menu || a.auto && r.st.engram === "auto" ? "menu" : a.approved;
+    const learn = a.auto && (r.st.engram === undefined || r.st.engram === "auto");
+    const approval = a.menu || learn ? "menu" : a.approved;
     const limits = (t: ProductionTask) => {
       if (!a.auto) return;
       t.autopilot = true;
@@ -946,7 +963,10 @@ export class Work {
     task.stores = r.st.boxes;
     if (a.mode === "storage") {
       if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
-      const step = this.production.homestead.storage(c, a);
+      const site = r.st.site;
+      const step = a.auto ? site?.progressive && this.production.homestead.extra(c, site, r.st.engram, true)
+        : this.production.homestead.storage(c, a);
+      if (!step) return "No free storage floor at home";
       if (step.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, step.bill));
       if (step.kind === "box") {
         const box = jobs.stores.box(c, step.pid);
@@ -986,10 +1006,6 @@ export class Work {
       }
       const inventory = production.inventory(c, task, item), pid = inventory.pid || home;
       if (!pid) return "I lost access to storage";
-      const access = production.store(c, task, pid, item, 0);
-      if (access.kind !== "done") return this.act(c, r, a, access);
-      const held = production.stocked(c, pid, item);
-      if (held === null) return "I lost access to the home box";
       const goal = a.amount!;
       if (stock) a.done = inventory.count;
       const need = goal - (a.done ?? 0);
@@ -1002,6 +1018,10 @@ export class Work {
         return "Home storage is full. I need house parts or their recipes";
       }
       if (a.mode === "haul" || a.deposit) {
+        const access = production.store(c, task, pid, item, 0);
+        if (access.kind !== "done") return this.act(c, r, a, access);
+        const held = production.stocked(c, pid, item);
+        if (held === null) return "I lost access to the home box";
         const put = production.store(c, task, pid, item, Math.min(need, a.deposit ?? need));
         const moved = (production.stocked(c, pid, item) ?? held) - held;
         if (moved > 0) {
@@ -1225,6 +1245,7 @@ export class Work {
     const options: GatherOptions = {
       hands: bag && (!!a.auto && pack || !!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
       repaired: r.repaired,
+      bulk: !!a.auto && stock && !bag,
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
         if (!options.bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
@@ -1242,7 +1263,7 @@ export class Work {
         if ((!options.bag || options.sweep) && pending) a.cargo = [...pending];
         if (reason === kind.none && options.clear) this.complete(c, r, "Finished clearing " + material);
         else if (reason) this.fail(c, r, reason);
-        else if (pack || (!bag && !stock)) this.complete(c, r, describe(a) + " complete");
+        else if (pack || options.bulk || (!bag && !stock)) this.complete(c, r, describe(a) + " complete");
       },
     };
     this.supervise(c, r, a, kind, options);

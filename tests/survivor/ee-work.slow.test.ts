@@ -320,6 +320,67 @@ const buildingRules = {
   PlayerCharacterWaterDrainMultiplier: 0, PlayerCharacterFoodDrainMultiplier: 0, ResourcesRespawnPeriodMultiplier: .02,
 };
 
+const boosted = { ...buildingRules, XPMultiplier: 50, HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 };
+
+test("at normal rates autopilot grows past full boxes and exits both stone doors", () => {
+  const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
+  const st = me.own(EE);
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.boxes.length > 1, 1200)).toBe(true);
+  expect(st.site?.finished).toBeUndefined();
+  const starter = st.home;
+  expect(until(h, () => st.boxes.some(pid => h.host.records.byPid.get(pid)?.kind === id("storage_large")), 3300)).toBe(true);
+  expect(st.site?.finished).toBe("wood");
+  expect(st.boxes).toContain(starter);
+  expect(until(h, () => !!st.failures?.length, 11500)).toBe(true);
+  expect(st.site?.finished).toBe("stone");
+  expect(st.failures![0]!.why).toContain("hide");
+  expect(h.host.progression.level(me)).toBeLessThan(45);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("default autopilot builds from an empty pack on a 50× server", () => {
+  const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: boosted });
+  const st = me.own(EE);
+  expect(send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("auto");
+  })).toBe(RESULT_OK);
+  expect(until(h, () => !!st.home, 90)).toBe(true);
+  expect(count(h, ada, "pick")).toBe(1);
+  expect(count(h, ada, "hatchet")).toBe(1);
+  expect([...h.host.records.byPid.values()].some(r => r.kind === id("bag") && r.inv?.total(id("stone")))).toBe(true);
+  expect(until(h, () => st.site?.finished === "wood" && st.boxes.length > 1, 420)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
+  expect(st.proposal).toBeUndefined();
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a menu starter keeps its box as autopilot expands and adds large storage", () => {
+  const { h, ada, me } = suitedCamp({
+    place: homestead(), host: { startingCreatures: 0 }, rules: boosted,
+    items: { pick: 1, wood: 49, stone: 49, thatch: 390, berry: 200, narcoberry: 50, fiber: 100 },
+  });
+  const st = me.own(EE);
+  me.engrams.push(id("engram-pick"));
+  h.say(ada, "addxp 100");
+  expect(h.host.eeOrders.request(h.client(ada)!, "build box", true).ok).toBe(true);
+  expect(until(h, () => !!st.home, 60)).toBe(true);
+  const first = st.home, frame = st.site!.fr;
+  expect(st.site?.progressive).toBeFalsy();
+  h.host.items.mint(me, id("fiber"), 1925);
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.boxes.some(pid => h.host.records.byPid.get(pid)?.kind === id("storage_large")), 420)).toBe(true);
+  expect(st.site).toMatchObject({ progressive: true, fr: frame, finished: "wood" });
+  expect(st.boxes).toContain(first);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
 test("a fresh survivor builds storage and a wood room at normal XP and yields", () => {
   const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
   const st = me.own(EE);
@@ -456,6 +517,7 @@ test("autopilot gathers by hand with building and tool making off", () => {
   const { h, ada, me } = camp({ place: grovePlace(), host: { startingCreatures: 0 } });
   const st = me.own(EE);
   h.say(ada, "ee auto tools off");
+  h.say(ada, "ee auto build off");
   h.say(ada, "ee auto mend off");
   h.say(ada, "ee auto");
   expect(until(h, () => count(h, ada, "wood") > 0, 60)).toBe(true);

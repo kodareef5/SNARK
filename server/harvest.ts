@@ -88,6 +88,7 @@ export class Harvest {
   told = 0;
   /** A node whose boxes reach `reach` from (x, z) grew back in a chunk that is loaded, so a body may now be inside it. */
   onGrown: ((x: number, z: number, reach: number) => void) | null = null;
+  portion?: (rec: EntityRecord, node: number) => Map<number, number> | undefined;
 
   private readonly world: ServerWorld;
   private readonly game: GameServer;
@@ -368,6 +369,7 @@ export class Harvest {
     if (blows === 0) return true;
     const amount = rules ? rules.num("HarvestAmountMultiplier") : 1;
     const each = this.lists?.multipliers("HarvestResourceItemAmountClassMultipliers");
+    const portion = !profile && this.portion?.(rec, this.key(chunk, index));
     for (const y of def.yields) {
       if (y.tool && toolSlot < 0 && !profile) continue;
       const item = reg.index.get(y.item)!;
@@ -376,7 +378,9 @@ export class Harvest {
       n = Math.round(n * amount * (each?.get(item) ?? 1) * (profile?.yields?.find((entry) => entry.item === y.item)?.mult ?? 1));
       if (n <= 0) continue;
       // The first approved drop pays for the whole pulse, even when a module vetoes earlier drops.
-      const { got, bagged } = this.items.harvest(rec, item, n, fuel);
+      const cap = portion ? portion.get(item) : undefined;
+      const { got, bagged } = this.items.harvest(rec, item, n, fuel, cap);
+      if (portion && cap !== undefined) portion.set(item, cap - got);
       if (got + bagged === 0) continue;
       fuel = undefined;
       this.items.bus.after(HARVEST, { pid: rec.pid, node: def.id, item: y.item, n: got + bagged });

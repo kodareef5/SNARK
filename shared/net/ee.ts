@@ -53,7 +53,7 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
   if (work) {
     w.string(work.carrier);
     w.string(work.note);
-    w.bits(work.engram === "auto" ? 1 : work.engram === "never" ? 2 : 0, 2);
+    w.bits(work.engram === "auto" ? 1 : work.engram === "never" ? 2 : work.engram === "ask" ? 3 : 0, 2);
     w.string(work.approval ?? "");
     w.bits(work.queue.length, 4);
     for (const line of work.queue) w.string(line);
@@ -97,7 +97,7 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
     if (n > EE_QUEUE_MAX) return null;
     for (let i = 0; i < n; i++) queue.push(r.string(EE_LABEL_BYTES));
     news.work = { queue, carrier, note };
-    if (policy) news.work.engram = policy === 1 ? "auto" : "never";
+    if (policy) news.work.engram = policy === 1 ? "auto" : policy === 2 ? "never" : "ask";
     if (approval) news.work.approval = approval;
   }
   if (r.bool()) {
@@ -134,7 +134,7 @@ export type EePolicy = Record<EeSwitch, boolean> & { food: CareMode; water: Care
 export const EE_DEFAULTS: Readonly<EePolicy> = {
   food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: false,
   gather: true, stock: true, tools: true, mend: true, process: true,
-  build: false, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
+  build: true, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
 };
 
 export const EE_PAD_PAGE = 6;
