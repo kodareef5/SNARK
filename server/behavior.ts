@@ -45,6 +45,8 @@ export const GOAL_RUN = 3;
 export const GOAL_STAY = 4;
 /** Metres from its goal a body counts as there. */
 export const GOAL_ARRIVE = 0.9;
+/** Metres from its goal at which a guided body stands: its guide may need it on an exact spot. */
+export const GUIDED_ARRIVE = 0.25;
 /** No temper of its own: its species'. */
 export const TEMPER_SPECIES = 255;
 
@@ -418,6 +420,11 @@ export class Behavior {
   goalX = new Float32Array(0);
   goalZ = new Float32Array(0);
   goalPace = new Uint8Array(0);
+  /**
+   * 1 for a body whose way its guide finds (a led survivor: server/led.ts): it heads straight at its goal, comes within
+   * GUIDED_ARRIVE of it, asks for no search and keeps pressing where it is stopped. 0 for every creature.
+   */
+  guided = new Uint8Array(0);
   /** A TEMPER_ value over its species' own, or TEMPER_SPECIES: a cop who fights back where a civilian runs. */
   temperOf = new Uint8Array(0);
   private leaderGen = new Uint16Array(0);
@@ -554,6 +561,7 @@ export class Behavior {
     this.stuck = wider(this.stuck, cap);
     this.pinned = wider(this.pinned, cap);
     this.goalPace = wider(this.goalPace, cap);
+    this.guided = wider(this.guided, cap);
     this.temperOf = wider(this.temperOf, cap, TEMPER_SPECIES);
     this.rung = wider(this.rung, cap);
   }
@@ -600,6 +608,7 @@ export class Behavior {
     this.leader[e] = -1;
     this.wanders[e] = 0;
     this.goalPace[e] = GOAL_NONE;
+    this.guided[e] = 0;
     this.temperOf[e] = TEMPER_SPECIES;
     this.owned.delete(e);
     this.minded.delete(e);
@@ -926,7 +935,7 @@ export class Behavior {
       if (this.pinned[e] === PINNED_TICKS) this.trouble(e);
       this.wallYaw[e] = Math.round((Math.atan2(nx, nz) / (Math.PI * 2)) * 65536) & 0xffff;
       // Pinned with no way to follow, it stops pressing now; its mind asks for a way, or turns it from the wall.
-      if (this.atWall(e) && this.way[e] !== WAY_ON) {
+      if (this.atWall(e) && this.way[e] !== WAY_ON && this.guided[e] === 0) {
         this.move[e] = 0;
         this.buttons[e] = 0;
       }
@@ -947,7 +956,7 @@ export class Behavior {
   /** `e` has just been stuck or pinned: on the ground, the ladder is asked which way it goes. */
   private trouble(e: number): void {
     const d = this.decide;
-    if (d === null || !d.on(this.ringPoint) || this.flyer(e)) return;
+    if (this.guided[e] !== 0 || d === null || !d.on(this.ringPoint) || this.flyer(e)) return;
     d.put(this.ringPoint, e, this.rung[e]! > 2 ? this.rung[e]! : 2, this.back(e));
   }
 
@@ -1620,7 +1629,7 @@ export class Behavior {
   /** Now and then it walks a new way, or stands a while. It walks at its walking speed, as ARK's wild creatures wander. */
   /** Walks to its goal at its pace; there, it stands still facing the way it was told. */
   private seek(e: number, tick: number, turn: boolean, heading: boolean): void {
-    if (this.goalPace[e] === GOAL_STAY || this.arrived(e)) {
+    if (this.goalPace[e] === GOAL_STAY || this.arrived(e, this.guided[e] !== 0 ? GUIDED_ARRIVE : GOAL_ARRIVE)) {
       this.way[e] = WAY_STRAIGHT;
       this.move[e] = 0;
       this.buttons[e] = 0;
@@ -1637,6 +1646,7 @@ export class Behavior {
     this.homeX[e] = gx;
     this.homeZ[e] = gz;
     if (this.reg.move[ents.kind[e]!]?.aquatic) return this.swimTo(e, gx, ents.y[e]!, gz);
+    if (this.guided[e] !== 0) return;
     if (!this.holding(e, tick) && !this.head(e, tick, gx, gz, turn && this.blocked(e, -1, tick))) {
       this.move[e] = 0;
       this.buttons[e] = 0;

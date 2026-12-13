@@ -422,11 +422,11 @@ function upperDoor(yaw = 0) {
 test("A door three metres above empty ground needs a landing on both sides", () => {
   const { h, l, doors, door, shut, slab } = upperDoor(16384);
   try {
-    expect(doors.begin(l)).toBe(false);
+    expect(doors.enter(l, door)).toBe(false);
     expect(l.doorUses.size).toBe(0);
     expect(kindAt(h, door)).toBe(shut);
     slab(3);
-    expect(doors.begin(l)).toBe(true);
+    expect(doors.enter(l, door)).toBe(true);
     expect(l.door?.ref).toBe(door);
   } finally {
     h.host.shutdown();
@@ -434,10 +434,10 @@ test("A door three metres above empty ground needs a landing on both sides", () 
 });
 
 test("A descending flight of stairs supports an upstairs doorway", () => {
-  const { h, l, doors, stairs, crossed } = upperDoor();
+  const { h, l, doors, door, stairs, crossed } = upperDoor();
   try {
     stairs();
-    expect(doors.begin(l)).toBe(true);
+    expect(doors.enter(l, door)).toBe(true);
     doors.arrived(l);
     doors.turn(l, l.door!.wake);
     expect(crossed()).toBe(true);
@@ -450,7 +450,7 @@ test("If a landing disappears during opening he shuts the door from inside", () 
   const { h, l, doors, door, shut, slab, crossed } = upperDoor();
   try {
     const outside = slab(3);
-    expect(doors.begin(l)).toBe(true);
+    expect(doors.enter(l, door)).toBe(true);
     doors.arrived(l);
     expect(kindAt(h, door)).not.toBe(shut);
     h.world.structs.remove(outside);
@@ -466,7 +466,7 @@ test("A floor hit keeps the passage open but its removal stops the crossing", ()
   const { h, l, doors, door, shut, slab } = upperDoor();
   try {
     const outside = slab(3);
-    expect(doors.begin(l)).toBe(true);
+    expect(doors.enter(l, door)).toBe(true);
     doors.arrived(l);
     const tick = l.door!.wake;
     doors.turn(l, tick);

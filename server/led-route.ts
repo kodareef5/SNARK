@@ -4,7 +4,6 @@
 import { TICK_RATE } from "../shared/coords.ts";
 import { GridSearch } from "../shared/driving/drive.ts";
 import { MF_LADEN, MF_NO_JUMP, swimDepth, type MoveParams } from "../shared/sim/character.ts";
-import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { SKIN, capsuleBox, capsuleFree, groundStands, groundUnder, nothingBuilt, stepOnto, type CollisionWorld } from "../shared/world/collide.ts";
 import { GROUND_FREE, GROUND_OFF, GROUND_SOLID, GROUND_STEEP, GROUND_WATER, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, PathFinder, groundAt, shapeStamp, type Footing } from "../shared/world/path.ts";
@@ -49,24 +48,6 @@ export class LedRoute {
   private readonly blocked: Point[] = [];
   private best = Infinity;
   private stale = 0;
-  jumpAt = -TICK_RATE;
-  jumpYaw = 0;
-
-  /** A single tap clears a low lip when neither side offers a step. Never hold Jump to start the jet. */
-  climb(world: ServerWorld, l: Lead): void {
-    const { ents, reg, hf, tick } = world, e = l.e;
-    if (tick - this.jumpAt < 4 * TICK_RATE || !(ents.flags[e]! & F_GROUNDED) || (ents.mflags[e]! & (MF_NO_JUMP | MF_LADEN))) return;
-    const p = reg.tamedMove[ents.kind[e]!]!, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
-    const rise = p.jumpSpeed ** 2 / (2 * p.gravity), heading = Math.atan2(l.wx - x, l.wz - z);
-    for (const turn of [0, 0.65, -0.65, 1.3, -1.3, 1.95, -1.95, Math.PI]) {
-      const a = heading + turn, tx = x + 2 * Math.sin(a), tz = z + 2 * Math.cos(a);
-      if (groundAt(world, p, tx, tz) !== GROUND_FREE || Math.abs(hf.heightAt(tx, tz) - y) > rise) continue;
-      if (!capsuleFree(world, (tx + x) / 2, y + rise, (tz + z) / 2, p.radius, p.height)) continue;
-      this.jumpAt = tick + 1;
-      this.jumpYaw = Math.round(a * 32768 / Math.PI) & 0xffff;
-      return;
-    }
-  }
 
   /** A missed leg steers the next search away from the obstruction, wherever the body actually stopped. */
   retry(world: ServerWorld, l: Lead): boolean {
@@ -363,6 +344,8 @@ export class LedWays {
   private readonly rights: DoorRights | null;
   private readonly mine: Search;
   private readonly any: Search;
+  /** The world as it is, every door a wall. */
+  private readonly truth: Floors;
   private who: Client | null = null;
   private closed: ReadonlySet<number> | undefined;
   private readonly yes = new Set<number>();
@@ -378,6 +361,7 @@ export class LedWays {
     const body = world.reg.tamedMove[world.reg.index.get("core:survivor")!]!;
     this.mine = this.search(without(world, ref => this.passes(ref)), body, span);
     this.any = this.search(without(world, () => true), body, span);
+    this.truth = new Floors(world, world, body);
   }
 
   private search(open: CollisionWorld, body: MoveParams, span: number): Search {
@@ -398,26 +382,20 @@ export class LedWays {
     return ok;
   }
 
-  /** Later plans keep off the cell at (x, z), until `forget`. */
-  avoid(x: number, z: number): void {
-    this.mine.finder.avoid(x, z);
-    this.any.finder.avoid(x, z);
-  }
-
-  forget(): void {
-    this.mine.finder.forget();
-    this.any.finder.forget();
-  }
-
   /**
    * Finds the way on foot for `c`'s body `e` to within `reach` of a place (gy NaN for any height) into `x`, `y`, `z` and
    * `doors`, and returns WAY_FOUND; or leaves why not in `fault` and returns WAY_NONE, or WAY_BARRED where the only way
-   * is through a door that does not open for it. The doors in `closed` count as walls.
+   * is through a door that does not open for it. The doors in `closed` count as walls, and the cells at the points of
+   * `avoid` (x, z pairs) are kept off.
    */
-  plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>): number {
+  plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>, avoid?: readonly number[]): number {
     const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!;
     const x = ents.x[e]!, z = ents.z[e]!;
     this.plans++;
+    for (const s of [this.mine, this.any]) {
+      s.finder.forget();
+      for (let i = 0; avoid && i + 1 < avoid.length; i += 2) s.finder.avoid(avoid[i]!, avoid[i + 1]!);
+    }
     this.count = 0;
     this.doors.length = this.doorAt.length = 0;
     this.partial = this.blind = false;
@@ -492,6 +470,29 @@ export class LedWays {
     this.kept[this.keptNext] = { c, x: gx, y: gy, z: gz, reach, cell, stamp, tick: world.tick, yes };
     this.keptNext = (this.keptNext + 1) % KEPT;
     return yes;
+  }
+
+  /** The height `e` would stand at over (x, z) in the world as it is, doors shut: on the floor there or the ground. NaN where it cannot. */
+  stands(e: number, x: number, z: number): number {
+    const { ents, reg } = this.world, floors = this.truth;
+    floors.body = reg.tamedMove[ents.kind[e]!]!;
+    floors.up = this.mine.floors.up;
+    return floors.at(x, z, floors.body.radius) === GROUND_FREE ? floors.y : NaN;
+  }
+
+  /** Metres `e` can walk on from where it stands in the unit direction (dx, dz), at most `range`: each step within a stride of the last. */
+  clear(e: number, dx: number, dz: number, range: number, step: number): number {
+    const { ents, reg } = this.world, floors = this.truth, p = reg.tamedMove[ents.kind[e]!]!;
+    floors.body = p;
+    floors.up = this.mine.floors.up;
+    let y = ents.y[e]!, far = 0;
+    for (let i = 1; i * step <= range; i++) {
+      const t = i * step;
+      if (floors.at(ents.x[e]! + dx * t, ents.z[e]! + dz * t, p.radius) !== GROUND_FREE || floors.wet || Math.abs(floors.y - y) > p.stepUp) break;
+      y = floors.y;
+      far = t;
+    }
+    return far;
   }
 
   /** The height a way for `e` to a place would have it stand at there, or NaN where it cannot stand at the place itself. */
