@@ -17,3 +17,29 @@ bun server/main.ts --config config/boosted-50x --db world.db
 A test reads every folder here and fails if anything in one is refused, unknown or without
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
+
+## Tek power and shields
+
+These defaults go in `GameUserSettings.ini`. The Tek Generator supplies electricity. A shield
+emitter has its own health and burns its own Element to sustain the dome.
+
+```ini
+[SnarkSettings]
+TekGeneratorHealth=10000
+TekGeneratorRange=60
+
+[TekShields]
+TekShieldGeneratorHealth=10000
+TekShieldHealth=500000
+TekShieldMinRadius=6
+TekShieldMaxRadius=42
+MinShieldPlacementDistanceInFoundations=10
+TekShieldsPerTribe=6
+MaxTekShields=64
+ShieldPowerUpTimeInSeconds=300
+```
+
+The radius settings use metres. Set `TekShieldMaxRadius=75` for a maximum diameter of
+150 m. Servers can allow up to 200 m of radius. At the default spacing, centres may be
+exactly 30 m apart. Domes must still clear each other. Idle emitters count towards both
+caps. Lowering a cap blocks further placements and leaves existing emitters in place.

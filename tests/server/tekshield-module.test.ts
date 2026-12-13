@@ -112,11 +112,11 @@ test("tribe cap and spacing refuse a second shield", () => {
   expect(count(h, ada, "piece_tek_shield")).toBe(2);
 });
 
-test("shields closer than the spacing are refused", () => {
+test("the minimum spacing allows exactly ten foundations and refuses less", () => {
   const { h, ada, at } = shieldCamp();
   setDown(h, ada, "core:piece_tek_shield", 0, 4);
-  expect(() => setDown(h, ada, "core:piece_tek_shield", 4, 0)).toThrow();
   put(h, ada, { x: at.x + 30, z: at.z });
+  expect(() => setDown(h, ada, "core:piece_tek_shield", -0.25, 4)).toThrow();
   setDown(h, ada, "core:piece_tek_shield", 0, 4);
 });
 
@@ -190,11 +190,20 @@ test("TekShieldBreaksGenerator takes the generator with the shield", () => {
   expect(h.host.fieldEngine.rows()).toEqual([]);
 });
 
-test("MaxTekShields holds the map's count, MinShieldPlacementDistanceInFoundations the spacing", () => {
+test("a live map cap is independent of the spacing and tribe cap", () => {
   const { h, ada, at } = shieldCamp({ rules: { MaxTekShields: 1, MinShieldPlacementDistanceInFoundations: 2 } });
   setDown(h, ada, "core:piece_tek_shield", 0, 4);
-  put(h, ada, { x: at.x + 12, z: at.z });
+  put(h, ada, { x: at.x + 15, z: at.z });
   expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
+  expect(h.host.setSetting("MaxTekShields", "2")).toBe("");
+  expect(h.host.setSetting("TekShieldsPerTribe", "1")).toBe("");
+  expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
+  expect(h.host.setSetting("TekShieldsPerTribe", "2")).toBe("");
+  expect(h.host.setSetting("MinShieldPlacementDistanceInFoundations", "6")).toBe("");
+  expect(() => setDown(h, ada, "core:piece_tek_shield", 0, 4)).toThrow();
+  expect(h.host.setSetting("MinShieldPlacementDistanceInFoundations", "5")).toBe("");
+  setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  h.host.shutdown();
 });
 
 test("a tek shield whose field would overlap another's is refused", () => {

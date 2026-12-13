@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 907 of them: 579 take effect,
+is listed here, 908 of them: 580 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -417,6 +417,7 @@ the admin's settings page may change a setting without a restart.
 | `CityBreaksPerMinute` | 600 | The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute. *Ours.* | yes |
 | `RubbleYieldMultiplier` | 1 | What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap. *Ours.* | yes |
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
+| `TekGeneratorHealth` | 10000 | Health of the Tek Generator supplying power. A damaged generator keeps its fraction of health when this changes. | yes |
 | `TekGeneratorRange` | 60 | Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
 | `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
 | `UplinkElementHours` | 6 | Hours one Element burns in a Tek Uplink. FuelConsumptionIntervalMultiplier multiplies it. *Ours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |
@@ -538,9 +539,9 @@ the admin's settings page may change a setting without a restart.
 
 | Setting | Default | What it does | While running |
 | --- | --- | --- | --- |
-| `TekShieldHealth` | 250000 | Points a shield's pool soaks before it breaks. | yes |
+| `TekShieldHealth` | 500000 | Points a shield's pool soaks before it breaks. | yes |
 | `TekShieldUnbreakable` | False | A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed. | yes |
-| `TekShieldGeneratorHealth` | 5000 | A shield generator's own health. One standing keeps its share of it: at half health, it is at half the new value. | yes |
+| `TekShieldGeneratorHealth` | 10000 | Health of the emitter under the dome. A damaged emitter keeps its fraction of health when this changes. | yes |
 | `TekShieldTakes` | `0,0,0,1,1,1` | The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing. | yes |
 | `ShieldRegenDelayInSeconds` | 300 | Seconds after a blow before a shield's pool regrows. | yes |
 | `TekShieldRegenPerSecond` | 0 | Points a shield's pool regrows a second. 0 is none, as ARK has it. | yes |
@@ -548,14 +549,14 @@ the admin's settings page may change a setting without a restart.
 | `TekShieldBreaksGenerator` | False | A broken shield destroys its generator. With this off, the generator loses its element and keeps at most 10% of its maximum health. | yes |
 | `ShieldPowerUpTimeInSeconds` | 300 | Seconds a shield charges before it stands. Changes apply to the next charge. | yes |
 | `TekShieldMinRadius` | 6 | Minimum radius in metres for new placements and panel choices. Raising it leaves smaller domes in place. | yes |
-| `TekShieldMaxRadius` | 37.5 | Maximum radius in metres. Lowering it shrinks larger domes at the configured resize speed. | yes |
+| `TekShieldMaxRadius` | 42 | Largest radius the tribe can choose, in metres. Set 75 for a dome 150 m across. Lowering it shrinks larger domes at the configured resize speed. | yes |
 | `TekShieldResizeMetresPerSecond` | 1 | How fast a shield grows or shrinks to a new radius. 0 is at once. | yes |
 | `TekShieldElementPerHourMin` | 1 | Element an hour a shield of the smallest radius burns. | yes |
 | `TekShieldElementPerHourMax` | 10 | Element an hour a shield of the largest radius burns. | yes |
 | `TekShieldRequiresPower` | True | A shield needs a lit Tek Generator in reach from its tribe or an ally. | yes |
-| `MinShieldPlacementDistanceInFoundations` | 8 | Foundations between two shield generators. | yes |
-| `TekShieldsPerTribe` | 3 | Shield generators a tribe may have. 0 is none. | yes |
-| `MaxTekShields` | 64 | Shield generators the map may have. | yes |
+| `MinShieldPlacementDistanceInFoundations` | 10 | Minimum horizontal spacing between shield centres in foundations of 3 m. The domes must also clear each other. | yes |
+| `TekShieldsPerTribe` | 6 | Shield emitters each tribe may place, including idle ones. Set 0 to prevent new placements. | yes |
+| `MaxTekShields` | 64 | Shield emitters allowed across all tribes on the map, including idle ones. | yes |
 | `TekShieldTrapsEnemies` | False | A stranger inside a shield as it rises may not walk out either. | yes |
 | `TekShieldEjectsOnLogin` | True | A stranger inside a closed shield moves outside on login or on leaving ghost mode. An open door admits guests. | yes |
 | `TekShieldVacuum` | True | A shield may be set to Vacuum, which holds the water out: below the sea or a lake its inside is air. Off, every vacuum shield is a plain one. | yes |
