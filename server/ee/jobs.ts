@@ -11,6 +11,7 @@ import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { HIT_NODE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import type { Behavior } from "../behavior.ts";
 import { castBeast } from "../cast/mark.ts";
+import { REACH } from "../containers.ts";
 import type { Client } from "../game.ts";
 import type { Gathered, Harvest } from "../harvest.ts";
 import type { Items } from "../items.ts";
@@ -392,13 +393,20 @@ export class Jobs implements EeJobs {
     return rec;
   }
 
+  // A car’s bumpers stick out beyond its body radius.
+  private carrierReach(kind: number): number {
+    const { reg } = this.ctx.world, vehicle = reg.vehicle[kind];
+    const reach = TOUCH + reg.bodyRadius[kind]!;
+    return vehicle ? Math.max(reach, Math.min(REACH, TOUCH + vehicle.spec.halfLength)) : reach;
+  }
+
   /** Fetch one stack from an assigned carrier, leaving room to walk home. */
   collect(c: Client, pid: number, item: number, want: number): string | number | { x: number; y: number; z: number; reach: number } {
     const target = this.carrier(c, pid);
     if (typeof target === "string") return target;
     const { items, records, world, led } = this.ctx, { ents, reg } = world;
     const rec = records.byPid.get(c.pid)!, e = records.entOf.get(pid)!;
-    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, reach = TOUCH + reg.bodyRadius[target.kind]!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, reach = this.carrierReach(target.kind);
     if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!) > reach + 0.4) return { x, y, z, reach };
     if (c.open && c.open !== pid) return "Close the other inventory first";
     const opened = !c.open;
@@ -1132,7 +1140,7 @@ export class Jobs implements EeJobs {
       if (refused) this.reroute(job, SAY_BLOCKED, refused);
     } else {
       const e = records.entOf.get(box.pid)!, ents = world.ents;
-      const reach = TOUCH + world.reg.bodyRadius[box.kind]!;
+      const reach = this.carrierReach(box.kind);
       if (this.unsafe(job, ents.x[e]!, ents.z[e]!)) return this.guard(job);
       const refused = led.go(c, ents.x[e]!, ents.y[e]!, ents.z[e]!, { run: true, reach });
       if (refused) this.reroute(job, SAY_BLOCKED, refused);
