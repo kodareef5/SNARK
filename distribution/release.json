@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "81038e66939c26da",
+    "id": "6f98b7da8446cd4b",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -259,7 +259,7 @@
       {"name": "core-structures-tek-energy", "file": "core-structures-tek-energy.fd48b464a6ba.tar.zst", "bytes": 1148337, "sha256": "fd48b464a6bab7e8a98e1fd42ade0c4e7079727c550b360fe3a6db1767450705"},
       {"name": "core-structures-thatch", "file": "core-structures-thatch.9999d8d4fc72.tar.zst", "bytes": 185431350, "sha256": "9999d8d4fc72ef89b6588aa8ba049377d651042ff23e4516fd70e0f11b070082"},
       {"name": "core-structures-tide-eye", "file": "core-structures-tide-eye.4d4260fbe384.tar.zst", "bytes": 43417605, "sha256": "4d4260fbe38408f6da55e18d053b6a887ff46fe1d1dfe10a4030d9cd375ca433"},
-      {"name": "core-structures-turret-collection", "file": "core-structures-turret-collection.ef475ee8dfc0.tar.zst", "bytes": 5279063, "sha256": "ef475ee8dfc0fe1ca50a4b0986ea7014af20a6c2e4782b598fc6bd7937ab9b0a"},
+      {"name": "core-structures-turret-collection", "file": "core-structures-turret-collection.e3114f8d1b35.tar.zst", "bytes": 5280818, "sha256": "e3114f8d1b35b8f85500c3c6f7ce6ed7a73a6757b43aee2cc78ff69d40914a61"},
       {"name": "core-structures-turrets", "file": "core-structures-turrets.e07e22880a78.tar.zst", "bytes": 1065823, "sha256": "e07e22880a78c9f0f2753880cbd757ee859098c31c68848511b70b42a8af5629"},
       {"name": "core-structures-wood", "file": "core-structures-wood.062ac5fdfa2d.tar.zst", "bytes": 111813617, "sha256": "062ac5fdfa2d1c5dc1b0d858453848400466bce47f2e34b87dccfee60a32a9a9"},
       {"name": "core-vehicles-air_carrier", "file": "core-vehicles-air_carrier.7a8fbf44aca8.tar.zst", "bytes": 313368, "sha256": "7a8fbf44aca85bf854f3be9de138a1835db4ec956ca366676564c25d020d3506"},
