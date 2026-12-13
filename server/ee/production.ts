@@ -5,7 +5,7 @@ import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeFill } from "../../shared/net/place.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_WAIT, SESSION_ALIVE } from "../../shared/net/protocol.ts";
-import { FLAG_BLUEPRINT, blueprintCost, type Inventory } from "../../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, blueprintCost, stackOf, type Inventory } from "../../shared/sim/items.ts";
 import { poseOf } from "../../shared/world/lattice/frames.ts";
 import { PLAN_FILL_REACH, filledAt, planFrame } from "../../shared/world/plan.ts";
 import { Found, toldHealth } from "../../shared/world/structures.ts";
@@ -53,6 +53,7 @@ interface Pending {
   until: number;
   fired: boolean;
   lit: boolean;
+  charcoal?: number;
   prior: Record<number, number>;
 }
 
@@ -110,6 +111,13 @@ const done = (words: string): ProductionStep => ({ kind: "done", words });
 const STATION_RADIUS = 32;
 const MAX_DEPTH = 8;
 const bulk = new Set(["core:ingot", "core:paste", "core:polymer", "core:sparkpowder"]);
+
+// A fire cooks one piece at a time. At the same tick spoilage settles first.
+export function freshBatch({ world: { reg }, items: { table } }: Pick<ProductionContext, "world" | "items">, raw: number): number {
+  const cooked = reg.cooksInto[raw]!, ticks = reg.cookTicks[raw]!, life = table.spoilTicks[raw]!;
+  if (!cooked || !ticks) return 0;
+  return Math.max(1, Math.min(stackOf(raw, 0, table), stackOf(cooked, 0, table), life ? Math.floor((life - 1) / ticks) : Infinity));
+}
 
 function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<number, number>): number {
   for (let s = 0; s < inv.cap; s++) {
@@ -545,20 +553,48 @@ export class Production {
     return this.make(c, me, task, item, path, n);
   }
 
+  private fuelLeft(on: EntityRecord): number {
+    const { world, items } = this.ctx, { reg } = world;
+    const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, inv = items.inv(on);
+    let left = on.fire?.fuel ?? 0;
+    for (let s = 0; s < inv.bag; s++) {
+      if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) left += fuel[inv.item[s]!]! * inv.count[s]!;
+    }
+    return left;
+  }
+
   /** Extra fuel to put in a station before starting the next run. */
   fuelFor(me: EntityRecord, on: EntityRecord, ticks: number) {
     const { world, items } = this.ctx, { reg } = world;
-    const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, inv = items.inv(on), bag = items.inv(me);
-    let need = ticks - (on.fire?.fuel ?? 0);
-    for (let s = 0; s < inv.bag; s++) {
-      if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
-    }
+    const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, bag = items.inv(me);
+    const need = ticks - this.fuelLeft(on);
     if (need <= 0) return;
     let item = reg.index.get("core:wood") ?? 0;
     if (!fuel[item]) item = fuel.findIndex((t) => t > 0);
     const thatch = reg.index.get("core:thatch") ?? 0;
-    if (!bag.total(item) && fuel[thatch]! * bag.total(thatch) >= need) item = thatch;
+    if (fuel[item]! * bag.total(item) < need && fuel[thatch]! * bag.total(thatch) >= need) item = thatch;
     return { item, count: item > 0 ? Math.ceil(need / fuel[item]!) : 0 };
+  }
+
+  private meals(c: Client, me: EntityRecord, task: ProductionTask, on: EntityRecord, raw: number, requested: number): number {
+    const { world: { reg }, items } = this.ctx, { table } = items;
+    const inv = items.inv(on), bag = items.inv(me), cooked = reg.cooksInto[raw]!;
+    const stock = (item: number, want: number) => {
+      const held = bag.total(item);
+      return held >= want ? held : this.supplies(c, task, item).reduce((n, b) => n + items.inv(b).total(item), held);
+    };
+    const cap = Math.min(requested, freshBatch(this.ctx, raw));
+    let runs = Math.min(cap, inv.total(raw) + stock(raw, cap - inv.total(raw)));
+    const ticks = reg.cookTicks[raw]!, fuel = this.fuelFor(me, on, runs * ticks);
+    if (fuel && fuel.item > 0) {
+      const have = stock(fuel.item, fuel.count);
+      const time = this.fuelLeft(on) + have * (reg.stationFuel[on.kind] ?? reg.fuelTicks)[fuel.item]!;
+      if (time >= ticks) runs = Math.min(runs, Math.floor(time / ticks));
+    }
+    // Raw meat and wood take two of the three campfire slots.
+    const partial = inv.room(cooked, 0, table) - (inv.bag - inv.used()) * stackOf(cooked, 0, table);
+    if (partial > 0 && inv.bag === 3) runs = Math.min(runs, partial);
+    return Math.max(1, runs);
   }
 
   private make(c: Client, me: EntityRecord, task: ProductionTask, item: number, path: number[], short = 1): ProductionStep {
@@ -596,6 +632,7 @@ export class Production {
     if (on !== me && !this.owns(c, me, on)) return blocked("I lost access to the station");
     if (on.jobs.length) return wait(`Waiting to make ${name}`, on.jobs[0]!.doneAt);
     const bag = items.inv(me), inv = items.inv(on);
+    if (cook && task.autopilot && on.fire && inv.total(raw) && task.opened !== on.pid) return blocked("That fire is already cooking");
     const needLevel = craft?.level && progression.level(me) < craft.level;
     let bp = -1;
     if (!fired && (needLevel || !progression.knowsRecipe(me, item))) {
@@ -631,6 +668,10 @@ export class Production {
     })) : [{ item: raw, count: 1 }];
     // Stock a bounded run of the intermediates that a single foundation can need by the dozen.
     let runs = 1;
+    if (cook && short > 1) {
+      runs = this.meals(c, me, task, on, raw, short);
+      needs[0]!.count = runs;
+    }
     if (task.autopilot && craft && on !== me && bulk.has(reg.ids[item]!) && bp < 0) {
       const weight = needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
       const pack = (me.carryWeight?.[1] ?? 100) * .7;
@@ -653,7 +694,7 @@ export class Production {
         return this.source(c, me, task, n.item, missing, [...path, item], needs);
       }
     }
-    const ticks = craft ? runs * Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
+    const ticks = runs * (craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!);
     const power = fired || !!reg.powered[on.kind];
     if (power) {
       const fuel = this.fuelFor(me, on, ticks);
@@ -661,6 +702,11 @@ export class Production {
         if (fuel.item <= 0) return blocked(`I can't fuel the station for ${name}`);
         needs.unshift({ item: fuel.item, count: inv.total(fuel.item) + fuel.count });
       }
+    }
+    if (cook) {
+      const load = new Map([[item, runs]]);
+      for (const n of needs) load.set(n.item, Math.max(0, n.count - inv.total(n.item)));
+      if (!fits(inv, items.table, load)) return blocked(`Make room in the station for ${name}`);
     }
     // Check for rare materials before spending supplies on the parts we can make.
     for (const n of needs) {
@@ -689,6 +735,8 @@ export class Production {
       for (let s = 0; s < inv.cap; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) prior[s] = inv.count[s]!;
     }
     const before = inv.total(item), lit = power && !on.fire;
+    const wood = cook && lit ? reg.index.get("core:wood") : 0;
+    const charcoal = wood && !inv.total(reg.burnsInto[wood]!) ? inv.total(wood) : 0;
     if (lit && this.act(c, on.at, STRUCT_LIGHT) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
     if (!fired) {
       const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
@@ -699,6 +747,7 @@ export class Production {
       }
     }
     task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
+    if (charcoal) task.pending.charcoal = charcoal;
     delete task.fire;
     const wake = on.jobs[0]?.doneAt ?? world.tick + ticks;
     if (on !== me || bp >= 0 || fired || wake - world.tick < TICK_RATE) return wait(`Making ${name}`, wake);
@@ -747,7 +796,14 @@ export class Production {
     if (!on || (on !== me && !this.owns(c, me, on))) return blocked(`I lost the station making ${name}`);
     const inv = items.inv(on);
     const working = !pending.fired && on.jobs.some((j) => j.item === item && (j.by ?? pid) === me.pid);
-    if (working || inv.total(item) - before < count) {
+    const raw = pending.fired ? world.reg.cooksInto.indexOf(item) : -1;
+    const ready = inv.total(item) - before;
+    // A stale piece can spoil in a long batch. Bring back only the net gain.
+    if (raw > 0 && ready > 0 && ready < count && (!on.fire || !inv.total(raw) || world.tick > pending.until)) {
+      pending.total -= count - ready;
+      pending.count = ready;
+    }
+    if (working || ready < pending.count) {
       if (!working && !pending.fired) return blocked(`The ${name} job ended without its output`);
       if ((pending.fired || world.reg.powered[on.kind]) && !on.fire) return blocked(`The station went out making ${name}`);
       if (world.tick > pending.until) return blocked(`Check fuel, ingredients and space for ${name}`);
@@ -757,20 +813,27 @@ export class Production {
       const action = this.open(c, me, task, on);
       if (action) return action;
       // A powered station keeps the same piece of fuel between units of this order.
-      if (pending.lit && !on.jobs.length && on.fire) task.fire = on.pid;
+      if (pending.lit && !on.jobs.length && on.fire && !(raw > 0 && inv.total(raw))) task.fire = on.pid;
       pending.lit = false;
       const old = inv.total(item);
-      const step = this.transfer(c, me, task, on, item, count, true, prior);
+      const step = this.transfer(c, me, task, on, item, pending.count, true, prior);
       if (step.kind !== "wait") return step;
-      const left = count - (old - inv.total(item));
+      const left = pending.count - (old - inv.total(item));
       if (left > 0) {
         pending.count = left;
         return step;
+      }
+      // The last log can leave charcoal in the slot the next batch needs.
+      if (pending.charcoal && raw > 0) {
+        const wood = world.reg.index.get("core:wood") ?? 0, ash = world.reg.burnsInto[wood]!;
+        const n = ash && Math.min(inv.total(ash), pending.charcoal - inv.total(wood));
+        if (n > 0 && items.inv(me).room(ash, 0, items.table) >= n) this.transfer(c, me, task, on, ash, n, true);
       }
     }
     delete task.pending;
     if (task.mode === "make" && item === task.item) {
       task.made = (task.made ?? 0) + pending.total;
+      if (task.autopilot && raw > 0) task.amount = task.made;
       if (task.made >= task.amount) return this.completed(task);
     } else if (task.fire) this.interrupt(c, task);
     return wait(`Made ${name}`);
