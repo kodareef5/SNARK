@@ -2666,8 +2666,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tellPassword(c);
   });
   game.sessions.onPresence.on((c) => {
-    if (c.closed) activity.leave(c.pid);
-    else activity.login(c.pid);
+    if (c.closed) {
+      activity.leave(c.pid);
+      ee.work?.mind.ended(c);
+    } else activity.login(c.pid);
     bus.after(SESSION_PRESENCE, { pid: c.pid, connected: !c.closed });
     const rec = records.byPid.get(c.pid);
     if (rec) tribes.panel.refresh(rec.team);

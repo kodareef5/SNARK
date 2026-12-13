@@ -1219,7 +1219,6 @@ export class Work {
 
   private advance(c: Client, r: Run, a: Assignment): string {
     const { led, ee, jobs, world } = this.ctx;
-    if (!r.st.active && a.mode === "gather" && !ee.safeTrip(c, a.x, a.z)) return this.unsafe(c, r);
     if (r.depleted) {
       if (!a.amount && a.mode === "gather" && r.st.queue.length > 1 && (!a.cargo?.length || !r.st.home) && !a.relay?.stacks.length) {
         delete r.depleted;

@@ -70,7 +70,7 @@ export class Mind {
       if (points <= 0) return;
       // A blow on what he rides is a blow on him.
       const c = this.tended.get(victim.pid) ?? [...this.tended.values()].find(r => ctx.world.ents.pid[carrier(ctx.world, r)] === victim.pid);
-      if (!c || c.closed || c.ent < 0 || !ctx.led.has(c)) return;
+      if (!c || c.closed || c.ent < 0 || !ctx.led.has(c) && c.pid === victim.pid) return;
       const { ents } = ctx.world, h = this.head(c);
       const known = x !== undefined && z !== undefined;
       h.threat = known ? { x, z } : { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
@@ -82,7 +82,14 @@ export class Mind {
   }
 
   ended(c: Client): void {
+    // Getting in the saddle ends a walk. Keep watching the mount until its rider leaves.
+    if (!c.closed && c.ent >= 0 && carrier(this.ctx.world, c) >= 0) return;
     if (this.tended.get(c.pid) === c) this.tended.delete(c.pid);
+    const h = this.heads.get(c);
+    if (h) {
+      h.threatAt = h.hitAt = -Infinity;
+      h.turn = 0;
+    }
   }
 
   private head(c: Client): Head {
@@ -253,7 +260,8 @@ export class Mind {
       const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 && (a.y === undefined || Math.abs(a.y - f.y) < .1);
       if (world.tick - h.threatAt > TICK_RATE) {
         // An unseen blow gives just one sighting. Finish reaching cover before turning back.
-        if (!near && h.hitAt === h.threatAt && world.tick - h.hitAt < 15 * TICK_RATE) return "go";
+        if (!near && h.hitAt === h.threatAt && world.tick - h.hitAt < 15 * TICK_RATE &&
+            (!st.active || this.danger.inside(c, f.x, f.z))) return "go";
         h.turn = 0;
         return "done";
       }

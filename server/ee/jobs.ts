@@ -15,7 +15,7 @@ import { REACH } from "../containers.ts";
 import type { Client } from "../game.ts";
 import type { Gathered, Harvest } from "../harvest.ts";
 import type { Items } from "../items.ts";
-import { LED_TOOK, type Led } from "../led.ts";
+import { LED_TOOK, LED_UNSAFE, type Led } from "../led.ts";
 import { repairPrice } from "../own.ts";
 import { DID_STRIKE } from "../players.ts";
 import type { EntityRecord, Records } from "../records.ts";
@@ -619,6 +619,7 @@ export class Jobs implements EeJobs {
 
   /** An order owns its lead across steps. A standalone job gives control back. */
   private stop(job: Job, occasion: number, why: string): void {
+    if (why === LED_UNSAFE) return this.guard(job);
     job.occasion = occasion;
     job.why = why;
     if (why && job.options.intervene && occasion !== SAY_NO_JOBS) {
