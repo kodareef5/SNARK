@@ -935,7 +935,9 @@ export class Jobs implements EeJobs {
       if (!fits(inv, items.table, load) || this.full(job, load)) return this.stop(job, SAY_ARRIVED, "");
     }
     if (!fits(inv, items.table, next)) return this.unload(job);
-    if (this.full(job, next) && !this.portion(job, next)) return this.unload(job);
+    const mixed = job.st.active && !job.st.home && !!job.options.bag;
+    if (mixed) this.portion(job, next, true);
+    if (!job.portion && this.full(job, next) && (mixed || !this.portion(job, next))) return this.unload(job);
     if (tool && job.options.returnAt && inv.dur[slot] === 1) return this.last(job, SAY_ARRIVED, "");
     if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.target, slot) < 0) {
       if (!job.options.bag && this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity) && pending(job).size) return this.unload(job);
@@ -1294,18 +1296,22 @@ export class Jobs implements EeJobs {
   }
 
   // A boosted hit can outweigh an empty pack. Put only the new surplus in a harvest bag.
-  private portion(job: Job, next: Map<number, number>): boolean {
+  private portion(job: Job, next: Map<number, number>, mixed = false): boolean {
     const { items, harvest } = this.ctx, limit = job.rec.carryWeight?.[1];
     if (!job.st.active || !job.options.amount || !limit || !items.spillHarvest || !harvest || job.options.sweep || pending(job).size) return false;
-    if ((harvest.rules?.num("HarvestAmountMultiplier") ?? 1) <= 1) return false;
+    const clearing = mixed && job.options.node !== undefined;
+    if (!clearing && (harvest.rules?.num("HarvestAmountMultiplier") ?? 1) <= 1) return false;
     if (job.st.home && kilograms(items.table, next) < limit * LOAD_SHARE) return false;
     let free = limit * .9 - this.ctx.load(job.rec);
     if (free < limit * .05) return false;
     const primary = job.keep[0]!, take = new Map<number, number>();
+    const inv = items.inv(job.rec);
     for (const item of new Set([primary, ...next.keys()])) {
       const kg = items.table.weight[item]!, max = next.get(item) ?? 0;
-      const units = kg > 0 ? Math.min(max, Math.max(0, Math.floor(free / kg))) : max;
-      if (item === primary && units < 1) return false;
+      // Before storage, share the pack between ingredients and keep the requested amount first.
+      const share = mixed && kg > 0 ? Math.max(item === primary && !clearing ? job.remaining : 0, Math.floor(limit * .15 / kg) - inv.total(item)) : max;
+      const units = kg > 0 ? Math.min(max, share, Math.max(0, Math.floor(free / kg))) : max;
+      if (item === primary && !clearing && units < 1) return false;
       take.set(item, units);
       free -= units * kg;
     }

@@ -11,7 +11,7 @@ import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts"
 import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
 import { GID_UNMADE, pieceBook, type PieceBook } from "../../shared/world/plan.ts";
-import { ROLE_CEILING, ROLE_FOUNDATION, floorTop, freePose, restPose } from "../../shared/world/snap.ts";
+import { LIFT_MAX, LIFT_STEP, ROLE_CEILING, ROLE_FOUNDATION, floorTop, freePose, restPose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import type { Client } from "../game.ts";
@@ -43,6 +43,8 @@ export interface HomeSite {
   boxes: number[];
   fr?: number;
   depth?: number;
+  porch?: boolean;
+  standalone?: boolean;
   adopted?: boolean;
   retries?: number;
 }
@@ -67,6 +69,8 @@ export function validSite(value: unknown): value is HomeSite {
     && Array.isArray(site.boxes) && site.boxes.every(pid => Number.isSafeInteger(pid) && pid > 0)
     && (site.fr === undefined || (Number.isSafeInteger(site.fr) && site.fr > 0 && site.fr < GID_UNMADE))
     && (site.depth === undefined || (!!site.fr && Number.isInteger(site.depth) && site.depth >= 2 && site.depth <= MAX_DEPTH))
+    && (site.porch === undefined || site.porch === true && !!site.fr && !!site.progressive)
+    && (site.standalone === undefined || site.standalone === true && !!site.fr && !!site.starter && !!site.progressive)
     && (site.adopted === undefined || typeof site.adopted === "boolean")
     && (site.retries === undefined || (Number.isInteger(site.retries) && site.retries >= 0 && site.retries <= 2));
 }
@@ -93,8 +97,10 @@ interface Piece {
   upgrade?: number;
 }
 
+type Plot = Frame & { lift?: number; porch?: boolean; standalone?: boolean };
+
 interface HomePlan {
-  frame: Frame;
+  frame: Plot;
   depth: number;
   missing: Piece[];
   shelf: Piece | null;
@@ -126,7 +132,7 @@ const shelves = [[0, 0, 0, 0], ...woodShelves, ...stoneShelves] as const;
 // The two east corners leave a landing at each end of the stairs.
 const vaultShelves = [[3, 1, -.5, -.6], [3, -3, -.5, .6]] as const;
 
-const NO_PLOT = "I need clear, level ground for the base";
+const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
 export class Homestead {
@@ -141,7 +147,7 @@ export class Homestead {
     this.book = pieceBook(ctx.world.reg);
   }
 
-  private cell(tier: Tier, p: BasePiece): Piece {
+  private cell(tier: Tier | "thatch", p: BasePiece): Piece {
     const { forms, index } = this.ctx.world.reg;
     const { cell, form, side, level } = p;
     const kind = index.get(`core:${form}_${tier}`)!;
@@ -153,8 +159,8 @@ export class Homestead {
     return { kind, k0, k1, storage: form === "foundation" && cell[0] === 0 && cell[1] === 0 };
   }
 
-  private design(tier: Tier, perimeter = false): Piece[] {
-    const key = perimeter ? "compound" : tier, known = this.designs.get(key);
+  private design(tier: Tier, perimeter = false, porch = false): Piece[] {
+    const key = (perimeter ? "compound" : tier) + (porch ? "-porch" : ""), known = this.designs.get(key);
     if (known) return known;
     const layout: HomePiece[] = perimeter ? compoundLayout() : homeLayout(tier);
     const parts = layout.filter(p => p.form !== "thing").map(p => {
@@ -162,6 +168,17 @@ export class Homestead {
       if (p.prior) part.prior = p.prior.map(old => this.cell(tier, old));
       return part;
     });
+    if (porch) {
+      const access = this.porch(tier);
+      const same = (p: Piece, q: Piece) => p.k0 === q.k0 && p.k1 === q.k1;
+      if (perimeter) {
+        // The porch already supplies one tile of the compound road.
+        for (let i = parts.length - 1; i >= 0; i--) if (access.some(p => same(p, parts[i]!))) parts.splice(i, 1);
+      } else {
+        const firstWall = parts.findIndex(p => this.book.name[p.kind] !== "foundation");
+        parts.splice(firstWall, 0, ...access.filter(p => !parts.some(q => same(p, q))));
+      }
+    }
     this.designs.set(key, parts);
     return parts;
   }
@@ -311,30 +328,65 @@ export class Homestead {
     return true;
   }
 
-  private plot(site: HomeSite, team: number): Frame | null {
+  private porch(tier: Tier): Piece[] {
+    const deck = (z: number) => this.cell(tier, { form: "foundation", cell: [1, z], level: 0 });
+    // A full flight rises three metres. A side slope leaves the road clear.
+    const slope = this.cell(tier === "wood" ? "thatch" : tier, { form: "roof", cell: [2, 2], level: -.5, up: "w" });
+    return [deck(1), deck(2), slope];
+  }
+
+  private plot(site: HomeSite, team: number): Plot | null {
     const { reg, hf } = this.ctx.world;
     const pieces = site.progressive ? this.design(site.tier) : this.room(site, 2), foundation = pieces[0]!.kind;
     const addition = site.progressive ? this.design("metal") : this.room(site, 3);
     const pose = { x: 0, y: 0, z: 0, yaw: 0 }, origin = { ox: 0, oy: 0, oz: 0 };
-    let fallback: Frame | null = null;
+    const step = reg.move[reg.index.get("core:survivor")!]!.stepUp;
+    const ground = (x: number, z: number) => groundUnder(hf, x, z, .55);
+    const porchParts = site.progressive ? this.porch(site.tier) : undefined;
+    const entry = site.progressive ? this.cell(site.tier, { cell: [1, 0], form: "foundation", level: 0 }) : pieces[0]!;
+    const starter = site.progressive && site.starter ? [this.cell("thatch", { cell: [0, 0], form: "foundation", level: 0 })] : undefined;
+    let fallback: Plot | null = null, single: Plot | null = null;
     for (const distance of [4, 7, 10]) for (const side of [0, -5, 5]) for (let i = 0; i < 4; i++) {
       const dx = [0, 1, 0, -1][i]!, dz = [1, 0, -1, 0][i]!;
       const x = site.x + distance * dx + side * dz, z = site.z + distance * dz - side * dx;
       if (!(x > 2 && z > 2 && x < hf.sizeX - 2 && z < hf.sizeZ - 2)) continue;
+      if (this.ctx.world.claims.enemyNear(team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || this.ctx.build.keepClear.ask(x, z)) continue;
       if (!freePose((gx, gz) => hf.heightAt(gx, gz), reg, foundation, x, z, i * YAW_UNITS / 4, 0, pose)) continue;
       baseOrigin(reg.forms, foundation, pose.x, pose.y, pose.z, pose.yaw, origin);
-      const frame = new Frame(GID_UNMADE, origin.ox, origin.oy, origin.oz, pose.yaw, team);
-      const aisle = this.pose(frame, site.progressive ? this.cell(site.tier, { cell: [1, 0], form: "foundation", level: 0 }) : pieces[0]!);
-      const ax = aisle.x / U, az = aisle.z / U;
-      const front = groundUnder(hf, ax - dx * 2, az - dz * 2, 0.5);
-      if (Math.abs(front - frame.oy / U) > 0.35 || !placeFree(this.ctx.world, ax - dx * 2, front, az - dz * 2, 0.5, 2)) continue;
-      // Leave the approach clear of any old box by the new entrance.
-      if (![3, 4].every(d => placeFree(this.ctx.world, ax - dx * d, front, az - dz * d, 0.65, 2))) continue;
-      if (!this.space(frame, pieces)) continue;
-      if (this.space(frame, addition) && (!site.progressive || this.space(frame, this.design("metal", true)))) return frame;
-      fallback ??= frame;
+      const frame: Plot = new Frame(GID_UNMADE, origin.ox, origin.oy, origin.oz, pose.yaw, team);
+      const aisle = this.pose(frame, entry), ax = aisle.x / U, az = aisle.z / U;
+      const front = ground(ax - dx * 2, az - dz * 2);
+      const max = site.progressive ? LIFT_MAX : 0;
+      for (let lift = 0; lift <= max; lift++) {
+        frame.oy = origin.oy + lift * LIFT_STEP;
+        const floor = frame.oy / U;
+        // A separate cache can serve a cramped site while we look for the house.
+        if (!single && !fallback && starter && Math.abs(floor - ground(x - dx * 2, z - dz * 2)) <= step &&
+            this.space(frame, starter) && placeFree(this.ctx.world, x - dx * 2, floor, z - dz * 2, .5, 2)) {
+          single = new Frame(GID_UNMADE, origin.ox, frame.oy, origin.oz, pose.yaw, team);
+          single.lift = lift;
+          single.standalone = true;
+        }
+        const porch = floor - front > step - .05;
+        if (front - floor > step || porch && !site.progressive) continue;
+        if (porch) {
+          const px = ax - dx * 6 - dz * 4.5, pz = az - dz * 6 + dx * 4.5;
+          const toe = ground(px, pz);
+          if (floor - toe > 1.5 || toe > floor || !placeFree(this.ctx.world, px, toe + .05, pz, .55, 2)) continue;
+        } else if (![2, 3, 4].every(d => {
+          const fx = ax - dx * d, fz = az - dz * d;
+          return placeFree(this.ctx.world, fx, ground(fx, fz) + .05, fz, .55, 2);
+        })) continue;
+        if (!this.space(frame, pieces, site.progressive ? {} : undefined)) continue;
+        if (porch && porchParts && !this.space(frame, porchParts)) continue;
+        frame.lift = lift;
+        if (porch) frame.porch = true;
+        if (this.space(frame, addition) && (!site.progressive || this.space(frame, this.design("metal", true)))) return frame;
+        fallback ??= frame;
+        break;
+      }
     }
-    return fallback;
+    return fallback ?? single;
   }
 
   // Test at most one new neighbourhood per work turn. A claim can cover the entire local search.
@@ -589,9 +641,9 @@ export class Homestead {
     const outpost = site.project === "outpost";
     if (outpost && (!site.fr || site.starter || site.tier === "wood" || site.finished !== site.tier)) return "Finish a stone house first";
     if (site.project && !outpost && site.finished !== "metal") return "Finish the metal house first";
-    const house = this.design(site.tier), corner = house[0]!;
+    const house = this.design(site.tier, false, site.porch), corner = house[0]!;
     const pieces = site.starter ? [{ ...corner, kind: reg.index.get("core:foundation_thatch")! }]
-      : site.project === "compound" ? [...house, ...this.design("metal", true)] : house;
+      : site.project === "compound" ? [...house, ...this.design("metal", true, site.porch)] : house;
     const missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
     if (!missing) return "A changed piece occupies the next part of the base";
     const clear: { obstacle?: Obstacle } = {};
@@ -604,7 +656,7 @@ export class Homestead {
       const extension = this.missing(frame, yard, site.parts);
       if (!extension || !this.space(frame, extension, clear)) return "Clear the ground in front of the house for the outpost";
       missing.push(...extension);
-    } else if (site.fr && !site.starter && world.nodeField && missing[0] && !missing[0].upgrade && this.book.name[missing[0].kind] === "foundation") {
+    } else if (world.nodeField && missing[0] && !missing[0].upgrade && this.book.name[missing[0].kind] === "foundation") {
       if (!this.space(frame, [missing[0]], clear)) return "I need clear ground for the next home floor";
     }
     const present = (pid: number | undefined, kind: number) => {
@@ -886,7 +938,7 @@ export class Homestead {
     else {
       const w = new BitWriter(32), variant = reg.places[item]!.indexOf(kind);
       if (shelf) writeRest(w, variant, shelf.floor!, pos.x, pos.z, frame.yaw, item);
-      else if (fresh) writeNew(w, variant, pos.x, pos.z, frame.yaw, 0, item);
+      else if (fresh) writeNew(w, variant, pos.x, pos.z, frame.yaw, frame.lift ?? 0, item);
       else writeJoin(w, variant, frame.gid, p.k0, p.k1, 1, 0, item);
       code = build.place(c, new BitReader(w.bytes()));
     }
@@ -901,7 +953,11 @@ export class Homestead {
     if (code === RESULT_DAMAGED) return blocked("Choose Build → Repair before upgrading the damaged house");
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
     if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
-    if (fresh) site.fr = structs.frameAt(build.last);
+    if (fresh) {
+      site.fr = structs.frameAt(build.last);
+      if (frame.porch) site.porch = true;
+      if (frame.standalone) site.standalone = true;
+    }
     site.depth = Math.max(site.depth ?? 2, depth);
     delete site.retries;
     if (shelf) {
@@ -910,6 +966,12 @@ export class Homestead {
       if (site.project === "vault") site.vault = pid;
       if (site.starter) {
         delete site.starter;
+        if (site.standalone) {
+          delete site.standalone;
+          delete site.fr;
+          delete site.depth;
+          delete site.parts;
+        }
         return { kind: "box", pid, words: "Storage ready on the starter floor" };
       }
       if (site.progressive) return { kind: "wait", words: "Checking the base" };

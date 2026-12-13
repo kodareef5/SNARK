@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { TICK_DT } from "../../shared/coords.ts";
+import { Body, stepBody } from "../../shared/sim/character.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { Homestead, type HomeSite, validSite } from "../../server/ee/homestead.ts";
 import { baseLayout } from "../../shared/autopilot/base.ts";
@@ -719,5 +721,41 @@ test("Autopilot builds its workshop to finish a metal upgrade", () => {
   }
   expect(st.active).toBe(true);
   expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a survivor can walk up and down a raised porch without jumping", () => {
+  const { h, ada, at, me } = camp({ god: true, host: { startingCreatures: 0 } });
+  const { items, records, led } = h.host, c = h.client(ada)!, home = new Homestead(h.host);
+  const site: HomeSite = { starter: true, progressive: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const curb = id("ceiling_wood"), slope = id("roof_thatch");
+  h.world.structs.add(curb, at.x, at.y + .2 - h.reg.halfY[curb]!, at.z + 4, 0, 0, 1000);
+  const built = () => site.parts?.some(pid => records.byPid.get(pid)?.kind === slope);
+  for (let i = 0; i < 60 && !built(); i++) {
+    const step = home.next(c, site);
+    if (step.kind === "blocked") throw new Error(step.words);
+    if (step.kind === "need") expect(items.mint(me, step.item, 1)).toBe(1);
+    if (step.kind === "go") {
+      expect(led.take(c)).toBe("");
+      expect(led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true })).toBe("");
+      expect(until(h, () => !led.has(c), 30)).toBe(true);
+    }
+    h.run(100);
+  }
+  expect(built()).toBe(true);
+  const p = h.reg.move[id("survivor")]!, body = new Body();
+  body.x = at.x - 9;
+  body.z = at.z - 2;
+  body.y = at.y;
+  body.grounded = true;
+  const walk = (yaw: number, reached: () => boolean) => {
+    for (let i = 0; i < 70 && !reached(); i++) stepBody(h.world, body, 0, 127, yaw, 0, 0, p, TICK_DT);
+    expect(reached()).toBe(true);
+    expect(body.grounded).toBe(true);
+  };
+  walk(16384, () => body.x >= at.x - 3);
+  expect(body.y - at.y).toBeGreaterThan(p.stepUp);
+  walk(49152, () => body.x < at.x - 8);
+  expect(body.y).toBeCloseTo(at.y);
   h.host.shutdown();
 });

@@ -444,3 +444,43 @@ test("an early storage shortage can pay for a second thatch floor", () => {
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("a raised floor clears a curb and saves an entrance with a slope", () => {
+  const { h, ada, at, me } = camp({ level: 4 });
+  const home = new Homestead(h.host), c = h.client(ada)!;
+  const site: HomeSite = { starter: true, progressive: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const curb = id("ceiling_wood"), top = at.y + .2;
+  h.world.structs.add(curb, at.x, top - h.reg.halfY[curb]!, at.z + 4, 0, 0, 1000);
+  h.host.items.mint(me, id("piece_foundation_thatch"), 1);
+  h.host.items.mint(me, id("piece_storage_box"), 1);
+  expect(home.next(c, site)).toMatchObject({ kind: "wait" });
+  expect(site.porch).toBe(true);
+  expect(validSite(site)).toBe(true);
+  const saved = JSON.parse(JSON.stringify(site));
+  expect(home.next(c, saved)).toMatchObject({ kind: "box" });
+  expect(home.bill(c, saved).get(id("piece_roof_thatch"))).toBe(1);
+  expect(h.host.records.byPid.get(saved.boxes[0])!.y).toBeGreaterThan(top);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("one legal floor is enough for storage when a house will not fit", () => {
+  const { h, ada, at, me } = camp({ level: 4 });
+  const home = new Homestead(h.host), c = h.client(ada)!;
+  const site: HomeSite = { starter: true, progressive: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  let cramped = true;
+  h.host.build.keepClear.on((x, z) => cramped && Math.hypot(x - at.x, z - at.z - 4) > 1.5 ? "Reserved" : "");
+  h.host.items.mint(me, id("piece_foundation_thatch"), 1);
+  h.host.items.mint(me, id("piece_storage_box"), 1);
+  expect(home.next(c, site)).toMatchObject({ kind: "wait" });
+  expect(site.standalone).toBe(true);
+  expect(validSite(site)).toBe(true);
+  expect(home.next(c, site)).toMatchObject({ kind: "box" });
+  expect(site.boxes).toHaveLength(1);
+  expect(site.fr).toBeUndefined();
+  expect(validSite(site)).toBe(true);
+  cramped = false;
+  expect(home.bill(c, site).get(id("piece_foundation_wood"))).toBeGreaterThan(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
