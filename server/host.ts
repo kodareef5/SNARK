@@ -3150,6 +3150,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, move: moveForEe });
   const work = new Work({ world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules), allowed: () => rules.on("SirEEJobs") }, production);
   ee.work = work;
+  game.sessions.onEnter.on(c => ee.returned(c));
   death.onSurvivorCache = (owner, cache) => {
     rescue.ownerDied(owner, cache);
     work.died(owner, cache);
@@ -3853,6 +3854,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     flushed: () => discordFlush,
     shutdown() {
+      ee.prepareRestart();
       activity.checkpointAll();
       survivorLog.stop();
       // Told at once: there is no later tick to tell it in.

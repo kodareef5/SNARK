@@ -39,7 +39,7 @@ export const ALARM_TICKS = TICK_RATE;
 export const EE_TOLD = "you told him to stop";
 export const EE_SENT = "you dismissed him";
 const TURNED_OFF = "he is turned off on this server";
-/** The player must resume work after a restart. */
+/** A manual order stays paused across a restart. */
 const RESTARTED = "the server restarted";
 
 export interface EeState {
@@ -55,6 +55,7 @@ export interface EeState {
   directory?: EePilot["directory"];
   listed?: Map<number, number>;
   active?: boolean;
+  resumeAfterUpdate?: boolean;
   manual?: Assignment[];
   paused?: Assignment;
   stage?: string;
@@ -137,6 +138,7 @@ saved({
     const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
+    if (st.resumeAfterUpdate) w.u8(1);
   },
   read(rec, r, from) {
     const st = rec.own(EE), policy = readPolicy(r);
@@ -161,6 +163,8 @@ saved({
         from.refused = true;
       }
     }
+    // Older records end with at most seven padding bits.
+    if (r.remainingBits >= 8 && r.u8() === 1) st.resumeAfterUpdate = true;
   },
 });
 
@@ -336,6 +340,25 @@ export class Ee {
   /** What is kept of him for `c`'s survivor, or undefined where he was never called. */
   state(c: Client): EeState | undefined {
     return this.ctx.records.byPid.get(c.pid)?.part(EE);
+  }
+
+  // The waiting page closes its socket before the last save.
+  prepareRestart(): void {
+    for (const c of this.ctx.game.clients) {
+      if (!c?.active || c.closed) continue;
+      const st = this.state(c);
+      if (!st?.active || !st.out || st.resumeAfterUpdate) continue;
+      st.resumeAfterUpdate = true;
+      this.touch(c);
+    }
+  }
+
+  returned(c: Client): void {
+    const st = this.state(c);
+    if (!st?.resumeAfterUpdate) return;
+    delete st.resumeAfterUpdate;
+    this.touch(c);
+    if (st.out && !st.active && this.ctx.allowed()) this.work?.returned(c, st);
   }
 
   safeTrip(c: Client, x: number, z: number, pads = true): boolean {

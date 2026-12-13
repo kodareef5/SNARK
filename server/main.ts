@@ -864,6 +864,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
     async stopGently(graceMs = STOP_GRACE_MS) {
       if (stopped) return;
       const some = host.game.playerCount > 0;
+      host.ee.prepareRestart();
       host.game.sendRestart(RESTART_GO);
       // The ticks go on meanwhile, so each socket that closes is seen to.
       const until = performance.now() + graceMs;

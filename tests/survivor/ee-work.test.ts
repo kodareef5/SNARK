@@ -468,7 +468,7 @@ test("a lost pack sends the survivor from the nearest spawn to home", () => {
   h.host.shutdown();
 });
 
-test("a disabled build stays off after restarting and resuming autopilot", () => {
+test("a restart resumes the same survivor with the chosen permissions", () => {
   const { h, ada } = camp({ save: true });
   h.say(ada, "ee auto build off");
   h.say(ada, "ee auto water critical");
@@ -480,11 +480,56 @@ test("a disabled build stays off after restarting and resuming autopilot", () =>
     const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
     const st = again.host.ee.state(c)!;
     expect(st.policy).toMatchObject({ water: "critical", build: false, car: true });
-    expect(st.leading).toBe(false);
-    again.say(back, "ee auto");
+    expect(st.leading).toBe(true);
     again.run(500);
     expect(told(back).pilot).toMatchObject({ active: true, policy: { build: false, car: true } });
     expect(st.site).toBeUndefined();
+    expect(st.resumeAfterUpdate).toBeUndefined();
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("a stop during shutdown cancels the return even with work saved", () => {
+  const { h, ada } = camp({ save: true });
+  h.say(ada, "ee auto");
+  h.host.ee.prepareRestart();
+  h.say(ada, "ee stop");
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false });
+    const st = again.host.ee.state(again.client(back)!)!;
+    expect(st.active).toBeFalsy();
+    expect(st.leading).toBe(false);
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("ordinary logout leaves autopilot paused across the next restart", () => {
+  const { h, ada, me } = camp({ save: true });
+  h.say(ada, "ee auto");
+  h.ends[0]!.close();
+  expect(until(h, () => !me.own(EE).active, 3)).toBe(true);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false });
+    expect(again.host.ee.state(again.client(back)!)!.active).toBeFalsy();
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("an update while dead resumes the automatic spawn wait", () => {
+  const { h, ada, me } = camp({ save: true });
+  h.say(ada, "ee auto");
+  h.say(ada, "suicide");
+  expect(me.dead && me.own(EE).active).toBe(true);
+  const again = restart(h);
+  try {
+    const back = again.join("ada");
+    expect(until(again, () => !!again.client(back)?.led, 6)).toBe(true);
+    expect(again.host.ee.state(again.client(back)!)!.active).toBe(true);
   } finally {
     again.host.shutdown();
   }

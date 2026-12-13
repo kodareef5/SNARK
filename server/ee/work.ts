@@ -3,7 +3,7 @@
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
 import { EE_DEFAULTS, EE_LABEL_BYTES, EE_QUEUE_MAX, type EeNews } from "../../shared/net/ee.ts";
-import { EE_END_ARRIVED, EE_WHY_BYTES } from "../../shared/net/protocol.ts";
+import { CHOOSE_DIED, EE_END_ARRIVED, EE_WHY_BYTES, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
@@ -95,6 +95,26 @@ export class Work {
     this.advice = ctx.advice;
   }
 
+  returned(c: Client, st: EeState): void {
+    if (!this.ctx.allowed()) return;
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (!me) return;
+    if (c.state === SESSION_ALIVE && c.ent >= 0) {
+      const why = this.automatic(c);
+      if (!why) return;
+      if (!ledMayRetry(why)) {
+        st.note = why;
+        return;
+      }
+    } else if (c.state === SESSION_DEAD && c.why === CHOOSE_DIED && me.dead) {
+      this.recovery.died(st, me, 0);
+      delete st.paused;
+    } else return;
+    this.activate(st);
+    st.note = me.dead ? "Waiting to respawn" : "Waiting to recover";
+    this.waiting.set(c, { st, wake: this.ctx.world.tick + 1 });
+  }
+
   automatic(c: Client): string {
     const { led, ee, records, jobs } = this.ctx, rec = records.byPid.get(c.pid);
     if (!rec || c.ent < 0) return "You need a living survivor";
@@ -105,6 +125,14 @@ export class Work {
     if (st.leading) ee.stop(c);
     const why = this.takeAuto(c, st);
     if (why) return why;
+    this.activate(st);
+    jobs.drop(c, "Autopilot started");
+    this.run(c, st, "ready");
+    ee.works(c, "Checking supplies", SAY_OFF_TO, "work");
+    return "";
+  }
+
+  private activate(st: EeState): void {
     st.policy ??= { ...EE_DEFAULTS };
     st.active = true;
     st.manual = st.queue;
@@ -113,10 +141,6 @@ export class Work {
       st.queue.push(st.paused);
     }
     delete st.paused;
-    jobs.drop(c, "Autopilot started");
-    this.run(c, st, "ready");
-    ee.works(c, "Checking supplies", SAY_OFF_TO, "work");
-    return "";
   }
 
   bag(c: Client, item: number): number {
@@ -428,7 +452,10 @@ export class Work {
 
   cancelWait(c: Client): void {
     const w = this.waiting.get(c);
-    if (w) this.pause(c, w.st);
+    if (w) {
+      delete w.st.resumeAfterUpdate;
+      this.pause(c, w.st);
+    }
   }
 
   private checkWaits(tick: number): void {
@@ -473,6 +500,7 @@ export class Work {
       const st = r.st, { world, records } = this.ctx;
       const dead = records.byPid.get(c.pid)?.dead;
       const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
+      if (own) delete st.resumeAfterUpdate;
       if (!own && !c.closed && this.ctx.allowed() && (dead || c.drive < 0 && ledMayRetry(why))) {
         const a = st.queue.shift();
         if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);

@@ -159,18 +159,22 @@ test("the real server on a real socket: a gentle stop says go before it closes, 
     expect(typeof was.started === "number" && typeof was.wire === "number").toBe(true);
     const ada = await play(first.port, map, "create", (s) => s.state === "active" && s.ownHandle !== 0);
     expect(ada.state).toBe("active");
-    const pid = first.host.game.clients.find((c) => c?.name === "ada")!.pid;
+    const owner = first.host.game.clients.find((c) => c?.name === "ada")!;
+    const pid = owner.pid;
+    for (const key of ["tools", "mend", "gather", "build"]) first.host.eeOrders.request(owner, "auto " + key + " off");
+    expect(first.host.ee.work!.automatic(owner)).toBe("");
     const here = { x: ada.own.x, z: ada.own.z };
     const heard: string[] = [];
     ada.onRestart = (go) => void heard.push(go ? "go" : "told");
     ada.onLost = () => void heard.push("lost");
     const left: Comeback = { name: "ada", password: "", spectate: false, started: was.started, map: was.map, why: "restart", at: Date.now(), tries: 0 };
-    // The stop waits for its pages to leave. This one never does, so it stops when the grace is over.
+    // A page can leave before the grace period ends.
     const began = performance.now();
     const stopping = first.stopGently(400);
     await new Promise((r) => setTimeout(r, 150));
     // "Go" has come, the socket is still open, and the server still answers: the waiting page can be fetched.
     expect([heard, ada.leaving, ada.state, verdict(left, await ready(first.port))]).toEqual([["go"], true, "active", "wait"]);
+    ada.close();
     await stopping;
     expect(performance.now() - began).toBeGreaterThan(390);
     await new Promise((r) => setTimeout(r, 100));
@@ -185,6 +189,8 @@ test("the real server on a real socket: a gentle stop says go before it closes, 
     const back = await play(first.port, map, "resume", (s) => s.state !== "connecting" && (s.state === "closed" || s.ownHandle !== 0));
     expect(back.state).toBe("active");
     expect(first.host.game.clients.find((c) => c?.name === "ada")!.pid).toBe(pid);
+    const returned = first.host.game.clients.find(c => c?.pid === pid)!;
+    expect(first.host.ee.state(returned)).toMatchObject({ active: true, leading: true });
     expect(Math.hypot(back.own.x - here.x, back.own.z - here.z)).toBeLessThan(1);
     // A client on disk of another version than the server speaks is one still being built: the page waits on.
     writeFileSync(join(clientDir, "build.json"), JSON.stringify({ wire: now.wire + 1 }));
