@@ -382,6 +382,7 @@ export class Draws {
     this.doubled += draws * (copies - 1);
     p.triangles += tris * count * copies;
     if (this.treeOf[mesh] === 1) this.budget.crowns += crowns * count * copies;
+    if (this.swap < 0) this.budget.fading += tris * count * copies;
   }
 
   /**

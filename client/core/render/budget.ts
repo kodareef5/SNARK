@@ -96,9 +96,12 @@ export class FrameBudget {
   /** What the tier allows a frame, as the governor leaves it. */
   triangles = 0;
   draws = 0;
-  /** What the frame being built has drawn of crowns near and of ambient details (none yet). */
+  /** Triangle totals so far for near nodes, their crowns and ambient details. */
+  nodes = 0;
   crowns = 0;
   ambient = 0;
+  /** Triangles of the outgoing tree levels, including their trunks. */
+  fading = 0;
   /** The last frame's: everything, crowns near, ambient details, draws, and what crowns near might have taken. */
   readonly last = { triangles: 0, crowns: 0, ambient: 0, draws: 0, room: 0 };
   private under = 0;
@@ -120,7 +123,7 @@ export class FrameBudget {
   begin(tier: Tier, bonus = Infinity): void {
     this.triangles = tier.budget.triangles;
     this.draws = tier.budget.draws;
-    this.crowns = this.ambient = 0;
+    this.nodes = this.crowns = this.ambient = this.fading = 0;
     this.least = this.spends && tier.budget.spend && bonus > 0 ? -Math.min(tier.budget.spend, bonus) : 0;
     this.spendTo = tier.budget.spendTo ?? this.triangles;
     if (!this.on) this.squeeze = 0;
@@ -144,25 +147,32 @@ export class FrameBudget {
     if (!this.on || this.held) return;
     // Levels that overlap during a jump can cost more than either settled view.
     const settling = this.planning && this.cost && now < this.cost.arrived + ARRIVAL_MS;
+    const plan = this.planning && this.cost?.ready && !settling ? this.cost : null;
     if (settling || now >= this.floorUntil) this.floor = -Infinity;
     // Below none crowns spend only to the tier's spendTo, which leaves the rest of the budget for what needs it.
     const spending = this.squeeze <= 0, spendRoom = Math.max(0, Math.min(this.spendTo, this.triangles) - above);
-    const over = this.crowns > room, overSpent = spending && this.squeeze < 0 && this.crowns > spendRoom;
+    // The whole fade counts against the tier. Only the incoming level needs to fit once settled.
+    const over = this.crowns > room;
+    const available = this.spendTo - (triangles - this.ambient - this.nodes);
+    const overSpent = this.squeeze < 0 && this.crowns > 0 && this.nodes - this.fading > available;
+    const blocked = spending && plan && plan.refused > 0 && available * LOW < plan.refused;
     if (over) {
+      if (plan) plan.refused = 0;
       this.under = 0;
       if (now - this.fellAt < FELL_MS) this.forget = Math.min(this.forget * 2, FORGET_MOST);
       this.squeeze = Math.min(SQUEEZE_MOST, this.squeeze + UP);
       this.floor = Math.max(this.floor, this.squeeze);
       this.floorUntil = settling ? now : now + this.forget;
     } else if (overSpent) {
-      // Spent past the ceiling: given back, and not spent again for a moment, which is all it takes to keep it from
-      // going back and forth, as only the extra detail is at stake.
+      // Retry only when the failed level fits with room to spare or the nearby plan changes.
+      if (plan) plan.refused = this.nodes - this.fading;
       this.under = 0;
       this.squeeze = Math.min(0, this.squeeze + UP);
       this.floor = Math.max(this.floor, this.squeeze);
       this.floorUntil = Math.max(this.floorUntil, now + SPENT_MS);
-    } else if (this.crowns < (spending ? spendRoom : room) * LOW) {
+    } else if (!blocked && this.crowns < (spending ? spendRoom : room) * LOW) {
       if (++this.under < WAIT || this.squeeze <= this.floor) return;
+      if (plan) plan.refused = 0;
       this.squeeze = Math.max(spending ? this.least : 0, this.floor, this.squeeze - DOWN);
       this.fellAt = now;
       if (this.squeeze <= 0) this.forget = FORGET_MS;

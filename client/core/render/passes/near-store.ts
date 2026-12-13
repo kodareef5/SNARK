@@ -539,7 +539,11 @@ export class NearStore implements Pass {
     this.structures(f.cam, world.structs, 0, this.meshOfKind, this.colorOfKind, null);
     this.bases?.end();
     const t1 = probe ? probe.now() : 0, lay = this.layMs, ahead = this.aheadMs, meshes = this.meshMs;
-    if (world.nodes) this.structures(f.cam, world.nodes, NODE_BUFFERS, this.meshOfForm, this.colorOfForm, this.sizeOfForm);
+    if (world.nodes) {
+      const before = this.packet.triangles;
+      this.structures(f.cam, world.nodes, NODE_BUFFERS, this.meshOfForm, this.colorOfForm, this.sizeOfForm);
+      this.budget.nodes = this.packet.triangles - before;
+    }
     if (probe) {
       // The pieces' parts were timed as they ran, in among the walk over chunks: they are set down one after another.
       if (lay > 0) probe.add(this.timed[0]!, t0, t0 + lay);

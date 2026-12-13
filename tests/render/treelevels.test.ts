@@ -75,7 +75,12 @@ function frames(w: NodeWorld, n: number): { swapping: number; swaps: number[] }[
   for (let f = 0; f < n; f++) {
     let swapping = 0;
     const swaps = new Set<number>();
-    for (const { at, draws } of nearDraws(w, w.frame()).values()) {
+    const p = w.frame();
+    let old = 0;
+    for (let d = 0; d < p.drawCount; d++) if (p.drawSwap[d]! < 0) old += p.drawIndexCount[d]! / 3 * p.drawInstances[d]!;
+    expect(w.scene.budget.fading).toBe(old);
+    expect(w.scene.budget.nodes).toBeGreaterThanOrEqual(old);
+    for (const { at, draws } of nearDraws(w, p).values()) {
       if (at >= from) continue;
       // Drawn whole and once: each pixel of the pattern kept by one draw, never none or two.
       expect(keeps(w, at, draws), `an oak ${at.toFixed(1)} m off, drawn ${JSON.stringify(draws)}`).toEqual(Array(16).fill(1));
