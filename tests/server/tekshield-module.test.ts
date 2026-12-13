@@ -5,15 +5,17 @@ import { expect, test } from "bun:test";
 import tekshield from "../../modules/tekshield.ts";
 import { loadModules } from "../../server/events/load.ts";
 import type { FieldView } from "../../server/api/fields.ts";
-import { TICK_RATE } from "../../shared/coords.ts";
-import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { CHUNK_SIZE, STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
+import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_STRUCT, MOVE_AUTO, RESULT_OK } from "../../shared/net/protocol.ts";
+import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { ROW_CHOICE } from "../../shared/net/panel.ts";
 import { FIELD_BAR_OUT, FIELD_DRY } from "../../shared/sim/field-flags.ts";
 import { FIELD_DOWN, FIELD_LEAD, FIELD_UP } from "../../shared/sim/fields.ts";
 import type { ClientFields } from "../../client/core/fields-late.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
+import { start } from "../fixtures/slots.ts";
 import { panelOf } from "../fixtures/teleport.ts";
-import { camp, count, put, restart, survivor, type CampOptions } from "../kit/kit.ts";
+import { camp, count, put, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
 
 const ELEMENT = "core:element";
@@ -219,6 +221,59 @@ function standingShield(o: CampOptions = {}) {
   c.h.run(11000);
   return { ...c, ref };
 }
+
+test("an open shield can take fuel and open its controls even at fixture zero", () => {
+  const { h, ada } = shieldCamp({ at: { x: 32, z: 32 }, items: { piece_tek_shield: 1, element: 2, piece_storage_box: 1 } });
+  const shield = setDown(h, ada, "core:piece_tek_shield", 0, 4);
+  const box = setDown(h, ada, "core:piece_storage_box", -3, 0);
+  const open = (ref: number) => {
+    expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)))).toBe(RESULT_OK);
+    h.run(200);
+  };
+  expect(shield).toBe(0);
+  open(shield);
+  expect(ada.open?.deviceRef).toBe(shield);
+  const fuel = h.reg.index.get(ELEMENT)!;
+  expect(send(h, ada, CMD_MOVE, (w) => {
+    w.bits(BOX_SELF, 1);
+    w.varint(ada.inventory!.item.indexOf(fuel));
+    w.bits(BOX_OPEN, 1);
+    w.varint(MOVE_AUTO);
+    w.u16(0);
+    w.u16(fuel);
+  })).toBe(RESULT_OK);
+  h.run(200);
+  expect([ada.inventory!.total(fuel), ada.open!.inventory.total(fuel)]).toEqual([0, 2]);
+  expect(useDevice(h, ada, ada.open!.deviceRef!, OPEN)).toBe(RESULT_OK);
+  h.run(200);
+  expect(panelOf(ada)?.ref).toBe(shield);
+  open(box);
+  expect(ada.open?.kind).toBe(h.reg.index.get("core:storage_box"));
+  expect(ada.open?.deviceRef).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("an open shield keeps its controls when its deck crosses a chunk edge", () => {
+  const { h, ada, me } = shieldCamp({ at: { x: CHUNK_SIZE - 1, z: 32 } });
+  const ref = setDown(h, ada, "core:piece_tek_shield", 0, 3);
+  const rec = h.host.fixtures.find(ref)!;
+  const { structs } = h.world;
+  const floor = start(h.world, h.reg.index.get("core:foundation_wood")!, rec.x, rec.y - 1, rec.z, 0, me.team);
+  const frame = structs.frames.get(structs.frameAt(floor))!;
+  frame.carrier = me.pid;
+  structs.putOnDeck(ref, frame);
+  expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)))).toBe(RESULT_OK);
+  h.run(200);
+  expect(ada.open?.deviceRef).toBe(ref);
+  expect(structs.moveFrame(frame.gid, frame.ox + 2 * STRUCT_UNITS, frame.oy, frame.oz, frame.yaw)).toBe(true);
+  h.run(200);
+  expect(rec.at).not.toBe(ref);
+  expect(ada.open?.deviceRef).toBe(rec.at);
+  expect(useDevice(h, ada, ada.open!.deviceRef!, OPEN)).toBe(RESULT_OK);
+  h.run(200);
+  expect(panelOf(ada)?.ref).toBe(rec.at);
+  h.host.shutdown();
+});
 
 test("the panel's Type row makes a shield Vacuum: its field is dry and burns twice", () => {
   const { h, ada, ref } = standingShield();

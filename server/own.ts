@@ -3,7 +3,7 @@
 
 import type { ItemDef } from "../shared/content/defs.ts";
 import { fitBytes, type BitReader } from "../shared/net/codec.ts";
-import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_SHOP, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_RIDE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_NAME_BYTES, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_DEVICE_REF, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_SHOP, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_RIDE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_NAME_BYTES, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { LOOK_BYTES, validLook } from "../shared/anim/look.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 import { ORB_GAIN_UNITS, orbOnly } from "../shared/world/orb.ts";
@@ -127,6 +127,7 @@ function sendSlots(ctx: OwnContext, c: Client, box: number, inv: Inventory, sinc
 /** What a session was last told it has open: the box's record id (0 for none), the version of its slots (-1 for none sent), and whether it was told of a kept tame in it. */
 interface OpenSent {
   pid: number;
+  deviceRef?: number;
   version: number;
   kept: boolean;
 }
@@ -261,8 +262,10 @@ export function addOwnState(ctx: OwnContext): void {
     const sent = (c.sent[OWN_OPEN] ??= { pid: 0, version: -1, kept: false }) as OpenSent;
     const open = ctx.openOf(c);
     const openPid = open ? open.pid : 0;
-    if (openPid !== sent.pid) {
+    // A platform crossing a chunk edge can give the same open shield a new ref.
+    if (openPid !== sent.pid || (sent.deviceRef !== undefined && open?.at !== sent.deviceRef)) {
       const w = game.beginOwn(OWN_OPEN);
+      sent.deviceRef = undefined;
       w.bool(open !== null);
       if (open) {
         w.varint(ctx.items.inv(open).cap);
@@ -270,8 +273,13 @@ export function addOwnState(ctx: OwnContext): void {
         const name = open.name || (tag ? holdWord(tag) : "");
         w.string(fitBytes(name, MAX_OPEN_NAME_BYTES));
         const takeOnly = ctx.world.reg.takeOnly[open.kind] === 1;
-        w.u8((takeOnly ? OPEN_TAKE_ONLY : 0) | OPEN_SOURCE_KIND);
+        const shield = open.at >= 0 && ctx.world.reg.device[open.kind]?.use === "Shield";
+        w.u8((takeOnly ? OPEN_TAKE_ONLY : 0) | OPEN_SOURCE_KIND | (shield ? OPEN_DEVICE_REF : 0));
         w.u16(open.kind);
+        if (shield) {
+          sent.deviceRef = open.at;
+          w.u32(open.at);
+        }
       }
       game.endOwn(c);
       sent.pid = openPid;

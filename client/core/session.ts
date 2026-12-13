@@ -94,6 +94,7 @@ import {
   MAX_OPEN_NAME_BYTES,
   OPEN_TAKE_ONLY,
   OPEN_SOURCE_KIND,
+  OPEN_DEVICE_REF,
   OWN_STATION,
   OWN_PROGRESSION,
   OWN_XP,
@@ -977,7 +978,7 @@ export class ClientSession {
    */
   looked: { id: number; health: number; food: number; torpor: number; taming: number; te: number; mating: number; tribe: string; orders: LookedOrders | null; care: LookedCare | null } | null = null;
   inventory: Inventory | null = null;
-  open: { name: string; inventory: Inventory; takeOnly: boolean; kind?: number } | null = null;
+  open: { name: string; inventory: Inventory; takeOnly: boolean; kind?: number; deviceRef?: number } | null = null;
   /** The tames kept in the soul balls of the own inventory and of the open box, by slot (OWN_KEPT). */
   readonly kept: [Map<number, Kept>, Map<number, Kept>] = [new Map(), new Map()];
   /**
@@ -2639,7 +2640,8 @@ export class ClientSession {
           const name = r.string(MAX_OPEN_NAME_BYTES);
           const flags = r.u8();
           const kind = flags & OPEN_SOURCE_KIND ? r.u16() : undefined;
-          if (!r.overflow) s.open = { name, inventory: new Inventory(cap), takeOnly: (flags & OPEN_TAKE_ONLY) !== 0, kind };
+          const deviceRef = flags & OPEN_DEVICE_REF ? r.u32() : undefined;
+          if (!r.overflow) s.open = { name, inventory: new Inventory(cap), takeOnly: (flags & OPEN_TAKE_ONLY) !== 0, kind, deviceRef };
         }
       },
     });

@@ -765,6 +765,8 @@ export const OWN_OPEN = ownKind();
 export const OPEN_TAKE_ONLY = 1;
 /** The source record kind follows the flags so renamed boxes retain their identity. */
 export const OPEN_SOURCE_KIND = 2;
+/** A device's fixture ref (u32) follows the source kind so its inventory can open its controls. */
+export const OPEN_DEVICE_REF = 4;
 /**
  * Bytes of the open box's name: the server cuts a longer one at a whole character and the client reads no more. It is
  * a supply capsule's at its longest ("Ringed", a tier's and a class's name at SUPPLY_NAME_BYTES each, "drop").
