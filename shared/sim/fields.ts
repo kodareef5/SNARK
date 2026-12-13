@@ -66,6 +66,9 @@ export class Fields {
   readonly t0 = new Int32Array(FIELD_MOST);
   readonly t1 = new Int32Array(FIELD_MOST);
   readonly state = new Uint8Array(FIELD_MOST);
+  /** A device's present charge in ticks, independent of later resizes and changes to the next charge. */
+  readonly chargeTicks = new Int32Array(FIELD_MOST);
+  readonly chargeUntil = new Int32Array(FIELD_MOST);
   readonly flags = new Uint8Array(FIELD_MOST);
   readonly rule = new Uint8Array(FIELD_MOST);
   readonly owner = new Int32Array(FIELD_MOST);
@@ -202,6 +205,7 @@ export class Fields {
   setState(i: number, state: number, now: number): void {
     this.begin(i, now);
     this.state[i] = state;
+    if (state !== FIELD_CHARGING) this.chargeTicks[i] = this.chargeUntil[i] = 0;
     this.changed();
   }
 
@@ -262,6 +266,7 @@ export class Fields {
     this.stage[i] = 8;
     this.look[i] = 0;
     this.since[i] = 0;
+    this.chargeTicks[i] = this.chargeUntil[i] = 0;
     this.pool[i] = this.most[i] = 0;
     this.poolAt[i] = this.hurtAt[i] = 0;
     this.regen[i] = 0;

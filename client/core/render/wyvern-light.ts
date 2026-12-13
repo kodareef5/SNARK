@@ -27,6 +27,27 @@ vec4 wyvernLight(vec2 c, int kind, float sec, vec3 hot, vec3 rim) {
   float px=clamp(fwidth(x)*.66,.001,.095);
   float ends=smoothstep(0.0,.014,t)*(1.0-smoothstep(.976,1.0,t));
   float halo=1.0-smoothstep(.69,1.0,r);
+  if(kind==11) {
+    // The socket's plasma dial carries its completed fraction in the red byte of the second colour.
+    float a=fract(atan(c.x,c.y+.00001)*.159155+1.0);
+    float q=rim.r;
+    float w=clamp(fwidth(r),.002,.11);
+    float track=wyLine(r-.82,.043,w);
+    float segment=mix(smoothstep(.045,.14,abs(fract(a*24.0)-.5)),.81,smoothstep(.03,.09,w));
+    float lit=step(a,q);
+    float head=wyBell((a-q)*62.0);
+    vec2 p=c*1.64;
+    float z=sqrt(max(0.0,1.0-dot(p,p)));
+    float cloud=wyNoise(4.6*p/(.65+z)+vec2(sec,-2.4*sec));
+    float vein=wyBell((cloud-.53)*12.0);
+    float sphere=1.0-smoothstep(.58,.61+w,r);
+    float limb=wyBell((r-.53)*16.0);
+    float core=wyBell(r*5.6)*(.86+.14*sin(6.0*sec));
+    vec3 power=hot*(.20+.52*cloud+.56*limb+.54*vein)+vec3(.94,.98,1.0)*(core+.31*limb+.42*vein*z);
+    vec3 dial=hot*(.24+.76*lit)+vec3(.65,.88,1.0)*(.26*lit+head);
+    vec3 glow=hot*(.39*wyBell(2.2*r)+.22*wyBell((r-.82)*12.0)*lit);
+    return vec4(sphere*power+track*dial*segment+glow,.83*sphere+track*(.38+.52*lit)*segment);
+  }
   if(kind==2 || kind==3) {
     // A linked hierarchy of angular discharges. The main conductor stays
     // lit while the two side paths restrike on different clocks.

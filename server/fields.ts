@@ -155,6 +155,7 @@ interface SavedRow {
   module: string;
   spec: Omit<FieldSpec, "pool"> & { pool: number | null };
   charge: number;
+  chargeTicks?: number;
   regenDelay: number;
   r: number;
   state: number;
@@ -279,13 +280,19 @@ export class FieldEngine {
     if (spec.rule === "permission") this.permRows++;
     if (spec.burn) this.fuelOf(i, spec.burn.item, spec.burn.perHour);
     if (old && old.fuel === life.fuel) life.piece = old.piece;
-    if (!old && charge > 0) life.lifeAt = this.now + lead + Math.round(charge * TICK_RATE);
+    if (!old && charge > 0) this.startCharge(i, life, this.now + lead);
     else this.later(i, (f, on) => on.raised?.(f));
     this.burn(i, this.now, true);
     if (life.fuel !== 0 && !life.burning) this.starve(i);
     this.schedule(i);
     this.saved.dirty = true;
     return i;
+  }
+
+  private startCharge(i: number, life: Life, start: number): void {
+    const ticks = Math.round(life.charge * TICK_RATE);
+    this.table.chargeTicks[i] = ticks;
+    this.table.chargeUntil[i] = life.lifeAt = start + ticks;
   }
 
   /** A removed dry row still standing at (x, y, z) for the same owner, draining before it is freed; -1 for none. */
@@ -720,7 +727,7 @@ export class FieldEngine {
         life.starved = false;
         if (life.charge > 0) {
           t.setState(i, FIELD_CHARGING, tick);
-          life.lifeAt = tick + FIELD_LEAD + Math.round(life.charge * TICK_RATE);
+          this.startCharge(i, life, tick + FIELD_LEAD);
         } else t.setState(i, FIELD_UP, tick);
         this.later(i, (f, on) => on.respawned?.(f));
       }
@@ -1029,6 +1036,7 @@ export class FieldEngine {
       const spec = { ...life.spec, owner: t.owner[i]!, rule: FIELD_RULES[t.rule[i]!]!, flags: t.flags[i]!, look: t.look[i]!, pool: finite(t.most[i]!), takes: Array.from(t.takes.subarray(i * FIELD_TAKES, (i + 1) * FIELD_TAKES)), regen: t.regen[i]! };
       rows.push({
         i, module: life.module, spec, charge: life.charge, regenDelay: life.regenDelay, r: t.r1[i]!, state: t.state[i]!, pool: finite(this.poolNow(i)), most: finite(t.most[i]!), hurtAt: t.hurtAt[i]!,
+        chargeTicks: t.state[i] === FIELD_CHARGING ? t.chargeTicks[i] : undefined,
         lifeIn: life.lifeAt > 0 ? life.lifeAt - this.now : 0, fuel: life.fuel ? this.ctx.world.reg.ids[life.fuel]! : "", perPiece: life.perPiece, piece: life.piece, burning: life.burning,
       });
     }
@@ -1063,6 +1071,8 @@ export class FieldEngine {
       t.hurtAt[i] = s.hurtAt ?? 0;
       this.setPool(i, s.pool ?? Infinity, s.most ?? Infinity);
       life.lifeAt = s.lifeIn > 0 ? this.now + s.lifeIn : 0;
+      t.chargeUntil[i] = s.state === FIELD_CHARGING ? life.lifeAt : 0;
+      t.chargeTicks[i] = s.state === FIELD_CHARGING ? s.chargeTicks ?? Math.round(s.charge * TICK_RATE) : 0;
       if (s.fuel) {
         life.fuel = this.ctx.world.reg.index.get(s.fuel) ?? 0;
         life.perPiece = s.perPiece;
