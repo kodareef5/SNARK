@@ -995,7 +995,7 @@ export class ClientSession {
    */
   station: { kind: number; ref: number; out: number; lanes: { item: number; doneAt: number }[]; jobs: { item: number; left: number; doneAt: number; rest: number }[] } | null = null;
   /** Oldest first. */
-  readonly markers: { kind: number; x: number; y: number; z: number; tick: number }[] = [];
+  readonly markers: { kind: number; x: number; y: number; z: number; tick: number; kit?: boolean }[] = [];
   /** The pins of its team that the survivor may see, oldest first (OWN_PINS). */
   readonly pins: PinView[] = [];
   /** The talk with one of Cast's people the survivor has open, or null (OWN_TALK). */
@@ -2675,7 +2675,7 @@ export class ClientSession {
       read(s, r) {
         const count = r.u8();
         const list = [];
-        for (let k = 0; k < count; k++) list.push({ kind: r.u8(), x: r.f32(), y: r.f32(), z: r.f32(), tick: r.u32() });
+        for (let k = 0; k < count; k++) list.push({ kind: r.u8(), x: r.f32(), y: r.f32(), z: r.f32(), tick: r.u32(), kit: r.bool() });
         if (r.overflow) return;
         s.markers.length = 0;
         s.markers.push(...list);

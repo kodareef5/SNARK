@@ -777,7 +777,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // Inventory transactions finish before their derived movement and equipment state is refreshed.
   const inventoryChanged = new Set<EntityRecord>();
   items.onChange = (rec) => {
-    if (reg.defs[rec.kind]?.type === "species") inventoryChanged.add(rec);
+    if (rec.deathKit || reg.defs[rec.kind]?.type === "species") inventoryChanged.add(rec);
   };
   if (persistence) {
     // The ledger is written once something is minted, so a save without one has minted nothing.
@@ -1950,7 +1950,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       return;
     }
     breeding.retime({ hatch: wasAt("EggHatchSpeedMultiplier"), mature: wasAt("BabyMatureSpeedMultiplier"), interval: wasAt("MatingIntervalMultiplier"), mating: wasAt("MatingSpeedMultiplier"), cuddle: wasAt("BabyCuddleIntervalMultiplier") });
-    death.retime(wasAt("GlobalItemDecompositionTimeMultiplier"), wasAt("GlobalCorpseDecompositionTimeMultiplier") * wasAt("UseCorpseLifeSpanMultiplier"));
+    death.retime(wasAt("GlobalItemDecompositionTimeMultiplier"), wasAt("GlobalCorpseDecompositionTimeMultiplier") * wasAt("UseCorpseLifeSpanMultiplier"), wasAt("SurvivorDeathCacheMinutes"));
     const spoilWas = wasAt("GlobalSpoilingTimeMultiplier");
     const fuelWas = wasAt("FuelConsumptionIntervalMultiplier");
     if (spoilWas !== now.GlobalSpoilingTimeMultiplier || fuelWas !== now.FuelConsumptionIntervalMultiplier) {
@@ -2143,6 +2143,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   if (loaded && !loaded.fresh) {
     // Bodies saved under other rates are rated again as they load.
     survival.rerate = RATES.some((name) => wasAt(name) !== rules.num(name));
+    if (loadedUnder?.SurvivorDeathCacheMinutes === undefined) death.restoreKitLinks();
     const survivors = new Set(persistence!.survivors.values());
     let bodiless = 0;
     for (const rec of records.byPid.values()) {
@@ -3211,7 +3212,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   function refreshInventories(): void {
     for (const rec of inventoryChanged) {
       inventoryChanged.delete(rec);
-      if (records.byPid.get(rec.pid) === rec) refreshBody(rec);
+      if (records.byPid.get(rec.pid) !== rec) continue;
+      if (rec.deathKit) {
+        if (!rec.inv?.used()) death.remove(rec);
+      } else refreshBody(rec);
     }
   }
 

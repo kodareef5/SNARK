@@ -2,7 +2,7 @@
 // things or dead with a cache that holds them. Opening what lies there is Containers' (server/containers.ts).
 
 import { eggColours } from "../shared/content/egg-colours.ts";
-import { BitWriter } from "../shared/net/codec.ts";
+import { BitReader, BitWriter } from "../shared/net/codec.ts";
 import { CHOOSE_DIED, MARKER_DEATH, OWN_RESPAWN, OWN_SLOTS, RESULT_INVALID, RESULT_OK, SESSION_DEAD, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import { F_PROP, GEAR_COUNT, GEAR_HELD } from "../shared/sim/entities.ts";
@@ -20,6 +20,7 @@ import type { EntityRecord, Records } from "./records.ts";
 import { CAUSE_NAMES, type Survival } from "./survival.ts";
 import type { ServerWorld } from "./world.ts";
 import type { Rules } from "./settings/rules.ts";
+import { saved } from "./saved.ts";
 import { event, type Bus } from "./events/bus.ts";
 
 /** Journal op: survivor pid, cause, cache pid (0 if it carried nothing). */
@@ -46,6 +47,18 @@ export interface DeathContext {
   /** What a session has open: a dying survivor's is shut, and a bag or cache that goes is shut for everyone. */
   readonly containers: Containers;
 }
+
+saved({
+  name: "survivorDeathKit",
+  has: (rec) => rec.deathKit !== null,
+  write(rec, w) {
+    w.uint53(rec.deathKit!.owner);
+    w.uint53(rec.deathKit!.tick);
+  },
+  read(rec, r) {
+    rec.deathKit = { owner: r.uint53(), tick: r.uint53() };
+  },
+});
 
 const DEATH_CACHE = event("death.cache");
 
@@ -328,6 +341,9 @@ export class Death {
     // A module may have the dead keep what they carried, by refusing the cache or saying so.
     const asked = { pid: rec.pid, keep: false };
     const kept = this.ctx.bus.before(DEATH_CACHE, asked) !== "" || asked.keep === true;
+    rec.markers.push({ kind: MARKER_DEATH, x: rec.x, y: rec.y, z: rec.z, tick: world.tick, kit: false });
+    if (rec.markers.length > MAX_MARKERS) rec.markers.shift();
+    rec.markersVersion++;
     if (inv.used() > 0 && !kept) {
       const cache = records.create(this.cache, `${rec.name}'s cache`);
       cache.inv = inv;
@@ -335,13 +351,11 @@ export class Death {
       cache.x = rec.x;
       cache.y = rec.y;
       cache.z = rec.z;
-      cache.expiresAt = world.tick + this.lifetime(this.cache);
+      cache.deathKit = { owner: rec.pid, tick: world.tick };
+      cache.expiresAt = world.tick + this.lifetime(this.cache, true);
       this.place(cache);
       cachePid = cache.pid;
     }
-    rec.markers.push({ kind: MARKER_DEATH, x: rec.x, y: rec.y, z: rec.z, tick: world.tick });
-    if (rec.markers.length > MAX_MARKERS) rec.markers.shift();
-    rec.markersVersion++;
     rec.dead = true;
     this.onSurvivorCache?.(rec, cachePid);
     rec.held = -1;
@@ -430,30 +444,59 @@ export class Death {
   }
 
   /** In ticks. A dropped bag scales by the item decomposition rule, a cache by the product of the two corpse rules. */
-  lifetime(kind: number): number {
+  lifetime(kind: number, kit = false): number {
     const rules = this.ctx.rules;
     const loose = (kind === this.bag && kind !== this.cache) || this.ctx.world.reg.sportItem[kind]! > 0;
     const by = loose ? rules.num("GlobalItemDecompositionTimeMultiplier") : rules.num("GlobalCorpseDecompositionTimeMultiplier") * rules.num("UseCorpseLifeSpanMultiplier");
-    return Math.max(1, Math.round((loose ? BAG_TICKS : CACHE_TICKS) * by));
+    const base = kit ? rules.num("SurvivorDeathCacheMinutes") * 60 * TICK_RATE : loose ? BAG_TICKS : CACHE_TICKS;
+    return Math.max(1, Math.round(base * by));
   }
 
   /** The lifetime multipliers were `bagWas` and `cacheWas`. Rescales the time each bag and cache has left to the current rules. */
-  retime(bagWas: number, cacheWas: number): void {
+  retime(bagWas: number, cacheWas: number, minutesWas: number): void {
     const { world, records, deadlines, rules } = this.ctx;
     const tick = world.tick;
     const bagIs = rules.num("GlobalItemDecompositionTimeMultiplier");
     const cacheIs = rules.num("GlobalCorpseDecompositionTimeMultiplier") * rules.num("UseCorpseLifeSpanMultiplier");
+    const kitIs = cacheIs * rules.num("SurvivorDeathCacheMinutes");
     for (const rec of records.byPid.values()) {
       const bag = (rec.kind === this.bag && rec.kind !== this.cache) || world.reg.sportItem[rec.kind]! > 0;
       if (rec.expiresAt <= tick || (!bag && rec.kind !== this.cache)) continue;
-      const was = bag ? bagWas : cacheWas;
-      const is = bag ? bagIs : cacheIs;
+      const was = rec.deathKit ? cacheWas * minutesWas : bag ? bagWas : cacheWas;
+      const is = rec.deathKit ? kitIs : bag ? bagIs : cacheIs;
       if (was === is || !(was > 0)) continue;
       rec.expiresAt = tick + leftAtPeriod(rec.expiresAt - tick, was, is);
       deadlines.push(rec.expiresAt, this.deadline, rec.pid, rec.expiresAt);
       records.dirty.add(rec.pid);
     }
     this.corpses?.retime(cacheWas, cacheIs);
+  }
+
+  /** Older worlds recorded the link only in the death journal. Keep each saved deadline. */
+  restoreKitLinks(): void {
+    const { persistence, records, world } = this.ctx;
+    if (!persistence) return;
+    const reader = new BitReader();
+    for (const row of persistence.store.journalBack(OP_DEATH, Number.MAX_SAFE_INTEGER, 4096)) {
+      reader.reset(row.data);
+      const owner = reader.uint53();
+      reader.u8();
+      const cache = records.byPid.get(reader.uint53());
+      if (reader.overflow || !cache || cache.deathKit || cache.kind !== this.cache || cache.expiresAt <= world.tick) continue;
+      if (!records.byPid.get(owner)?.markers.some(m => m.kind === MARKER_DEATH && m.tick === row.tick)) continue;
+      cache.deathKit = { owner, tick: row.tick };
+      records.dirty.add(cache.pid);
+    }
+  }
+
+  private locate(cache: EntityRecord, available: boolean): void {
+    const kit = cache.deathKit;
+    if (!kit) return;
+    const owner = this.ctx.records.byPid.get(kit.owner);
+    const mark = owner?.markers.find(m => m.tick === kit.tick && m.kind === MARKER_DEATH);
+    if (!owner || !mark || !!mark.kit === available) return;
+    mark.kit = available;
+    owner.markersVersion++;
   }
 
   /** Called when the record is made and again when a save is loaded. A creature's body is Corpses' to place. */
@@ -463,6 +506,7 @@ export class Death {
       this.corpses.restore(cache);
       return;
     }
+    if (cache.deathKit && !cache.inv?.used()) return this.remove(cache);
     const ents = world.ents;
     // Its time runs whether or not it gets a body, or a record made with the store full would never go.
     if (cache.expiresAt > 0) deadlines.push(cache.expiresAt, this.deadline, cache.pid, cache.expiresAt);
@@ -477,6 +521,7 @@ export class Death {
     const shell = egg === 0 ? null : eggColours(world.reg.ids[egg]!, fertile) ?? null;
     ents.setLook(e, 0, shell, cache.name);
     records.entOf.set(cache.pid, e);
+    if (cache.deathKit && cache.expiresAt > world.tick) this.locate(cache, true);
     if (cache.kind === this.bag && this.bag !== this.cache) this.show(cache);
   }
 
@@ -489,6 +534,7 @@ export class Death {
   /** Anything still in the cache is burned through the ledger. */
   remove(cache: EntityRecord): void {
     const { world, records, items, containers } = this.ctx;
+    this.locate(cache, false);
     containers.removing(cache);
     if (cache.inv) items.burnAll(cache);
     const e = records.entOf.get(cache.pid);

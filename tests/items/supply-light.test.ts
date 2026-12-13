@@ -4,8 +4,9 @@
 import { expect, test } from "bun:test";
 import { Camera } from "../../client/core/render/camera.ts";
 import { SupplyBeacons } from "../../client/core/render/supply-beacon.ts";
+import { SHAFTS_MOST } from "../../client/core/render/supply.ts";
 import { PROGRAMS } from "../../client/core/render/programs.ts";
-import { DETAIL, DETAIL_GLOW, DRAW_BLEND, DRAW_EMISSIVE, DRAW_TEXTURED, FramePacket, moved, texturedFlags } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_BEACON, DETAIL_FLOATS, DETAIL_GLOW, DRAW_BLEND, DRAW_EMISSIVE, DRAW_TEXTURED, FramePacket, moved, texturedFlags } from "../../client/core/render/packet.ts";
 import { StreetDraws } from "../../client/core/render/street-draws.ts";
 import { DROP_GLSL, GLOW_JET, LAMP_BEAT, LAMP_PERIOD, LIGHT_LAMP, LIGHT_LANTERN, LIGHT_SEAM, dropGlow, dropLight, dropTint, lampBeat, packEffect } from "../../client/core/render/supply-light.ts";
 import { beaconLight } from "../../client/core/render/detailtext.ts";
@@ -88,6 +89,48 @@ test("the camera sees a growing shaft only when its tip reaches the view", () =>
   expect(beacons.add(frame, 0, -150, 100, 0.05, 1, BLUE, false)).toBe(false);
   expect(beacons.count).toBe(0);
   expect(beacons.add(frame, 0, -150, 100, 0.5, 1, BLUE, false)).toBe(true);
+});
+
+test("A full field of supply drops leaves room for a narrow green cache light", () => {
+  const beacons = new SupplyBeacons(), cam = new Camera(), packet = new FramePacket();
+  const frame = { cam, packet, viewHeight: 1080 };
+  cam.x = 10;
+  cam.y = 2;
+  cam.z = 90;
+  cam.update();
+  for (let k = 0; k < SHAFTS_MOST; k++) expect(beacons.add(frame, 0, 0, 100 + k, 1, 1, BLUE, false)).toBe(true);
+  const drops = beacons.count;
+  beacons.caches(frame, [10, 0, 110, 10, 0, 40]);
+  beacons.write(packet);
+  expect(packet.detailCount).toBe(drops + 2);
+  const shaft = drops * DETAIL_FLOATS, glow = shaft + DETAIL_FLOATS;
+  const kind = (i: number) => packet.detailWords[i + DETAIL.misc]! >>> 8 & 255;
+  expect([kind(shaft), kind(glow)]).toEqual([DETAIL_BEACON, DETAIL_GLOW]);
+  const colour = packet.detailWords[shaft + DETAIL.colourA]!;
+  expect(colour >>> 8 & 255).toBeGreaterThan(Math.max(colour & 255, colour >>> 16 & 255));
+  const card = packet.details;
+  expect([card[shaft], card[shaft + 1]! - card[shaft + DETAIL.along + 1]!, card[shaft + 2]]).toEqual([0, -2, 20]);
+  expect(card[shaft + DETAIL.along + 1]).toBeLessThan(card[DETAIL.along + 1]!);
+  expect(Math.abs(card[shaft + DETAIL.across]!)).toBeLessThan(Math.abs(card[DETAIL.across]!));
+});
+
+test("A cache light dims up close and keeps only its shaft at a distance", () => {
+  const beacons = new SupplyBeacons(), cam = new Camera(), packet = new FramePacket();
+  cam.update();
+  const power = (z: number) => {
+    packet.beginFrame();
+    packet.fogStart = 1000;
+    beacons.begin();
+    beacons.caches({ cam, packet, viewHeight: 720 }, [0, -1, z]);
+    beacons.write(packet);
+    expect(packet.detailWords[DETAIL.misc]! >>> 8 & 255).toBe(DETAIL_BEACON);
+    return packet.detailWords[DETAIL.misc]! >>> 16 & 255;
+  };
+  const close = power(1);
+  expect(close).toBeGreaterThan(0);
+  expect(packet.detailCount).toBe(2);
+  expect(power(500)).toBeGreaterThan(close);
+  expect(packet.detailCount).toBe(1);
 });
 
 test("the beam feathers at its sides and tip and carries a steady pale core", () => {

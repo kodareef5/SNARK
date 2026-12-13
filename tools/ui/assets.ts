@@ -7,7 +7,7 @@ import { GLASS_SIZE, GLASS_X, GLASS_Y, SKIN_WIDTH, skinPixels } from "../../clie
 import { readPng } from "../pack/png-read.ts";
 import { partHash } from "../pack/manifest.ts";
 import { encodePng } from "../snap/png.ts";
-import { eePortrait } from "./ee-portrait.ts";
+import { fieldPortraits } from "./field-portraits.ts";
 import { TOUCH_SHEET, TOUCH_SHIPPED } from "./touch-art.ts";
 import { VITALS_SOURCE, paintVitals } from "./vitals-art.ts";
 
@@ -72,7 +72,7 @@ export function buildUiAssets(dist: string): { atlas: string; field: FieldArt; t
   };
   const field: FieldArt = {
     icons: copyField("field-icons"), equipment: copyField("field-equipment"), parts: copyField("field-parts"), touch: copyField("field-touch"),
-    ee: writeSheet(dist, "field-ee", eePortrait(FIELD_EE.cell), ["-q", "94", "-sharp_yuv"]).url,
+    ee: writeSheet(dist, "field-ee", fieldPortraits(FIELD_EE.cell), ["-q", "94", "-sharp_yuv"]).url,
   };
   const faces = hudFaces();
   for (const f of faces) writeFileSync(join(dist, f.url), f.bytes);

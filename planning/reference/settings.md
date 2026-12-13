@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 915 of them: 587 take effect,
+is listed here, 916 of them: 588 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -470,6 +470,7 @@ the admin's settings page may change a setting without a restart.
 | `GlobalItemDecompositionTimeMultiplier` | 1 | How long a dropped bag lies. Higher is longer. | yes |
 | `GlobalCorpseDecompositionTimeMultiplier` | 1 | How long a creature's body and what a dead survivor leaves lie. Higher is longer. | yes |
 | `UseCorpseLifeSpanMultiplier` | 1 | The same again, as a second factor. *How it overlaps the one above is not explained; they are multiplied.* | yes |
+| `SurvivorDeathCacheMinutes` | 30 | Minutes a dead survivor's kit lasts before both corpse multipliers apply. An empty kit disappears immediately. *SNARK only.* | yes |
 | `FuelConsumptionIntervalMultiplier` | 1 | How long a piece of fuel burns. Higher is longer. *Direction taken from the name; the reference gives none.* | yes |
 | `ConfigOverrideItemCraftingCosts` | none | What a thing is made of: `(ItemClassString="core:hatchet",BaseCraftingResourceRequirements=((ResourceItemTypeString="core:thatch",BaseResourceRequirement=1.0,bCraftingRequireExactResourceType=false),…))`. | yes; clients are told |
 | `ConfigOverrideItemMaxQuantity` | none | One thing's stack size: `(ItemClassString="core:arrow_stone",Quantity=(MaxItemQuantity=543,bIgnoreMultiplier=True))`. | yes; clients are told |
@@ -507,7 +508,7 @@ the admin's settings page may change a setting without a restart.
 | `MaxNumberOfPlayersInTribe` | 0 | The most members a tribe may have, counted on every world of a cluster. 0 is no limit. Members see everything inside the tribe's bases. Set a cap if secrecy matters. | yes |
 | `MaxFallSpeedMultiplier` | 1 | The speed of a fall at which it begins to hurt. Higher survives longer falls. | yes |
 | `FastDecayInterval` | 43200 | Seconds before a foundation or pillar joined to nothing decays. Needs FastDecayUnsnappedCoreStructures. | yes |
-| `bUseCorpseLocator` | True | A beam marks where a survivor died. | yes; clients are told |
+| `bUseCorpseLocator` | True | A beam marks your death cache until it expires or someone takes the last item. | yes; clients are told |
 | `bIncreasePvPRespawnInterval` | True | The wait to return to life grows for one killed again and again by other tribes, on a server that is not PvE. *The first death within the period costs no wait, the second the base amount, each after that the multiplier times the last (server/beds.ts).* | yes |
 | `IncreasePvPRespawnIntervalBaseAmount` | 60 | Seconds it grows from. | yes |
 | `IncreasePvPRespawnIntervalCheckPeriod` | 300 | Seconds within which a death counts as again. | yes |

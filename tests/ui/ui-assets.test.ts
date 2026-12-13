@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildUiAssets, hudFaces, uiSheet } from "../../tools/ui/assets.ts";
 import { fontAdvances, fontCharacters } from "../../tools/ui/font.ts";
-import { FIELD_EE } from "../../client/core/ui/field-icons.ts";
+import { FIELD_EE, FIELD_ICONS, installFieldIcons, sheetHeight, sheetWidth } from "../../client/core/ui/field-icons.ts";
 import { FONT_ADVANCES, FONT_UNITS } from "../../client/core/ui/font-metrics.ts";
-import { fitText, textWidth, wrapText } from "../../client/core/ui/nodes.ts";
+import { UiFrame, fitText, textWidth, wrapText } from "../../client/core/ui/nodes.ts";
 import { S_MENU_NOTE } from "../../client/core/ui/style.ts";
 import { readPng } from "../../tools/pack/png-read.ts";
 import { partHash } from "../../tools/pack/manifest.ts";
@@ -20,25 +20,34 @@ function decoded(path: string) {
   return readPng(png);
 }
 
-function checkPortrait(path: string): void {
+function checkPortraits(path: string): void {
   const { width, height, channels, data } = decoded(path);
-  expect([width, height, channels]).toEqual([FIELD_EE.cell, FIELD_EE.cell, 4]);
-  expect(statSync(path).size).toBeLessThan(path.endsWith(".webp") ? 12 * 1024 : 32 * 1024);
-  let body = 0, cyan = 0, amber = 0, clipped = 0;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const i = (y * width + x) * 4;
-    if (!data[i + 3]) continue;
-    if (x === 0 || y === 0 || x === width - 1 || y === height - 1) clipped++;
-    if (data[i + 3] !== 255) continue;
-    body++;
-    const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
-    if (b > 190 && g > 150 && b > r + 55) cyan++;
-    if (r > 200 && g > 110 && r > b + 90) amber++;
+  const cell = FIELD_EE.cell;
+  expect([width, height, channels]).toEqual([sheetWidth(FIELD_EE), sheetHeight(FIELD_EE), 4]);
+  expect(statSync(path).size).toBeLessThan(path.endsWith(".webp") ? 32 * 1024 : 112 * 1024);
+  const frame = new UiFrame();
+  const names = [...FIELD_ICONS.names, ...FIELD_EE.names];
+  expect(new Set(names).size).toBe(names.length);
+  installFieldIcons(frame, { ee: path });
+  for (const [col, name] of ["ee", "build", "shop", "engrams", "tribe", "visor"].entries()) {
+    const picture = frame.picture(col, 0, 0, 48, 48, 0, "ui:glass-" + name);
+    expect(picture).toMatchObject({ image: FIELD_EE.image, sx: col * cell, sy: 0, sw: cell, sh: cell });
+    let body = 0, cyan = 0, amber = 0, clipped = 0;
+    for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
+      const i = (y * width + col * cell + x) * 4;
+      if (!data[i + 3]) continue;
+      if (x === 0 || y === 0 || x === cell - 1 || y === cell - 1) clipped++;
+      if (data[i + 3] !== 255) continue;
+      body++;
+      const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
+      if (b > 190 && g > 150 && b > r + 55) cyan++;
+      if (r > 200 && g > 110 && r > b + 90) amber++;
+    }
+    expect(clipped).toBe(0);
+    expect(body).toBeGreaterThan(cell * cell / 4);
+    expect(cyan).toBeGreaterThan(20);
+    expect(amber).toBeGreaterThan(20);
   }
-  expect(clipped).toBe(0);
-  expect(body).toBeGreaterThan(width * height / 4);
-  expect(cyan).toBeGreaterThan(20);
-  expect(amber).toBeGreaterThan(20);
 }
 
 test("HUD export is bounded, content-addressed and carries its local font license without source art",()=>{
@@ -50,7 +59,7 @@ test("HUD export is bounded, content-addressed and carries its local font licens
     expect(out.fieldDecodedBytes).toBeLessThanOrEqual(4*1024*1024);
     expect(out.bytes).toBeLessThan(96*1024); expect(out.decodedBytes).toBeLessThanOrEqual(1024*1024);
     for (const name of [out.atlas,...Object.values(out.field),...out.faces.map(f=>f.url),out.touch]) expect(name).toContain(partHash(readFileSync(join(dir,name))));
-    checkPortrait(join(dir, out.field.ee));
+    checkPortraits(join(dir, out.field.ee));
     expect(out.touch).toMatch(/^assets\/touch\.[0-9a-f]+\.webp$/);
     expect(statSync(join(dir,out.touch)).size).toBeLessThan(400*1024);
     const sheet = decoded(join(dir, out.atlas));

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { protectPlay, TouchBack } from "../../client/core/touch-guard.ts";
 // The editor's code at once, as a page has it once it has come (client/core/editor-load.ts).
 import "../../client/core/editor.ts";
 import { Builder } from "../../client/core/build.ts";
@@ -19,6 +21,56 @@ import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, LONG_MS, LOOK_GAIN, STI
 import { CANVAS_HEIGHT, MIN_HEIGHT, MIN_WIDTH, SCALE_FLOOR, UiFrame, canvasHeight } from "../../client/core/ui/nodes.ts";
 import { usePrompt } from "../../client/core/ui/touch.ts";
 import { BODY, ICON, ICON_COLUMNS, ICON_Y, I_PRONE, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_RING, P_ROUND, P_SQUARE_LIT, TOUCH_HEIGHT, TOUCH_WIDTH, touchPixels } from "../../client/core/ui/touch-art.ts";
+
+test("Touch play gets one Back step until the next tap, even after reload", () => {
+  let added = 0;
+  const h = { state: null as string | null, pushState(value: string, _: string, url: string) {
+    expect(url).toBe("#field");
+    this.state = value;
+    added++;
+  } };
+  const step = new TouchBack(h.state);
+  step.enter(h, "#travel=arrival");
+  expect(added).toBe(0);
+  step.enter(h, "");
+  step.enter(h, "#field");
+  const reload = new TouchBack(h.state);
+  reload.enter(h, "#field");
+  expect(added).toBe(1);
+  const field = h.state;
+  h.state = null;
+  expect(reload.moved(null)).toBe(true);
+  expect(reload.moved(null)).toBe(false);
+  expect(reload.moved(field)).toBe(false);
+  expect(reload.moved(null)).toBe(true);
+  reload.enter(h, "");
+  expect(added).toBe(2);
+  expect(reload.moved("another page")).toBe(false);
+});
+
+test("A short single touch arms Back even after a long hold or two thumbs", () => {
+  const step = new TouchBack(null);
+  step.begin(100, 1);
+  expect(step.released(1400)).toBe(false);
+  step.begin(1500, 1);
+  step.begin(1520, 2);
+  expect(step.released(1550)).toBe(false);
+  expect(step.released(1570)).toBe(false);
+  step.begin(1600, 1);
+  expect(step.released(1680)).toBe(true);
+  expect(step.released(1681)).toBe(false);
+});
+
+test("Only live touch play asks before leaving, even across a restart", () => {
+  const session = { state: "active" as const, sessionState: SESSION_ALIVE, leaving: false, travelled: null };
+  expect(protectPlay(session, true)).toBe(true);
+  expect(protectPlay(session, false)).toBe(false);
+  expect(protectPlay({ ...session, state: "closed" }, true)).toBe(false);
+  expect(protectPlay({ ...session, sessionState: SESSION_CREATING }, true)).toBe(false);
+  expect(protectPlay({ ...session, sessionState: SESSION_DEAD }, true)).toBe(false);
+  expect(protectPlay({ ...session, leaving: true }, true)).toBe(false);
+  expect(protectPlay({ ...session, travelled: { world: 2, ticket: new Uint8Array() } }, true)).toBe(false);
+});
 
 /** What the layer asked for, in order. */
 function target(): TouchTarget & { log: string[]; x: number; z: number; dx: number; dy: number } {
@@ -237,7 +289,7 @@ test("the stand-in sheet has every part in its cell, a hollow ring, and room for
   expect(ICON_COLUMNS * ICON).toBeLessThanOrEqual(TOUCH_WIDTH);
 });
 
-test("with no weapon to aim and a helmet's visor, the aim toggle holds the visor up, as the middle button; a glass held is aimed; a raised sight that zooms has zoom buttons, the arrows", async () => {
+test("Aim stays with the glass when a helmet has its own wheel button", async () => {
   const { touchControls } = await import("../../client/core/ui/touch.ts");
   const p = new TouchPlay(), f = new UiFrame(), m = new HudModel();
   p.tools = true;
@@ -250,12 +302,12 @@ test("with no weapon to aim and a helmet's visor, the aim toggle holds the visor
   };
   expect(shown().has(T_AIM)).toBe(false);
   m.visorReady = true;
-  expect(shown().get(T_AIM)).toBe("Visor");
-  const t = target();
-  for (let k = 0; k < 2; k++) { p.pointer(0, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); p.pointer(1, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); }
-  expect(t.log).toEqual(["m1+", "m1-"]);
+  expect(shown().has(T_AIM)).toBe(false);
   m.glassHeld = true;
   expect(shown().get(T_AIM)).toBe("Aim");
+  const t = target();
+  for (let k = 0; k < 2; k++) { p.pointer(0, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); p.pointer(1, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); }
+  expect(t.log).toEqual(["m2+", "m2-"]);
   m.zooming = true;
   const z = shown();
   expect([z.get(T_RAISE), z.get(T_LOWER)]).toEqual(["Zoom in", "Zoom out"]);

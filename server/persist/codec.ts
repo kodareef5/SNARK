@@ -292,7 +292,7 @@ saved({
     }
   },
   read(rec, r) {
-    for (let k = r.varint(); k > 0 && !r.overflow; k--) rec.markers.push({ kind: r.u8(), x: r.f32(), y: r.f32(), z: r.f32(), tick: r.uint53() });
+    for (let k = r.varint(); k > 0 && !r.overflow; k--) rec.markers.push({ kind: r.u8(), x: r.f32(), y: r.f32(), z: r.f32(), tick: r.uint53(), kit: false });
   },
   rebase(rec) {
     // Death markers are places on the world it left, so they go.

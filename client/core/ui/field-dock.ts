@@ -1,7 +1,6 @@
 // The field dock: the hotbar's slots, and the menus beside them. A mouse clicks or browses with F2, F4, the arrows, the
 // digits and Enter; a finger has the rims instead (touch-dock.ts): a wheel at each edge and a shelf it slides along. It
-// is a screen of the list (screens-list.ts) that draws with the HUD, and its field menu offers every screen that names a
-// way in (Screen.dock). One contact browses it at a time, so the other thumb keeps moving or acting.
+// draws with the HUD. One contact browses it at a time, so the other thumb keeps moving or acting.
 
 import { EMOTE_NUMBER } from "../../../shared/anim/emotes.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
@@ -58,7 +57,7 @@ const move = (id: string, label: string, glyph: number, code: string, held = fal
 const EMBLEM = page("emblem", "Field menus", "emblem");
 const ACTIONS = page("actions", "Actions", "gestures");
 const RADIO: Leaf & DockEntry = { id: "radio", label: "Radio", art: "radio", rank: 50, open: (c) => c.pressKey("Enter"), run: (c) => c.pressKey("Enter") };
-// First, so F2 and Enter build: the last piece built, or the first carried. Its picture is the word until its art comes.
+// F2 then Enter builds the last piece chosen or the first carried.
 const build = (c: ScreenCtx): void => c.startBuilding(0);
 const BUILD: Leaf & DockEntry = { id: "build", label: "Build", art: "build", rank: 5, open: build, run: build };
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;
@@ -143,6 +142,9 @@ export class FieldDock implements Screen {
   };
   /** The field menu, made from the list's screens once they are known. */
   private menu: Leaf[] | null = null;
+  private hasVisor = false;
+  private shop = false;
+  toggleVisor = (): void => {};
   private readonly shown: Leaf[] = [];
   private supplyInv: Inventory | null = null;
   private supplyVersion = -1;
@@ -180,8 +182,13 @@ export class FieldDock implements Screen {
     if (p === "whistles" && !c.session?.hasCompanion) return BASE_WHISTLES;
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
-      const entries: (Leaf & DockEntry)[] = [this.touch ? { ...RADIO, label: "Chat" } : RADIO, BUILD];
-      for (const s of c.screens) for (const e of s.dock ?? []) entries.push({ ...e, run: e.open });
+      const entries: (Leaf & DockEntry)[] = [BUILD];
+      if (!this.touch) entries.push(RADIO);
+      if (this.hasVisor) entries.push({ id: "visor", label: "Visor", art: "visor", rank: 45, open: this.toggleVisor, run: this.toggleVisor });
+      for (const s of c.screens) for (const e of s.dock ?? []) {
+        if (this.touch && (e.id === "survivor" || e.id === "settings")) continue;
+        entries.push({ ...e, run: e.open });
+      }
       this.menu = entries.sort((a, b) => a.rank - b.rank);
     }
     return this.menu;
@@ -334,6 +341,13 @@ export class FieldDock implements Screen {
     const touch = c.inputDevice === 2, session = c.session, hud = c.hud;
     this.at = c;
     if (touch !== this.touch) { this.touch = touch; this.menu = null; this.reset(); }
+    const visor = touch && !!hud?.visorReady, shop = !!session?.shop;
+    if (visor !== this.hasVisor || shop !== this.shop) {
+      if (this.page === "emblem") this.reset();
+      this.hasVisor = visor;
+      this.shop = shop;
+      this.menu = null;
+    }
     if (this.width && (this.width !== f.width || this.height !== f.height)) this.reset();
     this.width = f.width; this.height = f.height;
     let others = false;

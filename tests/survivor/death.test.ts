@@ -6,9 +6,10 @@ import { App } from "../../client/core/app.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_PROMPT } from "../../client/core/ui/hud.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
-import { CACHE_TICKS, OP_DEATH } from "../../server/death.ts";
+import { OP_DEATH } from "../../server/death.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { CAUSE_DROWNED } from "../../server/survival.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { BitReader, type BitWriter } from "../../shared/net/codec.ts";
 import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_RESPAWN, CMD_USE, MARKER_DEATH, RESULT_DENIED, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
@@ -75,8 +76,9 @@ test("a death moves everything to a cache in one step; the survivor returns, fin
   expect(rec.inv).not.toBe(inv); // it now has a new, empty inventory
   expect(items.inv(rec).used()).toBe(0);
   expect(s.inventory!.used()).toBe(0);
-  expect(rec.markers).toEqual([{ kind: MARKER_DEATH, x: where.x, y: where.y, z: where.z, tick: rec.markers[0]!.tick }]);
+  expect(rec.markers).toEqual([{ kind: MARKER_DEATH, x: where.x, y: where.y, z: where.z, tick: rec.markers[0]!.tick, kit: true }]);
   expect(s.markers).toEqual(rec.markers);
+  expect(bo.markers).toEqual([]);
   expect(s.respawnPoints.map((p) => p.name)).toEqual(["Plaza", "Slopes", "Poolside"]);
   // The cache holds the same inventory object. Nothing was copied.
   const [cache] = caches(h);
@@ -133,6 +135,10 @@ test("a death moves everything to a cache in one step; the survivor returns, fin
   expect(s.open).not.toBeNull();
   expect(s.open!.name).toBe("ada's cache");
   expect(contents(s.open!.inventory)).toEqual(had);
+  const slot = s.open!.inventory.item.findIndex(item => item !== 0);
+  move(s, BOX_OPEN, slot, BOX_SELF, slot, s.open!.inventory.item[slot]!);
+  h.run(300);
+  expect(s.markers[0]!.kit).toBe(true);
   // An emptied cache removes itself and closes.
   for (let i = 0; i < s.open!.inventory.cap; i++) {
     if (s.open!.inventory.item[i] !== 0) move(s, BOX_OPEN, i, BOX_SELF, i, s.open!.inventory.item[i]!);
@@ -142,12 +148,35 @@ test("a death moves everything to a cache in one step; the survivor returns, fin
   expect(contents(s.inventory!)).toEqual(had);
   expect(caches(h).length).toBe(0);
   expect(h.host.records.byPid.has(cache!.pid)).toBe(false);
+  expect(s.markers[0]!.kit).toBe(false);
   // The survivor, and its old body.
   expect(ents.count).toBe(3);
   expect(s.open).toBeNull();
   expect(items.audit()).toEqual([]);
   bo.sampleRemote(seen);
   expect(seen.name[0]).toBe("ada");
+});
+
+test("A second death has its own beam even when another player empties the first", () => {
+  const { h, s, items } = setup();
+  const other = h.join("bo");
+  h.run(300);
+  const looter = h.host.records.byPid.get(h.client(other)!.pid)!;
+  h.say(s, "give stone 7");
+  h.say(s, "suicide");
+  const first = caches(h)[0]!;
+  s.command(CMD_RESPAWN, w => { w.u8(0); w.u8(s.placesList); });
+  h.run(500);
+  h.say(s, "give stone 8");
+  h.say(s, "suicide");
+  expect(s.markers.map(m => m.kit)).toEqual([true, true]);
+  const slot = first.inv!.item.indexOf(id("core:stone"));
+  expect(items.move(first, slot, looter, 0, 0)).toBe(7);
+  h.run(300);
+  expect(s.markers.map(m => m.kit)).toEqual([false, true]);
+  expect(other.markers).toEqual([]);
+  expect(h.host.records.byPid.has(first.pid)).toBe(false);
+  expect(items.audit()).toEqual([]);
 });
 
 test("use opens only what the body can see and reach, and walking away closes it", () => {
@@ -225,7 +254,30 @@ test("use opens only what the body can see and reach, and walking away closes it
   expect(items.audit()).toEqual([]);
 });
 
-test("drowning kills, the death is journalled, and a restart keeps the dead dead and the cache waiting", () => {
+test("Older worlds recover only the kit identified in the death journal", () => {
+  const dbPath = join(dir, "older.db");
+  const { h, s, rec } = setup({ dbPath });
+  h.say(s, "give stone 4");
+  h.say(s, "suicide");
+  const kit = caches(h)[0]!;
+  kit.deathKit = null;
+  h.host.records.dirty.add(kit.pid);
+  const spill = h.host.death.spill(kit.x, kit.y, kit.z, kit.name);
+  h.host.items.mint(spill, id("core:stone"), 1);
+  const save = h.host.persistence!;
+  save.commit(true);
+  save.store.setMeta("settings_at", JSON.stringify({ timers: {} }));
+  save.store.close();
+  const loaded = new Harness({}, 1, 60, { dbPath, dev: true });
+  const after = loaded.host.records.byPid;
+  expect(after.get(kit.pid)!.deathKit?.owner).toBe(rec.pid);
+  expect(after.get(kit.pid)!.expiresAt).toBe(kit.expiresAt);
+  expect(after.get(spill.pid)!.deathKit).toBeNull();
+  expect(after.get(rec.pid)!.markers[0]!.kit).toBe(true);
+  loaded.host.shutdown();
+});
+
+test("Drowning leaves a marked kit until its deadline across a restart", () => {
   const db = join(dir, "drowned.db");
   const { h, s, rec, id, items } = setup({ dbPath: db });
   h.say(s, "give stone 77");
@@ -239,6 +291,8 @@ test("drowning kills, the death is journalled, and a restart keeps the dead dead
   const [cache] = caches(h);
   const expires = cache!.expiresAt;
   const marker = { ...rec.markers[0]! };
+  expect(marker.kit).toBe(true);
+  expect(expires - marker.tick).toBe(30 * 60 * TICK_RATE);
   h.run(500);
   h.host.shutdown();
 
@@ -269,13 +323,18 @@ test("drowning kills, the death is journalled, and a restart keeps the dead dead
   // An uncollected cache expires on its tick, and its contents are burned through the ledger.
   const stone = id("core:stone");
   const burned = h2.host.items.burned[stone]!;
-  while (h2.world.tick < expires - 1) h2.server.tick();
+  expect(h2.host.setSetting("SurvivorDeathCacheMinutes", "0.1")).toBe("");
+  h2.run(100);
+  expect(cache2.expiresAt).toBeLessThan(expires);
+  while (h2.world.tick < cache2.expiresAt - 1) h2.server.tick();
   expect(h2.host.records.byPid.has(cache!.pid)).toBe(true);
   h2.server.tick();
   expect(h2.host.records.byPid.has(cache!.pid)).toBe(false);
   expect(h2.host.items.burned[stone]! - burned).toBe(77);
   expect(h2.host.items.audit()).toEqual([]);
-  expect(expires - rec2.markers[0]!.tick).toBe(CACHE_TICKS);
+  expect(rec2.markers[0]!.kit).toBe(false);
+  h2.run(300);
+  expect(again.markers[0]!.kit).toBe(false);
   h2.host.shutdown();
   void items;
 });
@@ -319,6 +378,7 @@ test("a starving creature dies on its tick with nobody in the world, and kill an
   expect(s.log.at(-1)!.text).toBe("You fell to your death.");
   expect(caches(h).length).toBe(0); // it carried nothing, so it left nothing
   expect(rec.markers.length).toBe(1);
+  expect(s.markers[0]!.kit).toBe(false);
 });
 
 test("the prompt under the crosshair names what the use key would open, and only then", () => {

@@ -2,7 +2,7 @@
 // what a full snapshot leaves for the next, which bodies a frame short of bones poses, and what a full frame counts as left out.
 
 import { expect, test } from "bun:test";
-import { DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, MAX_DRAWS } from "../../client/core/render/packet.ts";
+import { DRAW_BLEND, DRAW_DETAILS, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, MAX_DRAWS } from "../../client/core/render/packet.ts";
 import { HUMAN_BONES } from "../../shared/anim/human.ts";
 import { LOOK_BYTES } from "../../shared/anim/look.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
@@ -290,13 +290,19 @@ test("what a full frame leaves out is counted: draws past 4,096 and beams past s
   // In one depth range a draw is one place in the frame. One in both ranges takes two (tests/render/depth.test.ts).
   scene.assets.tier = { ...scene.assets.tier, split: 0 };
   const usual = scene.build(cam, null);
-  const draws = usual.drawCount;
+  const draws = usual.drawCount, transient = usual.transientCount, details = usual.detailCount;
   expect(usual.dropped).toBe(0);
   // Twenty places to mark, and sixteen beams in their one draw.
   for (let k = 0; k < 20; k++) scene.beams.push(cam.x, hf.heightAt(cam.x, cam.z + 5 + k), cam.z + 5 + k);
   const beamed = scene.build(cam, null);
   expect([beamed.dropped, beamed.drawCount]).toEqual([4, draws + 1]);
+  expect(beamed.transientCount).toBe(transient);
+  expect(beamed.detailCount).toBeGreaterThan(details);
+  const flags = beamed.drawFlags.subarray(0, beamed.drawCount);
+  expect(flags.includes(DRAW_BLEND | DRAW_DETAILS)).toBe(true);
   scene.beams.length = 0;
+  const cleared = scene.build(cam, null);
+  expect([cleared.detailCount, cleared.drawCount]).toEqual([details, draws]);
   // A loose thing is a draw of its own. With as many in view as a frame has draws, as many are left out as the frame drew before.
   const mesh = scene.meshOfKind[view.reg.index.get("core:crate")!]!;
   scene.things = Array.from({ length: MAX_DRAWS }, (_, k) => ({ mesh, x: cam.x + ((k % 16) - 7.5) / 2, y: cam.y, z: cam.z + 20 + (k >> 4) / 2, level: -1 }));

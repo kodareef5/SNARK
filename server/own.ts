@@ -384,6 +384,7 @@ export function addOwnState(ctx: OwnContext): void {
         w.f32(m.y);
         w.f32(m.z);
         w.u32(m.tick);
+        w.bool(!!m.kit);
       }
     },
   });

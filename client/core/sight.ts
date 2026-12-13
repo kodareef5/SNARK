@@ -246,7 +246,9 @@ export class Sight implements FramePart {
     const glassUp = this.glassOptic !== null && f.steer && (c.buttons & BTN_SECONDARY) !== 0 && !orbiting && hud.banner === "";
     this.glass.raise(glassUp);
     // A helmet's visor, held up, on foot, the helmet working and no sight aimed through (visor.ts, D1080).
-    const visorUp = this.visor.step((this.visorOptic = wornOptic(reg, session.inventory)), alive && session.driving < 0 && !passenger && !sighting && !glassUp && !orbiting && hud.banner === "");
+    const canUseVisor = alive && session.driving < 0 && !passenger && !sighting && !glassUp;
+    this.visorOptic = wornOptic(reg, session.inventory);
+    const visorUp = this.visor.step(this.visorOptic, canUseVisor && !orbiting && hud.banner === "");
     const zoom = glassUp ? this.glass.zoom(this.glassOptic!) : visorUp ? this.visor.zoom : this.sightOptic ? this.sightZoom : sightOptic ? opticZoom(sightOptic) : 0;
     let want = glassUp || visorUp ? zoomed(base, zoom) : sighting ? (zoom > 0 ? zoomed(base, zoom) : base * AIM_FOV) : base;
     view.atEye = ((sighting && forcesEye(zoom)) || visorUp || glassUp) && !passenger;
@@ -372,7 +374,7 @@ export class Sight implements FramePart {
     shown.glass = glassUp;
     shown.zooming = this.zooming;
     shown.glassHeld = this.glassOptic !== null;
-    shown.visorReady = this.visorOptic !== null && alive && session.driving < 0;
+    shown.visorReady = this.visorOptic !== null && canUseVisor && !f.ui.building && !f.ui.placing && !hud.sportStyle && !hud.playButton;
     shown.glassZoom = zoom;
     if (glassUp) {
       this.lookYaw = lookYaw;
