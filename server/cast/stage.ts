@@ -1152,10 +1152,10 @@ export class CastStage implements Stage {
           }
         }
         if (car < 0) {
-          if (denied) {
+          if (denied || craft === "car") {
             this.entries.delete(`${s.id}:${group}`);
             this.entryTurns.set(part, (this.entryTurns.get(part) ?? 0) + 2.39996);
-            if (tick - s.since >= 10 * this.world.rate) return this.cast.finish(s, tick, true);
+            if (denied && tick - s.since >= 10 * this.world.rate) return this.cast.finish(s, tick, true);
           }
           if (tick - s.since > STEP_MOST * this.world.rate) part.gone = true;
           // No vehicle could be placed: try again in a second, not on every tick.

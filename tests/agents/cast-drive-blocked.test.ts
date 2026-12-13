@@ -147,3 +147,17 @@ test("a stalled car holding cargo stays after everyone looks away", () => {
   expect(h.host.records.entOf.get(car)).toBe(vehicle);
   expect(rec.inv?.total(wood)).toBe(5);
 });
+
+test("traffic takes the next entry when a parked car fills the first", () => {
+  const { h } = city([], 8, { cast: { enabled: false, hostility: 0 } });
+  h.join("Ana");
+  h.run(1000);
+  const { stage } = h.host.cast;
+  const parked = h.host.spawnVehicle("core:compact", 246, 270);
+  expect(parked).toBeGreaterThanOrEqual(0);
+  const pid = stage.errand({ by: "Ana", intent: "cruise", to: { x: 246, z: 390 } },
+    "core:compact", "cast:pedestrian", [{ x: 246, z: 270, yaw: 0 }, { x: 224, z: 270, yaw: 0 }]);
+  if (typeof pid === "string") throw Error(pid);
+  const e = h.host.records.entOf.get(stage.errands()[0]!.car)!;
+  expect(h.world.ents.x[e]).toBeCloseTo(224);
+});
