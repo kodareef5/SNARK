@@ -15,8 +15,8 @@ import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, M
 import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
-import { ground, shutIn, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { across, floor, passage, upAndDown, upstairs, walk } from "../fixtures/led-ways.ts";
+import { ground, shutIn, suitUp, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
+import { across, floor, house, passage, upAndDown, upstairs, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, id, pilot, pond, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
@@ -350,6 +350,34 @@ test("Dropped into water with a wall across his way, he is planned for once aflo
   }
 });
 
+test("He is shut in by walls or by stations round him, and not with a gap, or a suit under open sky", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const c = h.client(ada)!, lead = h.host.led, e = h.ent(ada), ents = h.world.ents, structs = h.world.structs, y = h.world.hf.heightAt(at.x, at.z);
+    const put = (kind: string, dx: number, dz: number, yaw = 0): number => structs.add(id(kind), at.x + dx, y + h.reg.halfY[id(kind)]!, at.z + dz, yaw, me.team, 1000);
+    expect(lead.shut(c)).toBe(false);
+    // Against a wall, with a forge south of him and a large box east. The smithy north closes the last gap.
+    put("wall", -0.62, 0, 16384);
+    put("forge", 0.19, -1.05);
+    put("storage_large", 1.44, 0.3);
+    expect(lead.shut(c)).toBe(false);
+    const smithy = put("smithy", 0.08, 1.3, 16384);
+    expect(smithy).toBeGreaterThanOrEqual(0);
+    expect(lead.shut(c)).toBe(true);
+    structs.remove(smithy);
+    expect(lead.shut(c)).toBe(false);
+    // Walls 8 m apart round him, 20 m off: no place in them is 6 m from him. In the suit the sky over him is a way out.
+    ents.setPosition(e, at.x + 20, y, at.z);
+    for (const side of [-4, 4]) for (const w of [...wall(at.x + 20, at.z + side, 9, 1), ...wall(at.x + 20 + side, at.z, 9, 1, 16384)]) structs.add(id("wall"), w.x, y + w.y, w.z, w.yaw, 0, 1000);
+    h.run(200);
+    expect(lead.shut(c)).toBe(true);
+    suitUp(h, ada);
+    expect(lead.shut(c)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A trip refused is refused again without a second search, until something is built near", () => {
   const { h, ada, at } = camp({ cheats: false });
   try {
@@ -602,6 +630,44 @@ test("a led flight is drawn and heard on its own page as a played one: thrust, c
     expect(coasts).toBeGreaterThan(60);
     expect(leant).toBeGreaterThanOrEqual(boosts * 0.85);
     expect([heard.get("suit/boost")! > 60, heard.get("suit/air")! > 60, heard.get("suit/thrust")! > 0]).toEqual([true, true, true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Running in the suit on a trip that may fly, he jumps a ledge without starting its boost", () => {
+  const { h, ada, me, at } = suitedCamp();
+  try {
+    const e = h.ent(ada), ents = h.world.ents, mid = { x: at.x, z: at.z + 12 }, ground = h.world.hf.heightAt(mid.x, mid.z);
+    floor(h, me.team, mid.x, mid.z, 2, 0.9);
+    let spent = 0, high = 0;
+    const went = walk(h, ada, { x: mid.x, y: ground + 0.9, z: mid.z }, { fly: true, run: true, reach: 1, each: () => {
+      spent = Math.max(spent, ents.jetSpent[e]!);
+      high = Math.max(high, ents.y[e]! - ground);
+    } });
+    expect([went.refused, went.arrived, went.flew]).toEqual(["", true, false]);
+    // A jump rises 1.2 m. Sprint held in the air is the suit's boost, which carried him over his house.
+    expect([spent, high < 2.2, Math.abs(ents.y[e]! - ground - 0.9) < 0.05]).toEqual([0, true, true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A flight to a place in his house comes down beside it; from its roof he flies down and walks in", () => {
+  const { h, ada, me, at } = suitedCamp();
+  try {
+    const e = h.ent(ada), ents = h.world.ents, mid = { x: at.x, z: at.z + 70 }, built = house(h, me.team, mid.x, mid.z);
+    // No height is given: the roof is what is uppermost there, and he could stand on it under open sky.
+    const flown = walk(h, ada, mid, { fly: true, run: true, reach: 5, limit: 40 });
+    expect([flown.refused, flown.arrived, flown.flew]).toEqual(["", true, true]);
+    expect(ents.y[e]!).toBeLessThan(built.floor + 0.1);
+    // Set on the roof, with the place on the floor under him.
+    ents.setPosition(e, mid.x, built.roof, mid.z + 2);
+    h.run(300);
+    expect(Math.abs(ents.y[e]! - built.roof)).toBeLessThan(0.05);
+    const down = walk(h, ada, { x: mid.x, y: built.floor, z: mid.z + 2 }, { fly: true, run: true, reach: 2, limit: 40 });
+    expect([down.refused, down.arrived, down.why, down.flew]).toEqual(["", true, "", true]);
+    expect(Math.abs(ents.y[e]! - built.floor)).toBeLessThan(0.05);
   } finally {
     h.host.shutdown();
   }

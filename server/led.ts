@@ -7,7 +7,7 @@
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
@@ -21,7 +21,7 @@ import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
-import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
+import { LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -39,6 +39,8 @@ const REACH_LEAST = 1;
 export const LED_HEIGHT = 1.5;
 /** Standing this far over the height a place is given at is at it too: a plot lifts its house's floor up to 2 m over the ground. */
 export const LED_OVER = 2.5;
+/** A body that can walk this far from where it stands is not shut in. */
+export const SHUT_FAR = 6;
 /** A trip that gets no nearer by STALL_METRES in STALL_TICKS is blocked. */
 export const STALL_TICKS = 20 * TICK_RATE;
 const STALL_METRES = 1;
@@ -354,8 +356,8 @@ export class Led implements CourseOwner {
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
           buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
-        } else if (!l.fly && !(ents.flags[e]! & F_GROUNDED)) {
-          // A new Sprint press while stepping off a bank would engage the boost.
+        } else if ((!l.fly || (ents.jetGear[e]! & JET_CUIRASS) !== 0) && !(ents.flags[e]! & F_GROUNDED)) {
+          // In the suit's cuirass Sprint in the air is its boost and Jump its jet: off a bank or over a ledge he would fly on.
           buttons &= ~(BTN_JUMP | BTN_SPRINT);
         }
         const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
@@ -535,6 +537,17 @@ export class Led implements CourseOwner {
    */
   reachable(c: Client, x: number, y: number, z: number, reach: number): boolean {
     return c.ent >= 0 && this.ways.reachable(c, c.ent, x, y, z, Math.max(REACH_LEAST, reach));
+  }
+
+  /**
+   * Whether `c`'s body is shut in where it stands: no walk from there, through its own doors, comes to anywhere SHUT_FAR
+   * metres off, and no suit it may use lifts it out. For whoever builds beside it, after each piece.
+   */
+  shut(c: Client): boolean {
+    const e = c.ent;
+    if (e < 0) return false;
+    if ((this.ctx.rides?.policy(c).suit ?? true) && this.suits?.lifts(e)) return false;
+    return this.ways.shut(c, e, SHUT_FAR);
   }
 
   /** Last sign of player input during a lead, or -1. */
@@ -1182,6 +1195,17 @@ export class Led implements CourseOwner {
       const why = this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
       if (why === "") return "";
       l.stair = null;
+    }
+    // On a roof with no stairs down he does not walk it: off it in the suit, where one is ready and the trip may fly.
+    if (!hop && l.tryFlight && !l.flew && (world.ents.flags[l.e]! & F_GROUNDED) !== 0 && this.suits?.ready(l.e) && this.ways.roofed(l.c, l.e, ROOF_OVER)) {
+      const down = this.suits.plan(l, true, true);
+      l.suit = down;
+      if (down?.part === SUIT_OUT) return this.walkTo(l, down.ox, down.oz, REACH_LEAST, WALK_ON);
+      if (down && this.suits.takeOff(l)) {
+        l.source = this.suits.source;
+        return "";
+      }
+      l.suit = null;
     }
     if (!hop && !l.atHeight(world.ents.y[l.e]!) && Math.hypot(l.gx - world.ents.x[l.e]!, l.gz - world.ents.z[l.e]!) <= 32) {
       l.source = StairWalk.plan(world, l);

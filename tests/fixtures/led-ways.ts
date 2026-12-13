@@ -47,6 +47,22 @@ export function upstairs(h: Harness, team: number, at: Spot): { on: Spot; top: n
   return { on: { x: at.x + 3, z: at.z }, top, foot: { x: at.x, z: at.z + 0.95 } };
 }
 
+/**
+ * A house of one room 9 m square with its middle at (x, z): a floor 0.3 m over the ground, walls round it but for the
+ * middle of the south side, and a flat roof. Gives the heights of its floor and its roof.
+ */
+export function house(h: Harness, team: number, x: number, z: number): { floor: number; roof: number } {
+  const level = h.world.hf.heightAt(x, z) + 0.3, roof = level + 3;
+  floor(h, team, x, z, 3, 0.3);
+  for (const o of [-3, 0, 3]) {
+    add(h, "wall_wood", x + o, level + 1.5, z + 4.5, 0, team);
+    if (o !== 0) add(h, "wall_wood", x + o, level + 1.5, z - 4.5, 0, team);
+    for (const side of [-4.5, 4.5]) add(h, "wall_wood", x + side, level + 1.5, z + o, QUARTER, team);
+    for (const q of [-3, 0, 3]) add(h, "ceiling_wood", x + o, roof - h.reg.halfY[id("ceiling_wood")]!, z + q, 0, team);
+  }
+  return { floor: level, roof };
+}
+
 /** Leads `s` beside a floor 6 m square and `top` metres up with no slope, onto its middle, and off again: both trips. */
 export function upAndDown(h: Harness, s: ClientSession, team: number, mid: Spot, top: number): { up: Walked; down: Walked; high: number; low: number } {
   const ents = h.world.ents, e = h.ent(s), ground = h.world.hf.heightAt(mid.x, mid.z);
