@@ -408,7 +408,8 @@ export class Prompts implements FramePart {
       const stands = reg.breakSet[kind] !== 0 ? cityWord(reg, s.mapKind(Math.floor(ref / 65536), ref & 0xffff) || kind, kind, t.hp[ref & 0xffff]!) : "";
       return of !== "" && stands !== "" ? `${of}\n${stands}` : of || stands;
     }
-    if (reg.pieceItem[kind] === 0) return "";
+    // A powered device can have a different kind with no placement item.
+    if (reg.pieceItem[kind] === 0 && !reg.device[kind]) return "";
     this.aimed = ref;
     const mine = s.tribe.team !== 0 && t.owner[ref & 0xffff] === s.tribe.team;
     const use = rayHit.t <= REACH ? useWord(reg, kind) : "";
