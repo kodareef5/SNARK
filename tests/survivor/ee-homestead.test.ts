@@ -227,6 +227,9 @@ test("a forge spends one paid item after reach, ownership and veto checks", () =
   put(h, ada, { x: at.x - 40, z: at.z });
   expect(builder.station(c, site, kind).kind).toBe("go");
   put(h, ada, at);
+  // He places it from its standing place, which the step names.
+  const stand = builder.station(c, site, kind) as { x: number; y: number; z: number }, { ents } = h.world;
+  ents.x[c.ent] = stand.x, ents.y[c.ent] = stand.y, ents.z[c.ent] = stand.z;
   expect(builder.station(c, site, kind).kind).toBe("blocked");
   expect(module.heard.lines).toHaveLength(1);
   expect(items.inv(me).total(item)).toBe(1);
@@ -248,6 +251,9 @@ test("a new metal plot leaves room for the shell after setting up a smithy", () 
   const builder = new Homestead(h.host), c = h.client(ada)!, { build, items, fixtures } = h.host;
   const site: HomeSite = { tier: "metal", x: at.x, z: at.z, boxes: [] };
   const before = builder.bill(c, site);
+  const stand = builder.station(c, site, id("smithy"));
+  expect(stand).toMatchObject({ kind: "go", reach: .3 });
+  put(h, ada, stand as { x: number; z: number });
   expect(builder.station(c, site, id("smithy")).kind).toBe("wait");
   expect(fixtures.find(build.last)).toMatchObject({ kind: id("smithy"), team: me.team });
   expect(h.world.structs.deck.at(build.last)).toBeUndefined();
