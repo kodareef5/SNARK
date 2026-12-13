@@ -233,6 +233,51 @@ test("A hit on the occupied seat redirects travel before starting a meal", () =>
   h.host.shutdown();
 });
 
+test("Looking for supplies leaves the pilot in place and ignores a tame", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!, { care } = h.host;
+  tame(h, ada, "parasaur");
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(care.canSupply(c, id("hide"))).toBe(false);
+  creature(h, "parasaur", { x: at.x + 7, z: at.z });
+  const st = h.host.ee.state(c)!, before = st.doing;
+  expect(care.canSupply(c, id("hide"))).toBe(true);
+  expect(care.canSupply(c, id("chitin"))).toBe(false);
+  expect([care.busy(c), st.doing]).toEqual([false, before]);
+  h.say(ada, "ee auto hunt off");
+  expect(care.canSupply(c, id("meat"))).toBe(false);
+  expect(care.supply(c, id("hide"))).toBe(false);
+  h.host.shutdown();
+});
+
+test("An immediate danger rules out a wildlife errand", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!;
+  creature(h, "dodo", { x: at.x + 4, z: at.z });
+  creature(h, "raptor", { x: at.x + 7, z: at.z + 5 });
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.canSupply(c, id("meat"))).toBe(false);
+  expect(h.host.care.supply(c, id("hide"))).toBe(false);
+  h.host.shutdown();
+});
+
+test("Turning off hunting cancels even a pending action", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!, bird = creature(h, "dodo", { x: at.x + 3, z: at.z });
+  const before = h.host.survival.value(bird.rec, V_HEALTH);
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("meat"))).toBe(true);
+  expect(until(h, () => c.gatherRef === -bird.rec.pid, 4)).toBe(true);
+  h.say(ada, "ee auto hunt off");
+  h.run(600);
+  expect(h.host.care.busy(c)).toBe(false);
+  expect(h.host.survival.value(bird.rec, V_HEALTH)).toBe(before);
+  h.host.shutdown();
+});
+
 test("A newly owned animal cannot supply a pending wildlife action", () => {
   const { h, ada, me, at } = camp();
   const c = h.client(ada)!, { ents } = h.world;

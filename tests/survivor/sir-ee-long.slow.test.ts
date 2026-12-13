@@ -11,6 +11,7 @@ import { REJECT_KICKED } from "../../shared/net/protocol.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import { ground, suitedCamp, wall } from "../fixtures/led-suit.ts";
 import { harvestRange } from "../fixtures/gather.ts";
+import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { ballast, boxOf, homeBox, hut, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, pilot, pond, pos, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
@@ -607,6 +608,7 @@ test("An enabled wildlife errand collects supplies and releases care", () => {
   const c = h.client(ada)!;
   creature(h, "dodo", { x: at.x + 5, z: at.z });
   h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto hunt off");
   h.say(ada, "ee auto");
   expect(h.host.care.supply(c, id("hide"))).toBe(false);
   h.say(ada, "ee auto hunt on");
@@ -662,6 +664,39 @@ test("A distant box only interrupts autopilot for a critical need", () => {
   h.host.shutdown();
 });
 
+test("A pantry trip follows one fleeing parasaur for meat and hide at 50×", () => {
+  const { h, ada, me, at } = camp({ rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 } });
+  const c = h.client(ada)!, st = me.own(EE);
+  creature(h, "parasaur", { x: at.x + 5, z: at.z }, 5);
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("hide"))).toBe(true);
+  expect(st.doing).toContain("Hunting a parasaur");
+  expect(until(h, () => st.doing.includes("Gathering hide"), 30)).toBe(true);
+  expect(until(h, () => !h.host.care.busy(c), 36)).toBe(true);
+  expect(count(h, ada, "meat")).toBeGreaterThan(0);
+  expect(count(h, ada, "hide")).toBeGreaterThan(0);
+  expect([st.active, st.leading, h.host.items.audit()]).toEqual([true, true, []]);
+  h.host.shutdown();
+});
+
+test("A refused wildlife action gives up and lets other work resume", () => {
+  const safe = listener("animalzone", ["damage"]);
+  safe.heard.each = e => e.refuse("Safe zone");
+  const { h, ada, at } = camp({ host: { modules: [safe.def] } });
+  const c = h.client(ada)!;
+  creature(h, "dodo", { x: at.x + 4, z: at.z });
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("hide"))).toBe(true);
+  expect(until(h, () => !h.host.care.busy(c), 8)).toBe(true);
+  expect(safe.heard.lines.length).toBeGreaterThan(0);
+  expect(h.host.care.canSupply(c, id("meat"))).toBe(false);
+  expect(h.host.led.has(c)).toBe(true);
+  h.host.shutdown();
+});
+
 test("A chitin errand stays with the visible trilobite", () => {
   const { h, ada, at } = camp();
   const c = h.client(ada)!;
@@ -671,6 +706,7 @@ test("A chitin errand stays with the visible trilobite", () => {
   h.say(ada, "ee auto gather off");
   h.say(ada, "ee auto hunt on");
   h.say(ada, "ee auto");
+  expect(h.host.care.canSupply(c, id("silica_pearls"))).toBe(true);
   expect(h.host.care.supply(c, id("chitin"))).toBe(true);
   expect(until(h, () => !h.host.care.busy(c), 40)).toBe(true);
   expect(count(h, ada, "chitin")).toBeGreaterThan(0);
