@@ -188,7 +188,8 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // The parasaur carries its source hide and crest colors in the instance bytes.
   // It was 5f36525d until the uplink's dish, desk and terminal (content/items/uplink.ts) took mesh numbers before the
   // sports balls, and 756b7cb1 until the wall TV (content/items/tv.ts) took its kinds; without them it is that again.
-  expect(beforePlain).toBe("6d8f71");
+  // The Grayzer driveway shifts 23,100 draw mesh numbers. Undoing that shift restores 6d8f71 and b85f56d1.
+  expect(beforePlain).toBe("776491cd");
   // And 8a56e259 without them.
   // And abaec19d without the launcher's and the fire's.
   // And 9b5eca1d without the map events' crates and the jet's kinds, and c0bba30d with the UFO's core a box.
@@ -196,7 +197,7 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // It was 48be305d until the same six turrets joined the pack.
   // It was 469ac249 until the flash and the flare, and ef0f8805 until the cube went, as above.
   // It was e3025a7d until the uplink's kinds, and c1fb8061 until the wall TV's, as above.
-  expect(hash).toBe("b85f56d1");
+  expect(hash).toBe("1127053d");
   // What the hash cannot say: the 300 frames' draws, triangles and bytes put on the card. A change that moves the hash
   // and leaves the frames as they were leaves these.
   expect(counts).toEqual([34500, 32934000, 0]);
@@ -231,7 +232,8 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // It was 3fba755 until the turret collection's six turrets joined the pack, as above.
   // It was a8fcc091 until the flash and the flare, and 2594d981 until the cube went, as above.
   // It was 90e90bb9 until the uplink's kinds, and 5d754535 until the wall TV's, as above.
-  expect(saddled.beforePlain).toBe("3d372491");
+  // With the saddle the driveway shifts 23,400 draws. Undoing that shift restores 3d372491 and 11df7ae1.
+  expect(saddled.beforePlain).toBe("72363469");
   // And e2d31e0d until the things blocked out and their box.
   // And 8e058329 until the launcher's and the fire's meshes.
   // And 3e37a70d until the map events' crates and the jet's kinds, and 47f3aaf1 with the UFO's core a box.
@@ -239,6 +241,6 @@ test("three hundred frames of a busy scene draw what they drew before", () => {
   // It was be587b5d until the turret collection's six turrets joined the pack, as above.
   // It was a6a06df9 until the flash and the flare, and b00702b9 until the cube went, as above.
   // It was a9fdb6e9 until the uplink's kinds, and c1e676a5 until the wall TV's, as above.
-  expect(saddled.hash).toBe("11df7ae1");
+  expect(saddled.hash).toBe("baad3079");
   expect(saddled.counts).toEqual([34800, 32952000, 0]);
 });

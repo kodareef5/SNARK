@@ -3,6 +3,7 @@ import { TRANSFER_CLIP, TRANSFER_FRAGMENT, TRANSFER_HEIGHT, TRANSFER_RIM, TRANSF
 import { FELL_CLIP, FELL_FACE, FELL_FLAT, FELL_FRAGMENT, FELL_HEIGHT, FELL_VERTEX } from "../../client/core/render/fell-cut.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
 import { NODE_SWAY } from "../../client/core/render/node-sway.ts";
+import { DECK_GLSL } from "../../client/core/render/deck-pose.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { DRAW_BLEND, DRAW_CUTOUT, DRAW_NEAR, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FramePacket } from "../../client/core/render/packet.ts";
@@ -175,7 +176,12 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   for (const part of [FELL_VERTEX, FELL_HEIGHT, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT]) expect(part.startsWith("#ifdef FELL_CUT\n") && part.endsWith("#endif\n")).toBe(true);
   const fragment = [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT].reduce((text, part) => text.replace(part, ""), FLAT_FRAGMENT);
   expect(FLAT_MESH_VERTEX).toContain(NODE_SWAY);
-  const uncut = (vertex: string): string => vertex.replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "").replace(FELL_VERTEX, "").replace(FELL_HEIGHT, "")
+  // A Grayzer's deck turns rigid pieces after placement. Remove the call and helper to compare the original program.
+  const deckCall = "    onDeck(p);\n";
+  expect(PIECE_FIT_GLSL).toContain(DECK_GLSL);
+  expect(FLAT_MESH_VERTEX).toContain(`+ iPos + uOffset;\n${deckCall}`);
+  const uncut = (vertex: string): string => vertex.replace(deckCall, "").replace(`${DECK_GLSL}\n`, "")
+    .replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "").replace(FELL_VERTEX, "").replace(FELL_HEIGHT, "")
     .replace(NODE_SWAY, "").replace(`  if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;\n`, "");
   expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
   expect(hashString(fragment + uncut(unbent) + originalTerrain)).toBe(1010688119);
