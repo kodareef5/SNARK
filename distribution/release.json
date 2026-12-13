@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "8b4f97b67544e3e3",
+    "id": "81038e66939c26da",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -256,6 +256,7 @@
       {"name": "core-structures-stations", "file": "core-structures-stations.410055be0c5a.tar.zst", "bytes": 15740402, "sha256": "410055be0c5a211be6a8fd74e95b6b95a6cc9a5c501e03ba229748105d466ed8"},
       {"name": "core-structures-stone", "file": "core-structures-stone.3ddd9a012f0e.tar.zst", "bytes": 138689751, "sha256": "3ddd9a012f0eb482a68b80b5a348d1b7747a094036c4c2c7820763ac8b344a3b"},
       {"name": "core-structures-supply-capsule", "file": "core-structures-supply-capsule.d1ba341c9aea.tar.zst", "bytes": 15560275, "sha256": "d1ba341c9aea1cf36a26f4393a5c0df0a0028965830668ad8738f88a1479ed87"},
+      {"name": "core-structures-tek-energy", "file": "core-structures-tek-energy.fd48b464a6ba.tar.zst", "bytes": 1148337, "sha256": "fd48b464a6bab7e8a98e1fd42ade0c4e7079727c550b360fe3a6db1767450705"},
       {"name": "core-structures-thatch", "file": "core-structures-thatch.9999d8d4fc72.tar.zst", "bytes": 185431350, "sha256": "9999d8d4fc72ef89b6588aa8ba049377d651042ff23e4516fd70e0f11b070082"},
       {"name": "core-structures-tide-eye", "file": "core-structures-tide-eye.4d4260fbe384.tar.zst", "bytes": 43417605, "sha256": "4d4260fbe38408f6da55e18d053b6a887ff46fe1d1dfe10a4030d9cd375ca433"},
       {"name": "core-structures-turret-collection", "file": "core-structures-turret-collection.ef475ee8dfc0.tar.zst", "bytes": 5279063, "sha256": "ef475ee8dfc0fe1ca50a4b0986ea7014af20a6c2e4782b598fc6bd7937ab9b0a"},
