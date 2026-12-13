@@ -735,17 +735,23 @@ test("A thumb starts Sir. EE from the wheel and stops him from the HUD", () => {
     const app = phone(h, "thumb"), run = (ms: number): void => h.run(ms, (now) => app.frame(now, 390, 844));
     run(500);
     const c = h.client(app.session)!, host = h.host;
-    tapLabel(app, "Field menus", run);
-    run(600);
-    tapLabel(app, "Sir. EE", run);
-    run(300);
-    expect(app.ui.opened("ee")).toBe(true);
+    const open = () => {
+      tapLabel(app, "Field menus", run);
+      run(600);
+      tapLabel(app, "Sir. EE", run);
+      run(300);
+      expect(app.ui.opened("ee")).toBe(true);
+    };
+    open();
+    tapLabel(app, "Options… · Home · Carrier · Engrams", run);
     tapLabel(app, "Call him · Companion only", run);
     run(200);
-    expect(host.ee.state(c)?.out).toBe(true);
+    expect([app.ui.opened("ee"), host.ee.state(c)?.out, host.led.has(c)]).toEqual([false, true, false]);
     // Looking at the sky, there is nowhere to take the body: the server says so, the head shows it and the screen stays.
     app.controls.pitch = 1.2;
     run(200);
+    open();
+    tapLabel(app, "Manual orders… · Jobs · Destinations", run);
     tapLabel(app, "Take me to… · Where I look", run);
     tapLabel(app, "Where I look · Within 300 m", run);
     run(200);
