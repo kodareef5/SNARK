@@ -330,6 +330,7 @@ export class Players {
           }
           world.blockers = null;
           hitVehicle = this.feet.meet(e, this.footBefore, b, moving);
+          if (driving && world.stride?.kind === b.kind) world.stride.move(e, b, c.heldZ, c);
           breached = driving && !!moving.breach && stepOut.breachHit > 0;
         } else {
           if (!atDoor(b.seatSlot)) b.yaw = c.heldYaw;

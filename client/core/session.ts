@@ -125,6 +125,7 @@ import {
   EVENT_BREATH, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
+  OWN_PLATFORM_BRAKE,
   OWN_RIDE,
   OWN_OVERHEAD,
   EVENT_HURT,
@@ -970,6 +971,7 @@ export class ClientSession {
    * it is imprinted on and, while young, its want.
    */
   subject: Subject | null = null;
+  private platformBrake = 0;
   /** The creature the survivor rides (OWN_RIDE), or null. Shares are 0 to 1; `xp` is the share of its level. */
   mount: { name: string; level: number; xp: number; health: number; food: number; weight: number } | null = null;
   /**
@@ -1934,6 +1936,13 @@ export class ClientSession {
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
+      const brake = this.platformBrake;
+      if (brake && this.driving >= 0 && this.registry.ids[this.own.kind] === "core:grayzer" &&
+          (brake === 3 || (brake === 1 ? inp.moveZ[i]! > 0 : inp.moveZ[i]! < 0))) {
+        const b = this.own, was = this.footBefore;
+        b.x = was.x; b.z = was.z; b.vx = b.vz = 0;
+        if (brake === 3) { b.yaw = was.yaw; b.y = was.y; b.vy = 0; b.grounded = true; }
+      }
       if (p.breach && stepOut.jumped && this.footBefore.mode === MODE_SWIM) {
         this.breachLaunchMount = this.driving;
         this.breachLaunchTick = t;
@@ -2586,6 +2595,10 @@ export class ClientSession {
         }
       },
     });
+    ownKinds.add({ kind: OWN_PLATFORM_BRAKE, read(s, r) {
+      const code = r.bits(2);
+      if (!r.overflow) s.platformBrake = code;
+    } });
     ownKinds.add({
       kind: OWN_RIDE,
       read(s, r) {
@@ -3102,6 +3115,7 @@ export class ClientSession {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
+    this.platformBrake = 0;
     this.hasCompanion = false;
     this.crashes.clear();
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;

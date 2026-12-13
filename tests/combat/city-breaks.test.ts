@@ -16,7 +16,7 @@ import { GRENADE_REACH, ROCKET_REACH, city, grenade, rifle, rocket, type City } 
 import { listener } from "../fixtures/module.ts";
 import { SIDE_FRONT, Sketch, sketchCity } from "../fixtures/sketch.ts";
 import { start } from "../fixtures/slots.ts";
-import { count, put, record, ride, survivor, tame } from "../kit/kit.ts";
+import { count, pilot, put, record, ride, survivor, tame } from "../kit/kit.ts";
 
 const version = (c: City, ref: number): number => c.h.world.structs.chunks[Math.floor(ref / 65536)]!.version;
 const mapKind = (c: City, ref: number): number => c.h.world.structs.mapKind(Math.floor(ref / 65536), ref & 0xffff);
@@ -436,4 +436,47 @@ test("a client says a city piece's stage, never its health", () => {
   sounds.structure(open, 0, 100, 1, 100, 100, 0, GONE_BLAST);
   sounds.update(0, 0, 0, hear, () => {});
   expect(heard).toEqual([["hit/stone", 0.9], ["hit/stone", 0.9], ["hit/stone", 0.9], ["destroy/stone", 1]]);
+});
+
+test("a ridden Grayzer clears a small facade and stops at the high rise", () => {
+  class Home extends Sketch {
+    override row(id?: number) { return { ...super.row(id), kind: "apartment_block", form: "house", recipe: "house" }; }
+  }
+  const low = new Home(1, 1, 8, 100, 102), high = new Home(1, 1, 8, 100, 112);
+  low.storeys = low.playable = 2;
+  high.storeys = high.playable = 5;
+  for (const block of [low, high]) block.edge("wall8", "limestucco", 0, 0, SIDE_FRONT, 0);
+  const c = sketchCity([low, high]), { h } = c;
+  try {
+    const ada = survivor(h, "ada", { at: { x: 100, z: 83 } });
+    const { e } = tame(h, ada, "grayzer");
+    ride(h, ada, e);
+    const p = pilot(h, ada);
+    h.world.ents.yaw[e] = p.yaw = 0;
+    p.moveZ = 1;
+    h.run(8200);
+    expect(c.id(c.all[0]![0]!)).toBe("");
+    const wall = c.all[1]![0]!;
+    expect(c.hp(wall)).toBe(c.full(wall));
+    expect(h.world.ents.z[e]!).toBeGreaterThan(99);
+    expect(h.world.ents.z[e]!).toBeLessThan(103);
+  } finally { h.host.shutdown(); }
+});
+
+test("only a moving Grayzer breaks the billboard it touches", () => {
+  const c = city([{ kind: "core:zzstreet_billboard_small", x: 100, z: 100 }]);
+  const { h } = c;
+  try {
+    const ada = survivor(h, "ada", { at: { x: 100, z: 85 } });
+    const { e } = tame(h, ada, "grayzer");
+    ride(h, ada, e);
+    const p = pilot(h, ada);
+    h.world.ents.yaw[e] = p.yaw = 0;
+    h.run(400);
+    expect(c.hp(c.refs[0]!)).toBe(c.full(c.refs[0]!));
+    p.moveZ = 1;
+    h.run(3700);
+    expect(c.id(c.refs[0]!)).toBe("");
+    expect(h.world.ents.z[e]!).toBeGreaterThan(95);
+  } finally { h.host.shutdown(); }
 });
