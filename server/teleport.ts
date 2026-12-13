@@ -11,6 +11,7 @@
 // Clients are told by S_TELEPORT (shared/net/teleport.ts) and draw the show from the tick.
 
 import { TICK_RATE, CHUNK_SIZE } from "../shared/coords.ts";
+import { GRAYZER_ID } from "../shared/grayzer.ts";
 import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
 import { EMOTE_NUMBER } from "../shared/anim/emotes.ts";
 import { CUE_LAND, CUE_STARTLE } from "../shared/anim/pose.ts";
@@ -92,6 +93,7 @@ const KNOWS = 4;
 const BOTH = TP_END_FROM | TP_END_TO;
 /** A reason a body stays that is none of the starter's to hear: a stranger, the wild, a prop. */
 const SKIP = "-";
+const DECK = "remove Grayzer’s deck before teleporting";
 
 const CHARGING = 0;
 const LOCKED = 1;
@@ -274,15 +276,17 @@ export class Teleports {
     const rec = records.byPid.get(pid);
     const e = rec ? records.entOf.get(pid) : undefined;
     if (!rec || e === undefined || rec.dead) return "that survivor has no body here";
+    const root = this.rootOf(e);
+    if (this.carriesDeck(root)) return DECK;
     const near = this.warmOf(p);
     for (const chunk of near) this.ctx.warm(chunk, 1);
     try {
       const far = this.farFault(p, rec.team, rec.pid);
       if (far !== "") return far;
       const ents = world.ents;
-      const root = this.rootOf(e);
       const u: Unit = { root, gen: ents.gen[root]!, members: [], pids: [pid], went: true };
       this.membersOf(u);
+      for (const m of u.members) if (this.carriesDeck(m)) return DECK;
       const from: TeleportEnd = { x: ents.x[root]!, y: ents.y[root]!, z: ents.z[root]!, yaw: (ents.yaw[root]! * TAU) / 65536 };
       this.farBodies(p);
       // Its place is the pad's middle, facing as it faces, or one of the spots round it.
@@ -321,6 +325,7 @@ export class Teleports {
     if (!rec || e === undefined || rec.dead) return "you have no body here";
     if (rec.out) return "you are unconscious";
     const root = this.rootOf(e);
+    if (this.carriesDeck(root)) return DECK;
     if (!this.onPad(root, from)) return "stand wholly on the pad";
     const mine = this.unitPids(root);
     const fought = Math.min(...mine.map((pid) => this.ctx.foughtAgo(pid)));
@@ -336,7 +341,10 @@ export class Teleports {
     };
     // The bodies it would take now, as many as the cap lets: what the charge announces until the lock says.
     const most = this.most(c);
-    for (const u of this.gather(from, c)) if (u.root === root || c.count + 1 + u.members.length <= most) c.count += 1 + u.members.length;
+    for (const u of this.gather(from, c)) {
+      if (u.root !== root && (c.count + 1 + u.members.length > most || this.carriesDeck(u.root))) continue;
+      c.count += 1 + u.members.length;
+    }
     const data = { from: t.from, to: t.to, byPid: t.by, team: rec.team, count: c.count, charge, module };
     const refused = this.ctx.bus.before(CHARGE, data);
     if (refused !== "") return refused;
@@ -427,6 +435,7 @@ export class Teleports {
     if (why !== 0) return this.stop(t, why, "you left the pad");
     const me = this.ctx.records.entOf.get(t.by)!;
     const mine = this.rootOf(me);
+    if (this.carriesDeck(mine)) return this.stop(t, TP_WHY_REFUSED, DECK);
     t.mine = this.unitPids(mine);
     // Each unit is judged now as at the go, and the cap applied: what stays is named to its starter at once.
     const most = this.most(t);
@@ -486,8 +495,11 @@ export class Teleports {
       if (why === "" && u.root !== mine && bodies + 1 + u.members.length > most) why = `the pad takes ${most} at most`;
       u.went = why === "";
       if (u.went) bodies += 1 + u.members.length;
-      else if (u.root === mine) return this.stop(t, why === "in a fight" ? TP_WHY_HURT : why === "may not go there" ? TP_WHY_REFUSED : TP_WHY_LEFT, why === "in a fight" ? "what goes with you was in a fight" : why === "may not go there" ? "what goes with you may not go there" : "you left the pad");
-      else stays.push({ name: this.nameOf(u.root), why, pids: u.pids });
+      else if (u.root !== mine) stays.push({ name: this.nameOf(u.root), why, pids: u.pids });
+      else if (why === DECK) return this.stop(t, TP_WHY_REFUSED, why);
+      else if (why === "in a fight") return this.stop(t, TP_WHY_HURT, "what goes with you was in a fight");
+      else if (why === "may not go there") return this.stop(t, TP_WHY_REFUSED, "what goes with you may not go there");
+      else return this.stop(t, TP_WHY_LEFT, "you left the pad");
     }
     const me = t.units.find((u) => u.root === mine)!;
     // Places are proved for every unit before anyone moves: the starter's first, then the rest.
@@ -659,6 +671,14 @@ export class Teleports {
     });
   }
 
+  // A pad proves space for a body. Its carried frame can extend far beyond that footprint.
+  private carriesDeck(e: number): boolean {
+    const { ents, reg, structs } = this.ctx.world;
+    if (reg.ids[ents.kind[e]!] !== GRAYZER_ID) return false;
+    for (const f of structs.frames.carried) if (f.carrier === ents.pid[e]) return true;
+    return false;
+  }
+
   /** Why a unit may not go now, or "": its root wholly on the pad, and every member by what it is, its fights and the module. */
   private judge(u: Unit, t: Charge): string {
     const { world, carry } = this.ctx;
@@ -667,6 +687,7 @@ export class Teleports {
     const window = Math.max(t.rules.combatTicks, world.tick - this.startOf(t));
     for (const e of [u.root, ...u.members]) {
       if ((ents.flags[e]! & F_ALIVE) === 0) return "not on the pad";
+      if (this.carriesDeck(e)) return DECK;
       // What is in arms goes with its carrier, wild or not, but no fight is forgiven it.
       if (!carry.held(e) && !this.may(e, t)) return "may not go";
       const pid = ents.pid[e]!;
