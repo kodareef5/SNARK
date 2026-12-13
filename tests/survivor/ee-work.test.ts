@@ -674,8 +674,10 @@ test("Jev gets eligible stock choices and rounded shortages after urgent work", 
     expect(m.state).toMatchObject({ missing_tenths: { fiber: 7, stone: 10 } });
     expect(m.questions.goal!.criteria).not.toHaveProperty("stock-fiber");
     expect(m.questions.goal!.criteria).not.toHaveProperty("stock-thatch");
-    expect(m.questions.goal!.criteria?.["stock-wood"]).toContain("thatch");
-    expect(m.questions.goal!.criteria?.["stock-stone"]).toContain("flint");
+    expect(m.questions.goal!.criteria).toMatchObject({
+      "stock-wood": expect.stringContaining("thatch"),
+      "stock-stone": expect.stringContaining("flint"),
+    });
     expect(JSON.stringify(m.state)).not.toContain(me.name);
     h.host.items.mint(me, id("stone"), 180);
     expect(pilot.next(c, st)).toMatchObject({ mode: "empty" });
