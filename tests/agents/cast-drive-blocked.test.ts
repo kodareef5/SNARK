@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RESULT_BUSY } from "../../shared/net/protocol.ts";
+import { RESULT_BUSY, RESULT_OK } from "../../shared/net/protocol.ts";
 import type { Story } from "../../shared/cast/state.ts";
 import { city, type CityPiece } from "../fixtures/city.ts";
 
@@ -23,20 +23,20 @@ test("a car sent to a place inside a building stops at the nearest free ground",
 });
 
 /** Keep asking for forward motion even after the usual reverse and replan would have taken over. */
-function atWall(z = 270) {
+function atWall(z = 270, yaw = 0) {
   const x = 246;
-  const { h } = city([{ shape: "zcore", finish: "concrete", x, z: z + 7 }], 8,
+  const { h } = city([{ shape: "zcore", finish: "concrete", x: x + Math.sin(yaw) * 6, z: z + 7 }], 8,
     { dev: true, wild: false, cast: { enabled: false, hostility: 0 }, wakeRadius: 2 }, { entityRadius: 2 });
-  h.join("Ana");
+  const ana = h.join("Ana");
   h.run(1000);
   const { stage } = h.host.cast;
   const pid = stage.errand({ by: "Ana", intent: "cruise", to: { x, z: 390 } },
-    "core:compact", "cast:pedestrian", [{ x, z, yaw: 0 }]);
+    "core:compact", "cast:pedestrian", [{ x, z, yaw }]);
   if (typeof pid === "string") throw Error(pid);
   const { drive, car } = stage.errands()[0]!;
   drive.turn = () => drive.press(0, 127, false, "drive");
   const vehicle = h.host.records.entOf.get(car)!;
-  return { h, stage, car, drive, vehicle, driver: h.host.records.entOf.get(pid)! };
+  return { h, ana, stage, car, drive, vehicle, driver: h.host.records.entOf.get(pid)! };
 }
 
 test("a wedged driver gets out and the car stays nearby on its parked beat", () => {
@@ -105,13 +105,34 @@ test("a blocked door leaves the driver parked until the exit is clear", () => {
 });
 
 test("a survivor's claim releases the traffic slot and keeps the parked car", () => {
-  const { h, car, stage, vehicle } = atWall();
+  const { h, ana, car, stage, vehicle } = atWall();
   h.run(24_000);
   expect(stage.vehicles).toBe(1);
   const rec = h.host.records.byPid.get(car)!;
-  h.host.claims.transfer(rec, 41);
-  h.run(2000);
+  const c = h.client(ana)!, { ents } = h.world;
+  const door = [0, 0, 0], seat = h.reg.vehicle[ents.kind[vehicle]!]!.seats.find(s => s.driver)!;
+  h.host.urban.door(vehicle, seat, h.reg.bodyRadius[ents.kind[c.ent]!]!, door);
+  ents.setPosition(c.ent, door[0]! + Math.sign(seat.entry[0]) * .55, door[1]!, door[2]! + .35);
+  h.world.history.discontinuity(c.ent);
+  expect(h.host.urban.mount(c, vehicle)).toBe(RESULT_OK);
+  h.run(2500);
+  expect(c.drive).toBe(vehicle);
   expect(stage.vehicles).toBe(0);
   expect(h.host.records.entOf.get(car)).toBe(vehicle);
-  expect(rec.team).toBe(41);
+  expect(rec.team).toBe(h.host.records.byPid.get(c.pid)!.team);
+  const z = ents.z[vehicle]!;
+  h.pilots[0]!.moveZ = -127;
+  h.run(2000);
+  expect(ents.z[vehicle]).toBeLessThan(z - .5);
+});
+
+test("a car parked at an angle stops rubbing sideways along the wall", () => {
+  const { h, driver, vehicle } = atWall(270, .22);
+  const { urban } = h.host;
+  h.run(30_000);
+  expect(urban.seatedNpc(driver)).toBe(false);
+  const before = urban.stepped, x = h.world.ents.x[vehicle]!;
+  h.run(6000);
+  expect(urban.stepped - before).toBeLessThan(9);
+  expect(Math.abs(h.world.ents.x[vehicle]! - x)).toBeLessThan(.03);
 });

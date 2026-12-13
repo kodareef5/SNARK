@@ -2368,11 +2368,11 @@ export class Urban {
       still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!) && still(ents.vehicleRideVelocity[v]!);
   }
 
-  /** A traffic car braked against a wall can rock on the contact forever with no change in position. */
+  /** A braked traffic car wedged at an angle can creep sideways a millimetre every tick. */
   private settleTraffic(host: HostSeat, b: Body): void {
     if (!b.grounded || b.vehicleEngineOn || vehicleStep.water || vehicleStep.impactSpeed > .1 ||
-      !still(b.vx) || !still(b.vy) || !still(b.vz) || !still(b.vehicleRideVelocity) ||
-      Math.hypot(b.vehiclePitchRate, b.vehicleYawRate, b.vehicleRollRate) > .08) return;
+      Math.hypot(b.vx, b.vz) > .08 || Math.abs(b.vy) > .01 || Math.abs(b.vehicleRideVelocity) > .01 ||
+      Math.hypot(b.vehiclePitchRate, b.vehicleYawRate, b.vehicleRollRate) > .16) return;
     const rec = this.ctx.records.byPid.get(host.pid);
     if (!rec || rec.team || !rec.extra.has(COMP_CAST)) return;
     b.vx = b.vy = b.vz = b.vehiclePitchRate = b.vehicleYawRate = b.vehicleRollRate = b.vehicleRideVelocity = 0;
