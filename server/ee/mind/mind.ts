@@ -16,6 +16,7 @@ import type { Assignment } from "../work.ts";
 import { Danger, type DangerContext } from "./danger.ts";
 import { carried, foodRoom, meals, read, vessels, type Facts } from "./facts.ts";
 import { Land, type Spot } from "./land.ts";
+import { interrupts } from "../saved-work.ts";
 import { permission } from "../settings.ts";
 import { sideActs, type SideContext } from "./side.ts";
 
@@ -31,8 +32,6 @@ export interface MindContext extends SideContext, DangerContext {
 }
 
 const TURN = Math.ceil(TICK_RATE / 4);
-/** The acts the mind adds on its own, by their key. */
-const OWN = new Set(["flee", "drink", "pantry", "forage"]);
 
 interface Head {
   wake: number;
@@ -127,7 +126,7 @@ export class Mind {
 
   /** Whether `a` is an act the mind added, which it alone ends. */
   owns(a: Assignment | undefined): boolean {
-    return !!a?.auto && OWN.has(a.auto);
+    return interrupts(a);
   }
 
   /** His turn. Does the side acts, and returns an act that must take the body now, if there is one. */

@@ -15,6 +15,7 @@ import { LED_REACH, LED_STATES, type Led } from "../led.ts";
 import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
+import { playerOrders } from "./saved-work.ts";
 import { changedPolicy } from "./settings.ts";
 import { EE, EE_PAD_MARKS, type Ee, type EeState } from "./ee.ts";
 import type { Jobs } from "./jobs.ts";
@@ -188,7 +189,7 @@ export class Orders {
       return led.unstick(c) || jobs.unstick(c) || work.retryNow(c) ? yes("Trying a different approach") : no("No safe detour right now");
     }
     if (name === "queue" || name === "list") {
-      const queue = st?.manual ?? st?.queue;
+      const queue = st && playerOrders(st);
       return yes(queue?.length ? queue.map((a, i) => `${i + 1}. ${describe(a)}`).join(" · ") : "No work queued");
     }
     if (name === "cancel" || name === "skip" || /^cancel [1-8]$/.test(name)) {

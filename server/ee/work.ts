@@ -11,6 +11,7 @@ import { LED_ROOTED, LED_TOOK } from "../led.ts";
 import { Autopilot, permitted, starterFloor } from "./autopilot.ts";
 import { Activity } from "./activity.ts";
 import type { Advice } from "./advice.ts";
+import { playerOrders, resumable } from "./saved-work.ts";
 import { permission } from "./settings.ts";
 import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
@@ -203,9 +204,10 @@ export class Work {
   }
 
   news(st: EeState): EeNews["work"] {
-    if (!(st.manual ?? st.queue).length && !st.carrier && !st.note && !st.engram && !st.proposal) return;
+    const queue = playerOrders(st);
+    if (!queue.length && !st.carrier && !st.note && !st.engram && !st.proposal) return;
     const carrier = st.carrier ? this.ctx.records.byPid.get(st.carrier)?.name || "Assigned carrier" : "";
-    return { queue: (st.manual ?? st.queue).map(describe), engram: st.engram, approval: st.proposal?.words, carrier: fitBytes(carrier, EE_LABEL_BYTES), note: fitBytes(st.note, EE_WHY_BYTES) };
+    return { queue: queue.map(describe), engram: st.engram, approval: st.proposal?.words, carrier: fitBytes(carrier, EE_LABEL_BYTES), note: fitBytes(st.note, EE_WHY_BYTES) };
   }
 
   private run(c: Client, st: EeState, phase: Run["phase"]): void {
@@ -321,7 +323,7 @@ export class Work {
     if (!rec || c.ent < 0) return "you need a living survivor";
     if (a.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     const st = rec.own(EE);
-    if ((st.manual ?? st.queue).length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
+    if (playerOrders(st).length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
     if (st.active) ee.stop(c);
     const failed = !st.leading && st.queue.length === 1 && st.queue[0]?.failed;
     if (add && !failed && st.queue.length) {
@@ -423,7 +425,7 @@ export class Work {
 
   cancel(c: Client, at: number): string {
     const { ee } = this.ctx, st = ee.state(c);
-    const queue = st?.manual ?? st?.queue;
+    const queue = st && playerOrders(st);
     if (!st || !queue?.length || at >= queue.length) {
       if (at === -1 && st?.proposal) {
         delete st.proposal;
@@ -432,17 +434,16 @@ export class Work {
       }
       return "There is no such order";
     }
+    const order = queue[at], was = st.leading;
+    if (!st.active && at <= 0 && was) ee.stop(c);
+    const source = st.manual ?? st.queue;
+    if (at < 0) source.length = 0;
+    else if (order && source.includes(order)) source.splice(source.indexOf(order), 1);
     if (st.active) {
-      if (at < 0) queue.length = 0;
-      else queue.splice(at, 1);
       ee.touch(c);
       return "";
     }
     delete st.proposal;
-    const was = st.leading;
-    if (at <= 0 && was) ee.stop(c);
-    if (at < 0) st.queue.length = 0;
-    else st.queue.splice(at, 1);
     if (at <= 0) st.note = st.queue.length ? "Paused" : "Work cancelled";
     ee.touch(c);
     return at === 0 && was && st.queue.length ? this.restart(c) : "";
@@ -521,7 +522,7 @@ export class Work {
     this.waiting.delete(c);
     this.recovery.forget(st);
     this.pilot.cancel(st, st.queue[0]);
-    st.paused = st.queue[0]?.auto === "recover" ? undefined : st.queue[0];
+    st.paused = resumable(st);
     st.active = false;
     st.queue = st.manual ?? [];
     delete st.manual;
@@ -581,7 +582,7 @@ export class Work {
     this.running.delete(c);
     // An act of the mind's own does not outlive the lead: the mind names it again when the need is still there.
     if (this.mind.owns(r.st.queue[0]) && !r.st.active) {
-      r.st.queue.shift();
+      while (this.mind.owns(r.st.queue[0])) r.st.queue.shift();
       if (why === LED_TOOK || why === EE_TOLD || why === EE_SENT) this.ctx.ee.speak(c, SAY_JOB_YOURS, "", tally(r.st.trips, r.st.stored));
     }
     if (r.st.active) {

@@ -1,7 +1,40 @@
 // The server may read a queue from an older release. Reject incomplete jobs before they can take control.
+import type { EeState } from "./ee.ts";
 import { validSweep } from "./foraging.ts";
 import type { ProductionTask } from "./production.ts";
 import type { Assignment } from "./work.ts";
+
+const interruptions = new Set(["flee", "drink", "pantry", "forage"]);
+
+export function interrupts(a: Assignment | undefined): boolean {
+  return !!a?.auto && interruptions.has(a.auto);
+}
+
+function durable(a: Assignment): boolean {
+  return !interrupts(a) && a.auto !== "away" && a.auto !== "recover";
+}
+
+// The mind decides urgent needs again on return. The interrupted work keeps its place.
+export function resumable(st: EeState): Assignment | undefined {
+  if (st.active) return st.queue.find(durable);
+  return st.paused && durable(st.paused) ? st.paused : undefined;
+}
+
+export function playerOrders(st: EeState): Assignment[] {
+  const queue = st.manual ?? st.queue;
+  return queue.every(durable) ? queue : queue.filter(durable);
+}
+
+// Older saves included acts whose shapes are never valid as player orders.
+export function savedInterruption(value: unknown): boolean {
+  const a = value as Assignment;
+  if (!a || durable(a)) return false;
+  if (a.auto === "pantry" && a.mode === "take") return !!a.target && validOrder({ ...a, mode: "stock" });
+  if (a.auto === "away" && a.mode === "pack" && a.amount === undefined) {
+    return !!a.material && ["wood", "thatch", "stone"].includes(a.material) && a.item === "core:" + a.material && validOrder({ ...a, amount: 1 });
+  }
+  return validOrder(a);
+}
 
 const modes = new Set(["trip", "gather", "pack", "clear", "make", "build", "stock", "keep", "haul", "repair", "settle", "empty", "sort", "storage"]);
 const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
