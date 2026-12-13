@@ -202,6 +202,22 @@ test("an old piece spoiling during cooking shortens the pantry delivery", () => 
   expect(next(task)).toMatchObject({ kind: "done", progress: 5 });
   expect(items.inv(me).total(task.item)).toBe(5);
   expect(items.inv(fire).total(task.item)).toBe(2);
+  expect(items.inv(fire).total(id("spoiled_meat"))).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("campfire waste leaves room for the next load", () => {
+  const { h, me, make, next, give, station, items } = workshop();
+  const fire = station("campfire"), task = make("meat_cooked", 6);
+  task.autopilot = true;
+  give("meat", 6);
+  h.world.tick += items.table.spoilTicks[id("meat")]! - 101 * TICK_RATE;
+  give("wood", 4);
+  for (let i = 0; i < 4 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  h.world.tick += 130 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 5 });
+  expect(items.inv(fire).used()).toBe(0);
+  expect(items.inv(me).total(id("spoiled_meat"))).toBe(1);
   expect(items.audit()).toEqual([]);
 });
 

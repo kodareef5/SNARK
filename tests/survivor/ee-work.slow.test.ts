@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import { EE_OP_ORDER } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import { CMD_EE, CMD_STRUCT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -61,6 +61,35 @@ test("home stock can include crafted goods with a live ingredient count", () => 
   expect(st.note).toContain("complete");
   expect(boxOf(h, box)).toEqual({ pick: 3 });
   expect(h.host.items.audit()).toEqual([]);
+});
+
+test("one unattended campfire batch survives a restart during a wood run", () => {
+  const { h, ada, st, me, at, box, c } = woods({ off: 8, save: true, host: { wild: false } });
+  const kind = id("campfire"), items = h.host.items;
+  const fire = h.host.fixtures.ensure(h.world.structs.add(kind, at.x + 2, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  items.mint(box, id("meat"), 8);
+  items.mint(box, id("wood"), 30);
+  st.policy = { ...EE_DEFAULTS, build: false, hunt: false, drops: false, water: "off", tools: false, mend: false };
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.cooking && !!st.job && count(h, ada, "wood") > 0, 32)).toBe(true);
+  expect(st.cooking?.task?.pending).toMatchObject({ count: 8, pid: fire.pid });
+  expect(fire.fire).toBeTruthy();
+  expect(c.open).toBe(0);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false });
+    const state = again.host.ee.state(again.client(back)!)!;
+    expect(state.policy?.drops).toBe(false);
+    expect(state.cooking?.task?.pending).toMatchObject({ count: 8, pid: fire.pid });
+    if (!state.active) again.say(back, "ee auto");
+    const home = again.host.records.byPid.get(box.pid)!;
+    expect(until(again, () => boxOf(again, home).meat_cooked === 8, 230)).toBe(true);
+    expect(state.cooking).toBeUndefined();
+    expect(state.active).toBe(true);
+    expect(again.host.items.audit()).toEqual([]);
+  } finally {
+    again.host.shutdown();
+  }
 });
 
 test("a restart during a return trip preserves the cargo without a new harvest", () => {

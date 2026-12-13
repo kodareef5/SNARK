@@ -72,12 +72,13 @@ test("Autopilot fills three skins on one visit and banks both spares", () => {
     h.say(ada, "ee auto");
     const bag = items.inv(me), shelf = items.inv(box), { ents, hf } = h.world;
     let visits = 0, wet = false;
-    expect(until(h, () => {
+    const stocked = () => {
       const y = ents.y[c.ent]!, inside = y < hf.waterTop(ents.x[c.ent]!, y, ents.z[c.ent]!);
       if (inside && !wet) visits++;
       wet = inside;
       return shelf.total(skin) === 2 && bag.total(skin) === 1;
-    }, 65)).toBe(true);
+    };
+    expect(until(h, stocked, 65)).toBe(true);
     expect(visits).toBe(1);
     expect(bag.dur[bag.item.indexOf(skin)]).toBe(100);
     expect(shelf.dur[shelf.item.indexOf(skin)]).toBe(100);

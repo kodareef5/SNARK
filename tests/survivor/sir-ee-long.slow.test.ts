@@ -723,12 +723,21 @@ test("The best pack tool gives way to the favoured tool for chitin", () => {
     const c = h.client(ada)!, { care, corpses, items } = h.host, inv = items.inv(me);
     items.mintAt(me, inv.hotbar, id("hatchet"), 1);
     items.mint(me, id("pick"), 1, 3);
-    creature(h, "trilobite", { x: at.x + 5, z: at.z });
+    const target = creature(h, "trilobite", { x: at.x + 5, z: at.z });
     h.say(ada, "ee auto tools off");
     h.say(ada, "ee auto");
     expect(care.supply(c, id("chitin"))).toBe(true);
     expect([me.held, inv.item[inv.hotbar + 1], inv.quality[inv.hotbar + 1]]).toEqual([1, id("pick"), 3]);
+    const mind = h.host.creatures.mind, sees = mind.sees, { ents } = h.world;
+    let close = 0;
+    mind.sees = function (e, other) {
+      if (e === c.ent && other === target.e &&
+          Math.hypot(ents.x[e]! - ents.x[other]!, ents.z[e]! - ents.z[other]!) < 4 && ++close === 2) return false;
+      return sees.call(this, e, other);
+    };
     expect(until(h, () => corpses.count > 0, 15)).toBe(true);
+    mind.sees = sees;
+    expect(close).toBeGreaterThan(2);
     const worn = inv.dur[inv.hotbar + 1];
     expect(worn).toBeLessThan(items.maxDur(id("pick"), 3));
     expect(until(h, () => !care.busy(c), 30)).toBe(true);

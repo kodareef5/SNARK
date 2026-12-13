@@ -59,6 +59,7 @@ export interface EeState {
   resumeAfterUpdate?: boolean;
   manual?: Assignment[];
   paused?: Assignment;
+  cooking?: Assignment;
   stage?: string;
   failures?: { key: string; why: string; tick: number }[];
   anchored?: boolean;
@@ -141,8 +142,9 @@ saved({
     const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
-    if (st.resumeAfterUpdate || policy.drops) w.u8(st.resumeAfterUpdate ? 1 : 0);
-    if (policy.drops) w.u8(1);
+    if (st.resumeAfterUpdate || policy.drops || st.cooking) w.u8(st.resumeAfterUpdate ? 1 : 0);
+    if (policy.drops || st.cooking) w.u8(policy.drops ? 1 : 0);
+    if (st.cooking) w.string(JSON.stringify(remap(st.cooking, to.toSaved)));
   },
   read(rec, r, from) {
     const st = rec.own(EE), policy = readPolicy(r, true);
@@ -170,6 +172,16 @@ saved({
     // Older records end with at most seven padding bits.
     if (r.remainingBits >= 8 && r.u8() === 1) st.resumeAfterUpdate = true;
     if (r.remainingBits >= 8) policy.drops = r.u8() === 1;
+    if (r.remainingBits >= 8) {
+      try {
+        const a: unknown = JSON.parse(r.string(32768));
+        if (validOrder(a) && a.mode === "stock" && a.auto === "meals" && a.item === "core:meat_cooked" && a.task?.pending?.fired) {
+          st.cooking = remap(a, from.toRuntime);
+        } else from.refused = true;
+      } catch {
+        from.refused = true;
+      }
+    }
   },
 });
 

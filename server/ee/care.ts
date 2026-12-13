@@ -28,7 +28,7 @@ import { ago } from "./orders.ts";
 import type { ProductionTask } from "./production.ts";
 import { Watch, barrier, berries, carrier, covered, hidingPlace, safeFood, shore, type Source, type Spot } from "./senses.ts";
 import { permission } from "./settings.ts";
-import { takeTool, wildBudget, wildlife, wildSlot, wildTool, type WildSource } from "./wildlife.ts";
+import { takeTool, wildBudget, wildlife, wildSlot, wildSource, wildTool, type WildSource } from "./wildlife.ts";
 
 export { safeFood } from "./senses.ts";
 
@@ -112,6 +112,7 @@ interface Hunt {
   progress: number;
   distance: number;
   left: number;
+  lost?: number;
 }
 
 /** A survivor he leads. */
@@ -657,9 +658,21 @@ export class Care implements EeCare {
     if (!st.active || !permission(st, "hunt") || !permission(st, "inventory")) return this.resume(w);
     const here = this.at(w);
     const p = wildlife(this.ctx, c, t.item, here, t.meal ? DETOUR : CHASE_LIMIT, (x, z) => this.unsafe(c, x, z), t.source.animal);
+    // At close quarters a small animal can leave sight for one step. Release all inputs until it returns.
+    if (!p && t.distance < 4 && t.source.pid === t.source.animal.pid && world.tick - t.progress < 5 * TICK_RATE) {
+      const e = this.ctx.records.entOf.get(t.source.pid);
+      if (e !== undefined && wildSource(world, this.ctx.records, e, true) === t.source.animal &&
+          !this.unsafe(c, t.source.x, t.source.z) && world.tick - (t.lost ??= world.tick) < 2 * TICK_RATE) {
+        led.halt(c);
+        t.moving = false;
+        w.wake = world.tick + Math.ceil(TICK_RATE / 8);
+        return;
+      }
+    }
+    delete t.lost;
     // Follow only the same animal beyond the initial search area.
     if (!p || Math.hypot(p.x - t.origin.x, p.z - t.origin.z) > CHASE_LIMIT ||
-        p.pid === p.animal.pid && world.tick - t.started >= 35 * TICK_RATE ||
+        p.pid === p.animal.pid && world.tick - t.started >= (t.meal ? 35 : 90) * TICK_RATE ||
         !inv.room(t.item, 0, items.table)) return this.harvested(w, t);
     const species = world.reg.ids[p.animal.kind]!.slice(5);
     const need = t.meal ? "food" : world.reg.ids[t.item]!.slice(5).replaceAll("_", " ");
@@ -686,7 +699,7 @@ export class Care implements EeCare {
       if (!t.moving || Math.hypot(t.source.x - p.x, t.source.z - p.z) >= 0.6) {
         t.source = p;
         t.moving = true;
-        if (led.go(c, p.x, NaN, p.z, { run: true, fly: false, reach: 1 })) return this.missed(w, t);
+        if (led.go(c, p.x, NaN, p.z, { run: species !== "trilobite" || distance > 4, fly: false, reach: 1 })) return this.missed(w, t);
       }
       // A running parasaur's body is within reach before its centre is.
       const hand = w.rec.held < 0 ? w.rec.kind : inv.item[inv.hotbar + w.rec.held]!;

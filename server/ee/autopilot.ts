@@ -9,8 +9,8 @@ import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import { SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
-import { spareSlot } from "./production.ts";
-import { vesselOrder } from "./provisions.ts";
+import { freshBatch, spareSlot } from "./production.ts";
+import { vesselBatch } from "./provisions.ts";
 import { shore, type Source } from "./senses.ts";
 import type { Assignment } from "./work.ts";
 
@@ -83,6 +83,10 @@ export class Autopilot {
 
   retry(st: EeState, key: string): void {
     this.memory(st).gain(key);
+  }
+
+  canCollect(st: EeState): boolean {
+    return !this.memory(st).barred("meals", this.time());
   }
 
   shortage(st: EeState, a: Assignment, item: number, count: number): void {
@@ -297,16 +301,18 @@ export class Autopilot {
       const room = (name: string) => boxes.some(b => items.inv(b).room(id(name), 0, items.table));
       const kitchen = this.ctx.ee.work!.production;
       if (p.tools && p.water === "auto" && !memory.barred("vessel", now)) {
-        const vessel = vesselOrder(world, me, boxes, kitchen.learning);
-        if (vessel) add("vessel", 84, "Carry water and keep one spare at home", {
-          ...pos, mode: "make", item: vessel, amount: 1, label: vessel === "core:waterskin" ? "Making a waterskin" : "Making a water jar",
+        const vessel = vesselBatch(world, me, boxes, kitchen.learning);
+        if (vessel) add("vessel", 84, "Carry water and keep filled spares at home", {
+          ...pos, mode: "make", item: vessel.item, amount: vessel.amount,
+          label: "Making " + vessel.amount + (vessel.item === "core:waterskin" ? " waterskin" : " water jar") + (vessel.amount > 1 ? "s" : ""),
         }, 0);
       }
       const meals = stored("meat_cooked"), raw = have("meat");
-      if (p.process && p.food === "auto" && raw && meals < 6 && room("meat_cooked") &&
+      if (!st.cooking && p.process && p.food === "auto" && raw && meals < 6 && room("meat_cooked") &&
           kitchen.stationFor(c, pos, id("meat_cooked"))) {
+        const batch = Math.min(raw, freshBatch(this.ctx, id("meat")));
         add("meals", 86, "Cook fresh meat and save meals for later", {
-          ...pos, mode: "stock", label: "Cooking for the pantry", item: "core:meat_cooked", amount: Math.min(6, meals + raw),
+          ...pos, mode: "stock", label: "Cooking " + batch + " for the pantry", item: "core:meat_cooked", amount: meals + batch,
         });
       }
       if (p.hunt && !options.some(o => o.score > 80)) {
@@ -345,7 +351,7 @@ export class Autopilot {
           }
         }
         const building = project === "metal" || site?.finished === "metal";
-        const needs = { hide: building ? 110 : 40, meat: meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
+        const needs = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
         for (const [name, target] of Object.entries(needs)) {
           if (have(name) >= target || !room(name) || memory.barred("hunt-" + name, now) ||
               !this.ctx.ee.care?.canSupply?.(c, id(name))) continue;

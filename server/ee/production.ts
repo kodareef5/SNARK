@@ -54,6 +54,7 @@ interface Pending {
   fired: boolean;
   lit: boolean;
   charcoal?: number;
+  spoiled?: number;
   prior: Record<number, number>;
 }
 
@@ -468,20 +469,23 @@ export class Production {
       if (!next) task.opened = box.pid;
       return next;
     }
-    const site = me.part(EE)?.site;
-    const approach = site && this.homestead.approach(c, site, box);
-    if (approach && c.open !== box.pid && Math.hypot(approach.x - ents.x[c.ent]!, approach.z - ents.z[c.ent]!) > 1.1) {
-      return { kind: "go", ...approach, reach: 1, words: "Approaching the station from inside" };
-    }
     const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
     if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!) > 2.8) {
-      return { kind: "go", x, y, z, reach: 1.6, words: `Going to ${box.name || "the box"}` };
+      return { kind: "go", x, y, z, reach: 2.2, words: `Going to ${box.name || "the box"}` };
     }
     if (c.open !== box.pid) {
       this.interrupt(c, task);
       if (c.open) return blocked("Close the other inventory to continue");
       led.face(c, x, box.y, z);
-      if (this.act(c, box.at, STRUCT_USE) !== RESULT_OK || c.open !== box.pid) return blocked(`I can't reach ${box.name || "that box"}`);
+      const code = this.act(c, box.at, STRUCT_USE);
+      if (code === RESULT_FAR) {
+        const site = me.part(EE)?.site;
+        const approach = site && this.homestead.approach(c, site, box);
+        if (approach && Math.hypot(approach.x - ents.x[c.ent]!, approach.z - ents.z[c.ent]!) > 1.1) {
+          return { kind: "go", ...approach, reach: 1, words: "Approaching the station from inside" };
+        }
+      }
+      if (code !== RESULT_OK || c.open !== box.pid) return blocked(`I can't reach ${box.name || "that box"}`);
       task.opened = box.pid;
     }
     return containers.openOf(c) === box ? null : blocked("I lost access to the inventory");
@@ -748,6 +752,7 @@ export class Production {
     }
     task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
     if (charcoal) task.pending.charcoal = charcoal;
+    if (cook && lit && task.autopilot && !inv.total(reg.spoilsInto[raw]!)) task.pending.spoiled = 0;
     delete task.fire;
     const wake = on.jobs[0]?.doneAt ?? world.tick + ticks;
     if (on !== me || bp >= 0 || fired || wake - world.tick < TICK_RATE) return wait(`Making ${name}`, wake);
@@ -800,6 +805,7 @@ export class Production {
     const ready = inv.total(item) - before;
     // A stale piece can spoil in a long batch. Bring back only the net gain.
     if (raw > 0 && ready > 0 && ready < count && (!on.fire || !inv.total(raw) || world.tick > pending.until)) {
+      if (pending.spoiled !== undefined) pending.spoiled += count - ready;
       pending.total -= count - ready;
       pending.count = ready;
     }
@@ -823,11 +829,15 @@ export class Production {
         pending.count = left;
         return step;
       }
-      // The last log can leave charcoal in the slot the next batch needs.
-      if (pending.charcoal && raw > 0) {
-        const wood = world.reg.index.get("core:wood") ?? 0, ash = world.reg.burnsInto[wood]!;
-        const n = ash && Math.min(inv.total(ash), pending.charcoal - inv.total(wood));
-        if (n > 0 && items.inv(me).room(ash, 0, items.table) >= n) this.transfer(c, me, task, on, ash, n, true);
+      // Only clear byproducts from this batch. A campfire needs all three slots again.
+      if (raw > 0) {
+        const take = (id: number, limit: number) => {
+          const n = id && Math.min(inv.total(id), limit);
+          if (n > 0 && items.inv(me).room(id, 0, items.table) >= n) this.transfer(c, me, task, on, id, n, true);
+        };
+        const wood = world.reg.index.get("core:wood") ?? 0;
+        if (pending.charcoal) take(world.reg.burnsInto[wood]!, pending.charcoal - inv.total(wood));
+        if (pending.spoiled) take(world.reg.spoilsInto[raw]!, pending.spoiled);
       }
     }
     delete task.pending;

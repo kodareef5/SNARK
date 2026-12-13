@@ -526,6 +526,14 @@ function raiseCompound(earlyYard: boolean) {
       st.policy = { ...EE_DEFAULTS, hunt: false, food: "off", water: "off" };
       const pilot = h.host.ee.work!.pilot;
       expect(pilot.next(c, st)).not.toMatchObject({ auto: "extra-vault" });
+      const filler = site.boxes.map(pid => {
+        const box = records.byPid.get(pid)!, shelf = items.inv(box);
+        const n = shelf.bag - shelf.used() - (pid === vault.pid ? 31 : 0);
+        expect(items.mint(box, id("pick"), n)).toBe(n);
+        return { box, n };
+      });
+      expect(pilot.next(c, st)).toMatchObject({ auto: "extra-vault" });
+      for (const { box, n } of filler) expect(items.burnItem(box, id("pick"), n)).toBe(true);
     }
     for (let tries = 0; tries < 6; tries++) {
       const step = i ? home.extra(c, site, "auto", true, true) : home.extraVault(c, site);

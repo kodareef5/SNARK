@@ -686,13 +686,17 @@ export class Work {
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const recovery = this.recovery.next(c, r.st);
-        const trip = !recovery && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
+        const cooking = r.st.cooking, batch = cooking?.task?.pending;
+        const collect = !recovery && batch && cooking && this.pilot.canCollect(r.st) && permitted(cooking, r.st.policy ?? EE_DEFAULTS) &&
+          (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
+        const trip = !recovery && !collect && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
         if (trip) {
           r.outing = trip;
           this.outing(c, r, trip);
           continue;
         }
-        const choice = recovery ?? this.pilot.next(c, r.st);
+        const choice = recovery ?? collect ?? this.pilot.next(c, r.st);
+        if (collect) delete r.st.cooking;
         if (choice === "waiting") {
           r.wake = tick + Math.ceil(TICK_RATE / 8);
           continue;
@@ -721,7 +725,8 @@ export class Work {
           if (!r.moved || Math.hypot(r.moved.x - x, r.moved.z - z) >= 2) r.moved = { x, z, tick };
         }
         const waiting = tick - (r.moved?.tick ?? r.last) < 12 * TICK_RATE || this.ctx.led.resting(c);
-        if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && !a.task?.pending && !a.house?.pending) {
+        const pending = a.task?.pending ?? a.house?.pending;
+        if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && (!pending || tick > pending.until)) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
           this.fail(c, r, "No progress. Trying other work");
@@ -777,6 +782,11 @@ export class Work {
       }
       this.leave(c, r.st);
       const a = r.st.queue.shift()!;
+      const pending = a.task?.pending;
+      if (a.auto === "meals" && pending?.fired && !r.st.cooking &&
+          (this.ctx.records.byPid.get(pending.pid)?.inv?.total(pending.item) ?? 0) > pending.before) {
+        r.st.cooking = a;
+      }
       if (a.auto === "recover") this.recovery.abandon(r.st);
       this.pilot.finish(c, r.st, a, why);
       this.run(c, r.st, "ready");
@@ -1233,6 +1243,7 @@ export class Work {
     if (next.kind === "done" && stock) {
       a.deposit = task.made;
       if (!a.deposit) return "No product to store";
+      if (a.auto === "meals") a.amount = (a.done ?? 0) + a.deposit;
       this.progress(c, r);
       return "";
     }
@@ -1461,6 +1472,14 @@ export class Work {
       }
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
+        if (a.auto === "meals" && a.task?.pending?.fired && !r.st.cooking) {
+          this.production.interrupt(c, a.task);
+          r.st.cooking = r.st.queue.shift();
+          this.run(c, r.st, "ready");
+          records.dirty.add(c.pid);
+          ee.touch(c);
+          return "";
+        }
         if (step.craft && (step.craft.ingredient || step.craft.approach || step.craft.nearby)) {
           // Carry weight settles one tick after crafting spends the ingredients.
           r.hand = { craft: step.craft, words: step.words, wake: step.wake };

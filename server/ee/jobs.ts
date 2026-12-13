@@ -489,7 +489,7 @@ export class Jobs implements EeJobs {
       if (options.sweep || options.amount !== undefined || def?.type === "item" && def.class === "consumable") reserve.set(item, Math.max(0, inv.total(item) - (options.cargo?.get(item) ?? 0)));
     }
     const job: Job = {
-      options, backup, remaining: options.node === undefined && !options.bulk ? options.amount ?? Infinity : Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
+      options, backup, remaining: options.node !== undefined || options.bulk && st.active ? Infinity : options.amount ?? Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
       kind, target: kind, covered: 0, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
       hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: new Set(), none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: [], occasion: -1, why: "",
     };
