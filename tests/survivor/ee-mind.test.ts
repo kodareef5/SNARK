@@ -154,7 +154,7 @@ test("A blow from an unseen attacker sends him away from where it came", () => {
   }
 });
 
-test("With a threat on his work he gathers on the far side of it, and not with a heavy pack", () => {
+test("With a threat on his work he gathers on the far side of it, or only goes there when laden", () => {
   const { h, ada, me, c, st } = woods();
   try {
     const mind = h.host.ee.work!.mind;
@@ -170,7 +170,9 @@ test("With a threat on his work he gathers on the far side of it, and not with a
     expect(act.x).toBeLessThan(at.x - 15);
     expect(mind.danger.unsafe(c, at.x, at.z, act.x, act.z)).toBe(false);
     h.host.items.mint(me, id("stone"), 2000);
-    expect(mind.away(c, st)).toBeUndefined();
+    const clear = mind.away(c, st)!;
+    expect(clear).toMatchObject({ auto: "away", mode: "trip" });
+    expect(clear.x).toBeLessThan(at.x - 15);
   } finally {
     h.host.shutdown();
   }
