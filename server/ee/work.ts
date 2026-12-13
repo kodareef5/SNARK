@@ -15,6 +15,7 @@ import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
+import { Provisions, type ProvisionsContext } from "./provisions.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { sweepResources, type Sweep } from "./foraging.ts";
@@ -24,7 +25,7 @@ import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
-interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
+interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
   advice?: Advice;
 }
@@ -93,6 +94,7 @@ export class Work {
   readonly pilot: Autopilot;
   readonly outings: Outings;
   readonly trips: Expeditions;
+  readonly provisions: Provisions;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
@@ -102,6 +104,7 @@ export class Work {
     this.pilot = new Autopilot(ctx);
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
+    this.provisions = new Provisions(ctx);
     this.recovery = new Recovery(ctx);
     this.advice = ctx.advice;
   }
@@ -675,7 +678,7 @@ export class Work {
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const recovery = this.recovery.next(c, r.st);
-        const trip = !recovery && this.trips.automatic(c, r.st);
+        const trip = !recovery && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
         if (trip) {
           r.outing = trip;
           this.outing(c, r, trip);
@@ -955,6 +958,7 @@ export class Work {
       return this.act(c, r, a, step);
     }
     this.production.interrupt(c, task);
+    if (next.kind === "gather" && "node" in next) return this.gather(c, r, a, next.material, next.amount, true, next.keep, next.node);
     if (next.kind === "box") {
       const box = this.ctx.records.byPid.get(next.pid);
       if (!box) return "The home box is gone";
@@ -1420,7 +1424,7 @@ export class Work {
     return "";
   }
 
-  private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean, keep?: Supplies): string {
+  private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean, keep?: Supplies, node?: number): string {
     if (!permission(r.st, "gather")) return "Gathering is disabled";
     r.keep = keep;
     const { jobs } = this.ctx, kind = jobs.supply(material);
@@ -1448,7 +1452,7 @@ export class Work {
       repaired: r.repaired,
       bulk: !!a.auto && stock && !bag,
       starter: !!a.auto && a.mode === "settle" && bag && !!r.st.site?.starter && !r.st.home && permission(r.st, "suit"),
-      amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
+      amount, bag, resume, node, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
         if (!options.bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);
         // The box reports all moved stacks together when the trip closes.

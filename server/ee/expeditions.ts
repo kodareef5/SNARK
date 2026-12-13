@@ -55,7 +55,8 @@ export class Expeditions {
     const car: CarTrip = { x, z, until, mode: mode === "garage" ? mode : "cars" };
     if (mode === "drops") {
       if (!this.hunt.available(c, home)) return "No safe drop in reach for this survivor";
-      this.checkAt.set(st, until);
+      // Leave time for work around the base between trips.
+      this.checkAt.set(st, world.tick + 4 * DURATION);
     }
     let phase: "empty" | "away" | "back" | "unload" = mode === "garage" ? "away" : "empty";
     let report = "", moved = 0, failed = false;

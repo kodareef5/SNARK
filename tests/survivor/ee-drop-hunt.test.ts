@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import { boxOf, homeBox } from "../fixtures/wood-run.ts";
+import { boxOf, homeBox, setBox } from "../fixtures/wood-run.ts";
 import { DropHunt, type DropContext, type HuntTrip } from "../../server/ee/drop-hunt.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { CMD_MOVE } from "../../shared/net/protocol.ts";
@@ -60,6 +60,25 @@ test("A drop outing empties pockets before travel and stores the loot at home", 
     expect(until(h, () => !me.own(EE).leading, 45)).toBe(true);
     expect(boxOf(h, box)).toMatchObject({ wood: 1, stone: 4 });
     expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The pilot can return loot to a spare box across the yard", () => {
+  const { h, ada, me, at, drop } = field();
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 4 });
+    const shelf = h.host.items.inv(box);
+    h.host.items.mint(box, id("pick"), shelf.bag);
+    expect(shelf.used()).toBe(shelf.bag);
+    const ref = setBox(h, ada, { x: at.x - 20, z: at.z - 4 });
+    const spare = h.host.fixtures.ensure(ref);
+    put(h, ada, at);
+    drop(24, 0);
+    expect(h.say(ada, "ee hunt drops")[0]).toContain("Starting");
+    expect(until(h, () => !me.own(EE).leading, 45)).toBe(true);
+    expect(boxOf(h, spare).wood).toBe(1);
   } finally {
     h.host.shutdown();
   }

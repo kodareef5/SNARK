@@ -3151,6 +3151,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const work = new Work({
     world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules),
     supply, progression, urban, vehicles, allowed: () => rules.on("SirEEJobs"),
+    use: (c, slot, item) => useSlot(own, c, slot, item),
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;

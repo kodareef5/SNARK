@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import { Provisions, vesselOrder } from "../../server/ee/provisions.ts";
+import { vesselOrder } from "../../server/ee/provisions.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { homeBox } from "../fixtures/wood-run.ts";
@@ -11,7 +11,7 @@ function base(level = 30) {
   const { h, ada, me, at } = made, { host } = h;
   const { box } = homeBox(h, ada, { x: at.x + 3, z: at.z });
   const c = h.client(ada)!, st = me.own(EE), work = host.ee.work!;
-  const service = new Provisions({ ...host, move: host.jobs["ctx"].move, use: host.care["ctx"].use });
+  const service = work.provisions;
   st.active = true;
   const order = () => vesselOrder(h.world, me, [box], work.production.learning);
   const start = () => {
@@ -40,6 +40,24 @@ test("A skin comes first and a jar waits for materials and a level", () => {
     expect(order()).toBe("core:water_jar");
     items.mint(box, jar, 1);
     expect(order()).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Autopilot makes and fills both water containers without a manual order", () => {
+  const { h, ada, me, box, st } = base();
+  try {
+    st.active = false;
+    const { items } = h.host;
+    for (const [name, n] of [["pick", 1], ["hatchet", 1], ["fiber", 24], ["hide", 16]] as const) items.mint(me, id(name), n);
+    h.say(ada, "ee auto build off");
+    h.say(ada, "ee auto");
+    const bag = items.inv(me), shelf = items.inv(box);
+    expect(until(h, () => shelf.dur[shelf.item.indexOf(skin)] === 100, 65)).toBe(true);
+    expect(bag.dur[bag.item.indexOf(skin)]).toBe(100);
+    expect(st.active).toBe(true);
+    expect(items.audit()).toEqual([]);
   } finally {
     h.host.shutdown();
   }

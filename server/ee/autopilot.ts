@@ -8,6 +8,7 @@ import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import type { Jobs, JobsContext } from "./jobs.ts";
 import { spareSlot } from "./production.ts";
+import { vesselOrder } from "./provisions.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
@@ -29,7 +30,8 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
     case "empty": return p.stock && (!a.auto?.startsWith("hunt-") || p.hunt && p.inventory && p.stores);
     case "stock": return p.stock && (a.item === "core:meat_cooked" ? p.inventory && p.process && p.stores && p.food === "auto" : p.gather);
     case "pack": return p.gather;
-    case "make": return a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
+    case "make": return a.auto === "vessel" ? p.tools && p.stock && p.stores && p.inventory && p.water === "auto"
+      : a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
     case "trip": return true;
     default: return false;
   }
@@ -202,6 +204,12 @@ export class Autopilot {
       const have = (name: string) => bag.total(id(name)) + stored(name);
       const room = (name: string) => boxes.some(b => items.inv(b).room(id(name), 0, items.table));
       const kitchen = this.ctx.ee.work!.production;
+      if (p.tools && p.water === "auto" && !memory.barred("vessel", now)) {
+        const vessel = vesselOrder(world, me, boxes, kitchen.learning);
+        if (vessel) add("vessel", 84, "Carry water and keep one spare at home", {
+          ...pos, mode: "make", item: vessel, amount: 1, label: vessel === "core:waterskin" ? "Making a waterskin" : "Making a water jar",
+        }, 0);
+      }
       const meals = stored("meat_cooked"), raw = have("meat");
       if (p.process && p.food === "auto" && raw && meals < 6 && room("meat_cooked") &&
           kitchen.stationFor(c, pos, id("meat_cooked"))) {
