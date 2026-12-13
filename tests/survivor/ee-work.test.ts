@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { Advice } from "../../server/ee/advice.ts";
 import { goalMoment } from "../../shared/autopilot/index.ts";
@@ -544,6 +544,18 @@ test("a survivor leaves an inaccessible cache and takes a spare tool at home", (
   expect(st.active && st.leading).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("one restock decision searches the survivor and home once each", () => {
+  const { h, c, st } = woods({ off: 14, items: { pick: 1, hatchet: 1 } });
+  const scan = spyOn(h.world.structs, "query");
+  try {
+    expect(h.host.ee.work!.pilot.next(c, st)).toMatchObject({ mode: "stock", amount: 60 });
+    expect(scan).toHaveBeenCalledTimes(2);
+  } finally {
+    scan.mockRestore();
+    h.host.shutdown();
+  }
 });
 
 test("autopilot takes a working spare even when a broken pick comes first", () => {

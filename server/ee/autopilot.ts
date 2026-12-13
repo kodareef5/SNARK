@@ -131,12 +131,11 @@ export class Autopilot {
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
     const options: Candidate[] = [];
-    const add = (key: string, score: number, when: string, action: Assignment) => {
+    const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       if (!permitted(action, p) || memory.barred(key, now) || st.proposal?.order.auto === key) return;
-      const remaining = this.left(c, st, action, me);
-      options.push({ key, score, when, action, remaining });
+      options.push({ key, score, when, action, remaining: remaining ?? this.left(c, st, action, me) });
     };
-    const boxes = jobs.stores.list(c, home);
+    const boxes = p.stock || p.tools && p.stores ? jobs.stores.list(c, home) : [];
     const loaded = items.inv(me).weight(items.table) >= .85 * (me.carryWeight?.[1] ?? Infinity);
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
@@ -183,10 +182,11 @@ export class Autopilot {
         if (held >= target) continue;
         low.push(material);
         if (jobs.depleted(c, kind, pos.x, pos.z)) continue;
+        const goal = stocking ? Math.min(target, held + 60) : target - held;
         add("stock-" + material, 40 - held / target, "Restock " + material + " when building is blocked", {
           ...pos, mode: stocking ? "stock" : "pack", item: reg.ids[id]!, material, label: "Collecting " + material,
-          amount: stocking ? Math.min(target, held + 60) : target - held,
-        });
+          amount: goal,
+        }, stocking ? goal - held : -held);
       }
     }
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
