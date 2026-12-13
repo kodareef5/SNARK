@@ -235,6 +235,24 @@ export class Production {
   }
 
   // Take the pieces for a whole stretch while the store is open. Leave room for walking.
+  /** The first material the rest of a bill lacks that he can gather while his hands work, and how much of it. */
+  ahead(c: Client, bill: Supplies): HandCraft["ingredient"] {
+    const { records, items, world: { reg } } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me) return;
+    const bag = items.inv(me), lack = new Map<number, number>();
+    for (const part of bill) {
+      const craft = (reg.defs[part.item] as ItemDef | undefined)?.craft;
+      for (const n of craft?.needs ?? []) {
+        const item = reg.index.get(n.item)!;
+        lack.set(item, (lack.get(item) ?? 0) + n.count * Math.ceil(part.count / (craft!.count ?? 1)));
+      }
+    }
+    for (const [item, count] of lack) {
+      const material = gather.get(reg.ids[item]!), amount = count - bag.total(item);
+      if (material && amount > 0) return { material, amount };
+    }
+  }
+
   prefetch(c: Client, task: ProductionTask, bill: { item: number; count: number }[]): ProductionStep | undefined {
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me || me.out || c.ent < 0) return;
@@ -701,7 +719,9 @@ export class Production {
       for (const n of needs) n.count *= runs;
     }
     const ready = on === me && bp < 0 && needs.every(n => bag.total(n.item) >= n.count);
-    if (craft && !fired && !ready && runs === 1 && short > (craft.count ?? 1)) {
+    // By hand he fills the pack for the whole batch before he makes the first of it.
+    const whole = ready && needs.every(n => bag.total(n.item) >= n.count * Math.ceil(short / (craft?.count ?? 1)));
+    if (craft && !fired && !whole && runs === 1 && short > (craft.count ?? 1)) {
       const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
       const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
       const units = Math.ceil(short / (craft.count ?? 1));

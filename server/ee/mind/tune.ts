@@ -30,6 +30,8 @@ const NUMBERS = {
   // The most units he queues by hand at once, and the most runs of ore one smelt is loaded with.
   HandBatch: [20, 1, 100],
   SmeltRuns: [25, 1, 25],
+  // The furthest he goes to gather while his own hands work through a queue.
+  CraftRoamMetres: [60, 12, 200],
   // A station's craft of this many seconds or more is left to run while he does other work.
   LeaveCraftSeconds: [20, 5, 600],
   // Seconds between his calls to the tribe.
