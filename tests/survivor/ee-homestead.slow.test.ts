@@ -349,8 +349,8 @@ function raiseCompound(earlyYard: boolean) {
     { kind: "core:tree", x: 160.5, z: 143 }, { kind: "core:rock", x: 157, z: 145 }, { kind: "core:tree", x: 165, z: 148 },
   ]);
   const { h, ada, at, me } = camp({
-    host: { startingCreatures: 0 }, god: true,
-    ...earlyYard && { place: { map, at: () => WOOD_SPAWN }, items: { hatchet: 1, pick: 1 }, rules: { HarvestAmountMultiplier: .25 } },
+    host: { startingCreatures: 0 }, god: true, rules: { HarvestAmountMultiplier: .25, SirEEStorageReach: 0 },
+    ...earlyYard && { place: { map, at: () => WOOD_SPAWN }, items: { hatchet: 1, pick: 1 } },
   });
   const { items, records, led } = h.host, { structs } = h.world;
   const c = h.client(ada)!, home = new Homestead(h.host);
@@ -506,12 +506,34 @@ function raiseCompound(earlyYard: boolean) {
       }
     }
   }
+  expect(home.hasVaultSpace(c, site)).toBe(false);
   site.project = "vault";
   finish();
   const vault = records.byPid.get(site.vault!)!;
   expect(vault.kind).toBe(id("vault"));
   expect(site.boxes).toEqual([...stores, vault.pid]);
   expect(home.status(c, site).ready).toBe(true);
+  expect(home.hasVaultSpace(c, { ...site, parts: [] })).toBe(false);
+  expect(home.hasVaultSpace(c, { ...site, vault: first })).toBe(false);
+  for (const i of [0, 1]) {
+    expect(home.hasVaultSpace(c, site)).toBe(true);
+    expect(home.extraVault(c, site)).toMatchObject({ kind: "need", item: id("piece_vault"), amount: 1 });
+    expect(items.mint(me, id("piece_vault"), 1)).toBe(1);
+    for (let tries = 0; tries < 6; tries++) {
+      const step = i ? home.extra(c, site, "auto", true, true) : home.extraVault(c, site);
+      if (!step) throw new Error("Lost a vault location");
+      if (step.kind === "blocked") throw new Error(step.words);
+      if (step.kind === "go") walk(step);
+      if (step.kind === "box") break;
+      h.run(100);
+    }
+    expect(site.vault).toBe(vault.pid);
+    expect(site.boxes).toHaveLength(stores.length + 2 + i);
+    expect(records.byPid.get(site.boxes.at(-1)!)!.kind).toBe(id("vault"));
+    h.run(100);
+  }
+  expect(home.hasVaultSpace(c, site)).toBe(false);
+  expect(home.extraVault(c, site)).toBeUndefined();
   site.project = "compound";
   finish();
   expect(site.compound).toBe(true);
@@ -533,13 +555,28 @@ function raiseCompound(earlyYard: boolean) {
   walk({ x: yard.x + dx * .5, z: yard.z + dz * .5, y: at.y, reach: 1.5 });
   for (const pid of site.boxes) {
     const box = records.byPid.get(pid)!;
-    if (box !== vault) expect(boxOf(h, box)).toEqual({ fiber: 37 });
+    if (box.kind !== id("vault")) expect(boxOf(h, box)).toEqual({ fiber: 37 });
     walk({ x: box.x, y: box.y - h.reg.halfY[box.kind]!, z: box.z, reach: 1.5 });
     expect(led.take(c)).toBe("");
     led.face(c, box.x, box.y, box.z);
     led.use(c, box.at, box.kind);
     expect(until(h, () => c.open === box.pid, 1)).toBe(true);
+    if (box.kind === id("vault")) {
+      const { stores } = h.host.jobs, fiber = id("fiber");
+      expect(items.mint(me, fiber, 1)).toBe(1);
+      stores.move(c, box, items.inv(me).item.indexOf(fiber), fiber, 1);
+      expect(items.inv(box).total(fiber)).toBe(1);
+      stores.move(c, box, items.inv(box).item.indexOf(fiber), fiber, 1, true);
+      expect(items.inv(box).total(fiber)).toBe(0);
+    }
     h.host.containers.close(c);
+  }
+  for (const flight of site.parts!.map(pid => records.byPid.get(pid)!).filter(r => r.kind === id("stairs_metal"))) {
+    for (const dz of [-3, 3, -3]) {
+      const y = flight.y + dz / 2;
+      walk({ x: flight.x, y, z: flight.z + dz, reach: .65 });
+      expect(pos(h, ada).y).toBeCloseTo(y, 2);
+    }
   }
   expect(home.next(c, { ...site, boxes: [vault.pid] })).toMatchObject({ kind: "box", pid: vault.pid });
   expect(gate("gate_stone")).toBeDefined();
