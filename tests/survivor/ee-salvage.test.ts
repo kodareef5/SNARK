@@ -1,0 +1,119 @@
+import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import { STRUCT_UNITS } from "../../shared/coords.ts";
+import { floorTop, units } from "../../shared/world/snap.ts";
+import { cost, refundOf } from "../../shared/world/upkeep.ts";
+import { listener } from "../fixtures/module.ts";
+import { house, raise } from "../fixtures/plans.ts";
+import { camp, id, type CampOptions } from "../kit/kit.ts";
+
+function site(options: CampOptions = {}, width = 1) {
+  const { h, ada, me, at } = camp({ ...options, rules: { AlwaysAllowStructurePickup: true, ...options.rules } });
+  const c = h.client(ada)!, salvage = h.host.ee.work!.production.salvage;
+  const pieces = house(h.reg, width, width, 1);
+  const base = raise(h, width === 1 ? pieces.slice(0, 1) : pieces, me.team, at.x, at.z + 3);
+  const floor = base.refs[0]!, { structs } = h.world;
+  function preview() {
+    const plan = salvage.preview(c);
+    if (typeof plan === "string") throw new Error(plan);
+    return plan;
+  }
+  function chest(team = me.team) {
+    const x = at.x, z = at.z + 3, kind = id("storage_box");
+    const y = floorTop(structs, h.reg, floor, units(x), units(z)) / STRUCT_UNITS;
+    const ref = structs.add(kind, x, y + h.reg.halfY[kind]!, z, 0, team, h.reg.maxHp[kind]!);
+    return h.host.fixtures.ensure(ref);
+  }
+  return { h, ada, me, at, c, salvage, preview, chest, base, floor, structs };
+}
+
+test("pack-up takes the supplies and box before lifting their foundation", () => {
+  const { h, me, c, preview, chest, salvage, base, structs } = site();
+  const box = chest(), { items, build, led } = h.host;
+  items.mint(box, id("wood"), 4);
+  expect(led.take(c)).toBe("");
+  me.own(EE).leading = true;
+  const plan = preview();
+  expect(plan.count).toBe(2);
+  expect(salvage.step(c, plan).kind).toBe("wait");
+  expect(items.inv(me).total(id("wood"))).toBe(4);
+  expect(c.open).toBe(0);
+  expect(salvage.step(c, plan).kind).toBe("wait");
+  expect(items.inv(me).total(id("piece_storage_box"))).toBe(1);
+  h.run(300);
+  expect(salvage.step(c, plan).kind).toBe("done");
+  h.run(300);
+  expect(structs.frames.get(base.fr)).toBeUndefined();
+  expect(items.inv(me).total(id("piece_foundation_wood"))).toBe(1);
+  expect([build.fallen, build.spilled]).toEqual([0, 0]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a damaged floor pays only the ordinary demolition refund", () => {
+  const { h, me, c, floor, structs, salvage, preview } = site();
+  structs.damage(floor, 1);
+  const plan = preview();
+  expect(salvage.step(c, plan).kind).toBe("done");
+  expect(refundOf(h.reg, id("foundation_wood"))).toBe(true);
+  const inv = h.host.items.inv(me);
+  for (let i = 0; i < cost.n; i++) expect(inv.total(cost.item[i]!)).toBe(cost.count[i]!);
+  expect(inv.total(id("piece_foundation_wood"))).toBe(0);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a pack with only one spare slot leaves a multi-item refund on the base", () => {
+  const { h, me, c, floor, structs, salvage, preview, base } = site();
+  const inv = h.host.items.inv(me);
+  h.host.items.mint(me, id("pick"), inv.bag - 1);
+  structs.damage(floor, 1);
+  expect(salvage.step(c, preview())).toMatchObject({ kind: "blocked" });
+  expect(structs.frameAt(floor)).toBe(base.fr);
+  expect(h.host.build.spilled).toBe(0);
+  expect(h.host.items.audit()).toEqual([]);
+});
+
+test("a veto on taking a whole piece never falls back to demolition", () => {
+  const veto = listener("leaveit", ["structure.act"]);
+  veto.heard.each = ev => ev.refuse("stay");
+  const { h, c, floor, structs, salvage, preview, base } = site({ host: { modules: [veto.def] } });
+  expect(salvage.step(c, preview()).kind).toBe("blocked");
+  expect(veto.heard.lines).toHaveLength(1);
+  expect(structs.frameAt(floor)).toBe(base.fr);
+  expect(h.host.build.demolished).toBe(0);
+});
+
+test("a neighbouring frame, a foreign box or a carrier halts the preview", () => {
+  const { h, me, c, chest, structs, salvage, at, base } = site();
+  const other = raise(h, house(h.reg, 1, 1, 1).slice(0, 1), me.team, at.x, at.z - 3);
+  expect(salvage.preview(c)).toContain("just one");
+  structs.remove(other.refs[0]!);
+  const frame = structs.frames.get(base.fr)!;
+  frame.carrier = me.pid;
+  expect(salvage.preview(c)).toContain("land");
+  frame.carrier = 0;
+  chest(me.team + 1);
+  expect(salvage.preview(c)).toContain("tribe");
+});
+
+test("an open box or a new attachment stops work before the floor comes up", () => {
+  const { h, c, floor, structs, salvage, preview, base, chest } = site();
+  const before = preview(), box = chest();
+  expect(salvage.step(c, before).kind).toBe("blocked");
+  c.open = box.pid;
+  expect(salvage.step(c, preview()).kind).toBe("blocked");
+  expect(structs.frameAt(floor)).toBe(base.fr);
+  expect(h.host.build.pickedUp).toBe(0);
+});
+
+test("a piece replaced in the same slot invalidates the old pack-up", () => {
+  const { h, c, me, structs, salvage, preview, base } = site({}, 2);
+  const plan = preview();
+  const ref = base.refs[0]!, row = structs.chunks[ref >>> 16]!, s = ref & 65535;
+  const kind = row.kind[s]!, a = row.k0![s]!, b = row.k1![s]!;
+  structs.remove(ref);
+  expect(structs.place(kind, base.fr, a, b, me.team, h.reg.maxHp[kind]!)).toBe(ref);
+  h.run(300);
+  expect(salvage.step(c, plan).kind).toBe("blocked");
+  expect(structs.frameAt(ref)).toBe(base.fr);
+  expect(h.host.build.pickedUp).toBe(0);
+});
