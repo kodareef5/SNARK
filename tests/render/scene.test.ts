@@ -608,7 +608,8 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // the sleeping bag's coarsest level is its walked pad; drawn as its box at every level it is that again.
   // It was 3456922267 until the uplink's dish, desk and terminal (content/items/uplink.ts) took mesh numbers before the sports
   // balls; without them it is that again. It was 1573146138 until the wall TV (content/items/tv.ts) took its kinds.
-  expect(hash).toBe(2776243960);
+  // The Grayzer driveway adds one mesh and three level slots. Leaving it out restores 2776243960.
+  expect(hash).toBe(599225036);
 
   // The same scene with a saddle on the nearest and the farthest tube (FL5). Each is drawn on its tube's bones, rigid with
   // it when the frame has no bones to pose it, at its tube's level or, where the tube is drawn coarser, at the coarsest of
@@ -666,7 +667,8 @@ test("low poly asks for no surface and no texture, draws nothing with a material
   // And 4115179552 until the cube gave up its number, as above.
   // And 1220954812 until the beds' walked frames, as above.
   // And 3544498693 until the uplink's kinds, and 769416338 until the wall TV's, as above.
-  expect(saddled.hash).toBe(217396011);
+  // The same driveway shifts the saddled scene's mesh and slot numbers. Without it this is 217396011.
+  expect(saddled.hash).toBe(922944834);
 });
 
 test("a sized draw at the size a mesh was made draws as it always did, flat and with materials; at another size it is that much larger", () => {
