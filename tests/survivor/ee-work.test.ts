@@ -47,6 +47,23 @@ test("an interrupted recipe collects the existing job without paying twice", () 
   expect(count(h, ada, "wood")).toBe(0);
 });
 
+test("Home + storage starts building and stocking without changing other choices", () => {
+  const { h, ada, me } = camp();
+  const st = me.own(EE);
+  st.policy = { ...EE_DEFAULTS, stock: false, build: false, suit: false, fly: true };
+  const before = { ...st.policy };
+  h.say(ada, "ee auto");
+  expect(st.policy).toEqual(before);
+  const result = send(h, ada, CMD_EE, w => {
+    w.bits(EE_OP_ORDER, 4);
+    w.string("auto home");
+  });
+  expect(result).toBe(RESULT_OK);
+  expect(st.policy).toEqual({ ...before, stock: true, build: true });
+  expect(st.active && st.leading).toBe(true);
+  h.host.shutdown();
+});
+
 test("the menu rejects bad orders and leaves disabled jobs idle", () => {
   const { h, ada } = camp();
   const ask = (text: string) => send(h, ada, CMD_EE, w => {

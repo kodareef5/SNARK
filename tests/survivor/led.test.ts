@@ -123,14 +123,15 @@ test("Sir. EE turns and walks a heavy load to storage in Meridian greaves", () =
     h.say(ada, "ee auto build off");
     h.say(ada, "ee auto");
     let jumped = false, spent = 0, rested = false, resumed = false;
-    const stored = until(h, () => {
+    const delivered = () => {
       const keys = c.led;
       if (keys && (keys.buttons & BTN_JUMP)) jumped = true;
       if (keys && !keys.moveZ && ents.jetSpent[e]! < spent) rested = true;
       if (rested && keys?.moveZ && (keys.buttons & BTN_SPRINT)) resumed = true;
       spent = Math.max(spent, ents.jetSpent[e]!);
       return !!boxOf(h, box).stone;
-    }, 8);
+    };
+    const stored = until(h, delivered, 8);
     expect([stored, resumed, jumped]).toEqual([true, true, false]);
     expect(spent).toBeGreaterThan(.9 * JET_CAPACITY);
     expect(Math.hypot(pos(h, ada).x - box.x, pos(h, ada).z - box.z)).toBeLessThan(3);

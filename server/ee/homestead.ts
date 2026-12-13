@@ -67,6 +67,7 @@ export function validSite(value: unknown): value is HomeSite {
 }
 
 type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
+  | { kind: "blocked"; noPlot: true; words: string }
   | { kind: "need"; item: number; amount: number; bill: { item: number; count: number }[]; words: string };
 
 interface Piece {
@@ -109,6 +110,7 @@ const woodShelves = [[0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1]] as const
 const stoneShelves = [[0, -3, 0, .8], [2, -3, 0, .8], [-1, -3, .55, .8], [-1, 1, .55, -.8]] as const;
 const shelves = [[0, 0, 0, 0], ...woodShelves, ...stoneShelves] as const;
 
+const NO_PLOT = "I need clear, level ground for the base";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
 export class Homestead {
@@ -250,6 +252,26 @@ export class Homestead {
       fallback ??= frame;
     }
     return fallback;
+  }
+
+  // Test at most one new neighbourhood per work turn. A claim can cover the entire local search.
+  scout(c: Client, site: HomeSite, start: { x: number; z: number; index: number }) {
+    const { world, records } = this.ctx, { hf, claims } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return null;
+    const rings = [18, 34, ENEMY_FOUNDATION + 5, ENEMY_FOUNDATION + 19, ENEMY_FOUNDATION + 36];
+    for (let n = 0; n < 8; n++) {
+      const i = start.index++, radius = rings[Math.floor(i / 16)];
+      if (!radius) return null;
+      const angle = (i % 16 * 5) * Math.PI / 8;
+      const x = start.x + Math.sin(angle) * radius, z = start.z + Math.cos(angle) * radius;
+      if (x < 3 || z < 3 || x > hf.sizeX - 3 || z > hf.sizeZ - 3) continue;
+      if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
+      const y = hf.heightAt(x, z);
+      if (hf.waterTop(x, y, z) >= y || !placeFree(world, x, y, z, .6, 2)) continue;
+      if (this.plot({ ...site, x, z }, me.team)) return { x, y, z };
+      return;
+    }
   }
 
   // Only reuse a complete, compatible house at the selected home.
@@ -478,7 +500,7 @@ export class Homestead {
   private growth(c: Client, site: HomeSite, team: number): HomePlan | string {
     const { world, records, fixtures, build } = this.ctx, { structs, reg } = world;
     const frame = site.fr ? structs.frames.get(site.fr) : this.plot(site, team);
-    if (!frame) return site.fr ? "My house is gone" : "I need clear, level ground for the base";
+    if (!frame) return site.fr ? "My house is gone" : NO_PLOT;
     if (frame.team !== team || frame.carrier) return "I need a house of ours on solid ground";
     if (site.project && site.finished !== "metal") return "Finish the metal house first";
     const house = this.design(site.tier), corner = house[0]!;
@@ -704,6 +726,7 @@ export class Homestead {
       }
     }
     const plan = this.plan(c, site, me.team, box);
+    if (plan === NO_PLOT) return { kind: "blocked", noPlot: true, words: plan };
     if (typeof plan === "string") return blocked(plan);
     return this.place(c, site, plan, box, prefetch);
   }

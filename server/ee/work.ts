@@ -71,6 +71,7 @@ interface Run {
   attempts: number;
   distance?: number;
   checkSite?: number;
+  search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
@@ -547,6 +548,12 @@ export class Work {
     if (!r) return false;
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
+      if (r.phase === "walk" && r.search?.target) {
+        delete r.search.target;
+        r.phase = "ready";
+        r.wake = this.ctx.world.tick + 1;
+        return true;
+      }
       if ((r.phase === "walk" || r.st.queue.length > 1) && this.retry(c, r, why)) return true;
       if (!r.st.active && r.st.queue.length < 2) return false;
       this.fail(c, r, why);
@@ -746,9 +753,41 @@ export class Work {
     this.ctx.ee.touch(c);
   }
 
+  private findSite(c: Client, r: Run, site: HomeSite): string {
+    const { ee, led, world } = this.ctx, { ents } = world;
+    r.search ??= { x: ents.x[c.ent]!, z: ents.z[c.ent]!, index: 0 };
+    const search = r.search;
+    const target = this.production.homestead.scout(c, site, search);
+    if (target === null) return "No clear home site nearby";
+    ee.doing(c, "Looking for unclaimed ground");
+    if (!target || !ee.safeTrip(c, target.x, target.z, false)) return "";
+    const distance = Math.hypot(target.x - ents.x[c.ent]!, target.z - ents.z[c.ent]!);
+    ee.doing(c, "To a clear home site · " + Math.round(distance) + " m");
+    r.phase = "walk";
+    search.target = target;
+    const why = led.go(c, target.x, target.y, target.z, { reach: 2, run: true, fly: false });
+    if (why) {
+      delete search.target;
+      r.phase = "ready";
+    }
+    return "";
+  }
+
   private house(c: Client, r: Run, a: Assignment, task: ProductionTask): string {
     const { st } = r, site = st.site;
     if (!site) return "Choose a home site to continue";
+    if (r.search) {
+      const { target } = r.search, { ents } = this.ctx.world;
+      if (!target || Math.hypot(ents.x[c.ent]! - target.x, ents.z[c.ent]! - target.z) > 3) {
+        delete r.search.target;
+        return this.findSite(c, r, site);
+      }
+      site.x = a.x = target.x;
+      site.z = a.z = target.z;
+      task.anchor = { x: site.x, z: site.z };
+      delete r.search;
+      this.progress(c, r);
+    }
     task.home = st.home;
     task.stores = site.boxes;
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
@@ -787,7 +826,10 @@ export class Work {
       if (more) return this.act(c, r, a, more);
       this.production.interrupt(c, task);
     }
-    return this.place(c, r, a, task, home.next(c, site, false, box));
+    const next = home.next(c, site, false, box);
+    if ("noPlot" in next && a.auto && site.progressive && site.starter && !site.fr &&
+        !st.home && !st.anchored && !site.boxes.length) return this.findSite(c, r, site);
+    return this.place(c, r, a, task, next);
   }
 
   private place(c: Client, r: Run, a: Assignment, task: ProductionTask, next: ReturnType<Production["homestead"]["next"]>): string {
@@ -1246,6 +1288,7 @@ export class Work {
       hands: bag && (!!a.auto && pack || !!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
       repaired: r.repaired,
       bulk: !!a.auto && stock && !bag,
+      starter: !!a.auto && a.mode === "settle" && bag && !!r.st.site?.starter && !r.st.home && permission(r.st, "suit"),
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
         if (!options.bag || pack) a.done = Math.min(a.amount ?? Infinity, (a.done ?? 0) + units);

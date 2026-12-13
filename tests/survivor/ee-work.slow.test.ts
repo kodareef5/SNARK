@@ -322,6 +322,57 @@ const buildingRules = {
 
 const boosted = { ...buildingRules, XPMultiplier: 50, HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 };
 
+function loadedStarter(wood: number) {
+  const items = { pick: 1, hatchet: 1, stone: 201, wood, flint: 299, fiber: 150, thatch: 330, narcoberry: 99, berry: 249 };
+  const made = suitedCamp({ place: homestead(), rules: boosted, items });
+  made.me.xp = 682;
+  made.me.engrams.push(id("engram-pick"), id("engram-hatchet"));
+  made.h.run(200);
+  expect(made.me.carryWeight![0]).toBeGreaterThan(made.me.carryWeight![1]);
+  return made;
+}
+
+test("a loaded starter walks outside an enemy claim and stores the stone", () => {
+  const { h, ada, me, at } = loadedStarter(48);
+  const st = me.own(EE), floor = id("foundation_thatch");
+  h.world.structs.add(floor, at.x + 3, at.y + h.reg.halfY[floor]!, at.z, 0, me.team + 1, 1000);
+  expect(h.world.claims.enemyNear(me.team, at.x, at.z, 50, 10)).toBe(true);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.home && me.carryWeight![0] < me.carryWeight![1], 80)).toBe(true);
+  const box = h.host.records.byPid.get(st.home)!;
+  expect(box.team).toBe(me.team);
+  expect(Math.hypot(box.x - at.x - 3, box.z - at.z)).toBeGreaterThan(50);
+  expect(boxOf(h, box).stone).toBeGreaterThan(0);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a blocked starter leaves a home marked by the player in place", () => {
+  const { h, ada, me, at } = loadedStarter(48);
+  const st = me.own(EE), floor = id("foundation_thatch");
+  h.world.structs.add(floor, at.x + 3, at.y + h.reg.halfY[floor]!, at.z, 0, me.team + 1, 1000);
+  h.say(ada, "ee home here");
+  expect(st.anchored).toBe(true);
+  h.say(ada, "ee auto");
+  h.run(45000);
+  expect(st.site?.x).toBeCloseTo(at.x);
+  expect(st.site?.z).toBeCloseTo(at.z);
+  expect(st.boxes).toEqual([]);
+  expect(st.note).toContain("ground");
+  h.host.shutdown();
+});
+
+test("greaves let a loaded starter gather missing wood before the first box", () => {
+  const { h, ada, me } = loadedStarter(2);
+  const st = me.own(EE);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.home, 80)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
 test("at normal rates autopilot grows past full boxes and exits both stone doors", () => {
   const { h, ada, me } = camp({ place: homestead(), host: { startingCreatures: 0 }, rules: buildingRules });
   const st = me.own(EE);

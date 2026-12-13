@@ -5,7 +5,7 @@ import { parseNumber } from "../../shared/console.ts";
 import { find } from "../../shared/content/find.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitReader } from "../../shared/net/codec.ts";
-import { EE_LABEL_BYTES, EE_PAD_PAGE, EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_LABEL_BYTES, EE_PAD_PAGE, EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../shared/world/ee-places.ts";
 import type { MapLandmark } from "../../shared/world/mapfile.ts";
@@ -197,10 +197,28 @@ export class Orders {
     if (!rec) return no(NO_BODY);
     if (words[0] === "pads" || words[0] === "pad") return this.pads(c, rec.own(EE), words);
     if (name === "auto" || name === "auto on") return answer(work.automatic(c), "Autopilot started");
+    if (name === "auto home") {
+      const state = rec.own(EE), old = state.policy, active = state.active;
+      state.policy = { ...(old ?? EE_DEFAULTS), build: true, stock: true };
+      const why = work.automatic(c);
+      if (why) {
+        state.policy = old;
+        return no(why);
+      }
+      for (const key of ["wood", "storage", "empty"]) work.pilot.retry(state, key);
+      if (active) work.reconsider(c);
+      ee.touch(c);
+      return yes("Building and storage on");
+    }
     if (words[0] === "auto") {
       const state = rec.own(EE);
       const policy = words.length === 3 && changedPolicy(state, words[1]!, words[2]!);
       if (!policy) return no("Choose a valid autopilot setting");
+      if (policy.build && !state.policy?.build) work.pilot.retry(state, "wood");
+      if (policy.stock && !state.policy?.stock) {
+        work.pilot.retry(state, "storage");
+        work.pilot.retry(state, "empty");
+      }
       state.policy = policy;
       if (state.proposal?.order.auto) delete state.proposal;
       ee.touch(c);

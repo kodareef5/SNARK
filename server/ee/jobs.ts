@@ -170,6 +170,7 @@ export interface GatherOptions {
   relay?: Relay;
   amount?: number;
   bag?: boolean;
+  starter?: boolean;
   homeOnly?: boolean;
   /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
   bulk?: boolean;
@@ -755,7 +756,9 @@ export class Jobs implements EeJobs {
       if (this.aim(job)) {
         const via = { x: job.ax + job.ux * STAND, z: job.az + job.uz * STAND };
         if (!this.unsafe(job, via.x, via.z)) {
-          if (laden) {
+          if (laden && job.options.starter) {
+            if (!canHaul(world, job.c.ent, job, SITE_REACH, ref => led.mayPass(job.c, ref), via, undefined, this.ctx.mind)) return this.unload(job);
+          } else if (laden) {
             const box = this.storage(job.c, job.haulTo);
             if (typeof box === "string" || !canHaul(world, job.c.ent, box, this.stores.reach(job.c), ref => led.mayPass(job.c, ref), via, job, this.ctx.mind)) return this.unload(job);
           }
@@ -1273,8 +1276,10 @@ export class Jobs implements EeJobs {
     if (job.options.bag) {
       if (job.options.sweep) return after >= LOAD_SHARE * limit;
       if (after < limit) return false;
-      // One hit may put a finite order over the limit if the greaves can walk it back to the site.
-      if (!next || kg >= limit || !job.options.amount || !this.ctx.ee.safeTrip(job.c, job.x, job.z, false)) return true;
+      // A starter can lack ingredients before there is anywhere to unload.
+      if (job.st.active && !job.st.home && !job.options.starter) return true;
+      if ((!next || kg >= limit) && !job.options.starter) return true;
+      if (!job.options.amount || !this.ctx.ee.safeTrip(job.c, job.x, job.z, false)) return true;
       return !canHaul(world, job.c.ent, job, SITE_REACH, ref => this.ctx.led.mayPass(job.c, ref), undefined, undefined, this.ctx.mind);
     }
     if (kg < LOAD_SHARE * limit && after < limit) return false;
