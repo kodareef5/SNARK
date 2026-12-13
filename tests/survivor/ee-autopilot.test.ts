@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
+import { landLeg, legOver, newSearch, resting } from "../../server/ee/mind/search.ts";
+import { tuneOf } from "../../server/ee/mind/tune.ts";
 import { Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
-import { woods } from "../fixtures/wood-run.ts";
-import { camp, id } from "../kit/kit.ts";
+import { homeBox, woods } from "../fixtures/wood-run.ts";
+import { camp, creature, id, pos, until } from "../kit/kit.ts";
 
 function loaded() {
   const { h, ada, me } = camp({ items: { pick: 1, hatchet: 1, stone: 250 } });
@@ -91,4 +93,120 @@ test("Repeated starts still throttle a job without locking out a later retry", (
   expect(log.start("empty", 0, 1, true)).toBe(false);
   expect(log.start("empty", 4000, 1, true)).toBe(true);
   expect(log.start("empty", 4000, 1, true)).toBe(false);
+});
+
+/** Ada with her tools and a home box, and a first house that is short of `lack` hide. Legs are 25 m, 50 m and 75 m. */
+function short(o: { grove?: boolean; lack?: number } = {}) {
+  const items = { pick: 1, hatchet: 1 };
+  const made = o.grove ? woods({ items }) : camp({ items });
+  const { h, ada, me } = made, at = pos(h, ada);
+  const box = "box" in made ? made.box : homeBox(h, ada, { x: at.x, z: at.z + 4 }).box;
+  h.host.tune.read("ScoutMetres=25\nScoutFarMetres=75\n");
+  const c = h.client(ada)!, st = me.own(EE), work = h.host.ee.work!, { pilot } = work;
+  const job = () => {
+    const a = pilot.next(c, st);
+    return a && a !== "thinking" ? a : undefined;
+  };
+  const stage = job()!;
+  expect(stage.auto).toBe("wood");
+  pilot.shortage(st, stage, id("hide"), o.lack ?? 20);
+  pilot.finish(c, st, stage, "Looking for 20 more hide");
+  /** Metres from home to where a trip ends, and its heading in eighths of a turn. */
+  const far = (a: { x: number; z: number }) => Math.round(Math.hypot(a.x - st.homeX, a.z - st.homeZ));
+  const heading = (a: { x: number; z: number }) => (Math.round(Math.atan2(a.z - st.homeZ, a.x - st.homeX) * 4 / Math.PI) + 8) % 8;
+  return { h, ada, c, st, work, pilot, box, job, far, heading };
+}
+
+test("With hide short and no prey in sight each leg ends farther from home", () => {
+  const { h, c, st, pilot, job, far, heading } = short({ grove: true });
+  try {
+    const legs = [0, 1, 2].map(() => {
+      const leg = job()!;
+      expect(leg).toMatchObject({ auto: "scout", mode: "trip", fly: false });
+      pilot.finish(c, st, leg);
+      return leg;
+    });
+    expect(legs.map(far)).toEqual([25, 50, 75]);
+    const tried = legs.map(heading);
+    expect(new Set(tried).size).toBe(3);
+    // The round found nothing: other work goes first, and then he looks where he has not been.
+    expect(job()!.auto).toStartWith("stock-");
+    h.world.tick += 239 * TICK_RATE;
+    expect(job()!.auto).not.toBe("scout");
+    h.world.tick += TICK_RATE;
+    const next = job()!;
+    expect([next.auto, far(next)]).toEqual(["scout", 25]);
+    expect(tried).not.toContain(heading(next));
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A leg that fails gives its place to the next heading at the same range", () => {
+  const { h, c, st, pilot, job, far, heading } = short({ grove: true });
+  try {
+    const first = job()!;
+    pilot.finish(c, st, first, "Route blocked");
+    const second = job()!;
+    expect([second.auto, far(second)]).toEqual(["scout", far(first)]);
+    expect(heading(second)).not.toBe(heading(first));
+    // With every heading refused the search is struck, and other work goes on.
+    for (let leg: ReturnType<typeof job> = second; leg?.auto === "scout"; leg = job()) pilot.finish(c, st, leg, "Route blocked");
+    expect(job()!.auto).toStartWith("stock-");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("With hunting off, or the hide found, he does not go looking", () => {
+  const { h, c, st, pilot, box, job } = short({ grove: true, lack: 8 });
+  try {
+    st.policy = { ...EE_DEFAULTS, hunt: false };
+    expect(job()!.auto).toStartWith("stock-");
+    st.policy.hunt = true;
+    expect(job()!.auto).toBe("scout");
+    // Less than he lacks leaves the shortage open. All of it sends him back to the house.
+    h.host.items.mint(box, id("hide"), 7);
+    expect(job()!.auto).toBe("scout");
+    h.host.items.mint(box, id("hide"), 1);
+    expect(job()).toMatchObject({ auto: "wood", mode: "settle" });
+    expect(pilot.canCollect(st, { auto: "wood" } as never)).toBe(true);
+    expect(c.closed).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A heading he cannot walk is passed over, and a round ends at the farthest leg", () => {
+  const s = newSearch(), t = tuneOf("ScoutMetres=100\nScoutFarMetres=250\n"), home = { x: 0, z: 0 };
+  const far: number[] = [];
+  // The east is water.
+  for (let to = landLeg(s, t, home, x => x < 50); to; to = landLeg(s, t, home, x => x < 50)) {
+    expect(to.x).toBeLessThan(50);
+    far.push(Math.round(Math.hypot(to.x, to.z)));
+    legOver(s, true);
+  }
+  expect(far).toEqual([100, 200, 250]);
+  expect([resting(s, t, 1000), s.leg, s.rest]).toEqual([true, 0, 241_000]);
+});
+
+test("He looks at once, replaces a blocked leg, and hunts prey that comes in sight", () => {
+  const { h, ada, c, st, work, far, heading } = short();
+  try {
+    h.say(ada, "ee auto");
+    expect(until(h, () => st.queue[0]?.auto === "scout", 1)).toBe(true);
+    const first = st.queue[0]!, from = pos(h, ada);
+    expect(until(h, () => Math.hypot(pos(h, ada).x - from.x, pos(h, ada).z - from.z) > 3, 3)).toBe(true);
+    work.tripped(c, false, "Route blocked");
+    expect(until(h, () => !!st.queue[0] && st.queue[0] !== first, 0.2)).toBe(true);
+    const second = st.queue[0]!;
+    expect([second.auto, far(second), heading(second) === heading(first)]).toEqual(["scout", far(first), false]);
+    expect(st.doing).toBe("To Scout for hide");
+    const at = pos(h, ada);
+    creature(h, "dodo", { x: at.x + 6, z: at.z + 6 });
+    expect(until(h, () => st.doing.startsWith("Hunting a dodo for hide"), 3)).toBe(true);
+    expect(st.queue[0]).toMatchObject({ auto: "hunt-hide", mode: "empty" });
+  } finally {
+    h.host.shutdown();
+  }
 });

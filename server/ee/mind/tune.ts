@@ -27,6 +27,10 @@ const NUMBERS = {
   FleeMetres: [60, 10, 500], FleeRoomMetres: [15, 1, 100], RefugeMetres: [150, 0, 1000],
   // Metres he goes from a threat that sits on his work, to gather clear of it.
   AwayMetres: [120, 30, 1000],
+  // With no prey in sight each leg of his search ends ScoutMetres farther from home than the last, up to ScoutFarMetres.
+  ScoutMetres: [150, 20, 5000], ScoutFarMetres: [600, 20, 5000],
+  // After a round of legs that found no prey, other work goes first for this many seconds.
+  ScoutRestSeconds: [240, 0, 86400],
   // The most units he queues by hand at once, and the most runs of ore one smelt is loaded with.
   HandBatch: [20, 1, 100],
   SmeltRuns: [25, 1, 25],
