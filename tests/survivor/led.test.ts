@@ -7,7 +7,8 @@ import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { SuitSounds } from "../../client/core/sound/suit.ts";
 import { soundView } from "../../client/core/sound/view.ts";
 import { LINES, SAY_BLOCKED, SAY_SETTING, lineOf } from "../../server/ee/lines.ts";
-import { LED_GOING, LED_IDLE, STALL_TICKS } from "../../server/led.ts";
+import { LED_GOING, LED_IDLE, Lead, STALL_TICKS } from "../../server/led.ts";
+import { LedSuit, SUIT_REST, SuitTrip } from "../../server/led-suit.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
@@ -938,6 +939,26 @@ test("An emergency detour keeps the saddle and turns away from the old goal", ()
     h.run(2600);
     expect([led.riding(c), c.drive]).toEqual([true, e]);
     expect(pos(h, ada).x).toBeGreaterThan(136);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("With the reserve spent he walks a short way on, and rests for a long one", () => {
+  const { h, ada, at } = suitedCamp();
+  try {
+    const c = h.client(ada)!, e = c.ent, ents = h.world.ents, suits = new LedSuit(h.world, h.host.flight);
+    h.run(200);
+    ents.jetSpent[e] = JET_CAPACITY;
+    const lead = (dz: number) => {
+      const l = new Lead(c, e, ents.gen[e]!);
+      Object.assign(l, { gx: at.x, gy: NaN, gz: at.z + dz, suit: new SuitTrip() });
+      return l;
+    };
+    expect(suits.rest(lead(40))).toBe(false);
+    const far = lead(2000);
+    expect(suits.rest(far)).toBe(true);
+    expect(far.suit!.part).toBe(SUIT_REST);
   } finally {
     h.host.shutdown();
   }

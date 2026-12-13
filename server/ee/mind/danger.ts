@@ -51,6 +51,16 @@ export class Danger {
     this.watch(c).hit(from, this.ctx.world.tick);
   }
 
+  /** The ranges of the threats he remembers: the walker keeps his ways out of them (`Led.threats`). */
+  ranges(c: Client): readonly { x: number; z: number; radius: number }[] {
+    return this.watches.get(c)?.ranges(this.ctx.world.tick) ?? [];
+  }
+
+  /** Whether (x, z) lies inside the range of a threat he remembers. */
+  inside(c: Client, x: number, z: number): boolean {
+    return this.ranges(c).some(t => Math.hypot(x - t.x, z - t.z) < t.radius);
+  }
+
   /** Whether the straight leg from (ax, az) to (x, z) passes a threat he knows of. */
   unsafe(c: Client, ax: number, az: number, x: number, z: number, escaping = false): boolean {
     return c.ent < 0 || this.watch(c).unsafe(ax, az, x, z, this.ctx.world.tick, escaping);

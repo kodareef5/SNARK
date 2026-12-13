@@ -67,6 +67,11 @@ export class Watch {
     return this.known.at(-1);
   }
 
+  /** The ranges of the threats he remembers now, for his ways to keep out of. */
+  ranges(tick: number): { x: number; z: number; radius: number }[] {
+    return this.known.filter(p => tick - p.last < (p.pid ? MEMORY_TICKS : CLEAR_TICKS));
+  }
+
   /** Never take a shortcut across a hunter's range to a safe point beyond it. */
   unsafe(ax: number, az: number, x: number, z: number, tick: number, escaping = false): boolean {
     const dx = x - ax, dz = z - az, length2 = dx * dx + dz * dz;

@@ -48,6 +48,8 @@ const HEAVY = MF_NO_SPRINT | MF_NO_JUMP | MF_ROOTED | MF_LADEN;
 
 /** The parts of a trip in the suit: on foot out from under a roof, in the air to the landing, coming down to walk on. */
 export const SUIT_OUT = 1, SUIT_AIR = 2, SUIT_DOWN = 3, SUIT_REST = 4;
+/** Metres a second he is counted to cover on foot, when he weighs a walk against a wait for the suit's reserve. */
+const WALK_INSTEAD = 5;
 /** Why a flight ended short of its landing, in words that follow "after": a trip blocked on foot from there says so. */
 const WHY_LET_GO = "the suit's pilot let it go", WHY_CUIRASS = "the suit's cuirass stopped working", WHY_WATER = "the suit came down in water";
 const WHY_NO_NEARER = "the suit got no nearer in the air", WHY_HELD = "the suit could no longer boost";
@@ -127,11 +129,14 @@ export class LedSuit {
   rest(l: Lead): boolean {
     const { ents, reg, tick } = this.world, e = l.e, t = l.suit!;
     if (t.part === SUIT_REST || !(ents.flags[e]! & F_GROUNDED) || !ents.jetSpent[e] || !this.equipped(e)) return false;
+    const sp = reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
+    const ticks = Math.ceil(ents.jetSpent[e]! / sp.rechargePart) + TICK_RATE;
+    // Where a walk there is shorter than the wait, he walks.
+    if (Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!) < (ticks / TICK_RATE) * WALK_INSTEAD) return false;
     t.part = SUIT_REST;
     l.yaw = ents.yaw[e]!;
     l.pitch = ents.pitch[e]!;
-    const sp = reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
-    t.until = tick + Math.ceil(JET_CAPACITY / sp.rechargePart) + TICK_RATE;
+    t.until = tick + ticks;
     return true;
   }
 

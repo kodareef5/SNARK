@@ -174,14 +174,19 @@ test("Losing the only safe detour never resumes through a remembered threat", ()
     h.say(ada, "ee go 64 100");
     h.host.combat.onHarm.emit(record(h, ada), 3, null, 92, 128);
     led.release(c, "new order");
-    expect(h.host.care.unsafe(c, 124, 128)).toBe(true);
-    expect(led.safeByPad(c, 124, 128)).toBe(true);
-    expect(h.say(ada, "ee go 124 128")[0]).toContain("teleporting");
-    expect(until(h, () => !!teleports.travelling(c.pid), 2)).toBe(true);
+    // A threat on the straight line is walked round, so the pad is not needed: the trip is refused only into its range.
+    expect(h.host.care.unsafe(c, 124, 128)).toBe(false);
+    expect(h.host.care.unsafe(c, 96, 128)).toBe(true);
     h.say(ada, "ee pad avoid");
-    h.run(1800);
+    expect(h.say(ada, "ee go 124 128")[0]).not.toContain("teleporting");
+    let nearest = Infinity;
+    const look = (): boolean => {
+      nearest = Math.min(nearest, Math.hypot(pos(h, ada).x - 92, pos(h, ada).z - 128));
+      return false;
+    };
+    until(h, look, 6);
     expect(teleports.moved).toBe(0);
-    expect(pos(h, ada).x).toBeLessThan(66);
+    expect(nearest).toBeGreaterThan(13);
   } finally {
     h.host.shutdown();
   }

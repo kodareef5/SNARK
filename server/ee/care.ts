@@ -127,10 +127,9 @@ export class Care implements EeCare {
     return !!w && !w.task && !w.c.closed && c.ent >= 0 && !this.travelling(c) && this.hunt(w, item);
   }
 
+  /** Whether a trip to (x, z) is refused: it ends inside a threat's range. The walker takes his way round the rest. */
   unsafe(c: Client, x: number, z: number): boolean {
-    const { ents } = this.ctx.world;
-    // From inside a threat's range a trip that does not come nearer it is a way out, and is not refused.
-    return this.unsafeLeg(c, ents.x[c.ent]!, ents.z[c.ent]!, x, z, true);
+    return c.ent < 0 || !!this.ctx.ee.work?.mind.danger.inside(c, x, z);
   }
 
   unsafeLeg(c: Client, ax: number, az: number, tx: number, tz: number, escaping: boolean): boolean {
