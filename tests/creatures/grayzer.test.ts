@@ -328,6 +328,40 @@ test("the driveway locks the brake and can still stow after an admin disables it
   h.host.shutdown();
 });
 
+test("the deck counts its foundations and checks both edges against live limits", () => {
+  const { h, rec, f } = parked({ rules: { GrayzerMaxStructures: DECK_COST, GrayzerDeckWidth: 6 } });
+  const refusal = (side: number) => h.host.build.limits.words(
+    id("ceiling_metal"), f.ox / U + side, f.oy / U + 3 - .125, f.oz / U - 1.5, f, rec.team);
+  expect(f.live).toBe(DECK_COST);
+  expect(refusal(1.5)).toBeTruthy();
+  expect(h.host.setSetting("GrayzerMaxStructures", String(DECK_COST + 1))).toBe("");
+  expect(refusal(1.5)).toBeFalsy();
+  expect(refusal(-4.5)).toBeTruthy();
+  expect(refusal(4.5)).toBeTruthy();
+  expect(h.host.setSetting("GrayzerDeckWidth", "12")).toBe("");
+  expect(refusal(-4.5)).toBeFalsy();
+  expect(refusal(4.5)).toBeFalsy();
+  h.host.shutdown();
+});
+
+test("a disabled head support leaves the pillar in the cargo", () => {
+  const { h, ada, rec, f } = parked({ rules: { bAllowPlatformSaddleMultiFloors: true, GrayzerHeadSupport: false } });
+  const pillar = id("piece_pillar_metal"), before = f.live;
+  h.host.items.mint(rec, pillar, 1);
+  press(h, ada, BTN_MOD);
+  h.run(1200);
+  expect(f.live).toBe(before);
+  expect(f.mount & 2).toBe(0);
+  expect(h.host.items.inv(rec).total(pillar)).toBe(1);
+  expect(h.host.setSetting("GrayzerHeadSupport", "True")).toBe("");
+  press(h, ada, BTN_MOD);
+  h.run(1200);
+  expect(f.live).toBe(before + 1);
+  expect(f.mount & 2).toBe(2);
+  expect(h.host.items.inv(rec).total(pillar)).toBe(0);
+  h.host.shutdown();
+});
+
 test("the head post costs one pillar and the floor cap changes live", () => {
   const { h, ada, rec, f } = parked({ rules: { bAllowPlatformSaddleMultiFloors: true, GrayzerMaxFloors: 5 } });
   const pillar = id("piece_pillar_metal"), before = f.live;

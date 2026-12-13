@@ -34,7 +34,9 @@ for (const species of land) {
     pilot.moveZ = 0;
     h.run(300);
     expect(Math.hypot(ents.x[e]! - x0, ents.z[e]! - z0)).toBeGreaterThan(0.3);
-    runTo(h, pilot, e, ents.x[body]!, ents.z[body]!, reg.bodyRadius[ents.kind[e]!]! + 2.5);
+    // A wide turn can take a slow walker out of reach while it turns back.
+    if (!h.host.play.mayRecall(c)) runTo(h, pilot, e, ents.x[body]!, ents.z[body]!, reg.bodyRadius[ents.kind[e]!]! + 2.5);
+    expect(h.host.play.mayRecall(c)).toBe(true);
     press(h, pilot, BTN_RELOAD);
     h.run(1800);
     expect([h.host.play.plays(c), c.drive, inHand(h, me), entOf(h, rec)]).toEqual([false, -1, FULL, -1]);
