@@ -413,3 +413,61 @@ test("a starter grows into a gated metal base with a working vault", () => {
   expect(boxOf(h, records.byPid.get(first)!)).toEqual({ fiber: 37 });
   expect(items.audit()).toEqual([]);
 });
+
+test("Autopilot builds its workshop to finish a metal upgrade", () => {
+  const { h, me, ada, at } = camp({
+    host: { startingCreatures: 0 }, items: { pick: 1, hatchet: 1 },
+    rules: { PlayerCharacterWaterDrainMultiplier: 0, PlayerCharacterFoodDrainMultiplier: 0 },
+  });
+  const { items, records, fixtures, progression } = h.host;
+  const st = me.own(EE), c = h.client(ada)!, builder = new Homestead(h.host);
+  const site: HomeSite = { progressive: true, tier: "stone", x: at.x, z: at.z, boxes: [] };
+  me.xp = progression.most(me);
+  for (let n = 0; n < 450; n++) {
+    const step = builder.next(c, site);
+    if (step.kind === "blocked") throw new Error(step.words);
+    if (step.kind === "need") items.mint(me, step.item, 1);
+    if (step.kind === "go") {
+      expect(h.host.led.take(c)).toBe("");
+      expect(h.host.led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true })).toBe("");
+      expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
+    }
+    if (step.kind === "box") break;
+    h.run(100);
+  }
+  expect(site.finished).toBe("stone");
+  const first = records.byPid.get(site.boxes[0]!)!;
+  st.site = site;
+  st.home = first.pid;
+  st.homeX = first.x;
+  st.homeZ = first.z;
+  st.boxes = site.boxes;
+  const frame = site.fr, kind = id("storage_large");
+  const box = fixtures.ensure(h.world.structs.add(kind, at.x - 10, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  st.boxes.push(box.pid);
+  // Leave one foundation to craft. Its smithy needs the first five ingots.
+  const bill = builder.bill(c, { ...site, tier: "metal" });
+  for (const [item, count] of bill) {
+    const have = item === id("piece_foundation_metal") ? count - 1 : count;
+    expect(items.mint(box, item, have)).toBe(have);
+  }
+  const supplies = { hide: 150, ore: 110, chitin: 60, stone: 400, flint: 10, wood: 250, fiber: 100, thatch: 100 };
+  for (const [name, n] of Object.entries(supplies)) expect(items.mint(box, id(name), n)).toBe(n);
+  h.say(ada, "ee engram auto");
+  h.say(ada, "ee auto build on");
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.site?.finished === "metal" || !!st.failures?.length, 2200)).toBe(true);
+  expect(st.failures ?? []).toEqual([]);
+  expect(items.inv(box).total(id("ore"))).toBe(0);
+  expect(items.inv(box).total(id("chitin"))).toBe(0);
+  expect(st.site).toMatchObject({ finished: "metal", depth: 6, fr: frame });
+  for (const name of ["smithy", "forge", "mortar"]) {
+    const benches = [...records.byPid.values()].filter(rec => rec.kind === id(name));
+    expect(benches).toHaveLength(1);
+    expect(benches[0]!.team).toBe(me.team);
+  }
+  expect(st.active).toBe(true);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

@@ -206,6 +206,8 @@ export class Production {
     if (!me || me.out || c.ent < 0) return;
     const { items } = this.ctx, inv = items.inv(me), room = (me.carryWeight?.[1] ?? Infinity) * .9 - inv.weight(items.table);
     for (const n of bill) {
+      // Leave room for the workshop when the next part still has to be made.
+      if (task.autopilot && n !== bill[0]) break;
       const box = this.supplies(c, task, n.item)[0];
       if (!box || (task.opened && box.pid !== task.opened)) continue;
       const kg = items.table.weight[n.item]!;
