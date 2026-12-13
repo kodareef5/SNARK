@@ -26,8 +26,8 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
     case "repair": return p.build && p.repair;
     case "storage": return p.build && p.stock;
-    case "empty": return p.stock;
-    case "stock": return p.stock && p.gather;
+    case "empty": return p.stock && (!a.auto?.startsWith("hunt-") || p.hunt && p.inventory && p.stores);
+    case "stock": return p.stock && (a.item === "core:meat_cooked" ? p.inventory && p.process && p.stores && p.food === "auto" : p.gather);
     case "pack": return p.gather;
     case "make": return a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
     case "trip": return true;
@@ -106,8 +106,8 @@ export class Autopilot {
     if (a.mode === "storage") return -st.boxes.length;
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
-    if (a.mode === "empty") return bag.weight(items.table);
-    if (a.mode === "make") return jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
+    if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
+    if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
     if (a.mode === "pack") return -bag.total(id);
     return a.amount! - jobs.stores.list(c, a).reduce((n, box) => n + (box.inv?.total(id) ?? 0), 0);
@@ -196,6 +196,38 @@ export class Autopilot {
         ...pos, mode: "settle", label: NAMES[next], tier, project,
       });
     }
+    if (!loaded && boxes.length && p.stock && p.inventory && p.stores && !options.some(o => o.score >= 90)) {
+      const id = (name: string) => reg.index.get("core:" + name)!;
+      const stored = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(id(name)), 0);
+      const have = (name: string) => bag.total(id(name)) + stored(name);
+      const room = (name: string) => boxes.some(b => items.inv(b).room(id(name), 0, items.table));
+      const kitchen = this.ctx.ee.work!.production;
+      const meals = stored("meat_cooked"), raw = have("meat");
+      if (p.process && p.food === "auto" && raw && meals < 6 && room("meat_cooked") &&
+          kitchen.stationFor(c, pos, id("meat_cooked"))) {
+        add("meals", 86, "Cook fresh meat and save meals for later", {
+          ...pos, mode: "stock", label: "Cooking for the pantry", item: "core:meat_cooked", amount: Math.min(6, meals + raw),
+        });
+      }
+      if (p.hunt && !options.some(o => o.score > 80)) {
+        const needs = { hide: 40, meat: meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: 20 };
+        for (const [name, target] of Object.entries(needs)) {
+          if (have(name) >= target || !room(name) || memory.barred("hunt-" + name, now) ||
+              !this.ctx.ee.care?.canSupply?.(c, id(name))) continue;
+          add("hunt-" + name, 82, "Gather missing supplies from nearby wildlife", {
+            ...pos, mode: "empty", item: reg.ids[id(name)]!, label: "Hunting for " + name,
+          }, 0);
+          break;
+        }
+      }
+      const crystal = jobs.supply("crystal")!;
+      if (p.gather && have("crystal") < 12 && room("crystal") && jobs.best(me, crystal) >= 0 &&
+          !memory.barred("crystal", now) && !jobs.depleted(c, crystal, pos.x, pos.z)) {
+        add("crystal", 81, "Keep crystal for water jars and later recipes", {
+          ...pos, mode: "stock", label: "Mining crystal", item: "core:crystal", material: "crystal", amount: 12,
+        });
+      }
+    }
     const low: string[] = [];
     const shortages: Record<string, number> = {};
     const nearby: string[] = [];
@@ -247,6 +279,21 @@ export class Autopilot {
           first.when = errand(first.action.material!) + " Also covers a second major shortage of " + second.action.material + ".";
           first.score += .2;
         }
+      }
+    }
+    // Once the basic shelves are full, rotate reserve loads while room remains for new goods.
+    if (!options.length && !loaded && p.stock && p.gather && boxes.length && jobs.stores.free(c, home, 8)) {
+      const reserves = ["metal", "wood", "stone", "fiber", "thatch"].map(material => {
+        const kind = jobs.kind(material)!, id = jobs.material(kind.id);
+        const held = boxes.reduce((n, b) => n + items.inv(b).total(id), 0);
+        return { material, kind, id, held, share: held / (PAR[material] ?? 200) };
+      });
+      for (const { material, kind, id, held } of reserves.sort((a, b) => a.share - b.share)) {
+        if (memory.barred("stock-" + material, now) || kind.tool && jobs.best(me, kind) < 0 ||
+            !jobs.source(kind, pos.x, pos.z) || held >= 10000 || !boxes.some(b => items.inv(b).room(id, 0, items.table))) continue;
+        if (add("stock-" + material, 20, "Build a reserve while other projects wait", {
+          ...pos, mode: "stock", label: "Building a reserve of " + material, item: reg.ids[id]!, material, amount: Math.min(10000, held + 100),
+        })) break;
       }
     }
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {

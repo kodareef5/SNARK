@@ -57,8 +57,8 @@ export class Expeditions {
       if (!this.hunt.available(c, home)) return "No safe drop in reach for this survivor";
       this.checkAt.set(st, until);
     }
-    let phase: "empty" | "away" | "back" = mode === "garage" ? "away" : "empty";
-    let report = "", moved = 0;
+    let phase: "empty" | "away" | "back" | "unload" = mode === "garage" ? "away" : "empty";
+    let report = "", moved = 0, failed = false;
     const stow = (): ProductionStep | undefined => {
       const bag = items.inv(me);
       for (let s = 0; s < bag.bag; s++) {
@@ -73,8 +73,8 @@ export class Expeditions {
           const code = stores.move(c, box, s, item, count);
           if (c.open === box.pid) containers.close(c);
           if (code !== RESULT_OK) return blocked("I can't put this stack in home storage");
-          if (phase === "back") moved++;
-          return wait(phase === "back" ? "Storing the haul" : "Emptying my pack for the trip");
+          if (phase === "unload") moved++;
+          return wait(phase === "unload" ? "Storing the haul" : "Emptying my pack for the trip");
         }
         return blocked("Home storage is full or unavailable");
       }
@@ -93,16 +93,21 @@ export class Expeditions {
         if (action.kind !== "done" && action.kind !== "blocked") return action;
         cancel();
         report = action.words;
+        failed = action.kind === "blocked";
         phase = "back";
       }
-      if (Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z) > 5) {
-        return { kind: "go", x, y: NaN, z, reach: 3, words: "Returning home" };
+      if (world.tick > until + 120 * TICK_RATE) return blocked("Unable to return the haul in time");
+      if (phase === "back") {
+        if (Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z) > 5) {
+          return { kind: "go", x, y: NaN, z, reach: 3, words: "Returning home" };
+        }
+        phase = "unload";
       }
       if (mode !== "garage") {
         const action = stow();
         if (action) return action;
       }
-      return { kind: "done", words: moved ? "Loot stored at home" : report };
+      return failed ? blocked(report) : { kind: "done", words: moved ? "Loot stored at home" : report };
     };
     return {
       label: label[mode], step, cancel,

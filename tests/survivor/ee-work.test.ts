@@ -7,7 +7,7 @@ import { flatMap } from "../fixtures/map.ts";
 import { validOrder } from "../../server/ee/saved-work.ts";
 import { EE_DEFAULTS, EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
-import { boxOf, grovePlace, told, woods } from "../fixtures/wood-run.ts";
+import { boxOf, grovePlace, homeBox, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, id, pilot, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
 
 test("a counted delivery and the next job survive a manual pause", () => {
@@ -641,6 +641,40 @@ test("a survivor leaves an inaccessible cache and takes a spare tool at home", (
   expect(st.active && st.leading).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("A crystal errand targets the deposit beside an ordinary rock", () => {
+  const map = writeMap(flatMap(4, { nodes: [{
+    kinds: ["core:rock", "core:crystal_rock"],
+    first: Uint32Array.from({ length: 17 }, (_, c) => c > 10 ? 2 : 0),
+    kind: Uint8Array.of(0, 1), x: Uint16Array.of(8192, 16384),
+    z: new Uint16Array(2).fill(8192), yaw: new Uint16Array(2),
+  }] }));
+  const { h, ada, me, at } = camp({ place: { map, at: h => h.world.spawn }, items: { pick: 1, hatchet: 1 },
+    rules: { HarvestAmountMultiplier: 5 } });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 4 });
+    h.say(ada, "ee auto build off");
+    h.say(ada, "ee auto");
+    expect(until(h, () => me.own(EE).queue[0]?.auto === "crystal", 2)).toBe(true);
+    expect(until(h, () => !!boxOf(h, box).crystal, 45)).toBe(true);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A stocked home gathers a reserve without spending its last slots", () => {
+  const { h, box, c, st } = woods({ items: { pick: 1, hatchet: 1 }, rules: { ItemStackSizeMultiplier: 50 } });
+  try {
+    st.policy = { ...EE_DEFAULTS, build: false };
+    for (const name of ["wood", "thatch", "stone", "flint", "fiber"]) h.host.items.mint(box, id(name), 1000);
+    const order = h.host.ee.work!.pilot.next(c, st);
+    expect(order).toMatchObject({ mode: "stock", amount: 1100 });
+    expect(validOrder(order)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("one restock decision searches the survivor and home once each", () => {

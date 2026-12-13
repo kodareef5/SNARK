@@ -465,6 +465,9 @@ export class Work {
       this.ctx.jobs.drop(c, "Rechecking the plan");
       this.ctx.led.halt(c);
       this.run(c, r.st, "ready");
+    } else {
+      r.outing?.cancel?.();
+      delete r.outing;
     }
     this.pilot.cancel(r.st, r.st.queue[0]);
     r.st.queue.length = 0;
@@ -683,7 +686,7 @@ export class Work {
           continue;
         }
         if (!choice || choice === "thinking") {
-          r.wake = tick + (choice ? Math.ceil(TICK_RATE / 10) : 5 * TICK_RATE);
+          r.wake = tick + (choice ? Math.ceil(TICK_RATE / 10) : 2 * TICK_RATE);
           if (choice) this.ctx.ee.doing(c, "Choosing a task");
           continue;
         }
@@ -700,10 +703,10 @@ export class Work {
           r.last = tick;
         }
         if (distance === null) delete r.distance;
-        if (tick - r.last > 120 * TICK_RATE) {
+        if (tick - r.last > 20 * TICK_RATE && !a.task?.pending && !a.house?.pending) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
-          this.fail(c, r, "No progress for two minutes");
+          this.fail(c, r, "No progress for 20 seconds. Trying other work");
           continue;
         }
       }
@@ -1209,6 +1212,10 @@ export class Work {
 
   private empty(c: Client, r: Run, a: Assignment, task: ProductionTask, item: number): string {
     const { jobs, items, records, world } = this.ctx, { reg } = world;
+    if (a.auto?.startsWith("hunt-") && !a.started) {
+      a.started = true;
+      return this.ctx.ee.care?.supply?.(c, item) ? "" : "No safe prey in reach";
+    }
     if (!a.deposit) {
       const source = a.carrier ? jobs.carrier(c, a.carrier) : records.byPid.get(c.pid);
       if (typeof source === "string") return source;
@@ -1217,7 +1224,8 @@ export class Work {
       let n = 0;
       for (let i = 0; i < inv.bag; i++) {
         const id = inv.item[i]!;
-        if (!id || inv.flags[i] || !raw.includes(id) || n && item !== id) continue;
+        const game = a.auto && ["core:meat", "core:hide", "core:chitin", "core:oil", "core:silica_pearls"].includes(reg.ids[id]!);
+        if (!id || inv.flags[i] || !game && !raw.includes(id) || n && item !== id) continue;
         item = id;
         n += inv.count[i]!;
       }

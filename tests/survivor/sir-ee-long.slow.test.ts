@@ -620,6 +620,25 @@ test("An enabled wildlife errand collects supplies and releases care", () => {
   h.host.shutdown();
 });
 
+test("A fed survivor brings hide home and cooks a reserve from wild game", () => {
+  const { h, ada, me, at } = camp({ items: { wood: 10 } });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 4 });
+    put(h, ada, at);
+    const kind = id("campfire");
+    h.host.fixtures.ensure(h.world.structs.add(kind, at.x - 4, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+    creature(h, "dodo", { x: at.x + 5, z: at.z });
+    for (const key of ["build", "tools", "mend"]) h.say(ada, "ee auto " + key + " off");
+    h.say(ada, "ee auto");
+    expect(until(h, () => !!boxOf(h, box).hide, 50)).toBe(true);
+    expect(until(h, () => !!boxOf(h, box).meat_cooked, 120)).toBe(true);
+    expect(h.host.items.audit()).toEqual([]);
+    expect(me.own(EE).active).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("He cooks the food he finds at an existing campfire", () => {
   const { h, ada, me, at } = camp({ items: { wood: 2 } });
   const c = h.client(ada)!, kind = id("campfire");
