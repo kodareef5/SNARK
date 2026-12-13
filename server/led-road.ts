@@ -22,9 +22,11 @@ export class LedRoad {
   private tx = NaN;
   private tz = NaN;
   private last = false;
+  private readonly parking: boolean;
   private escaping = false;
 
-  constructor(ctx: RideContext, unsafe: Unsafe) {
+  constructor(ctx: RideContext, unsafe: Unsafe, parking = false) {
+    this.parking = parking;
     this.ctx = ctx;
     this.unsafe = unsafe;
     this.driver = ctx.cast.stage.roadDriver?.() ?? new Driver();
@@ -45,6 +47,11 @@ export class LedRoad {
     const tx = car.x + (l.gx - car.x) * share, tz = car.z + (l.gz - car.z) * share;
     this.last = share === 1;
     const taken = (x: number, z: number) => this.unsafe(x, z, x, z, false);
+    if (this.parking && this.last) {
+      this.tx = tx;
+      this.tz = tz;
+      return !taken(tx, tz) && road.water(tx, tz) <= 0 && !road.blocked(tx, tz, car.size!.halfLength);
+    }
     const kerb = kerbSpot(road, tx, tz, car, taken);
     if (kerb) {
       this.tx = kerb.x;

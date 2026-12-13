@@ -18,7 +18,7 @@ import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
-import { chooseRide, type LedRide, type RideContext } from "./led-rides.ts";
+import { chooseRide, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
@@ -368,6 +368,21 @@ export class Led implements CourseOwner {
     return this.setOff(l);
   }
 
+  /** Board at the driver door. The garage order stays in charge until ordinary dismount. */
+  park(c: Client, e: number, x: number, z: number): boolean {
+    const l = this.byClient.get(c), rides = this.ctx.rides, { ents, reg } = this.ctx.world;
+    if (!l || !rides || l.ride || l.door || !rides.free(c) || !rides.urban.freeStreetCar(e) ||
+        !reg.vehicle[ents.kind[e]!]?.seats.some(s => s.driver)) return false;
+    this.halt(c);
+    l.gx = x;
+    l.gz = z;
+    l.gy = NaN;
+    l.urgent = false;
+    l.ride = new LedRide(rides, c, e, ents.pid[e]!, "car", 0, true);
+    this.board(l);
+    return this.riding(c);
+  }
+
   /** Nearby upper landings with a clear way to climb from here. */
   stairs(c: Client, radius: number): readonly Stair[] {
     return c.ent < 0 ? [] : landings(this.ctx.world, c.ent, radius);
@@ -466,6 +481,10 @@ export class Led implements CourseOwner {
     l.route = null;
     l.allowPad = false;
     l.allowRide = false;
+    if (l.keys.collect && l.ride?.stage === "boarding" && c.drive < 0) {
+      l.ride.stop();
+      l.ride = null;
+    }
     if (l.ride?.stage === "approach") l.ride = null;
     else l.ride?.redirect(true);
     l.held = 0;

@@ -58,22 +58,22 @@ function healthy(ctx: RideContext, rec: EntityRecord): boolean {
   return !!v && v.at(V_HEALTH, ctx.world.tick) > HEALTH * v.max[V_HEALTH]!;
 }
 
-function roadworthy(ctx: RideContext, e: number, seconds: number): boolean {
-  const { ents, reg } = ctx.world, v = ents.vrow[e]!, def = reg.vehicle[ents.kind[e]!];
+export function roadworthy(world: ServerWorld, e: number, seconds: number): boolean {
+  const { ents, reg } = world, v = ents.vrow[e]!, def = reg.vehicle[ents.kind[e]!];
   return v >= 0 && !!def && isWheelVehicle(def) && !isSkateboard(def) && !def.spec.kingpin &&
     def.seats.some(s => s.driver) && ents.fuel[v]! >= def.spec.fuelPerSecond * seconds &&
     vehicleWouldRun(ents.fuel[v]!, ents.vehicleEngineCondition[v]!, ents.vehicleHullCondition[v]!, ents.vehicleFlooding[v]!) &&
     1 - 2 * (ents.vehicleQx[v]! ** 2 + ents.vehicleQz[v]! ** 2) >= 0.7;
 }
 
-function usable(ctx: RideContext, l: Lead, rec: EntityRecord, e: number, mode: Mode, policy: Policy): boolean {
+function usable(ctx: RideContext, l: Lead, rec: EntityRecord, e: number, mode: Mode, policy: Policy, parking = false): boolean {
   const { world, riding, urban } = ctx, { ents, reg } = world, c = l.c;
-  if (!policy[mode] || policy.excluded.includes(rec.pid) || rec.dead || rec.out || rec.grown || rec.stored ||
-      !world.trust.sameTribe(ents.team[l.e]!, ctx.team(rec)) || !healthy(ctx, rec) ||
+  if ((!parking && !policy[mode]) || policy.excluded.includes(rec.pid) || rec.dead || rec.out || rec.grown || rec.stored ||
+      (parking ? !urban.freeStreetCar(e) : !world.trust.sameTribe(ents.team[l.e]!, ctx.team(rec))) || !healthy(ctx, rec) ||
       (ents.flags[e]! & (F_ALIVE | F_GROUNDED | F_HELD | F_PLAYER | F_PROP)) !== (F_ALIVE | F_GROUNDED) ||
       ents.driven[e] || ents.seat[e] || (ents.mflags[e]! & (MF_DOWN | MF_OUT | MF_ROOTED | MF_LADEN)) || !ctx.available(c, e)) return false;
   const left = Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!);
-  if (mode === "car") return urban.parked(e) && !urban.busy(e) && roadworthy(ctx, e, left / 7 + 10);
+  if (mode === "car") return urban.parked(e) && !urban.busy(e) && roadworthy(world, e, left / 7 + 10);
   const rated = rec.carryWeight, carried = ctx.records.byPid.get(c.pid)?.carryWeight?.[0] ?? 0;
   const p = reg.tamedMove[rec.kind];
   return !!p && !p.aquatic && !castBeast(rec) && !rec.wander && !rec.follow && !riding.occupied(e) &&
@@ -123,6 +123,7 @@ export class LedRide {
   readonly seconds: number;
   readonly door: number[];
   private readonly ctx: RideContext;
+  private readonly parking: boolean;
   private readonly c: Client;
   stage: Stage = "approach";
   private road: LedRoad | LedRunner | null = null;
@@ -134,13 +135,14 @@ export class LedRide {
   private attempts = 0;
   private land = false;
 
-  constructor(ctx: RideContext, c: Client, e: number, pid: number, mode: Mode, seconds: number) {
+  constructor(ctx: RideContext, c: Client, e: number, pid: number, mode: Mode, seconds: number, parking = false) {
     this.ctx = ctx;
     this.c = c;
     this.e = e;
     this.pid = pid;
     this.mode = mode;
     this.seconds = seconds;
+    this.parking = parking;
     const { ents, reg } = ctx.world;
     this.gen = ents.gen[e]!;
     this.door = [ents.x[e]!, ents.y[e]!, ents.z[e]!];
@@ -174,8 +176,10 @@ export class LedRide {
   board(l: Lead): boolean {
     const { c, e, ctx } = this, { ents } = ctx.world, rec = ctx.records.byPid.get(this.pid);
     if (!rec || ents.gen[e] !== this.gen || ents.pid[e] !== this.pid || !this.near() ||
-        !usable(ctx, l, rec, e, this.mode, ctx.policy(c)) || this.unsafe(ents.x[l.e]!, ents.z[l.e]!, ents.x[e]!, ents.z[e]!, false) ||
-        !ctx.board(c, e, l.yaw, l.pitch)) return false;
+        !usable(ctx, l, rec, e, this.mode, ctx.policy(c), this.parking) ||
+        this.unsafe(ents.x[l.e]!, ents.z[l.e]!, ents.x[e]!, ents.z[e]!, false)) return false;
+    if (this.parking) l.keys.collect = this.pid;
+    if (!ctx.board(c, e, l.yaw, l.pitch)) return false;
     this.stage = "boarding";
     return true;
   }
@@ -196,6 +200,7 @@ export class LedRide {
   }
 
   stop(): void {
+    if (this.parking && this.c.led) delete this.c.led.collect;
     this.flyer?.stop();
     const seats = this.seats(), pending = seats.occupancy.pending(this.c.pid);
     if (pending?.host === this.pid && pending.kind === "enter") seats.dismount(this.c);
@@ -225,8 +230,8 @@ export class LedRide {
     if (this.stage === "travel") {
       if ((tick + e) % TICK_RATE === 0 || !Number.isFinite(this.best)) {
         const policy = ctx.policy(c);
-        if (!policy[mode] || policy.excluded.includes(pid) || !healthy(ctx, rec) ||
-            (mode === "car" && !roadworthy(ctx, e, 5)) || (ents.mflags[e]! & (MF_ROOTED | MF_LADEN))) this.failed = true;
+        if ((!this.parking && !policy[mode]) || policy.excluded.includes(pid) || !healthy(ctx, rec) ||
+            (mode === "car" && !roadworthy(world, e, 5)) || (ents.mflags[e]! & (MF_ROOTED | MF_LADEN))) this.failed = true;
       }
       const d = Math.hypot(l.gx - x, l.gz - z);
       if (d < this.best - 1) {
@@ -244,7 +249,7 @@ export class LedRide {
         }
         if (state !== "landed") this.failed = true;
       } else if (!stop) {
-        this.road ??= mode === "car" ? new LedRoad(ctx, this.unsafe) : new LedRunner(ctx, e, this.unsafe);
+        this.road ??= mode === "car" ? new LedRoad(ctx, this.unsafe, this.parking) : new LedRunner(ctx, e, this.unsafe);
         keys.buttons = 0;
         const state = this.road.turn(l, keys);
         if (state === "going") return "wait";
