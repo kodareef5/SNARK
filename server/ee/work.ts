@@ -573,6 +573,8 @@ export class Work {
   tripped(c: Client, arrived: boolean, why: string): boolean {
     const r = this.running.get(c);
     if (!r) return false;
+    // A parking leg returns control to the outing once the driver gets out.
+    if (r.outing && r.phase === "ready") return true;
     if (r.outing && r.phase === "walk") {
       r.phase = "ready";
       r.wake = this.ctx.world.tick + 1;

@@ -149,7 +149,7 @@ export const EE_SWITCHES = [...SAVED_SWITCHES, "drops"] as const;
 export type EeSwitch = typeof EE_SWITCHES[number];
 export type EePolicy = Record<EeSwitch, boolean> & { food: CareMode; water: CareMode };
 export const EE_DEFAULTS: Readonly<EePolicy> = {
-  food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: false,
+  food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: true,
   gather: true, stock: true, tools: true, mend: true, process: true, drops: true,
   build: true, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
 };

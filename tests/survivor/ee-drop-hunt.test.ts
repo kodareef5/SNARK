@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import { boxOf, homeBox } from "../fixtures/wood-run.ts";
 import { DropHunt, type DropContext, type HuntTrip } from "../../server/ee/drop-hunt.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { CMD_MOVE } from "../../shared/net/protocol.ts";
@@ -44,6 +46,24 @@ function field() {
   }
   return { h, ada, me, at, ctx, c, t, hunt, drop, finish };
 }
+
+test("A drop outing empties pockets before travel and stores the loot at home", () => {
+  const { h, ada, me, at, drop } = field();
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 5 });
+    put(h, ada, at);
+    h.host.items.mint(me, id("stone"), 4);
+    const { d } = drop(24, 0);
+    expect(h.say(ada, "ee hunt drops")[0]).toContain("Starting");
+    expect(until(h, () => count(h, ada, "stone") === 0, 8)).toBe(true);
+    expect(d.opened).toBe(false);
+    expect(until(h, () => !me.own(EE).leading, 45)).toBe(true);
+    expect(boxOf(h, box)).toMatchObject({ wood: 1, stone: 4 });
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("A pilot chooses a ringed beacon and rechecks the gate and time left", () => {
   const { h, at, hunt, c, t, drop } = field();

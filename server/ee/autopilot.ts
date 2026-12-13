@@ -19,7 +19,7 @@ interface Candidate {
   remaining: number;
 }
 
-const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter" };
+const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost" };
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
   switch (a.mode) {
@@ -186,9 +186,12 @@ export class Autopilot {
       }
     }
     if (p.build && p.repair && this.damaged(st)) add("repair", 90, "Repair the home before upgrading it", { ...pos, mode: "repair", label: "Repairing home" });
+    if (site?.progressive && p.build && p.expand && !site.outpost &&
+        (site.finished === "stone" && next === "metal" && memory.barred("metal", now) ||
+         site.finished === "metal" && site.compound && !next)) next = "outpost";
     if (next) {
-      const project = next === "compound" || next === "vault" ? next : undefined;
-      const tier = next === "wood" || next === "stone" ? next : "metal";
+      const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
+      const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
       add(next, st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
         ...pos, mode: "settle", label: NAMES[next], tier, project,
       });

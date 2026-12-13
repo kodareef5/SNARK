@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import { homeBox } from "../fixtures/wood-run.ts";
 import { COMP_CAST } from "../../server/cast/mark.ts";
 import { Cars, type CarTrip } from "../../server/ee/cars.ts";
 import { LOOT_TAG } from "../../server/loot.ts";
@@ -24,6 +26,23 @@ function street(mode: CarTrip["mode"]) {
   };
   return { ...made, c, cars, t, car, rec, walk };
 }
+
+test("A garage order walks home after parking the last car", () => {
+  const { h, ada, me } = camp({ place: ground([]), host: { wild: false } });
+  try {
+    homeBox(h, ada, { x: 128, z: 125 });
+    const car = h.host.spawnVehicle("core:compact", 128, 50, 0, 0, { origin: "test/street" });
+    h.run(500);
+    expect(h.say(ada, "ee collect cars")[0]).toContain("Starting");
+    expect(until(h, () => !me.own(EE).leading, 60)).toBe(true);
+    const { ents } = h.world, e = h.client(ada)!.ent;
+    expect(ents.z[car]!).toBeGreaterThan(93);
+    expect(Math.hypot(ents.x[e]! - 128, ents.z[e]! - 125)).toBeLessThan(6);
+    expect(h.client(ada)!.drive).toBe(-1);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("A car search rolls and takes supplies without claiming the car", () => {
   const { h, me, c, rec, walk } = street("cars");

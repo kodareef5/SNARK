@@ -24,7 +24,9 @@ function task(t: ProductionTask): boolean {
 export function validOrder(value: unknown): value is Assignment {
   const a = value as Assignment;
   if (a?.auto !== undefined && (typeof a.auto !== "string" || !a.auto || a.auto.length > 40)) return false;
-  if (a?.project !== undefined && (a.tier !== "metal" || !["vault", "compound"].includes(a.project))) return false;
+  if (a?.project === "outpost") {
+    if (a.mode !== "settle" || a.tier !== "stone" && a.tier !== "metal") return false;
+  } else if (a?.project !== undefined && (a.tier !== "metal" || !["vault", "compound"].includes(a.project))) return false;
   if (!point(a) || !modes.has(a.mode) || typeof a.label !== "string") return false;
   if (a.y != null && !Number.isFinite(a.y) || a.reach !== undefined && (!Number.isFinite(a.reach) || a.reach <= 0)) return false;
   if ([a.amount, a.done, a.plan, a.carrier, a.deposit, a.trips, a.stored, a.target].some(n => n !== undefined && !amount(n))) return false;

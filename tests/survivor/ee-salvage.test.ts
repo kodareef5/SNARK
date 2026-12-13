@@ -168,7 +168,8 @@ test("only a fresh manual preview can pack up the selected base once", () => {
   expect(ask(confirm)).toBe(RESULT_DENIED);
   expect(until(h, () => !st.leading, 8)).toBe(true);
   expect(structs.frames.get(base.fr)).toBeUndefined();
-  expect([st.home, st.site, st.queue.length]).toEqual([0, undefined, 0]);
+  expect(st.site).toBeUndefined();
+  expect([st.home, st.queue.length]).toEqual([0, 0]);
   expect(h.host.items.inv(me).total(id("wood"))).toBe(4);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();

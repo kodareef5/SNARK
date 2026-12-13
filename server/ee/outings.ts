@@ -28,7 +28,13 @@ export class Outings {
   private token = 0;
   private readonly plans = new WeakMap<Client, { token: number; until: number; plan: SalvagePlan; owner: number }>();
 
-  constructor(private readonly ctx: Context, private readonly salvage: Salvage) {}
+  private readonly ctx: Context;
+  private readonly salvage: Salvage;
+
+  constructor(ctx: Context, salvage: Salvage) {
+    this.ctx = ctx;
+    this.salvage = salvage;
+  }
 
   preview(c: Client, st: EeState): void {
     const token = ++this.token, { world, ee } = this.ctx;

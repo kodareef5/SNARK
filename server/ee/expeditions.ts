@@ -21,7 +21,10 @@ export class Expeditions {
   private readonly cars: Cars;
   private readonly checkAt = new WeakMap<EeState, number>();
 
-  constructor(private readonly ctx: ExpeditionContext) {
+  private readonly ctx: ExpeditionContext;
+
+  constructor(ctx: ExpeditionContext) {
+    this.ctx = ctx;
     this.hunt = new DropHunt(ctx);
     this.cars = new Cars(ctx);
   }
