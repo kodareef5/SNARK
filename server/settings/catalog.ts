@@ -106,6 +106,9 @@ export function extendModules(defs: readonly ModuleDef[]): void {
  * other setting that takes effect may change while the server runs: a row added without `live` must be named here.
  */
 export const AT_START: Readonly<Record<string, string>> = {
+  StorageBoxSlots: "The server sizes each storage box as it loads the save.",
+  LargeStorageBoxSlots: "The server sizes each large storage box as it loads the save.",
+  VaultSlots: "The server sizes each vault as it loads the save.",
   Port: "It is the address survivors and the cluster hold for this server.",
   "-port": "It is the address survivors and the cluster hold for this server.",
   "-clusterid": "It fixes which cluster the world belongs to, and its number there.",
