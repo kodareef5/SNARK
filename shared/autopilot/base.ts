@@ -64,6 +64,45 @@ export function baseLayout(tier: BaseTier): BasePiece[] {
   return out;
 }
 
+// Leave the stair landing and the middle of each storey open. Two short walls carry the central slabs.
+export function interiorPartition(tier: BaseTier, p: BasePiece): boolean {
+  if (tier === "wood" || !p.side) return false;
+  const [x, z] = p.cell, west = tier === "stone" ? -1 : -2;
+  if (p.side === "s" && z === 1 || p.side === "n" && z === west - 2 ||
+      p.side === "e" && x === 3 || p.side === "w" && x === west) return false;
+  return !(p.side === "w" && x === 0 && z === -2 || p.side === "e" && x === 2 && z === -1);
+}
+
+export interface HomePiece extends BasePiece {
+  prior?: BasePiece[];
+}
+
+/** Sir. EE keeps old partitions in place until the owner asks to reclaim them. */
+export function homeLayout(tier: BaseTier): HomePiece[] {
+  if (tier === "wood") return baseLayout(tier);
+  const out: HomePiece[] = [];
+  for (const p of baseLayout(tier)) {
+    if (interiorPartition(tier, p)) continue;
+    if (p.level && p.form === "door") continue;
+    if (p.level && p.form === "doorframe") out.push({ ...p, form: "wall", prior: [p, { ...p, form: "door" }] });
+    else if (tier === "metal" && !p.level && p.form === "ceiling" && p.cell[0] === -2 && p.cell[1] === -3) {
+      // The stone perimeter still stands until cleanup. Give the new wing its own stairs.
+      out.push({ ...p, form: "stairs", up: "n", prior: [p] });
+    } else out.push(p);
+  }
+  // The middle spans need the adjoining floor in place before they can snap.
+  const west = tier === "stone" ? -1 : -2;
+  const order = ({ form, level, cell: [x, z] }: BasePiece) => {
+    if (form === "thing") return 8;
+    const stage = level * 4;
+    if (form !== "ceiling") return stage;
+    const supported = x === west || x === 3 || z === west - 2 || z === 1 ||
+      z === -2 && (x === -1 || x === 0) || z === -1 && x === 2;
+    return stage + (supported ? 1 : 2);
+  };
+  return out.sort((a, b) => order(a) - order(b));
+}
+
 export function vaultLayout(): BasePiece[] {
   return [{ form: "thing", item: "vault", cell: [0, -2], level: 0 }];
 }

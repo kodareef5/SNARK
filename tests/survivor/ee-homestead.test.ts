@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { Homestead, validSite, type HomeSite } from "../../server/ee/homestead.ts";
+import { homeLayout } from "../../shared/autopilot/base.ts";
 import { RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
@@ -286,6 +287,17 @@ test("the first room reuses its starter box and prices the missing shell", () =>
   const bob = survivor(h, "bob", { at: { x: at.x + 3, z: at.z } });
   expect(home.status(h.client(bob)!, site).blocked).toContain("ours");
   expect(items.audit()).toEqual([]);
+});
+
+test("the stone staircase has an opening, a landing and no upstairs exit", () => {
+  const plan = homeLayout("stone");
+  const stairs = plan.find(p => p.form === "stairs")!;
+  expect(stairs.up).toBe("n");
+  const [x, z] = stairs.cell;
+  const spans = plan.filter(p => p.form === "ceiling" && !p.level && p.cell[0] === x);
+  expect(spans.some(p => p.cell[1] === z)).toBe(false);
+  expect(spans.some(p => p.cell[1] === z - 1)).toBe(true);
+  expect(plan.some(p => p.level && (p.form === "door" || p.form === "doorframe"))).toBe(false);
 });
 
 test("a tree regrowing on the next floor delays the upgrade until cleared", () => {
