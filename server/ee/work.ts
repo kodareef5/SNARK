@@ -75,6 +75,7 @@ interface Run {
   assembling?: { words: string; next: number };
   hand?: { words: string; craft: HandCraft; wake: number };
   distance?: number;
+  moved?: { x: number; z: number; tick: number };
   checkSite?: number;
   search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
   depleted?: { kind: JobKind; scans: number };
@@ -703,10 +704,16 @@ export class Work {
           r.last = tick;
         }
         if (distance === null) delete r.distance;
-        if (tick - r.last > 20 * TICK_RATE && !a.task?.pending && !a.house?.pending) {
+        // A detour can make real headway while the distance to the goal increases.
+        if (tick - r.last > 8 * TICK_RATE && (!r.moved || tick - r.moved.tick >= TICK_RATE)) {
+          const { ents } = this.ctx.world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+          if (!r.moved || Math.hypot(r.moved.x - x, r.moved.z - z) >= 2) r.moved = { x, z, tick };
+        }
+        const waiting = c.led?.charging || c.led?.recovering || tick - (r.moved?.tick ?? r.last) < 12 * TICK_RATE;
+        if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && !a.task?.pending && !a.house?.pending) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
-          this.fail(c, r, "No progress for 20 seconds. Trying other work");
+          this.fail(c, r, "No progress. Trying other work");
           continue;
         }
       }

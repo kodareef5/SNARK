@@ -677,6 +677,25 @@ test("A stocked home gathers a reserve without spending its last slots", () => {
   }
 });
 
+test("A silent gathering job gives way to other work without stopping", () => {
+  const { h, ada, st } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  const start = spyOn(h.host.jobs, "begin").mockReturnValueOnce("");
+  try {
+    h.say(ada, "ee auto build off");
+    h.say(ada, "ee auto");
+    expect(until(h, () => !!st.queue[0], 2)).toBe(true);
+    const first = st.queue[0]!.auto;
+    expect(until(h, () => !!st.failures?.length, 24)).toBe(true);
+    expect(st.failures![0]).toMatchObject({ key: first, why: "No progress. Trying other work" });
+    expect(until(h, () => !!st.job, 4)).toBe(true);
+    expect(st.queue[0]!.auto).not.toBe(first);
+    expect(st.active && st.leading).toBe(true);
+  } finally {
+    start.mockRestore();
+    h.host.shutdown();
+  }
+});
+
 test("one restock decision searches the survivor and home once each", () => {
   const { h, c, st } = woods({ off: 14, items: { pick: 1, hatchet: 1 } });
   st.policy = { ...EE_DEFAULTS, build: false };
