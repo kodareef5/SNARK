@@ -12,8 +12,9 @@ import { Autopilot, permitted, starterFloor } from "./autopilot.ts";
 import type { Advice } from "./advice.ts";
 import { permission } from "./settings.ts";
 import type { EntityRecord } from "../records.ts";
-import { Recovery, type AfterDeath } from "./recovery.ts";
+import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
+import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { sweepResources, type Sweep } from "./foraging.ts";
@@ -23,7 +24,7 @@ import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
-interface Context extends AfterDeath, Pick<JobsContext, "allowed"> {
+interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
   advice?: Advice;
 }
@@ -90,6 +91,7 @@ export class Work {
   readonly production: Production;
   readonly pilot: Autopilot;
   readonly outings: Outings;
+  readonly trips: Expeditions;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
@@ -98,6 +100,7 @@ export class Work {
     this.production = production;
     this.pilot = new Autopilot(ctx);
     this.outings = new Outings(ctx, production.salvage);
+    this.trips = new Expeditions(ctx);
     this.recovery = new Recovery(ctx);
     this.advice = ctx.advice;
   }
@@ -636,7 +639,7 @@ export class Work {
     if (step.kind === "go") {
       r.phase = "walk";
       const why = !ee.safeTrip(c, step.x, step.z, !trip.walk) ? "Unsafe destination"
-        : led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: !trip.walk });
+        : led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: !trip.walk, preferFlyer: trip.flyer });
       if (why) this.tripped(c, false, why);
     } else if (step.kind === "wait") r.wake = Math.max(r.wake, step.wake ?? 0);
     else this.finishOuting(c, r, step.words, step.kind !== "done");
@@ -665,7 +668,14 @@ export class Work {
       }
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
-        const choice = this.recovery.next(c, r.st) ?? this.pilot.next(c, r.st);
+        const recovery = this.recovery.next(c, r.st);
+        const trip = !recovery && this.trips.automatic(c, r.st);
+        if (trip) {
+          r.outing = trip;
+          this.outing(c, r, trip);
+          continue;
+        }
+        const choice = recovery ?? this.pilot.next(c, r.st);
         if (choice === "waiting") {
           r.wake = tick + Math.ceil(TICK_RATE / 8);
           continue;

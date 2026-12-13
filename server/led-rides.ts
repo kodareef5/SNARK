@@ -107,7 +107,8 @@ export function chooseRide(ctx: RideContext, l: Lead, suit: boolean): LedRide | 
       const speed = mode === "car" ? 9 : (mode === "fly" ? p.flySpeed : p.walkSpeed * (1 + p.sprintMul) / 2) * ents.speedQ[e]! / 1000;
       const id = mode + ":" + rec.pid;
       const seconds = approach / walk + Math.hypot(l.gx - px, l.gz - pz) / speed + (mode === "fly" ? 5 : 3);
-      ways.push({ id, seconds });
+      // A drop hunter values a usable flyer for the return leg too.
+      ways.push({ id, seconds: l.preferFlyer && mode === "fly" ? seconds * .8 : seconds });
       rides.set(id, new LedRide(ctx, l.c, e, rec.pid, mode, seconds));
     }
   }

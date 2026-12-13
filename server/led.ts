@@ -108,6 +108,7 @@ export class Lead {
   checkLeg = false;
   readonly failedPads = new Set<string>();
   allowRide = false;
+  preferFlyer = false;
   readonly tried = new Set<number>();
   /** On foot: the trip's pace (a GOAL_), and the metres from its end that count as there. */
   pace = GOAL_WALK;
@@ -190,6 +191,7 @@ export interface TripOptions {
   reach?: number;
   /** True allows short suit flights. False keeps even a long journey on foot. */
   fly?: boolean;
+  preferFlyer?: boolean;
   /** A heavy delivery may still use pads even when it cannot fly. */
   pad?: boolean;
 }
@@ -344,6 +346,7 @@ export class Led implements CourseOwner {
     l.tryFlight = o.fly !== false && suit;
     l.fly = l.tryFlight && (!!o.fly || distance > LONG_TRIP);
     l.allowRide = o.fly !== false && !l.urgent;
+    l.preferFlyer = !!o.preferFlyer;
     l.allowPad = !l.urgent && (o.pad ?? o.fly !== false);
     l.failedPads.clear();
     l.checkLeg = false;

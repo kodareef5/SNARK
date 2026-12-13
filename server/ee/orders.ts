@@ -203,6 +203,10 @@ export class Orders {
     if (menu && /^packup confirm [1-9]\d*$/.test(name)) {
       return answer(work.depart(c, work.outings.pack(c, rec.own(EE), Number(words[2]))), "Packing the base");
     }
+    if (name === "hunt drops" || name === "check cars" || name === "collect cars") {
+      const mode = name === "hunt drops" ? "drops" : name === "check cars" ? "cars" : "garage";
+      return answer(work.depart(c, work.trips.plan(c, rec.own(EE), mode)), "Starting the outing");
+    }
     if (words[0] === "patrol") {
       const ids = words.slice(1).map(id => /^#?[1-9]\d*$/.test(id) ? Number(id.replace("#", "")) : 0);
       if (ids.length < 2 || ids.length > EE_PATROL_MAX || ids.includes(0) || new Set(ids).size !== ids.length) {

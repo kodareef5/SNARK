@@ -1,0 +1,117 @@
+// Loot belongs in the home stores. Equipment and hotbar slots stay with the survivor.
+import { TICK_RATE } from "../../shared/coords.ts";
+import { RESULT_OK } from "../../shared/net/protocol.ts";
+import type { Client } from "../game.ts";
+import { Cars, type CarContext, type CarTrip } from "./cars.ts";
+import { DropHunt, type DropContext, type HuntTrip } from "./drop-hunt.ts";
+import type { EeState } from "./ee.ts";
+import type { Outing } from "./outings.ts";
+import type { ProductionStep } from "./production.ts";
+import { STORAGE_NEAR } from "./storage.ts";
+
+export type ExpeditionContext = DropContext & CarContext;
+type Mode = "drops" | "cars" | "garage";
+const DURATION = 15 * 60 * TICK_RATE;
+const label = { drops: "Hunting drops", cars: "Searching parked cars", garage: "Parking cars at home" };
+const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
+const wait = (words: string): ProductionStep => ({ kind: "wait", words });
+
+export class Expeditions {
+  private readonly hunt: DropHunt;
+  private readonly cars: Cars;
+  private readonly checkAt = new WeakMap<EeState, number>();
+
+  constructor(private readonly ctx: ExpeditionContext) {
+    this.hunt = new DropHunt(ctx);
+    this.cars = new Cars(ctx);
+  }
+
+  automatic(c: Client, st: EeState): Outing | undefined {
+    const p = st.policy, { tick, ents } = this.ctx.world;
+    if (!p?.drops || !p.inventory || !p.stock || !p.stores || !st.home || !st.site?.finished ||
+        tick < (this.checkAt.get(st) ?? 0) || c.ent < 0 || Math.hypot(st.homeX - ents.x[c.ent]!, st.homeZ - ents.z[c.ent]!) > STORAGE_NEAR) return;
+    this.checkAt.set(st, tick + 30 * TICK_RATE);
+    const trip = this.plan(c, st, "drops");
+    if (typeof trip === "string") return;
+    return trip;
+  }
+
+  plan(c: Client, st: EeState, mode: Mode): Outing | string {
+    const { world, jobs, items, records, containers } = this.ctx, { ents } = world, { stores } = jobs;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return "You need a living survivor";
+    const known = st.home || st.anchored || st.site;
+    const near = known ? undefined : stores.list(c)[0];
+    const x = st.home || st.anchored ? st.homeX : st.site?.x ?? near?.x;
+    const z = st.home || st.anchored ? st.homeZ : st.site?.z ?? near?.z;
+    if (x === undefined || z === undefined) return "Mark home or stand near a home box first";
+    const home = { x, z }, until = world.tick + DURATION;
+    const boxes = () => stores.list(c, home).filter(b => Math.hypot(b.x - x, b.z - z) <= STORAGE_NEAR);
+    if (mode !== "garage" && !boxes().some(b => items.inv(b).used() < items.inv(b).bag)) return "Make space in home storage first";
+    const drop: HuntTrip = { x, z, until };
+    const car: CarTrip = { x, z, until, mode: mode === "garage" ? mode : "cars" };
+    if (mode === "drops") {
+      if (!this.hunt.available(c, home)) return "No safe drop in reach for this survivor";
+      this.checkAt.set(st, until);
+    }
+    let phase: "empty" | "away" | "back" = mode === "garage" ? "away" : "empty";
+    let report = "", moved = 0;
+    const stow = (): ProductionStep | undefined => {
+      const bag = items.inv(me);
+      for (let s = 0; s < bag.bag; s++) {
+        const item = bag.item[s]!;
+        if (!item) continue;
+        for (const box of boxes()) {
+          const room = items.inv(box).room(item, bag.quality[s]!, items.table, bag.flags[s]!, bag.editionOf(s), bag.dyeOf(s));
+          if (!room) continue;
+          const action = stores.open(c, home, box);
+          if (action) return action;
+          const count = Math.min(room, bag.count[s]!);
+          const code = stores.move(c, box, s, item, count);
+          if (c.open === box.pid) containers.close(c);
+          if (code !== RESULT_OK) return blocked("I can't put this stack in home storage");
+          if (phase === "back") moved++;
+          return wait(phase === "back" ? "Storing the haul" : "Emptying my pack for the trip");
+        }
+        return blocked("Home storage is full or unavailable");
+      }
+    };
+    const cancel = () => mode === "drops" ? this.hunt.cancel(c, drop) : this.cars.cancel(c, car);
+    const step = (): ProductionStep => {
+      if (phase === "empty") {
+        if (world.tick >= until) return blocked("The outing ran out of time before departure");
+        const action = stow();
+        if (action) return action;
+        if (!boxes().some(b => items.inv(b).used() < items.inv(b).bag)) return blocked("Leave room for loot in home storage");
+        phase = "away";
+      }
+      if (phase === "away") {
+        const action = mode === "drops" ? this.hunt.step(c, drop) : this.cars.step(c, car);
+        if (action.kind !== "done" && action.kind !== "blocked") return action;
+        cancel();
+        report = action.words;
+        phase = "back";
+      }
+      if (Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z) > 5) {
+        return { kind: "go", x, y: NaN, z, reach: 3, words: "Returning home" };
+      }
+      if (mode !== "garage") {
+        const action = stow();
+        if (action) return action;
+      }
+      return { kind: "done", words: moved ? "Loot stored at home" : report };
+    };
+    return {
+      label: label[mode], step, cancel,
+      get walk() { return phase === "away" && mode !== "drops"; },
+      get flyer() { return mode === "drops" && phase !== "empty"; },
+      check: () => phase !== "away" || mode !== "drops" || this.hunt.enRoute(c, drop),
+      failed: why => {
+        if (phase !== "away") return false;
+        if (mode === "drops") this.hunt.failed(c, drop, why);
+        else delete car.target;
+        return true;
+      },
+    };
+  }
+}
